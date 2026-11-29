@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-11-17
+updated: 2026-11-29
 ---
 
 # Now
@@ -41,3 +41,7 @@ Model export 3D print processing, experimental — [[specs/model-print]] ([plain
 Local MCP server, experimental (addendum §10)
 
 - [ ] Owner: connect Claude Code / Claude Desktop to the app's server on a real install and try the tools ([#15](https://github.com/voidput/starorg-codex/issues/15))
+
+Patch repos
+
+- [ ] Owner: answer the five open questions in the draft spec, then build per its rollout ([#63](https://github.com/voidput/starorg-codex/issues/63)) — [[specs/patch-repos]] ([plain](../specs/patch-repos.md))
