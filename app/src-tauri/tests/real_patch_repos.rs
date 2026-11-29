@@ -142,6 +142,12 @@ impl Fake {
 
     /// With `budget`, one repo check may take that long ([`RealBackend::with_repo_check_budget`]).
     fn with_budget(budget: Option<std::time::Duration>) -> Self {
+        Self::build(budget, None)
+    }
+
+    /// `official`: the id this app has for the official repo. Most tests run an app that
+    /// has none, so only the added repo is ever requested.
+    fn build(budget: Option<std::time::Duration>, official: Option<u64>) -> Self {
         let t = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(t.path()).unwrap();
         let prefix = base.join("prefix");
@@ -189,6 +195,7 @@ impl Fake {
             "http://127.0.0.1:9",
             Arc::new(starorg_net::starorg::mock::fake_browser),
         ));
+        b = b.with_official_repo_id(official);
         if let Some(budget) = budget {
             b = b.with_repo_check_budget(budget);
         }
@@ -590,6 +597,47 @@ fn the_official_repo_is_never_requested_without_its_id() {
     assert!(o.official && !o.published && o.pin.is_none());
     assert_eq!(o.key, "official");
     assert!(o.declared_name.is_none());
+}
+
+#[test]
+fn the_official_repo_is_checked_and_pinned_with_its_id() {
+    let f = Fake::build(None, Some(777));
+    f.net.push(
+        OFFICIAL,
+        777,
+        &[
+            ("patch-repo.toml", b"schema = 1\nname = \"Official\"\n"),
+            (
+                "patches/ore.patch.toml",
+                &patch_file("ore", "Ore", "item_NameB", "Ore B", ""),
+            ),
+        ],
+    );
+    let v =
+        f.b.check_patch_repos(RepoCheckRequest {
+            key: None,
+            reason: RepoCheckReason::Start,
+        })
+        .unwrap();
+    assert!(!f.net.requests().is_empty());
+    let o = &v.repos[0];
+    assert!(o.official && o.published && o.pin.is_some(), "{o:?}");
+    assert!(o.candidate.is_none(), "pinned without a review");
+    assert!(f.patches(&f.live()).iter().any(|p| p.id == "official/ore"),);
+    // A repo that answers with another id is refused: nothing new is pinned.
+    let f = Fake::build(None, Some(778));
+    f.net.push(
+        OFFICIAL,
+        777,
+        &[("patch-repo.toml", b"schema = 1\nname = \"Official\"\n")],
+    );
+    let v =
+        f.b.check_patch_repos(RepoCheckRequest {
+            key: Some("official".into()),
+            reason: RepoCheckReason::Manual,
+        })
+        .unwrap();
+    assert!(v.repos[0].pin.is_none());
 }
 
 #[test]

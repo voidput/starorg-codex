@@ -80,13 +80,13 @@ fn add_records_an_entry_that_is_off_and_not_reviewed() {
     let (code, v) = f.json(&["patches", "repos"]);
     assert_eq!(code, 0, "{v}");
     assert_eq!(v["repos"][0]["key"], "official");
-    assert_eq!(v["repos"][0]["published"], false);
+    assert_eq!(v["repos"][0]["published"], true);
     assert_eq!(v["repos"][1]["key"], KEY);
     assert_eq!(v["repos"][1]["enabled"], false);
     assert_eq!(v["repos"][1]["pin"], Value::Null);
     let o = f.run(&["patches", "repos"]);
     let text = String::from_utf8_lossy(&o.stdout);
-    assert!(text.contains("not published yet"), "{text}");
+    assert!(text.contains("nothing downloaded yet"), "{text}");
     assert!(text.contains("not reviewed yet"), "{text}");
 }
 

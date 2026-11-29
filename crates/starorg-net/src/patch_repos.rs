@@ -662,7 +662,7 @@ mod tests {
     }
 
     /// Real network: `commits/HEAD` names the default branch's newest commit (checked on
-    /// the public dumps repo), and the official patch repo answers or is not public yet.
+    /// the public dumps repo), and the official patch repo answers with its compiled-in id.
     #[test]
     #[ignore = "network"]
     fn github_answers() {
@@ -675,14 +675,15 @@ mod tests {
         assert!(!head.date.is_empty());
         let root = t.tree(&dumps, &head.sha).unwrap();
         assert!(!root.items.is_empty());
-        // Until the official repo is public this is a 404 (NotFound); after, it fetches.
-        match t.repo(&RepoAddr::official()) {
-            Ok(i) => assert_eq!(
-                i.full_name.to_ascii_lowercase(),
-                "voidput/starorg-codex-patches"
-            ),
-            Err(RepoError::NotFound(_)) => {}
-            Err(e) => panic!("{e:?}"),
-        }
+        // The official repo is public and has the id compiled into the app.
+        let i = t.repo(&RepoAddr::official()).unwrap();
+        assert_eq!(
+            i.full_name.to_ascii_lowercase(),
+            "voidput/starorg-codex-patches"
+        );
+        assert_eq!(
+            Some(i.id),
+            starorg_core::source::patch_repo::OFFICIAL_REPO_ID
+        );
     }
 }

@@ -3,7 +3,8 @@
 //!
 //! - **Requests** go through the source's [`SourceFactory::patch_repo_transport`] (GitHub
 //!   for the app, an in-memory one in tests) and only while the master switch is on.
-//!   Nothing is requested for the official repo while [`OFFICIAL_REPO_ID`] is unset.
+//!   Nothing is requested for the official repo by a backend without its id
+//!   ([`RealBackend::with_official_repo_id`]; the default is the compiled-in id).
 //! - **When.** The frontend asks for a check at app start (after the one-time notice) and
 //!   when the Patches screen opens (`start`, `screen`: only repos that are due, see
 //!   [`patch_repo::pick_due`]), and on Check now (`manual`: no wait, but never while
@@ -22,8 +23,8 @@
 use super::convert::err;
 use super::*;
 use starorg_core::source::patch_repo::{
-    self as repo, CheckResult, OFFICIAL_KEY, OFFICIAL_REPO_ID, PatchRepoTransport, PinRef,
-    RepoAddr, RepoDiff, RepoError, RepoRecord, RepoSet, RepoState, RepoStore, RepoTarget,
+    self as repo, CheckResult, OFFICIAL_KEY, PatchRepoTransport, PinRef, RepoAddr, RepoDiff,
+    RepoError, RepoRecord, RepoSet, RepoState, RepoStore, RepoTarget,
 };
 
 /// The official repo's heading: fixed, its declared name is never shown.
@@ -250,7 +251,7 @@ impl RealBackend {
             declared_name,
             description,
             enabled,
-            published: !official || OFFICIAL_REPO_ID.is_some(),
+            published: !official || self.official_repo_id.is_some(),
             pin: rec.pin.as_ref().map(pin_view),
             candidate: rec.candidate.as_ref().map(pin_view),
             checked_at: (rec.checked_at > 0).then(|| fsutil::rfc3339(rec.checked_at)),
@@ -316,7 +317,7 @@ impl RealBackend {
                 self.dirs(),
                 transport.as_ref(),
                 &t,
-                OFFICIAL_REPO_ID,
+                self.official_repo_id,
                 fsutil::unix_now(),
                 &go,
             );
@@ -386,9 +387,9 @@ impl RealBackend {
     }
 
     /// The repos that are on, in order: official (when the app has its id), then added.
-    fn repo_targets(cfg: &config::PatchRepos) -> Vec<RepoTarget> {
+    fn repo_targets(&self, cfg: &config::PatchRepos) -> Vec<RepoTarget> {
         let mut out = Vec::new();
-        if cfg.official && OFFICIAL_REPO_ID.is_some() {
+        if cfg.official && self.official_repo_id.is_some() {
             out.push(RepoTarget::official());
         }
         out.extend(
@@ -406,7 +407,7 @@ impl RealBackend {
         if !cfg.download {
             return self.patch_repos_view();
         }
-        let on = Self::repo_targets(&cfg);
+        let on = self.repo_targets(&cfg);
         let targets: Vec<RepoTarget> = match (req.reason, req.key.as_deref()) {
             (RepoCheckReason::Manual, Some(k)) => {
                 let t: Vec<RepoTarget> = on.into_iter().filter(|t| t.key == k).collect();

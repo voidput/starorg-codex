@@ -373,12 +373,13 @@ That is still enough to mislead (a renamed item, a rewritten mission text), so:
 - **Official repo**: updates are pinned without a review, so the app requests it only once
   this checklist is done. Owner: the app's owner. None of it can be checked by this
   repository's tests.
-  - [ ] `main` is protected: a pull request and a review are required.
-  - [ ] Signed commits are required on `main`.
-  - [ ] Both Validate jobs are required checks.
+  - [x] `main` is protected: a pull request and a review are required.
+  - [x] Signed commits are required on `main`.
+  - [x] Both Validate jobs are required checks.
   - [ ] CI runs every patch against the latest LIVE dump; a `missing` or `target-changed`
         entry fails the build unless the file is marked as retired.
-  - [ ] The repo's numeric id is compiled into the app (`OFFICIAL_REPO_ID`).
+  - [x] The repo's numeric id is compiled into the app (`OFFICIAL_REPO_ID`, 1476949640; set
+        2026-11-29 by the owner's call, before the LIVE dump check in CI exists).
 - **Added repo**: adding one shows a notice that its author can change the game's text, and
   the address in full. The first content and every update wait for a review and **Add** or
   **Accept update**.
@@ -624,27 +625,29 @@ All but the last line run without a network, against a mock transport.
 - Copy to own patches: the id is made unique; the repo patch is off in this channel only.
 - One ignored test against the real official repo. As built, the ignored test
   (`crates/starorg-net/src/patch_repos.rs`, `github_answers`) asks GitHub about
-  `voidput/sc-gamedata-dumps`, since the official repo is not published yet; point it at the
-  official repo once it exists.
+  `voidput/sc-gamedata-dumps` for the commit and tree calls, and the official repo for its
+  id, which must equal `OFFICIAL_REPO_ID`.
 
 ## Rollout
 
 Done (2026-11-29, branch `feat/patch-repos`): steps 1 to 3, and the user guide, privacy and
-ADR parts of step 5. Left: step 4 (the official repo: publish it, its content, its CI and the
-Trust checklist, then a release that sets `OFFICIAL_REPO_ID`), pointing the ignored network
-test at the official repo, and this spec to `status: done` after step 4.
+ADR parts of step 5. The official repo is public and `OFFICIAL_REPO_ID` is set, so the app
+requests it. Left of step 4: the copies of the text-only built-ins as first content, the CI
+check against the latest LIVE dump, and CI's use of `patches check`; then this spec to
+`status: done`.
 
 1. Core: `revision`, repo rules, origin, `qid`, the order and `overridden`, the store and
    pins, the review diff, mock transport, `patches check`. The ADR update. No network yet.
    Done.
 2. Network transport and the master switch; Patches screen grouping. The official repo's
-   id is still unset, so the app requests nothing for it. Done.
+   id was unset at this step. Done.
 3. Added repos: add, review, accept, remove; CLI `patches repos`. Done.
 4. Official repo with CI and the contribution path (see Contributing to the official repo).
    First content: copies of the text-only built-in patches (`name-fixes`, `quest-items`,
    with `revision = 1`) and one new opt-in patch, `pure-carinite` (not a built-in today).
    Built-in patches with `[[data]]` or `fill_name` stay in the app. When the checklist
-   under Trust is done, a release sets `OFFICIAL_REPO_ID` and the official repo goes live.
+   under Trust is done, a release sets `OFFICIAL_REPO_ID` and the official repo goes live
+   (the id was set early, on 2026-11-29; the repo holds `pure-carinite` only so far).
 5. Docs: user guide (Patches), privacy, this spec to `status: done`. User guide and privacy
    done; the spec stays `active` until step 4 is done.
 

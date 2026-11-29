@@ -50,9 +50,9 @@ use std::path::{Path, PathBuf};
 pub const OFFICIAL_KEY: &str = "official";
 pub const OFFICIAL_OWNER: &str = "voidput";
 pub const OFFICIAL_NAME: &str = "starorg-codex-patches";
-/// The official repo's numeric GitHub id. While unset the app never requests the official
-/// repo; it is set by the release that completes the spec's Trust checklist.
-pub const OFFICIAL_REPO_ID: Option<u64> = None;
+/// The official repo's numeric GitHub id (`voidput/starorg-codex-patches`). The app requests
+/// the official repo only with an id here, and refuses a repo that answers with another id.
+pub const OFFICIAL_REPO_ID: Option<u64> = Some(1_476_949_640);
 
 /// Most patch files in one repo.
 pub const MAX_REPO_FILES: usize = 500;
@@ -2967,9 +2967,8 @@ mod tests {
             ],
         );
         let off = RepoTarget::official();
-        assert_eq!(OFFICIAL_REPO_ID, None);
         assert_eq!(
-            check_one(&dirs, &m, &off, OFFICIAL_REPO_ID, NOW, &go).unwrap(),
+            check_one(&dirs, &m, &off, None, NOW, &go).unwrap(),
             CheckResult::NotPublished
         );
         assert!(m.requests().is_empty());

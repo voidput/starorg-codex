@@ -430,6 +430,8 @@ pub struct RealBackend {
     uex: uex::UexDeps,
     /// Longest one patch repo check may take ([`patch_repos::CHECK_BUDGET`]).
     repo_check_budget: std::time::Duration,
+    /// The official patch repo's GitHub id; `None`: the official repo is never requested.
+    official_repo_id: Option<u64>,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -583,6 +585,7 @@ impl RealBackend {
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
+            official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
         }
     }
 
@@ -590,6 +593,13 @@ impl RealBackend {
     /// a short budget, so the stop can be seen).
     pub fn with_repo_check_budget(mut self, budget: std::time::Duration) -> Self {
         self.repo_check_budget = budget;
+        self
+    }
+
+    /// The official patch repo's id (tests: their own id for a fake repo, or `None` for an
+    /// app that does not know the official repo yet).
+    pub fn with_official_repo_id(mut self, id: Option<u64>) -> Self {
+        self.official_repo_id = id;
         self
     }
 

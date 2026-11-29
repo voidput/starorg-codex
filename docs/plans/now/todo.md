@@ -44,6 +44,6 @@ Local MCP server, experimental (addendum §10)
 
 Patch repos
 
-- [ ] Owner: publish `voidput/starorg-codex-patches` from the local scaffold with its first content (copies of `name-fixes` and `quest-items` with `revision = 1`, opt-in `pure-carinite`), CI (Validate, Patch from issue) and labels; app side is built on `feat/patch-repos` (rollout steps 1-3) ([#63](https://github.com/voidput/starorg-codex/issues/63)) — [[specs/patch-repos]] ([plain](../specs/patch-repos.md))
-- [ ] Owner: finish the Trust checklist (protected `main`, signed commits, both Validate jobs required, CI against the latest LIVE dump), then a release sets `OFFICIAL_REPO_ID` and the official repo goes live ([#63](https://github.com/voidput/starorg-codex/issues/63))
-- [ ] Point the ignored network test at the official repo once it is public, then set the spec to `status: done` ([#63](https://github.com/voidput/starorg-codex/issues/63))
+- [ ] Official patch repo: first content (copies of `name-fixes` and `quest-items` with `revision = 1`); the repo is public with `pure-carinite`, CI and labels ([#63](https://github.com/voidput/starorg-codex/issues/63)) — [[specs/patch-repos]] ([plain](../specs/patch-repos.md))
+- [ ] Official patch repo: CI against the latest LIVE dump and `patches check` in CI (the id is compiled in, the app requests the repo) ([#63](https://github.com/voidput/starorg-codex/issues/63))
+- [ ] Set the patch repos spec to `status: done` once the official repo's first content and LIVE dump check are in ([#63](https://github.com/voidput/starorg-codex/issues/63))
