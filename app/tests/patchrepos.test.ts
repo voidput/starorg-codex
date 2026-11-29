@@ -1,6 +1,6 @@
 // Patch repos on the Patches screen (spec patch-repos, Screens): grouping by origin, the
 // overridden words, the review's sections and guards, the Add dialog's address check, and the
-// start-up order (notice once, then a check; nothing with the switch off). Run: npm test.
+// start-up order (notice once, a check from the next start on; nothing with the switch off). Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -215,12 +215,14 @@ function startDeps(seenBefore: boolean) {
   };
 }
 
-test('at start: the notice once, before the first check', () => {
+test('at start: the notice once, and no check on the start that shows it', () => {
   const a = startDeps(false);
   startPatchRepos(true, false, a.deps);
-  assert.deepEqual(a.calls, ['mark', 'notice', 'check']);
+  assert.deepEqual(a.calls, ['mark', 'notice'], 'nothing is asked while the notice is new');
   startPatchRepos(true, false, a.deps);
-  assert.deepEqual(a.calls, ['mark', 'notice', 'check', 'check'], 'shown once');
+  assert.deepEqual(a.calls, ['mark', 'notice', 'check'], 'shown once; the next start checks');
+  startPatchRepos(true, false, a.deps);
+  assert.deepEqual(a.calls, ['mark', 'notice', 'check', 'check']);
 });
 
 test('at start with the switch off: no notice and no check', () => {

@@ -348,7 +348,7 @@
     <div class="grid gap-4">
       <div class="flex flex-wrap items-center gap-2"><ToneBadge tone={v.tone} label={v.label} /><span class="text-muted-foreground">{detail.reason}</span></div>
       <p>{detail.patch.description}</p>
-      {#each detail.examples as ex (ex.key)}
+      {#each detail.examples as ex, i (i)}
         <section class="grid gap-1.5 rounded-lg border p-3" aria-label={ex.key}>
           <div class="mono text-[12px]">{ex.key}</div>
           <div class="text-muted-foreground text-[11px] font-medium uppercase">{skip ? 'Stock text now' : 'Stock'}</div>

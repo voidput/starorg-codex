@@ -282,9 +282,10 @@ export interface StartDeps {
 }
 
 /**
- * At app start, once settings are read. With the master switch on: the one-time notice first
- * (an update from a version without patch repos sees it before the first request), then a
- * check of the repos that are due, in the background. On a first run the setup wizard names
+ * At app start, once settings are read. With the master switch on: a check of the repos that
+ * are due, in the background. The start that shows the one-time notice (an update from a
+ * version without patch repos) asks nothing, so the person can switch downloads off before
+ * the first request; the next start, or opening Patches, checks. On a first run the setup wizard names
  * the switch instead, so the notice is only marked as seen and nothing is asked before the
  * wizard is done (opening Patches checks). With the switch off nothing is asked.
  */
@@ -297,6 +298,7 @@ export function startPatchRepos(download: boolean, firstRun: boolean, deps: Star
   if (!deps.seen()) {
     deps.markSeen();
     deps.notify();
+    return;
   }
   void deps.check().catch(() => {});
 }

@@ -87,7 +87,7 @@
     <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span class="break-words">Last check: {repo.error}</span></p>
   {/if}
   {#if repo.load_error}
-    <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span class="break-words">Its patches are not applied: {repo.load_error}. The next check downloads them again.</span></p>
+    <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span class="break-words">Its patches are not applied: {repo.load_error}. The next check tries to download them again.</span></p>
   {/if}
   {#if skipped.length}
     <details class="text-[12px]">
