@@ -1,5 +1,39 @@
 # Changelog
 
+## [1.7.0](https://github.com/voidput/starorg-codex/compare/v1.6.0...v1.7.0) (2026-11-29)
+
+
+### Features
+
+* **app:** name the patch that overrides another ([fd9c2f4](https://github.com/voidput/starorg-codex/commit/fd9c2f42dc9d412eea2e2be9cc084b594053f141))
+* **app:** patch repos contract, real backend and mocks ([9f5eddd](https://github.com/voidput/starorg-codex/commit/9f5eddd300c659f20617ec6549f6268be6cea03f))
+* **app:** patch repos on the Patches screen, Settings and setup ([f39ee3a](https://github.com/voidput/starorg-codex/commit/f39ee3acab811cae61e15f4a4d7108432f9bc207))
+* **blueprints:** "missing for" compare and "Earn it" missions in the finder ([1f125e1](https://github.com/voidput/starorg-codex/commit/1f125e10a10ddc4b9b47290803c55fcee13cea41))
+* **cli:** patches repos and patches check ([b0e3c54](https://github.com/voidput/starorg-codex/commit/b0e3c54b85b9795b9ce95cab047808074169496a))
+* **core:** patch repos core (store, pins, order between tiers) ([6e0273f](https://github.com/voidput/starorg-codex/commit/6e0273fbe0edc80aabe3790334834a823bf0bea4))
+* **data:** per-dataset cache stamps, cache tidying and prebuilt datasets ([63781b3](https://github.com/voidput/starorg-codex/commit/63781b3d376875b7d9651e96a9194a14e7104e2c))
+* **data:** revision-aware dump stamps, background republish check, refining fill rules ([7ee5380](https://github.com/voidput/starorg-codex/commit/7ee5380cd1fc0a32a66421149740e6e76316626a))
+* **loot:** NPC worn gear on the Loot screen, and "worn by" on items ([6ac6956](https://github.com/voidput/starorg-codex/commit/6ac6956b09cdbe09492bf5f46a53962941c6e078))
+* **loot:** show NPC body loot on the Loot screen ([4ef1ad0](https://github.com/voidput/starorg-codex/commit/4ef1ad05580fbc51b4261d5571f9154aa6d41f76))
+* mining tab, NPC loot and gear, mission variants and spawns, prebuilt datasets; StarOrg Tools sync needs no org ([41033da](https://github.com/voidput/starorg-codex/commit/41033da604c944c4291e7b4fc42593f1a6f14798))
+* **mining:** Mining tab on the Commodities screen, and local-only telemetry wording ([cf51bb4](https://github.com/voidput/starorg-codex/commit/cf51bb4da0253db04dcdcf96d63244a19bb82d59))
+* **mining:** quality first in a place's detail, no laser or ship pick ([6285b72](https://github.com/voidput/starorg-codex/commit/6285b7231de815a0485231e4825c7d758c87fa22))
+* **missions:** per-variant mission details on shared descriptions ([32029c7](https://github.com/voidput/starorg-codex/commit/32029c771ca5fb06737c25b9731d85f3105e9a83))
+* **missions:** SPAWNS section with the ships a contract spawns ([8408453](https://github.com/voidput/starorg-codex/commit/840845334ff811f3514757830c5bbc079557f30e))
+* **net:** GitHub transport for patch repos ([7072e61](https://github.com/voidput/starorg-codex/commit/7072e61fff969aebb44a3bc5fba4ac16272b3b52))
+* **patch-repos:** the official repo is live ([1b57508](https://github.com/voidput/starorg-codex/commit/1b57508eb4742e58cad1c56ebfe6c419f4b50da7))
+
+
+### Bug Fixes
+
+* **app:** no patch repo check on the start that shows the notice ([a9f7d5e](https://github.com/voidput/starorg-codex/commit/a9f7d5eeefa484cb46992558aae22a58f9ae1f1b))
+* **cli:** escape patch text in apply and build warnings ([0ec7f6e](https://github.com/voidput/starorg-codex/commit/0ec7f6e44d7bd25c4a4de86467970c9a271a83cf))
+* **gamedata:** NPC gear chances, contested-zone places, doubled belt shares ([8487dd0](https://github.com/voidput/starorg-codex/commit/8487dd0a7ab35564e4ecb0e0591e8657ab44bac5))
+* **missions:** variant labels and shared-text counts in MISSION DETAILS ([9a7c401](https://github.com/voidput/starorg-codex/commit/9a7c401fd6badf42deff8aa9850d0fc6a86ec238))
+* **obtain:** honour V3 entity-class loot entries ([3bb4923](https://github.com/voidput/starorg-codex/commit/3bb4923edde18b0ef7c39c4f0fbea127b1226112))
+* **patch-repos:** review findings on restore, rate limits, locking and review gaps ([22538d8](https://github.com/voidput/starorg-codex/commit/22538d81a182b3d5822eb4668adc738fc97bb98b))
+* **starorg:** blueprint sync needs no org choice ([b912be1](https://github.com/voidput/starorg-codex/commit/b912be15b23a72131659e300ccf0c4d1cf0ec854))
+
 ## [1.6.0](https://github.com/voidput/starorg-codex/compare/v1.5.0...v1.6.0) (2026-11-24)
 
 
