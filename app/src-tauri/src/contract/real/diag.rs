@@ -167,7 +167,7 @@ fn state_of(p: &LoadedPatch, t: Option<&Table>) -> PatchState {
     if !p.enabled {
         return PatchState::Disabled;
     }
-    t.and_then(|t| t.summary.iter().find(|s| s.id == p.file.id))
+    t.and_then(|t| t.summary.iter().find(|s| s.id == p.qid))
         .map(|s| super::convert::patch_state(&s.state))
         .unwrap_or(PatchState::NoData)
 }
@@ -181,6 +181,7 @@ pub fn patch_view(p: &LoadedPatch, t: Option<&Table>) -> PatchView {
         origin: match p.origin {
             patch::PatchOrigin::Builtin => PatchOrigin::BuiltIn,
             patch::PatchOrigin::User { .. } => PatchOrigin::User,
+            patch::PatchOrigin::Repo { .. } => PatchOrigin::BuiltIn,
         },
         state: state_of(p, t),
         enabled: p.enabled,
@@ -437,7 +438,7 @@ pub fn doctor(b: &RealBackend) -> DoctorReport {
             }
         }
     }
-    let set = patch::load_patches(dirs, &[]);
+    let set = patch::load_patches(dirs, patch::PatchSwitches::default(), None);
     let mut patches = vec![chk(
         CheckLevel::Info,
         format!("{} patches loaded", set.patches.len()),

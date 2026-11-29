@@ -695,7 +695,11 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
     };
     // Without a channel: list the patch files only.
     let (set, outcomes, note) = match channel {
-        None => (patch::load_patches(&c.dirs, &[]), None, None),
+        None => (
+            patch::load_patches(&c.dirs, patch::PatchSwitches::default(), None),
+            None,
+            None,
+        ),
         Some(name) => {
             let i = match install(g) {
                 Ok(i) => i,
@@ -772,7 +776,7 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
                     ""
                 }
             );
-            for o in outcomes.iter().flatten().filter(|o| o.patch == p.file.id) {
+            for o in outcomes.iter().flatten().filter(|o| o.patch == p.qid) {
                 let s = serde_json::to_value(o.state).ok();
                 println!(
                     "    {:<24} {}",
@@ -956,7 +960,7 @@ pub fn doctor(g: &GlobalOpts) -> ExitCode {
             "channels": chans,
         }));
     }
-    let set = patch::load_patches(&c.dirs, &[]);
+    let set = patch::load_patches(&c.dirs, patch::PatchSwitches::default(), None);
     let report = json!({
         "schema": JSON_SCHEMA,
         "app_dirs": c.dirs,

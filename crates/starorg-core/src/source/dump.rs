@@ -233,7 +233,7 @@ fn valid_file_name(s: &str) -> bool {
 }
 
 /// Names that differ only in case (they collide on Windows and macOS file systems).
-fn case_collision<'a>(names: impl Iterator<Item = &'a str>) -> Option<String> {
+pub(crate) fn case_collision<'a>(names: impl Iterator<Item = &'a str>) -> Option<String> {
     let mut seen = std::collections::BTreeSet::new();
     names
         .map(str::to_ascii_lowercase)
@@ -289,12 +289,12 @@ fn meta_ok(m: &CacheMeta, tag: &str, dir_name: &str) -> bool {
         && case_collision(m.files.keys().map(String::as_str)).is_none()
 }
 
-fn is_tmp(name: &str) -> bool {
+pub(crate) fn is_tmp(name: &str) -> bool {
     name.contains(".tmp-")
 }
 
 /// Remove `dir` when it is a temp dir older than [`STALE_TMP`].
-fn prune_tmp(dir: &Path) {
+pub(crate) fn prune_tmp(dir: &Path) {
     let old = std::fs::metadata(dir)
         .and_then(|m| m.modified())
         .ok()

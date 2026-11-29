@@ -269,7 +269,14 @@ pub fn current_inputs(
         .map(Path::to_path_buf)
         .unwrap_or_else(|| Profile::path(&data));
     let profile = Profile::load_file(&profile_path).map_err(|e| e.to_string())?;
-    let patches = patch::load_patches(&ctx.dirs, &profile.disabled_patches());
+    let patches = patch::load_patches(
+        &ctx.dirs,
+        patch::PatchSwitches {
+            disabled: &profile.disabled_patches(),
+            enabled: &profile.enabled_patches(),
+        },
+        t.build(),
+    );
     let (overrides_bytes, overrides, overrides_bad) =
         state::load_overrides(&data).map_err(|e| e.to_string())?;
     let setting = ChannelState::load(&data)

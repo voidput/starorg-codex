@@ -1079,7 +1079,17 @@ impl RealBackend {
         let t = Target::new(&f.install, f.id.clone(), ch);
         let inp = apply::current_inputs(self.ctx(), &t, None, None).map_err(internal)?;
         let (eprof, patches) = match profile {
-            Some((p, dis)) => (p.clone(), patch::load_patches(self.dirs(), dis)),
+            Some((p, dis)) => (
+                p.clone(),
+                patch::load_patches(
+                    self.dirs(),
+                    patch::PatchSwitches {
+                        disabled: dis,
+                        enabled: &[],
+                    },
+                    ch.build.as_ref(),
+                ),
+            ),
             None => (
                 inp.profile
                     .enhance()
@@ -1282,8 +1292,15 @@ impl RealBackend {
     fn patch_views(&self, req: &ChannelRef, build: bool) -> CmdResult<Vec<PatchView>> {
         let f = self.resolve(req)?;
         let ch = f.channel(&req.channel)?;
-        let disabled = self.profile_file(&f, ch)?.disabled_patches();
-        let set = patch::load_patches(self.dirs(), &disabled);
+        let prof = self.profile_file(&f, ch)?;
+        let set = patch::load_patches(
+            self.dirs(),
+            patch::PatchSwitches {
+                disabled: &prof.disabled_patches(),
+                enabled: &prof.enabled_patches(),
+            },
+            ch.build.as_ref(),
+        );
         let tbl = if build {
             self.build_table(&f, ch, None, false).ok()
         } else {
@@ -2112,7 +2129,7 @@ impl Backend for RealBackend {
             // The dry-run build reads game data into our cache, keyed by the install id.
             self.register(&mut f)?;
         }
-        let all = patch::load_patches(self.dirs(), &[]);
+        let all = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let disabled = if req.fix_known_bugs {
             Vec::new()
         } else {
@@ -2197,7 +2214,7 @@ impl Backend for RealBackend {
             }
         }
         let id = self.register(&mut f)?;
-        let all = patch::load_patches(self.dirs(), &[]);
+        let all = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let mut set_up = Vec::new();
         let mut skipped = Vec::new();
         for c in &req.channels {
@@ -2953,7 +2970,7 @@ impl Backend for RealBackend {
         self.register(&mut f)?;
         let ch = f.channel(&req.target.channel)?;
         // An unknown id is refused before anything is saved.
-        if !patch::load_patches(self.dirs(), &[])
+        if !patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None)
             .patches
             .iter()
             .any(|p| p.file.id == req.id)
@@ -2986,8 +3003,15 @@ impl Backend for RealBackend {
     fn patch_detail(&self, req: PatchRef) -> CmdResult<PatchDetail> {
         let f = self.resolve(&req.target)?;
         let ch = f.channel(&req.target.channel)?;
-        let disabled = self.profile_file(&f, ch)?.disabled_patches();
-        let set = patch::load_patches(self.dirs(), &disabled);
+        let prof = self.profile_file(&f, ch)?;
+        let set = patch::load_patches(
+            self.dirs(),
+            patch::PatchSwitches {
+                disabled: &prof.disabled_patches(),
+                enabled: &prof.enabled_patches(),
+            },
+            ch.build.as_ref(),
+        );
         let p = set
             .patches
             .iter()
@@ -3016,7 +3040,7 @@ impl Backend for RealBackend {
             .join("-");
         let id = user_patch_id(&req.title, &slug);
         let path = patch::user_patch_path(self.dirs(), &id);
-        let set = patch::load_patches(self.dirs(), &[]);
+        let set = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         if path.exists() || set.patches.iter().any(|p| p.file.id == id) {
             return Err(err(
                 ErrorCode::Invalid,
@@ -3057,7 +3081,7 @@ impl Backend for RealBackend {
             .map_err(|_| err(ErrorCode::Invalid, "the patch file is not UTF-8"))?;
         let p = patch::parse_patch("import.patch.toml", &text)
             .map_err(|e| err(ErrorCode::Invalid, format!("patch refused: {e}")))?;
-        if patch::load_patches(self.dirs(), &[])
+        if patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None)
             .patches
             .iter()
             .any(|x| x.file.id == p.id)
@@ -3083,7 +3107,7 @@ impl Backend for RealBackend {
     }
 
     fn export_user_patch(&self, req: PatchRef) -> CmdResult<PatchExport> {
-        let set = patch::load_patches(self.dirs(), &[]);
+        let set = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let p = set
             .patches
             .iter()
@@ -3112,7 +3136,7 @@ impl Backend for RealBackend {
     }
 
     fn delete_user_patch(&self, req: PatchRef) -> CmdResult<Vec<PatchView>> {
-        let set = patch::load_patches(self.dirs(), &[]);
+        let set = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let p = set
             .patches
             .iter()
