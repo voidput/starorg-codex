@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Preferences: a few app settings worth deciding at setup, all existing Settings fields
-   * (Network, Appearance). Network switches stay off unless turned on here (docs/privacy.md).
+   * (Network, Appearance). Network switches stay off unless turned on here (docs/privacy.md),
+   * except "Download patches from patch repositories", which is on by default as in Settings.
    * The update question is not asked in the Microsoft Store build (the Store updates it).
    * The theme is previewed at once; nothing is saved until Apply.
    */
@@ -48,7 +49,14 @@
       checked={prefs.starorg}
       onchange={(v) => (prefs.starorg = v)}
     />
-    <p class="text-muted-foreground text-[12px]">Both are off unless you turn them on. With them off, StarOrg Codex' own code makes no network request.</p>
+    <SwitchRow
+      id="prefs-patch-repos"
+      label="Download patches from patch repositories"
+      hint="On by default. Asks github.com for new text fixes from the official repository and from repositories you added. The request names only the repository; it sends nothing about you or your game. Off: nothing is requested; patches already downloaded keep applying."
+      checked={prefs.patch_repos ?? true}
+      onchange={(v) => (prefs.patch_repos = v)}
+    />
+    <p class="text-muted-foreground text-[12px]">Updates and StarOrg Tools are off unless you turn them on. With all three off, and Settings → Game data → "Download prebuilt game data" off, StarOrg Codex' own code makes no network request.</p>
   </section>
   <section aria-labelledby="prefs-look" class="grid gap-2">
     <h3 id="prefs-look" class="eyebrow text-muted-foreground">Appearance</h3>

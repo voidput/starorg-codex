@@ -29,6 +29,7 @@
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
  * (game actions allowed too), `&telemetry=gamelog` (Game.log events and People on too); the
  * stream is the synthetic generator (mock-telemetry.ts).
+ * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -49,8 +50,14 @@ import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { createTelemetryMock } from './mock-telemetry';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
+import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
 const clone = <X>(x: X): X => structuredClone(x);
+/** The built-in rows of the sample list (the official copy's row back as its built-in). */
+const builtinRows = (): T.PatchView[] =>
+  SAMPLES.list_patches
+    .filter((x) => x.origin === 'built-in' || x.replaces_builtin)
+    .map((x) => (x.replaces_builtin ? { ...clone(x), origin: 'built-in' as const, repo: null, replaces_builtin: false } : clone(x)));
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   profile_schema: T.ProfileSchema;
@@ -268,6 +275,7 @@ function presetProfile(p: T.Preset): T.Profile {
     branding: all,
     colour_test: false,
     patches_disabled: [],
+    patches_enabled: [],
   };
 }
 
@@ -551,7 +559,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         backups: [],
         profile: presetProfile('recommended'),
         overrides: new Map(),
-        patches: clone(SAMPLES.list_patches.filter((x) => x.origin === 'built-in')),
+        patches: builtinRows(),
         // `&bphint=larger`: another character owns far more (the Blueprints screen's warning).
         active: { mode: 'auto', character: null, resolved: chars[0]!.id, fallback_from: null, larger: params.get('bphint') === 'larger' ? (chars[1]?.id ?? null) : null },
         owned,
@@ -560,7 +568,18 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     }
   }
   const defaultSync = (): T.StarOrgSettings => ({ environment: 'production', import_game_log: true, push_blueprints: false, pull_blueprints: false, pull_fleet: false, auto_sync: false });
-  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync() };
+  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
+  const repoMock = createRepoMock(params);
+  const reposView = () => repoMock.view(settings.patch_repos.download);
+  /** A channel's Patches list, as the Rust mock's `channel_patches`: built-in and own rows (the official copy of REPLACED in its built-in's row while the official repo is on), then repo patches. */
+  const channelPatches = (c: Chan): T.PatchView[] => {
+    const replaces = repoMock.replaces();
+    const own = c.patches.map((x) => (replaces && x.id === REPLACED && x.origin === 'built-in' ? { ...clone(x), origin: 'repo' as const, repo: 'official', replaces_builtin: true } : clone(x)));
+    return [...own, ...repoMock.patches(c.profile)];
+  };
+  const repoRefused = (qid: string) => {
+    if (repoMock.find(qid)) fail('invalid', 'Patches from a repository are switched off or copied, not deleted.');
+  };
   const signedOut = { connected: false, user: null, guild: null, guild_id: null, guilds: [] as T.StarOrgGuild[], expires: null, token_store: null };
   const starorg: T.StarOrgStatus = { ...clone(SAMPLES.starorg_status), ...signedOut, expired: false, sync_characters: [] };
   const signIn = () =>
@@ -583,7 +602,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const listeners = new Set<(p: T.JobProgress) => void>();
   const cancelled = new Set<string>();
   const patchFiles: [T.PatchView, string][] = [];
-  const builtinIds = SAMPLES.list_patches.filter((x) => x.origin === 'built-in').map((x) => x.id);
+  const builtinIds = builtinRows().map((x) => x.id);
   const setupProfile = (req: T.SetupRequest): T.Profile => ({ ...presetProfile(req.preset), patches_disabled: req.fix_known_bugs ? [] : [...builtinIds] });
 
   const addLog = (level: T.LogLevel, job: T.JobKind | null, channel: string | null, message: string) => log.push({ id: nextLog++, time: NOW, level, job, channel, message });
@@ -1268,14 +1287,20 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return detail(req.target, d.row.key);
     },
     list_overrides: ({ req }) => [...chan(req).overrides].map(([key, value]) => ({ key, value, original: table().find((r) => r.key === key)?.original ?? '' })),
-    list_patches: ({ req }) => clone(chan(req).patches),
-    patch_states: ({ req }) => clone(chan(req).patches),
+    list_patches: ({ req }) => channelPatches(chan(req)),
+    patch_states: ({ req }) => channelPatches(chan(req)),
     set_patch_enabled: ({ req }) => {
       const c = chan(req.target);
-      const p = c.patches.find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
-      p.enabled = req.enabled;
-      c.profile.patches_disabled = c.patches.filter((x) => !x.enabled).map((x) => x.id);
-      return clone(p);
+      const r = repoMock.find(req.id);
+      if (r) {
+        switchPatch(c.profile, r.id, r.default_on, req.enabled);
+      } else {
+        const p = c.patches.find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
+        p.enabled = req.enabled;
+        // Repo qids hold a `/`; they keep their own switches.
+        c.profile.patches_disabled = [...c.patches.filter((x) => !x.enabled).map((x) => x.id), ...c.profile.patches_disabled.filter((x) => x.includes('/'))];
+      }
+      return channelPatches(c).find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
     },
     add_user_patch: ({ req }) => {
       if (!req.title.trim() || !req.key.trim()) fail('invalid', 'A patch needs a title and a key.');
@@ -1289,7 +1314,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
             ? 'not-needed'
             : 'applies';
       const slug = req.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-      const view: T.PatchView = { id: `user-${slug}`, title: req.title.trim(), description: req.description.trim(), keys: 1, origin: 'user', state, enabled: true };
+      const view: T.PatchView = { id: `user-${slug}`, title: req.title.trim(), description: req.description.trim(), keys: 1, origin: 'user', state, enabled: true, repo: null, replaces_builtin: false, default_on: true, overridden_by: [] };
       const c = chan(req.target);
       if (c.patches.some((x) => x.id === view.id)) fail('invalid', `A patch with the id ${view.id} exists. Pick another title.`);
       const q = (x: string) => JSON.stringify(x);
@@ -1307,12 +1332,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const c = chan(req);
       const have = new Set(c.patches.map((x) => x.id));
       const found = [...patchFiles].reverse().find(([x]) => !have.has(x.id))?.[0];
-      const pick: T.PatchView = found ?? { id: 'user-synthetic-sample', title: 'Synthetic sample patch', description: 'Imported from a .patch.toml file.', keys: 1, origin: 'user', state: 'applies', enabled: true };
+      const pick: T.PatchView = found ?? { id: 'user-synthetic-sample', title: 'Synthetic sample patch', description: 'Imported from a .patch.toml file.', keys: 1, origin: 'user', state: 'applies', enabled: true, repo: null, replaces_builtin: false, default_on: true, overridden_by: [] };
       if (have.has(pick.id)) fail('invalid', `${pick.title} is already in the list.`);
       c.patches.push(clone(pick));
       return clone(pick);
     },
     export_user_patch: ({ req }) => {
+      repoRefused(req.id);
       const c = chan(req.target);
       const p = c.patches.find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
       let f = patchFiles.find(([x]) => x.id === p.id);
@@ -1323,6 +1349,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return { file_name: `${p.id}.patch.toml`, text: f[1] };
     },
     delete_user_patch: ({ req }) => {
+      repoRefused(req.id);
       const c = chan(req.target);
       const p = c.patches.find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
       if (p.origin === 'built-in') fail('invalid', 'Built-in patches can be switched off, not deleted.');
@@ -1330,9 +1357,66 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       c.profile.patches_disabled = c.profile.patches_disabled.filter((x) => x !== req.id);
       if (!patchFiles.some(([x]) => x.id === p.id)) patchFiles.push([clone(p), '']);
       addLog('info', null, req.target.channel, `Deleted patch ${p.title}`);
-      return clone(c.patches);
+      return channelPatches(c);
     },
-    patch_detail: ({ req }) => patchDetail(chan(req.target).patches.find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`)),
+    patch_detail: ({ req }) => patchDetail(channelPatches(chan(req.target)).find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`)),
+    list_patch_repos: () => reposView(),
+    set_patch_repo_enabled: ({ req }) => {
+      repoMock.setEnabled(req.key, req.enabled);
+      return reposView();
+    },
+    check_patch_repos: ({ req }) => {
+      if (settings.patch_repos.download) repoMock.check(req.key);
+      return reposView();
+    },
+    preview_patch_repo: ({ req }) => {
+      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download patches from patch repositories" under Settings -> Network first.');
+      return repoMock.preview(req.url);
+    },
+    cancel_patch_repo_preview: ({ req }) => {
+      repoMock.cancel(req.key);
+      return null;
+    },
+    add_patch_repo: ({ req }) => {
+      repoMock.add(req.key, req.commit);
+      addLog('info', null, null, `Added patch repository ${req.key} at ${req.commit.slice(0, 7)} (switched off)`);
+      return reposView();
+    },
+    review_patch_repo: ({ req }) => repoMock.review(req.key),
+    accept_patch_repo: ({ req }) => {
+      repoMock.accept(req.key, req.commit);
+      addLog('info', null, null, `Accepted the update of ${req.key} (${req.commit.slice(0, 7)})`);
+      return reposView();
+    },
+    remove_patch_repo: ({ req }) => {
+      repoMock.remove(req.key);
+      const prefix = `${req.key}/`;
+      for (const c of chans.values()) {
+        c.profile.patches_disabled = c.profile.patches_disabled.filter((x) => !x.startsWith(prefix));
+        c.profile.patches_enabled = c.profile.patches_enabled.filter((x) => !x.startsWith(prefix));
+      }
+      addLog('info', null, null, `Removed patch repository ${req.key}`);
+      return reposView();
+    },
+    copy_patch_to_own: ({ req }) => {
+      const c = chan(req.target);
+      const v = channelPatches(c).find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
+      if (v.origin !== 'repo') fail('invalid', 'Only patches from a repository are copied; this one can be edited or exported.');
+      const base = `user-${v.id.split('/').pop()}`;
+      let id = base;
+      for (let n = 2; c.patches.some((x) => x.id === id); n++) id = `${base}-${n}`;
+      const copy: T.PatchView = { ...clone(v), id, title: `${v.title} (copy)`, origin: 'user', state: 'applies', enabled: true, repo: null, replaces_builtin: false, default_on: true, overridden_by: [] };
+      c.patches.push(copy);
+      if (v.replaces_builtin) {
+        const b = c.patches.find((x) => x.id === v.id);
+        if (b) b.enabled = false;
+        c.profile.patches_disabled.push(v.id);
+      } else {
+        switchPatch(c.profile, v.id, v.default_on, false);
+      }
+      addLog('info', null, req.target.channel, `Copied ${v.id} to your own patch ${id}; the repository's copy is off in ${req.target.channel}`);
+      return clone(copy);
+    },
     activity: ({ limit }) => clone(log.slice(-limit).reverse()),
     get_settings: () => clone(settings),
     save_settings: ({ req }) => {

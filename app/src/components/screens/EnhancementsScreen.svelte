@@ -36,6 +36,7 @@
   import { cn } from '@/lib/utils';
   import { LINKS, openLink } from '@/lib/links';
   import { fetchUexNow } from '@/lib/uex';
+  import { withPreset } from '@/lib/presets';
 
   type Tab = 'general' | CategoryId | 'blueprints' | 'name-tags' | 'quest-items';
 
@@ -178,7 +179,7 @@
   async function usePreset(p: Preset) {
     try {
       const prof = await api.presetProfile(p);
-      draft = { ...prof, patches_disabled: draft?.patches_disabled ?? [] };
+      draft = withPreset(prof, draft);
     } catch (e) {
       toast('error', 'Preset not loaded', toContractError(e).message);
     }
@@ -226,7 +227,7 @@
   // "Fix known text bugs" = no built-in fix in patches_disabled (spec 4.5; Patches lists each).
   // The hand-written quest hints are a built-in patch too, with their own switch (addendum §13).
   const QUEST_PATCH = 'quest-items';
-  const builtin = $derived(patches.filter((p) => p.origin === 'built-in' && p.id !== QUEST_PATCH).map((p) => p.id));
+  const builtin = $derived(patches.filter((p) => (p.origin === 'built-in' || p.replaces_builtin) && p.id !== QUEST_PATCH).map((p) => p.id));
   const questPack = $derived(patches.some((p) => p.id === QUEST_PATCH));
   const questPackOn = $derived(!!draft && questPack && !draft.patches_disabled.includes(QUEST_PATCH));
   const setQuestPack = (on: boolean) =>

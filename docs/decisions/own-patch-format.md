@@ -1,13 +1,14 @@
 ---
 title: Our own patch format for CIG data bugs
 tags: [docs, decisions]
-updated: 2026-11-22
+updated: 2026-11-29
 ---
 
 # Our own patch format for CIG data bugs
 
 Status: accepted (2026-11-14), revised the same day after review; extended 2026-11-22
-(curated `fill_name` names)
+(curated `fill_name` names) and 2026-11-29 (patch repos: `revision`, an order between tiers,
+`overridden`)
 
 ## Context
 
@@ -36,8 +37,8 @@ A patch is a TOML file (`<id>.patch.toml`, `schema = 1`) with two kinds of entry
   player-visible text needs the correction.
   - `append_from` takes a named part of the other key. The default is `generated`: only the
     text our generators added, not CIG's prose.
-  - All loc patches read from one snapshot taken before any of them writes, so there is no
-    ordering between patches and no cycles.
+  - All loc patches read from one snapshot taken before any of them writes, so what an
+    entry reads never depends on another patch and there are no cycles.
 
 Guards: a data entry carries `expect` (a loc key). A loc entry carries `expect_sha256` of the
 stock value. Patch files never contain CIG's prose.
@@ -62,7 +63,23 @@ The engine reports one state per entry and never fails the build:
   already has the target value; a loc entry tied (`requires`) to a data entry that is not
   needed; a `set`/`replace`/`append`/`prepend` whose result is already in the stock value;
 - `target-changed`: it is something else, so the entry is skipped with a warning;
-- `nothing-to-add`, `missing`, `out-of-range`, `conflict`.
+- `nothing-to-add`, `missing`, `out-of-range`, `conflict`;
+- `overridden`: a patch later in the order writes the same key and takes it. Not a warning.
+
+**Order between tiers** (2026-11-29, [patch repos](../plans/specs/patch-repos.md)). Patches
+also come from git repositories, so there is now an order for who writes a key, lowest
+first: built-in, the official repo, added repos in list order, own patches. Each loc entry is
+evaluated alone, as before; then, per key and from the highest rank down, a rank with two or
+more writers gets `conflict` and does not take the key (two entries of one tier still never
+pick a winner), a single writer that `applies` or is `not-needed` takes it and every lower
+writer is `overridden`, and a single writer in any other state keeps that state and passes
+the key down. So a person's own edit always beats a repo, and a patch whose guard no longer
+matches does not block an older fix that still does. Disabled and out-of-range patches do not
+compete. Patches are named by a qualified id (`<id>`, or `<repo key>/<id>` for a repo patch).
+
+**`revision`** (2026-11-29): an optional whole number, 0 when absent, read in every file. It
+means something only for an official-repo copy of a built-in patch: the copy is used in place
+of the built-in on a known build inside its range when its `revision` is higher.
 
 **Build range.** `builds` compares the game version taken from `Data.Branch`
 (`sc-alpha-4.10.0-hotfix` → 4.10.0) and, for exact builds, `RequestedP4ChangeNum`.

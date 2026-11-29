@@ -38,6 +38,7 @@
   import TelemetryScreen from '@/components/screens/TelemetryScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
 
@@ -101,6 +102,8 @@
       void updates.init();
       // Whether Live telemetry is on (the sidebar shows its screen): config.toml and USER.cfg reads.
       void telemetry.load();
+      // Patch repos: the one-time notice, then a background check of the repos that are due.
+      patchReposAtStart();
     });
   });
 </script>

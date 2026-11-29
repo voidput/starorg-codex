@@ -32,6 +32,8 @@ pub struct Table {
     /// Lower-case key -> row.
     pub index: HashMap<String, usize>,
     pub summary: Vec<patch::PatchOutcome>,
+    /// The qids that took a key from each patch with an `overridden` entry, by qid.
+    pub overridden_by: HashMap<String, Vec<String>>,
     pub counts: ApplyCounts,
     /// "Also used by" per row (Q-G3), from the group index.
     pub also: Vec<Vec<String>>,
@@ -292,11 +294,26 @@ pub fn build(i: &Inputs<'_>) -> Table {
         info,
         index,
         summary: patch::summarise(i.patches, &merged.patch_outcomes),
+        overridden_by: overridden_by(&merged.patch_outcomes),
         counts,
         also,
         owners: i.owners.clone(),
         search: std::sync::OnceLock::new(),
     }
+}
+
+/// Who took the keys of each overridden patch, in the order first seen, without repeats.
+fn overridden_by(outcomes: &[patch::EntryOutcome]) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for o in outcomes {
+        if let Some(t) = o.overridden_by() {
+            let v = out.entry(o.patch.clone()).or_default();
+            if !v.iter().any(|x| x == t) {
+                v.push(t.to_string());
+            }
+        }
+    }
+    out
 }
 
 impl Table {

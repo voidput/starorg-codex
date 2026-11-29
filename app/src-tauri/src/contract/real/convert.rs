@@ -432,6 +432,7 @@ pub fn profile_to(core: &ep::Profile, disabled: Vec<String>) -> CmdResult<Profil
         branding: core.branding,
         colour_test: core.colour_test,
         patches_disabled: disabled,
+        patches_enabled: Vec::new(),
     })
 }
 
@@ -497,7 +498,9 @@ pub fn profile_of(file: &state::Profile) -> CmdResult<Profile> {
     let core = file
         .enhance()
         .map_err(|e| err(ErrorCode::Invalid, format!("profile.toml: {e}")))?;
-    profile_to(&core, file.disabled_patches())
+    let mut p = profile_to(&core, file.disabled_patches())?;
+    p.patches_enabled = file.enabled_patches();
+    Ok(p)
 }
 
 /// Write `p` into a `profile.toml` table, keeping keys we do not know. A profile equal to
@@ -532,15 +535,17 @@ pub fn store_profile(file: &mut state::Profile, p: &Profile) -> CmdResult<()> {
         .and_then(|v| v.as_table())
         .cloned()
         .unwrap_or_default();
-    patches.insert(
-        "disabled".into(),
-        toml::Value::Array(
-            p.patches_disabled
-                .iter()
-                .map(|s| toml::Value::String(s.clone()))
-                .collect(),
-        ),
-    );
+    let list = |l: &[String]| {
+        toml::Value::Array(l.iter().map(|s| toml::Value::String(s.clone())).collect())
+    };
+    patches.insert("disabled".into(), list(&p.patches_disabled));
+    // `enabled` (opt-in repo patches switched on) only when it holds something, so a
+    // profile without repo patches stays as before.
+    if p.patches_enabled.is_empty() {
+        patches.remove("enabled");
+    } else {
+        patches.insert("enabled".into(), list(&p.patches_enabled));
+    }
     t.insert("patches".into(), toml::Value::Table(patches));
     // The core must read back exactly what was asked for (header rules, EM numbers).
     let next = state::Profile { table: t };
@@ -559,12 +564,13 @@ pub fn preset(p: Preset) -> Profile {
     preset_profile(p)
 }
 
-/// Built-in patch ids (what "Fix known text bugs" off switches off).
+/// Built-in patch ids (what "Fix known text bugs" off switches off), official copies that
+/// replace a built-in included: they keep the built-in's id and switch.
 pub fn builtin_patch_ids(set: &patch::PatchSet) -> Vec<String> {
     set.patches
         .iter()
-        .filter(|p| matches!(p.origin, patch::PatchOrigin::Builtin))
-        .map(|p| p.file.id.clone())
+        .filter(|p| matches!(p.origin, patch::PatchOrigin::Builtin) || p.replaces_builtin)
+        .map(|p| p.qid.clone())
         .collect()
 }
 
@@ -582,6 +588,21 @@ mod tests {
         assert!(!file.table.contains_key("enhance"));
         assert_eq!(file.schema(), state::PROFILE_SCHEMA);
         assert_eq!(file.disabled_patches(), vec!["x".to_string()]);
+        assert!(
+            !file.table["patches"]
+                .as_table()
+                .unwrap()
+                .contains_key("enabled")
+        );
+        // Opt-in repo patches switched on: `[patches] enabled`, read back.
+        let mut on = p.clone();
+        on.patches_enabled = vec!["official/pure-ore".into()];
+        let mut with = file.clone();
+        store_profile(&mut with, &on).unwrap();
+        assert_eq!(with.enabled_patches(), on.patches_enabled);
+        assert_eq!(profile_of(&with).unwrap(), on);
+        store_profile(&mut with, &p).unwrap();
+        assert!(with.enabled_patches().is_empty());
         assert_eq!(file.table["future"].as_integer(), Some(1));
         // A few changes: only they are written, and they read back.
         let mut q = p.clone();

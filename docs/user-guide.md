@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-11-25
+updated: 2026-11-29
 ---
 
 # User guide
@@ -179,14 +179,86 @@ settings.
 ## Patches (text fixes)
 
 The Patches screen lists the built-in fixes for known text bugs (on unless you switch them off;
-*Fix known CIG text bugs* in Enhancements switches them all) and your own patches. Each patch
-checks the original text first, so a fix CIG already made is skipped as *not needed* and a
-changed text is skipped as *target changed* instead of overwritten. **Add patch** creates your
-own edit; patches can be exported to a file and imported again (patch packs).
+*Fix known CIG text bugs* in Enhancements switches them all), the patches of patch repositories
+(below) and your own patches. Each patch checks the original text first, so a fix CIG already
+made is skipped as *not needed* and a changed text is skipped as *target changed* instead of
+overwritten. **Add patch** creates your own edit; patches can be exported to a file and
+imported again (patch packs).
 
 The list shows at once. Working out each patch's state needs the build's full text table, so on
 the first visit after a start or a change the badges read *Checking…* for a moment and then
 fill in.
+
+### Patch repositories
+
+Fixes can also come from public GitHub repositories of patch files, so a fix reaches you
+without an app update. A repository's patches change text only: no code, no game data. The list
+groups patches by where they come from: *Built-in*, the official repository, each repository
+you added (headed `<owner>/<name>`), and *Your own patches*.
+
+- **The official repository** (`voidput/starorg-codex-patches`, headed *Official StarOrg Codex
+  patches*) is always listed and cannot be removed. Its updates are used as soon as they are
+  downloaded, without a review. Until the app knows the repository, its header says *Not
+  published yet* and nothing is asked for.
+- **A newer copy of a built-in fix.** When the official repository has a newer copy of a
+  built-in patch, and your installed build is known and inside the copy's builds, the copy is
+  used instead: the row moves under the official repository with a *Replaces built-in* badge and
+  keeps the built-in's switch (a built-in you switched off stays off). Otherwise, or when the
+  official repository is off or its copy cannot be read, the built-in applies.
+- **Switches.** Each repository has a switch in its header, and each patch keeps its own (per
+  channel, as before). A repository that is off is not checked and its patches are not applied;
+  what it downloaded is kept. Switching one on checks it at once. Re-apply a channel to use a
+  change. Settings -> Network -> "Download patches from patch repositories" (on by default) is
+  the switch for asking GitHub at all: with it off nothing is requested, and patches already
+  downloaded keep applying.
+- **Adding one.** **Add repository** asks for an address (`https://github.com/<owner>/<name>`,
+  nothing else; at most 20 added repositories), then shows a notice that its author can change
+  the game's text, with the address in full. Nothing is downloaded until you press **Fetch**
+  (with downloading switched off it says to turn that on first). You then see the name it gives
+  itself, its description and every patch with every entry it brings. **Add** keeps that
+  version, switched off; **Cancel** (or closing the dialog) deletes what was fetched. Switch the
+  repository on to apply its patches. A repository added from the command line reads *Not
+  reviewed yet* and cannot be switched on until you press **Review** and add it the same way.
+- **Reviewing an update.** An added repository's updates wait for you: its header shows
+  *Update waiting* and **Review update**. The review starts with a count ("3 changed, 1 new, 1
+  removed") and lists new patches with every entry, removed patches, every changed field of a
+  changed patch or entry (a dropped guard is marked), patches whose default changed, and files
+  that could not be read. Until you press **Accept update**, apply keeps using the version you
+  accepted before. When the repository changed again while you looked, nothing is accepted and
+  the new review is shown.
+- **Each header** also has the date of the version in use and its patch count, **Check now**
+  (the reason shows below it when it cannot be pressed), the last check's error, files that
+  were skipped (with why), and for an added repository the name it gives itself (*Calls itself
+  "..."*) and **Remove** (it also deletes what it downloaded and removes its patch switches from
+  every channel).
+- **Opt-in patches.** A repository can list patches that start off, for taste rather than fixes
+  (renames, labels). They read *Off by default* until you switch them on in a channel.
+- **Overridden.** When two patches change the same text, the later one wins: built-in, then the
+  official repository, then added repositories in list order, then your own patches. The
+  earlier one reads *Overridden by <patch>* and writes nothing; that is not a problem and not a
+  warning. A later patch whose check of the original text fails does not block an earlier one
+  that still matches. Two patches of the same level on one text are a *conflict*, and neither
+  applies.
+- **Copy to own patches** on a repository's patch writes an own patch you can edit (id
+  `user-<id>`, title with " (copy)"). The repository's copy is then off in this channel only; in
+  other channels both are on and your own copy wins by the order.
+- **When the app asks GitHub:** at start (in the background), when you open Patches, at most
+  every 6 hours per repository (30 minutes after a failed check), and at once on **Check now**,
+  **Fetch** and when you switch a repository on. When GitHub's request limit is used up, the
+  header says until when, and nothing is asked before then. After an update from a version
+  without this, a one-time notice says so, with a way to the switch. See [privacy](privacy.md).
+  A downloaded file that is later changed or deleted on disk is not applied, and the next check
+  downloads the same version again.
+
+Command line: `starorg-codex patches --channel LIVE` shows each patch's origin and id
+(`official/<id>`, `<owner>/<name>/<id>`); `patches repos` lists the repositories with their
+version in use, waiting updates, errors and skipped files; `repos add <url>` records one,
+switched off and not reviewed (review it in the app); `repos enable|disable <url>` (also for the
+official address; an added repository must be reviewed first); `repos remove <url>`; `repos
+accept <url>` prints the review of a waiting update and changes nothing, `--yes` accepts it.
+`patches check <dir>` checks a repository folder with the same rules and limits as a download
+and exits 1 on any error. The command-line tool never downloads anything itself: it uses what
+the app downloaded.
 
 ## Strings
 
@@ -881,6 +953,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | `remove --all` | Back to stock |
 | `backups --channel LIVE` / `restore --channel LIVE --backup <id>` | List and restore backups |
 | `patches --channel LIVE` | Patches and their outcome |
+| `patches repos [add\|remove\|enable\|disable\|accept]` / `patches check <dir>` | Patch repositories ([Patches](#patch-repositories)); `check` validates a repository folder |
 | `blueprints scan\|characters\|list\|use\|import\|reimport\|rescan` | Owned blueprints per character |
 | `fleet import\|list\|match\|clear` | Fleet for ship order and names |
 | `hook install\|uninstall\|status` | LUG Helper launch hooks (Linux) |

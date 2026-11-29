@@ -424,12 +424,12 @@ mod tests {
         ];
         let text = "schema = 1\nid = \"p\"\ntitle = \"t\"\n[[loc]]\nkey = \"a\"\nop = \"append\"\nvalue = \" <EM4>bad\"\n";
         let set = PatchSet {
-            patches: vec![LoadedPatch {
-                file: parse_patch("p", text).unwrap(),
-                origin: PatchOrigin::Builtin,
-                sha256: String::new(),
-                enabled: true,
-            }],
+            patches: vec![LoadedPatch::local(
+                parse_patch("p", text).unwrap(),
+                PatchOrigin::Builtin,
+                String::new(),
+                true,
+            )],
             errors: vec![],
         };
         let overrides = vec![
@@ -542,12 +542,12 @@ mod tests {
             [[loc]]\nkey = \"item_Name_three\"\nop = \"set\"\nvalue = \"[PLACEHOLDER]\"\nfill_name = true\n\
             [[loc]]\nkey = \"a\"\nop = \"set\"\nvalue = \"Not Alpha\"\nfill_name = true\n";
         let set = PatchSet {
-            patches: vec![LoadedPatch {
-                file: parse_patch("names", text).unwrap(),
-                origin: PatchOrigin::Builtin,
-                sha256: String::new(),
-                enabled: true,
-            }],
+            patches: vec![LoadedPatch::local(
+                parse_patch("names", text).unwrap(),
+                PatchOrigin::Builtin,
+                String::new(),
+                true,
+            )],
             errors: vec![],
         };
         let overrides = vec![Override {

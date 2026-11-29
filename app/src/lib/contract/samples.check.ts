@@ -68,6 +68,12 @@ interface Samples {
   set_override: T.OverrideResult;
   set_override_rejected: T.OverrideResult;
   list_patches: T.PatchView[];
+  list_patches_with_repos: T.PatchView[];
+  list_patch_repos: T.PatchReposView;
+  review_patch_repo: T.RepoReview;
+  preview_patch_repo: T.RepoReview;
+  add_patch_repo: T.PatchReposView;
+  copy_patch_to_own: T.PatchView;
   activity: T.LogEntry[];
   blueprint_finder: T.BlueprintFinder;
   blueprint_finder_live: T.BlueprintFinder;

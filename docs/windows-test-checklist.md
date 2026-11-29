@@ -106,8 +106,9 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 
 ## 9. Odds and ends
 
-- [ ] Settings -> Network: everything is off by default. Turning on "Check for updates" and pressing
-      Check now gives a result (or a clear "can't see releases" message).
+- [ ] Settings -> Network: everything is off by default except "Download patches from patch
+      repositories". Turning on "Check for updates" and pressing Check now gives a result (or a
+      clear "can't see releases" message).
 - [ ] Activity -> Diagnostics: export a report. Open it: your Windows user name does not appear.
 - [ ] Close and reopen the app: it does not ask to set up again; LIVE state is as you left it.
 - [ ] Uninstall from Settings -> Apps, after Remove: the game folder has no `global.ini` from us.

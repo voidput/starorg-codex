@@ -310,7 +310,168 @@ fn samples() -> Value {
     let (storage, cleared) = storage_samples();
     v["storage_status"] = json!(storage);
     v["storage_clear_assets"] = json!(cleared);
+    for (k, x) in patch_repo_samples() {
+        v[k] = x;
+    }
     v
+}
+
+/// Patch repos on a fresh mock: the list, a waiting update's review, the Add dialog's
+/// review, and Copy to own patches.
+fn patch_repo_samples() -> Vec<(&'static str, Value)> {
+    let b = MockBackend::default();
+    set_up(&b);
+    let review = b
+        .review_patch_repo(RepoKeyRequest {
+            key: "someorg/synthetic-pack".into(),
+        })
+        .unwrap();
+    let preview = b
+        .preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/OtherOrg/org-names.git".into(),
+        })
+        .unwrap();
+    let added = b
+        .add_patch_repo(RepoCommitRequest {
+            key: preview.key.clone(),
+            commit: preview.commit.clone(),
+        })
+        .unwrap();
+    let copied = b
+        .copy_patch_to_own(PatchRef {
+            target: live(),
+            id: "someorg/synthetic-pack/syn-short-labels".into(),
+        })
+        .unwrap();
+    vec![
+        (
+            "list_patch_repos",
+            json!(MockBackend::default().list_patch_repos().unwrap()),
+        ),
+        ("review_patch_repo", json!(review)),
+        ("preview_patch_repo", json!(preview)),
+        ("add_patch_repo", json!(added)),
+        ("copy_patch_to_own", json!(copied)),
+        (
+            "list_patches_with_repos",
+            json!(b.list_patches(live()).unwrap()),
+        ),
+    ]
+}
+
+#[test]
+fn mock_patch_repos_add_review_accept_remove() {
+    let b = MockBackend::default();
+    set_up(&b);
+    let v = b.list_patch_repos().unwrap();
+    assert!(v.download);
+    assert_eq!(v.repos[0].key, "official");
+    assert!(v.repos[0].official && v.repos[0].declared_name.is_none());
+    let added = &v.repos[1];
+    assert!(added.candidate.is_some() && !added.skipped.is_empty());
+    // The official copy is one row with the built-in's id; the opt-in patch starts off.
+    let list = b.list_patches(live()).unwrap();
+    let pair = list.iter().find(|p| p.id == "syn-typo-cargo").unwrap();
+    assert!(pair.replaces_builtin && pair.origin == PatchOrigin::Repo);
+    let pure = list
+        .iter()
+        .find(|p| p.id == "official/syn-pure-ore")
+        .unwrap();
+    assert!(!pure.enabled && !pure.default_on);
+    // Switching it on lists it in `patches_enabled`; off again, in neither list.
+    let on = b
+        .set_patch_enabled(PatchToggle {
+            target: live(),
+            id: pure.id.clone(),
+            enabled: true,
+        })
+        .unwrap();
+    assert!(on.enabled);
+    let p = b.get_profile(live()).unwrap();
+    assert_eq!(p.patches_enabled, ["official/syn-pure-ore"]);
+    b.set_patch_enabled(PatchToggle {
+        target: live(),
+        id: pure.id.clone(),
+        enabled: false,
+    })
+    .unwrap();
+    let p = b.get_profile(live()).unwrap();
+    assert!(p.patches_enabled.is_empty() && p.patches_disabled.is_empty());
+    // Accept names the commit shown; another one is refused.
+    let review = b
+        .review_patch_repo(RepoKeyRequest {
+            key: added.key.clone(),
+        })
+        .unwrap();
+    assert_eq!(review.diff.changed, 1);
+    let wrong = RepoCommitRequest {
+        key: added.key.clone(),
+        commit: "5".repeat(40),
+    };
+    assert_eq!(
+        b.accept_patch_repo(wrong).unwrap_err().code,
+        ErrorCode::Stale
+    );
+    let v = b
+        .accept_patch_repo(RepoCommitRequest {
+            key: added.key.clone(),
+            commit: review.commit.clone(),
+        })
+        .unwrap();
+    assert!(v.repos[1].candidate.is_none());
+    // Add: off at first; a repo with no pin cannot be switched on.
+    let pre = b
+        .preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/a/b".into(),
+        })
+        .unwrap();
+    assert_eq!(
+        b.preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/voidput/starorg-codex-patches".into(),
+        })
+        .unwrap_err()
+        .code,
+        ErrorCode::Invalid
+    );
+    let v = b
+        .add_patch_repo(RepoCommitRequest {
+            key: pre.key.clone(),
+            commit: pre.commit.clone(),
+        })
+        .unwrap();
+    assert!(!v.repos.iter().find(|r| r.key == "a/b").unwrap().enabled);
+    // Remove drops the repo and its switches; the official one cannot be removed.
+    b.set_patch_enabled(PatchToggle {
+        target: live(),
+        id: "someorg/synthetic-pack/syn-short-ships".into(),
+        enabled: false,
+    })
+    .unwrap();
+    let v = b
+        .remove_patch_repo(RepoKeyRequest {
+            key: added.key.clone(),
+        })
+        .unwrap();
+    assert!(v.repos.iter().all(|r| r.key != added.key));
+    assert!(b.get_profile(live()).unwrap().patches_disabled.is_empty());
+    assert!(
+        b.remove_patch_repo(RepoKeyRequest {
+            key: "official".into()
+        })
+        .is_err()
+    );
+    // Master switch off: Fetch says so.
+    let mut st = b.get_settings().unwrap();
+    st.patch_repos.download = false;
+    b.save_settings(st).unwrap();
+    assert_eq!(
+        b.preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/c/d".into(),
+        })
+        .unwrap_err()
+        .code,
+        ErrorCode::NetworkOff
+    );
 }
 
 /// Settings > Storage on the mock: with a played sound in the asset cache, then cleared.
@@ -652,6 +813,7 @@ fn ts_unions_list_every_variant() {
                 E::NotImplemented,
                 E::Internal,
                 E::DevDisabled,
+                E::Stale,
             ]),
         ),
         (
@@ -872,11 +1034,28 @@ fn ts_unions_list_every_variant() {
                 PatchState::NoData,
                 PatchState::Retired,
                 PatchState::Checking,
+                PatchState::Overridden,
             ]),
         ),
         (
             "PatchOrigin",
-            names(&[PatchOrigin::BuiltIn, PatchOrigin::User]),
+            names(&[PatchOrigin::BuiltIn, PatchOrigin::User, PatchOrigin::Repo]),
+        ),
+        (
+            "RepoCheckReason",
+            names(&[
+                RepoCheckReason::Start,
+                RepoCheckReason::Screen,
+                RepoCheckReason::Manual,
+            ]),
+        ),
+        (
+            "RepoDiffKind",
+            names(&[
+                RepoDiffKind::New,
+                RepoDiffKind::Removed,
+                RepoDiffKind::Changed,
+            ]),
         ),
         ("ShopCategory", names(&ShopCategory::ALL)),
         (
@@ -2736,7 +2915,8 @@ fn fix_known_bugs_off_disables_every_built_in_patch() {
         .list_patches(hotfix())
         .unwrap()
         .into_iter()
-        .filter(|p| p.origin == PatchOrigin::BuiltIn)
+        // An official copy that replaces a built-in keeps its id and switch.
+        .filter(|p| p.origin == PatchOrigin::BuiltIn || p.replaces_builtin)
         .map(|p| p.id)
         .collect();
     assert_eq!(p.patches_disabled, ids);
@@ -2812,7 +2992,11 @@ fn contract_matches_core_names() {
     let b = MockBackend::default();
     let p = serde_json::to_value(b.preset_profile(Preset::Recommended).unwrap()).unwrap();
     let mut want = rust_fields(&profile, "Profile");
-    want.extend(["preset".to_string(), "patches_disabled".to_string()]);
+    want.extend([
+        "preset".to_string(),
+        "patches_disabled".to_string(),
+        "patches_enabled".to_string(),
+    ]);
     want.sort();
     assert_eq!(json_keys(&p), want, "Profile");
     let mut tags = rust_fields(&profile, "Tags");

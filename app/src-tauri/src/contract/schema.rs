@@ -73,6 +73,7 @@ pub fn preset_profile(p: Preset) -> Profile {
         branding: all,
         colour_test: false,
         patches_disabled: Vec::new(),
+        patches_enabled: Vec::new(),
     }
 }
 

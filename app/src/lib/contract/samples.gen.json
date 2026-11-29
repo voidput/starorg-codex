@@ -41,12 +41,93 @@
       "time": "2026-11-14T21:30:05Z"
     }
   ],
+  "add_patch_repo": {
+    "download": true,
+    "rate_limited_until": null,
+    "repos": [
+      {
+        "candidate": null,
+        "checked_at": "2026-11-14T21:30:05Z",
+        "config_error": null,
+        "declared_name": null,
+        "description": "Text fixes between app releases.",
+        "enabled": true,
+        "error": null,
+        "heading": "Official StarOrg Codex patches",
+        "key": "official",
+        "load_error": null,
+        "official": true,
+        "patches": 2,
+        "pin": {
+          "commit": "1111111111111111111111111111111111111111",
+          "date": "2026-11-12T10:00:00Z"
+        },
+        "published": true,
+        "skipped": [],
+        "url": "https://github.com/voidput/starorg-codex-patches"
+      },
+      {
+        "candidate": {
+          "commit": "3333333333333333333333333333333333333333",
+          "date": "2026-11-13T09:00:00Z"
+        },
+        "checked_at": "2026-11-14T21:30:05Z",
+        "config_error": null,
+        "declared_name": "Synthetic label pack",
+        "description": "Shorter labels for synthetic components.",
+        "enabled": true,
+        "error": null,
+        "heading": "someorg/synthetic-pack",
+        "key": "someorg/synthetic-pack",
+        "load_error": null,
+        "official": false,
+        "patches": 1,
+        "pin": {
+          "commit": "2222222222222222222222222222222222222222",
+          "date": "2026-11-05T09:00:00Z"
+        },
+        "published": true,
+        "skipped": [
+          {
+            "error": "patches from a repository may change text only",
+            "name": "broken.patch.toml"
+          }
+        ],
+        "url": "https://github.com/someorg/synthetic-pack"
+      },
+      {
+        "candidate": null,
+        "checked_at": "2026-11-14T21:30:05Z",
+        "config_error": null,
+        "declared_name": "Synthetic org names",
+        "description": "Org-specific labels (synthetic).",
+        "enabled": false,
+        "error": null,
+        "heading": "otherorg/org-names",
+        "key": "otherorg/org-names",
+        "load_error": null,
+        "official": false,
+        "patches": 1,
+        "pin": {
+          "commit": "4444444444444444444444444444444444444444",
+          "date": "2026-11-14T08:00:00Z"
+        },
+        "published": true,
+        "skipped": [],
+        "url": "https://github.com/otherorg/org-names"
+      }
+    ]
+  },
   "add_user_patch": {
+    "default_on": true,
     "description": "Synthetic user patch.",
     "enabled": true,
     "id": "user-sample-label-fix",
     "keys": 1,
     "origin": "user",
+    "overridden_by": [],
+    "replaces_builtin": false,
+    "repo": null,
     "state": "applies",
     "title": "Sample label fix"
   },
@@ -7462,6 +7543,19 @@
     "state": "ready"
   },
   "contract": 1,
+  "copy_patch_to_own": {
+    "default_on": true,
+    "description": "Drops the size word from synthetic cooler names.",
+    "enabled": true,
+    "id": "user-syn-short-labels",
+    "keys": 1,
+    "origin": "user",
+    "overridden_by": [],
+    "replaces_builtin": false,
+    "repo": null,
+    "state": "applies",
+    "title": "Short component labels (copy)"
+  },
   "dev_add_source": [
     {
       "build": "4.10.0-mock",
@@ -15782,6 +15876,7 @@
     "obtain_prices": false,
     "obtain_shops": false,
     "patches_disabled": [],
+    "patches_enabled": [],
     "preset": "recommended",
     "quest_hints": true,
     "ship_weapons": true,
@@ -15847,6 +15942,9 @@
       "published_dumps": false,
       "starorg": true,
       "uex": false
+    },
+    "patch_repos": {
+      "download": true
     },
     "safe_gpu": false,
     "starorg": {
@@ -16024,51 +16122,246 @@
       "value": "My cooler"
     }
   ],
+  "list_patch_repos": {
+    "download": true,
+    "rate_limited_until": null,
+    "repos": [
+      {
+        "candidate": null,
+        "checked_at": "2026-11-14T21:30:05Z",
+        "config_error": null,
+        "declared_name": null,
+        "description": "Text fixes between app releases.",
+        "enabled": true,
+        "error": null,
+        "heading": "Official StarOrg Codex patches",
+        "key": "official",
+        "load_error": null,
+        "official": true,
+        "patches": 2,
+        "pin": {
+          "commit": "1111111111111111111111111111111111111111",
+          "date": "2026-11-12T10:00:00Z"
+        },
+        "published": true,
+        "skipped": [],
+        "url": "https://github.com/voidput/starorg-codex-patches"
+      },
+      {
+        "candidate": {
+          "commit": "3333333333333333333333333333333333333333",
+          "date": "2026-11-13T09:00:00Z"
+        },
+        "checked_at": "2026-11-14T21:30:05Z",
+        "config_error": null,
+        "declared_name": "Synthetic label pack",
+        "description": "Shorter labels for synthetic components.",
+        "enabled": true,
+        "error": null,
+        "heading": "someorg/synthetic-pack",
+        "key": "someorg/synthetic-pack",
+        "load_error": null,
+        "official": false,
+        "patches": 1,
+        "pin": {
+          "commit": "2222222222222222222222222222222222222222",
+          "date": "2026-11-05T09:00:00Z"
+        },
+        "published": true,
+        "skipped": [
+          {
+            "error": "patches from a repository may change text only",
+            "name": "broken.patch.toml"
+          }
+        ],
+        "url": "https://github.com/someorg/synthetic-pack"
+      }
+    ]
+  },
   "list_patches": [
     {
+      "default_on": true,
       "description": "Fixes a misspelt unit in synthetic cargo descriptions.",
       "enabled": true,
       "id": "syn-typo-cargo",
       "keys": 3,
-      "origin": "built-in",
+      "origin": "repo",
+      "overridden_by": [],
+      "replaces_builtin": true,
+      "repo": "official",
       "state": "applies",
       "title": "Cargo grid typo"
     },
     {
+      "default_on": true,
       "description": "Adds the reputation reward a synthetic contract leaves out.",
       "enabled": true,
       "id": "syn-missing-rep",
       "keys": 12,
       "origin": "built-in",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
       "state": "applies",
       "title": "Missing reputation line"
     },
     {
+      "default_on": true,
       "description": "The game text was fixed upstream.",
       "enabled": true,
       "id": "syn-old-name",
       "keys": 1,
       "origin": "built-in",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
       "state": "retired",
       "title": "Renamed component"
     },
     {
+      "default_on": true,
       "description": "The target text changed in this build; the patch no longer matches.",
       "enabled": true,
       "id": "syn-moved-key",
       "keys": 2,
       "origin": "built-in",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
       "state": "target-changed",
       "title": "Moved description key"
     },
     {
+      "default_on": true,
       "description": "Synthetic user patch.",
       "enabled": true,
       "id": "user-sample-label-fix",
       "keys": 1,
       "origin": "user",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
       "state": "applies",
       "title": "Sample label fix"
+    },
+    {
+      "default_on": false,
+      "description": "Drops the word \"Raw\" from synthetic ore names (taste, off by default).",
+      "enabled": false,
+      "id": "official/syn-pure-ore",
+      "keys": 1,
+      "origin": "repo",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": "official",
+      "state": "disabled",
+      "title": "Pure ore names"
+    },
+    {
+      "default_on": true,
+      "description": "Drops the size word from synthetic cooler names.",
+      "enabled": true,
+      "id": "someorg/synthetic-pack/syn-short-labels",
+      "keys": 1,
+      "origin": "repo",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": "someorg/synthetic-pack",
+      "state": "applies",
+      "title": "Short component labels"
+    }
+  ],
+  "list_patches_with_repos": [
+    {
+      "default_on": true,
+      "description": "Fixes a misspelt unit in synthetic cargo descriptions.",
+      "enabled": true,
+      "id": "syn-typo-cargo",
+      "keys": 3,
+      "origin": "repo",
+      "overridden_by": [],
+      "replaces_builtin": true,
+      "repo": "official",
+      "state": "applies",
+      "title": "Cargo grid typo"
+    },
+    {
+      "default_on": true,
+      "description": "Adds the reputation reward a synthetic contract leaves out.",
+      "enabled": true,
+      "id": "syn-missing-rep",
+      "keys": 12,
+      "origin": "built-in",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
+      "state": "applies",
+      "title": "Missing reputation line"
+    },
+    {
+      "default_on": true,
+      "description": "The game text was fixed upstream.",
+      "enabled": true,
+      "id": "syn-old-name",
+      "keys": 1,
+      "origin": "built-in",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
+      "state": "retired",
+      "title": "Renamed component"
+    },
+    {
+      "default_on": true,
+      "description": "The target text changed in this build; the patch no longer matches.",
+      "enabled": true,
+      "id": "syn-moved-key",
+      "keys": 2,
+      "origin": "built-in",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
+      "state": "target-changed",
+      "title": "Moved description key"
+    },
+    {
+      "default_on": true,
+      "description": "Drops the size word from synthetic cooler names.",
+      "enabled": true,
+      "id": "user-syn-short-labels",
+      "keys": 1,
+      "origin": "user",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
+      "state": "applies",
+      "title": "Short component labels (copy)"
+    },
+    {
+      "default_on": false,
+      "description": "Drops the word \"Raw\" from synthetic ore names (taste, off by default).",
+      "enabled": false,
+      "id": "official/syn-pure-ore",
+      "keys": 1,
+      "origin": "repo",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": "official",
+      "state": "disabled",
+      "title": "Pure ore names"
+    },
+    {
+      "default_on": true,
+      "description": "Drops the size word from synthetic cooler names.",
+      "enabled": false,
+      "id": "someorg/synthetic-pack/syn-short-labels",
+      "keys": 1,
+      "origin": "repo",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": "someorg/synthetic-pack",
+      "state": "disabled",
+      "title": "Short component labels"
     }
   ],
   "loot_detail": {
@@ -19059,11 +19352,15 @@
     ],
     "kind": "loc",
     "patch": {
+      "default_on": true,
       "description": "The target text changed in this build; the patch no longer matches.",
       "enabled": true,
       "id": "syn-moved-key",
       "keys": 2,
       "origin": "built-in",
+      "overridden_by": [],
+      "replaces_builtin": false,
+      "repo": null,
       "state": "target-changed",
       "title": "Moved description key"
     },
@@ -19155,6 +19452,71 @@
     ],
     "install": "inst-7f3a",
     "warnings": []
+  },
+  "preview_patch_repo": {
+    "commit": "4444444444444444444444444444444444444444",
+    "date": "2026-11-14T08:00:00Z",
+    "declared_name": "Synthetic org names",
+    "description": "Org-specific labels (synthetic).",
+    "diff": {
+      "changed": 0,
+      "defaults": [],
+      "new": 1,
+      "patches": [
+        {
+          "builds": "any build",
+          "default_on": true,
+          "entries": [
+            {
+              "entry": "loc:0",
+              "fields": [
+                {
+                  "field": "key",
+                  "new": "ui_SYN_Label_00007",
+                  "old": null
+                },
+                {
+                  "field": "op",
+                  "new": "set",
+                  "old": null
+                },
+                {
+                  "field": "value",
+                  "new": "Org sign",
+                  "old": null
+                },
+                {
+                  "field": "expect_sha256",
+                  "new": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "old": null
+                }
+              ],
+              "key": "ui_SYN_Label_00007",
+              "op": "set"
+            }
+          ],
+          "fields": [
+            {
+              "field": "title",
+              "new": "Org labels",
+              "old": null
+            },
+            {
+              "field": "builds",
+              "new": "any build",
+              "old": null
+            }
+          ],
+          "id": "syn-org-labels",
+          "kind": "new",
+          "title": "Org labels"
+        }
+      ],
+      "removed": 0,
+      "unreadable": []
+    },
+    "key": "otherorg/org-names",
+    "url": "https://github.com/otherorg/org-names"
   },
   "print_options_default": {
     "bed_mm": [
@@ -21243,6 +21605,108 @@
     "replace": false,
     "replace_refused": null,
     "warnings": []
+  },
+  "review_patch_repo": {
+    "commit": "3333333333333333333333333333333333333333",
+    "date": "2026-11-13T09:00:00Z",
+    "declared_name": "Synthetic label pack",
+    "description": "Shorter labels for synthetic components.",
+    "diff": {
+      "changed": 1,
+      "defaults": [
+        {
+          "id": "syn-short-labels",
+          "on": false
+        }
+      ],
+      "new": 1,
+      "patches": [
+        {
+          "builds": "game 4.10.0 and later",
+          "default_on": false,
+          "entries": [
+            {
+              "entry": "loc:0",
+              "fields": [
+                {
+                  "field": "value",
+                  "new": "Cooler 2",
+                  "old": "Cooler S2"
+                },
+                {
+                  "field": "expect_sha256",
+                  "new": null,
+                  "old": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "key": "item_NameSYN_Cooler_S2_00001",
+              "op": "set"
+            }
+          ],
+          "fields": [],
+          "id": "syn-short-labels",
+          "kind": "changed",
+          "title": "Short component labels"
+        },
+        {
+          "builds": "any build",
+          "default_on": true,
+          "entries": [
+            {
+              "entry": "loc:0",
+              "fields": [
+                {
+                  "field": "key",
+                  "new": "vehicle_NameSYN_Ship_00000",
+                  "old": null
+                },
+                {
+                  "field": "op",
+                  "new": "set",
+                  "old": null
+                },
+                {
+                  "field": "value",
+                  "new": "Ship 0",
+                  "old": null
+                },
+                {
+                  "field": "expect_sha256",
+                  "new": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "old": null
+                }
+              ],
+              "key": "vehicle_NameSYN_Ship_00000",
+              "op": "set"
+            }
+          ],
+          "fields": [
+            {
+              "field": "title",
+              "new": "Short ship labels",
+              "old": null
+            },
+            {
+              "field": "builds",
+              "new": "any build",
+              "old": null
+            }
+          ],
+          "id": "syn-short-ships",
+          "kind": "new",
+          "title": "Short ship labels"
+        }
+      ],
+      "removed": 0,
+      "unreadable": [
+        {
+          "error": "patches from a repository may change text only",
+          "name": "broken.patch.toml"
+        }
+      ]
+    },
+    "key": "someorg/synthetic-pack",
+    "url": "https://github.com/someorg/synthetic-pack"
   },
   "save_diagnostics": "~/starorg-codex-diagnostics-20261114-213005.txt",
   "save_ship_names": {

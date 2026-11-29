@@ -44,8 +44,8 @@ test('a draft saved with the old source step resumes at the same step', () => {
   }
 });
 
-test('defaults keep every network switch off (docs/privacy.md)', () => {
-  assert.deepEqual(defaultPrefs(false), { check_updates: false, theme: 'dark', reduce_effects: false, starorg: false });
+test('defaults keep every network switch off but patch repositories (docs/privacy.md)', () => {
+  assert.deepEqual(defaultPrefs(false), { check_updates: false, theme: 'dark', reduce_effects: false, starorg: false, patch_repos: true });
   assert.equal(defaultPrefs(true).reduce_effects, true, 'Linux draws blur slowly');
 });
 
@@ -58,8 +58,9 @@ test('seeds from the saved Settings, so a second setup keeps them', () => {
 });
 
 test('withPrefs changes only the asked fields', () => {
-  const p = { check_updates: true, theme: 'dark' as const, reduce_effects: true, starorg: true };
+  const p = { check_updates: true, theme: 'dark' as const, reduce_effects: true, starorg: true, patch_repos: false };
   const next = withPrefs(settings, p, false);
+  assert.equal(next.patch_repos.download, false);
   assert.equal(next.network.check_updates, true);
   assert.equal(next.network.starorg, true);
   assert.equal(next.network.published_dumps, settings.network.published_dumps);
@@ -84,4 +85,7 @@ test('Review says what the update check sends', () => {
   assert.equal(off.find((r) => r.label === 'Updates')!.value, 'Do not check (no request)');
   assert.equal(off.find((r) => r.label === 'StarOrg Tools')!.value, 'Off');
   assert.equal(off.find((r) => r.label === 'Appearance')!.value, 'Dark');
+  assert.match(off.find((r) => r.label === 'Patch repositories')!.value, /names only the repository/);
+  const noRepos = prefsSummary({ ...defaultPrefs(false), patch_repos: false }, false);
+  assert.equal(noRepos.find((r) => r.label === 'Patch repositories')!.value, 'Off (no request)');
 });

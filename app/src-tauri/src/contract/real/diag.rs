@@ -167,23 +167,33 @@ fn state_of(p: &LoadedPatch, t: Option<&Table>) -> PatchState {
     if !p.enabled {
         return PatchState::Disabled;
     }
-    t.and_then(|t| t.summary.iter().find(|s| s.id == p.file.id))
+    t.and_then(|t| t.summary.iter().find(|s| s.id == p.qid))
         .map(|s| super::convert::patch_state(&s.state))
         .unwrap_or(PatchState::NoData)
 }
 
 pub fn patch_view(p: &LoadedPatch, t: Option<&Table>) -> PatchView {
+    let (origin, repo) = match &p.origin {
+        patch::PatchOrigin::Builtin => (PatchOrigin::BuiltIn, None),
+        patch::PatchOrigin::User { .. } => (PatchOrigin::User, None),
+        patch::PatchOrigin::Repo { key, .. } => (PatchOrigin::Repo, Some(key.clone())),
+    };
     PatchView {
-        id: p.file.id.clone(),
+        id: p.qid.clone(),
         title: p.file.title.clone(),
         description: p.file.description.clone(),
         keys: (p.file.loc.len() + p.file.data.len()) as u32,
-        origin: match p.origin {
-            patch::PatchOrigin::Builtin => PatchOrigin::BuiltIn,
-            patch::PatchOrigin::User { .. } => PatchOrigin::User,
-        },
+        origin,
         state: state_of(p, t),
         enabled: p.enabled,
+        repo,
+        replaces_builtin: p.replaces_builtin,
+        default_on: p.default_on,
+        overridden_by: t
+            .filter(|_| p.enabled)
+            .and_then(|t| t.overridden_by.get(&p.qid))
+            .cloned()
+            .unwrap_or_default(),
     }
 }
 
@@ -220,6 +230,9 @@ fn reason(s: PatchState) -> &'static str {
         PatchState::Missing => "A key or record the patch needs is not in this build.",
         PatchState::OutOfRange => "This build is outside the range the patch is written for.",
         PatchState::Conflict => "Another layer writes the same key; the patch was left out.",
+        PatchState::Overridden => {
+            "A patch later in the order (your own, or a repository listed after this one) writes the same key and is used instead."
+        }
         PatchState::Disabled => "Switched off in this channel's profile.",
         PatchState::Checking => "Checking this build...",
         PatchState::NoData => {
@@ -248,7 +261,13 @@ pub fn patch_detail(p: &LoadedPatch, t: Option<&Table>) -> PatchDetail {
     PatchDetail {
         kind: if p.file.loc.is_empty() { "data" } else { "loc" }.into(),
         range: range(&p.file.builds),
-        reason: reason(view.state).into(),
+        reason: match view.overridden_by.as_slice() {
+            [] => reason(view.state).into(),
+            by => format!(
+                "{} writes the same key and comes later in the order, so it is used instead.",
+                by.join(", ")
+            ),
+        },
         patch: view,
         examples,
     }
@@ -437,7 +456,7 @@ pub fn doctor(b: &RealBackend) -> DoctorReport {
             }
         }
     }
-    let set = patch::load_patches(dirs, &[]);
+    let set = patch::load_patches(dirs, patch::PatchSwitches::default(), None);
     let mut patches = vec![chk(
         CheckLevel::Info,
         format!("{} patches loaded", set.patches.len()),

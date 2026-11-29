@@ -12,6 +12,13 @@
 //!   updates" is on);
 //! - `raw.githubusercontent.com`: the dataset files at that commit.
 //!
+//! [`patch_repos`] reads patch repos (spec patch-repos) while Settings -> Network ->
+//! "Download patches from patch repositories" is on (the default; it covers the official
+//! repository only until the person adds another): from `api.github.com` the repository's
+//! public record, its newest commit and two folder listings, and from
+//! `raw.githubusercontent.com` its `patch-repo.toml` and `patches/*.patch.toml` at that commit.
+//! The request names only the repository. No redirect is followed.
+//!
 //! Requests carry a generic `User-Agent` and nothing about the user or the install: no
 //! token, no cookie, no install id.
 //!
@@ -23,6 +30,7 @@
 //! the folder WHERE TO GET reads, only while Settings -> Network -> "Download UEX market
 //! data" is on. It sends the user's UEX token, when one is set, there and nowhere else.
 
+pub mod patch_repos;
 pub mod releases;
 pub mod starorg;
 pub mod uex;
