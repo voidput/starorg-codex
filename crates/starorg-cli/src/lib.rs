@@ -14,6 +14,7 @@ mod hook_cmds;
 mod mcp_cmd;
 mod mem_opts;
 mod obtain_src;
+mod patch_repo_cmds;
 mod sync_cmds;
 mod version_cmd;
 
@@ -285,10 +286,14 @@ pub enum Command {
         #[arg(long, value_name = "NAME")]
         channel: String,
     },
-    /// List patches and, when a cached extraction exists, their outcome.
+    /// List patches and, when a cached extraction exists, their outcome. `repos` and
+    /// `check` manage patch repositories.
+    #[command(args_conflicts_with_subcommands = true)]
     Patches {
         #[arg(long, value_name = "NAME")]
         channel: Option<String>,
+        #[command(subcommand)]
+        cmd: Option<PatchesCmd>,
     },
     /// Report installs, paths, casing, links, other tools' traces. Changes nothing.
     Doctor,
@@ -364,6 +369,44 @@ pub enum Command {
         /// Test hook: never finish.
         #[arg(long, hide = true, conflicts_with = "test_panic")]
         test_hang: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PatchesCmd {
+    /// Patch repositories: list them with their pins and waiting updates, or change the
+    /// list. The CLI never connects: it reads what the app downloaded.
+    Repos {
+        #[command(subcommand)]
+        cmd: Option<ReposCmd>,
+    },
+    /// Check a patch repository's folder (patch-repo.toml and patches/*.patch.toml) with
+    /// the rules and limits for downloaded repositories. Reads no data folder; exits 1 on
+    /// any error.
+    Check {
+        /// The repository's root folder.
+        dir: PathBuf,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ReposCmd {
+    /// Add a repository (https://github.com/<owner>/<name>), switched off and not reviewed:
+    /// the app shows its content for review before anything applies.
+    Add { url: String },
+    /// Remove an added repository, its downloaded files and its patch switches.
+    Remove { url: String },
+    /// Switch a repository on (the official address works too). An added repository must
+    /// have been reviewed in the app first.
+    Enable { url: String },
+    /// Switch a repository off: its patches are not applied; its files are kept.
+    Disable { url: String },
+    /// Show the waiting update of an added repository. Changes nothing without --yes.
+    Accept {
+        url: String,
+        /// Accept the update shown.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -978,7 +1021,16 @@ where
             starorg_core::background::arm_from_env();
         }
     }
-    if !matches!(cli.command, Command::ExtractWorker { .. }) {
+    // `patches check` reads only the folder it is given, never the app folders.
+    let reads_no_app_folders = matches!(
+        cli.command,
+        Command::ExtractWorker { .. }
+            | Command::Patches {
+                cmd: Some(PatchesCmd::Check { .. }),
+                ..
+            }
+    );
+    if !reads_no_app_folders {
         migrate_app_folders(&cli.command);
     }
     match cli.command {
@@ -1059,7 +1111,10 @@ where
             allow_build_mismatch,
         } => apply_cmds::restore(&cli.global, &channel, &backup, allow_build_mismatch),
         Command::Backups { channel } => apply_cmds::backups(&cli.global, &channel),
-        Command::Patches { channel } => apply_cmds::patches(&cli.global, channel.as_deref()),
+        Command::Patches { channel, cmd: None } => {
+            apply_cmds::patches(&cli.global, channel.as_deref())
+        }
+        Command::Patches { cmd: Some(cmd), .. } => patch_repo_cmds::run(&cli.global, cmd),
         Command::Doctor => apply_cmds::doctor(&cli.global),
         Command::Version => version_cmd::version(&cli.global),
         Command::Hook { cmd } => hook_cmds::run(&cli.global, cmd),

@@ -753,7 +753,8 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
         println!(
             "{}",
             json!({ "schema": JSON_SCHEMA, "patches": set.patches.iter().map(|p| json!({
-                "id": p.file.id, "title": p.file.title, "origin": p.origin, "enabled": p.enabled,
+                "qid": p.qid, "id": p.file.id, "title": p.file.title, "origin": p.origin,
+                "replaces_builtin": p.replaces_builtin, "default_on": p.default_on, "enabled": p.enabled,
                 "builds": p.file.builds, "data_entries": p.file.data.len(), "loc_entries": p.file.loc.len(),
             })).collect::<Vec<_>>(), "errors": set.errors, "outcomes": outcomes, "note": note })
         );
@@ -767,14 +768,10 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
         for p in &set.patches {
             println!(
                 "{:<32} {:<8} {}{}",
-                p.file.id,
+                p.qid,
                 if p.enabled { "enabled" } else { "disabled" },
                 p.file.title,
-                if matches!(p.origin, patch::PatchOrigin::Builtin) {
-                    " (built-in)"
-                } else {
-                    ""
-                }
+                crate::patch_repo_cmds::origin_note(p)
             );
             for o in outcomes.iter().flatten().filter(|o| o.patch == p.qid) {
                 let s = serde_json::to_value(o.state).ok();
@@ -966,7 +963,7 @@ pub fn doctor(g: &GlobalOpts) -> ExitCode {
         "app_dirs": c.dirs,
         "elevated": fsutil::is_elevated(),
         "installs": installs,
-        "patches": set.patches.iter().map(|p| json!({"id": p.file.id, "origin": p.origin})).collect::<Vec<_>>(),
+        "patches": set.patches.iter().map(|p| json!({"qid": p.qid, "id": p.file.id, "origin": p.origin})).collect::<Vec<_>>(),
         "patch_errors": set.errors,
         "gpu_session": "reported by the GUI (starorg-codex-app); the CLI needs no display",
     });
