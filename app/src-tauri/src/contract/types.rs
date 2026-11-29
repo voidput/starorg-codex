@@ -1262,6 +1262,9 @@ pub struct PatchView {
     pub replaces_builtin: bool,
     /// On unless switched: false for a repo patch its `patch-repo.toml` lists in `opt_in`.
     pub default_on: bool,
+    /// With state `overridden`: the qids of the patches that took its keys.
+    #[serde(default)]
+    pub overridden_by: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

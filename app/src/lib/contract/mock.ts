@@ -1314,7 +1314,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
             ? 'not-needed'
             : 'applies';
       const slug = req.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-      const view: T.PatchView = { id: `user-${slug}`, title: req.title.trim(), description: req.description.trim(), keys: 1, origin: 'user', state, enabled: true, repo: null, replaces_builtin: false, default_on: true };
+      const view: T.PatchView = { id: `user-${slug}`, title: req.title.trim(), description: req.description.trim(), keys: 1, origin: 'user', state, enabled: true, repo: null, replaces_builtin: false, default_on: true, overridden_by: [] };
       const c = chan(req.target);
       if (c.patches.some((x) => x.id === view.id)) fail('invalid', `A patch with the id ${view.id} exists. Pick another title.`);
       const q = (x: string) => JSON.stringify(x);
@@ -1332,7 +1332,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const c = chan(req);
       const have = new Set(c.patches.map((x) => x.id));
       const found = [...patchFiles].reverse().find(([x]) => !have.has(x.id))?.[0];
-      const pick: T.PatchView = found ?? { id: 'user-synthetic-sample', title: 'Synthetic sample patch', description: 'Imported from a .patch.toml file.', keys: 1, origin: 'user', state: 'applies', enabled: true, repo: null, replaces_builtin: false, default_on: true };
+      const pick: T.PatchView = found ?? { id: 'user-synthetic-sample', title: 'Synthetic sample patch', description: 'Imported from a .patch.toml file.', keys: 1, origin: 'user', state: 'applies', enabled: true, repo: null, replaces_builtin: false, default_on: true, overridden_by: [] };
       if (have.has(pick.id)) fail('invalid', `${pick.title} is already in the list.`);
       c.patches.push(clone(pick));
       return clone(pick);
@@ -1405,7 +1405,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const base = `user-${v.id.split('/').pop()}`;
       let id = base;
       for (let n = 2; c.patches.some((x) => x.id === id); n++) id = `${base}-${n}`;
-      const copy: T.PatchView = { ...clone(v), id, title: `${v.title} (copy)`, origin: 'user', state: 'applies', enabled: true, repo: null, replaces_builtin: false, default_on: true };
+      const copy: T.PatchView = { ...clone(v), id, title: `${v.title} (copy)`, origin: 'user', state: 'applies', enabled: true, repo: null, replaces_builtin: false, default_on: true, overridden_by: [] };
       c.patches.push(copy);
       if (v.replaces_builtin) {
         const b = c.patches.find((x) => x.id === v.id);

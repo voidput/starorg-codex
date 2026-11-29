@@ -1189,6 +1189,8 @@ export interface PatchView {
   replaces_builtin: boolean;
   /** False for a repo patch its patch-repo.toml lists in opt_in. */
   default_on: boolean;
+  /** With state `overridden`: the qids of the patches that took its keys. */
+  overridden_by: string[];
 }
 
 export interface PatchRef {

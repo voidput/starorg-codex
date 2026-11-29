@@ -189,6 +189,11 @@ pub fn patch_view(p: &LoadedPatch, t: Option<&Table>) -> PatchView {
         repo,
         replaces_builtin: p.replaces_builtin,
         default_on: p.default_on,
+        overridden_by: t
+            .filter(|_| p.enabled)
+            .and_then(|t| t.overridden_by.get(&p.qid))
+            .cloned()
+            .unwrap_or_default(),
     }
 }
 
@@ -256,7 +261,13 @@ pub fn patch_detail(p: &LoadedPatch, t: Option<&Table>) -> PatchDetail {
     PatchDetail {
         kind: if p.file.loc.is_empty() { "data" } else { "loc" }.into(),
         range: range(&p.file.builds),
-        reason: reason(view.state).into(),
+        reason: match view.overridden_by.as_slice() {
+            [] => reason(view.state).into(),
+            by => format!(
+                "{} writes the same key and comes later in the order, so it is used instead.",
+                by.join(", ")
+            ),
+        },
         patch: view,
         examples,
     }

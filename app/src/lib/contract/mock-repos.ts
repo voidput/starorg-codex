@@ -41,7 +41,7 @@ function repoKey(url: string): string {
 function patchesOf(r: T.RepoReview): T.PatchView[] {
   return r.diff.patches
     .filter((p) => p.kind !== 'removed')
-    .map((p) => ({ id: `${r.key}/${p.id}`, title: p.title, description: '', keys: p.entries.length, origin: 'repo', state: 'applies', enabled: p.default_on, repo: r.key, replaces_builtin: false, default_on: p.default_on }));
+    .map((p) => ({ id: `${r.key}/${p.id}`, title: p.title, description: '', keys: p.entries.length, origin: 'repo', state: 'applies', enabled: p.default_on, repo: r.key, replaces_builtin: false, default_on: p.default_on, overridden_by: [] }));
 }
 
 /** The real backend's switch rule: `disabled` wins, an opt-in patch needs `enabled`. */

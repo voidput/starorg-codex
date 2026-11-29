@@ -612,6 +612,18 @@ pub struct EntryOutcome {
     pub detail: String,
 }
 
+/// Between the taker's qid and the key in an `overridden` entry's detail.
+const OVERRIDDEN_BY: &str = " also writes ";
+
+impl EntryOutcome {
+    /// The qid of the patch that took the key from an `overridden` entry.
+    pub fn overridden_by(&self) -> Option<&str> {
+        (self.state == EntryState::Overridden)
+            .then(|| self.detail.split_once(OVERRIDDEN_BY).map(|(t, _)| t))
+            .flatten()
+    }
+}
+
 /// Per-patch summary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PatchOutcome {
@@ -971,7 +983,7 @@ pub fn run(
             if let Some(t) = taker {
                 for i in tier.into_iter().filter(|i| !written[*i].fixed) {
                     let detail = format!(
-                        "{t} also writes {} and comes later in the order",
+                        "{t}{OVERRIDDEN_BY}{} and comes later in the order",
                         key(i).key
                     );
                     verdicts.push((i, EntryState::Overridden, detail));
@@ -1979,7 +1991,10 @@ mod tests {
         assert!(st[0].2.contains("mine also writes name_a"), "{}", st[0].2);
         assert!(!EntryState::Overridden.warns());
         // Outcomes are per qid: the three patches with id `x` are not merged.
-        let sum = summarise(&set, &run(&set, &GameData::default(), &s, None).1);
+        let outcomes = run(&set, &GameData::default(), &s, None).1;
+        let takers: Vec<Option<&str>> = outcomes.iter().map(EntryOutcome::overridden_by).collect();
+        assert_eq!(takers, [Some("mine"), Some("mine"), Some("mine"), None]);
+        let sum = summarise(&set, &outcomes);
         let ids: Vec<&str> = sum.iter().map(|o| o.id.as_str()).collect();
         assert_eq!(ids, ["x", "official/x", "a/b/x", "mine"]);
         assert_eq!(sum[1].state, "overridden");

@@ -627,6 +627,22 @@ fn copy_to_own_makes_a_unique_id_and_switches_off_in_this_channel_only() {
     assert!(!f.patch(&live, qid).unwrap().enabled);
     assert!(f.patch(&ptu, qid).unwrap().enabled);
     assert!(f.profile(&ptu).patches_disabled.is_empty());
+    // In PTU both are on: the own copy comes later in the order and takes the key.
+    f.b.read_game_data(ReadGameDataRequest {
+        target: ptu.clone(),
+    })
+    .unwrap();
+    let theirs = f.patch(&ptu, qid).unwrap();
+    assert_eq!(theirs.state, PatchState::Overridden);
+    assert_eq!(theirs.overridden_by, ["user-fix"]);
+    let why =
+        f.b.patch_detail(PatchRef {
+            target: ptu.clone(),
+            id: qid.into(),
+        })
+        .unwrap()
+        .reason;
+    assert!(why.starts_with("user-fix writes the same key"), "{why}");
     // Copied again (from PTU): the next free id.
     let again =
         f.b.copy_patch_to_own(PatchRef {

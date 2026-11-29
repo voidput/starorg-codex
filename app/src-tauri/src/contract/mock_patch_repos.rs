@@ -57,6 +57,7 @@ fn repo_patch(repo: &str, id: &str, title: &str, d: &str, default_on: bool) -> P
         repo: Some(repo.into()),
         replaces_builtin: false,
         default_on,
+        overridden_by: Vec::new(),
     }
 }
 

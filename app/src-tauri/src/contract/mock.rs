@@ -260,6 +260,7 @@ fn builtin_patches() -> Vec<PatchView> {
         repo: None,
         replaces_builtin: false,
         default_on: true,
+        overridden_by: Vec::new(),
     };
     vec![
         p(
@@ -2340,6 +2341,7 @@ impl Backend for MockBackend {
             repo: None,
             replaces_builtin: false,
             default_on: true,
+            overridden_by: Vec::new(),
         };
         let text = patch_toml(&view, &req);
         self.with_channel(&req.target, |c, s| {
@@ -2386,6 +2388,7 @@ impl Backend for MockBackend {
                     repo: None,
                     replaces_builtin: false,
                     default_on: true,
+                    overridden_by: Vec::new(),
                 });
             if have.contains(&pick.id) {
                 return Err(AppError::new(
@@ -2550,6 +2553,7 @@ impl Backend for MockBackend {
                 repo: None,
                 replaces_builtin: false,
                 default_on: true,
+                overridden_by: Vec::new(),
                 ..v.clone()
             };
             c.patches.push(copy.clone());
