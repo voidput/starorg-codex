@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-11-23
+updated: 2026-11-29
 ---
 
 # StarOrg Codex docs
@@ -31,6 +31,7 @@ updated: 2026-11-23
 - [Obtain hints: where to get it, in descriptions](plans/specs/obtain-hints.md)
 - [Missing names: names for item keys stock lacks, and a raw-key guard](plans/specs/missing-names.md)
 - [Live telemetry (experimental): the game's local gRPC service in the app](plans/specs/live-telemetry.md)
+- [Patch repos: patches from git repositories, without an app update](plans/specs/patch-repos.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 
