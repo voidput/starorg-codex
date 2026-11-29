@@ -398,8 +398,10 @@ export interface Profile {
   branding: boolean;
   /** Appends "Colour test: EM1 … EM5" to the Contracts Manager's "Please select a contract." */
   colour_test: boolean;
-  /** "Fix known text bugs" off = every built-in patch id here. */
+  /** Patch ids (qids) switched off. "Fix known text bugs" off = every built-in patch id here. Wins over patches_enabled. */
   patches_disabled: string[];
+  /** Qids of opt-in repo patches that were switched on. */
+  patches_enabled: string[];
 }
 
 /** One UEX file WHERE TO GET's shop and sell lines read. */
@@ -1169,10 +1171,11 @@ export interface OverrideEntry {
 
 // Patches -------------------------------------------------------------------------------
 
-export type PatchState = 'applies' | 'not-needed' | 'target-changed' | 'nothing-to-add' | 'missing' | 'out-of-range' | 'conflict' | 'disabled' | 'no-data' | 'retired' | 'checking';
-export type PatchOrigin = 'built-in' | 'user';
+export type PatchState = 'applies' | 'not-needed' | 'target-changed' | 'nothing-to-add' | 'missing' | 'out-of-range' | 'conflict' | 'disabled' | 'no-data' | 'retired' | 'checking' | 'overridden';
+export type PatchOrigin = 'built-in' | 'user' | 'repo';
 
 export interface PatchView {
+  /** Qualified id: `<id>` (built-in, own, official copy of a built-in), `official/<id>`, `<owner>/<name>/<id>`. */
   id: string;
   title: string;
   description: string;
@@ -1180,6 +1183,12 @@ export interface PatchView {
   origin: PatchOrigin;
   state: PatchState;
   enabled: boolean;
+  /** Repo key (`official` or `<owner>/<name>`) of a repo patch. */
+  repo: string | null;
+  /** Official copy used in place of the built-in of the same id ("Official (replaces built-in)"). */
+  replaces_builtin: boolean;
+  /** False for a repo patch its patch-repo.toml lists in opt_in. */
+  default_on: boolean;
 }
 
 export interface PatchRef {
@@ -1222,6 +1231,126 @@ export interface NewPatch {
 export interface PatchExport {
   file_name: string;
   text: string;
+}
+
+// Patch repos (spec patch-repos) ----------------------------------------------------------
+
+export interface RepoPinView {
+  commit: string;
+  /** RFC 3339; empty when GitHub gave none. */
+  date: string;
+}
+
+export interface PatchFileIssue {
+  name: string;
+  error: string;
+}
+
+/** One repo: official first, then added ones in list order, then ignored config entries (config_error). */
+export interface PatchRepoView {
+  key: string;
+  official: boolean;
+  /** `<owner>/<name>`, or the official repo's fixed heading. */
+  heading: string;
+  url: string;
+  /** "calls itself ..."; null for the official repo and before the first pin. */
+  declared_name: string | null;
+  description: string;
+  enabled: boolean;
+  /** False for the official repo while the app has no id for it ("not published yet"). */
+  published: boolean;
+  pin: RepoPinView | null;
+  /** Waiting for "Review update" (added repos). */
+  candidate: RepoPinView | null;
+  checked_at: string | null;
+  error: string | null;
+  skipped: PatchFileIssue[];
+  patches: number;
+  config_error: string | null;
+}
+
+export interface PatchReposView {
+  /** The master switch, "Download patches from patch repositories". */
+  download: boolean;
+  repos: PatchRepoView[];
+  /** No repo is requested before this time (RFC 3339), Check now included. */
+  rate_limited_until: string | null;
+}
+
+export interface RepoKeyRequest {
+  key: string;
+}
+
+export interface RepoEnableRequest {
+  key: string;
+  enabled: boolean;
+}
+
+/** start / screen wait 6 hours per repo (30 minutes after a failure); manual (Check now) does not. */
+export type RepoCheckReason = 'start' | 'screen' | 'manual';
+
+export interface RepoCheckRequest {
+  key: string | null;
+  reason: RepoCheckReason;
+}
+
+export interface RepoUrlRequest {
+  url: string;
+}
+
+export interface RepoCommitRequest {
+  key: string;
+  commit: string;
+}
+
+export type RepoDiffKind = 'new' | 'removed' | 'changed';
+
+export interface RepoFieldChange {
+  field: string;
+  old: string | null;
+  new: string | null;
+}
+
+export interface RepoEntryDiff {
+  entry: string;
+  key: string;
+  op: string;
+  fields: RepoFieldChange[];
+}
+
+export interface RepoPatchDiff {
+  id: string;
+  title: string;
+  kind: RepoDiffKind;
+  builds: string;
+  default_on: boolean;
+  fields: RepoFieldChange[];
+  entries: RepoEntryDiff[];
+}
+
+export interface RepoDefaultChange {
+  id: string;
+  on: boolean;
+}
+
+export interface RepoDiffView {
+  changed: number;
+  new: number;
+  removed: number;
+  patches: RepoPatchDiff[];
+  defaults: RepoDefaultChange[];
+  unreadable: PatchFileIssue[];
+}
+
+/** What Add and Accept update show; accepting names `commit`. */
+export interface RepoReview {
+  key: string;
+  url: string;
+  commit: string;
+  date: string;
+  declared_name: string | null;
+  description: string;
+  diff: RepoDiffView;
 }
 
 // Activity ------------------------------------------------------------------------------
@@ -1269,6 +1398,13 @@ export interface Settings {
   advanced: AdvancedSettings;
   /** Settings -> StarOrg Tools; stored in config.toml [sync] (shared with the CLI and hooks). */
   starorg: StarOrgSettings;
+  /** Settings -> Network -> "Download patches from patch repositories"; config.toml [patch_repos]. */
+  patch_repos: PatchRepoSettings;
+}
+
+/** On by default (covers the official repo only until another is added). Off: no request; pinned patches keep applying. */
+export interface PatchRepoSettings {
+  download: boolean;
 }
 
 /** Environment and "What to sync". Defaults: production, Game.log import on, the rest off. */

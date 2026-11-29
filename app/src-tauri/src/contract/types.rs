@@ -698,8 +698,11 @@ pub struct Profile {
     /// Colour test: appends `Colour test: EM1 … EM5` (each in its tag) to the Contracts
     /// Manager's "Please select a contract." prompt. Never in a preset.
     pub colour_test: bool,
-    /// Patch ids switched off. "Fix known text bugs" off = every built-in id listed here.
+    /// Patch ids (qids) switched off. "Fix known text bugs" off = every built-in id listed
+    /// here. Wins over `patches_enabled`.
     pub patches_disabled: Vec<String>,
+    /// Qids of repo patches that start off (`opt_in`) and were switched on.
+    pub patches_enabled: Vec<String>,
 }
 
 /// How much the WHERE TO GET block says.
@@ -1227,6 +1230,9 @@ pub enum PatchState {
     Retired,
     /// Not worked out yet (the list came before the table): `patch_states` has it.
     Checking,
+    /// A patch later in the order (an own patch, an added repo, the official repo) writes
+    /// the same key and took it; this one writes nothing there. Not a warning.
+    Overridden,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1234,10 +1240,14 @@ pub enum PatchState {
 pub enum PatchOrigin {
     BuiltIn,
     User,
+    /// From the pinned commit of a patch repo (`PatchView::repo` names it).
+    Repo,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PatchView {
+    /// The qualified id: `<id>` for built-in and own patches (and an official copy that
+    /// replaces a built-in), `official/<id>` or `<owner>/<name>/<id>` for a repo patch.
     pub id: String,
     pub title: String,
     pub description: String,
@@ -1245,6 +1255,13 @@ pub struct PatchView {
     pub origin: PatchOrigin,
     pub state: PatchState,
     pub enabled: bool,
+    /// The repo key (`official` or `<owner>/<name>`) of a repo patch, else null.
+    pub repo: Option<String>,
+    /// An official copy used in place of the built-in patch of the same id: one row, origin
+    /// "Official (replaces built-in)".
+    pub replaces_builtin: bool,
+    /// On unless switched: false for a repo patch its `patch-repo.toml` lists in `opt_in`.
+    pub default_on: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1308,6 +1325,186 @@ pub struct NewPatch {
 pub struct PatchExport {
     pub file_name: String,
     pub text: String,
+}
+
+// ---------------------------------------------------------------------------------------
+// Patch repos (spec patch-repos)
+// ---------------------------------------------------------------------------------------
+
+/// A commit of a patch repo: the pin apply reads, or a candidate waiting for a review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoPinView {
+    pub commit: String,
+    /// The commit's date (RFC 3339), empty when GitHub gave none.
+    pub date: String,
+}
+
+/// A file that was skipped (it still is stored), or a config entry that is ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchFileIssue {
+    pub name: String,
+    pub error: String,
+}
+
+/// One repo of Patches -> Repositories: the official one first, then the added ones in list
+/// order, then `config.toml` entries that are ignored (`config_error`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchRepoView {
+    /// `official` or `<owner>/<name>`; for an ignored config entry, its address as written.
+    pub key: String,
+    pub official: bool,
+    /// `<owner>/<name>` from the address, or the official repo's fixed heading.
+    pub heading: String,
+    pub url: String,
+    /// The pinned `patch-repo.toml`'s `name` ("calls itself ..."); null for the official
+    /// repo and before the first pin.
+    pub declared_name: Option<String>,
+    pub description: String,
+    pub enabled: bool,
+    /// False for the official repo while the app has no id for it ("not published yet"):
+    /// it is never requested.
+    pub published: bool,
+    pub pin: Option<RepoPinView>,
+    /// Downloaded and checked, waiting for "Review update" (added repos only).
+    pub candidate: Option<RepoPinView>,
+    /// The last check (RFC 3339), failed or not.
+    pub checked_at: Option<String>,
+    /// The last check's error, or why the pinned content cannot be read.
+    pub error: Option<String>,
+    /// Patch files of the pin that are skipped, with their error.
+    pub skipped: Vec<PatchFileIssue>,
+    /// Patches in the pin that load.
+    pub patches: u32,
+    /// Why this `config.toml` entry is ignored (bad address, repeated, ...); it is never
+    /// requested.
+    pub config_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchReposView {
+    /// The master switch, "Download patches from patch repositories".
+    pub download: bool,
+    pub repos: Vec<PatchRepoView>,
+    /// While GitHub's request limit is used up (RFC 3339): no repo is requested before then,
+    /// Check now included.
+    pub rate_limited_until: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoKeyRequest {
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoEnableRequest {
+    pub key: String,
+    pub enabled: bool,
+}
+
+/// What started a check: the two automatic triggers wait 6 hours per repo (30 minutes
+/// after a failure); `manual` (Check now) does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RepoCheckReason {
+    /// App start, after the one-time notice.
+    Start,
+    /// The Patches screen opened.
+    Screen,
+    /// Check now.
+    Manual,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoCheckRequest {
+    /// One repo, or null for all that are on.
+    pub key: Option<String>,
+    pub reason: RepoCheckReason,
+}
+
+/// The Add dialog's Fetch: the address as typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoUrlRequest {
+    pub url: String,
+}
+
+/// Add or Accept update: the commit the review showed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoCommitRequest {
+    pub key: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RepoDiffKind {
+    New,
+    Removed,
+    Changed,
+}
+
+/// One field that differs; null where it is not set on that side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoFieldChange {
+    pub field: String,
+    pub old: Option<String>,
+    pub new: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoEntryDiff {
+    /// `loc:<id or index>`.
+    pub entry: String,
+    pub key: String,
+    pub op: String,
+    pub fields: Vec<RepoFieldChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoPatchDiff {
+    pub id: String,
+    pub title: String,
+    pub kind: RepoDiffKind,
+    /// The build range in words.
+    pub builds: String,
+    /// On by default in the new set (for a removed patch: in the old one).
+    pub default_on: bool,
+    /// The patch's own fields that differ (`title`, `description`, `reference`, `builds`,
+    /// `revision`).
+    pub fields: Vec<RepoFieldChange>,
+    pub entries: Vec<RepoEntryDiff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoDefaultChange {
+    pub id: String,
+    /// The new default: "now on by default" or "now off by default".
+    pub on: bool,
+}
+
+/// The candidate against the pin (or against nothing at a first add). Hides nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoDiffView {
+    pub changed: u32,
+    pub new: u32,
+    pub removed: u32,
+    pub patches: Vec<RepoPatchDiff>,
+    pub defaults: Vec<RepoDefaultChange>,
+    /// Files that could not be read, with their error (stored, not applied).
+    pub unreadable: Vec<PatchFileIssue>,
+}
+
+/// What Add and Accept update show. Accept names `commit`; when the candidate changed since,
+/// nothing is accepted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoReview {
+    pub key: String,
+    pub url: String,
+    pub commit: String,
+    pub date: String,
+    /// What `patch-repo.toml` calls the repo ("calls itself ...").
+    pub declared_name: Option<String>,
+    pub description: String,
+    pub diff: RepoDiffView,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1400,6 +1597,25 @@ pub struct Settings {
     /// (`[sync]`), so the CLI and the launch hooks follow the same switches.
     #[serde(default)]
     pub starorg: StarOrgSettings,
+    /// Settings -> Network -> "Download patches from patch repositories". Stored in
+    /// `config.toml` (`[patch_repos]`). Missing in older saved settings = the default.
+    #[serde(default)]
+    pub patch_repos: PatchRepoSettings,
+}
+
+/// The patch repos' master switch (spec patch-repos). On by default: it then covers only the
+/// official repo until the person adds another. Off = no request for any repo; pinned
+/// patches keep applying.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchRepoSettings {
+    #[serde(default = "on")]
+    pub download: bool,
+}
+
+impl Default for PatchRepoSettings {
+    fn default() -> Self {
+        Self { download: true }
+    }
 }
 
 /// StarOrg Tools environment and what to sync (addendum §5). Defaults: production, Game.log

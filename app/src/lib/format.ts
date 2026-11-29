@@ -90,6 +90,8 @@ export function patchStateView(s: PatchState, enabled: boolean): ToneView {
       return { label: 'Retired', tone: 'muted', hint: 'Fixed upstream; kept for older builds.', skipped: true };
     case 'checking':
       return { label: 'Checking…', tone: 'muted', hint: 'Checking the patch against this build.' };
+    case 'overridden':
+      return { label: 'Overridden', tone: 'muted', hint: 'A patch later in the order (your own, or a repository listed after this one) changes the same key and is used instead.', skipped: true };
   }
 }
 

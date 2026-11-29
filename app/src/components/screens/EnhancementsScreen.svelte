@@ -226,7 +226,7 @@
   // "Fix known text bugs" = no built-in fix in patches_disabled (spec 4.5; Patches lists each).
   // The hand-written quest hints are a built-in patch too, with their own switch (addendum §13).
   const QUEST_PATCH = 'quest-items';
-  const builtin = $derived(patches.filter((p) => p.origin === 'built-in' && p.id !== QUEST_PATCH).map((p) => p.id));
+  const builtin = $derived(patches.filter((p) => (p.origin === 'built-in' || p.replaces_builtin) && p.id !== QUEST_PATCH).map((p) => p.id));
   const questPack = $derived(patches.some((p) => p.id === QUEST_PATCH));
   const questPackOn = $derived(!!draft && questPack && !draft.patches_disabled.includes(QUEST_PATCH));
   const setQuestPack = (on: boolean) =>

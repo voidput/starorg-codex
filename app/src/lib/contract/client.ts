@@ -65,6 +65,16 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   import_user_patch: [{ req: T.ChannelRef }, T.PatchView];
   export_user_patch: [{ req: T.PatchRef }, T.PatchExport];
   delete_user_patch: [{ req: T.PatchRef }, T.PatchView[]];
+  list_patch_repos: [Record<string, never>, T.PatchReposView];
+  set_patch_repo_enabled: [{ req: T.RepoEnableRequest }, T.PatchReposView];
+  check_patch_repos: [{ req: T.RepoCheckRequest }, T.PatchReposView];
+  preview_patch_repo: [{ req: T.RepoUrlRequest }, T.RepoReview];
+  cancel_patch_repo_preview: [{ req: T.RepoKeyRequest }, null];
+  add_patch_repo: [{ req: T.RepoCommitRequest }, T.PatchReposView];
+  review_patch_repo: [{ req: T.RepoKeyRequest }, T.RepoReview];
+  accept_patch_repo: [{ req: T.RepoCommitRequest }, T.PatchReposView];
+  remove_patch_repo: [{ req: T.RepoKeyRequest }, T.PatchReposView];
+  copy_patch_to_own: [{ req: T.PatchRef }, T.PatchView];
   activity: [{ limit: number }, T.LogEntry[]];
   get_settings: [Record<string, never>, T.Settings];
   save_settings: [{ req: T.Settings }, T.Settings];
@@ -165,6 +175,16 @@ export const COMMANDS = [
   'import_user_patch',
   'export_user_patch',
   'delete_user_patch',
+  'list_patch_repos',
+  'set_patch_repo_enabled',
+  'check_patch_repos',
+  'preview_patch_repo',
+  'cancel_patch_repo_preview',
+  'add_patch_repo',
+  'review_patch_repo',
+  'accept_patch_repo',
+  'remove_patch_repo',
+  'copy_patch_to_own',
   'activity',
   'get_settings',
   'save_settings',
@@ -447,6 +467,16 @@ export const api = {
   importUserPatch: (req: T.ChannelRef) => call('import_user_patch', { req }),
   exportUserPatch: (req: T.PatchRef) => call('export_user_patch', { req }),
   deleteUserPatch: (req: T.PatchRef) => call('delete_user_patch', { req }),
+  listPatchRepos: () => call('list_patch_repos', none),
+  setPatchRepoEnabled: (req: T.RepoEnableRequest) => call('set_patch_repo_enabled', { req }),
+  checkPatchRepos: (req: T.RepoCheckRequest) => call('check_patch_repos', { req }),
+  previewPatchRepo: (req: T.RepoUrlRequest) => call('preview_patch_repo', { req }),
+  cancelPatchRepoPreview: (req: T.RepoKeyRequest) => call('cancel_patch_repo_preview', { req }),
+  addPatchRepo: (req: T.RepoCommitRequest) => call('add_patch_repo', { req }),
+  reviewPatchRepo: (req: T.RepoKeyRequest) => call('review_patch_repo', { req }),
+  acceptPatchRepo: (req: T.RepoCommitRequest) => call('accept_patch_repo', { req }),
+  removePatchRepo: (req: T.RepoKeyRequest) => call('remove_patch_repo', { req }),
+  copyPatchToOwn: (req: T.PatchRef) => call('copy_patch_to_own', { req }),
   activity: (limit = 200) => call('activity', { limit }),
   getSettings: () => call('get_settings', none),
   saveSettings: (req: T.Settings) => call('save_settings', { req }),

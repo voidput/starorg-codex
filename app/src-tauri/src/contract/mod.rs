@@ -28,6 +28,8 @@ pub mod mock_finder;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_patch_repos;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
@@ -151,6 +153,35 @@ pub trait Backend:
     fn export_user_patch(&self, req: PatchRef) -> CmdResult<PatchExport>;
     /// User patches only; built-in ones can be switched off, not deleted.
     fn delete_user_patch(&self, req: PatchRef) -> CmdResult<Vec<PatchView>>;
+
+    // Patch repos (spec patch-repos). Nothing is requested while the master switch is off,
+    // and nothing for the official repo while the app has no id for it.
+    /// The official repo, the added ones in list order, and ignored config entries.
+    fn list_patch_repos(&self) -> CmdResult<PatchReposView>;
+    /// A repo's switch. An added repo with no pin is refused (it needs a review first);
+    /// switching one on checks it when the master switch is on.
+    fn set_patch_repo_enabled(&self, req: RepoEnableRequest) -> CmdResult<PatchReposView>;
+    /// `start` and `screen`: the repos that are due (6 hours, 30 minutes after a failure; the
+    /// official one and at most 5 added ones). `manual`: that repo or every one that is on,
+    /// now. Never while GitHub's request limit is used up.
+    fn check_patch_repos(&self, req: RepoCheckRequest) -> CmdResult<PatchReposView>;
+    /// The Add dialog's Fetch: download the repo at the address into a candidate, with no
+    /// config entry yet, and show it as a first review.
+    fn preview_patch_repo(&self, req: RepoUrlRequest) -> CmdResult<RepoReview>;
+    /// Cancel in a review: the candidate is deleted (a first add: its record too).
+    fn cancel_patch_repo_preview(&self, req: RepoKeyRequest) -> CmdResult<()>;
+    /// Add: the previewed `commit` becomes the first pin; the entry is written switched off.
+    fn add_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView>;
+    /// Review update: the waiting candidate against the pin. A repo the command-line tool
+    /// added has neither: it is fetched first, as the Add dialog does.
+    fn review_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<RepoReview>;
+    /// Accept update: refused when the candidate is no longer `commit`.
+    fn accept_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView>;
+    /// An added repo's entry, record, store folder and patch switches in every channel.
+    fn remove_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView>;
+    /// Copy to own patches: a repo patch written as an own patch (`user-<id>`, made unique),
+    /// then the repo patch switched off in this channel only.
+    fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView>;
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>>;
 
@@ -330,6 +361,16 @@ commands! {
     import_user_patch(req: ChannelRef) -> PatchView;
     export_user_patch(req: PatchRef) -> PatchExport;
     delete_user_patch(req: PatchRef) -> Vec<PatchView>;
+    list_patch_repos() -> PatchReposView;
+    set_patch_repo_enabled(req: RepoEnableRequest) -> PatchReposView;
+    check_patch_repos(req: RepoCheckRequest) -> PatchReposView;
+    preview_patch_repo(req: RepoUrlRequest) -> RepoReview;
+    cancel_patch_repo_preview(req: RepoKeyRequest) -> ();
+    add_patch_repo(req: RepoCommitRequest) -> PatchReposView;
+    review_patch_repo(req: RepoKeyRequest) -> RepoReview;
+    accept_patch_repo(req: RepoCommitRequest) -> PatchReposView;
+    remove_patch_repo(req: RepoKeyRequest) -> PatchReposView;
+    copy_patch_to_own(req: PatchRef) -> PatchView;
     activity(limit: u32) -> Vec<LogEntry>;
     get_settings() -> Settings;
     save_settings(req: Settings) -> Settings;
@@ -446,6 +487,16 @@ macro_rules! contract_handler {
             $crate::contract::import_user_patch,
             $crate::contract::export_user_patch,
             $crate::contract::delete_user_patch,
+            $crate::contract::list_patch_repos,
+            $crate::contract::set_patch_repo_enabled,
+            $crate::contract::check_patch_repos,
+            $crate::contract::preview_patch_repo,
+            $crate::contract::cancel_patch_repo_preview,
+            $crate::contract::add_patch_repo,
+            $crate::contract::review_patch_repo,
+            $crate::contract::accept_patch_repo,
+            $crate::contract::remove_patch_repo,
+            $crate::contract::copy_patch_to_own,
             $crate::contract::activity,
             $crate::contract::get_settings,
             $crate::contract::save_settings,
@@ -616,6 +667,16 @@ pub const COMMAND_NAMES: &[&str] = &[
     "import_user_patch",
     "export_user_patch",
     "delete_user_patch",
+    "list_patch_repos",
+    "set_patch_repo_enabled",
+    "check_patch_repos",
+    "preview_patch_repo",
+    "cancel_patch_repo_preview",
+    "add_patch_repo",
+    "review_patch_repo",
+    "accept_patch_repo",
+    "remove_patch_repo",
+    "copy_patch_to_own",
     "activity",
     "get_settings",
     "save_settings",

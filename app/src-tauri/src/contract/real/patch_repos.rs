@@ -1,0 +1,732 @@
+//! Patch repos in the real backend (spec patch-repos): the repo list, the checks, the Add
+//! dialog, reviews and Copy to own patches, over [`starorg_core::source::patch_repo`].
+//!
+//! - **Requests** go through the source's [`SourceFactory::patch_repo_transport`] (GitHub
+//!   for the app, an in-memory one in tests) and only while the master switch is on.
+//!   Nothing is requested for the official repo while [`OFFICIAL_REPO_ID`] is unset.
+//! - **When.** The frontend asks for a check at app start (after the one-time notice) and
+//!   when the Patches screen opens (`start`, `screen`: only repos that are due, see
+//!   [`patch_repo::pick_due`]), and on Check now (`manual`: no wait, but never while
+//!   GitHub's request limit is used up). Switching a repo on checks it; the Add dialog's
+//!   Fetch and a first review download one. The command-line tool never connects.
+//! - **Every change** (records, store, `[patch_repos]` in `config.toml`) goes through the
+//!   core functions, which hold the patch-repos lock; no request runs under it. A check stops
+//!   between requests when a switch goes off or after 60 seconds (`keep_going`).
+//! - **Activity** gets check failures, new official pins with their count line, official
+//!   patches whose default changed, waiting updates, and every add, accept and remove.
+
+use super::convert::err;
+use super::*;
+use starorg_core::source::patch_repo::{
+    self as repo, CheckResult, OFFICIAL_KEY, OFFICIAL_REPO_ID, PatchRepoTransport, PinRef,
+    RepoAddr, RepoDiff, RepoError, RepoRecord, RepoSet, RepoState, RepoStore, RepoTarget,
+};
+
+/// The official repo's heading: fixed, its declared name is never shown.
+pub const OFFICIAL_HEADING: &str = "Official StarOrg Codex patches";
+/// Longest one repo check may take before it stops between two requests.
+const CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
+/// `preview_patch_repo` and friends while the master switch is off.
+pub const DOWNLOAD_OFF: &str =
+    "Turn on \"Download patches from patch repositories\" under Settings -> Network first.";
+
+fn pin_view(p: &PinRef) -> RepoPinView {
+    RepoPinView {
+        commit: p.commit.clone(),
+        date: p.date.clone(),
+    }
+}
+
+fn issues(e: &[patch::PatchFileError]) -> Vec<PatchFileIssue> {
+    e.iter()
+        .map(|e| PatchFileIssue {
+            name: e.name.clone(),
+            error: e.error.clone(),
+        })
+        .collect()
+}
+
+fn short(commit: &str) -> &str {
+    &commit[..commit.len().min(7)]
+}
+
+/// A check's failure as an error of the command that asked for it.
+fn repo_err(e: RepoError) -> AppError {
+    let code = match &e {
+        RepoError::Refused(_) | RepoError::Moved(_) => ErrorCode::Invalid,
+        RepoError::NotFound(_) => ErrorCode::NotFound,
+        RepoError::RateLimited { .. } | RepoError::Network(_) => ErrorCode::Busy,
+        RepoError::Stopped(_) => ErrorCode::Cancelled,
+        RepoError::Io(_) => ErrorCode::Internal,
+    };
+    let mut out = err(code, e.to_string());
+    if let RepoError::RateLimited { reset: Some(r) } = e {
+        out.detail = Some(fsutil::rfc3339(r));
+    }
+    out
+}
+
+fn invalid(m: impl Into<String>) -> AppError {
+    err(ErrorCode::Invalid, m)
+}
+
+/// An added repo's address from its key (`<owner>/<name>`), refusing anything else.
+fn added_addr(key: &str) -> CmdResult<RepoAddr> {
+    if key == OFFICIAL_KEY {
+        return Err(invalid(
+            "The official repository is always there; it can only be switched off.",
+        ));
+    }
+    RepoAddr::parse(&format!("https://github.com/{key}"))
+        .ok()
+        .filter(|a| a.key() == key)
+        .ok_or_else(|| invalid(format!("{key:?} is not a patch repository")))
+}
+
+fn diff_view(d: RepoDiff) -> RepoDiffView {
+    let change = |f: repo::FieldChange| RepoFieldChange {
+        field: f.field,
+        old: f.old,
+        new: f.new,
+    };
+    RepoDiffView {
+        changed: d.changed,
+        new: d.new,
+        removed: d.removed,
+        patches: d
+            .patches
+            .into_iter()
+            .map(|p| RepoPatchDiff {
+                id: p.id,
+                title: p.title,
+                kind: match p.kind {
+                    repo::DiffKind::New => RepoDiffKind::New,
+                    repo::DiffKind::Removed => RepoDiffKind::Removed,
+                    repo::DiffKind::Changed => RepoDiffKind::Changed,
+                },
+                builds: p.builds,
+                default_on: p.default_on,
+                fields: p.fields.into_iter().map(change).collect(),
+                entries: p
+                    .entries
+                    .into_iter()
+                    .map(|e| RepoEntryDiff {
+                        entry: e.entry,
+                        key: e.key,
+                        op: e.op,
+                        fields: e.fields.into_iter().map(change).collect(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+        defaults: d
+            .defaults
+            .into_iter()
+            .map(|c| RepoDefaultChange { id: c.id, on: c.on })
+            .collect(),
+        unreadable: issues(&d.unreadable),
+    }
+}
+
+/// "3 changed, 1 new, 1 removed".
+fn count_line(d: &RepoDiff) -> String {
+    format!(
+        "{} changed, {} new, {} removed",
+        d.changed, d.new, d.removed
+    )
+}
+
+impl RealBackend {
+    fn repo_config(&self) -> CmdResult<config::PatchRepos> {
+        Config::load(self.dirs()).map(|c| c.patch_repos).map_err(io)
+    }
+
+    fn repo_state(&self) -> CmdResult<RepoState> {
+        RepoState::load(self.dirs()).map_err(io)
+    }
+
+    /// The parsed set of one stored commit.
+    fn stored_set(&self, key: &str, pin: &PinRef) -> Result<RepoSet, String> {
+        RepoStore::new(self.dirs())
+            .open(key, pin)
+            .and_then(|f| repo::load_set(&f))
+    }
+
+    /// The pinned set of `key`, when there is a pin and it reads.
+    fn pinned_set(&self, key: &str) -> Option<RepoSet> {
+        let st = RepoState::load(self.dirs()).ok()?;
+        let pin = st.repos.get(key)?.pin.clone()?;
+        self.stored_set(key, &pin).ok()
+    }
+
+    /// Stops a check between two requests when the master switch (or, with `key`, that
+    /// repo's switch) goes off, and after [`CHECK_BUDGET`].
+    fn keep_going(&self, key: Option<&str>) -> impl Fn() -> Result<(), String> + '_ {
+        let deadline = std::time::Instant::now() + CHECK_BUDGET;
+        let key = key.map(str::to_string);
+        move || {
+            if std::time::Instant::now() > deadline {
+                return Err("the check took longer than 60 seconds and was stopped".into());
+            }
+            let cfg = Config::load(self.dirs())
+                .map_err(|e| e.to_string())?
+                .patch_repos;
+            if !cfg.download {
+                return Err("downloading patches was switched off".into());
+            }
+            let on = match key.as_deref() {
+                None => true,
+                Some(OFFICIAL_KEY) => cfg.official,
+                Some(k) => cfg.added().0.iter().any(|(a, on)| *on && a.key() == k),
+            };
+            if on {
+                Ok(())
+            } else {
+                Err("the repository was switched off".into())
+            }
+        }
+    }
+
+    fn transport(&self) -> CmdResult<Arc<dyn PatchRepoTransport + Send + Sync>> {
+        self.cfg.source.patch_repo_transport().ok_or_else(|| {
+            err(
+                ErrorCode::NetworkOff,
+                "No network transport for patch repos.",
+            )
+        })
+    }
+
+    /// One repo's row from its record and pinned set.
+    fn repo_row(&self, st: &RepoState, key: &str, addr: &RepoAddr, enabled: bool) -> PatchRepoView {
+        let official = key == OFFICIAL_KEY;
+        let rec = st.repos.get(key).cloned().unwrap_or_default();
+        let set = rec.pin.as_ref().map(|p| self.stored_set(key, p));
+        let (declared_name, description, skipped, patches, load_error) = match &set {
+            Some(Ok(s)) => (
+                (!official && !s.manifest.name.is_empty()).then(|| s.manifest.name.clone()),
+                s.manifest.description.clone(),
+                issues(&s.errors),
+                s.patches.len() as u32,
+                None,
+            ),
+            Some(Err(e)) => (None, String::new(), Vec::new(), 0, Some(e.clone())),
+            None => (None, String::new(), Vec::new(), 0, None),
+        };
+        PatchRepoView {
+            key: key.to_string(),
+            official,
+            heading: if official {
+                OFFICIAL_HEADING.into()
+            } else {
+                format!("{}/{}", addr.owner, addr.name)
+            },
+            url: addr.url(),
+            declared_name,
+            description,
+            enabled,
+            published: !official || OFFICIAL_REPO_ID.is_some(),
+            pin: rec.pin.as_ref().map(pin_view),
+            candidate: rec.candidate.as_ref().map(pin_view),
+            checked_at: (rec.checked_at > 0).then(|| fsutil::rfc3339(rec.checked_at)),
+            error: Some(rec.error.clone())
+                .filter(|e| !e.is_empty())
+                .or(load_error),
+            skipped,
+            patches,
+            config_error: None,
+        }
+    }
+
+    pub(super) fn patch_repos_view(&self) -> CmdResult<PatchReposView> {
+        let cfg = self.repo_config()?;
+        let st = self.repo_state()?;
+        let mut repos = vec![self.repo_row(&st, OFFICIAL_KEY, &RepoAddr::official(), cfg.official)];
+        let (added, bad) = cfg.added();
+        for (addr, on) in &added {
+            repos.push(self.repo_row(&st, &addr.key(), addr, *on));
+        }
+        for b in bad {
+            repos.push(PatchRepoView {
+                key: b.name.clone(),
+                official: false,
+                heading: b.name.clone(),
+                url: b.name.clone(),
+                declared_name: None,
+                description: String::new(),
+                enabled: false,
+                published: true,
+                pin: None,
+                candidate: None,
+                checked_at: None,
+                error: None,
+                skipped: Vec::new(),
+                patches: 0,
+                config_error: Some(b.error),
+            });
+        }
+        Ok(PatchReposView {
+            download: cfg.download,
+            repos,
+            rate_limited_until: repo::rate_limited_until(&st, fsutil::unix_now())
+                .map(fsutil::rfc3339),
+        })
+    }
+
+    /// Check `targets` in order; failures are logged, a rate limit ends the run.
+    fn run_checks(&self, targets: Vec<RepoTarget>) -> CmdResult<()> {
+        if targets.is_empty() {
+            return Ok(());
+        }
+        let transport = self.transport()?;
+        for t in targets {
+            let heading = if t.official {
+                OFFICIAL_HEADING.to_string()
+            } else {
+                t.key.clone()
+            };
+            let old = self.pinned_set(&t.key);
+            let go = self.keep_going(Some(&t.key));
+            let got = repo::check_one(
+                self.dirs(),
+                transport.as_ref(),
+                &t,
+                OFFICIAL_REPO_ID,
+                fsutil::unix_now(),
+                &go,
+            );
+            match got {
+                Ok(CheckResult::NotPublished | CheckResult::Unchanged) => {}
+                Ok(CheckResult::Pinned(pin)) => self.log_official_pin(&t.key, &pin, old.as_ref()),
+                Ok(CheckResult::Candidate(pin)) => self.log(
+                    LogLevel::Info,
+                    None,
+                    None,
+                    &format!(
+                        "{heading}: an update ({}) is waiting for your review",
+                        short(&pin.commit)
+                    ),
+                ),
+                Ok(CheckResult::Restored(pin)) => self.log(
+                    LogLevel::Info,
+                    None,
+                    None,
+                    &format!(
+                        "{heading}: the pinned files ({}) were downloaded again",
+                        short(&pin.commit)
+                    ),
+                ),
+                Err(RepoError::Stopped(m)) => {
+                    self.log(LogLevel::Warn, None, None, &format!("{heading}: {m}"))
+                }
+                Err(e @ RepoError::RateLimited { .. }) => {
+                    self.log(LogLevel::Warn, None, None, &format!("{heading}: {e}"));
+                    break;
+                }
+                Err(e) => self.log(LogLevel::Warn, None, None, &format!("{heading}: {e}")),
+            }
+        }
+        Ok(())
+    }
+
+    /// A new official pin: the count line, and each patch whose default changed (a patch
+    /// that leaves `opt_in` turns on for people who never chose).
+    fn log_official_pin(&self, key: &str, pin: &PinRef, old: Option<&RepoSet>) {
+        let Ok(new) = self.stored_set(key, pin) else {
+            return;
+        };
+        let d = repo::diff_sets(old, &new);
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &format!(
+                "{OFFICIAL_HEADING}: new content ({}) in use: {}",
+                short(&pin.commit),
+                count_line(&d)
+            ),
+        );
+        for c in &d.defaults {
+            self.log(
+                LogLevel::Info,
+                None,
+                None,
+                &format!(
+                    "Official patch {} is now {} by default",
+                    c.id,
+                    if c.on { "on" } else { "off" }
+                ),
+            );
+        }
+    }
+
+    /// The repos that are on, in order: official (when the app has its id), then added.
+    fn repo_targets(cfg: &config::PatchRepos) -> Vec<RepoTarget> {
+        let mut out = Vec::new();
+        if cfg.official && OFFICIAL_REPO_ID.is_some() {
+            out.push(RepoTarget::official());
+        }
+        out.extend(
+            cfg.added()
+                .0
+                .into_iter()
+                .filter(|(_, on)| *on)
+                .map(|(a, _)| RepoTarget::added(a)),
+        );
+        out
+    }
+
+    pub(super) fn check_repos(&self, req: RepoCheckRequest) -> CmdResult<PatchReposView> {
+        let cfg = self.repo_config()?;
+        if !cfg.download {
+            return self.patch_repos_view();
+        }
+        let on = Self::repo_targets(&cfg);
+        let targets: Vec<RepoTarget> = match (req.reason, req.key.as_deref()) {
+            (RepoCheckReason::Manual, Some(k)) => {
+                let t: Vec<RepoTarget> = on.into_iter().filter(|t| t.key == k).collect();
+                if t.is_empty() && k != OFFICIAL_KEY {
+                    return Err(invalid(format!("{k} is switched off; it is not checked.")));
+                }
+                t
+            }
+            (RepoCheckReason::Manual, None) => on,
+            (_, key) => {
+                let st = self.repo_state()?;
+                let keys: Vec<&str> = on.iter().map(|t| t.key.as_str()).collect();
+                let due = repo::pick_due(&st, &keys, fsutil::unix_now());
+                on.into_iter()
+                    .filter(|t| due.contains(&t.key) && key.is_none_or(|k| k == t.key))
+                    .collect()
+            }
+        };
+        self.run_checks(targets)?;
+        self.patch_repos_view()
+    }
+
+    pub(super) fn set_repo_enabled(&self, req: RepoEnableRequest) -> CmdResult<PatchReposView> {
+        let dirs = self.dirs();
+        let heading = if req.key == OFFICIAL_KEY {
+            repo::update_config(dirs, |p| {
+                p.official = req.enabled;
+                Ok(())
+            })
+            .map_err(io)?;
+            OFFICIAL_HEADING.to_string()
+        } else {
+            let addr = added_addr(&req.key)?;
+            let key = req.key.clone();
+            repo::update_config(dirs, |p| {
+                let pinned = RepoState::load(dirs)
+                    .map_err(|e| e.to_string())?
+                    .repos
+                    .get(&key)
+                    .is_some_and(|r| r.pin.is_some());
+                if req.enabled && !pinned {
+                    return Err("Review it first: it has no reviewed content yet.".into());
+                }
+                let e = p
+                    .repo
+                    .iter_mut()
+                    .find(|e| RepoAddr::parse(&e.url).is_ok_and(|a| a == addr))
+                    .ok_or_else(|| format!("{key} is not in the list"))?;
+                e.enabled = req.enabled;
+                Ok(())
+            })
+            .map_err(invalid)?;
+            req.key.clone()
+        };
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &format!(
+                "Patch repository {heading} switched {}",
+                if req.enabled { "on" } else { "off" }
+            ),
+        );
+        if req.enabled {
+            return self.check_repos(RepoCheckRequest {
+                key: Some(req.key),
+                reason: RepoCheckReason::Manual,
+            });
+        }
+        self.patch_repos_view()
+    }
+
+    /// The waiting candidate of `key` against its pin (nothing at a first add).
+    fn review_of(&self, key: &str, addr: &RepoAddr, rec: &RepoRecord) -> CmdResult<RepoReview> {
+        let cand = rec.candidate.as_ref().ok_or_else(|| {
+            err(
+                ErrorCode::NotFound,
+                format!("No update of {key} is waiting."),
+            )
+        })?;
+        let new = self.stored_set(key, cand).map_err(invalid)?;
+        let old = rec.pin.as_ref().and_then(|p| self.stored_set(key, p).ok());
+        Ok(RepoReview {
+            key: key.to_string(),
+            url: addr.url(),
+            commit: cand.commit.clone(),
+            date: cand.date.clone(),
+            declared_name: Some(new.manifest.name.clone()).filter(|n| !n.is_empty()),
+            description: new.manifest.description.clone(),
+            diff: diff_view(repo::diff_sets(old.as_ref(), &new)),
+        })
+    }
+
+    /// Download `addr` into a candidate (master switch only: the repo may be off or not in
+    /// the list yet) and return its record.
+    fn fetch_candidate(&self, addr: &RepoAddr) -> CmdResult<RepoRecord> {
+        if !self.repo_config()?.download {
+            return Err(err(ErrorCode::NetworkOff, DOWNLOAD_OFF));
+        }
+        let transport = self.transport()?;
+        let target = RepoTarget::added(addr.clone());
+        let go = self.keep_going(None);
+        repo::check_one(
+            self.dirs(),
+            transport.as_ref(),
+            &target,
+            None,
+            fsutil::unix_now(),
+            &go,
+        )
+        .map_err(repo_err)?;
+        Ok(self
+            .repo_state()?
+            .repos
+            .get(&target.key)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    pub(super) fn preview_repo(&self, req: RepoUrlRequest) -> CmdResult<RepoReview> {
+        let addr = RepoAddr::parse(req.url.trim()).map_err(invalid)?;
+        if addr.is_official() {
+            return Err(invalid("It is already there as the official repository."));
+        }
+        let cfg = self.repo_config()?;
+        let (added, _) = cfg.added();
+        if added.iter().any(|(a, _)| *a == addr) {
+            return Err(invalid(format!("{} is already in the list.", addr.key())));
+        }
+        if added.len() >= repo::MAX_ADDED_REPOS {
+            return Err(invalid(format!(
+                "At most {} repositories can be added.",
+                repo::MAX_ADDED_REPOS
+            )));
+        }
+        let rec = self.fetch_candidate(&addr)?;
+        self.review_of(&addr.key(), &addr, &rec)
+    }
+
+    pub(super) fn cancel_preview(&self, req: RepoKeyRequest) -> CmdResult<()> {
+        added_addr(&req.key)?;
+        repo::preview_cancel(self.dirs(), &req.key).map_err(io)
+    }
+
+    pub(super) fn add_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
+        let addr = added_addr(&req.key)?;
+        let waiting = self
+            .repo_state()?
+            .repos
+            .get(&req.key)
+            .and_then(|r| r.candidate.clone());
+        if waiting.as_ref().map(|c| c.commit.as_str()) != Some(req.commit.as_str()) {
+            return Err(invalid(
+                "The repository changed since you looked at it; fetch it again.",
+            ));
+        }
+        // The entry first: a record with an entry is never pruned as an unfinished preview.
+        let url = addr.url();
+        let added = repo::update_config(self.dirs(), |p| {
+            let (list, _) = p.added();
+            if list.iter().any(|(a, _)| *a == addr) {
+                return Ok(false);
+            }
+            if list.len() >= repo::MAX_ADDED_REPOS {
+                return Err(format!(
+                    "At most {} repositories can be added.",
+                    repo::MAX_ADDED_REPOS
+                ));
+            }
+            p.repo.push(config::RepoEntry {
+                url: url.clone(),
+                enabled: false,
+                extra: Default::default(),
+            });
+            Ok(true)
+        })
+        .map_err(invalid)?;
+        if let Err(e) = repo::accept(self.dirs(), &req.key, &req.commit) {
+            if added {
+                let _ = repo::update_config(self.dirs(), |p| {
+                    p.repo
+                        .retain(|e| RepoAddr::parse(&e.url).map_or(true, |a| a != addr));
+                    Ok(())
+                });
+            }
+            return Err(invalid(e));
+        }
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &format!(
+                "Added patch repository {} at {} (switched off)",
+                req.key,
+                short(&req.commit)
+            ),
+        );
+        self.patch_repos_view()
+    }
+
+    pub(super) fn review_repo(&self, req: RepoKeyRequest) -> CmdResult<RepoReview> {
+        let addr = added_addr(&req.key)?;
+        let rec = self
+            .repo_state()?
+            .repos
+            .get(&req.key)
+            .cloned()
+            .unwrap_or_default();
+        if rec.candidate.is_some() {
+            return self.review_of(&req.key, &addr, &rec);
+        }
+        if rec.pin.is_some() {
+            return Err(err(
+                ErrorCode::NotFound,
+                format!("No update of {} is waiting.", req.key),
+            ));
+        }
+        // Added by the command-line tool: nothing was ever downloaded.
+        if !self
+            .repo_config()?
+            .added()
+            .0
+            .iter()
+            .any(|(a, _)| *a == addr)
+        {
+            return Err(err(
+                ErrorCode::NotFound,
+                format!("{} is not in the list.", req.key),
+            ));
+        }
+        let rec = self.fetch_candidate(&addr)?;
+        self.review_of(&req.key, &addr, &rec)
+    }
+
+    pub(super) fn accept_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
+        added_addr(&req.key)?;
+        repo::accept(self.dirs(), &req.key, &req.commit).map_err(invalid)?;
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &format!(
+                "Accepted the update of {} ({})",
+                req.key,
+                short(&req.commit)
+            ),
+        );
+        self.patch_repos_view()
+    }
+
+    pub(super) fn remove_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
+        added_addr(&req.key)?;
+        repo::remove(self.dirs(), &req.key).map_err(invalid)?;
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &format!("Removed patch repository {}", req.key),
+        );
+        self.patch_repos_view()
+    }
+
+    pub(super) fn copy_to_own(&self, req: PatchRef) -> CmdResult<PatchView> {
+        let mut f = self.resolve(&req.target)?;
+        self.register(&mut f)?;
+        let ch = f.channel(&req.target.channel)?;
+        let mut prof = self.get_profile(req.target.clone())?;
+        let set = patch::load_patches(
+            self.dirs(),
+            patch::PatchSwitches {
+                disabled: &prof.patches_disabled,
+                enabled: &prof.patches_enabled,
+            },
+            ch.build.as_ref(),
+        );
+        let lp = set
+            .patches
+            .iter()
+            .find(|p| p.qid == req.id)
+            .ok_or_else(|| err(ErrorCode::NotFound, format!("no patch {}", req.id)))?;
+        if !matches!(lp.origin, patch::PatchOrigin::Repo { .. }) {
+            return Err(invalid(
+                "Only patches from a repository are copied; this one can be edited or exported.",
+            ));
+        }
+        let base = format!("user-{}", lp.file.id);
+        let taken = |id: &str| {
+            set.patches.iter().any(|p| p.qid == id)
+                || patch::user_patch_path(self.dirs(), id).exists()
+        };
+        let id = std::iter::once(base.clone())
+            .chain((2..).map(|n| format!("{base}-{n}")))
+            .find(|id| !taken(id))
+            .expect("an unused id");
+        let mut file = lp.file.clone();
+        file.id = id.clone();
+        file.title = format!("{} (copy)", file.title);
+        file.revision = 0;
+        let text = toml::to_string(&file).map_err(internal)?;
+        patch::parse_patch(&format!("{id}.patch.toml"), &text)
+            .map_err(|e| internal(format!("the copy does not read back: {e}")))?;
+        std::fs::create_dir_all(self.dirs().user_patches()).map_err(io)?;
+        fsutil::write_atomic(&patch::user_patch_path(self.dirs(), &id), text.as_bytes())
+            .map_err(io)?;
+        // The repo patch goes off here only; elsewhere both are on and the copy wins by the
+        // order.
+        switch_patch(&mut prof, lp, false);
+        self.save_profile(SaveProfileRequest {
+            target: req.target.clone(),
+            profile: prof,
+        })?;
+        self.log(
+            LogLevel::Info,
+            None,
+            Some(&ch.name),
+            &format!(
+                "Copied {} to your own patch {id}; the repository's copy is off in {}",
+                req.id, ch.name
+            ),
+        );
+        self.patch_states(req.target)?
+            .into_iter()
+            .find(|v| v.id == id)
+            .ok_or_else(|| internal("the copy was not loaded"))
+    }
+
+    /// At app start: records of previews the person never finished, and store folders no
+    /// record names, are deleted. Not on a timer.
+    pub fn patch_repo_housekeeping(&self) {
+        let dirs = self.dirs();
+        if !dirs.patch_repos_json().exists() && !dirs.patch_repos_dir().exists() {
+            return;
+        }
+        // An unreadable config.toml could make every added repo look unlisted: skip.
+        let Ok(cfg) = self.repo_config() else {
+            return;
+        };
+        let keys: Vec<String> = cfg.added().0.iter().map(|(a, _)| a.key()).collect();
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        if let Err(e) = repo::prune_orphans(dirs, &keys) {
+            self.log(
+                LogLevel::Warn,
+                None,
+                None,
+                &format!("Patch repositories: {e}"),
+            );
+        }
+    }
+}
