@@ -7,7 +7,7 @@ updated: 2026-11-14
 # Later
 
 - v1.1+: ideas from the spec open questions (§16).
-- Private patch repos with a deploy key (asked 2026-11-29; no issue or spec yet). Today a
+- Private patch repos with a deploy key ([#64](https://github.com/voidput/starorg-codex/issues/64); asked 2026-11-29, no spec yet). Today a
   patch repo must be public: the app asks GitHub's API without a token (see
   [patch repos](../specs/patch-repos.md)). The idea: an org keeps its patches in a private
   repo and gives members a read-only key.
