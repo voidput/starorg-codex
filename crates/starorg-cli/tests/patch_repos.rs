@@ -292,10 +292,13 @@ fn patches_check_passes_a_good_folder_and_reads_no_app_folder() {
     assert!(!f.base.join("no-home").exists(), "no app folder was made");
 }
 
+/// Turns a good repo folder into one that `patches check` must refuse.
+type Breaker = Box<dyn Fn(&Path)>;
+
 #[test]
 fn patches_check_fails_on_each_kind_of_error() {
     let f = Fake::new();
-    let cases: Vec<(&str, Box<dyn Fn(&Path)>)> = vec![
+    let cases: Vec<(&str, Breaker)> = vec![
         (
             "data entry",
             Box::new(|d: &Path| {

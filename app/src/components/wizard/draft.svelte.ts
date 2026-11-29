@@ -168,7 +168,8 @@ export function request(d: Draft, install: InstallSummary): SetupRequest {
 
 /**
  * The basic app settings the Preferences step asks (all existing Settings fields, saved with
- * save_settings on Apply). Network switches default off (docs/privacy.md).
+ * save_settings on Apply). Network switches default off (docs/privacy.md), except patch
+ * repositories, which is on as in Settings (spec patch-repos).
  */
 export interface Prefs {
   /** settings.network.check_updates. Not asked in the Microsoft Store build. */
@@ -177,16 +178,18 @@ export interface Prefs {
   reduce_effects: boolean;
   /** settings.network.starorg: offer the starorg.tools sign-in. */
   starorg: boolean;
+  /** settings.patch_repos.download: text fixes from patch repositories. On by default. */
+  patch_repos: boolean;
 }
 
 /** Defaults when no saved Settings could be read: as Rust's (theme.ts `defaultAppearance`). */
 export function defaultPrefs(linux: boolean): Prefs {
-  return { check_updates: false, theme: 'dark', reduce_effects: linux, starorg: false };
+  return { check_updates: false, theme: 'dark', reduce_effects: linux, starorg: false, patch_repos: true };
 }
 
 /** The current values, so running setup again shows (and keeps) what is saved. */
 export function prefsFrom(s: Settings): Prefs {
-  return { check_updates: s.network.check_updates, theme: s.appearance.theme, reduce_effects: s.appearance.reduce_effects, starorg: s.network.starorg };
+  return { check_updates: s.network.check_updates, theme: s.appearance.theme, reduce_effects: s.appearance.reduce_effects, starorg: s.network.starorg, patch_repos: s.patch_repos?.download ?? true };
 }
 
 /** Settings with the step's choices; everything else as saved. The Store build keeps its update switch. */
@@ -195,6 +198,8 @@ export function withPrefs(s: Settings, p: Prefs, store: boolean): Settings {
     ...s,
     appearance: { ...s.appearance, theme: p.theme, reduce_effects: p.reduce_effects },
     network: { ...s.network, check_updates: store ? s.network.check_updates : p.check_updates, starorg: p.starorg },
+    // A draft saved by an older version has no patch_repos: keep the default (on).
+    patch_repos: { ...s.patch_repos, download: p.patch_repos ?? true },
   };
 }
 
@@ -211,5 +216,6 @@ export function prefsSummary(p: Prefs, store: boolean): { label: string; value: 
   }
   rows.push({ label: 'Appearance', value: `${THEME_NAME[p.theme]}${p.reduce_effects ? ', reduced effects' : ''}` });
   rows.push({ label: 'StarOrg Tools', value: p.starorg ? 'Sign-in offered (nothing sent until you sign in)' : 'Off' });
+  rows.push({ label: 'Patch repositories', value: (p.patch_repos ?? true) ? 'Download text fixes (github.com; the request names only the repository)' : 'Off (no request)' });
   return rows;
 }

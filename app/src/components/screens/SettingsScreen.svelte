@@ -22,6 +22,7 @@
   import StorageCard from '@/components/settings/StorageCard.svelte';
   import UpdatesSection from '@/components/settings/UpdatesSection.svelte';
   import UexSection from '@/components/settings/UexSection.svelte';
+  import PatchReposSection from '@/components/settings/PatchReposSection.svelte';
   import McpCard from '@/components/settings/McpCard.svelte';
   import AssetCacheRow from '@/components/settings/AssetCacheRow.svelte';
   import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
@@ -173,10 +174,11 @@
     <Card.Root id="network">
       <Card.Header>
         <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Network</Card.Title>
-        <Card.Description>All off by default. With these and Game data -> "Download prebuilt game data" off, StarOrg Codex' own code makes no network request.</Card.Description>
+        <Card.Description>Off by default, except "Download patches from patch repositories". With these and Game data -> "Download prebuilt game data" off, StarOrg Codex' own code makes no network request.</Card.Description>
       </Card.Header>
       <Card.Content class="grid gap-1">
         <UpdatesSection checked={s.network.check_updates} onchange={(v) => patch((x) => (x.network.check_updates = v))} />
+        <PatchReposSection checked={s.patch_repos?.download ?? true} onchange={(v) => patch((x) => (x.patch_repos = { ...x.patch_repos, download: v }))} />
         <SwitchRow id="net-dumps" label="Download published LIVE builds for Diff" hint="Developer mode only: downloads the data of past LIVE builds from github.com/voidput/sc-gamedata-dumps so Diff can compare old vs new. Checked by checksum, read as data only. Applying always reads Data.p4k on this computer." checked={s.network.published_dumps} onchange={(v) => patch((x) => (x.network.published_dumps = v))} />
         <SwitchRow id="net-starorg" label="Connect StarOrg Tools" hint="Lets you sign in to StarOrg Tools (starorg.tools, or dev.starorg.tools below) in your browser. Nothing is sent until you sign in, and then only what you turn on under StarOrg Tools -> What to sync." checked={s.network.starorg} onchange={(v) => patch((x) => (x.network.starorg = v))} />
         <UexSection checked={s.network.uex} onchange={(v) => patch((x) => (x.network.uex = v))} />

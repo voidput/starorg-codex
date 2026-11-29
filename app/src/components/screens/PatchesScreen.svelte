@@ -1,34 +1,41 @@
 <script lang="ts">
   /**
-   * Patches (spec 9.4): fixes for known text bugs with their state for this channel's build
-   * (applied / not needed / mismatch ...), an enabled switch, and a detail sheet with before/after.
-   * Your own patches: Add (a one-entry text patch), Import (.patch.toml), Export and Delete.
+   * Patches (spec 9.4, spec patch-repos Screens): fixes for known text bugs with their state for
+   * this channel's build (applied / not needed / mismatch ...), an enabled switch, and a detail
+   * sheet with before/after. Grouped by origin: Built-in, the official repository, each added
+   * repository (its header has the switch, Check now, Review update and Remove), your own.
+   * Your own patches: Add (a one-entry text patch), Import (.patch.toml), Export and Delete; a
+   * repository's patch can be copied to your own. Opening the screen checks the repositories
+   * that are due, after the list is shown.
    */
   import Plus from '@lucide/svelte/icons/plus';
   import FileUp from '@lucide/svelte/icons/file-up';
-  import FileDown from '@lucide/svelte/icons/file-down';
   import Copy from '@lucide/svelte/icons/copy';
+  import FolderGit from '@lucide/svelte/icons/folder-git-2';
   import * as Dialog from '@/components/ui/dialog';
   import { Input } from '@/components/ui/input';
   import { Label } from '@/components/ui/label';
   import SelectField from '@/components/common/SelectField.svelte';
-  import ConfirmButton from '@/components/common/ConfirmButton.svelte';
-  import type { LocOp, PatchExport } from '@/lib/contract/types';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import { Switch } from '@/components/ui/switch';
+  import type { LocOp, PatchExport, PatchRepoView, PatchReposView } from '@/lib/contract/types';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
   import * as Alert from '@/components/ui/alert';
   import Info from '@lucide/svelte/icons/info';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Sheet from '@/components/common/Sheet.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import StringDiff from '@/components/common/StringDiff.svelte';
   import InGamePreview from '@/components/common/InGamePreview.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
+  import PatchTable from '@/components/patches/PatchTable.svelte';
+  import RepoHeader from '@/components/patches/RepoHeader.svelte';
+  import RepoAddDialog from '@/components/patches/RepoAddDialog.svelte';
+  import RepoReviewDialog from '@/components/patches/RepoReviewDialog.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { PatchDetail, PatchView } from '@/lib/contract/types';
-  import { int, patchStateView } from '@/lib/format';
+  import { fmtDateTime, patchStateView } from '@/lib/format';
   import { fillStates, needsStates } from '@/lib/patchstates';
+  import { groupPatches } from '@/lib/patchrepos';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -38,8 +45,13 @@
   let sheet = $state(false);
   const key = $derived(app.target ? `${app.target.install}/${app.target.channel}/${app.rev}` : '');
 
+  let repos = $state<PatchReposView | null>(null);
+  /** Bumped to read the rows again (a repo switched, accepted, removed or newly pinned). */
+  let reload = $state(0);
+
   $effect(() => {
     if (!key || !app.target) return;
+    void reload;
     const t = $state.snapshot(app.target);
     let stale = false;
     // Rows first; the states (they need the channel's table) fill in after.
@@ -57,6 +69,75 @@
       .catch((e) => !stale && (error = toContractError(e)));
     return () => (stale = true);
   });
+
+  /** The pins of every repo, to see whether a check brought new content. */
+  const pins = (v: PatchReposView | null) => (v?.repos ?? []).map((r) => `${r.key}:${r.enabled}:${r.pin?.commit ?? ''}`).join(',');
+  function takeRepos(v: PatchReposView) {
+    const changed = pins(repos) !== pins(v);
+    const first = repos === null;
+    repos = v;
+    if (changed && !first) reload++;
+  }
+
+  // The repo list, then (once, after it is shown) a check of the repos that are due. Not
+  // blocking the rows: the check may take a while.
+  $effect(() => {
+    let alive = true;
+    api
+      .listPatchRepos()
+      .then((v) => {
+        if (!alive) return;
+        takeRepos(v);
+        if (!v.download) return;
+        return api.checkPatchRepos({ key: null, reason: 'screen' }).then((c) => {
+          if (alive) takeRepos(c);
+        });
+      })
+      .catch((e) => {
+        if (!alive) return;
+        toast('error', 'Could not read the patch repositories', toContractError(e).message);
+        // The rows still show; repo patches then sit under their repo key without a header.
+        repos ??= { download: true, repos: [], rate_limited_until: null };
+      });
+    return () => (alive = false);
+  });
+
+  const groups = $derived(patches && repos ? groupPatches(patches, repos.repos) : null);
+  const ignored = $derived((repos?.repos ?? []).filter((r) => r.config_error));
+  let repoBusy = $state<string | null>(null);
+  let addingRepo = $state(false);
+  let reviewing = $state<{ key: string; url: string } | null>(null);
+  let updateOf = $state<string | null>(null);
+
+  async function repoAction(r: PatchRepoView, run: () => Promise<PatchReposView>, done?: string) {
+    repoBusy = r.key;
+    try {
+      takeRepos(await run());
+      if (done) toast('success', done);
+    } catch (e) {
+      toast('error', r.heading, toContractError(e).message);
+    } finally {
+      repoBusy = null;
+    }
+  }
+  const toggleRepo = (r: PatchRepoView, enabled: boolean) => repoAction(r, () => api.setPatchRepoEnabled({ key: r.key, enabled }), `${r.heading}: ${enabled ? 'on' : 'off'}. Takes effect on the next apply.`);
+  const checkRepo = (r: PatchRepoView) => repoAction(r, () => api.checkPatchRepos({ key: r.key, reason: 'manual' }));
+  const removeRepo = (r: PatchRepoView) => repoAction(r, () => api.removePatchRepo({ key: r.key }), `Removed ${r.heading}`);
+  function reviewRepo(r: PatchRepoView) {
+    if (r.candidate) updateOf = r.key;
+    else reviewing = { key: r.key, url: r.url };
+  }
+
+  async function copyToOwn(p: PatchView) {
+    if (!app.target) return;
+    try {
+      const v = await api.copyPatchToOwn({ target: app.target, id: p.id });
+      toast('success', `Copied to ${v.title}`, `The repository's copy is off in ${app.target.channel}. Edit the copy by exporting it.`);
+      reload++;
+    } catch (e) {
+      toast('error', 'Not copied', toContractError(e).message);
+    }
+  }
 
   async function toggle(p: PatchView, enabled: boolean) {
     if (!app.target || !patches) return;
@@ -160,9 +241,6 @@
   <Skeleton class="h-48 w-full" />
 {:else}
   <div class="grid gap-3">
-    {#if !patches.length}
-      <p class="text-muted-foreground">No patches for this build.</p>
-    {/if}
     <p class="text-muted-foreground" aria-live="polite">
       {#if needsStates(patches)}
         Checking the patches against {app.channel?.channel} build {app.channel?.build.change ?? '—'}…
@@ -170,61 +248,79 @@
         {counts.applies} applied · {counts.warn} skipped with a warning · {counts.other} not needed or off, for {app.channel?.channel} build {app.channel?.build.change ?? '—'}.
       {/if}
     </p>
-    <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Your patches">
-      <Button variant="outline" size="sm" onclick={() => { formError = null; adding = true; }}><Plus aria-hidden="true" /> Add patch</Button>
-      <Button variant="outline" size="sm" onclick={importPatch}><FileUp aria-hidden="true" /> Import patch file</Button>
-    </div>
     {#if counts.warn}
       <Alert.Root variant="warning">
         <Info aria-hidden="true" />
         <Alert.Description>A patch in “Mismatch” is skipped: the game text changed, so applying it could break the new text. It is reported on every apply until updated.</Alert.Description>
       </Alert.Root>
     {/if}
-    <div class="bg-card overflow-x-auto rounded-lg border">
-      <table class="w-full text-left">
-        <caption class="sr-only">Patches for {app.channel?.channel}</caption>
-        <thead class="text-muted-foreground border-b text-[12px]">
-          <tr>
-            <th scope="col" class="px-3 py-2 font-medium">Patch</th>
-            <th scope="col" class="px-3 py-2 font-medium">Keys</th>
-            <th scope="col" class="px-3 py-2 font-medium">Origin</th>
-            <th scope="col" class="px-3 py-2 font-medium">State</th>
-            <th scope="col" class="px-3 py-2 font-medium">On</th>
-            <th scope="col" class="px-3 py-2"><span class="sr-only">Details</span></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y">
-          {#each patches as p (p.id)}
-            {@const v = patchStateView(p.state, p.enabled)}
-            <tr class="hover:bg-accent/40">
-              <td class="px-3 py-2">
-                <div class="font-medium">{p.title}</div>
-                <div class="text-muted-foreground text-[12px]">{p.description}</div>
-                <div class="mono text-muted-foreground text-[11px]">{p.id}</div>
-              </td>
-              <td class="mono px-3 py-2">{int(p.keys)}</td>
-              <td class="px-3 py-2">{p.origin === 'built-in' ? 'Built-in' : 'Yours'}</td>
-              <td class="px-3 py-2"><ToneBadge tone={v.tone} label={v.label} hint={v.hint} /></td>
-              <td class="px-3 py-2">
-                <div class="flex items-center gap-2">
-                  <Switch checked={p.enabled} aria-label={`${p.title} on`} aria-describedby={p.enabled && v.skipped ? `skip-${p.id}` : undefined} onCheckedChange={(on) => toggle(p, on)} />
-                  {#if p.enabled && v.skipped}<span id="skip-{p.id}" class="text-muted-foreground text-[12px] whitespace-nowrap">On, skipped</span>{/if}
+    {#if repos && !repos.download}
+      <p class="text-muted-foreground text-[12.5px]">
+        Downloading from patch repositories is off; patches already downloaded keep applying.
+        <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'network'), app.go('settings'))}>Settings → Network</button>
+      </p>
+    {/if}
+    {#if repos?.rate_limited_until}
+      <p class="text-warning text-[12.5px]">GitHub's request limit is used up until {fmtDateTime(repos.rate_limited_until)}. No repository is asked before then.</p>
+    {/if}
+    {#if !groups}
+      <Skeleton class="h-48 w-full" />
+    {:else}
+      {#each groups as g (g.id)}
+        <section class="grid gap-2" aria-labelledby="group-{g.id.replace(/[^A-Za-z0-9_-]/g, '_')}">
+          {#if g.repo}
+            {@const r = g.repo}
+            <RepoHeader
+              repo={r}
+              download={repos?.download ?? true}
+              rateLimitedUntil={repos?.rate_limited_until ?? null}
+              busy={repoBusy === r.key}
+              headingId="group-{g.id.replace(/[^A-Za-z0-9_-]/g, '_')}"
+              ontoggle={(on) => toggleRepo(r, on)}
+              oncheck={() => checkRepo(r)}
+              onreview={() => reviewRepo(r)}
+              onremove={() => removeRepo(r)}
+            />
+          {:else}
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 id="group-{g.id.replace(/[^A-Za-z0-9_-]/g, '_')}" class="text-[14px] font-semibold">{g.heading}</h2>
+              {#if g.kind === 'own'}
+                <div class="ml-auto flex flex-wrap items-center gap-2" role="toolbar" aria-label="Your patches">
+                  <Button variant="outline" size="sm" onclick={() => { formError = null; adding = true; }}><Plus aria-hidden="true" /> Add patch</Button>
+                  <Button variant="outline" size="sm" onclick={importPatch}><FileUp aria-hidden="true" /> Import patch file</Button>
                 </div>
-              </td>
-              <td class="px-3 py-2 text-right">
-                <div class="flex items-center justify-end gap-1">
-                  {#if p.origin === 'user'}
-                    <Button variant="ghost" size="sm" aria-label={`Export ${p.title}`} onclick={() => exportPatch(p)}><FileDown aria-hidden="true" /> Export</Button>
-                    <ConfirmButton variant="ghost" size="sm" confirmLabel="Delete? Press again" aria-label={`Delete ${p.title}`} onconfirm={() => deletePatch(p)}>Delete</ConfirmButton>
-                  {/if}
-                  <Button variant="ghost" size="sm" aria-label={`Details of ${p.title}`} onclick={() => open(p)}>Details <ChevronRight aria-hidden="true" /></Button>
-                </div>
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+              {/if}
+            </div>
+          {/if}
+          <PatchTable
+            rows={g.patches}
+            all={patches}
+            caption={`${g.heading}: patches for ${app.channel?.channel ?? ''}`}
+            empty={g.kind === 'own' ? 'No patches of your own yet.' : g.repo && !g.repo.enabled ? 'Switched off: its patches are not listed or applied.' : 'No patches from it for this build.'}
+            ontoggle={toggle}
+            onopen={open}
+            onexport={exportPatch}
+            ondelete={deletePatch}
+            oncopy={copyToOwn}
+          />
+        </section>
+      {/each}
+      <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Patch repositories">
+        <Button variant="outline" size="sm" onclick={() => (addingRepo = true)}><FolderGit aria-hidden="true" /> Add repository</Button>
+        <span class="text-muted-foreground text-[12px]">Patches from a public GitHub repository. You review what it brings before it applies.</span>
+      </div>
+      {#if ignored.length}
+        <Alert.Root variant="warning">
+          <TriangleAlert aria-hidden="true" />
+          <Alert.Title>Ignored in config.toml</Alert.Title>
+          <Alert.Description>
+            <ul class="grid gap-0.5">
+              {#each ignored as r (r.key)}<li><span class="mono break-all">{r.url}</span>: {r.config_error}</li>{/each}
+            </ul>
+          </Alert.Description>
+        </Alert.Root>
+      {/if}
+    {/if}
     <p class="text-muted-foreground text-[12px]">Your patches are kept per channel in the app's data folder; the command line reads the same files.</p>
   </div>
 {/if}
@@ -290,3 +386,7 @@
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>
+
+<RepoAddDialog bind:open={addingRepo} download={repos?.download ?? true} ondone={takeRepos} />
+<RepoAddDialog bind:open={() => !!reviewing, (v) => { if (!v) reviewing = null; }} download={repos?.download ?? true} repo={reviewing} ondone={takeRepos} />
+<RepoReviewDialog bind:repoKey={updateOf} ondone={takeRepos} />
