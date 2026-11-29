@@ -501,7 +501,11 @@ pub fn build(g: &GlobalOpts, a: &BuildArgs) -> ExitCode {
         );
     } else if !g.quiet {
         for w in &warnings {
-            eprintln!("warning: {}: {}", w.kind, w.detail);
+            eprintln!(
+                "warning: {}: {}",
+                w.kind,
+                crate::patch_repo_cmds::plain(&w.detail)
+            );
         }
         println!(
             "Wrote {} ({} bytes, {} keys, {} changed) for {} {} in {:.1} s (profile {profile_name})",

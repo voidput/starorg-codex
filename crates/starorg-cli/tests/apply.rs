@@ -724,3 +724,25 @@ fn obtain_hints_reach_the_description_and_a_failure_only_drops_them() {
     );
     assert_eq!(desc_line(&f), "item_DescTEST_Gun=Filler gun text.");
 }
+
+/// Text a patch file chose (an entry id, a key) reaches `apply`'s warnings with every
+/// control character escaped, so a patch cannot write escape sequences to the terminal.
+#[test]
+fn patch_text_in_apply_warnings_has_control_characters_escaped() {
+    let f = Fake::new();
+    f.setup("LIVE");
+    let dir = f.base.join("home/data/starorg-codex/patches");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("esc.patch.toml"),
+        "schema = 1\nid = \"esc\"\ntitle = \"t\"\ndescription = \"d\"\n\n[[loc]]\nid = \"\\u001b[31mX\"\nkey = \"no_such_\\u001b[2Jkey\"\nop = \"set\"\nvalue = \"v\"\n",
+    )
+    .unwrap();
+    let o = f.run(&["apply", "--channel", "LIVE"]);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(5), "{err}");
+    for (what, b) in [("stdout", &o.stdout), ("stderr", &o.stderr)] {
+        assert!(!b.contains(&0x1b), "{what}: {}", String::from_utf8_lossy(b));
+    }
+    assert!(err.contains("\\u{1b}"), "{err}");
+}

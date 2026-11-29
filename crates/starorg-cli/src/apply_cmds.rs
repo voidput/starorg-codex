@@ -277,7 +277,11 @@ pub(crate) fn print_reports(
             println!("  owned blueprints: {} ({})", o.count, o.mode);
         }
         for w in &r.warnings {
-            eprintln!("  warning: {}: {}", w.kind, w.detail);
+            eprintln!(
+                "  warning: {}: {}",
+                w.kind,
+                crate::patch_repo_cmds::plain(&w.detail)
+            );
         }
     }
     for (ch, why) in skipped {
