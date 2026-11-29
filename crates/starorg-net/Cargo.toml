@@ -1,6 +1,6 @@
 [package]
 name = "starorg-net"
-description = "HTTPS transport: published LIVE builds for Diff, the update check, the StarOrg Tools client and UEX market data (opt-in network features)"
+description = "HTTPS transport: published LIVE builds for Diff, prebuilt game data, patch repos, the update check, the StarOrg Tools client and UEX market data (opt-in network features)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
