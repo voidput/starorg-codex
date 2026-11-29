@@ -54,6 +54,10 @@ the same guards (`expect_sha256`, `builds`). Two things do change, and both are 
 - **Candidate**: a downloaded and checked commit that is not the pin yet.
 - **Store**: `<data>/patch-repos/`, where pinned and candidate file sets are kept.
 
+**As built (2026-11-29).** Rollout steps 1 to 3 and the docs of step 5 are built on
+`feat/patch-repos`. Where the build differs from the first text of this spec, the sections
+below describe what was built and say so with "As built".
+
 ## Repository layout
 
 ```
@@ -99,7 +103,9 @@ Rules for a patch file in a repo, on top of `parse_patch`:
   outcomes and the review, so a repeated id, or an id like `3` beside an unnamed entry at
   place 3, would fold two entries into one there. Such a file is skipped with its error.
 - The size limit is the existing `PATCH_LIMIT` (256 KiB) per file. A repo is limited to 500
-  patch files and 8 MiB in total.
+  patch files and 8 MiB in total (`patch-repo.toml` counts toward the 8 MiB).
+- As built: a repo without a `patches/` folder is accepted with no patches (its check then
+  makes one folder listing, not two). A `patches` entry that is not a folder refuses it.
 
 What a failure does:
 
@@ -120,12 +126,16 @@ holds none, so they cannot meet.
 
 **Address.** Only `https://github.com/<owner>/<name>` is accepted, with an optional trailing
 `/` or `.git`. `<owner>` is 1 to 39 characters of letters, digits and `-`; `<name>` is 1 to
-100 characters of letters, digits, `-`, `_` and `.`, and not `.` or `..`. The stored form is
+100 characters of letters, digits, `-`, `_` and `.`, and not `.` or `..`. As built, the
+`https://github.com/` part is matched without regard to case, and a name that still ends in
+`.git` after the one `.git` is taken off is refused (GitHub allows no such name, and
+`x.git.git` would be stored as `x.git` and read back as `x`). The stored form is
 lower case, without `.git` and without the trailing slash. The address is checked in
 `starorg-core` every time `config.toml` is read: an entry that fails is ignored, shown with
-its error, and never requested. Adding is refused for an address whose key is already in the
-list, for the official address ("already there as the official repository"), and above 20
-added repos.
+its error, and never requested. As built, the same holds for an entry that is the official
+address, repeats an earlier key, or comes after the 20th. Adding is refused for an address
+whose key is already in the list, for the official address ("already there as the official
+repository"), and above 20 added repos.
 
 **Patch id.** Every loaded patch has one qualified id, `LoadedPatch.qid`:
 
@@ -175,8 +185,9 @@ row and has one switch.
 - The row keeps the built-in's `qid` (`<id>`). It is off when `disabled` holds `<id>` or
   `official/<id>`, so a person who switched the built-in off keeps it off, and "Fix known
   text bugs" off (which lists built-in ids) covers it. `opt_in` is ignored for it.
-- The list shows one row: origin "Official (replaces built-in)" when the copy is used, else
-  "Built-in". A copy that is not used is not listed.
+- The list shows one row. As built, a used copy is listed under the official repo's heading
+  with a "Replaces built-in" badge (the command line prints "(official, replaces built-in)");
+  otherwise the row is the built-in's, under Built-in. A copy that is not used is not listed.
 - The official repo or the copy failing in any way brings the built-in back.
 - A built-in with `[[data]]` or `fill_name` entries is never replaced (a repo file can hold
   neither, so its edits would vanish): the built-in applies and the copy is listed as
@@ -284,7 +295,8 @@ Rules:
   The set moves into the store under the lock, with the record.
 - **Pruning.** After a pin changes, every commit folder of that repo other than the pin and
   the candidate is deleted. Temp folders of a crashed download older than an hour are
-  removed, as the dump cache does.
+  removed, as the dump cache does. As built, the folders are pruned after every check that
+  worked, and an accept keeps only the new pin.
 
 What happens to a downloaded set:
 
@@ -303,7 +315,9 @@ hides nothing:
 - removed patches;
 - changed patches, with every field that differs, per entry: `op`, `value`, `find`, `from`,
   `from_part`, `separator`, `requires`, `optional`, `expect_sha256` (added, changed or
-  dropped), and the patch's `title`, `builds` and `revision`;
+  dropped), and the patch's `title`, `builds` and `revision`; as built also the entry's `key`
+  and the patch's `description` and `reference`. The review compares the parsed files, so a
+  change to comments only is not listed;
 - patches whose default changed ("now on by default", "now off by default");
 - files that could not be read, with their error.
 
@@ -311,18 +325,24 @@ hides nothing:
 commit, nothing is accepted and the review is shown again.
 
 A patch that leaves `opt_in` in the official repo turns on for people who never chose: that
-is the same power as adding a new patch there, and it is written to Activity.
+is the same power as adding a new patch there, and it is written to Activity. As built,
+Activity also gets each new official pin with its count line, a waiting update, a restored
+pin, each failed check, and every switch, add, accept and remove of a repo.
 
 **When checks run.** At app start (once, in the background), when the Patches screen opens,
 and on **Check now**. Not from the post-exit job: that is the command-line tool, which
-never connects.
+never connects. As built, the start check does not run on a first run (the setup wizard
+names the switch there), and switching a repo on, **Fetch** in the Add dialog and **Review**
+of a repo with no pin each check that one repo at once.
 
 - At most once per 6 hours per repo for the two automatic triggers. A failed check also
   sets the time and is tried again after 30 minutes. The functions take the time as a
   parameter, so tests use their own clock.
 - An automatic trigger checks the official repo and at most 5 added repos, longest
   unchecked first.
-- **Check now** ignores both waits.
+- **Check now** ignores both waits. As built, Check now on one repo checks that repo only and
+  is refused for a switched-off added repo; without a repo it checks every switched-on repo,
+  without the cap of 5.
 - GitHub allows 60 unauthenticated API requests per hour per IP address, shared with the
   prebuilt-data check and the update check. A check costs 2 API requests when nothing
   changed and 4 when something did. A 403 or 429 with `x-ratelimit-remaining: 0` is its own
@@ -330,9 +350,14 @@ never connects.
   requested before that time, **Check now** included. The reset is kept apart from the
   repo's own retry time (30 minutes); without a reset header it is 15 minutes from the
   answer, and a reset more than 2 hours ahead is taken as 2 hours.
-- Each request times out after 20 seconds and a whole repo check after 60; a check stops
-  between requests when a switch goes off. A stopped or failed check leaves no candidate.
-- A repo that is switched on and has no pin is checked as soon as it is switched on.
+- Each request times out after 20 seconds (connecting: 10) and a whole repo check after 60;
+  a check stops between requests when a switch goes off. A stopped or failed check leaves no
+  candidate. As built, the 60 seconds are the app's budget (`CHECK_BUDGET`), checked between
+  requests. API answers are read up to 4 MiB (the repository record up to 1 MiB).
+- A repo that is switched on and has no pin is checked as soon as it is switched on. As
+  built, that is the official repo only: an added repo with no pin cannot be switched on (app
+  and command line); its way on is Review, which downloads it. Switching any repo on checks
+  it at once.
 
 Unauthenticated requests only. Content is parsed as data only.
 
@@ -443,13 +468,18 @@ enabled = false
       "repo_id": 123456,
       "pin":       { "commit": "<40 hex>", "digest": "<sha256>", "date": "2026-11-20T10:00:00Z" },
       "candidate": { "commit": "<40 hex>", "digest": "<sha256>", "date": "2026-11-28T09:00:00Z" },
-      "checked_at": 1796000000, "retry_at": 0, "error": "" } } }
+      "checked_at": 1796000000, "retry_at": 0, "rate_reset": 0, "error": "" } } }
   ```
+
+  As built, `rate_reset` holds GitHub's reset after a rate-limit answer (0 otherwise), apart
+  from `retry_at`.
 
   Written atomically. One lock, `<data>/locks/patch-repos.lock`, is held for every change
   to this file, to the store, and to `[patch_repos]` in `config.toml` (read, change, write
   under the lock), by the app and by the command-line tool alike. A record with no config
-  entry and no pin (a preview the person never finished) is deleted at app start.
+  entry and no pin (a preview the person never finished) is deleted at app start. As built,
+  store folders no record names are deleted then too. `Config::save` keeps the
+  `[patch_repos]` table that is on disk, so only the lock-holding update writes it.
 
 **Default of the master switch: on**, matching "prebuilt game data" (until now the one
 request the app makes by default). The setup wizard's Preferences step names it. The
@@ -460,8 +490,8 @@ game data has. The owner chose this default (see Decisions).
 
 ## Screens
 
-- **Patches**: the list groups by origin: Built-in, Official, each added repo under
-  `<owner>/<name>`, Own. A repo header has its switch, the pinned commit's date, **Check
+- **Patches**: the list groups by origin: Built-in, Official (as built, headed "Official
+  StarOrg Codex patches"), each added repo under `<owner>/<name>`, Own. A repo header has its switch, the pinned commit's date, **Check
   now**, its last error, the files it skipped, and for an added repo with a waiting
   candidate, **Review update**. Each patch keeps its switch and state badge.
 - **Patches -> Repositories -> Add**, in this order:
@@ -483,7 +513,8 @@ game data has. The owner chose this default (see Decisions).
   patch writes an own patch from the parsed file (comments are not kept): id `user-<id>`,
   or `user-<id>-2`, `-3`, ... when that is taken; the file name follows the id; the title
   gets " (copy)". The repo patch is then switched off in the current channel only. In
-  other channels both are on and the own copy wins by the order.
+  other channels both are on and the own copy wins by the order. As built, the copy's
+  `revision` is reset to 0, and an id is taken when a loaded patch or an own file has it.
 
 ## Command line
 
@@ -496,10 +527,13 @@ game data has. The owner chose this default (see Decisions).
 - `... repos enable <url>`, `disable <url>`: the repo switch (the official address works
   here). `enable` on a repo with no pin is an error that says to review it in the app.
 - `... repos accept <url>` prints the same review as the app and changes nothing;
-  `--yes` accepts the candidate it printed.
+  `--yes` accepts the candidate it printed. As built, `accept` of the official address is an
+  error (its updates need no review).
 - `starorg-codex patches check <dir> [--json]`: parses `<dir>/patch-repo.toml` and
   `<dir>/patches/*.patch.toml` with the repo rules and limits of this spec. It reads no
-  data folder, and exits non-zero on any error. The official repo's CI uses it.
+  data folder, and exits non-zero on any error. The official repo's CI uses it. As built,
+  `--json` is the global flag, exit is 1 on any error, and an `opt_in` id that names no
+  patch is a note, not an error.
 - The CLI never connects (it links no HTTP client). It reads the store the app filled.
 
 ## Privacy
@@ -531,11 +565,12 @@ Edits to `docs/privacy.md` -> Network:
 | Address check, transport trait, pin and candidate records, store layout, review diff, mock transport | new `crates/starorg-core/src/source/patch_repo.rs` |
 | HTTP transport | new `crates/starorg-net/src/patch_repos.rs` |
 | `[patch_repos]` | `crates/starorg-core/src/config.rs` |
+| Remove's switch clean-up (`drop_patch_switches`) | `crates/starorg-core/src/state.rs` |
 | Profile `[patches] enabled` | `crates/starorg-core/src/state.rs`; contract `Profile.patches_enabled` |
 | Lock path | `crates/starorg-core/src/appdirs.rs` |
-| Contract types, commands, both mocks | `app/src-tauri/src/contract` |
-| Screens | `app/src/components/screens/PatchesScreen.svelte`, Settings -> Network |
-| CLI | `crates/starorg-cli/src/apply_cmds.rs` |
+| Contract types, commands, both mocks | `app/src-tauri/src/contract` (`real/patch_repos.rs`, `mock_patch_repos.rs`; frontend mock `app/src/lib/contract/mock-repos.ts`) |
+| Screens | `app/src/components/screens/PatchesScreen.svelte`, `app/src/components/patches/`, Settings -> Network (`app/src/components/settings/PatchReposSection.svelte`), wizard `StepPrefs.svelte`; logic in `app/src/lib/patchrepos.ts`, start notice `app/src/lib/patchReposNotice.ts` |
+| CLI | `crates/starorg-cli/src/patch_repo_cmds.rs` (`patches repos`, `patches check`); origin in `patches` from `apply_cmds.rs` |
 | ADR | `docs/decisions/own-patch-format.md` |
 | Official repo and its CI | new repository `voidput/starorg-codex-patches` |
 
@@ -587,21 +622,31 @@ All but the last line run without a network, against a mock transport.
   fails; `accept` without `--yes` changes nothing; `remove` of the official address fails;
   `patches check` exits non-zero on each kind of error.
 - Copy to own patches: the id is made unique; the repo patch is off in this channel only.
-- One ignored test against the real official repo.
+- One ignored test against the real official repo. As built, the ignored test
+  (`crates/starorg-net/src/patch_repos.rs`, `github_answers`) asks GitHub about
+  `voidput/sc-gamedata-dumps`, since the official repo is not published yet; point it at the
+  official repo once it exists.
 
 ## Rollout
 
+Done (2026-11-29, branch `feat/patch-repos`): steps 1 to 3, and the user guide, privacy and
+ADR parts of step 5. Left: step 4 (the official repo: publish it, its content, its CI and the
+Trust checklist, then a release that sets `OFFICIAL_REPO_ID`), pointing the ignored network
+test at the official repo, and this spec to `status: done` after step 4.
+
 1. Core: `revision`, repo rules, origin, `qid`, the order and `overridden`, the store and
    pins, the review diff, mock transport, `patches check`. The ADR update. No network yet.
+   Done.
 2. Network transport and the master switch; Patches screen grouping. The official repo's
-   id is still unset, so the app requests nothing for it.
-3. Added repos: add, review, accept, remove; CLI `patches repos`.
+   id is still unset, so the app requests nothing for it. Done.
+3. Added repos: add, review, accept, remove; CLI `patches repos`. Done.
 4. Official repo with CI and the contribution path (see Contributing to the official repo).
    First content: copies of the text-only built-in patches (`name-fixes`, `quest-items`,
    with `revision = 1`) and one new opt-in patch, `pure-carinite` (not a built-in today).
    Built-in patches with `[[data]]` or `fill_name` stay in the app. When the checklist
    under Trust is done, a release sets `OFFICIAL_REPO_ID` and the official repo goes live.
-5. Docs: user guide (Patches), privacy, this spec to `status: done`.
+5. Docs: user guide (Patches), privacy, this spec to `status: done`. User guide and privacy
+   done; the spec stays `active` until step 4 is done.
 
 ## Decisions (owner, 2026-11-29)
 
