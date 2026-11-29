@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # Privacy policy
@@ -44,15 +44,18 @@ no crash upload and no account of its own.**
 
 ## Network
 
-With the default settings the app's own code makes one kind of network request: **prebuilt game
-data** (Settings -> Game data, on by default, first row below), and only while it reads game data.
-Turn that off and the app's own code makes **no network request**. Each other item below is off
-until you turn it on in Settings -> Network (the setup wizard's Preferences step asks about Check
-for updates and Connect StarOrg Tools, with both off unless you switch them on):
+With the default settings the app's own code makes two kinds of network request: **prebuilt game
+data** (Settings -> Game data, on by default, first row below), and only while it reads game data,
+and **patch repositories** (Settings -> Network, on by default, second row). Turn both off and
+the app's own code makes **no network request**. Each other item below is off until you turn it
+on in Settings -> Network (the setup wizard's Preferences step names the patch repositories
+switch and asks about Check for updates and Connect StarOrg Tools, with both off unless you
+switch them on):
 
 | Setting | What is sent, to whom |
 |---|---|
 | Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build (Settings -> Game data, **on** by default) | Only when the app reads game data it has not cached yet (**Read game data**, or a screen that needs a dataset), or, once per app start and in the background, game data it downloaded from there before (one request for the build's tag, `git/ref/tags/<build>`, to see whether that build was published again; only when it was do the requests below follow): `api.github.com` is asked whether the public repo `voidput/sc-gamedata-dumps` has a release for the exact game build you have installed (the request names the game build number, e.g. `4.10.201.48085`, and nothing else about you), then for that tag's commit, its revision tag (e.g. `4.10.201.48085-r3`) and file list, and `raw.githubusercontent.com` for the data files the app can use. These are public files; the requests send only the app name and version as the user agent: no account, token, install id, file path or anything about you or your game. Each file is checked by checksum and shape before it is used; no match, a failed check or no network and the data is read from `Data.p4k` on this computer as before. The game text (`global.ini`) is always read from `Data.p4k`. Turn the switch off (stored as `[data] prebuilt_dumps = false` in `config.toml`) to never make these requests; datasets downloaded before are then read from `Data.p4k` again. The command-line tool and the MCP server never make these requests. The app shows a one-time notice about this after the first Read game data. |
+| Download patches from patch repositories (Settings -> Network, **on** by default) | Text fixes from public GitHub repositories of patch files. Per repository and check: `api.github.com` is asked for the repository's public record (its id and name) and its newest commit; only when that commit is new, for two folder listings (the root and `patches/`), and `raw.githubusercontent.com` for the patch files (`patch-repo.toml` and `patches/*.patch.toml`, nothing else in the repository). When: at app start (in the background), when you open Patches, on **Check now**, and on **Fetch** in the Add repository dialog; at most every 6 hours per repository unless you ask. The requests name only the repository and send only the app name and version as the user agent: no token, no account, no install id and nothing about you or your game. The host is always GitHub, also for a repository you add. Until you add one, the official repository (`voidput/starorg-codex-patches`) is the only one asked, and only by an app version that knows its repository id (until then the Patches screen shows it as *Not published yet* and nothing is asked); the app shows a one-time notice before its first check after an update. Downloaded files are checked by hash and size and kept in `<data>/patch-repos/`; they hold text only (no code, no game data edits). Turn the switch off (stored as `[patch_repos] download = false` in `config.toml`) to never make these requests; patches already downloaded keep applying. The command-line tool and the MCP server never make these requests. |
 | Check for updates (not in the Microsoft Store version) | One request to `api.github.com` for the list of releases, at most once a day plus when you press Check now. It sends only the app name and version as its user agent: no account, token or install id. Installing an update downloads the release files from `github.com`. |
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market data | Nothing until you press **Fetch now** (Settings -> Network, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space`. **Remove** deletes it. |

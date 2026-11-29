@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-11-25
+updated: 2026-11-29
 ---
 
 # User guide
@@ -187,6 +187,47 @@ own edit; patches can be exported to a file and imported again (patch packs).
 The list shows at once. Working out each patch's state needs the build's full text table, so on
 the first visit after a start or a change the badges read *Checking…* for a moment and then
 fill in.
+
+### Patch repositories
+
+Fixes can also come from public GitHub repositories of patch files, so a fix reaches you
+without an app update. The list groups patches by where they come from: *Built-in*, the
+*Official* repository, each repository you added (`<owner>/<name>`), and *Your own patches*.
+
+- **The official repository** (`voidput/starorg-codex-patches`) is always listed. Its updates
+  are used as soon as they are downloaded. A newer copy of a built-in fix shows as *Official
+  (replaces built-in)* in the same row with the same switch. Until the app knows the
+  repository, its header says *Not published yet* and nothing is asked for.
+- **Add repository** asks for an address (`https://github.com/<owner>/<name>` only), shows a
+  notice that its author can change the game's text, and downloads it only when you press
+  **Fetch**. You then see every patch and every entry it brings. **Add** keeps that version,
+  switched off; **Cancel** deletes what was fetched. Switch the repository on to apply its
+  patches.
+- **Updates of an added repository** wait for you: its header shows *Update waiting* and
+  **Review update**, which lists what changed (new, changed and removed patches, every changed
+  field, a dropped guard, a changed default). Until you press **Accept update**, apply keeps
+  using the version you accepted before.
+- **Each header** has the repository's switch, the date of the version in use, **Check now**
+  (the reason shows below it when it cannot be pressed), the last check's error, files that
+  were skipped, and for an added repository **Remove** (it also removes its patch switches from
+  every channel). Some patches start off (the repository lists them as ones to switch on
+  yourself); they read *Off by default*.
+- **The order.** When two patches change the same text, the later one wins: built-in, then the
+  official repository, then added repositories in list order, then your own patches. The
+  earlier one reads *Overridden by ...*; that is not a problem. Two patches of the same level
+  on one text are a *conflict*, and neither applies. **Copy to own patches** makes an own copy
+  of a repository's patch to edit; the repository's copy is then off in this channel.
+- **When the app asks GitHub:** at start, when you open Patches, and on Check now, at most
+  every 6 hours per repository unless you press Check now. Patches already downloaded keep
+  applying offline and with downloading switched off (Settings -> Network -> "Download patches
+  from patch repositories"); see [privacy](privacy.md). A downloaded file that is later changed
+  or deleted on disk is not applied, and the next check downloads the same version again.
+
+Command line: `starorg-codex patches repos` lists the repositories; `repos add <url>` records
+one, switched off and not reviewed (review it in the app); `repos enable|disable|remove <url>`;
+`repos accept <url>` prints the review of a waiting update and `--yes` accepts it. `patches
+check <dir>` checks a repository folder with the same rules. The command-line tool never
+downloads anything itself: it uses what the app downloaded.
 
 ## Strings
 
@@ -881,6 +922,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | `remove --all` | Back to stock |
 | `backups --channel LIVE` / `restore --channel LIVE --backup <id>` | List and restore backups |
 | `patches --channel LIVE` | Patches and their outcome |
+| `patches repos [add\|remove\|enable\|disable\|accept]` / `patches check <dir>` | Patch repositories ([Patches](#patch-repositories)); `check` validates a repository folder |
 | `blueprints scan\|characters\|list\|use\|import\|reimport\|rescan` | Owned blueprints per character |
 | `fleet import\|list\|match\|clear` | Fleet for ship order and names |
 | `hook install\|uninstall\|status` | LUG Helper launch hooks (Linux) |

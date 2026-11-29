@@ -95,6 +95,9 @@ Rules for a patch file in a repo, on top of `parse_patch`:
   from a repository may change text only". Game data edits stay built-in.
 - **No `fill_name`.** Curated names feed the generators (`curated_names`), so they reach
   further than one line. Built-in only, for now.
+- **Loc entry ids are unique and not numbers.** An entry is named `loc:<id or index>` in
+  outcomes and the review, so a repeated id, or an id like `3` beside an unnamed entry at
+  place 3, would fold two entries into one there. Such a file is skipped with its error.
 - The size limit is the existing `PATCH_LIMIT` (256 KiB) per file. A repo is limited to 500
   patch files and 8 MiB in total.
 
@@ -175,6 +178,9 @@ row and has one switch.
 - The list shows one row: origin "Official (replaces built-in)" when the copy is used, else
   "Built-in". A copy that is not used is not listed.
 - The official repo or the copy failing in any way brings the built-in back.
+- A built-in with `[[data]]` or `fill_name` entries is never replaced (a repo file can hold
+  neither, so its edits would vanish): the built-in applies and the copy is listed as
+  skipped with its error.
 - `builtin_item_names` (the blueprint catalog's names) keeps reading `BUILTIN` only: the
   catalog names blueprints the same for everyone. A fix to an item name that owned
   blueprints are matched by therefore also ships in the next app release; the official
@@ -262,8 +268,9 @@ Rules:
   listed size as its maximum and must have exactly that size and the listed git blob SHA-1.
 - **Store.** The set is written to `<data>/patch-repos/<folder>/<commit>/`, flat, under the
   checked names, with a `meta.json`, atomically (temp folder, fsync, rename). `<folder>` is
-  `official`, or `r-` plus the first 16 hex digits of the SHA-256 of the repo key, so no
-  text from an address becomes a path. `meta.json` records the repo key, the numeric repo
+  `official`, or `r-` plus the first 32 hex digits (128 bits) of the SHA-256 of the repo
+  key, so no text from an address becomes a path and two keys cannot be made to share a
+  folder. `meta.json` records the repo key, the numeric repo
   id, the commit, its date and each file's size, git SHA-1 and SHA-256.
 - **On every read** the app checks that `meta.json` names this repo key and this commit,
   that each file matches its SHA-256, and that the digest of the file set (SHA-256 over the
@@ -271,7 +278,10 @@ Rules:
 - **Missing or changed pinned files** (deleted by hand, a failed disk): the repo's patches
   are not loaded and one error says "repository content is missing or was changed on disk";
   built-in copies apply. At the next check the app fetches exactly the pinned commit again
-  and takes it only when its digest equals the pin's; this needs no new review.
+  and takes it only when its digest equals the pin's; this needs no new review. A check
+  reads every stored file of the pin and the candidate to find this, not only `meta.json`;
+  a damaged candidate is downloaded again (or dropped when the repo no longer offers it).
+  The set moves into the store under the lock, with the record.
 - **Pruning.** After a pin changes, every commit folder of that repo other than the pin and
   the candidate is deleted. Temp folders of a crashed download older than an hour are
   removed, as the dump cache does.
@@ -317,7 +327,9 @@ never connects.
   prebuilt-data check and the update check. A check costs 2 API requests when nothing
   changed and 4 when something did. A 403 or 429 with `x-ratelimit-remaining: 0` is its own
   error with the reset time ("GitHub's request limit is used up until 14:32"); no repo is
-  requested before that time, **Check now** included.
+  requested before that time, **Check now** included. The reset is kept apart from the
+  repo's own retry time (30 minutes); without a reset header it is 15 minutes from the
+  answer, and a reset more than 2 hours ahead is taken as 2 hours.
 - Each request times out after 20 seconds and a whole repo check after 60; a check stops
   between requests when a switch goes off. A stopped or failed check leaves no candidate.
 - A repo that is switched on and has no pin is checked as soon as it is switched on.
