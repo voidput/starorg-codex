@@ -11,7 +11,11 @@
 //!   Fetch and a first review download one. The command-line tool never connects.
 //! - **Every change** (records, store, `[patch_repos]` in `config.toml`) goes through the
 //!   core functions, which hold the patch-repos lock; no request runs under it. A check stops
-//!   between requests when a switch goes off or after 60 seconds (`keep_going`).
+//!   between requests when a switch goes off or after [`CHECK_BUDGET`] (`keep_going`; tests
+//!   set their own budget with [`RealBackend::with_repo_check_budget`]).
+//! - **Stale reviews.** Add and Accept update name the commit shown; when the candidate is
+//!   another one by then, nothing is done and the error is [`ErrorCode::Stale`], on which the
+//!   dialogs load the review again.
 //! - **Activity** gets check failures, new official pins with their count line, official
 //!   patches whose default changed, waiting updates, and every add, accept and remove.
 
@@ -25,7 +29,7 @@ use starorg_core::source::patch_repo::{
 /// The official repo's heading: fixed, its declared name is never shown.
 pub const OFFICIAL_HEADING: &str = "Official StarOrg Codex patches";
 /// Longest one repo check may take before it stops between two requests.
-const CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
+pub const CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
 /// `preview_patch_repo` and friends while the master switch is off.
 pub const DOWNLOAD_OFF: &str =
     "Turn on \"Download patches from patch repositories\" under Settings -> Network first.";
@@ -46,10 +50,6 @@ fn issues(e: &[patch::PatchFileError]) -> Vec<PatchFileIssue> {
         .collect()
 }
 
-fn short(commit: &str) -> &str {
-    &commit[..commit.len().min(7)]
-}
-
 /// A check's failure as an error of the command that asked for it.
 fn repo_err(e: RepoError) -> AppError {
     let code = match &e {
@@ -68,6 +68,29 @@ fn repo_err(e: RepoError) -> AppError {
 
 fn invalid(m: impl Into<String>) -> AppError {
     err(ErrorCode::Invalid, m)
+}
+
+/// Core's message as the app shows it: a capital first letter and a full stop, as the Add
+/// dialog's own address check reads ("Only addresses like ... are accepted.").
+fn sentence(m: &str) -> String {
+    let mut c = m.chars();
+    let Some(first) = c.next() else {
+        return String::new();
+    };
+    let stop = if m.ends_with('.') { "" } else { "." };
+    format!("{}{}{stop}", first.to_uppercase(), c.as_str())
+}
+
+/// Core's accept error: [`ErrorCode::Stale`] when the candidate is no longer the commit shown.
+fn accept_err(e: String) -> AppError {
+    if e == repo::CANDIDATE_CHANGED {
+        err(
+            ErrorCode::Stale,
+            "The update changed since you looked at it.",
+        )
+    } else {
+        invalid(e)
+    }
 }
 
 /// An added repo's address from its key (`<owner>/<name>`), refusing anything else.
@@ -128,14 +151,6 @@ fn diff_view(d: RepoDiff) -> RepoDiffView {
     }
 }
 
-/// "3 changed, 1 new, 1 removed".
-fn count_line(d: &RepoDiff) -> String {
-    format!(
-        "{} changed, {} new, {} removed",
-        d.changed, d.new, d.removed
-    )
-}
-
 impl RealBackend {
     fn repo_config(&self) -> CmdResult<config::PatchRepos> {
         Config::load(self.dirs()).map(|c| c.patch_repos).map_err(io)
@@ -160,13 +175,19 @@ impl RealBackend {
     }
 
     /// Stops a check between two requests when the master switch (or, with `key`, that
-    /// repo's switch) goes off, and after [`CHECK_BUDGET`].
-    fn keep_going(&self, key: Option<&str>) -> impl Fn() -> Result<(), String> + '_ {
-        let deadline = std::time::Instant::now() + CHECK_BUDGET;
+    /// repo's switch) goes off, and once `deadline` has passed.
+    fn keep_going(
+        &self,
+        key: Option<&str>,
+        deadline: std::time::Instant,
+    ) -> impl Fn() -> Result<(), String> + '_ {
         let key = key.map(str::to_string);
+        let budget = self.repo_check_budget.as_secs();
         move || {
-            if std::time::Instant::now() > deadline {
-                return Err("the check took longer than 60 seconds and was stopped".into());
+            if std::time::Instant::now() >= deadline {
+                return Err(format!(
+                    "the check took longer than {budget} seconds and was stopped"
+                ));
             }
             let cfg = Config::load(self.dirs())
                 .map_err(|e| e.to_string())?
@@ -185,6 +206,11 @@ impl RealBackend {
                 Err("the repository was switched off".into())
             }
         }
+    }
+
+    /// When a check that starts now must stop.
+    fn check_deadline(&self) -> std::time::Instant {
+        std::time::Instant::now() + self.repo_check_budget
     }
 
     fn transport(&self) -> CmdResult<Arc<dyn PatchRepoTransport + Send + Sync>> {
@@ -228,9 +254,8 @@ impl RealBackend {
             pin: rec.pin.as_ref().map(pin_view),
             candidate: rec.candidate.as_ref().map(pin_view),
             checked_at: (rec.checked_at > 0).then(|| fsutil::rfc3339(rec.checked_at)),
-            error: Some(rec.error.clone())
-                .filter(|e| !e.is_empty())
-                .or(load_error),
+            error: Some(rec.error.clone()).filter(|e| !e.is_empty()),
+            load_error,
             skipped,
             patches,
             config_error: None,
@@ -259,6 +284,7 @@ impl RealBackend {
                 candidate: None,
                 checked_at: None,
                 error: None,
+                load_error: None,
                 skipped: Vec::new(),
                 patches: 0,
                 config_error: Some(b.error),
@@ -285,7 +311,7 @@ impl RealBackend {
                 t.key.clone()
             };
             let old = self.pinned_set(&t.key);
-            let go = self.keep_going(Some(&t.key));
+            let go = self.keep_going(Some(&t.key), self.check_deadline());
             let got = repo::check_one(
                 self.dirs(),
                 transport.as_ref(),
@@ -303,7 +329,7 @@ impl RealBackend {
                     None,
                     &format!(
                         "{heading}: an update ({}) is waiting for your review",
-                        short(&pin.commit)
+                        repo::short_commit(&pin.commit)
                     ),
                 ),
                 Ok(CheckResult::Restored(pin)) => self.log(
@@ -312,7 +338,7 @@ impl RealBackend {
                     None,
                     &format!(
                         "{heading}: the pinned files ({}) were downloaded again",
-                        short(&pin.commit)
+                        repo::short_commit(&pin.commit)
                     ),
                 ),
                 Err(RepoError::Stopped(m)) => {
@@ -341,8 +367,8 @@ impl RealBackend {
             None,
             &format!(
                 "{OFFICIAL_HEADING}: new content ({}) in use: {}",
-                short(&pin.commit),
-                count_line(&d)
+                repo::short_commit(&pin.commit),
+                d.count_line()
             ),
         );
         for c in &d.defaults {
@@ -482,7 +508,7 @@ impl RealBackend {
         }
         let transport = self.transport()?;
         let target = RepoTarget::added(addr.clone());
-        let go = self.keep_going(None);
+        let go = self.keep_going(None, self.check_deadline());
         repo::check_one(
             self.dirs(),
             transport.as_ref(),
@@ -501,7 +527,7 @@ impl RealBackend {
     }
 
     pub(super) fn preview_repo(&self, req: RepoUrlRequest) -> CmdResult<RepoReview> {
-        let addr = RepoAddr::parse(req.url.trim()).map_err(invalid)?;
+        let addr = RepoAddr::parse(req.url.trim()).map_err(|e| invalid(sentence(&e)))?;
         if addr.is_official() {
             return Err(invalid("It is already there as the official repository."));
         }
@@ -533,8 +559,9 @@ impl RealBackend {
             .get(&req.key)
             .and_then(|r| r.candidate.clone());
         if waiting.as_ref().map(|c| c.commit.as_str()) != Some(req.commit.as_str()) {
-            return Err(invalid(
-                "The repository changed since you looked at it; fetch it again.",
+            return Err(err(
+                ErrorCode::Stale,
+                "The repository changed since you looked at it.",
             ));
         }
         // The entry first: a record with an entry is never pruned as an unfinished preview.
@@ -566,7 +593,7 @@ impl RealBackend {
                     Ok(())
                 });
             }
-            return Err(invalid(e));
+            return Err(accept_err(e));
         }
         self.log(
             LogLevel::Info,
@@ -575,7 +602,7 @@ impl RealBackend {
             &format!(
                 "Added patch repository {} at {} (switched off)",
                 req.key,
-                short(&req.commit)
+                repo::short_commit(&req.commit)
             ),
         );
         self.patch_repos_view()
@@ -617,7 +644,7 @@ impl RealBackend {
 
     pub(super) fn accept_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
         added_addr(&req.key)?;
-        repo::accept(self.dirs(), &req.key, &req.commit).map_err(invalid)?;
+        repo::accept(self.dirs(), &req.key, &req.commit).map_err(accept_err)?;
         self.log(
             LogLevel::Info,
             None,
@@ -625,7 +652,7 @@ impl RealBackend {
             &format!(
                 "Accepted the update of {} ({})",
                 req.key,
-                short(&req.commit)
+                repo::short_commit(&req.commit)
             ),
         );
         self.patch_repos_view()

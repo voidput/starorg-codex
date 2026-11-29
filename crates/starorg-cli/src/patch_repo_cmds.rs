@@ -8,7 +8,9 @@
 //! - **Every change** goes through the core functions, which hold the patch-repos lock (the
 //!   app takes the same one).
 //! - **Remote text is untrusted.** Names, titles and values from a repository are printed
-//!   quoted, with control characters escaped, so a repository cannot drive the terminal.
+//!   quoted ([`q`]), and every message that can hold its text (errors of a check or of a
+//!   file, entry names) with its control characters escaped ([`plain`]), so a repository
+//!   cannot drive the terminal or forge lines in a CI log.
 //! - **`patches check <dir>`** reads only the folder it is given, never the app folders, and
 //!   applies the rules and limits of a download. The official repository's CI runs it.
 
@@ -74,8 +76,18 @@ fn q(s: &str) -> String {
     format!("{s:?}")
 }
 
-fn short(commit: &str) -> &str {
-    &commit[..commit.len().min(12)]
+/// A message that may hold a repository's text (an error, an entry name), unquoted, with
+/// every control character escaped: `\x1b` is printed as `\u{1b}`, a newline as `\n`.
+pub(crate) fn plain(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
 }
 
 fn parse_addr(g: &GlobalOpts, url: &str) -> Result<RepoAddr, ExitCode> {
@@ -155,10 +167,10 @@ fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool) -> RepoRo
     };
     let error = match rec.error.as_str() {
         "" => load_error,
-        repo::RATE_LIMITED => Some(format!(
+        repo::RATE_LIMITED if rec.rate_reset > 0 => Some(format!(
             "{} until {}",
             repo::RATE_LIMITED,
-            fsutil::rfc3339(rec.retry_at)
+            fsutil::rfc3339(rec.rate_reset)
         )),
         e => Some(e.to_string()),
     };
@@ -201,7 +213,7 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
     }
     if g.quiet {
         for i in &ignored {
-            eprintln!("ignored entry {}: {}", q(&i.name), i.error);
+            eprintln!("ignored entry {}: {}", q(&i.name), plain(&i.error));
         }
         return ExitCode::from(exit::OK);
     }
@@ -223,7 +235,7 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
             match &r.pin {
                 Some(p) => format!(
                     "pinned {} ({}), {} patches",
-                    short(&p.commit),
+                    repo::short_commit(&p.commit),
                     p.date,
                     r.patches
                 ),
@@ -247,20 +259,20 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
         if let Some(c) = &r.candidate {
             println!(
                 "    update waiting: {} ({}); review it with: starorg-codex patches repos accept {}",
-                short(&c.commit),
+                repo::short_commit(&c.commit),
                 c.date,
                 r.url
             );
         }
         if let Some(e) = &r.error {
-            println!("    last error: {e}");
+            println!("    last error: {}", plain(e));
         }
         for s in &r.skipped {
-            println!("    skipped {}: {}", q(&s.name), s.error);
+            println!("    skipped {}: {}", q(&s.name), plain(&s.error));
         }
     }
     for i in &ignored {
-        eprintln!("ignored entry {}: {}", q(&i.name), i.error);
+        eprintln!("ignored entry {}: {}", q(&i.name), plain(&i.error));
     }
     ExitCode::from(exit::OK)
 }
@@ -300,7 +312,7 @@ fn add(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
         Ok(())
     });
     if let Err(e) = r {
-        return fail(g, exit::ERROR, "invalid", &e);
+        return fail(g, exit::ERROR, "invalid", &plain(&e));
     }
     if g.json {
         println!(
@@ -353,7 +365,7 @@ fn remove(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
         );
     }
     if let Err(e) = repo::remove(dirs, &key) {
-        return fail(g, exit::ERROR, "io", &e);
+        return fail(g, exit::ERROR, "io", &plain(&e));
     }
     if g.json {
         println!(
@@ -402,7 +414,7 @@ fn switch(g: &GlobalOpts, dirs: &AppDirs, url: &str, on: bool) -> ExitCode {
         })
     };
     if let Err(e) = r {
-        return fail(g, exit::ERROR, "invalid", &e);
+        return fail(g, exit::ERROR, "invalid", &plain(&e));
     }
     let word = if on { "on" } else { "off" };
     if g.json {
@@ -451,7 +463,7 @@ fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, yes: bool) -> ExitCode {
     };
     let new = match stored_set(dirs, &key, &cand) {
         Ok(s) => s,
-        Err(e) => return fail(g, exit::ERROR, "io", &e),
+        Err(e) => return fail(g, exit::ERROR, "io", &plain(&e)),
     };
     let old = rec
         .pin
@@ -460,7 +472,7 @@ fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, yes: bool) -> ExitCode {
     let diff = repo::diff_sets(old.as_ref(), &new);
     let accepted = yes && {
         if let Err(e) = repo::accept(dirs, &key, &cand.commit) {
-            return fail(g, exit::ERROR, "invalid", &e);
+            return fail(g, exit::ERROR, "invalid", &plain(&e));
         }
         true
     };
@@ -479,7 +491,7 @@ fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, yes: bool) -> ExitCode {
         if accepted {
             println!(
                 "Accepted {}: {key} now applies this commit where it is switched on.",
-                short(&cand.commit)
+                repo::short_commit(&cand.commit)
             );
         } else {
             println!(
@@ -514,10 +526,7 @@ fn print_review(key: &str, addr: &RepoAddr, cand: &PinRef, new: &RepoSet, d: &Re
     if !new.manifest.description.is_empty() {
         println!("  {}", q(&new.manifest.description));
     }
-    println!(
-        "{} changed, {} new, {} removed",
-        d.changed, d.new, d.removed
-    );
+    println!("{}", d.count_line());
     for p in &d.patches {
         let kind = match p.kind {
             repo::DiffKind::New => "New",
@@ -535,7 +544,7 @@ fn print_review(key: &str, addr: &RepoAddr, cand: &PinRef, new: &RepoSet, d: &Re
             println!("    {}", change_line(f));
         }
         for e in &p.entries {
-            println!("    {} {} ({})", e.entry, q(&e.key), e.op);
+            println!("    {} {} ({})", plain(&e.entry), q(&e.key), e.op);
             for f in &e.fields {
                 println!("      {}", change_line(f));
             }
@@ -549,7 +558,7 @@ fn print_review(key: &str, addr: &RepoAddr, cand: &PinRef, new: &RepoSet, d: &Re
         );
     }
     for u in &d.unreadable {
-        println!("Could not be read: {}: {}", q(&u.name), u.error);
+        println!("Could not be read: {}: {}", q(&u.name), plain(&u.error));
     }
 }
 
@@ -583,10 +592,10 @@ fn check(g: &GlobalOpts, dir: &Path) -> ExitCode {
         return ExitCode::from(code);
     }
     if let Some(e) = &repo_error {
-        eprintln!("refused: {e}");
+        eprintln!("refused: {}", plain(e));
     }
     for e in &errors {
-        eprintln!("error in {}: {}", q(&e.name), e.error);
+        eprintln!("error in {}: {}", q(&e.name), plain(&e.error));
     }
     if !g.quiet {
         for id in &unknown_opt_in {

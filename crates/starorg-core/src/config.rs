@@ -62,7 +62,24 @@ impl Config {
         }
     }
 
+    /// Write `config.toml` with every table but `[patch_repos]`, which is kept as it is on
+    /// disk: that table changes only through
+    /// [`update_config`](crate::source::patch_repo::update_config), so a copy loaded before
+    /// someone added or switched a repo cannot undo that. Holds the patch-repos lock.
     pub fn save(&self, dirs: &AppDirs) -> std::io::Result<()> {
+        crate::source::patch_repo::with_lock(dirs, || {
+            let mut out = self.clone();
+            if let Ok(disk) = Self::load(dirs) {
+                out.patch_repos = disk.patch_repos;
+            }
+            out.write_locked(dirs).map_err(|e| e.to_string())
+        })
+        .map_err(std::io::Error::other)
+    }
+
+    /// Write `config.toml` as it is, `[patch_repos]` included. Call only under the
+    /// patch-repos lock, with a copy loaded under it.
+    pub(crate) fn write_locked(&self, dirs: &AppDirs) -> std::io::Result<()> {
         let s = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
         fsutil::write_atomic(&dirs.config_toml(), s.as_bytes())
     }
@@ -361,6 +378,36 @@ mod tests {
         );
         set_prebuilt_dumps(&mut c, true);
         assert!(prebuilt_dumps(&c) && c.extra.is_empty());
+    }
+
+    #[test]
+    fn save_keeps_the_patch_repos_on_disk() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(t.path());
+        // A copy loaded before `repos add` (another window, the command-line tool) ...
+        let mut stale = Config::load(&dirs).unwrap();
+        crate::source::patch_repo::update_config(&dirs, |p| {
+            p.download = false;
+            p.repo.push(RepoEntry {
+                url: "https://github.com/someorg/their-patches".into(),
+                enabled: false,
+                extra: toml::Table::new(),
+            });
+            Ok(())
+        })
+        .unwrap();
+        // ... saved after it keeps that change, and still writes its own.
+        stale.default_channel = Some("PTU".into());
+        stale.save(&dirs).unwrap();
+        let now = Config::load(&dirs).unwrap();
+        assert_eq!(now.default_channel.as_deref(), Some("PTU"));
+        assert_eq!(now.patch_repos.repo.len(), 1);
+        assert!(!now.patch_repos.download);
+        // `save` never writes a `[patch_repos]` of its own.
+        let mut c = now.clone();
+        c.patch_repos = PatchRepos::default();
+        c.save(&dirs).unwrap();
+        assert_eq!(Config::load(&dirs).unwrap().patch_repos, now.patch_repos);
     }
 
     #[test]

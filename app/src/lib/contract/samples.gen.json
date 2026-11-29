@@ -55,6 +55,7 @@
         "error": null,
         "heading": "Official StarOrg Codex patches",
         "key": "official",
+        "load_error": null,
         "official": true,
         "patches": 2,
         "pin": {
@@ -78,6 +79,7 @@
         "error": null,
         "heading": "someorg/synthetic-pack",
         "key": "someorg/synthetic-pack",
+        "load_error": null,
         "official": false,
         "patches": 1,
         "pin": {
@@ -103,6 +105,7 @@
         "error": null,
         "heading": "otherorg/org-names",
         "key": "otherorg/org-names",
+        "load_error": null,
         "official": false,
         "patches": 1,
         "pin": {
@@ -16133,6 +16136,7 @@
         "error": null,
         "heading": "Official StarOrg Codex patches",
         "key": "official",
+        "load_error": null,
         "official": true,
         "patches": 2,
         "pin": {
@@ -16156,6 +16160,7 @@
         "error": null,
         "heading": "someorg/synthetic-pack",
         "key": "someorg/synthetic-pack",
+        "load_error": null,
         "official": false,
         "patches": 1,
         "pin": {

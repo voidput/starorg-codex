@@ -268,28 +268,36 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
     if let Some(stem) = name.strip_suffix(".patch.toml")
         && stem != p.id
     {
-        return Err(format!("file name {name} does not match id {}", p.id));
+        return Err(format!("file name {name:?} does not match id {}", p.id));
     }
     for v in [&p.builds.game_min, &p.builds.game_max] {
         if !v.is_empty() && GameVersion::from_branch(v).is_none() {
             return Err(format!("builds: {v:?} is not a game version"));
         }
     }
+    // Ids and fields are the file's text (a repository's, for a repo patch): they go into
+    // messages quoted (`{:?}`), so a control character is shown, not sent to a terminal.
     let mut data_ids = Vec::new();
     for d in &p.data {
         if !DATA_FIELDS.contains(&d.field.as_str()) {
             return Err(format!(
-                "data {}: field {} is not one of {DATA_FIELDS:?}",
+                "data {:?}: field {:?} is not one of {DATA_FIELDS:?}",
                 d.id, d.field
             ));
         }
         if d.record.is_none() == d.guid.is_none() {
-            return Err(format!("data {}: give exactly one of record or guid", d.id));
+            return Err(format!(
+                "data {:?}: give exactly one of record or guid",
+                d.id
+            ));
         }
         data_ids.push(d.id.as_str());
     }
     for (i, l) in p.loc.iter().enumerate() {
-        let name = l.id.clone().unwrap_or_else(|| format!("loc[{i}]"));
+        let name = match &l.id {
+            Some(id) => format!("{id:?}"),
+            None => format!("loc[{i}]"),
+        };
         let need = |what: &str, v: &Option<String>| {
             v.as_ref()
                 .map(|_| ())
@@ -327,7 +335,7 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
             && !data_ids.contains(&r.as_str())
         {
             return Err(format!(
-                "{name}: requires {r}, which is not a data entry in this file"
+                "{name}: requires {r:?}, which is not a data entry in this file"
             ));
         }
     }
@@ -335,13 +343,27 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
 }
 
 /// The rules a patch file from a repository follows on top of [`parse_patch`]: text only,
-/// and no curated names (they feed the generators, so they reach further than one line).
+/// no curated names (they feed the generators, so they reach further than one line), and
+/// loc entry ids that are unique and not numbers. An entry is named `loc:<id or index>`
+/// (outcomes, the review), so a repeated id, or an id like `3` beside an unnamed entry at
+/// place 3, would let the review fold one entry into another and hide it.
 pub fn check_repo_patch(p: &PatchFile) -> Result<(), String> {
     if !p.data.is_empty() {
         return Err("patches from a repository may change text only".into());
     }
     if p.loc.iter().any(|l| l.fill_name) {
         return Err("fill_name is for built-in patches only".into());
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    for id in p.loc.iter().filter_map(|l| l.id.as_deref()) {
+        if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!(
+                "loc id {id:?} is a number; numbers name entries without an id by their place"
+            ));
+        }
+        if !ids.insert(id) {
+            return Err(format!("loc id {id:?} is used by two entries"));
+        }
     }
     Ok(())
 }
@@ -503,7 +525,7 @@ fn load_repo_patches(
             key: key.clone(),
             commit: pin.commit.clone(),
         };
-        for (_, file, sha256) in rs.patches {
+        for (name, file, sha256) in rs.patches {
             if key == OFFICIAL_KEY
                 && let Some(i) = set
                     .patches
@@ -513,7 +535,22 @@ fn load_repo_patches(
                 // The same patch in a newer copy: used only on a known build inside its
                 // range, and only when it is newer than the built-in this app ships.
                 let inside = build.is_some() && in_range(&file.builds, build) == (true, None);
-                if inside && file.revision > set.patches[i].file.revision {
+                let builtin = &set.patches[i].file;
+                let newer = inside && file.revision > builtin.revision;
+                // A repo file holds text only, so a copy of a built-in with game data edits
+                // or curated names would drop them: those built-ins stay in the app.
+                if newer && (!builtin.data.is_empty() || builtin.loc.iter().any(|l| l.fill_name)) {
+                    set.errors.push(PatchFileError {
+                        name: format!("{key}/{name}"),
+                        error: format!(
+                            "the built-in patch {} also changes game data or names items, so \
+                             a repository copy cannot replace it; the built-in applies",
+                            file.id
+                        ),
+                    });
+                    continue;
+                }
+                if newer {
                     let id = file.id.clone();
                     let off = sw.disabled.contains(&id)
                         || sw.disabled.contains(&format!("{OFFICIAL_KEY}/{id}"));

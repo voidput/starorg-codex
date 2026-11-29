@@ -11,6 +11,7 @@
 import { ContractError } from './client';
 import samples from './samples.gen.json';
 import type * as T from './types';
+import { OFFICIAL_REPO, addressProblem, canonicalAddress } from '../patchrepos';
 
 const S = samples as unknown as {
   list_patch_repos: T.PatchReposView;
@@ -29,12 +30,12 @@ const OFFICIAL = 'official';
 const MAX_ADDED = 20;
 const CHECKED = '2026-11-14T21:30:05Z';
 
-/** `https://github.com/<owner>/<name>` (optional `/` or `.git`) to its key, as core's RepoAddr::parse. */
+/** `https://github.com/<owner>/<name>` (optional `/` or `.git`) to its key, with the Add dialog's check (patchrepos.ts). */
 function repoKey(url: string): string {
-  const m = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(\.git)?\/?$/i.exec(url.trim());
-  if (!m || m[2] === '.' || m[2] === '..') return fail('invalid', 'only addresses like https://github.com/<owner>/<name> are accepted');
-  const key = `${m[1]}/${m[2]}`.toLowerCase();
-  return key === 'voidput/starorg-codex-patches' ? OFFICIAL : key;
+  const key = canonicalAddress(url).replace(/^https:\/\/github\.com\//, '');
+  if (key === OFFICIAL_REPO) return OFFICIAL;
+  const problem = addressProblem(url);
+  return problem ? fail('invalid', problem) : key;
 }
 
 /** The patches a review brings, as Patches rows. */
@@ -109,11 +110,11 @@ export function createRepoMock(params: URLSearchParams) {
     },
     add: (key: string, commit: string) => {
       const p = previews.get(key);
-      if (!p || p.commit !== commit) fail('invalid', 'The repository changed since you looked at it; fetch it again.');
+      if (!p || p.commit !== commit) fail('stale', 'The repository changed since you looked at it.');
       previews.delete(key);
       const list = patchesOf(p!);
       pinned.set(key, list);
-      repos.push({ key, official: false, heading: key, url: p!.url, declared_name: p!.declared_name, description: p!.description, enabled: false, published: true, pin: { commit: p!.commit, date: p!.date }, candidate: null, checked_at: CHECKED, error: null, skipped: [], patches: list.length, config_error: null });
+      repos.push({ key, official: false, heading: key, url: p!.url, declared_name: p!.declared_name, description: p!.description, enabled: false, published: true, pin: { commit: p!.commit, date: p!.date }, candidate: null, checked_at: CHECKED, error: null, load_error: null, skipped: [], patches: list.length, config_error: null });
     },
     review: (key: string): T.RepoReview => {
       if (key === OFFICIAL) fail('invalid', 'The official repository is always there; it can only be switched off.');
@@ -122,7 +123,7 @@ export function createRepoMock(params: URLSearchParams) {
     accept: (key: string, commit: string) => {
       const r = get(key);
       const w = waiting.get(key);
-      if (!w || w.commit !== commit) fail('invalid', 'the update changed since you looked at it');
+      if (!w || w.commit !== commit) fail('stale', 'The update changed since you looked at it.');
       waiting.delete(key);
       const list = patchesOf(w!);
       pinned.set(key, list);

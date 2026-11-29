@@ -98,6 +98,7 @@ fn repo_view(key: &str, heading: &str, url: &str, enabled: bool) -> PatchRepoVie
         candidate: None,
         checked_at: Some(CHECKED.into()),
         error: None,
+        load_error: None,
         skipped: Vec::new(),
         patches: 0,
         config_error: None,
@@ -370,7 +371,10 @@ impl RepoMock {
             .iter()
             .position(|(r, _)| r.key == key && r.commit == commit)
             .ok_or_else(|| {
-                invalid("The repository changed since you looked at it; fetch it again.")
+                AppError::new(
+                    ErrorCode::Stale,
+                    "The repository changed since you looked at it.",
+                )
             })?;
         let (review, patches) = self.previews.remove(i);
         let mut view = repo_view(key, key, &review.url, false);
@@ -413,7 +417,10 @@ impl RepoMock {
             }
             other => {
                 r.next = other;
-                Err(invalid("the update changed since you looked at it"))
+                Err(AppError::new(
+                    ErrorCode::Stale,
+                    "The update changed since you looked at it.",
+                ))
             }
         }
     }

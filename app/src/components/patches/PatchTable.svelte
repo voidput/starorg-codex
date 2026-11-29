@@ -14,7 +14,7 @@
   import CopyPlus from '@lucide/svelte/icons/copy-plus';
   import type { PatchView } from '@/lib/contract/types';
   import { int, patchStateView } from '@/lib/format';
-  import { offByDefault, overriddenHint, overriddenLabel } from '@/lib/patchrepos';
+  import { domId, offByDefault, overriddenHint, overriddenLabel } from '@/lib/patchrepos';
 
   let {
     rows,
@@ -46,7 +46,6 @@
     const label = p.enabled ? overriddenLabel(p, all) : null;
     return label ? { ...v, label, hint: overriddenHint(p) ?? v.hint } : v;
   }
-  const domId = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, '_');
 </script>
 
 {#if !rows.length}
@@ -80,8 +79,8 @@
             <td class="px-3 py-2"><ToneBadge tone={v.tone} label={v.label} hint={v.hint} /></td>
             <td class="px-3 py-2">
               <div class="flex items-center gap-2">
-                <Switch checked={p.enabled} aria-label={`${p.title} on`} aria-describedby={p.enabled && v.skipped ? `skip-${domId(p.id)}` : undefined} onCheckedChange={(on) => ontoggle(p, on)} />
-                {#if p.enabled && v.skipped}<span id="skip-{domId(p.id)}" class="text-muted-foreground text-[12px] whitespace-nowrap">On, skipped</span>{/if}
+                <Switch checked={p.enabled} aria-label={`${p.title} on`} aria-describedby={p.enabled && v.skipped ? domId('skip', p.id) : undefined} onCheckedChange={(on) => ontoggle(p, on)} />
+                {#if p.enabled && v.skipped}<span id={domId('skip', p.id)} class="text-muted-foreground text-[12px] whitespace-nowrap">On, skipped</span>{/if}
               </div>
             </td>
             <td class="px-3 py-2 text-right">

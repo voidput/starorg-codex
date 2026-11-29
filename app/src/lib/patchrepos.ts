@@ -60,6 +60,37 @@ export function overriddenHint(p: PatchView): string | null {
   return `${by.join(', ')} ${by.length > 1 ? 'write' : 'writes'} the same key and ${by.length > 1 ? 'come' : 'comes'} later in the order, so ${by.length > 1 ? 'they are' : 'it is'} used instead. Not a problem.`;
 }
 
+/** The status beside a repo's heading: its pinned version (with its date when GitHub gave one) and patch count. */
+export function repoStatus(repo: PatchRepoView, date: (iso: string) => string): string {
+  if (!repo.published) return 'Not published yet';
+  if (repo.pin) {
+    const n = `${repo.patches} ${repo.patches === 1 ? 'patch' : 'patches'}`;
+    return repo.pin.date ? `Version from ${date(repo.pin.date)} · ${n}` : `Downloaded version · ${n}`;
+  }
+  return repo.official ? 'Nothing downloaded yet' : 'Not reviewed yet';
+}
+
+export interface CheckState {
+  /** The master switch. */
+  download: boolean;
+  /** The screen's own check is running. */
+  checking: boolean;
+  /** GitHub's request limit is used up until this time (already formatted), or null. */
+  rateLimitedUntil: string | null;
+}
+
+/** Why Check now cannot be pressed for this repo, or null when it can. */
+export function checkBlocked(repo: PatchRepoView, s: CheckState): string | null {
+  if (!s.download) return 'Downloading is off (Settings → Network).';
+  if (!repo.published) return 'The app does not ask for it yet.';
+  // An added repo nobody reviewed cannot be switched on either: the way on is Review.
+  if (!repo.official && !repo.pin) return 'Review it first.';
+  if (!repo.enabled) return 'Switch it on to check it.';
+  if (s.rateLimitedUntil) return `GitHub's request limit is used up until ${s.rateLimitedUntil}.`;
+  if (s.checking) return 'The repositories are being checked.';
+  return null;
+}
+
 /** An opt-in patch (off by default) that nobody switched on. */
 export const offByDefault = (p: PatchView): boolean => p.origin === 'repo' && !p.default_on && !p.enabled;
 
@@ -105,19 +136,38 @@ export function hasGuardField(fields: readonly RepoFieldChange[]): boolean {
   return fields.some((f) => f.field === 'expect_sha256');
 }
 
-/** The Add dialog's address check, as core's `RepoAddr::parse` (the backend checks again). */
+/** The official repository's key part of its address (`<owner>/<name>`). */
+export const OFFICIAL_REPO = 'voidput/starorg-codex-patches';
+
+/** The words for an address of the wrong shape; the backend says the same. */
+export const ADDRESS_SHAPE = 'Only addresses like https://github.com/<owner>/<name> are accepted.';
+
+/**
+ * The Add dialog's address check, as core's `RepoAddr::parse` (the backend checks again): one
+ * trailing `/` or `.git`, and a name that does not still end in `.git` (GitHub has none, and
+ * the stored form would read back as another repository). The mocks use it too.
+ */
 export function addressProblem(url: string): string | null {
   const t = url.trim();
   if (!t) return 'Type the address of a GitHub repository.';
   const m = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(\.git)?\/?$/i.exec(t);
-  if (!m || m[2] === '.' || m[2] === '..') return 'Only addresses like https://github.com/<owner>/<name> are accepted.';
-  if (`${m[1]}/${m[2]}`.toLowerCase() === 'voidput/starorg-codex-patches') return 'It is already there as the official repository.';
+  if (!m || m[2] === '.' || m[2] === '..' || /\.git$/i.test(m[2]!)) return ADDRESS_SHAPE;
+  if (`${m[1]}/${m[2]}`.toLowerCase() === OFFICIAL_REPO) return 'It is already there as the official repository.';
   return null;
 }
 
 /** The address as it is stored: lower case, no `.git`, no trailing slash. */
 export function canonicalAddress(url: string): string {
   return url.trim().replace(/\/$/, '').replace(/\.git$/i, '').toLowerCase();
+}
+
+/**
+ * A DOM id from a group or patch id (repo keys and qids hold `/`, `.` and `_`): letters,
+ * digits and `-` stay, every other character becomes `_<hex>_`, so two ids never share one
+ * (`o/a.b` and `o/a_b` stay apart).
+ */
+export function domId(prefix: string, id: string): string {
+  return `${prefix}-${id.replace(/[^A-Za-z0-9-]/g, (c) => `_${c.codePointAt(0)!.toString(16)}_`)}`;
 }
 
 /** The commands the Add dialog uses (the contract client, or a fake in tests). */
@@ -135,18 +185,24 @@ export interface AddFlow {
   step: AddStep;
   url: string;
   problem: string | null;
+  /** Shown above the review: why it is shown again. */
+  note: string | null;
   busy: boolean;
   review: RepoReview | null;
   /** The key fetched and not added yet: closing the dialog deletes it. */
   fetched: string | null;
+  /** The dialog was closed (Cancel, Escape): a Fetch still running deletes what it brings. */
+  closed: boolean;
 }
 
 /** A new flow: at the address, or at the notice for a listed repo that was never reviewed. */
 export function addFlow(reviewOnly: boolean): AddFlow {
-  return { step: reviewOnly ? 'notice' : 'address', url: '', problem: null, busy: false, review: null, fetched: null };
+  return { step: reviewOnly ? 'notice' : 'address', url: '', problem: null, note: null, busy: false, review: null, fetched: null, closed: false };
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** The backend's own signal that what was shown changed meanwhile (`ErrorCode::Stale`). */
+export const isStale = (e: unknown): boolean => !!e && typeof e === 'object' && (e as { code?: unknown }).code === 'stale';
 
 /** Step 1 -> 2: the address is checked here; nothing is requested. */
 export function addNext(f: AddFlow): void {
@@ -160,6 +216,11 @@ export async function addFetch(f: AddFlow, api: AddApi, key: string | null): Pro
   f.problem = null;
   try {
     const r = key ? await api.reviewPatchRepo({ key }) : await api.previewPatchRepo({ url: f.url.trim() });
+    if (f.closed) {
+      // Closed while it ran: what it fetched is not wanted.
+      await api.cancelPatchRepoPreview({ key: r.key });
+      return;
+    }
     f.review = r;
     f.fetched = r.key;
     f.step = 'review';
@@ -180,15 +241,31 @@ export async function addConfirm(f: AddFlow, api: AddApi): Promise<PatchReposVie
     f.fetched = null;
     return v;
   } catch (e) {
-    f.problem = message(e);
+    if (isStale(e)) {
+      // Fetched again meanwhile: nothing was added; show what the repository holds now.
+      const key = f.review.key;
+      f.review = null;
+      try {
+        f.review = await api.reviewPatchRepo({ key });
+        f.note = 'The repository changed since you looked at it. This is what it holds now; nothing was added.';
+      } catch (e2) {
+        // Nothing to review any more: back to the notice, where Fetch asks again.
+        f.fetched = null;
+        f.step = 'notice';
+        f.problem = message(e2);
+      }
+    } else {
+      f.problem = message(e);
+    }
     return null;
   } finally {
     f.busy = false;
   }
 }
 
-/** Cancel, or the dialog closed: what was fetched and not added is deleted. */
+/** Cancel, or the dialog closed: what was fetched and not added is deleted (also when Fetch is still running). */
 export async function addCancel(f: AddFlow, api: AddApi): Promise<void> {
+  f.closed = true;
   const key = f.fetched;
   f.fetched = null;
   if (key) await api.cancelPatchRepoPreview({ key });

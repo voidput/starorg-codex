@@ -6,7 +6,9 @@
    * review of what was fetched, then Add (accepts that commit as the first pin, switched off)
    * or Cancel (deletes what was fetched). A listed repo that was never reviewed (added from the
    * command line: `repo` set) starts at the notice, and its Fetch is `review_patch_repo`.
-   * Closing the dialog after a Fetch cancels like Cancel. The steps are in patchrepos.ts.
+   * Closing the dialog cancels like Cancel, also while Fetch still runs (what it brings is then
+   * deleted). When the repository was fetched again before Add, nothing is added and its new
+   * review is shown in place. The steps are in patchrepos.ts.
    */
   import * as Dialog from '@/components/ui/dialog';
   import * as Alert from '@/components/ui/alert';
@@ -109,6 +111,7 @@
       </div>
     {:else if f.review}
       <div class="grid gap-3">
+        {#if f.note}<p role="status" class="text-warning text-[12.5px]">{f.note}</p>{/if}
         <RepoReviewBody review={f.review} />
         {#if f.problem}<p role="alert" class="text-destructive text-[12.5px]">{f.problem}</p>{/if}
         <Dialog.Footer>

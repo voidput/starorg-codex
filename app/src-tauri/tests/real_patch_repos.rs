@@ -15,7 +15,8 @@ use starorg_core::config::Config;
 use starorg_core::discovery::{Channel, DiscoveryEnv, DiscoveryRequest};
 use starorg_core::model::GameData;
 use starorg_core::source::patch_repo::{
-    self as repo, MemTransport, PatchRepoTransport, RepoState, RepoTarget,
+    self as repo, CommitInfo, MemTransport, PatchRepoTransport, RepoAddr, RepoError, RepoInfo,
+    RepoState, RepoTarget, TreeListing,
 };
 use starorg_core::source::{Budget, GameSource, Loaded, Origin, SourceError};
 use starorg_net::releases::Reply;
@@ -51,8 +52,45 @@ impl GameSource for TestSource {
     }
 }
 
-/// The test source, with patch repos at `MemTransport`.
-struct Sources(Arc<MemTransport>);
+/// Runs after each request (`repo`, `head`, `tree`, `file`).
+type Hook = Box<dyn FnMut(&str) + Send>;
+
+/// `MemTransport` with a hook after each request (a switch flipped mid-check) and an
+/// optional delay per request (the check's time budget).
+#[derive(Default)]
+struct Hooked {
+    inner: Arc<MemTransport>,
+    hook: std::sync::Mutex<Option<Hook>>,
+    delay: std::sync::Mutex<std::time::Duration>,
+}
+
+impl Hooked {
+    fn after<T>(&self, what: &str, r: T) -> T {
+        std::thread::sleep(*self.delay.lock().unwrap());
+        if let Some(h) = self.hook.lock().unwrap().as_mut() {
+            h(what);
+        }
+        r
+    }
+}
+
+impl PatchRepoTransport for Hooked {
+    fn repo(&self, a: &RepoAddr) -> Result<RepoInfo, RepoError> {
+        self.after("repo", self.inner.repo(a))
+    }
+    fn head_commit(&self, a: &RepoAddr) -> Result<CommitInfo, RepoError> {
+        self.after("head", self.inner.head_commit(a))
+    }
+    fn tree(&self, a: &RepoAddr, sha: &str) -> Result<TreeListing, RepoError> {
+        self.after("tree", self.inner.tree(a, sha))
+    }
+    fn file(&self, a: &RepoAddr, c: &str, path: &str, max: u64) -> Result<Vec<u8>, RepoError> {
+        self.after("file", self.inner.file(a, c, path, max))
+    }
+}
+
+/// The test source, with patch repos at `MemTransport` (through [`Hooked`]).
+struct Sources(Arc<Hooked>);
 
 impl SourceFactory for Sources {
     fn source(&self, _: &AppDirs) -> Result<Box<dyn GameSource>, String> {
@@ -77,6 +115,7 @@ struct Fake {
     _t: tempfile::TempDir,
     dirs: AppDirs,
     net: Arc<MemTransport>,
+    hooked: Arc<Hooked>,
     b: RealBackend,
 }
 
@@ -98,6 +137,11 @@ const MANIFEST: &[u8] =
 
 impl Fake {
     fn new() -> Self {
+        Self::with_budget(None)
+    }
+
+    /// With `budget`, one repo check may take that long ([`RealBackend::with_repo_check_budget`]).
+    fn with_budget(budget: Option<std::time::Duration>) -> Self {
         let t = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(t.path()).unwrap();
         let prefix = base.join("prefix");
@@ -123,14 +167,18 @@ impl Fake {
         ctx.min_stock_keys = 10;
         ctx.p4k_settle = std::time::Duration::from_millis(5);
         let net = Arc::new(MemTransport::new());
-        let b = RealBackend::new(RealConfig {
+        let hooked = Arc::new(Hooked {
+            inner: net.clone(),
+            ..Default::default()
+        });
+        let mut b = RealBackend::new(RealConfig {
             ctx,
             discovery: DiscoveryRequest {
                 game_dir: Some(lib),
                 prefix: None,
             },
             env: DiscoveryEnv::from_process(),
-            source: Arc::new(Sources(net.clone())),
+            source: Arc::new(Sources(hooked.clone())),
             dialogs: DialogSlot::default(),
         })
         .with_updater(Updater::with_fetch(
@@ -141,10 +189,14 @@ impl Fake {
             "http://127.0.0.1:9",
             Arc::new(starorg_net::starorg::mock::fake_browser),
         ));
+        if let Some(budget) = budget {
+            b = b.with_repo_check_budget(budget);
+        }
         let f = Self {
             _t: t,
             dirs,
             net,
+            hooked,
             b,
         };
         let install = f.b.overview().unwrap().installs[0].id.clone();
@@ -415,7 +467,7 @@ fn a_candidate_waits_for_accept_of_the_commit_shown() {
             commit: first.commit.clone(),
         })
         .unwrap_err();
-    assert_eq!(e.code, ErrorCode::Invalid);
+    assert_eq!(e.code, ErrorCode::Stale);
     let st = RepoState::load(&f.dirs).unwrap();
     assert_eq!(st.repos[ADDED].pin.as_ref().unwrap().commit, first.commit);
     let v =
@@ -496,13 +548,15 @@ fn a_repo_switched_off_is_not_requested_or_applied() {
     f.enable(ADDED, true);
     assert_eq!(f.net.requests().len(), 2, "{:?}", f.net.requests());
     // A repo with no pin cannot be switched on.
-    let mut cfg = Config::load(&f.dirs).unwrap();
-    cfg.patch_repos.repo.push(starorg_core::config::RepoEntry {
-        url: "https://github.com/cli/added".into(),
-        enabled: false,
-        extra: Default::default(),
-    });
-    cfg.save(&f.dirs).unwrap();
+    repo::update_config(&f.dirs, |p| {
+        p.repo.push(starorg_core::config::RepoEntry {
+            url: "https://github.com/cli/added".into(),
+            enabled: false,
+            extra: Default::default(),
+        });
+        Ok(())
+    })
+    .unwrap();
     let e =
         f.b.set_patch_repo_enabled(RepoEnableRequest {
             key: "cli/added".into(),
@@ -771,4 +825,180 @@ fn settings_keep_the_download_switch_in_config_toml() {
     assert!(!Config::load(&f.dirs).unwrap().patch_repos.download);
     f.set_download(true);
     assert!(Config::load(&f.dirs).unwrap().patch_repos.download);
+}
+
+/// Switch `key` (or, with `None`, the master switch) off from the hook, after `when`.
+fn switch_off_after(f: &Fake, when: &'static str, key: Option<&'static str>) {
+    let dirs = f.dirs.clone();
+    *f.hooked.hook.lock().unwrap() = Some(Box::new(move |what| {
+        if what != when {
+            return;
+        }
+        repo::update_config(&dirs, |p| {
+            match key {
+                None => p.download = false,
+                Some(k) => {
+                    for e in &mut p.repo {
+                        if RepoAddr::parse(&e.url).is_ok_and(|a| a.key() == k) {
+                            e.enabled = false;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+    }));
+}
+
+#[test]
+fn a_switch_going_off_mid_check_stops_it_and_leaves_no_candidate() {
+    // The repo's switch, between the head and the tree request of a new commit.
+    let f = Fake::new();
+    f.push_added("Alpha fixed");
+    f.add();
+    f.enable(ADDED, true);
+    let before = RepoState::load(&f.dirs).unwrap().repos[ADDED].clone();
+    f.push_added("Alpha fixed again");
+    switch_off_after(&f, "head", Some(ADDED));
+    f.net.clear_requests();
+    let v = f.check_now();
+    assert_eq!(f.net.requests().len(), 2, "{:?}", f.net.requests());
+    let row = v.repos.iter().find(|r| r.key == ADDED).unwrap();
+    assert!(row.candidate.is_none() && !row.enabled, "{row:?}");
+    assert_eq!(RepoState::load(&f.dirs).unwrap().repos[ADDED], before);
+    // The master switch, during the Add dialog's Fetch: the error says why, nothing is kept.
+    let f = Fake::new();
+    f.push_added("Alpha fixed");
+    switch_off_after(&f, "repo", None);
+    let e =
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
+            .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Cancelled, "{e:?}");
+    assert!(e.message.contains("switched off"), "{}", e.message);
+    assert_eq!(f.net.requests().len(), 1, "{:?}", f.net.requests());
+    assert!(!RepoState::load(&f.dirs).unwrap().repos.contains_key(ADDED));
+    assert!(
+        !f.dirs
+            .patch_repos_dir()
+            .join(repo::store_folder(ADDED))
+            .exists()
+            || {
+                std::fs::read_dir(f.dirs.patch_repos_dir().join(repo::store_folder(ADDED)))
+                    .unwrap()
+                    .next()
+                    .is_none()
+            }
+    );
+}
+
+#[test]
+fn a_check_that_runs_out_of_time_stops_between_requests() {
+    let f = Fake::with_budget(Some(std::time::Duration::from_millis(150)));
+    f.push_added("Alpha fixed");
+    *f.hooked.delay.lock().unwrap() = std::time::Duration::from_millis(100);
+    let e =
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
+            .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Cancelled, "{e:?}");
+    assert!(e.message.contains("took longer than"), "{}", e.message);
+    let n = f.net.requests().len();
+    assert!(
+        (1..=3).contains(&n),
+        "stopped part way: {:?}",
+        f.net.requests()
+    );
+    assert!(!RepoState::load(&f.dirs).unwrap().repos.contains_key(ADDED));
+    // With time enough the same Fetch goes through.
+    *f.hooked.delay.lock().unwrap() = std::time::Duration::ZERO;
+    f.net.clear_requests();
+    let r =
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
+            .unwrap();
+    assert_eq!(r.key, ADDED);
+}
+
+#[test]
+fn add_and_accept_of_a_commit_no_longer_waiting_are_stale() {
+    let f = Fake::new();
+    f.push_added("Alpha fixed");
+    let r =
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
+            .unwrap();
+    let e =
+        f.b.add_patch_repo(RepoCommitRequest {
+            key: r.key.clone(),
+            commit: "f".repeat(40),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Stale, "{e:?}");
+    // The review still reads, so the dialog can show it again.
+    let again =
+        f.b.review_patch_repo(RepoKeyRequest { key: ADDED.into() })
+            .unwrap();
+    assert_eq!(again.commit, r.commit);
+    f.b.add_patch_repo(RepoCommitRequest {
+        key: r.key.clone(),
+        commit: r.commit.clone(),
+    })
+    .unwrap();
+    f.push_added("Alpha newer");
+    f.enable(ADDED, true);
+    let e =
+        f.b.accept_patch_repo(RepoCommitRequest {
+            key: ADDED.into(),
+            commit: r.commit.clone(),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Stale, "{e:?}");
+}
+
+#[test]
+fn damaged_pinned_files_are_a_load_error_not_a_check_error() {
+    let f = Fake::new();
+    f.push_added("Alpha fixed");
+    let r = f.add();
+    let dir = f
+        .dirs
+        .patch_repos_dir()
+        .join(repo::store_folder(ADDED))
+        .join(&r.commit);
+    std::fs::remove_file(dir.join("fix.patch.toml")).unwrap();
+    let v = f.b.list_patch_repos().unwrap();
+    let row = v.repos.iter().find(|x| x.key == ADDED).unwrap();
+    assert_eq!(row.error, None);
+    assert_eq!(row.load_error.as_deref(), Some(repo::STORE_CHANGED));
+    // The next check fetches the pinned commit again.
+    f.enable(ADDED, true);
+    let v = f.b.list_patch_repos().unwrap();
+    let row = v.repos.iter().find(|x| x.key == ADDED).unwrap();
+    assert_eq!(
+        (row.error.as_deref(), row.load_error.as_deref()),
+        (None, None)
+    );
+}
+
+#[test]
+fn a_bad_address_reads_as_the_add_dialog_says_it() {
+    let f = Fake::new();
+    // The words of `ADDRESS_SHAPE` in app/src/lib/patchrepos.ts.
+    for url in ["https://gitlab.com/a/b", "https://github.com/a/x.git.git"] {
+        let e =
+            f.b.preview_patch_repo(RepoUrlRequest { url: url.into() })
+                .unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid);
+        if url.contains("gitlab") {
+            assert_eq!(
+                e.message,
+                "Only addresses like https://github.com/<owner>/<name> are accepted."
+            );
+        } else {
+            assert!(
+                e.message.ends_with("(it may not end in .git)."),
+                "{}",
+                e.message
+            );
+        }
+    }
+    assert!(f.net.requests().is_empty());
 }

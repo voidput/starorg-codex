@@ -320,6 +320,17 @@ fn patches_check_fails_on_each_kind_of_error() {
             }),
         ),
         (
+            "repeated loc id",
+            Box::new(|d: &Path| {
+                let e = "[[loc]]\nid = \"a\"\nkey = \"k\"\nop = \"set\"\nvalue = \"v\"\n";
+                std::fs::write(
+                    d.join("patches/r.patch.toml"),
+                    format!("schema = 1\nid = \"r\"\ntitle = \"t\"\n{e}{e}"),
+                )
+                .unwrap()
+            }),
+        ),
+        (
             "missing patch-repo.toml",
             Box::new(|d: &Path| std::fs::remove_file(d.join("patch-repo.toml")).unwrap()),
         ),
@@ -347,4 +358,58 @@ fn patches_check_fails_on_each_kind_of_error() {
         assert_eq!(code, 1, "{what}: {v}");
         assert_eq!(v["ok"], false, "{what}: {v}");
     }
+}
+
+#[test]
+fn an_address_ending_in_git_twice_is_refused() {
+    let f = Fake::new();
+    let o = f.run(&["patches", "repos", "add", "https://github.com/a/x.git.git"]);
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
+    assert!(!config_text(&f).contains("a/x"), "nothing recorded");
+}
+
+/// A repository's text never reaches the terminal raw: no ESC byte in any output.
+fn no_escape(o: &std::process::Output) {
+    for (what, b) in [("stdout", &o.stdout), ("stderr", &o.stderr)] {
+        assert!(!b.contains(&0x1b), "{what}: {}", String::from_utf8_lossy(b));
+    }
+}
+
+#[test]
+fn text_a_repository_chose_is_printed_with_control_characters_escaped() {
+    let f = Fake::new();
+    // `patches check`: a loc id with an escape sequence, and an error built from it.
+    let d = f.base.join("repo");
+    good_repo(&d);
+    std::fs::write(
+        d.join("patches/esc.patch.toml"),
+        "schema = 1\nid = \"esc\"\ntitle = \"t\"\n[[loc]]\nid = \"\\u001b[31mX\"\nkey = \"k\"\nop = \"set\"\n",
+    )
+    .unwrap();
+    let o = std::process::Command::new(BIN)
+        .args(["patches", "check"])
+        .arg(&d)
+        .env("HOME", f.base.join("no-home"))
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    no_escape(&o);
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("\\u{1b}[31mX"), "{err}");
+    // `patches repos`: a record's error as a check stored it.
+    let mut st = repo::RepoState::default();
+    st.repos.insert(
+        "official".into(),
+        repo::RepoRecord {
+            error: "patches/\u{1b}[2J\u{1b}[31mPWN x.patch.toml is not usable".into(),
+            checked_at: 1_000,
+            ..Default::default()
+        },
+    );
+    std::fs::create_dir_all(&dirs(&f).data).unwrap();
+    st.save(&dirs(&f)).unwrap();
+    let o = f.run(&["patches", "repos"]);
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    no_escape(&o);
+    assert!(String::from_utf8_lossy(&o.stdout).contains("last error: patches/\\u{1b}[2J"));
 }

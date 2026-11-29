@@ -14,7 +14,7 @@ export const JOB_EVENT = 'job-progress';
 
 // Errors --------------------------------------------------------------------------------
 
-export type ErrorCode = 'invalid' | 'not-found' | 'needs-decision' | 'busy' | 'network-off' | 'cancelled' | 'not-implemented' | 'internal' | 'dev-disabled';
+export type ErrorCode = 'invalid' | 'not-found' | 'needs-decision' | 'busy' | 'network-off' | 'cancelled' | 'not-implemented' | 'internal' | 'dev-disabled' | 'stale';
 
 export interface AppError {
   code: ErrorCode;
@@ -1265,7 +1265,10 @@ export interface PatchRepoView {
   /** Waiting for "Review update" (added repos). */
   candidate: RepoPinView | null;
   checked_at: string | null;
+  /** The last check's error. */
   error: string | null;
+  /** Why the pinned content cannot be read now; its patches are not applied until a check fetches it again. */
+  load_error: string | null;
   skipped: PatchFileIssue[];
   patches: number;
   config_error: string | null;

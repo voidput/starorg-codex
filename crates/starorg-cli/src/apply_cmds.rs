@@ -765,25 +765,27 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
                 c.dirs.user_patches().display()
             );
         }
+        // A repo patch's title, entry names and errors are the repository's text.
+        let plain = crate::patch_repo_cmds::plain;
         for p in &set.patches {
             println!(
                 "{:<32} {:<8} {}{}",
                 p.qid,
                 if p.enabled { "enabled" } else { "disabled" },
-                p.file.title,
+                plain(&p.file.title),
                 crate::patch_repo_cmds::origin_note(p)
             );
             for o in outcomes.iter().flatten().filter(|o| o.patch == p.qid) {
                 let s = serde_json::to_value(o.state).ok();
                 println!(
                     "    {:<24} {}",
-                    o.entry,
+                    plain(&o.entry),
                     s.as_ref().and_then(Value::as_str).unwrap_or("?")
                 );
             }
         }
         for e in &set.errors {
-            eprintln!("error in {}: {}", e.name, e.error);
+            eprintln!("error in {}: {}", plain(&e.name), plain(&e.error));
         }
         if let Some(n) = note {
             println!("{n}");

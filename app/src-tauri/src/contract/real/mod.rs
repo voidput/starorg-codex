@@ -428,6 +428,8 @@ pub struct RealBackend {
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
+    /// Longest one patch repo check may take ([`patch_repos::CHECK_BUDGET`]).
+    repo_check_budget: std::time::Duration,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -580,7 +582,15 @@ impl RealBackend {
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
+            repo_check_budget: patch_repos::CHECK_BUDGET,
         }
+    }
+
+    /// How long one patch repo check may take before it stops between two requests (tests:
+    /// a short budget, so the stop can be seen).
+    pub fn with_repo_check_budget(mut self, budget: std::time::Duration) -> Self {
+        self.repo_check_budget = budget;
+        self
     }
 
     /// Swap how UEX market data is downloaded (tests: a fake transport).

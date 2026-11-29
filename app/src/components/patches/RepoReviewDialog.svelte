@@ -11,6 +11,7 @@
   import RepoReviewBody from './RepoReviewBody.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { PatchReposView, RepoReview } from '@/lib/contract/types';
+  import { isStale } from '@/lib/patchrepos';
   import { toast } from '@/lib/stores/toast.svelte';
 
   let {
@@ -60,7 +61,7 @@
       ondone(v);
     } catch (e) {
       const err = toContractError(e);
-      if (err.code === 'invalid' && /changed since/i.test(err.message)) {
+      if (isStale(err)) {
         note = 'The update changed since you looked at it. This is the new one; nothing was accepted.';
         review = null;
         await load(key, () => repoKey === key);

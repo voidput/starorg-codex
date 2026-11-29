@@ -18,20 +18,24 @@
 //!   or name is refused ("this is not the repository you added"). Redirects are not
 //!   followed: the transport reports them as [`RepoError::Moved`].
 //! - **Store.** `<data>/patch-repos/<folder>/<commit>/`, flat, with a `meta.json`, written
-//!   atomically. `<folder>` is `official` or `r-` plus 16 hex digits of the SHA-256 of the
+//!   atomically. `<folder>` is `official` or `r-` plus 32 hex digits of the SHA-256 of the
 //!   repo key ([`store_folder`]), so no text of an address becomes a path. Every read checks
 //!   `meta.json` against the repo key and commit, each file against its SHA-256 and the file
 //!   set against the pin's digest ([`RepoStore::open`], [`RepoFiles::read`]); then the files
 //!   are parsed with [`crate::patch::parse_patch`] and the repo rules
-//!   ([`crate::patch::check_repo_patch`]) on every load.
+//!   ([`crate::patch::check_repo_patch`]) on every load. A check reads every file of the pin
+//!   and the candidate first ([`RepoFiles::verify`]): a set that fails is fetched again
+//!   (the pin: exactly its commit, taken only with the pin's digest).
 //! - **Pin and candidate** in `<data>/patch-repos.json` ([`RepoState`]). The official repo's
 //!   download becomes the pin at once (and only once [`OFFICIAL_REPO_ID`] is set); an added
 //!   repo's waits as the candidate until the person accepts it after a review
 //!   ([`diff_sets`]). One lock ([`with_lock`]) covers every change to the state file, the
 //!   store and `[patch_repos]` in `config.toml`.
 //! - **When.** At most every [`CHECK_INTERVAL`] per repo for the automatic checks,
-//!   [`RETRY_AFTER_FAILURE`] after a failure, and nothing before a rate limit's reset
-//!   ([`due`], [`pick_due`], [`rate_limited_until`]). The clock is a parameter.
+//!   [`RETRY_AFTER_FAILURE`] after a failure, and no repo at all before a rate limit's reset
+//!   ([`due`], [`pick_due`], [`rate_limited_until`]). The reset is GitHub's, kept apart from
+//!   the repo's retry time, and at most [`MAX_RATE_LIMIT_WAIT`] ahead (a wrong answer cannot
+//!   stop checks for long). The clock is a parameter.
 
 use super::dump::{self, CachedFile, git_blob_sha1, sha256_hex};
 use crate::appdirs::AppDirs;
@@ -66,6 +70,10 @@ pub const CHECK_INTERVAL: u64 = 6 * 3600;
 pub const RETRY_AFTER_FAILURE: u64 = 30 * 60;
 /// Most added repos one automatic check covers.
 pub const AUTO_CHECK_ADDED: usize = 5;
+/// How long a rate-limit answer without a reset time stops requests.
+pub const RATE_LIMIT_WAIT: u64 = 15 * 60;
+/// The furthest ahead a rate limit's reset is believed (GitHub's window is one hour).
+pub const MAX_RATE_LIMIT_WAIT: u64 = 2 * 3600;
 
 /// The repo's description file, at its root.
 pub const REPO_TOML: &str = "patch-repo.toml";
@@ -77,8 +85,10 @@ const META_SCHEMA: u32 = 1;
 
 /// The error of a repo whose pinned files are gone or fail their checks.
 pub const STORE_CHANGED: &str = "repository content is missing or was changed on disk";
-/// The error a rate-limit answer leaves on a record; its `retry_at` is the reset time.
+/// The error a rate-limit answer leaves on a record; its `rate_reset` is the reset time.
 pub const RATE_LIMITED: &str = "GitHub's request limit is used up";
+/// [`accept`]'s error when the candidate is no longer the commit the person was shown.
+pub const CANDIDATE_CHANGED: &str = "the update changed since you looked at it";
 
 // ---------------------------------------------------------------------------------------
 // Addresses and keys
@@ -102,17 +112,15 @@ impl RepoAddr {
             .map(|_| &url[HOST.len()..])
             .ok_or_else(shape)?;
         let rest = rest.strip_suffix('/').unwrap_or(rest);
-        let rest = match rest.len().checked_sub(4) {
-            Some(i)
-                if rest
-                    .get(i..)
-                    .is_some_and(|s| s.eq_ignore_ascii_case(".git")) =>
-            {
-                &rest[..i]
-            }
-            _ => rest,
-        };
+        let rest = strip_git(rest).unwrap_or(rest);
         let (owner, name) = rest.split_once('/').ok_or_else(shape)?;
+        // GitHub allows no name ending in `.git`: `x.git.git` would be stored as `x.git`
+        // and read back as `x`, another repository.
+        if strip_git(name).is_some() {
+            return Err(format!(
+                "{name:?} is not a GitHub repository name (it may not end in .git)"
+            ));
+        }
         if owner.is_empty()
             || owner.len() > 39
             || !owner
@@ -168,12 +176,21 @@ impl RepoAddr {
     }
 }
 
-/// The store folder of a repo key: no text of an address ever becomes a path.
+/// `s` without a trailing `.git` (any case), or `None` when it has none.
+fn strip_git(s: &str) -> Option<&str> {
+    let i = s.len().checked_sub(4)?;
+    s.get(i..)
+        .filter(|t| t.eq_ignore_ascii_case(".git"))
+        .map(|_| &s[..i])
+}
+
+/// The store folder of a repo key: no text of an address ever becomes a path. 32 hex digits
+/// (128 bits) of the key's SHA-256, so two keys cannot be made to share a folder.
 pub fn store_folder(key: &str) -> String {
     if key == OFFICIAL_KEY {
         OFFICIAL_KEY.into()
     } else {
-        format!("r-{}", &sha256_hex(key.as_bytes())[..16])
+        format!("r-{}", &sha256_hex(key.as_bytes())[..32])
     }
 }
 
@@ -202,9 +219,11 @@ fn patch_name(name: &str) -> Option<Result<&str, String>> {
     }
     Some(match name.strip_suffix(PATCH_SUFFIX) {
         Some(stem) if valid_stem(stem) => Ok(stem),
+        // `{:?}`: the name is the repository's text and lands in records and terminals.
         _ => Err(format!(
-            "{PATCHES_DIR}/{name} is not a usable patch file name (letters, digits, - and _, \
-             at most {MAX_STEM}, not a device name, ending in {PATCH_SUFFIX})"
+            "{:?} is not a usable patch file name (letters, digits, - and _, at most \
+             {MAX_STEM}, not a device name, ending in {PATCH_SUFFIX})",
+            format!("{PATCHES_DIR}/{name}")
         )),
     })
 }
@@ -418,6 +437,10 @@ pub struct RepoRecord {
     /// After a failure: no automatic check before this (Unix seconds).
     #[serde(default)]
     pub retry_at: u64,
+    /// After a rate-limit answer: GitHub's reset (Unix seconds, at most
+    /// [`MAX_RATE_LIMIT_WAIT`] ahead). No repo is requested before it, Check now included.
+    #[serde(default)]
+    pub rate_reset: u64,
     /// The last check's error; empty when it worked.
     #[serde(default)]
     pub error: String,
@@ -490,7 +513,7 @@ pub fn update_config<T>(
     with_lock(dirs, || {
         let mut cfg = crate::config::Config::load(dirs).map_err(|e| e.to_string())?;
         let out = f(&mut cfg.patch_repos)?;
-        cfg.save(dirs).map_err(|e| e.to_string())?;
+        cfg.write_locked(dirs).map_err(|e| e.to_string())?;
         Ok(out)
     })
 }
@@ -563,6 +586,15 @@ impl RepoFiles {
 
     pub fn digest(&self) -> String {
         digest(&self.meta.files)
+    }
+
+    /// Read every file of the set and check it against its size and SHA-256: a file deleted
+    /// or changed by hand fails here, not only when a load reaches it.
+    pub fn verify(&self) -> Result<(), String> {
+        for name in self.meta.files.keys() {
+            self.read(name).map_err(|_| STORE_CHANGED.to_string())?;
+        }
+        Ok(())
     }
 }
 
@@ -861,11 +893,39 @@ fn is_file_mode(i: &TreeItem) -> bool {
     i.kind == "blob" && matches!(i.mode.as_str(), "100644" | "100755")
 }
 
+/// A download that is checked and written to a temp folder, not moved into the store yet.
+enum Downloaded {
+    Unchanged {
+        repo_id: u64,
+    },
+    Staged {
+        repo_id: u64,
+        pin: PinRef,
+        /// The temp folder and the `meta.json` it gets.
+        set: Box<(RepoStaging, RepoMeta)>,
+    },
+}
+
+impl Downloaded {
+    /// Move a staged set into the store (it replaces a damaged folder of the same commit).
+    fn finish(self) -> Result<Fetched, RepoError> {
+        Ok(match self {
+            Downloaded::Unchanged { repo_id } => Fetched::Unchanged { repo_id },
+            Downloaded::Staged { repo_id, pin, set } => {
+                let (staging, meta) = *set;
+                staging.finish(meta)?;
+                Fetched::Stored { repo_id, pin }
+            }
+        })
+    }
+}
+
 /// Download, check and store the newest commit of `addr` (or, with `only_commit`, exactly
 /// that pinned commit again, which must give the pin's digest). `expect_id` is the repo's
 /// stored numeric id; `known` the commits already pinned or waiting, which end the check
 /// after two requests. `keep_going` runs before every request; an `Err` from it stops the
-/// download and nothing is stored.
+/// download and nothing is stored. [`check_one`] does the same but moves the set into the
+/// store under the patch-repos lock.
 #[allow(clippy::too_many_arguments)]
 pub fn fetch(
     transport: &dyn PatchRepoTransport,
@@ -877,6 +937,30 @@ pub fn fetch(
     only_commit: Option<&PinRef>,
     keep_going: &dyn Fn() -> Result<(), String>,
 ) -> Result<Fetched, RepoError> {
+    download(
+        transport,
+        store,
+        addr,
+        key,
+        expect_id,
+        known,
+        only_commit,
+        keep_going,
+    )?
+    .finish()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn download(
+    transport: &dyn PatchRepoTransport,
+    store: &RepoStore,
+    addr: &RepoAddr,
+    key: &str,
+    expect_id: Option<u64>,
+    known: &[&str],
+    only_commit: Option<&PinRef>,
+    keep_going: &dyn Fn() -> Result<(), String>,
+) -> Result<Downloaded, RepoError> {
     let go = || keep_going().map_err(RepoError::Stopped);
     let refused = |m: String| Err(RepoError::Refused(m));
     go()?;
@@ -895,7 +979,7 @@ pub fn fetch(
                 return refused(format!("bad commit id {:?}", head.sha));
             }
             if known.contains(&sha.as_str()) {
-                return Ok(Fetched::Unchanged { repo_id: info.id });
+                return Ok(Downloaded::Unchanged { repo_id: info.id });
             }
             (sha, head.date)
         }
@@ -979,14 +1063,14 @@ pub fn fetch(
         files: BTreeMap::new(),
         fetched_at: fsutil::unix_now(),
     };
-    staging.finish(meta)?;
-    Ok(Fetched::Stored {
+    Ok(Downloaded::Staged {
         repo_id: info.id,
         pin: PinRef {
             commit,
             digest,
             date,
         },
+        set: Box::new((staging, meta)),
     })
 }
 
@@ -1037,31 +1121,37 @@ pub fn pick_due(state: &RepoState, keys: &[&str], now: u64) -> Vec<String> {
 pub fn record_ok(rec: &mut RepoRecord, now: u64) {
     rec.checked_at = now;
     rec.retry_at = 0;
+    rec.rate_reset = 0;
     rec.error.clear();
 }
 
-/// A check that failed: tried again after [`RETRY_AFTER_FAILURE`], or at a rate limit's
-/// reset when that is later.
+/// A check that failed: this repo's automatic check is tried again after
+/// [`RETRY_AFTER_FAILURE`]. A rate-limit answer also keeps GitHub's reset (without one,
+/// [`RATE_LIMIT_WAIT`] from now; never more than [`MAX_RATE_LIMIT_WAIT`] ahead), which stops
+/// every repo until then ([`rate_limited_until`]).
 pub fn record_err(rec: &mut RepoRecord, now: u64, e: &RepoError) {
     rec.checked_at = now;
     rec.retry_at = now.saturating_add(RETRY_AFTER_FAILURE);
+    rec.rate_reset = 0;
     rec.error = e.to_string();
     if let RepoError::RateLimited { reset } = e {
         rec.error = RATE_LIMITED.into();
-        if let Some(r) = reset {
-            rec.retry_at = rec.retry_at.max(*r);
-        }
+        let latest = now.saturating_add(MAX_RATE_LIMIT_WAIT);
+        rec.rate_reset = reset
+            .unwrap_or(now.saturating_add(RATE_LIMIT_WAIT))
+            .min(latest);
+        rec.retry_at = rec.retry_at.max(rec.rate_reset);
     }
 }
 
-/// When GitHub's request limit, last seen used up, allows requests again; `None` when it is
-/// not in force at `now`. No repo is requested before then, Check now included.
+/// GitHub's reset of its request limit, last seen used up; `None` when it is not in force at
+/// `now`. No repo is requested before then, Check now included.
 pub fn rate_limited_until(state: &RepoState, now: u64) -> Option<u64> {
     state
         .repos
         .values()
-        .filter(|r| r.error == RATE_LIMITED && r.retry_at > now)
-        .map(|r| r.retry_at)
+        .filter(|r| r.rate_reset > now)
+        .map(|r| r.rate_reset)
         .max()
 }
 
@@ -1138,16 +1228,19 @@ pub fn check_one(
         rec.repo_id
     };
     let store = RepoStore::new(dirs);
-    let missing = rec
-        .pin
-        .as_ref()
-        .filter(|p| store.open(&target.key, p).is_err());
+    // Every file of a stored set is read and checked, not only `meta.json`: a pinned file
+    // deleted or changed by hand makes the pin "missing" (its commit is fetched again), a
+    // damaged candidate is downloaded again.
+    let intact = |p: &PinRef| store.open(&target.key, p).and_then(|f| f.verify()).is_ok();
+    let missing = rec.pin.as_ref().filter(|p| !intact(p));
+    let damaged = rec.candidate.as_ref().filter(|c| !intact(c));
     let known: Vec<&str> = [&rec.pin, &rec.candidate]
         .into_iter()
         .flatten()
+        .filter(|p| Some(*p) != damaged)
         .map(|p| p.commit.as_str())
         .collect();
-    let got = fetch(
+    let got = download(
         transport,
         &store,
         &target.addr,
@@ -1158,21 +1251,31 @@ pub fn check_one(
         keep_going,
     );
     let key = target.key.as_str();
-    let fetched = match got {
-        Err(e @ RepoError::Stopped(_)) => return Err(e),
-        Err(e) => {
-            update_state(dirs, |st| {
-                record_err(st.repos.entry(key.into()).or_default(), now, &e);
-                Ok(())
-            })
-            .map_err(io_err)?;
-            return Err(e);
-        }
-        Ok(f) => f,
+    let fail = |e: RepoError| -> Result<CheckResult, RepoError> {
+        update_state(dirs, |st| {
+            record_err(st.repos.entry(key.into()).or_default(), now, &e);
+            Ok(())
+        })
+        .map_err(io_err)?;
+        Err(e)
     };
-    update_state(dirs, |st| {
+    let downloaded = match got {
+        Err(e @ RepoError::Stopped(_)) => return Err(e),
+        Err(e) => return fail(e),
+        Ok(d) => d,
+    };
+    // The set moves into the store under the lock (a restore replaces the damaged folder of
+    // the pin), together with the record and the pruning.
+    let done = update_state(dirs, |st| {
+        let fetched = match downloaded.finish() {
+            Ok(f) => f,
+            Err(e) => return Ok(Err(e)),
+        };
         let r = st.repos.entry(key.into()).or_default();
         record_ok(r, now);
+        if damaged.is_some() && r.candidate.as_ref() == damaged {
+            r.candidate = None;
+        }
         let (repo_id, out) = match fetched {
             Fetched::Unchanged { repo_id } => (repo_id, CheckResult::Unchanged),
             Fetched::Stored { repo_id, pin } if missing.is_some() => {
@@ -1195,9 +1298,10 @@ pub fn check_one(
             .map(|p| p.commit.as_str())
             .collect();
         store.prune(key, &keep);
-        Ok(out)
+        Ok(Ok(out))
     })
-    .map_err(io_err)
+    .map_err(io_err)?;
+    done.or_else(fail)
 }
 
 /// Accept the waiting candidate of `key` as its pin. `commit` is the one the person was
@@ -1216,7 +1320,7 @@ pub fn accept(dirs: &AppDirs, key: &str, commit: &str) -> Result<(), String> {
             }
             other => {
                 r.candidate = other;
-                Err("the update changed since you looked at it".into())
+                Err(CANDIDATE_CHANGED.into())
             }
         }
     })
@@ -1255,7 +1359,7 @@ pub fn remove(dirs: &AppDirs, key: &str) -> Result<(), String> {
             .repo
             .retain(|e| RepoAddr::parse(&e.url).map(|a| a.key()).as_deref() != Ok(key));
         if cfg.patch_repos.repo.len() != before {
-            cfg.save(dirs).map_err(|e| e.to_string())?;
+            cfg.write_locked(dirs).map_err(|e| e.to_string())?;
         }
         let mut st = RepoState::load(dirs).map_err(|e| e.to_string())?;
         if st.repos.remove(key).is_some() {
@@ -1365,6 +1469,21 @@ pub struct RepoDiff {
     pub unreadable: Vec<PatchFileError>,
 }
 
+impl RepoDiff {
+    /// The review's count line: "3 changed, 1 new, 1 removed".
+    pub fn count_line(&self) -> String {
+        format!(
+            "{} changed, {} new, {} removed",
+            self.changed, self.new, self.removed
+        )
+    }
+}
+
+/// A commit id as the app and the command-line tool show it: its first 7 hex digits.
+pub fn short_commit(commit: &str) -> &str {
+    commit.get(..7).unwrap_or(commit)
+}
+
 fn op_name(l: &LocEntry) -> String {
     serde_json::to_value(l.op)
         .ok()
@@ -1453,8 +1572,26 @@ fn changes(
         .collect()
 }
 
-fn loc_name(i: usize, l: &LocEntry) -> String {
-    format!("loc:{}", l.id.clone().unwrap_or_else(|| i.to_string()))
+/// The name of every loc entry of `p`, as the engine names its outcomes: `loc:<id or index>`.
+/// [`crate::patch::check_repo_patch`] keeps repo ids unique and not numbers, so these never
+/// meet; should two still meet, the later one is named by its place (`loc[<i>] ...`), so the
+/// review never folds one entry into another and hides it.
+fn entry_names(p: &PatchFile) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    p.loc
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let name = format!("loc:{}", l.id.clone().unwrap_or_else(|| i.to_string()));
+            let name = if seen.contains(&name) {
+                format!("loc[{i}] {name}")
+            } else {
+                name
+            };
+            seen.insert(name.clone());
+            name
+        })
+        .collect()
 }
 
 /// The entries of a patch that differ from the old copy (all of them for a new or removed
@@ -1462,10 +1599,9 @@ fn loc_name(i: usize, l: &LocEntry) -> String {
 fn entry_diffs(old: Option<&PatchFile>, new: Option<&PatchFile>) -> Vec<EntryDiff> {
     let named = |p: Option<&PatchFile>| -> BTreeMap<String, LocEntry> {
         p.map(|p| {
-            p.loc
-                .iter()
-                .enumerate()
-                .map(|(i, l)| (loc_name(i, l), l.clone()))
+            entry_names(p)
+                .into_iter()
+                .zip(p.loc.iter().cloned())
                 .collect()
         })
         .unwrap_or_default()
@@ -1932,14 +2068,26 @@ mod tests {
             &format!("https://github.com/{}/b", "o".repeat(40)),
             "https://github.com/a/b?x=1",
             "github.com/a/b",
+            // GitHub has no name ending in .git: this would be stored as a/x.git and read
+            // back as a/x.
+            "https://github.com/a/x.git.git",
+            "https://github.com/a/x.GIT.git/",
         ] {
             assert!(RepoAddr::parse(url).is_err(), "{url}");
+        }
+        // Every accepted address reads back as the same repo from its stored form.
+        for url in [
+            "https://github.com/a/x.gitx",
+            "https://github.com/a/.git-x.git",
+        ] {
+            let a = RepoAddr::parse(url).unwrap();
+            assert_eq!(RepoAddr::parse(&a.url()).unwrap(), a, "{url}");
         }
         let k1 = RepoAddr::parse("https://github.com/a-b/c").unwrap().key();
         let k2 = RepoAddr::parse("https://github.com/a/b-c").unwrap().key();
         assert_ne!(k1, k2);
         assert_ne!(store_folder(&k1), store_folder(&k2));
-        assert!(store_folder(&k1).starts_with("r-") && store_folder(&k1).len() == 18);
+        assert!(store_folder(&k1).starts_with("r-") && store_folder(&k1).len() == 34);
         assert_eq!(store_folder(OFFICIAL_KEY), "official");
         for s in ["con", "NUL", "com1", "Lpt9", "", "a.b", &"x".repeat(65)] {
             assert!(!valid_stem(s), "{s:?}");
@@ -2200,6 +2348,159 @@ mod tests {
     }
 
     #[test]
+    fn a_deleted_or_changed_pinned_file_is_fetched_again() {
+        for damage in ["delete", "edit"] {
+            let (_t, dirs, m) = setup();
+            basic(&m);
+            let pin = pinned(&dirs, &m);
+            let file = dirs
+                .patch_repos_dir()
+                .join(store_folder(ADDED))
+                .join(&pin.commit)
+                .join("a.patch.toml");
+            match damage {
+                "delete" => std::fs::remove_file(&file).unwrap(),
+                _ => std::fs::write(&file, patch("a", "name_a", "Changed")).unwrap(),
+            }
+            // meta.json is intact: only reading the files shows the damage.
+            assert!(RepoStore::new(&dirs).open(ADDED, &pin).is_ok());
+            let set = load(&dirs);
+            assert!(qids(&set).is_empty(), "{damage}");
+            assert!(
+                set.errors
+                    .iter()
+                    .any(|e| e.name == ADDED && e.error == STORE_CHANGED),
+                "{damage}"
+            );
+            m.clear_requests();
+            let r = check_one(&dirs, &m, &added(), None, NOW + 60 * 3600, &go).unwrap();
+            assert_eq!(r, CheckResult::Restored(pin.clone()), "{damage}");
+            assert!(
+                m.requests()
+                    .iter()
+                    .any(|q| q == "file patches/a.patch.toml"),
+                "{damage}: {:?}",
+                m.requests()
+            );
+            let set = load(&dirs);
+            assert_eq!(
+                qids(&set),
+                ["someorg/their-patches/a", "someorg/their-patches/b"],
+                "{damage}"
+            );
+            assert!(set.errors.is_empty(), "{damage}: {:?}", set.errors);
+            assert_eq!(rec(&dirs, ADDED).pin, Some(pin));
+            // Whole again: the next check ends after two requests.
+            m.clear_requests();
+            let r = check_one(&dirs, &m, &added(), None, NOW + 61 * 3600, &go).unwrap();
+            assert_eq!(r, CheckResult::Unchanged);
+            assert_eq!(m.requests().len(), 2, "{damage}");
+        }
+    }
+
+    #[test]
+    fn a_damaged_candidate_is_downloaded_again_or_dropped() {
+        let (_t, dirs, m) = setup();
+        basic(&m);
+        let pin = pinned(&dirs, &m);
+        push(
+            &m,
+            &[
+                (REPO_TOML, manifest(&[])),
+                ("patches/a.patch.toml", patch("a", "name_a", "New")),
+            ],
+        );
+        let CheckResult::Candidate(c) = check_one(&dirs, &m, &added(), None, NOW + 1, &go).unwrap()
+        else {
+            panic!("no candidate")
+        };
+        let cand_dir = dirs
+            .patch_repos_dir()
+            .join(store_folder(ADDED))
+            .join(&c.commit);
+        std::fs::remove_file(cand_dir.join("a.patch.toml")).unwrap();
+        // Still the head: downloaded again, and the review reads it.
+        let r = check_one(&dirs, &m, &added(), None, NOW + 2, &go).unwrap();
+        assert_eq!(r, CheckResult::Candidate(c.clone()));
+        let set = load_set(&RepoStore::new(&dirs).open(ADDED, &c).unwrap()).unwrap();
+        assert_eq!(set.patches.len(), 1);
+        // Damaged again, and the repo went back to the pinned commit: the candidate is gone.
+        std::fs::write(cand_dir.join("a.patch.toml"), b"x").unwrap();
+        m.repos.lock().unwrap().get_mut(ADDED).unwrap().head = pin.commit.clone();
+        let r = check_one(&dirs, &m, &added(), None, NOW + 3, &go).unwrap();
+        assert_eq!(r, CheckResult::Unchanged);
+        let r = rec(&dirs, ADDED);
+        assert_eq!((r.pin, r.candidate), (Some(pin), None));
+        assert!(!cand_dir.exists(), "pruned");
+    }
+
+    #[test]
+    fn the_review_shows_every_entry_and_a_repo_may_not_repeat_entry_ids() {
+        // Two entries named `a`, one named `3` and an unnamed one at place 3: four writers.
+        let entry = |id: Option<&str>, key: &str| {
+            let id = id.map(|i| format!("id = \"{i}\"\n")).unwrap_or_default();
+            format!("[[loc]]\n{id}key = \"{key}\"\nop = \"set\"\nvalue = \"V\"\n")
+        };
+        let text = format!(
+            "schema = 1\nid = \"p\"\ntitle = \"P\"\n{}{}{}{}",
+            entry(Some("a"), "hidden_key"),
+            entry(Some("a"), "shown_key"),
+            entry(Some("3"), "hidden2"),
+            entry(None, "shown2"),
+        );
+        let p = patch::parse_patch("p.patch.toml", &text).unwrap();
+        assert_eq!(p.loc.len(), 4);
+        let set = RepoSet {
+            patches: vec![("p.patch.toml".into(), p.clone(), String::new())],
+            ..Default::default()
+        };
+        let d = diff_sets(None, &set);
+        let mut keys: Vec<&str> = d.patches[0]
+            .entries
+            .iter()
+            .map(|e| e.key.as_str())
+            .collect();
+        keys.sort();
+        assert_eq!(keys, ["hidden2", "hidden_key", "shown2", "shown_key"]);
+        let names: BTreeSet<&str> = d.patches[0]
+            .entries
+            .iter()
+            .map(|e| e.entry.as_str())
+            .collect();
+        assert_eq!(names.len(), 4, "{names:?}");
+        // A repository's file may not hold either: it is skipped with its error.
+        let e = patch::check_repo_patch(&p).unwrap_err();
+        assert!(e.contains("used by two entries"), "{e}");
+        let numeric = format!(
+            "schema = 1\nid = \"p\"\ntitle = \"P\"\n{}",
+            entry(Some("3"), "k")
+        );
+        let e = patch::check_repo_patch(&patch::parse_patch("p.patch.toml", &numeric).unwrap())
+            .unwrap_err();
+        assert!(e.contains("is a number"), "{e}");
+        let (_t, dirs, m) = setup();
+        push(
+            &m,
+            &[
+                (REPO_TOML, manifest(&[])),
+                ("patches/a.patch.toml", patch("a", "name_a", "A")),
+                ("patches/p.patch.toml", text.into_bytes()),
+            ],
+        );
+        pinned(&dirs, &m);
+        let set = load(&dirs);
+        assert_eq!(qids(&set), ["someorg/their-patches/a"]);
+        assert!(
+            set.errors
+                .iter()
+                .any(|e| e.name == "someorg/their-patches/p.patch.toml"
+                    && e.error.contains("used by two entries")),
+            "{:?}",
+            set.errors
+        );
+    }
+
+    #[test]
     fn transport_answers() {
         // A redirect: "repository moved", the old pin stays.
         let (_t, dirs, m) = setup();
@@ -2221,18 +2522,21 @@ mod tests {
         let e = check_one(&dirs, &m, &added(), None, NOW + 2 * CHECK_INTERVAL, &go).unwrap_err();
         assert_eq!(e.to_string(), "this is not the repository you added");
         // A rate limit: its reset is kept and nothing is requested before it.
-        let reset = NOW + 10 * CHECK_INTERVAL;
+        let now = NOW + 3 * CHECK_INTERVAL;
+        let reset = now + 3600;
         *m.faults.lock().unwrap() = MemFaults {
             rate_limit: Some(Some(reset)),
             ..Default::default()
         };
-        let now = NOW + 3 * CHECK_INTERVAL;
         assert!(matches!(
             check_one(&dirs, &m, &added(), None, now, &go),
             Err(RepoError::RateLimited { .. })
         ));
         let r = rec(&dirs, ADDED);
-        assert_eq!((r.retry_at, r.error.as_str()), (reset, RATE_LIMITED));
+        assert_eq!(
+            (r.rate_reset, r.retry_at, r.error.as_str()),
+            (reset, reset, RATE_LIMITED)
+        );
         assert_eq!(rate_limited_until(&state(&dirs), now), Some(reset));
         m.clear_requests();
         *m.faults.lock().unwrap() = MemFaults::default();
@@ -2266,15 +2570,35 @@ mod tests {
         assert_eq!(r.error, "offline");
         assert!(!due(&r, NOW + RETRY_AFTER_FAILURE - 1));
         assert!(due(&r, NOW + RETRY_AFTER_FAILURE));
-        // A reset earlier than the retry time does not shorten it.
-        record_err(
-            &mut r,
-            NOW,
-            &RepoError::RateLimited {
-                reset: Some(NOW + 5),
-            },
+        // A rate limit: GitHub's reset stops every repo until then, shown as it is; this
+        // repo's own retry still waits the usual time.
+        let limited = |reset| {
+            let mut r = RepoRecord::default();
+            record_err(&mut r, NOW, &RepoError::RateLimited { reset });
+            r
+        };
+        let r5 = limited(Some(NOW + 5));
+        assert_eq!(
+            (r5.rate_reset, r5.retry_at, r5.error.as_str()),
+            (NOW + 5, NOW + RETRY_AFTER_FAILURE, RATE_LIMITED)
         );
-        assert_eq!(r.retry_at, NOW + RETRY_AFTER_FAILURE);
+        let mut st = RepoState::default();
+        st.repos.insert("o/a".into(), r5);
+        assert_eq!(rate_limited_until(&st, NOW), Some(NOW + 5));
+        assert_eq!(rate_limited_until(&st, NOW + 5), None, "over at the reset");
+        // No reset given: a short default wait. A reset far ahead (a wrong clock, a proxy):
+        // believed for at most two hours.
+        assert_eq!(limited(None).rate_reset, NOW + RATE_LIMIT_WAIT);
+        let far = limited(Some(NOW + 30 * 24 * 3600));
+        assert_eq!(far.rate_reset, NOW + MAX_RATE_LIMIT_WAIT);
+        assert_eq!(far.retry_at, NOW + MAX_RATE_LIMIT_WAIT);
+        // A later check that works, or fails another way, lifts it.
+        let mut r = far.clone();
+        record_err(&mut r, NOW + 1, &RepoError::Network("offline".into()));
+        assert_eq!(r.rate_reset, 0);
+        let mut r = far;
+        record_ok(&mut r, NOW + 1);
+        assert_eq!(r.rate_reset, 0);
         // The cap of 5 added repos, longest unchecked first, the official one first.
         let mut st = RepoState::default();
         let keys: Vec<String> = (0..8).map(|i| format!("o/r{i}")).collect();
@@ -2772,6 +3096,47 @@ mod tests {
                 .iter()
                 .any(|e| e.name == "official/name-fixes.patch.toml")
         );
+    }
+
+    #[test]
+    fn an_official_copy_never_replaces_a_built_in_with_data_or_curated_names() {
+        let build = crate::build::BuildInfo::from_json(
+            br#"{"Data":{"Branch":"sc-alpha-4.10.0","RequestedP4ChangeNum":"1"}}"#,
+        )
+        .unwrap();
+        // `missing-names` has fill_name entries, `hockrow-p2m4-desc` a [[data]] entry.
+        for id in ["missing-names", "hockrow-p2m4-desc"] {
+            let (_t, dirs, m) = setup();
+            let path = format!("patches/{id}.patch.toml");
+            let text = format!(
+                "schema = 1\nid = \"{id}\"\ntitle = \"Copy\"\nrevision = 1\n[[loc]]\nkey = \"name_a\"\nop = \"set\"\nvalue = \"X\"\n"
+            );
+            official(
+                &m,
+                &[
+                    (REPO_TOML, manifest(&[])),
+                    (path.as_str(), text.into_bytes()),
+                ],
+            );
+            check_one(&dirs, &m, &RepoTarget::official(), Some(OFF_ID), NOW, &go).unwrap();
+            let set = patch::load_patches(&dirs, PatchSwitches::default(), Some(&build));
+            let rows: Vec<&LoadedPatch> = set.patches.iter().filter(|p| p.file.id == id).collect();
+            assert_eq!(rows.len(), 1, "{id}: one row");
+            assert_eq!(rows[0].origin, PatchOrigin::Builtin, "{id}");
+            assert!(!rows[0].replaces_builtin);
+            assert!(
+                !rows[0].file.data.is_empty() || rows[0].file.loc.iter().any(|l| l.fill_name),
+                "{id}: the built-in's own entries stay"
+            );
+            assert!(
+                set.errors
+                    .iter()
+                    .any(|e| e.name == format!("official/{id}.patch.toml")
+                        && e.error.contains("cannot replace")),
+                "{id}: {:?}",
+                set.errors
+            );
+        }
     }
 
     #[test]

@@ -410,7 +410,7 @@ fn mock_patch_repos_add_review_accept_remove() {
     };
     assert_eq!(
         b.accept_patch_repo(wrong).unwrap_err().code,
-        ErrorCode::Invalid
+        ErrorCode::Stale
     );
     let v = b
         .accept_patch_repo(RepoCommitRequest {
@@ -813,6 +813,7 @@ fn ts_unions_list_every_variant() {
                 E::NotImplemented,
                 E::Internal,
                 E::DevDisabled,
+                E::Stale,
             ]),
         ),
         (

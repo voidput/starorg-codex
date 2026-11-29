@@ -6,7 +6,9 @@
    * repository (its header has the switch, Check now, Review update and Remove), your own.
    * Your own patches: Add (a one-entry text patch), Import (.patch.toml), Export and Delete; a
    * repository's patch can be copied to your own. Opening the screen checks the repositories
-   * that are due, after the list is shown.
+   * that are due, after the list is shown; while it runs the headers say so and Check now
+   * waits. A switch, a new or imported patch reads every row again: one patch can take a key
+   * from another, so another row's "Overridden by" may change.
    */
   import Plus from '@lucide/svelte/icons/plus';
   import FileUp from '@lucide/svelte/icons/file-up';
@@ -35,7 +37,7 @@
   import type { PatchDetail, PatchView } from '@/lib/contract/types';
   import { fmtDateTime, patchStateView } from '@/lib/format';
   import { fillStates, needsStates } from '@/lib/patchstates';
-  import { groupPatches } from '@/lib/patchrepos';
+  import { domId, groupPatches } from '@/lib/patchrepos';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -79,6 +81,9 @@
     if (changed && !first) reload++;
   }
 
+  /** The check that opening the screen runs (up to a minute per repository). */
+  let checking = $state(false);
+
   // The repo list, then (once, after it is shown) a check of the repos that are due. Not
   // blocking the rows: the check may take a while.
   $effect(() => {
@@ -89,9 +94,13 @@
         if (!alive) return;
         takeRepos(v);
         if (!v.download) return;
-        return api.checkPatchRepos({ key: null, reason: 'screen' }).then((c) => {
-          if (alive) takeRepos(c);
-        });
+        checking = true;
+        return api
+          .checkPatchRepos({ key: null, reason: 'screen' })
+          .then((c) => {
+            if (alive) takeRepos(c);
+          })
+          .finally(() => (checking = false));
       })
       .catch((e) => {
         if (!alive) return;
@@ -144,6 +153,8 @@
     try {
       const np = await api.setPatchEnabled({ target: app.target, id: p.id, enabled });
       patches = patches.map((x) => (x.id === np.id ? np : x));
+      // Other rows may take or give up a key: read them all again.
+      reload++;
       toast('success', `${np.title}: ${enabled ? 'on' : 'off'}`, 'Takes effect on the next apply.');
     } catch (e) {
       toast('error', 'Could not change the patch', toContractError(e).message);
@@ -180,6 +191,7 @@
     try {
       const v = await api.addUserPatch({ target: app.target, title: form.title, description: form.description, key: form.key.trim(), op: form.op, find: form.op === 'replace' ? form.find : null, value: form.value });
       patches = [...(patches ?? []), v];
+      reload++;
       adding = false;
       form = { title: '', description: '', key: '', op: 'set', find: '', value: '' };
       toast('success', `Added ${v.title}`, 'Written on the next apply.');
@@ -192,6 +204,7 @@
     try {
       const v = await api.importUserPatch(app.target);
       patches = [...(patches ?? []), v];
+      reload++;
       toast('success', `Imported ${v.title}`, 'Written on the next apply.');
     } catch (e) {
       toast('error', 'Not imported', toContractError(e).message);
@@ -267,7 +280,7 @@
       <Skeleton class="h-48 w-full" />
     {:else}
       {#each groups as g (g.id)}
-        <section class="grid gap-2" aria-labelledby="group-{g.id.replace(/[^A-Za-z0-9_-]/g, '_')}">
+        <section class="grid gap-2" aria-labelledby={domId('group', g.id)}>
           {#if g.repo}
             {@const r = g.repo}
             <RepoHeader
@@ -275,7 +288,8 @@
               download={repos?.download ?? true}
               rateLimitedUntil={repos?.rate_limited_until ?? null}
               busy={repoBusy === r.key}
-              headingId="group-{g.id.replace(/[^A-Za-z0-9_-]/g, '_')}"
+              {checking}
+              headingId={domId('group', g.id)}
               ontoggle={(on) => toggleRepo(r, on)}
               oncheck={() => checkRepo(r)}
               onreview={() => reviewRepo(r)}
@@ -283,7 +297,7 @@
             />
           {:else}
             <div class="flex flex-wrap items-center gap-2">
-              <h2 id="group-{g.id.replace(/[^A-Za-z0-9_-]/g, '_')}" class="text-[14px] font-semibold">{g.heading}</h2>
+              <h2 id={domId('group', g.id)} class="text-[14px] font-semibold">{g.heading}</h2>
               {#if g.kind === 'own'}
                 <div class="ml-auto flex flex-wrap items-center gap-2" role="toolbar" aria-label="Your patches">
                   <Button variant="outline" size="sm" onclick={() => { formError = null; adding = true; }}><Plus aria-hidden="true" /> Add patch</Button>
@@ -315,7 +329,7 @@
           <Alert.Title>Ignored in config.toml</Alert.Title>
           <Alert.Description>
             <ul class="grid gap-0.5">
-              {#each ignored as r (r.key)}<li><span class="mono break-all">{r.url}</span>: {r.config_error}</li>{/each}
+              {#each ignored as r, i (i)}<li><span class="mono break-all">{r.url}</span>: {r.config_error}</li>{/each}
             </ul>
           </Alert.Description>
         </Alert.Root>

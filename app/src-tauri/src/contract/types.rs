@@ -47,6 +47,9 @@ pub enum ErrorCode {
     Internal,
     /// A Developer mode command while Settings > Advanced > "Developer mode" is off.
     DevDisabled,
+    /// What the person was shown changed since (a repository update that is no longer the
+    /// one reviewed): nothing was done; show it again.
+    Stale,
 }
 
 /// Every command fails with this shape (`Result<T, AppError>`).
@@ -1372,8 +1375,11 @@ pub struct PatchRepoView {
     pub candidate: Option<RepoPinView>,
     /// The last check (RFC 3339), failed or not.
     pub checked_at: Option<String>,
-    /// The last check's error, or why the pinned content cannot be read.
+    /// The last check's error.
     pub error: Option<String>,
+    /// Why the pinned content cannot be read now ("repository content is missing or was
+    /// changed on disk"): its patches are not applied until a check fetches it again.
+    pub load_error: Option<String>,
     /// Patch files of the pin that are skipped, with their error.
     pub skipped: Vec<PatchFileIssue>,
     /// Patches in the pin that load.

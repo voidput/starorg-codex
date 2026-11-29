@@ -36,6 +36,7 @@
   import { cn } from '@/lib/utils';
   import { LINKS, openLink } from '@/lib/links';
   import { fetchUexNow } from '@/lib/uex';
+  import { withPreset } from '@/lib/presets';
 
   type Tab = 'general' | CategoryId | 'blueprints' | 'name-tags' | 'quest-items';
 
@@ -178,7 +179,7 @@
   async function usePreset(p: Preset) {
     try {
       const prof = await api.presetProfile(p);
-      draft = { ...prof, patches_disabled: draft?.patches_disabled ?? [] };
+      draft = withPreset(prof, draft);
     } catch (e) {
       toast('error', 'Preset not loaded', toContractError(e).message);
     }

@@ -12,7 +12,11 @@ import {
   addNext,
   addressProblem,
   canonicalAddress,
+  checkBlocked,
   countLine,
+  domId,
+  isStale,
+  repoStatus,
   groupPatches,
   guardWord,
   offByDefault,
@@ -156,6 +160,39 @@ test('the Add dialog refuses bad and official addresses before any request', () 
   assert.match(addressProblem('https://github.com/a/..')!, /Only addresses like/);
   assert.match(addressProblem('https://github.com/voidput/starorg-codex-patches')!, /official repository/);
   assert.equal(canonicalAddress(' https://github.com/SomeOrg/Their-Patches.git '), 'https://github.com/someorg/their-patches');
+  // GitHub has no name ending in .git: one `.git` is stripped, a second refuses the address.
+  assert.match(addressProblem('https://github.com/a/x.git.git')!, /Only addresses like/);
+  assert.equal(addressProblem('https://github.com/a/x.gitx'), null);
+});
+
+test('DOM ids of groups and rows stay apart where the ids differ', () => {
+  const ids = ['o/a.b', 'o/a_b', 'o/a-b', 'o_a.b', 'official/x', 'x'];
+  const dom = ids.map((i) => domId('group', i));
+  assert.equal(new Set(dom).size, ids.length, dom.join(' '));
+  for (const d of dom) assert.match(d, /^[A-Za-z0-9_-]+$/);
+  assert.equal(domId('skip', 'plain-id'), 'skip-plain-id');
+});
+
+test('header status: no "from —" when the pin has no date', () => {
+  const date = (iso: string) => `D(${iso})`;
+  const pin = { commit: 'c'.repeat(40), date: '' };
+  assert.equal(repoStatus(repo('a/b', { pin, patches: 3 }), date), 'Downloaded version · 3 patches');
+  assert.equal(repoStatus(repo('a/b', { pin: { ...pin, date: '2026-11-20T10:00:00Z' }, patches: 1 }), date), 'Version from D(2026-11-20T10:00:00Z) · 1 patch');
+  assert.equal(repoStatus(repo('a/b'), date), 'Not reviewed yet');
+  assert.equal(repoStatus(repo('official', { published: false }), date), 'Not published yet');
+});
+
+test('why Check now is off: review first for an unreviewed repo, and while the screen checks', () => {
+  const s = { download: true, checking: false, rateLimitedUntil: null };
+  const pin = { commit: 'c'.repeat(40), date: '' };
+  // Added from the command line: off and never reviewed; its switch is off too.
+  assert.equal(checkBlocked(repo('cli/added', { enabled: false }), s), 'Review it first.');
+  assert.equal(checkBlocked(repo('a/b', { enabled: false, pin }), s), 'Switch it on to check it.');
+  assert.equal(checkBlocked(repo('a/b', { pin }), s), null);
+  assert.match(checkBlocked(repo('a/b', { pin }), { ...s, checking: true })!, /being checked/);
+  assert.match(checkBlocked(repo('a/b', { pin }), { ...s, rateLimitedUntil: '14:32' })!, /until 14:32/);
+  assert.match(checkBlocked(repo('a/b', { pin }), { ...s, download: false })!, /Downloading is off/);
+  assert.equal(checkBlocked(repo('official', { pin }), s), null);
 });
 
 function startDeps(seenBefore: boolean) {
@@ -260,4 +297,44 @@ test('add flow: closing before Fetch cancels nothing; a failed Fetch shows why',
   assert.equal(f.step, 'notice');
   assert.match(f.problem!, /Settings -> Network/);
   assert.equal(f.fetched, null);
+});
+
+test('add flow: closing while Fetch runs deletes what it brings, once', async () => {
+  const { api, calls } = fakeAddApi();
+  let release!: () => void;
+  const slow = { ...api, previewPatchRepo: (req: { url: string }) => new Promise<RepoReview>((r) => (release = () => r(api.previewPatchRepo(req) as unknown as RepoReview))) };
+  const f = addFlow(false);
+  f.url = 'https://github.com/someorg/pack';
+  addNext(f);
+  const fetching = addFetch(f, slow, null);
+  await addCancel(f, api);
+  assert.deepEqual(calls, [], 'nothing fetched yet, nothing to cancel');
+  release();
+  await fetching;
+  assert.deepEqual(calls, ['preview https://github.com/someorg/pack', 'cancel someorg/pack']);
+  assert.equal(f.review, null, 'the closed dialog shows nothing');
+  assert.equal(f.fetched, null);
+});
+
+test('add flow: Add of a commit fetched again meanwhile shows the new review in place', async () => {
+  const { api, calls, review } = fakeAddApi();
+  const stale = Object.assign(new Error('The repository changed since you looked at it.'), { code: 'stale' });
+  assert.ok(isStale(stale) && !isStale(new Error('x')) && !isStale(null));
+  const newer = { ...review, commit: 'e'.repeat(40) };
+  const f = addFlow(false);
+  f.url = 'https://github.com/someorg/pack';
+  addNext(f);
+  await addFetch(f, api, null);
+  const changed = { ...api, addPatchRepo: async () => Promise.reject(stale), reviewPatchRepo: async (req: { key: string }) => (calls.push(`review ${req.key}`), newer) };
+  assert.equal(await addConfirm(f, changed), null);
+  assert.equal(f.step, 'review');
+  assert.equal(f.review?.commit, newer.commit);
+  assert.match(f.note!, /changed since you looked/);
+  assert.equal(f.problem, null);
+  assert.equal(f.fetched, 'someorg/pack', 'Cancel still deletes it');
+  // Nothing left to review: back to the notice, where Fetch asks again.
+  const gone = { ...changed, reviewPatchRepo: async () => Promise.reject(new Error('someorg/pack is not in the list.')) };
+  await addConfirm(f, gone);
+  assert.equal(f.step, 'notice');
+  assert.match(f.problem!, /not in the list/);
 });
