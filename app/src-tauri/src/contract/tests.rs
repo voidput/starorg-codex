@@ -310,7 +310,168 @@ fn samples() -> Value {
     let (storage, cleared) = storage_samples();
     v["storage_status"] = json!(storage);
     v["storage_clear_assets"] = json!(cleared);
+    for (k, x) in patch_repo_samples() {
+        v[k] = x;
+    }
     v
+}
+
+/// Patch repos on a fresh mock: the list, a waiting update's review, the Add dialog's
+/// review, and Copy to own patches.
+fn patch_repo_samples() -> Vec<(&'static str, Value)> {
+    let b = MockBackend::default();
+    set_up(&b);
+    let review = b
+        .review_patch_repo(RepoKeyRequest {
+            key: "someorg/synthetic-pack".into(),
+        })
+        .unwrap();
+    let preview = b
+        .preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/OtherOrg/org-names.git".into(),
+        })
+        .unwrap();
+    let added = b
+        .add_patch_repo(RepoCommitRequest {
+            key: preview.key.clone(),
+            commit: preview.commit.clone(),
+        })
+        .unwrap();
+    let copied = b
+        .copy_patch_to_own(PatchRef {
+            target: live(),
+            id: "someorg/synthetic-pack/syn-short-labels".into(),
+        })
+        .unwrap();
+    vec![
+        (
+            "list_patch_repos",
+            json!(MockBackend::default().list_patch_repos().unwrap()),
+        ),
+        ("review_patch_repo", json!(review)),
+        ("preview_patch_repo", json!(preview)),
+        ("add_patch_repo", json!(added)),
+        ("copy_patch_to_own", json!(copied)),
+        (
+            "list_patches_with_repos",
+            json!(b.list_patches(live()).unwrap()),
+        ),
+    ]
+}
+
+#[test]
+fn mock_patch_repos_add_review_accept_remove() {
+    let b = MockBackend::default();
+    set_up(&b);
+    let v = b.list_patch_repos().unwrap();
+    assert!(v.download);
+    assert_eq!(v.repos[0].key, "official");
+    assert!(v.repos[0].official && v.repos[0].declared_name.is_none());
+    let added = &v.repos[1];
+    assert!(added.candidate.is_some() && !added.skipped.is_empty());
+    // The official copy is one row with the built-in's id; the opt-in patch starts off.
+    let list = b.list_patches(live()).unwrap();
+    let pair = list.iter().find(|p| p.id == "syn-typo-cargo").unwrap();
+    assert!(pair.replaces_builtin && pair.origin == PatchOrigin::Repo);
+    let pure = list
+        .iter()
+        .find(|p| p.id == "official/syn-pure-ore")
+        .unwrap();
+    assert!(!pure.enabled && !pure.default_on);
+    // Switching it on lists it in `patches_enabled`; off again, in neither list.
+    let on = b
+        .set_patch_enabled(PatchToggle {
+            target: live(),
+            id: pure.id.clone(),
+            enabled: true,
+        })
+        .unwrap();
+    assert!(on.enabled);
+    let p = b.get_profile(live()).unwrap();
+    assert_eq!(p.patches_enabled, ["official/syn-pure-ore"]);
+    b.set_patch_enabled(PatchToggle {
+        target: live(),
+        id: pure.id.clone(),
+        enabled: false,
+    })
+    .unwrap();
+    let p = b.get_profile(live()).unwrap();
+    assert!(p.patches_enabled.is_empty() && p.patches_disabled.is_empty());
+    // Accept names the commit shown; another one is refused.
+    let review = b
+        .review_patch_repo(RepoKeyRequest {
+            key: added.key.clone(),
+        })
+        .unwrap();
+    assert_eq!(review.diff.changed, 1);
+    let wrong = RepoCommitRequest {
+        key: added.key.clone(),
+        commit: "5".repeat(40),
+    };
+    assert_eq!(
+        b.accept_patch_repo(wrong).unwrap_err().code,
+        ErrorCode::Stale
+    );
+    let v = b
+        .accept_patch_repo(RepoCommitRequest {
+            key: added.key.clone(),
+            commit: review.commit.clone(),
+        })
+        .unwrap();
+    assert!(v.repos[1].candidate.is_none());
+    // Add: off at first; a repo with no pin cannot be switched on.
+    let pre = b
+        .preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/a/b".into(),
+        })
+        .unwrap();
+    assert_eq!(
+        b.preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/voidput/starorg-codex-patches".into(),
+        })
+        .unwrap_err()
+        .code,
+        ErrorCode::Invalid
+    );
+    let v = b
+        .add_patch_repo(RepoCommitRequest {
+            key: pre.key.clone(),
+            commit: pre.commit.clone(),
+        })
+        .unwrap();
+    assert!(!v.repos.iter().find(|r| r.key == "a/b").unwrap().enabled);
+    // Remove drops the repo and its switches; the official one cannot be removed.
+    b.set_patch_enabled(PatchToggle {
+        target: live(),
+        id: "someorg/synthetic-pack/syn-short-ships".into(),
+        enabled: false,
+    })
+    .unwrap();
+    let v = b
+        .remove_patch_repo(RepoKeyRequest {
+            key: added.key.clone(),
+        })
+        .unwrap();
+    assert!(v.repos.iter().all(|r| r.key != added.key));
+    assert!(b.get_profile(live()).unwrap().patches_disabled.is_empty());
+    assert!(
+        b.remove_patch_repo(RepoKeyRequest {
+            key: "official".into()
+        })
+        .is_err()
+    );
+    // Master switch off: Fetch says so.
+    let mut st = b.get_settings().unwrap();
+    st.patch_repos.download = false;
+    b.save_settings(st).unwrap();
+    assert_eq!(
+        b.preview_patch_repo(RepoUrlRequest {
+            url: "https://github.com/c/d".into(),
+        })
+        .unwrap_err()
+        .code,
+        ErrorCode::NetworkOff
+    );
 }
 
 /// Settings > Storage on the mock: with a played sound in the asset cache, then cleared.
@@ -652,6 +813,7 @@ fn ts_unions_list_every_variant() {
                 E::NotImplemented,
                 E::Internal,
                 E::DevDisabled,
+                E::Stale,
             ]),
         ),
         (
@@ -872,11 +1034,28 @@ fn ts_unions_list_every_variant() {
                 PatchState::NoData,
                 PatchState::Retired,
                 PatchState::Checking,
+                PatchState::Overridden,
             ]),
         ),
         (
             "PatchOrigin",
-            names(&[PatchOrigin::BuiltIn, PatchOrigin::User]),
+            names(&[PatchOrigin::BuiltIn, PatchOrigin::User, PatchOrigin::Repo]),
+        ),
+        (
+            "RepoCheckReason",
+            names(&[
+                RepoCheckReason::Start,
+                RepoCheckReason::Screen,
+                RepoCheckReason::Manual,
+            ]),
+        ),
+        (
+            "RepoDiffKind",
+            names(&[
+                RepoDiffKind::New,
+                RepoDiffKind::Removed,
+                RepoDiffKind::Changed,
+            ]),
         ),
         ("ShopCategory", names(&ShopCategory::ALL)),
         (
@@ -885,6 +1064,27 @@ fn ts_unions_list_every_variant() {
                 CommodityDataState::Ready,
                 CommodityDataState::NotRead,
                 CommodityDataState::NoChannel,
+            ]),
+        ),
+        (
+            "MiningGrade",
+            names(&[MiningGrade::Easy, MiningGrade::Medium, MiningGrade::Hard]),
+        ),
+        (
+            "MiningCurveSource",
+            names(&[
+                MiningCurveSource::Base,
+                MiningCurveSource::Override,
+                MiningCurveSource::Unknown,
+            ]),
+        ),
+        (
+            "MiningTool",
+            names(&[
+                MiningTool::Hand,
+                MiningTool::Roc,
+                MiningTool::Ship,
+                MiningTool::Unknown,
             ]),
         ),
         (
@@ -1953,8 +2153,28 @@ fn commodity_samples() -> Vec<(&'static str, Value)> {
             id: "ResourceType.Raw_Fixtanium".into(),
         })
         .unwrap();
-    use super::mock_commodities::mock_all_details;
+    let mining_not_read = MockBackend::default()
+        .mining_list(MiningListRequest {
+            target: Some(live()),
+        })
+        .unwrap();
+    let mining = b
+        .mining_list(MiningListRequest {
+            target: Some(live()),
+        })
+        .unwrap();
+    let mineral = b
+        .mining_detail(MiningDetailRequest {
+            target: Some(live()),
+            id: "ResourceType.Raw_Fixtanium".into(),
+        })
+        .unwrap();
+    use super::mock_commodities::{mock_all_details, mock_all_minerals};
     vec![
+        ("mining_list_not_read", json!(mining_not_read)),
+        ("mining_list", json!(mining)),
+        ("mining_detail", json!(mineral)),
+        ("mining_details_all", json!(mock_all_minerals())),
         ("commodity_list_not_read", json!(not_read)),
         ("commodity_list", json!(ready)),
         ("commodity_list_priced", json!(priced)),
@@ -1965,6 +2185,95 @@ fn commodity_samples() -> Vec<(&'static str, Value)> {
             json!(mock_all_details(true)),
         ),
     ]
+}
+
+#[test]
+fn mining_on_the_mock_places_quality_physics_and_estimate() {
+    let b = MockBackend::default();
+    let req = || MiningListRequest {
+        target: Some(live()),
+    };
+    assert_eq!(
+        b.mining_list(MiningListRequest { target: None })
+            .unwrap()
+            .state,
+        CommodityDataState::NoChannel
+    );
+    assert_eq!(
+        b.mining_list(req()).unwrap().state,
+        CommodityDataState::NotRead
+    );
+    set_up(&b);
+    b.read_game_data(ReadGameDataRequest { target: live() })
+        .unwrap();
+    let l = b.mining_list(req()).unwrap();
+    assert_eq!(l.state, CommodityDataState::Ready);
+    assert!(l.physics && l.lasers_read);
+    let names: Vec<&str> = l.minerals.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Fixtanium (Raw)",
+            "Mockite (Ore)",
+            "Stubbite",
+            "Synthium (Ore)"
+        ]
+    );
+    let detail = |id: &str| {
+        b.mining_detail(MiningDetailRequest {
+            target: Some(live()),
+            id: id.into(),
+        })
+        .unwrap()
+        .mineral
+        .unwrap()
+    };
+    let f = detail("ResourceType.Raw_Fixtanium");
+    // The Nyx override applies to the Nyx row only; the others are the base curve.
+    let nyx = f.places.iter().find(|p| p.location == "Nyx1").unwrap();
+    assert_eq!(nyx.quality.override_location.as_deref(), Some("Nyx System"));
+    assert!(
+        f.places
+            .iter()
+            .filter(|p| p.location != "Nyx1")
+            .all(|p| p.quality.override_location.is_none())
+    );
+    // A Lagrange point: system not known, so the curve is not known either; its scale is
+    // below 1.
+    let lag = f
+        .places
+        .iter()
+        .find(|p| p.location == "Lagrange_B")
+        .unwrap();
+    assert_eq!(lag.quality.source, MiningCurveSource::Unknown);
+    assert!(lag.system.is_none() && !lag.quality.full_scale);
+    assert_eq!(lag.place, "Lagrange B");
+    let p = &f.places[0];
+    assert_eq!(p.difficulty.as_ref().unwrap().grade, MiningGrade::Hard);
+    assert_eq!(p.recommendation.tool, MiningTool::Ship);
+    assert!(p.recommendation.estimate);
+    assert_eq!(p.recommendation.options[0].power, Some(3600.0));
+    assert_eq!(p.recommendation.options[1].power, Some(12_600.0));
+    assert_eq!(p.companions, ["Synthium (Ore)"]);
+    assert!(p.rock_mass.is_none());
+    let m = detail("Ore_Mockite");
+    assert_eq!(m.places[0].recommendation.tool, MiningTool::Roc);
+    assert_eq!(
+        m.places[0].difficulty.as_ref().unwrap().grade,
+        MiningGrade::Medium
+    );
+    let s = detail("ResourceType.Stubbite");
+    assert!(s.places.is_empty() && s.spots.len() == 2);
+    assert_eq!(s.kinds, ["hand"]);
+    assert!(
+        b.mining_detail(MiningDetailRequest {
+            target: Some(live()),
+            id: "nope".into(),
+        })
+        .unwrap()
+        .mineral
+        .is_none()
+    );
 }
 
 #[test]
@@ -2011,7 +2320,7 @@ fn commodities_on_the_mock_list_summaries_and_detail_on_request() {
     assert_eq!(raw.refined.as_ref().unwrap().name, "Fixtanium");
     assert!(raw.volatility.is_some() && raw.damage.len() == 1);
     let mined = raw.mined.as_ref().unwrap();
-    assert_eq!(mined[0].belts.len(), 2);
+    assert_eq!(mined[0].belts.len(), 4);
     assert!(!raw.market.loaded);
     let stub = d("Stubbite");
     assert_eq!(stub.mined.as_ref().unwrap()[0].spots.len(), 2);
@@ -2606,7 +2915,8 @@ fn fix_known_bugs_off_disables_every_built_in_patch() {
         .list_patches(hotfix())
         .unwrap()
         .into_iter()
-        .filter(|p| p.origin == PatchOrigin::BuiltIn)
+        // An official copy that replaces a built-in keeps its id and switch.
+        .filter(|p| p.origin == PatchOrigin::BuiltIn || p.replaces_builtin)
         .map(|p| p.id)
         .collect();
     assert_eq!(p.patches_disabled, ids);
@@ -2682,7 +2992,11 @@ fn contract_matches_core_names() {
     let b = MockBackend::default();
     let p = serde_json::to_value(b.preset_profile(Preset::Recommended).unwrap()).unwrap();
     let mut want = rust_fields(&profile, "Profile");
-    want.extend(["preset".to_string(), "patches_disabled".to_string()]);
+    want.extend([
+        "preset".to_string(),
+        "patches_disabled".to_string(),
+        "patches_enabled".to_string(),
+    ]);
     want.sort();
     assert_eq!(json_keys(&p), want, "Profile");
     let mut tags = rust_fields(&profile, "Tags");
@@ -2915,6 +3229,49 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
             .filter(|r| r.record.is_some())
             .all(|r| r.owners.is_empty() && r.maybe.len() == 1)
     );
+    // Earn it: rows point into one mission table, each entry with its channels; a sure
+    // pool of several is not "guaranteed" for one blueprint; a name row's missions are not
+    // known.
+    assert_eq!(all.missions.len(), 5);
+    let mk2 = row(&all, "Synthetic Rifle Mk2");
+    let titles: Vec<Option<&str>> = mk2
+        .earn
+        .iter()
+        .map(|e| all.missions[e.mission as usize].title.as_deref())
+        .collect();
+    assert_eq!(
+        titles,
+        vec![
+            Some("Eliminate the Sample Warlord"),
+            Some("Recover the Cargo near [Location]")
+        ]
+    );
+    assert_eq!(
+        (mk2.earn[0].odds.as_str(), mk2.earn[0].award),
+        ("Guaranteed", BlueprintAward::GuaranteedPool)
+    );
+    assert_eq!(
+        (mk2.earn[1].odds.as_str(), mk2.earn[1].award),
+        ("30%", BlueprintAward::Chance)
+    );
+    assert_eq!(mk2.earn[0].channels, vec!["LIVE", "PTU"]);
+    assert_eq!(
+        all.missions[mk2.earn[0].mission as usize].reputation,
+        vec!["Synthetic Security Bureau"]
+    );
+    // LIVE's missions do not award the Mk1; PTU's trial does (a pool of one).
+    let mk1 = row(&all, "Synthetic Rifle Mk1");
+    assert_eq!(mk1.earn_read, vec!["LIVE", "PTU"]);
+    assert_eq!(
+        (
+            mk1.earn.len(),
+            mk1.earn[0].award,
+            mk1.earn[0].channels.clone()
+        ),
+        (1, BlueprintAward::Guaranteed, vec!["PTU".to_string()])
+    );
+    assert!(name_row.earn.is_empty() && name_row.earn_read.is_empty());
+    assert!(row(&all, "Sample Crate").earn.is_empty());
     // The unattributed set shows as its own owner.
     assert_eq!(all.characters.last().unwrap().id, "unattributed");
     assert_eq!(

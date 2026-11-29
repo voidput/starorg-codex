@@ -53,6 +53,7 @@ pub fn preset_profile(p: Preset) -> Profile {
             title_em: true,
             blueprints: true,
             item_rewards: true,
+            spawns: true,
             details: true,
             bullet_tags: true,
             owned_marker: true,
@@ -72,6 +73,7 @@ pub fn preset_profile(p: Preset) -> Profile {
         branding: all,
         colour_test: false,
         patches_disabled: Vec::new(),
+        patches_enabled: Vec::new(),
     }
 }
 

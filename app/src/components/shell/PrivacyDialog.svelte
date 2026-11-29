@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Footer -> Privacy (docs/privacy.md): what leaves the computer, from the live settings. Nothing
-   * by default; each network feature is listed with its current state and what it would send.
+   * Footer -> Privacy (docs/privacy.md): what leaves the computer, from the live settings. By
+   * default only prebuilt game data and patch repositories; each network feature is listed with
+   * its current state and what it would send.
    */
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import * as Dialog from '@/components/ui/dialog';
@@ -41,6 +42,18 @@
           state: net?.check_updates ? 'On' : 'Off',
           what: 'Asks api.github.com for the release list (at most once a day, or when you press Check now). Sends only the app name and version. Installing an update downloads it from github.com.',
         },
+    {
+      name: 'Prebuilt game data (Settings -> Game data)',
+      on: app.settings?.data?.prebuilt_dumps ?? true,
+      state: (app.settings?.data?.prebuilt_dumps ?? true) ? 'On, when the build matches' : 'Off',
+      what: 'When you read game data, asks api.github.com whether voidput/sc-gamedata-dumps has the exact build you have installed (the request names the game build number, e.g. 4.10.201.48085; no personal data), and if so downloads the datasets it can use from raw.githubusercontent.com, checked by checksum. Sends only the app name and version: no token, no install id, nothing about you or your game. No match, a failed check or no network: read from Data.p4k on this computer as before. The game text is always read from Data.p4k.',
+    },
+    {
+      name: 'Patch repositories (Settings -> Network)',
+      on: app.settings?.patch_repos?.download ?? true,
+      state: (app.settings?.patch_repos?.download ?? true) ? 'On' : 'Off',
+      what: 'On by default. Asks github.com for new text fixes from the official repository and from repositories you added (api.github.com for the repository record, its newest commit and two folder listings, raw.githubusercontent.com for the patch files), at app start, when Patches opens, on Check now and on Fetch when you add one; at most every 6 hours per repository unless you ask. The request names only the repository; it sends nothing about you or your game, and no token. Each file is checked and read as data only. Off: nothing is requested; patches already downloaded keep applying.',
+    },
     {
       name: 'Published LIVE builds for Diff',
       on: !!net?.published_dumps,
@@ -94,10 +107,10 @@
     <div class="grid gap-3 text-[13px]">
       <p>
         Everything happens on this computer: it reads your game files and writes the game's text file, one line in
-        <span class="mono">USER.cfg</span>, and its own settings, backups and cache. With the default settings the app makes
-        <strong>no network request</strong>.
+        <span class="mono">USER.cfg</span>, and its own settings, backups and cache. With the default settings the app's own
+        code makes <strong>two kinds of request</strong>: prebuilt game data and patch repositories. Turn both off and it makes none.
       </p>
-      <p class="text-muted-foreground">Only these features talk to anything, and each is off until you turn it on:</p>
+      <p class="text-muted-foreground">Only these features talk to anything; each other one is off until you turn it on:</p>
       <ul class="grid gap-2">
         {#each rows as r (r.name)}
           <li class="rounded-md border p-2.5">

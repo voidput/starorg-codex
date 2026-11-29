@@ -4,6 +4,7 @@
 //! app for UI work without a game install. Nothing here touches the disk or the network. All names are synthetic
 //! (`Pilot_A`, `Alt_B`; geids `1000000000001`...), and all text is invented: no CIG prose.
 
+use super::mock_patch_repos::{self as repos, RepoMock};
 pub use super::schema::{preset_profile, profile_schema};
 use super::types::*;
 use super::{Backend, Progress};
@@ -105,6 +106,8 @@ struct MockState {
     /// Channels (`install/channel`) whose game data `read_game_data` read: their ship items
     /// link on the Shops screen.
     shop_read: BTreeSet<String>,
+    /// Patch repos (mock_patch_repos.rs).
+    repos: RepoMock,
 }
 
 /// Synthetic, stateful backend. `delay` slows long jobs so progress can be seen in the UI;
@@ -124,6 +127,36 @@ pub struct MockBackend {
     /// Live telemetry: the synthetic stream (mock_telemetry.rs).
     pub(crate) telemetry: crate::telemetry::TelemetryHost,
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
+}
+
+/// Export or delete of a repo patch (as the real backend says it).
+pub const REPO_PATCH_REFUSED: &str =
+    "Patches from a repository are switched off or copied, not deleted.";
+
+/// `preview_patch_repo` while "Download patches from patch repositories" is off.
+pub const PATCH_REPOS_OFF: &str =
+    "Turn on \"Download patches from patch repositories\" under Settings -> Network first.";
+
+/// A channel's Patches list: its built-in and own patches (the official copy of
+/// [`repos::REPLACED`] in its built-in's row while the official repo is on), then the pinned
+/// patches of every repo that is on.
+fn channel_patches(c: &MockChannel, r: &RepoMock) -> Vec<PatchView> {
+    let replaces = r.replaces();
+    let mut out: Vec<PatchView> = c
+        .patches
+        .iter()
+        .cloned()
+        .map(|mut p| {
+            if replaces && p.id == repos::REPLACED && p.origin == PatchOrigin::BuiltIn {
+                p.origin = PatchOrigin::Repo;
+                p.repo = Some(starorg_core::source::patch_repo::OFFICIAL_KEY.into());
+                p.replaces_builtin = true;
+            }
+            p
+        })
+        .collect();
+    out.extend(r.patches(&c.profile));
+    out
 }
 
 /// When the mock's "Fetch now" wrote the UEX files (fixed, for the samples).
@@ -224,6 +257,10 @@ fn builtin_patches() -> Vec<PatchView> {
         origin: PatchOrigin::BuiltIn,
         state,
         enabled: true,
+        repo: None,
+        replaces_builtin: false,
+        default_on: true,
+        overridden_by: Vec::new(),
     };
     vec![
         p(
@@ -351,10 +388,12 @@ impl MockBackend {
                     starorg: false,
                     uex: false,
                 },
+                data: DataSettings::default(),
                 default_channel: None,
                 safe_gpu: false,
                 advanced: AdvancedSettings::default(),
                 starorg: StarOrgSettings::default(),
+                patch_repos: PatchRepoSettings::default(),
             },
             log: Vec::new(),
             starorg: StarOrgStatus {
@@ -401,6 +440,7 @@ impl MockBackend {
             uex_token: None,
             uex_fetched: None,
             shop_read: BTreeSet::new(),
+            repos: RepoMock::default(),
         };
         let me = Self {
             state: Mutex::new(state),
@@ -2054,6 +2094,20 @@ impl Backend for MockBackend {
         ))
     }
 
+    /// The Mining tab over the same synthetic data, once the game data was read (with the
+    /// mock's rock physics and mining lasers, as after "Read game data").
+    fn mining_list(&self, req: MiningListRequest) -> CmdResult<MiningDirectory> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        let read = req.target.as_ref().map(|_| read);
+        Ok(super::mock_commodities::mock_mining_list(read))
+    }
+
+    fn mining_detail(&self, req: MiningDetailRequest) -> CmdResult<MiningInfo> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        let read = req.target.as_ref().map(|_| read);
+        Ok(super::mock_commodities::mock_mining_detail(read, &req.id))
+    }
+
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile> {
         self.with_channel(&req, |c, _| Ok(c.profile.clone()))
     }
@@ -2180,7 +2234,7 @@ impl Backend for MockBackend {
     }
 
     fn list_patches(&self, req: ChannelRef) -> CmdResult<Vec<PatchView>> {
-        self.with_channel(&req, |c, _| Ok(c.patches.clone()))
+        self.with_channel(&req, |c, s| Ok(channel_patches(c, &s.repos)))
     }
 
     fn patch_states(&self, req: ChannelRef) -> CmdResult<Vec<PatchView>> {
@@ -2188,7 +2242,16 @@ impl Backend for MockBackend {
     }
 
     fn set_patch_enabled(&self, req: PatchToggle) -> CmdResult<PatchView> {
-        self.with_channel(&req.target, |c, _| {
+        self.with_channel(&req.target, |c, s| {
+            if let Some(v) = s.repos.find(&req.id) {
+                repos::switch(&mut c.profile, &v.id, v.default_on, req.enabled);
+                return channel_patches(c, &s.repos)
+                    .into_iter()
+                    .find(|p| p.id == req.id)
+                    .ok_or_else(|| {
+                        AppError::new(ErrorCode::NotFound, format!("No patch {}", req.id))
+                    });
+            }
             let p = c
                 .patches
                 .iter_mut()
@@ -2197,24 +2260,33 @@ impl Backend for MockBackend {
                     AppError::new(ErrorCode::NotFound, format!("No patch {}", req.id))
                 })?;
             p.enabled = req.enabled;
-            let out = p.clone();
+            // Repo qids hold a `/`; they keep their own switches.
+            let repo_off: Vec<String> = c
+                .profile
+                .patches_disabled
+                .iter()
+                .filter(|x| x.contains('/'))
+                .cloned()
+                .collect();
             c.profile.patches_disabled = c
                 .patches
                 .iter()
                 .filter(|p| !p.enabled)
                 .map(|p| p.id.clone())
+                .chain(repo_off)
                 .collect();
-            Ok(out)
+            channel_patches(c, &s.repos)
+                .into_iter()
+                .find(|p| p.id == req.id)
+                .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("No patch {}", req.id)))
         })
     }
 
     fn patch_detail(&self, req: PatchRef) -> CmdResult<PatchDetail> {
-        self.with_channel(&req.target, |c, _| {
-            let p = c
-                .patches
-                .iter()
+        self.with_channel(&req.target, |c, s| {
+            let p = channel_patches(c, &s.repos)
+                .into_iter()
                 .find(|p| p.id == req.id)
-                .cloned()
                 .ok_or_else(|| {
                     AppError::new(ErrorCode::NotFound, format!("No patch {}", req.id))
                 })?;
@@ -2266,6 +2338,10 @@ impl Backend for MockBackend {
             origin: PatchOrigin::User,
             state,
             enabled: true,
+            repo: None,
+            replaces_builtin: false,
+            default_on: true,
+            overridden_by: Vec::new(),
         };
         let text = patch_toml(&view, &req);
         self.with_channel(&req.target, |c, s| {
@@ -2309,6 +2385,10 @@ impl Backend for MockBackend {
                     origin: PatchOrigin::User,
                     state: PatchState::Applies,
                     enabled: true,
+                    repo: None,
+                    replaces_builtin: false,
+                    default_on: true,
+                    overridden_by: Vec::new(),
                 });
             if have.contains(&pick.id) {
                 return Err(AppError::new(
@@ -2323,6 +2403,9 @@ impl Backend for MockBackend {
 
     fn export_user_patch(&self, req: PatchRef) -> CmdResult<PatchExport> {
         self.with_channel(&req.target, |c, s| {
+            if s.repos.find(&req.id).is_some() {
+                return Err(AppError::new(ErrorCode::Invalid, REPO_PATCH_REFUSED));
+            }
             let p = c
                 .patches
                 .iter()
@@ -2354,6 +2437,9 @@ impl Backend for MockBackend {
 
     fn delete_user_patch(&self, req: PatchRef) -> CmdResult<Vec<PatchView>> {
         self.with_channel(&req.target, |c, s| {
+            if s.repos.find(&req.id).is_some() {
+                return Err(AppError::new(ErrorCode::Invalid, REPO_PATCH_REFUSED));
+            }
             let p = c
                 .patches
                 .iter()
@@ -2368,12 +2454,118 @@ impl Backend for MockBackend {
                     "Built-in patches can be switched off, not deleted.",
                 ));
             }
+
             c.patches.retain(|x| x.id != req.id);
             c.profile.patches_disabled.retain(|x| x != &req.id);
             if !s.patch_files.iter().any(|(x, _)| x.id == p.id) {
                 s.patch_files.push((p, String::new()));
             }
-            Ok(c.patches.clone())
+            Ok(channel_patches(c, &s.repos))
+        })
+    }
+
+    fn list_patch_repos(&self) -> CmdResult<PatchReposView> {
+        let s = self.lock();
+        Ok(s.repos.view(s.settings.patch_repos.download))
+    }
+
+    fn set_patch_repo_enabled(&self, req: RepoEnableRequest) -> CmdResult<PatchReposView> {
+        let mut s = self.lock();
+        s.repos.set_enabled(&req.key, req.enabled)?;
+        Ok(s.repos.view(s.settings.patch_repos.download))
+    }
+
+    fn check_patch_repos(&self, req: RepoCheckRequest) -> CmdResult<PatchReposView> {
+        let mut s = self.lock();
+        if s.settings.patch_repos.download {
+            s.repos.check(req.key.as_deref());
+        }
+        Ok(s.repos.view(s.settings.patch_repos.download))
+    }
+
+    fn preview_patch_repo(&self, req: RepoUrlRequest) -> CmdResult<RepoReview> {
+        let mut s = self.lock();
+        if !s.settings.patch_repos.download {
+            return Err(AppError::new(ErrorCode::NetworkOff, PATCH_REPOS_OFF));
+        }
+        s.repos.preview(&req.url)
+    }
+
+    fn cancel_patch_repo_preview(&self, req: RepoKeyRequest) -> CmdResult<()> {
+        self.lock().repos.cancel(&req.key);
+        Ok(())
+    }
+
+    fn add_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
+        let mut s = self.lock();
+        s.repos.add(&req.key, &req.commit)?;
+        Ok(s.repos.view(s.settings.patch_repos.download))
+    }
+
+    fn review_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<RepoReview> {
+        self.lock().repos.review(&req.key)
+    }
+
+    fn accept_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
+        let mut s = self.lock();
+        s.repos.accept(&req.key, &req.commit)?;
+        Ok(s.repos.view(s.settings.patch_repos.download))
+    }
+
+    fn remove_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
+        let mut s = self.lock();
+        s.repos.remove(&req.key)?;
+        let prefix = format!("{}/", req.key);
+        for c in s.channels.values_mut() {
+            c.profile
+                .patches_disabled
+                .retain(|x| !x.starts_with(&prefix));
+            c.profile
+                .patches_enabled
+                .retain(|x| !x.starts_with(&prefix));
+        }
+        Ok(s.repos.view(s.settings.patch_repos.download))
+    }
+
+    fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView> {
+        self.with_channel(&req.target, |c, s| {
+            let v = channel_patches(c, &s.repos)
+                .into_iter()
+                .find(|p| p.id == req.id)
+                .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("No patch {}", req.id)))?;
+            if v.origin != PatchOrigin::Repo {
+                return Err(AppError::new(
+                    ErrorCode::Invalid,
+                    "Only patches from a repository are copied; this one can be edited or exported.",
+                ));
+            }
+            let base = format!("user-{}", v.id.rsplit('/').next().unwrap_or(&v.id));
+            let id = std::iter::once(base.clone())
+                .chain((2..).map(|n| format!("{base}-{n}")))
+                .find(|id| !c.patches.iter().any(|p| p.id == *id))
+                .expect("an unused id");
+            let copy = PatchView {
+                id,
+                title: format!("{} (copy)", v.title),
+                origin: PatchOrigin::User,
+                state: PatchState::Applies,
+                enabled: true,
+                repo: None,
+                replaces_builtin: false,
+                default_on: true,
+                overridden_by: Vec::new(),
+                ..v.clone()
+            };
+            c.patches.push(copy.clone());
+            if v.replaces_builtin {
+                if let Some(p) = c.patches.iter_mut().find(|p| p.id == v.id) {
+                    p.enabled = false;
+                }
+                c.profile.patches_disabled.push(v.id.clone());
+            } else {
+                repos::switch(&mut c.profile, &v.id, v.default_on, false);
+            }
+            Ok(copy)
         })
     }
 
@@ -2482,7 +2674,7 @@ impl Backend for MockBackend {
             }
             inputs.push(finder::ChannelInput {
                 channel: name.clone(),
-                catalog: super::mock_finder::catalog(name),
+                catalog: super::mock_finder::catalog(name).map(std::sync::Arc::new),
                 characters,
                 sets,
                 unattributed: Some(to_set(None, &super::mock_finder::unattributed(name))),
@@ -3164,6 +3356,8 @@ impl Backend for MockBackend {
                     our_outputs: vec![],
                     extractor: std::sync::Arc::new(NoGameData),
                     cache_cap: None,
+                    prebuilt: None,
+                    serve_dumps: true,
                 })
             })
         } else {
@@ -3717,6 +3911,13 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             "{}\\n- {} ×3",
             em(m.header_em, "ITEM REWARDS"),
             em(m.reward_em, "Sample Scrip")
+        ));
+    }
+    if p.missions && m.spawns {
+        body.push(format!(
+            "{}\\n{} Sample Wreck (small, light damage)",
+            em(m.header_em, "SPAWNS"),
+            em(m.label_em, "Salvage target:")
         ));
     }
     if p.missions && m.details {

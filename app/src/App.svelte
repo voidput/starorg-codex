@@ -30,7 +30,7 @@
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { findNav, isDevScreen, navItems, type ScreenId } from '@/lib/nav';
+  import { findNav, isCommoditiesScreen, isDevScreen, navItems, type ScreenId } from '@/lib/nav';
   import ExplorerScreen from '@/components/screens/ExplorerScreen.svelte';
   import DatasetsScreen from '@/components/screens/DatasetsScreen.svelte';
   import DiffScreen from '@/components/screens/DiffScreen.svelte';
@@ -38,6 +38,7 @@
   import TelemetryScreen from '@/components/screens/TelemetryScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
 
@@ -101,6 +102,8 @@
       void updates.init();
       // Whether Live telemetry is on (the sidebar shows its screen): config.toml and USER.cfg reads.
       void telemetry.load();
+      // Patch repos: the one-time notice, then a background check of the repos that are due.
+      patchReposAtStart();
     });
   });
 </script>
@@ -135,8 +138,8 @@
             <ShipsScreen />
           {:else if screen === 'shops'}
             <ShopsScreen />
-          {:else if screen === 'commodities'}
-            <CommoditiesScreen />
+          {:else if isCommoditiesScreen(screen)}
+            <CommoditiesScreen tab={screen} />
           {:else if screen === 'loot'}
             <LootScreen />
           {:else if screen === 'telemetry'}

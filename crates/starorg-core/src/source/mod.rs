@@ -3,10 +3,12 @@
 //! One source feeds apply: [`local::LocalExtraction`] (the worker process in spec 3.3),
 //! from the channel's own `Data.p4k`. [`dump`] holds the published LIVE builds of
 //! `voidput/sc-gamedata-dumps`, which since 2026-11-17 serve only Developer mode's Diff
-//! (addendum §1) and are never turned into `GameData`.
+//! (addendum §1) and are never turned into `GameData`. [`patch_repo`] downloads and stores
+//! patches from git repositories, which feed the patch engine, not `GameData`.
 
 pub mod dump;
 pub mod local;
+pub mod patch_repo;
 
 use crate::discovery::Channel;
 use crate::model::GameData;

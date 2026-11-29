@@ -293,11 +293,22 @@ impl Profile {
         crate::enhance::profile::Profile::from_toml_checked(&text).map_err(|e| e.to_string())
     }
 
-    /// Ids of built-in patches the user switched off.
+    /// Qids of the patches the user switched off (`[patches] disabled`): built-in, own and
+    /// repo patches alike. Wins over [`Self::enabled_patches`].
     pub fn disabled_patches(&self) -> Vec<String> {
+        self.patch_list("disabled")
+    }
+
+    /// Qids of repo patches the user switched on that start off (`[patches] enabled`, for a
+    /// repo's `opt_in` patches). An older app ignores the key and keeps it.
+    pub fn enabled_patches(&self) -> Vec<String> {
+        self.patch_list("enabled")
+    }
+
+    fn patch_list(&self, which: &str) -> Vec<String> {
         self.table
             .get("patches")
-            .and_then(|p| p.get("disabled"))
+            .and_then(|p| p.get(which))
             .and_then(|d| d.as_array())
             .map(|a| {
                 a.iter()
@@ -325,6 +336,43 @@ impl Profile {
         let s = toml::to_string(&self.table).unwrap_or_default();
         fsutil::sha256_hex(s.as_bytes())
     }
+}
+
+/// Remove every patch switch whose qid starts with `prefix` (a removed repo's
+/// `<owner>/<name>/`) from the `[patches]` lists of every channel profile under
+/// `<data>/channels/`.
+pub fn drop_patch_switches(dirs: &crate::appdirs::AppDirs, prefix: &str) -> std::io::Result<()> {
+    let installs = match std::fs::read_dir(dirs.data.join("channels")) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for install in installs.flatten() {
+        let Ok(channels) = std::fs::read_dir(install.path()) else {
+            continue;
+        };
+        for ch in channels.flatten() {
+            let dir = ch.path();
+            if !Profile::path(&dir).is_file() {
+                continue;
+            }
+            let mut p = Profile::load_file(&Profile::path(&dir))?;
+            let mut changed = false;
+            if let Some(t) = p.table.get_mut("patches").and_then(|v| v.as_table_mut()) {
+                for which in ["disabled", "enabled"] {
+                    if let Some(a) = t.get_mut(which).and_then(|v| v.as_array_mut()) {
+                        let before = a.len();
+                        a.retain(|v| !v.as_str().is_some_and(|s| s.starts_with(prefix)));
+                        changed |= a.len() != before;
+                    }
+                }
+            }
+            if changed {
+                p.save(&dir)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Rewrite a channel's older `profile.toml` as [`Profile::migrate`] says, once. When a

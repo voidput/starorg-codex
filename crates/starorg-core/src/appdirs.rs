@@ -241,4 +241,19 @@ impl AppDirs {
     pub fn outputs_lock(&self) -> PathBuf {
         self.locks().join("outputs.lock")
     }
+
+    /// `patch-repos.json`: the pin and candidate of every patch repo.
+    pub fn patch_repos_json(&self) -> PathBuf {
+        self.data.join("patch-repos.json")
+    }
+
+    /// The store of downloaded patch repos (data, not cache: clearing the cache keeps it).
+    pub fn patch_repos_dir(&self) -> PathBuf {
+        self.data.join("patch-repos")
+    }
+
+    /// Held for every change to `patch-repos.json`, the store and `[patch_repos]`.
+    pub fn patch_repos_lock(&self) -> PathBuf {
+        self.locks().join("patch-repos.lock")
+    }
 }

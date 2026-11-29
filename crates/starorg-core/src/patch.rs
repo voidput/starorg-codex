@@ -5,8 +5,15 @@
 //! generators run. The engine never fails a build because of a patch; every entry gets an
 //! outcome.
 //!
-//! - **No ordering, no cycles.** Every loc entry reads its sources from one snapshot taken
+//! - **One snapshot, no cycles.** Every loc entry reads its sources from one snapshot taken
 //!   after generators and before any loc entry writes.
+//! - **An order between tiers** (built-in, official repo, added repos in list order, own
+//!   patches; [`LoadedPatch::rank`]): when two tiers write one key the later one takes it and
+//!   the earlier entry is `overridden`. Two writers inside one tier are a `conflict`, and
+//!   nothing is written. See [`run`].
+//! - **Identity.** A patch is named by its qid ([`LoadedPatch::qid`]): its id for built-in
+//!   and own patches, `<repo key>/<id>` for a repo patch, so one id may come from two
+//!   origins.
 //! - **Guards never contain CIG's text**: a guard on prose is `expect_sha256` of the stock
 //!   value.
 //! - **Curated names**: a loc `set` with `fill_name = true` names an item whose stock name
@@ -155,18 +162,43 @@ pub struct PatchFile {
     pub reference: String,
     #[serde(default)]
     pub builds: Builds,
+    /// Counts up each time an official-repo copy of a built-in patch is corrected; 0 when
+    /// absent. Only that rule reads it: a copy replaces the built-in when its revision is
+    /// higher ([`load_patches`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub revision: u32,
     #[serde(default)]
     pub data: Vec<DataEntry>,
     #[serde(default)]
     pub loc: Vec<LocEntry>,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum PatchOrigin {
     Builtin,
-    User { path: PathBuf },
+    User {
+        path: PathBuf,
+    },
+    /// Read from the pinned commit of a patch repo (`key` is `official` or `<owner>/<name>`).
+    Repo {
+        key: String,
+        commit: String,
+    },
 }
+
+/// Rank of built-in patches in the order between tiers (lowest first; see [`run`]).
+pub const RANK_BUILTIN: u32 = 0;
+/// Rank of the official repo, and of an official copy that replaces a built-in.
+pub const RANK_OFFICIAL: u32 = 1;
+/// Rank of the first added repo; the one at place `i` of the list has `RANK_ADDED + i`.
+pub const RANK_ADDED: u32 = 2;
+/// Rank of own patches: they come last, so a person's own edit always wins.
+pub const RANK_OWN: u32 = u32::MAX;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LoadedPatch {
@@ -174,6 +206,36 @@ pub struct LoadedPatch {
     pub origin: PatchOrigin,
     pub sha256: String,
     pub enabled: bool,
+    /// The id that names this patch everywhere: `<id>` for built-in and own patches (and an
+    /// official copy that replaces a built-in), `<repo key>/<id>` for a repo patch.
+    pub qid: String,
+    /// Place in the order between tiers ([`RANK_BUILTIN`] .. [`RANK_OWN`]).
+    pub rank: u32,
+    /// An official-repo copy used in place of the built-in patch of the same id.
+    pub replaces_builtin: bool,
+    /// On unless the profile says otherwise: false for a repo patch its `patch-repo.toml`
+    /// lists in `opt_in`.
+    pub default_on: bool,
+}
+
+impl LoadedPatch {
+    /// A built-in or own patch: its qid is its id, and it is on by default.
+    pub fn local(file: PatchFile, origin: PatchOrigin, sha256: String, enabled: bool) -> Self {
+        let rank = match origin {
+            PatchOrigin::User { .. } => RANK_OWN,
+            _ => RANK_BUILTIN,
+        };
+        Self {
+            qid: file.id.clone(),
+            file,
+            origin,
+            sha256,
+            enabled,
+            rank,
+            replaces_builtin: false,
+            default_on: true,
+        }
+    }
 }
 
 /// A patch file that could not be used. It is skipped with a warning.
@@ -206,28 +268,36 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
     if let Some(stem) = name.strip_suffix(".patch.toml")
         && stem != p.id
     {
-        return Err(format!("file name {name} does not match id {}", p.id));
+        return Err(format!("file name {name:?} does not match id {}", p.id));
     }
     for v in [&p.builds.game_min, &p.builds.game_max] {
         if !v.is_empty() && GameVersion::from_branch(v).is_none() {
             return Err(format!("builds: {v:?} is not a game version"));
         }
     }
+    // Ids and fields are the file's text (a repository's, for a repo patch): they go into
+    // messages quoted (`{:?}`), so a control character is shown, not sent to a terminal.
     let mut data_ids = Vec::new();
     for d in &p.data {
         if !DATA_FIELDS.contains(&d.field.as_str()) {
             return Err(format!(
-                "data {}: field {} is not one of {DATA_FIELDS:?}",
+                "data {:?}: field {:?} is not one of {DATA_FIELDS:?}",
                 d.id, d.field
             ));
         }
         if d.record.is_none() == d.guid.is_none() {
-            return Err(format!("data {}: give exactly one of record or guid", d.id));
+            return Err(format!(
+                "data {:?}: give exactly one of record or guid",
+                d.id
+            ));
         }
         data_ids.push(d.id.as_str());
     }
     for (i, l) in p.loc.iter().enumerate() {
-        let name = l.id.clone().unwrap_or_else(|| format!("loc[{i}]"));
+        let name = match &l.id {
+            Some(id) => format!("{id:?}"),
+            None => format!("loc[{i}]"),
+        };
         let need = |what: &str, v: &Option<String>| {
             v.as_ref()
                 .map(|_| ())
@@ -265,34 +335,82 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
             && !data_ids.contains(&r.as_str())
         {
             return Err(format!(
-                "{name}: requires {r}, which is not a data entry in this file"
+                "{name}: requires {r:?}, which is not a data entry in this file"
             ));
         }
     }
     Ok(p)
 }
 
-/// Load built-in and user patches; mark the ones the profile disables.
-pub fn load_patches(dirs: &AppDirs, disabled: &[String]) -> PatchSet {
+/// The rules a patch file from a repository follows on top of [`parse_patch`]: text only,
+/// no curated names (they feed the generators, so they reach further than one line), and
+/// loc entry ids that are unique and not numbers. An entry is named `loc:<id or index>`
+/// (outcomes, the review), so a repeated id, or an id like `3` beside an unnamed entry at
+/// place 3, would let the review fold one entry into another and hide it.
+pub fn check_repo_patch(p: &PatchFile) -> Result<(), String> {
+    if !p.data.is_empty() {
+        return Err("patches from a repository may change text only".into());
+    }
+    if p.loc.iter().any(|l| l.fill_name) {
+        return Err("fill_name is for built-in patches only".into());
+    }
+    let mut ids = std::collections::BTreeSet::new();
+    for id in p.loc.iter().filter_map(|l| l.id.as_deref()) {
+        if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!(
+                "loc id {id:?} is a number; numbers name entries without an id by their place"
+            ));
+        }
+        if !ids.insert(id) {
+            return Err(format!("loc id {id:?} is used by two entries"));
+        }
+    }
+    Ok(())
+}
+
+/// A channel profile's per-patch switches, by qid: `disabled` wins over `enabled`; a patch in
+/// neither list has its default ([`LoadedPatch::default_on`]).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct PatchSwitches<'a> {
+    pub disabled: &'a [String],
+    pub enabled: &'a [String],
+}
+
+impl PatchSwitches<'_> {
+    fn on(&self, qid: &str, default_on: bool) -> bool {
+        let has = |l: &[String]| l.iter().any(|x| x == qid);
+        !has(self.disabled) && (has(self.enabled) || default_on)
+    }
+}
+
+/// Load every patch in the order between tiers: built-in, the official repo, added repos in
+/// list order, own patches. Repo patches come from their pinned commit in the store (read
+/// and checked again here); `config.toml` `[patch_repos]` says which repos are on. The
+/// download switch is not read: it covers requests only, pinned content keeps applying.
+///
+/// `build` is the channel's build: an official copy of a built-in patch replaces it only on
+/// a known build inside the copy's range. Without one every built-in stays.
+pub fn load_patches(dirs: &AppDirs, sw: PatchSwitches<'_>, build: Option<&BuildInfo>) -> PatchSet {
     let mut set = PatchSet::default();
     let add = |name: &str, text: &str, origin: PatchOrigin, set: &mut PatchSet| match parse_patch(
         name, text,
     ) {
         Ok(file) => {
-            if set.patches.iter().any(|p| p.file.id == file.id) {
+            // Repo qids hold a `/`, ids never do: this compares built-in and own ids only.
+            if set.patches.iter().any(|p| p.qid == file.id) {
                 set.errors.push(PatchFileError {
                     name: name.into(),
                     error: format!("duplicate patch id {}", file.id),
                 });
                 return;
             }
-            let enabled = !disabled.contains(&file.id);
-            set.patches.push(LoadedPatch {
-                sha256: fsutil::sha256_hex(text.as_bytes()),
+            let enabled = sw.on(&file.id, true);
+            set.patches.push(LoadedPatch::local(
                 file,
                 origin,
+                fsutil::sha256_hex(text.as_bytes()),
                 enabled,
-            });
+            ));
         }
         Err(error) => set.errors.push(PatchFileError {
             name: name.into(),
@@ -302,6 +420,7 @@ pub fn load_patches(dirs: &AppDirs, disabled: &[String]) -> PatchSet {
     for (name, text) in BUILTIN {
         add(name, text, PatchOrigin::Builtin, &mut set);
     }
+    load_repo_patches(dirs, sw, build, &mut set);
     let dir = dirs.user_patches();
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .map(|rd| {
@@ -340,13 +459,145 @@ pub fn load_patches(dirs: &AppDirs, disabled: &[String]) -> PatchSet {
     set
 }
 
+/// The patches of every switched-on repo with a pin, appended to `set` (whose built-in
+/// patches are loaded already). A repo whose store fails its checks is skipped with one
+/// error; its built-in twins apply.
+fn load_repo_patches(
+    dirs: &AppDirs,
+    sw: PatchSwitches<'_>,
+    build: Option<&BuildInfo>,
+    set: &mut PatchSet,
+) {
+    use crate::source::patch_repo::{self as repo, OFFICIAL_KEY, RepoState, RepoStore};
+    let cfg = match crate::config::Config::load(dirs) {
+        Ok(c) => c.patch_repos,
+        Err(e) => {
+            set.errors.push(PatchFileError {
+                name: "config.toml".into(),
+                error: e.to_string(),
+            });
+            return;
+        }
+    };
+    let (added, bad) = cfg.added();
+    set.errors.extend(bad);
+    let mut tiers: Vec<(String, u32)> = Vec::new();
+    if cfg.official {
+        tiers.push((OFFICIAL_KEY.to_string(), RANK_OFFICIAL));
+    }
+    for (i, (addr, on)) in added.iter().enumerate() {
+        if *on {
+            tiers.push((addr.key(), RANK_ADDED.saturating_add(i as u32)));
+        }
+    }
+    if tiers.is_empty() {
+        return;
+    }
+    let state = match RepoState::load(dirs) {
+        Ok(s) => s,
+        Err(e) => {
+            set.errors.push(PatchFileError {
+                name: "patch-repos.json".into(),
+                error: e.to_string(),
+            });
+            return;
+        }
+    };
+    let store = RepoStore::new(dirs);
+    for (key, rank) in tiers {
+        let Some(pin) = state.repos.get(&key).and_then(|r| r.pin.as_ref()) else {
+            continue;
+        };
+        let loaded = store.open(&key, pin).and_then(|f| repo::load_set(&f));
+        let rs = match loaded {
+            Ok(rs) => rs,
+            Err(error) => {
+                set.errors.push(PatchFileError { name: key, error });
+                continue;
+            }
+        };
+        set.errors
+            .extend(rs.errors.into_iter().map(|e| PatchFileError {
+                name: format!("{key}/{}", e.name),
+                error: e.error,
+            }));
+        let origin = PatchOrigin::Repo {
+            key: key.clone(),
+            commit: pin.commit.clone(),
+        };
+        for (name, file, sha256) in rs.patches {
+            if key == OFFICIAL_KEY
+                && let Some(i) = set
+                    .patches
+                    .iter()
+                    .position(|p| p.origin == PatchOrigin::Builtin && p.file.id == file.id)
+            {
+                // The same patch in a newer copy: used only on a known build inside its
+                // range, and only when it is newer than the built-in this app ships.
+                let inside = build.is_some() && in_range(&file.builds, build) == (true, None);
+                let builtin = &set.patches[i].file;
+                let newer = inside && file.revision > builtin.revision;
+                // A repo file holds text only, so a copy of a built-in with game data edits
+                // or curated names would drop them: those built-ins stay in the app.
+                if newer && (!builtin.data.is_empty() || builtin.loc.iter().any(|l| l.fill_name)) {
+                    set.errors.push(PatchFileError {
+                        name: format!("{key}/{name}"),
+                        error: format!(
+                            "the built-in patch {} also changes game data or names items, so \
+                             a repository copy cannot replace it; the built-in applies",
+                            file.id
+                        ),
+                    });
+                    continue;
+                }
+                if newer {
+                    let id = file.id.clone();
+                    let off = sw.disabled.contains(&id)
+                        || sw.disabled.contains(&format!("{OFFICIAL_KEY}/{id}"));
+                    set.patches[i] = LoadedPatch {
+                        file,
+                        origin: origin.clone(),
+                        sha256,
+                        enabled: !off,
+                        qid: id,
+                        rank: RANK_OFFICIAL,
+                        replaces_builtin: true,
+                        default_on: true,
+                    };
+                }
+                continue;
+            }
+            let qid = format!("{key}/{}", file.id);
+            let default_on = !rs.manifest.opt_in.contains(&file.id);
+            set.patches.push(LoadedPatch {
+                enabled: sw.on(&qid, default_on),
+                file,
+                origin: origin.clone(),
+                sha256,
+                qid,
+                rank,
+                replaces_builtin: false,
+                default_on,
+            });
+        }
+    }
+}
+
 impl PatchSet {
-    /// Hash of ids, content and enabled state; part of the applied manifest.
+    /// Hash of ids, content, enabled state and, for repo patches, the pinned commit and
+    /// place in the order; part of the applied manifest. A built-in or own patch adds
+    /// `qid:sha256:enabled` as before repos existed, so a set without repos keeps its hash.
     pub fn hash(&self) -> String {
         let mut parts: Vec<String> = self
             .patches
             .iter()
-            .map(|p| format!("{}:{}:{}", p.file.id, p.sha256, p.enabled))
+            .map(|p| match &p.origin {
+                PatchOrigin::Repo { key, commit } => format!(
+                    "{}:{}:{}:{key}:{commit}:{}",
+                    p.qid, p.sha256, p.enabled, p.rank
+                ),
+                _ => format!("{}:{}:{}", p.qid, p.sha256, p.enabled),
+            })
             .collect();
         parts.extend(
             self.errors
@@ -374,6 +625,8 @@ pub enum EntryState {
     /// The data source carries no records of that kind (a published dump has no contracts;
     /// a test source has no `GameData`). Not a warning: nothing could be checked.
     NoData,
+    /// A patch later in the order writes the same key and takes it. Not a warning.
+    Overridden,
 }
 
 impl EntryState {
@@ -394,6 +647,18 @@ pub struct EntryOutcome {
     pub state: EntryState,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub detail: String,
+}
+
+/// Between the taker's qid and the key in an `overridden` entry's detail.
+const OVERRIDDEN_BY: &str = " also writes ";
+
+impl EntryOutcome {
+    /// The qid of the patch that took the key from an `overridden` entry.
+    pub fn overridden_by(&self) -> Option<&str> {
+        (self.state == EntryState::Overridden)
+            .then(|| self.detail.split_once(OVERRIDDEN_BY).map(|(t, _)| t))
+            .flatten()
+    }
 }
 
 /// Per-patch summary.
@@ -641,8 +906,27 @@ pub fn data_overlay(set: &PatchSet, gd: &GameData, build: Option<&BuildInfo>) ->
     out
 }
 
+/// One enabled, in-range loc entry after the first pass: its own state and planned edit,
+/// before the order between writers of its key is applied.
+struct Written {
+    /// Index into the outcomes.
+    outcome: usize,
+    patch: usize,
+    /// Index into the patch's loc entries.
+    entry: usize,
+    folded: String,
+    edit: Planned,
+    /// `no-data` from its `requires`: its own state, kept whatever the other writers do.
+    fixed: bool,
+}
+
 /// Run every enabled patch. Data entries are evaluated against `GameData` (as an overlay; the
 /// cache is never changed); loc entries produce [`LocEdit`]s from the snapshot.
+///
+/// Loc entries on one key: each is first evaluated alone. Then, from the highest rank down,
+/// a rank with two or more writers gets `conflict` and does not take the key; a single
+/// writer whose state is `applies` or `not-needed` takes it and every lower writer is
+/// `overridden`; a single writer in any other state keeps it and the key passes down.
 pub fn run(
     set: &PatchSet,
     game_data: &GameData,
@@ -650,23 +934,12 @@ pub fn run(
     build: Option<&BuildInfo>,
 ) -> (Vec<LocEdit>, Vec<EntryOutcome>, Vec<String>) {
     let stock = snap.stock();
-    let mut edits = Vec::new();
     let mut outcomes = Vec::new();
     let mut notes = Vec::new();
+    let mut written: Vec<Written> = Vec::new();
 
-    // Conflicts: two enabled, in-range loc entries writing the same key.
-    let mut writers: HashMap<String, usize> = HashMap::new();
-    for p in set.patches.iter().filter(|p| p.enabled) {
-        if !in_range(&p.file.builds, build).0 {
-            continue;
-        }
-        for l in &p.file.loc {
-            *writers.entry(fold_key(&l.key)).or_default() += 1;
-        }
-    }
-
-    for p in &set.patches {
-        let pid = p.file.id.clone();
+    for (pi, p) in set.patches.iter().enumerate() {
+        let pid = p.qid.clone();
         let out = |entry: String, state: EntryState, detail: String| EntryOutcome {
             patch: pid.clone(),
             entry,
@@ -715,20 +988,76 @@ pub fn run(
         }
 
         for (i, l) in p.file.loc.iter().enumerate() {
-            let name = loc_name(i, l);
-            let (state, detail, edit) = eval_loc(l, stock, snap, &data_states, &writers);
-            if let Some((target, value, op, added)) = edit {
-                edits.push(LocEdit {
-                    target,
-                    patch: pid.clone(),
-                    value,
-                    op,
-                    added,
-                });
-            }
-            outcomes.push(out(name, state, detail));
+            let fixed = requires_no_data(l, &data_states);
+            let (state, detail, edit) = eval_loc(l, stock, snap, &data_states);
+            written.push(Written {
+                outcome: outcomes.len(),
+                patch: pi,
+                entry: i,
+                folded: fold_key(&l.key),
+                edit,
+                fixed,
+            });
+            outcomes.push(out(loc_name(i, l), state, detail));
         }
     }
+
+    // The order between writers of one key.
+    let mut by_key: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, w) in written.iter().enumerate() {
+        by_key.entry(w.folded.as_str()).or_default().push(i);
+    }
+    let mut verdicts: Vec<(usize, EntryState, String)> = Vec::new();
+    for members in by_key.values().filter(|m| m.len() > 1) {
+        let rank = |i: &usize| set.patches[written[*i].patch].rank;
+        let mut ranks: Vec<u32> = members.iter().map(rank).collect();
+        ranks.sort_unstable_by(|a, b| b.cmp(a));
+        ranks.dedup();
+        let mut taker: Option<&str> = None;
+        for r in ranks {
+            let tier: Vec<usize> = members.iter().copied().filter(|i| rank(i) == r).collect();
+            let key = |i: usize| &set.patches[written[i].patch].file.loc[written[i].entry];
+            if let Some(t) = taker {
+                for i in tier.into_iter().filter(|i| !written[*i].fixed) {
+                    let detail = format!(
+                        "{t}{OVERRIDDEN_BY}{} and comes later in the order",
+                        key(i).key
+                    );
+                    verdicts.push((i, EntryState::Overridden, detail));
+                }
+            } else if tier.len() > 1 {
+                for i in tier.into_iter().filter(|i| !written[*i].fixed) {
+                    let detail = format!("another enabled entry also writes {}", key(i).key);
+                    verdicts.push((i, EntryState::Conflict, detail));
+                }
+            } else if matches!(
+                outcomes[written[tier[0]].outcome].state,
+                EntryState::Applies | EntryState::NotNeeded
+            ) {
+                taker = Some(set.patches[written[tier[0]].patch].qid.as_str());
+            }
+        }
+    }
+    for (i, state, detail) in verdicts {
+        let o = &mut outcomes[written[i].outcome];
+        o.state = state;
+        o.detail = detail;
+        written[i].edit = None;
+    }
+
+    let edits = written
+        .into_iter()
+        .filter_map(|w| {
+            let (target, value, op, added) = w.edit?;
+            Some(LocEdit {
+                target,
+                patch: set.patches[w.patch].qid.clone(),
+                value,
+                op,
+                added,
+            })
+        })
+        .collect();
     (edits, outcomes, notes)
 }
 
@@ -809,16 +1138,18 @@ fn eval_fill(
 }
 
 /// The names the generators read as curated (tier 1 of the name chain, spec missing-names):
-/// the `fill_name` values of every enabled, in-range patch, by folded key. An entry that
-/// conflicts with another, whose `requires` does not apply, or whose value the added-key
-/// rules refuse is left out, so the generators never lean on a name merge would drop.
-/// Whether stock still lacks a real name is the resolver's check, not this one.
+/// the `fill_name` values of every enabled, in-range patch, by folded key. An entry that is
+/// not the single writer of its key in the highest rank that writes it, whose `requires`
+/// does not apply, or whose value the added-key rules refuse is left out, so the generators
+/// never lean on a name merge would drop. Whether stock still lacks a real name is the
+/// resolver's check, not this one.
 pub fn curated_names(
     set: &PatchSet,
     gd: &GameData,
     build: Option<&BuildInfo>,
 ) -> HashMap<String, String> {
-    let mut writers: HashMap<String, usize> = HashMap::new();
+    // Per folded key: the highest rank that writes it, and how many writers it has there.
+    let mut top: HashMap<String, (u32, usize)> = HashMap::new();
     let active = || {
         set.patches
             .iter()
@@ -826,14 +1157,20 @@ pub fn curated_names(
     };
     for p in active() {
         for l in &p.file.loc {
-            *writers.entry(fold_key(&l.key)).or_default() += 1;
+            let t = top.entry(fold_key(&l.key)).or_insert((p.rank, 0));
+            if p.rank > t.0 {
+                *t = (p.rank, 0);
+            }
+            if p.rank == t.0 {
+                t.1 += 1;
+            }
         }
     }
     let mut out = HashMap::new();
     for p in active() {
         for l in p.file.loc.iter().filter(|l| l.fill_name) {
             let folded = fold_key(&l.key);
-            if writers.get(&folded).copied().unwrap_or(0) > 1 {
+            if top.get(&folded) != Some(&(p.rank, 1)) {
                 continue;
             }
             if let Some(r) = &l.requires {
@@ -856,7 +1193,9 @@ pub fn curated_names(
 /// Item names the built-in patches give, as the blueprint catalog should read them: a
 /// `fill_name` entry where stock has no real name, and a `set` entry on an `item_Name` key
 /// whose stock value still matches its `expect_sha256` (a swapped name CIG has not fixed).
-/// Keys folded. Only built-in patches: the catalog names blueprints the same for everyone.
+/// Keys folded. Only built-in patches, never a repo's copy: the catalog names blueprints the
+/// same for everyone, so a fix to an item name that owned blueprints are matched by also
+/// ships in the next app release.
 pub fn builtin_item_names(stock: &StockIni) -> HashMap<String, String> {
     static PARSED: std::sync::OnceLock<Vec<PatchFile>> = std::sync::OnceLock::new();
     let files = PARSED.get_or_init(|| {
@@ -890,24 +1229,24 @@ pub fn builtin_item_names(stock: &StockIni) -> HashMap<String, String> {
     out
 }
 
+/// The data entry a loc entry `requires` has no data to judge: the loc entry is `no-data`
+/// whatever else writes its key.
+fn requires_no_data(l: &LocEntry, data_states: &BTreeMap<&str, EntryState>) -> bool {
+    l.requires
+        .as_ref()
+        .is_some_and(|r| data_states.get(r.as_str()) == Some(&EntryState::NoData))
+}
+
+/// One loc entry evaluated alone; [`run`] then applies the order between writers of a key.
 fn eval_loc(
     l: &LocEntry,
     stock: &StockIni,
     snap: &dyn Snapshot,
     data_states: &BTreeMap<&str, EntryState>,
-    writers: &HashMap<String, usize>,
 ) -> (EntryState, String, Planned) {
-    if let Some(r) = &l.requires
-        && data_states.get(r.as_str()) == Some(&EntryState::NoData)
-    {
+    if requires_no_data(l, data_states) {
+        let r = l.requires.as_deref().unwrap_or_default();
         return (EntryState::NoData, format!("{r} has no data"), None);
-    }
-    if writers.get(&fold_key(&l.key)).copied().unwrap_or(0) > 1 {
-        return (
-            EntryState::Conflict,
-            format!("another enabled entry also writes {}", l.key),
-            None,
-        );
     }
     if l.fill_name {
         return eval_fill(l, stock, snap, data_states);
@@ -1005,7 +1344,7 @@ pub fn summarise(set: &PatchSet, outcomes: &[EntryOutcome]) -> Vec<PatchOutcome>
         .map(|p| {
             let states: Vec<EntryState> = outcomes
                 .iter()
-                .filter(|o| o.patch == p.file.id)
+                .filter(|o| o.patch == p.qid)
                 .map(|o| o.state)
                 .collect();
             let state = if states.contains(&EntryState::Applies) {
@@ -1021,7 +1360,7 @@ pub fn summarise(set: &PatchSet, outcomes: &[EntryOutcome]) -> Vec<PatchOutcome>
                     .unwrap_or_else(|| "empty".into())
             };
             PatchOutcome {
-                id: p.file.id.clone(),
+                id: p.qid.clone(),
                 state,
             }
         })
@@ -1092,12 +1431,12 @@ mod tests {
         let mut set = PatchSet::default();
         for t in texts {
             let file = parse_patch("x", t).unwrap();
-            set.patches.push(LoadedPatch {
-                sha256: fsutil::sha256_hex(t.as_bytes()),
+            set.patches.push(LoadedPatch::local(
                 file,
-                origin: PatchOrigin::Builtin,
-                enabled: true,
-            });
+                PatchOrigin::Builtin,
+                fsutil::sha256_hex(t.as_bytes()),
+                true,
+            ));
         }
         set
     }
@@ -1428,12 +1767,12 @@ mod tests {
             );
         }
         let set = PatchSet {
-            patches: vec![LoadedPatch {
-                sha256: fsutil::sha256_hex(text.as_bytes()),
-                file: file.clone(),
-                origin: PatchOrigin::Builtin,
-                enabled: true,
-            }],
+            patches: vec![LoadedPatch::local(
+                file.clone(),
+                PatchOrigin::Builtin,
+                fsutil::sha256_hex(text.as_bytes()),
+                true,
+            )],
             errors: Vec::new(),
         };
         let first = &file.loc[0];
@@ -1471,12 +1810,12 @@ mod tests {
                 .all(|l| !l.key.to_ascii_uppercase().starts_with("LOC_"))
         );
         let set = PatchSet {
-            patches: vec![LoadedPatch {
-                sha256: fsutil::sha256_hex(text.as_bytes()),
+            patches: vec![LoadedPatch::local(
                 file,
-                origin: PatchOrigin::Builtin,
-                enabled: true,
-            }],
+                PatchOrigin::Builtin,
+                fsutil::sha256_hex(text.as_bytes()),
+                true,
+            )],
             errors: Vec::new(),
         };
         let live = "Kaboos_AccessItem_desc=This access card allows for bypassing airlock emergency protocols to gain entry to QV stations.\r\nKaboos_DecryptioKeycard1=Decryption Key\r\nKaboos_DecryptioKeycard1_desc=This single-use decryption key is required to access encrypted data files.\r\nKaboos_DecryptionKeycard2_desc=This passcode disk stores a unique multi-phase security identifier used to access locked areas.\r\n";
@@ -1594,5 +1933,316 @@ mod tests {
         let h1 = set.hash();
         set.patches[0].enabled = false;
         assert_ne!(h1, set.hash());
+    }
+
+    /// A set without repo patches hashes exactly as before repos existed.
+    #[test]
+    fn a_set_without_repos_keeps_its_hash() {
+        let a = format!("{HDR}id = \"a\"\n");
+        let b = format!("{HDR}id = \"b\"\n");
+        let mut set = set_of(&[&a, &b]);
+        set.patches[1].enabled = false;
+        set.errors.push(PatchFileError {
+            name: "x.patch.toml".into(),
+            error: "bad".into(),
+        });
+        let old = [
+            format!("a:{}:true", fsutil::sha256_hex(a.as_bytes())),
+            format!("b:{}:false", fsutil::sha256_hex(b.as_bytes())),
+            "error:x.patch.toml:bad".to_string(),
+        ];
+        let mut parts = old.to_vec();
+        parts.sort();
+        assert_eq!(set.hash(), fsutil::sha256_hex(parts.join("\n").as_bytes()));
+    }
+
+    /// A patch of `rank` with the qid `qid` (a repo patch when it holds a `/`).
+    fn ranked(text: &str, rank: u32, qid: &str) -> LoadedPatch {
+        let file = parse_patch("x", text).unwrap();
+        let origin = match qid.rsplit_once('/') {
+            Some((key, _)) => PatchOrigin::Repo {
+                key: key.into(),
+                commit: "c".repeat(40),
+            },
+            None if rank == RANK_OWN => PatchOrigin::User {
+                path: PathBuf::from("x"),
+            },
+            None => PatchOrigin::Builtin,
+        };
+        LoadedPatch {
+            qid: qid.into(),
+            rank,
+            origin,
+            ..LoadedPatch::local(
+                file,
+                PatchOrigin::Builtin,
+                fsutil::sha256_hex(text.as_bytes()),
+                true,
+            )
+        }
+    }
+
+    fn set_name(id: &str, value: &str, extra: &str) -> String {
+        format!(
+            "{HDR}id = \"{id}\"\n[[loc]]\nkey = \"name_a\"\nop = \"set\"\nvalue = \"{value}\"\n{extra}"
+        )
+    }
+
+    fn states(set: &PatchSet, s: &Snap) -> (Vec<LocEdit>, Vec<(String, EntryState, String)>) {
+        let (edits, outcomes, _) = run(set, &GameData::default(), s, None);
+        let st = outcomes
+            .into_iter()
+            .map(|o| (o.patch, o.state, o.detail))
+            .collect();
+        (edits, st)
+    }
+
+    #[test]
+    fn later_tiers_take_a_key_and_earlier_ones_are_overridden() {
+        let s = snap();
+        let set = PatchSet {
+            patches: vec![
+                ranked(&set_name("x", "B", ""), RANK_BUILTIN, "x"),
+                ranked(&set_name("x", "O", ""), RANK_OFFICIAL, "official/x"),
+                ranked(&set_name("x", "A", ""), RANK_ADDED, "a/b/x"),
+                ranked(&set_name("mine", "U", ""), RANK_OWN, "mine"),
+            ],
+            errors: vec![],
+        };
+        let (edits, st) = states(&set, &s);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(
+            (edits[0].patch.as_str(), edits[0].value.as_str()),
+            ("mine", "U")
+        );
+        let got: Vec<(&str, EntryState)> = st.iter().map(|(p, s, _)| (p.as_str(), *s)).collect();
+        assert_eq!(
+            got,
+            [
+                ("x", EntryState::Overridden),
+                ("official/x", EntryState::Overridden),
+                ("a/b/x", EntryState::Overridden),
+                ("mine", EntryState::Applies),
+            ]
+        );
+        assert!(st[0].2.contains("mine also writes name_a"), "{}", st[0].2);
+        assert!(!EntryState::Overridden.warns());
+        // Outcomes are per qid: the three patches with id `x` are not merged.
+        let outcomes = run(&set, &GameData::default(), &s, None).1;
+        let takers: Vec<Option<&str>> = outcomes.iter().map(EntryOutcome::overridden_by).collect();
+        assert_eq!(takers, [Some("mine"), Some("mine"), Some("mine"), None]);
+        let sum = summarise(&set, &outcomes);
+        let ids: Vec<&str> = sum.iter().map(|o| o.id.as_str()).collect();
+        assert_eq!(ids, ["x", "official/x", "a/b/x", "mine"]);
+        assert_eq!(sum[1].state, "overridden");
+    }
+
+    #[test]
+    fn two_writers_in_one_tier_conflict_and_pass_the_key_down() {
+        let s = snap();
+        let set = PatchSet {
+            patches: vec![
+                ranked(&set_name("x", "B", ""), RANK_BUILTIN, "x"),
+                ranked(&set_name("y", "A1", ""), RANK_ADDED, "a/b/y"),
+                ranked(&set_name("z", "A2", ""), RANK_ADDED, "a/b/z"),
+            ],
+            errors: vec![],
+        };
+        let (edits, st) = states(&set, &s);
+        let got: Vec<EntryState> = st.iter().map(|x| x.1).collect();
+        assert_eq!(
+            got,
+            [
+                EntryState::Applies,
+                EntryState::Conflict,
+                EntryState::Conflict
+            ]
+        );
+        assert_eq!(st[1].2, "another enabled entry also writes name_a");
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].value, "B");
+    }
+
+    #[test]
+    fn a_taker_whose_guard_fails_passes_the_key_and_not_needed_holds_it() {
+        let s = snap();
+        // Own entry's guard no longer matches: the official fix still applies.
+        let set = PatchSet {
+            patches: vec![
+                ranked(&set_name("x", "B", ""), RANK_BUILTIN, "x"),
+                ranked(&set_name("x", "O", ""), RANK_OFFICIAL, "official/x"),
+                ranked(
+                    &set_name("mine", "U", "expect_sha256 = \"00\"\n"),
+                    RANK_OWN,
+                    "mine",
+                ),
+            ],
+            errors: vec![],
+        };
+        let (edits, st) = states(&set, &s);
+        let got: Vec<EntryState> = st.iter().map(|x| x.1).collect();
+        assert_eq!(
+            got,
+            [
+                EntryState::Overridden,
+                EntryState::Applies,
+                EntryState::TargetChanged
+            ]
+        );
+        assert!(st[0].2.starts_with("official/x also writes"), "{}", st[0].2);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].patch, "official/x");
+        // Own entry already what stock holds: it takes the key, nothing is written.
+        let set = PatchSet {
+            patches: vec![
+                ranked(&set_name("x", "O", ""), RANK_OFFICIAL, "official/x"),
+                ranked(&set_name("mine", "Old Name", ""), RANK_OWN, "mine"),
+            ],
+            errors: vec![],
+        };
+        let (edits, st) = states(&set, &s);
+        assert_eq!(st[0].1, EntryState::Overridden);
+        assert_eq!(st[1].1, EntryState::NotNeeded);
+        assert!(edits.is_empty());
+    }
+
+    #[test]
+    fn disabled_and_out_of_range_patches_do_not_compete() {
+        let s = snap();
+        let mut own = ranked(&set_name("mine", "U", ""), RANK_OWN, "mine");
+        own.enabled = false;
+        let set = PatchSet {
+            patches: vec![
+                ranked(&set_name("x", "B", ""), RANK_BUILTIN, "x"),
+                ranked(&set_name("x", "O", ""), RANK_OFFICIAL, "official/x"),
+                ranked(
+                    &set_name("y", "A", "[builds]\ngame_min = \"5.0\"\n"),
+                    RANK_ADDED,
+                    "a/b/y",
+                ),
+                own,
+            ],
+            errors: vec![],
+        };
+        let build = BuildInfo::from_json(
+            br#"{"Data":{"Branch":"sc-alpha-4.10.0","RequestedP4ChangeNum":"1"}}"#,
+        )
+        .unwrap();
+        let (edits, outcomes, _) = run(&set, &GameData::default(), &s, Some(&build));
+        let got: Vec<EntryState> = outcomes.iter().map(|o| o.state).collect();
+        assert_eq!(
+            got,
+            [
+                EntryState::Overridden,
+                EntryState::Applies,
+                EntryState::OutOfRange,
+                EntryState::Disabled
+            ]
+        );
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].value, "O");
+    }
+
+    #[test]
+    fn curated_names_follow_the_order() {
+        let fill = |id: &str, value: &str| {
+            format!(
+                "{HDR}id = \"{id}\"\n[[loc]]\nkey = \"item_Name_x\"\nop = \"set\"\nvalue = \"{value}\"\nfill_name = true\n"
+            )
+        };
+        let plain = |id: &str| {
+            format!(
+                "{HDR}id = \"{id}\"\n[[loc]]\nkey = \"item_name_X\"\nop = \"set\"\nvalue = \"v\"\n"
+            )
+        };
+        let gd = GameData::default();
+        let names = |set: &PatchSet| curated_names(set, &gd, None);
+        // A later tier writes the key: the built-in name is not offered.
+        let mut set = PatchSet {
+            patches: vec![
+                ranked(&fill("x", "Curated"), RANK_BUILTIN, "x"),
+                ranked(&plain("mine"), RANK_OWN, "mine"),
+            ],
+            errors: vec![],
+        };
+        assert!(names(&set).is_empty());
+        // Switched off, it no longer competes.
+        set.patches[1].enabled = false;
+        assert_eq!(
+            names(&set)
+                .get(&fold_key("item_Name_x"))
+                .map(String::as_str),
+            Some("Curated")
+        );
+        // Highest tier with one writer and lower writers below: offered.
+        let set = PatchSet {
+            patches: vec![
+                ranked(&plain("y"), RANK_BUILTIN, "y"),
+                ranked(&fill("x", "Top"), RANK_OFFICIAL, "x"),
+            ],
+            errors: vec![],
+        };
+        assert_eq!(
+            names(&set)
+                .get(&fold_key("item_Name_x"))
+                .map(String::as_str),
+            Some("Top")
+        );
+        // Two writers in the top tier: neither.
+        let set = PatchSet {
+            patches: vec![
+                ranked(&fill("x", "A"), RANK_BUILTIN, "x"),
+                ranked(&fill("z", "B"), RANK_BUILTIN, "z"),
+            ],
+            errors: vec![],
+        };
+        assert!(names(&set).is_empty());
+    }
+
+    #[test]
+    fn repo_patch_hash_names_its_commit_and_place() {
+        let t = set_name("x", "A", "");
+        let set = |r1: u32, r2: u32| PatchSet {
+            patches: vec![ranked(&t, r1, "a/b/x"), ranked(&t, r2, "c/d/x")],
+            errors: vec![],
+        };
+        // Reordering the added repos changes the hash.
+        assert_ne!(
+            set(RANK_ADDED, RANK_ADDED + 1).hash(),
+            set(RANK_ADDED + 1, RANK_ADDED).hash()
+        );
+        // So does a new pin.
+        let a = set(RANK_ADDED, RANK_ADDED + 1);
+        let mut b = a.clone();
+        b.patches[0].origin = PatchOrigin::Repo {
+            key: "a/b".into(),
+            commit: "d".repeat(40),
+        };
+        assert_ne!(a.hash(), b.hash());
+    }
+
+    #[test]
+    fn revision_reads_and_repo_rules() {
+        let p = parse_patch("x", &format!("{HDR}id = \"a\"\nrevision = 3\n")).unwrap();
+        assert_eq!(p.revision, 3);
+        assert!(check_repo_patch(&p).is_ok());
+        let data = parse_patch(
+            "x",
+            &format!("{HDR}id = \"a\"\n[[data]]\nid = \"d\"\nrecord = \"r\"\nfield = \"desc_key\"\nexpect = \"\"\nset = \"\"\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            check_repo_patch(&data).unwrap_err(),
+            "patches from a repository may change text only"
+        );
+        let fill = parse_patch(
+            "x",
+            &format!("{HDR}id = \"a\"\n[[loc]]\nkey = \"k\"\nop = \"set\"\nvalue = \"v\"\nfill_name = true\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            check_repo_patch(&fill).unwrap_err(),
+            "fill_name is for built-in patches only"
+        );
     }
 }

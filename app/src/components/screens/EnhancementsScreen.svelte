@@ -36,6 +36,7 @@
   import { cn } from '@/lib/utils';
   import { LINKS, openLink } from '@/lib/links';
   import { fetchUexNow } from '@/lib/uex';
+  import { withPreset } from '@/lib/presets';
 
   type Tab = 'general' | CategoryId | 'blueprints' | 'name-tags' | 'quest-items';
 
@@ -178,7 +179,7 @@
   async function usePreset(p: Preset) {
     try {
       const prof = await api.presetProfile(p);
-      draft = { ...prof, patches_disabled: draft?.patches_disabled ?? [] };
+      draft = withPreset(prof, draft);
     } catch (e) {
       toast('error', 'Preset not loaded', toContractError(e).message);
     }
@@ -226,7 +227,7 @@
   // "Fix known text bugs" = no built-in fix in patches_disabled (spec 4.5; Patches lists each).
   // The hand-written quest hints are a built-in patch too, with their own switch (addendum §13).
   const QUEST_PATCH = 'quest-items';
-  const builtin = $derived(patches.filter((p) => p.origin === 'built-in' && p.id !== QUEST_PATCH).map((p) => p.id));
+  const builtin = $derived(patches.filter((p) => (p.origin === 'built-in' || p.replaces_builtin) && p.id !== QUEST_PATCH).map((p) => p.id));
   const questPack = $derived(patches.some((p) => p.id === QUEST_PATCH));
   const questPackOn = $derived(!!draft && questPack && !draft.patches_disabled.includes(QUEST_PATCH));
   const setQuestPack = (on: boolean) =>
@@ -655,6 +656,7 @@
               <Card.Content class="grid gap-1">
                 <div class="grid gap-0.5 @min-[560px]:grid-cols-2" role="group" aria-label="Description sections">
                   <SwitchRow id="m-sec-items" size="sm" disabled={off} label="Item rewards" checked={d.mission.item_rewards} onchange={(v) => edit((p) => (p.mission.item_rewards = v))} />
+                  <SwitchRow id="m-sec-spawns" size="sm" disabled={off} label="Spawns" checked={d.mission.spawns} onchange={(v) => edit((p) => (p.mission.spawns = v))} />
                   <SwitchRow id="m-sec-details" size="sm" disabled={off} label="Mission details" checked={d.mission.details} onchange={(v) => edit((p) => (p.mission.details = v))} />
                 </div>
               </Card.Content>
@@ -666,7 +668,7 @@
               </Card.Header>
               <Card.Content class="grid gap-2 @min-[640px]:grid-cols-2">
                 {@render emRow('header_em', 'Section headers', off)}
-                {@render emRow('label_em', 'Detail labels', off || !d.mission.details)}
+                {@render emRow('label_em', 'Detail and spawn labels', off || (!d.mission.details && !d.mission.spawns))}
                 {@render emRow('reward_em', 'Item reward names', off || !d.mission.item_rewards)}
               </Card.Content>
             </Card.Root>

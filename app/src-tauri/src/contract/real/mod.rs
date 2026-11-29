@@ -21,6 +21,7 @@ mod diag;
 pub mod dialogs;
 mod loot;
 mod memory;
+mod patch_repos;
 mod starorg;
 mod storage;
 mod table;
@@ -114,6 +115,29 @@ pub trait SourceFactory: Send + Sync {
     fn obtain_hints(&self) -> bool {
         false
     }
+    /// Where prebuilt datasets come from while Settings -> Game data -> "Download prebuilt
+    /// game data" is on (`starorg_mcp::prebuilt`): GitHub for the real worker, nothing for a
+    /// test source (no test reaches the network).
+    fn prebuilt_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::source::dump::DumpTransport + Send + Sync>> {
+        None
+    }
+    /// The transport of the background check whether a cached dump was published again
+    /// (short timeouts); [`Self::prebuilt_transport`]'s when `None`.
+    fn prebuilt_check_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::source::dump::DumpTransport + Send + Sync>> {
+        None
+    }
+    /// How patch repos are downloaded while "Download patches from patch repositories" is on
+    /// (spec patch-repos): GitHub for the real worker; a test source passes an in-memory one
+    /// or none (then nothing is ever requested).
+    fn patch_repo_transport(
+        &self,
+    ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
+        None
+    }
 }
 
 /// The extraction worker: this binary, `extract-worker` subcommand.
@@ -130,6 +154,24 @@ impl SourceFactory for WorkerSource {
 
     fn obtain_hints(&self) -> bool {
         true
+    }
+
+    fn prebuilt_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::source::dump::DumpTransport + Send + Sync>> {
+        Some(Box::new(starorg_net::GitHubTransport::new()))
+    }
+
+    fn prebuilt_check_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::source::dump::DumpTransport + Send + Sync>> {
+        Some(Box::new(starorg_net::GitHubTransport::quick()))
+    }
+
+    fn patch_repo_transport(
+        &self,
+    ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
+        Some(Arc::new(starorg_net::patch_repos::GitHubPatchRepos::new()))
     }
 }
 
@@ -386,6 +428,10 @@ pub struct RealBackend {
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
+    /// Longest one patch repo check may take ([`patch_repos::CHECK_BUDGET`]).
+    repo_check_budget: std::time::Duration,
+    /// The official patch repo's GitHub id; `None`: the official repo is never requested.
+    official_repo_id: Option<u64>,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -457,6 +503,35 @@ fn now() -> String {
     fsutil::rfc3339(fsutil::unix_now())
 }
 
+/// Export or delete of a repo patch.
+fn repo_patch_refused() -> AppError {
+    err(
+        ErrorCode::Invalid,
+        "Patches from a repository are switched off or copied, not deleted.",
+    )
+}
+
+/// One patch's switch in a profile (spec patch-repos, per-patch switches): `disabled` wins
+/// over `enabled`, and a patch in neither has its default. Switching on takes the qid out of
+/// `disabled` (for an official copy of a built-in also `official/<id>`, which keeps the pair
+/// off as well) and lists an opt-in patch in `enabled`; switching off takes it out of
+/// `enabled` and lists it in `disabled` only when it would otherwise be on.
+fn switch_patch(p: &mut Profile, lp: &patch::LoadedPatch, on: bool) {
+    let qid = lp.qid.as_str();
+    let twin = format!("{}/{qid}", starorg_core::source::patch_repo::OFFICIAL_KEY);
+    let is_pair = matches!(lp.origin, patch::PatchOrigin::Builtin) || lp.replaces_builtin;
+    p.patches_enabled.retain(|x| x != qid);
+    p.patches_disabled
+        .retain(|x| x != qid && !(is_pair && *x == twin));
+    if on {
+        if !lp.default_on {
+            p.patches_enabled.push(qid.to_string());
+        }
+    } else if lp.default_on {
+        p.patches_disabled.push(qid.to_string());
+    }
+}
+
 fn io(e: impl std::fmt::Display) -> AppError {
     err(ErrorCode::Internal, e.to_string())
 }
@@ -509,7 +584,23 @@ impl RealBackend {
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
+            repo_check_budget: patch_repos::CHECK_BUDGET,
+            official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
         }
+    }
+
+    /// How long one patch repo check may take before it stops between two requests (tests:
+    /// a short budget, so the stop can be seen).
+    pub fn with_repo_check_budget(mut self, budget: std::time::Duration) -> Self {
+        self.repo_check_budget = budget;
+        self
+    }
+
+    /// The official patch repo's id (tests: their own id for a fake repo, or `None` for an
+    /// app that does not know the official repo yet).
+    pub fn with_official_repo_id(mut self, id: Option<u64>) -> Self {
+        self.official_repo_id = id;
+        self
     }
 
     /// Swap how UEX market data is downloaded (tests: a fake transport).
@@ -1035,7 +1126,10 @@ impl RealBackend {
         &self,
         f: &Found,
         ch: &Channel,
-        profile: Option<(&starorg_core::enhance::profile::Profile, &[String])>,
+        profile: Option<(
+            &starorg_core::enhance::profile::Profile,
+            patch::PatchSwitches<'_>,
+        )>,
         extract: bool,
     ) -> CmdResult<Arc<Table>> {
         let d = self.loaded(f, ch, extract)?;
@@ -1052,7 +1146,10 @@ impl RealBackend {
         let t = Target::new(&f.install, f.id.clone(), ch);
         let inp = apply::current_inputs(self.ctx(), &t, None, None).map_err(internal)?;
         let (eprof, patches) = match profile {
-            Some((p, dis)) => (p.clone(), patch::load_patches(self.dirs(), dis)),
+            Some((p, sw)) => (
+                p.clone(),
+                patch::load_patches(self.dirs(), sw, ch.build.as_ref()),
+            ),
             None => (
                 inp.profile
                     .enhance()
@@ -1210,7 +1307,8 @@ impl RealBackend {
 
     /// The files a channel's table is built from (besides the game data): its data folder
     /// (profile, overrides, state, applied.json), owned blueprints, the user patches, the
-    /// ship-name and fleet files and the UEX files WHERE TO GET reads.
+    /// ship-name and fleet files, the UEX files WHERE TO GET reads, and `config.toml` and
+    /// `patch-repos.json` (which repo patches load).
     fn input_stamp(&self, f: &Found, ch: &Channel) -> caches::Stamp {
         let data = self.data_dir(f, ch);
         caches::Stamp::new()
@@ -1220,6 +1318,9 @@ impl RealBackend {
             .file(self.dirs().ship_names_toml())
             .file(self.dirs().fleet_json())
             .dir(&self.uex_dir())
+            // Repo patches: which repos are on, and their pins.
+            .file(self.dirs().config_toml())
+            .file(self.dirs().patch_repos_json())
     }
 
     /// The cached table of `slot`, when the game data key and the stamped inputs are the
@@ -1255,8 +1356,15 @@ impl RealBackend {
     fn patch_views(&self, req: &ChannelRef, build: bool) -> CmdResult<Vec<PatchView>> {
         let f = self.resolve(req)?;
         let ch = f.channel(&req.channel)?;
-        let disabled = self.profile_file(&f, ch)?.disabled_patches();
-        let set = patch::load_patches(self.dirs(), &disabled);
+        let prof = self.profile_file(&f, ch)?;
+        let set = patch::load_patches(
+            self.dirs(),
+            patch::PatchSwitches {
+                disabled: &prof.disabled_patches(),
+                enabled: &prof.enabled_patches(),
+            },
+            ch.build.as_ref(),
+        );
         let tbl = if build {
             self.build_table(&f, ch, None, false).ok()
         } else {
@@ -1343,6 +1451,32 @@ impl RealBackend {
             .unwrap_or_default()
     }
 
+    /// Prebuilt datasets for the Sources card's tools ("Read game data" and the screens that
+    /// read the dataset cache; never the MCP server): the source's transport, used only
+    /// while Settings -> Game data -> "Download prebuilt game data" is on (read at every
+    /// fetch, so the switch counts at once). `None` for a test source. One for the process
+    /// (every install and channel), so each build's tag is asked once.
+    fn prebuilt(&self) -> Option<Arc<dyn starorg_mcp::prebuilt::Prebuilt>> {
+        let mut g = dev::lock_or(&self.dev.prebuilt);
+        if let Some(p) = g.as_ref() {
+            return Some(p.clone());
+        }
+        let transport = self.cfg.source.prebuilt_transport()?;
+        let dirs = self.dirs().clone();
+        let on = Arc::new(move || {
+            Config::load(&dirs)
+                .map(|c| config::prebuilt_dumps(&c))
+                .unwrap_or(true)
+        });
+        let mut p = starorg_mcp::prebuilt::DumpPrebuilt::new(transport, on);
+        if let Some(check) = self.cfg.source.prebuilt_check_transport() {
+            p = p.with_check_transport(check);
+        }
+        let p: Arc<dyn starorg_mcp::prebuilt::Prebuilt> = Arc::new(p);
+        *g = Some(p.clone());
+        Some(p)
+    }
+
     fn save_app_file(&self, a: &AppFile) -> CmdResult<()> {
         fsutil::write_json(&self.dirs().config.join(APP_JSON), a).map_err(io)
     }
@@ -1364,12 +1498,20 @@ impl RealBackend {
                 starorg: a.network.as_ref().is_some_and(|n| n.starorg),
                 uex: a.network.as_ref().is_some_and(|n| n.uex),
             },
+            // config.toml `[data]`: the command-line tool and the MCP server read it too.
+            data: DataSettings {
+                prebuilt_dumps: config::prebuilt_dumps(&self.config()),
+            },
             default_channel: self.config().default_channel,
             safe_gpu: a.safe_gpu,
             advanced: AdvancedSettings {
                 developer_mode: a.dev.developer_mode,
             },
             starorg: starorg::settings_of(&self.config().sync),
+            // config.toml `[patch_repos]`, shared with the command-line tool.
+            patch_repos: PatchRepoSettings {
+                download: self.config().patch_repos.download,
+            },
         }
     }
 
@@ -1555,7 +1697,7 @@ impl RealBackend {
             }
         }
         inp.unattributed = blueprints::load_unattributed(&data).ok();
-        inp.catalog = self.bp_catalog(f, ch, current).map(|c| c.as_ref().clone());
+        inp.catalog = self.bp_catalog(f, ch, current);
         inp
     }
 
@@ -2055,7 +2197,7 @@ impl Backend for RealBackend {
             // The dry-run build reads game data into our cache, keyed by the install id.
             self.register(&mut f)?;
         }
-        let all = patch::load_patches(self.dirs(), &[]);
+        let all = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let disabled = if req.fix_known_bugs {
             Vec::new()
         } else {
@@ -2085,7 +2227,13 @@ impl Backend for RealBackend {
             // it), so its counts come from that profile, not from the wizard's preset.
             let keep =
                 self.is_set_up(&f, ch) && state::Profile::path(&self.data_dir(&f, ch)).is_file();
-            let chosen = (!keep).then_some((&eprof, disabled.as_slice()));
+            let chosen = (!keep).then_some((
+                &eprof,
+                patch::PatchSwitches {
+                    disabled: &disabled,
+                    enabled: &[],
+                },
+            ));
             let counts = match self.build_table(&f, ch, chosen, true) {
                 Ok(t) => t.counts.clone(),
                 // Another process is reading: the wizard waits and asks again.
@@ -2140,7 +2288,7 @@ impl Backend for RealBackend {
             }
         }
         let id = self.register(&mut f)?;
-        let all = patch::load_patches(self.dirs(), &[]);
+        let all = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let mut set_up = Vec::new();
         let mut skipped = Vec::new();
         for c in &req.channels {
@@ -2514,16 +2662,15 @@ impl Backend for RealBackend {
             (None, None) => None,
         };
         let eprof = profile.as_ref().map(convert::profile_from);
-        let disabled = profile
+        let (disabled, enabled) = profile
             .as_ref()
-            .map(|p| p.patches_disabled.clone())
+            .map(|p| (p.patches_disabled.clone(), p.patches_enabled.clone()))
             .unwrap_or_default();
-        let tbl = match self.build_table(
-            &f,
-            ch,
-            eprof.as_ref().map(|p| (p, disabled.as_slice())),
-            false,
-        ) {
+        let sw = patch::PatchSwitches {
+            disabled: &disabled,
+            enabled: &enabled,
+        };
+        let tbl = match self.build_table(&f, ch, eprof.as_ref().map(|p| (p, sw)), false) {
             Ok(t) => t,
             // No game data read yet: nothing to show (the wizard reads it at review).
             Err(e) if e.code == ErrorCode::NotFound || e.code == ErrorCode::NeedsDecision => {
@@ -2537,13 +2684,14 @@ impl Backend for RealBackend {
     fn read_game_data(&self, req: ReadGameDataRequest) -> CmdResult<ChannelSummary> {
         let f = self.resolve(&req.target)?;
         let ch = f.channel(&req.target.channel)?;
-        let job = self.job_start(JobKind::Extract, Some(&ch.name), 3, "Reading game data");
+        let job = self.job_start(JobKind::Extract, Some(&ch.name), 5, "Reading game data");
         let r = (|| {
             let d = self.loaded(&f, ch, true)?;
             // Where to get: extract its datasets whatever the saved profile says, so the
             // preview of an unsaved "obtain on" has them too. A failure is only a warning.
             let mut job = job.clone();
             self.job_step(&mut job, 2, "Reading Where to get data", None);
+            let mut sources = self.dataset_sources(&f, &ch.name);
             let prof = starorg_core::enhance::profile::Profile {
                 obtain: true,
                 ..Default::default()
@@ -2559,6 +2707,7 @@ impl Backend for RealBackend {
                     &format!("{}: {}", ch.name, w.detail),
                 );
             }
+            sources = self.log_step_sources(&f, &ch.name, "Where to get data", sources);
             // Shops: the ship items item-tags lacks (ship-components), so the Shops screen
             // links ship guns, missiles and components. Same worker and memory limit as the
             // Where to get datasets; a failure is only a warning.
@@ -2571,6 +2720,33 @@ impl Backend for RealBackend {
                     &format!("{}: shop item links: {e}", ch.name),
                 );
             }
+            sources = self.log_step_sources(&f, &ch.name, "Ship item data", sources);
+            // Mining: rock physics (game-mining) and mining laser power (game-weapons) for
+            // the Commodities screen's Mining tab. A failure is only a warning: the tab then
+            // says those numbers are not known.
+            self.job_step(&mut job, 4, "Reading mining data", None);
+            if let Err(e) = self.warm_mining(&f, &ch.name) {
+                self.log(
+                    LogLevel::Warn,
+                    Some(JobKind::Extract),
+                    Some(&ch.name),
+                    &format!("{}: mining data: {e}", ch.name),
+                );
+            }
+            sources = self.log_step_sources(&f, &ch.name, "Mining data", sources);
+            // NPC gear: what each NPC type can spawn wearing (game-npc-loadouts), for the Loot
+            // screen's worn-gear rows. A failure is only a warning: the screen then says the
+            // worn gear is not read yet.
+            self.job_step(&mut job, 5, "Reading NPC gear data", None);
+            if let Err(e) = self.warm_npc_gear(&f, &ch.name) {
+                self.log(
+                    LogLevel::Warn,
+                    Some(JobKind::Extract),
+                    Some(&ch.name),
+                    &format!("{}: NPC gear data: {e}", ch.name),
+                );
+            }
+            self.log_step_sources(&f, &ch.name, "NPC gear data", sources);
             Ok::<_, AppError>(())
         })();
         match &r {
@@ -2632,6 +2808,14 @@ impl Backend for RealBackend {
 
     fn commodity_detail(&self, req: CommodityDetailRequest) -> CmdResult<CommodityInfo> {
         Ok(self.commodity_detail_of(req))
+    }
+
+    fn mining_list(&self, req: MiningListRequest) -> CmdResult<MiningDirectory> {
+        Ok(self.mining_list_of(req))
+    }
+
+    fn mining_detail(&self, req: MiningDetailRequest) -> CmdResult<MiningInfo> {
+        Ok(self.mining_detail_of(req))
     }
 
     fn get_profile(&self, req: ChannelRef) -> CmdResult<Profile> {
@@ -2858,22 +3042,23 @@ impl Backend for RealBackend {
         let mut f = self.resolve(&req.target)?;
         self.register(&mut f)?;
         let ch = f.channel(&req.target.channel)?;
+        let mut p = self.get_profile(req.target.clone())?;
         // An unknown id is refused before anything is saved.
-        if !patch::load_patches(self.dirs(), &[])
-            .patches
-            .iter()
-            .any(|p| p.file.id == req.id)
-        {
+        let set = patch::load_patches(
+            self.dirs(),
+            patch::PatchSwitches {
+                disabled: &p.patches_disabled,
+                enabled: &p.patches_enabled,
+            },
+            ch.build.as_ref(),
+        );
+        let Some(lp) = set.patches.iter().find(|x| x.qid == req.id) else {
             return Err(err(
                 ErrorCode::NotFound,
                 format!("no patch {} for {}", req.id, ch.name),
             ));
-        }
-        let mut p = self.get_profile(req.target.clone())?;
-        p.patches_disabled.retain(|x| *x != req.id);
-        if !req.enabled {
-            p.patches_disabled.push(req.id.clone());
-        }
+        };
+        switch_patch(&mut p, lp, req.enabled);
         self.save_profile(SaveProfileRequest {
             target: req.target.clone(),
             profile: p,
@@ -2892,12 +3077,19 @@ impl Backend for RealBackend {
     fn patch_detail(&self, req: PatchRef) -> CmdResult<PatchDetail> {
         let f = self.resolve(&req.target)?;
         let ch = f.channel(&req.target.channel)?;
-        let disabled = self.profile_file(&f, ch)?.disabled_patches();
-        let set = patch::load_patches(self.dirs(), &disabled);
+        let prof = self.profile_file(&f, ch)?;
+        let set = patch::load_patches(
+            self.dirs(),
+            patch::PatchSwitches {
+                disabled: &prof.disabled_patches(),
+                enabled: &prof.enabled_patches(),
+            },
+            ch.build.as_ref(),
+        );
         let p = set
             .patches
             .iter()
-            .find(|p| p.file.id == req.id)
+            .find(|p| p.qid == req.id)
             .ok_or_else(|| err(ErrorCode::NotFound, format!("no patch {}", req.id)))?;
         let tbl = self.build_table(&f, ch, None, false).ok();
         Ok(diag::patch_detail(p, tbl.as_deref()))
@@ -2922,8 +3114,8 @@ impl Backend for RealBackend {
             .join("-");
         let id = user_patch_id(&req.title, &slug);
         let path = patch::user_patch_path(self.dirs(), &id);
-        let set = patch::load_patches(self.dirs(), &[]);
-        if path.exists() || set.patches.iter().any(|p| p.file.id == id) {
+        let set = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
+        if path.exists() || set.patches.iter().any(|p| p.qid == id) {
             return Err(err(
                 ErrorCode::Invalid,
                 format!("A patch with the id {id} exists. Pick another title."),
@@ -2963,10 +3155,10 @@ impl Backend for RealBackend {
             .map_err(|_| err(ErrorCode::Invalid, "the patch file is not UTF-8"))?;
         let p = patch::parse_patch("import.patch.toml", &text)
             .map_err(|e| err(ErrorCode::Invalid, format!("patch refused: {e}")))?;
-        if patch::load_patches(self.dirs(), &[])
+        if patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None)
             .patches
             .iter()
-            .any(|x| x.file.id == p.id)
+            .any(|x| x.qid == p.id)
         {
             return Err(err(
                 ErrorCode::Invalid,
@@ -2989,17 +3181,21 @@ impl Backend for RealBackend {
     }
 
     fn export_user_patch(&self, req: PatchRef) -> CmdResult<PatchExport> {
-        let set = patch::load_patches(self.dirs(), &[]);
+        let set = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let p = set
             .patches
             .iter()
-            .find(|p| p.file.id == req.id)
+            .find(|p| p.qid == req.id)
             .ok_or_else(|| err(ErrorCode::NotFound, format!("no patch {}", req.id)))?;
-        let patch::PatchOrigin::User { path } = &p.origin else {
-            return Err(err(
-                ErrorCode::Invalid,
-                "Built-in patches ship with the app; only your own patches can be exported.",
-            ));
+        let path = match &p.origin {
+            patch::PatchOrigin::User { path } => path,
+            patch::PatchOrigin::Repo { .. } => return Err(repo_patch_refused()),
+            patch::PatchOrigin::Builtin => {
+                return Err(err(
+                    ErrorCode::Invalid,
+                    "Built-in patches ship with the app; only your own patches can be exported.",
+                ));
+            }
         };
         let text = std::fs::read_to_string(path).map_err(io)?;
         let file_name = format!("{}.patch.toml", p.file.id);
@@ -3018,17 +3214,21 @@ impl Backend for RealBackend {
     }
 
     fn delete_user_patch(&self, req: PatchRef) -> CmdResult<Vec<PatchView>> {
-        let set = patch::load_patches(self.dirs(), &[]);
+        let set = patch::load_patches(self.dirs(), patch::PatchSwitches::default(), None);
         let p = set
             .patches
             .iter()
-            .find(|p| p.file.id == req.id)
+            .find(|p| p.qid == req.id)
             .ok_or_else(|| err(ErrorCode::NotFound, format!("no patch {}", req.id)))?;
-        let patch::PatchOrigin::User { path } = &p.origin else {
-            return Err(err(
-                ErrorCode::Invalid,
-                "Built-in patches can be switched off, not deleted.",
-            ));
+        let path = match &p.origin {
+            patch::PatchOrigin::User { path } => path,
+            patch::PatchOrigin::Repo { .. } => return Err(repo_patch_refused()),
+            patch::PatchOrigin::Builtin => {
+                return Err(err(
+                    ErrorCode::Invalid,
+                    "Built-in patches can be switched off, not deleted.",
+                ));
+            }
         };
         std::fs::remove_file(path).map_err(io)?;
         self.log(
@@ -3038,6 +3238,46 @@ impl Backend for RealBackend {
             &format!("Deleted patch {}", req.id),
         );
         self.patch_states(req.target)
+    }
+
+    fn list_patch_repos(&self) -> CmdResult<PatchReposView> {
+        self.patch_repos_view()
+    }
+
+    fn set_patch_repo_enabled(&self, req: RepoEnableRequest) -> CmdResult<PatchReposView> {
+        self.set_repo_enabled(req)
+    }
+
+    fn check_patch_repos(&self, req: RepoCheckRequest) -> CmdResult<PatchReposView> {
+        self.check_repos(req)
+    }
+
+    fn preview_patch_repo(&self, req: RepoUrlRequest) -> CmdResult<RepoReview> {
+        self.preview_repo(req)
+    }
+
+    fn cancel_patch_repo_preview(&self, req: RepoKeyRequest) -> CmdResult<()> {
+        self.cancel_preview(req)
+    }
+
+    fn add_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
+        self.add_repo(req)
+    }
+
+    fn review_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<RepoReview> {
+        self.review_repo(req)
+    }
+
+    fn accept_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
+        self.accept_repo(req)
+    }
+
+    fn remove_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
+        self.remove_repo(req)
+    }
+
+    fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView> {
+        self.copy_to_own(req)
     }
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
@@ -3066,6 +3306,10 @@ impl Backend for RealBackend {
             self.assets.stop();
         }
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        if config::prebuilt_dumps(&cfg) != req.data.prebuilt_dumps {
+            config::set_prebuilt_dumps(&mut cfg, req.data.prebuilt_dumps);
+            cfg.save(self.dirs()).map_err(io)?;
+        }
         let prefs = starorg::prefs_of(&req.starorg);
         let old_env = starorg::contract_env(cfg.sync.environment);
         // Tokens are per environment: switching signs the old one out (the UI asks first),
@@ -3077,6 +3321,14 @@ impl Backend for RealBackend {
             cfg.default_channel = req.default_channel.clone();
             cfg.sync = prefs;
             cfg.save(self.dirs()).map_err(io)?;
+        }
+        // `[patch_repos]` changes under the patch-repos lock (the default, on, is no key).
+        if cfg.patch_repos.download != req.patch_repos.download {
+            starorg_core::source::patch_repo::update_config(self.dirs(), |p| {
+                p.download = req.patch_repos.download;
+                Ok(())
+            })
+            .map_err(io)?;
         }
         Ok(self.settings())
     }

@@ -30,6 +30,10 @@ pub struct Config {
     /// StarOrg Tools environment and what to sync (`[sync]`, [`crate::starorg`]).
     #[serde(default)]
     pub sync: crate::starorg::SyncPrefs,
+    /// Patch repos (`[patch_repos]`): the download switch, the official repo's switch and the
+    /// added repos. Changed only under [`AppDirs::patch_repos_lock`].
+    #[serde(default, skip_serializing_if = "PatchRepos::is_default")]
+    pub patch_repos: PatchRepos,
     /// Keys a newer app version wrote; kept on write.
     #[serde(flatten)]
     pub extra: toml::Table,
@@ -58,13 +62,116 @@ impl Config {
         }
     }
 
+    /// Write `config.toml` with every table but `[patch_repos]`, which is kept as it is on
+    /// disk: that table changes only through
+    /// [`update_config`](crate::source::patch_repo::update_config), so a copy loaded before
+    /// someone added or switched a repo cannot undo that. Holds the patch-repos lock.
     pub fn save(&self, dirs: &AppDirs) -> std::io::Result<()> {
+        crate::source::patch_repo::with_lock(dirs, || {
+            let mut out = self.clone();
+            if let Ok(disk) = Self::load(dirs) {
+                out.patch_repos = disk.patch_repos;
+            }
+            out.write_locked(dirs).map_err(|e| e.to_string())
+        })
+        .map_err(std::io::Error::other)
+    }
+
+    /// Write `config.toml` as it is, `[patch_repos]` included. Call only under the
+    /// patch-repos lock, with a copy loaded under it.
+    pub(crate) fn write_locked(&self, dirs: &AppDirs) -> std::io::Result<()> {
         let s = toml::to_string_pretty(self).map_err(std::io::Error::other)?;
         fsutil::write_atomic(&dirs.config_toml(), s.as_bytes())
     }
 
     pub fn find_by_path(&self, root: &Path) -> Option<&InstallEntry> {
         self.installs.iter().find(|i| i.path == root)
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+/// `[patch_repos]` in `config.toml` (spec patch-repos, Settings and storage). The two
+/// switches are on by default and written only when off.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PatchRepos {
+    /// The master switch: off means no request for any repo. Pinned content keeps applying.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub download: bool,
+    /// The official repo's switch: off, its patches are not applied (nor requested).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub official: bool,
+    /// Added repos, in list order (the order between them).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repo: Vec<RepoEntry>,
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+impl Default for PatchRepos {
+    fn default() -> Self {
+        Self {
+            download: true,
+            official: true,
+            repo: Vec::new(),
+            extra: toml::Table::new(),
+        }
+    }
+}
+
+/// One added repo, `[[patch_repos.repo]]`. A new one starts switched off.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RepoEntry {
+    pub url: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(flatten)]
+    pub extra: toml::Table,
+}
+
+impl PatchRepos {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// The added repos whose address checks, in list order, with their switch. An address
+    /// that fails, repeats an earlier key, is the official repo, or comes after the first
+    /// [`MAX_ADDED_REPOS`](crate::source::patch_repo::MAX_ADDED_REPOS) is left out (it is
+    /// never requested) and reported with its error.
+    pub fn added(
+        &self,
+    ) -> (
+        Vec<(crate::source::patch_repo::RepoAddr, bool)>,
+        Vec<crate::patch::PatchFileError>,
+    ) {
+        use crate::source::patch_repo::{MAX_ADDED_REPOS, RepoAddr};
+        let mut ok: Vec<(RepoAddr, bool)> = Vec::new();
+        let mut bad = Vec::new();
+        for e in &self.repo {
+            let error = match RepoAddr::parse(&e.url) {
+                Err(error) => error,
+                Ok(a) if a.is_official() => "already there as the official repository".into(),
+                Ok(a) if ok.iter().any(|(b, _)| *b == a) => "already in the list".into(),
+                Ok(_) if ok.len() >= MAX_ADDED_REPOS => {
+                    format!("more than {MAX_ADDED_REPOS} added repositories; this one is ignored")
+                }
+                Ok(a) => {
+                    ok.push((a, e.enabled));
+                    continue;
+                }
+            };
+            bad.push(crate::patch::PatchFileError {
+                name: e.url.clone(),
+                error,
+            });
+        }
+        (ok, bad)
     }
 }
 
@@ -222,9 +329,153 @@ impl Outputs {
     }
 }
 
+/// `[data] prebuilt_dumps` in `config.toml`: Settings -> Game data -> "Download prebuilt
+/// game data" (on unless set to false). The app downloads with it; the command-line tool and
+/// the MCP server read it only to know whether a dataset the app downloaded may be served.
+pub fn prebuilt_dumps(cfg: &Config) -> bool {
+    cfg.extra
+        .get("data")
+        .and_then(|t| t.as_table())
+        .and_then(|t| t.get("prebuilt_dumps"))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// Set `[data] prebuilt_dumps` (the default, on, is stored as no key).
+pub fn set_prebuilt_dumps(cfg: &mut Config, on: bool) {
+    let t = cfg
+        .extra
+        .entry("data")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    if on {
+        t.remove("prebuilt_dumps");
+    } else {
+        t.insert("prebuilt_dumps".into(), toml::Value::Boolean(false));
+    }
+    if t.is_empty() {
+        cfg.extra.remove("data");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prebuilt_dumps_is_on_unless_turned_off() {
+        let mut c = Config::default();
+        assert!(prebuilt_dumps(&c));
+        set_prebuilt_dumps(&mut c, false);
+        assert!(!prebuilt_dumps(&c));
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[data]") && text.contains("prebuilt_dumps = false"),
+            "{text}"
+        );
+        set_prebuilt_dumps(&mut c, true);
+        assert!(prebuilt_dumps(&c) && c.extra.is_empty());
+    }
+
+    #[test]
+    fn save_keeps_the_patch_repos_on_disk() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(t.path());
+        // A copy loaded before `repos add` (another window, the command-line tool) ...
+        let mut stale = Config::load(&dirs).unwrap();
+        crate::source::patch_repo::update_config(&dirs, |p| {
+            p.download = false;
+            p.repo.push(RepoEntry {
+                url: "https://github.com/someorg/their-patches".into(),
+                enabled: false,
+                extra: toml::Table::new(),
+            });
+            Ok(())
+        })
+        .unwrap();
+        // ... saved after it keeps that change, and still writes its own.
+        stale.default_channel = Some("PTU".into());
+        stale.save(&dirs).unwrap();
+        let now = Config::load(&dirs).unwrap();
+        assert_eq!(now.default_channel.as_deref(), Some("PTU"));
+        assert_eq!(now.patch_repos.repo.len(), 1);
+        assert!(!now.patch_repos.download);
+        // `save` never writes a `[patch_repos]` of its own.
+        let mut c = now.clone();
+        c.patch_repos = PatchRepos::default();
+        c.save(&dirs).unwrap();
+        assert_eq!(Config::load(&dirs).unwrap().patch_repos, now.patch_repos);
+    }
+
+    #[test]
+    fn patch_repos_switches_are_on_unless_turned_off() {
+        let mut c = Config::default();
+        assert!(c.patch_repos.download && c.patch_repos.official);
+        let text = toml::to_string(&c).unwrap();
+        assert!(!text.contains("patch_repos"), "{text}");
+        c.patch_repos.download = false;
+        c.patch_repos.repo.push(RepoEntry {
+            url: "https://github.com/someorg/their-patches".into(),
+            enabled: false,
+            extra: toml::Table::new(),
+        });
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[patch_repos]")
+                && text.contains("download = false")
+                && !text.contains("official"),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, c);
+        // Keys a newer app wrote survive, in the table and in an entry.
+        let newer: Config = toml::from_str(
+            "[patch_repos]\nlater = 1\n[[patch_repos.repo]]\nurl = \"https://github.com/a/b\"\nnote = \"x\"\n",
+        )
+        .unwrap();
+        let text = toml::to_string(&newer).unwrap();
+        assert!(
+            text.contains("later = 1") && text.contains("note = \"x\""),
+            "{text}"
+        );
+        assert!(!newer.patch_repos.repo[0].enabled, "a new repo starts off");
+    }
+
+    #[test]
+    fn added_repos_drop_bad_repeated_and_official_addresses() {
+        let entry = |url: &str| RepoEntry {
+            url: url.into(),
+            enabled: true,
+            extra: toml::Table::new(),
+        };
+        let mut r = PatchRepos::default();
+        for u in [
+            "https://github.com/A-B/c",
+            "https://github.com/a/b-c.git",
+            "https://gitlab.com/a/b",
+            "https://github.com/a-b/C/",
+            "https://github.com/voidput/starorg-codex-patches",
+        ] {
+            r.repo.push(entry(u));
+        }
+        let (ok, bad) = r.added();
+        let keys: Vec<String> = ok.iter().map(|(a, _)| a.key()).collect();
+        assert_eq!(keys, ["a-b/c", "a/b-c"]);
+        let errors: Vec<&str> = bad.iter().map(|e| e.error.as_str()).collect();
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert_eq!(errors[1], "already in the list");
+        assert_eq!(errors[2], "already there as the official repository");
+        // The cap.
+        let mut many = PatchRepos::default();
+        for i in 0..25 {
+            many.repo.push(entry(&format!("https://github.com/o/r{i}")));
+        }
+        let (ok, bad) = many.added();
+        assert_eq!((ok.len(), bad.len()), (20, 5));
+    }
 
     #[test]
     fn config_keeps_unknown_keys() {

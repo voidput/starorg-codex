@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-11-17
+updated: 2026-11-29
 ---
 
 # Now
@@ -41,3 +41,9 @@ Model export 3D print processing, experimental — [[specs/model-print]] ([plain
 Local MCP server, experimental (addendum §10)
 
 - [ ] Owner: connect Claude Code / Claude Desktop to the app's server on a real install and try the tools ([#15](https://github.com/voidput/starorg-codex/issues/15))
+
+Patch repos
+
+- [ ] Official patch repo: first content (copies of `name-fixes` and `quest-items` with `revision = 1`); the repo is public with `pure-carinite`, CI and labels ([#63](https://github.com/voidput/starorg-codex/issues/63)) — [[specs/patch-repos]] ([plain](../specs/patch-repos.md))
+- [ ] Official patch repo: CI against the latest LIVE dump and `patches check` in CI (the id is compiled in, the app requests the repo) ([#63](https://github.com/voidput/starorg-codex/issues/63))
+- [ ] Set the patch repos spec to `status: done` once the official repo's first content and LIVE dump check are in ([#63](https://github.com/voidput/starorg-codex/issues/63))

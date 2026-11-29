@@ -47,6 +47,9 @@ pub enum ErrorCode {
     Internal,
     /// A Developer mode command while Settings > Advanced > "Developer mode" is off.
     DevDisabled,
+    /// What the person was shown changed since (a repository update that is no longer the
+    /// one reviewed): nothing was done; show it again.
+    Stale,
 }
 
 /// Every command fails with this shape (`Result<T, AppError>`).
@@ -626,6 +629,8 @@ pub struct MissionSettings {
     pub title_em: bool,
     pub blueprints: bool,
     pub item_rewards: bool,
+    /// SPAWNS section: ships the contract spawns.
+    pub spawns: bool,
     pub details: bool,
     /// Name tags on blueprint bullets.
     pub bullet_tags: bool,
@@ -696,8 +701,11 @@ pub struct Profile {
     /// Colour test: appends `Colour test: EM1 … EM5` (each in its tag) to the Contracts
     /// Manager's "Please select a contract." prompt. Never in a preset.
     pub colour_test: bool,
-    /// Patch ids switched off. "Fix known text bugs" off = every built-in id listed here.
+    /// Patch ids (qids) switched off. "Fix known text bugs" off = every built-in id listed
+    /// here. Wins over `patches_enabled`.
     pub patches_disabled: Vec<String>,
+    /// Qids of repo patches that start off (`opt_in`) and were switched on.
+    pub patches_enabled: Vec<String>,
 }
 
 /// How much the WHERE TO GET block says.
@@ -749,8 +757,8 @@ pub struct UexTokenRequest {
 // The Loot screen (`loot_list`, `loot_detail`): every loot area with what drops there and
 // every item with where, from the channel's cached loot data, typed in `starorg_mcp::loot`.
 pub use starorg_mcp::loot::{
-    LootDataState, LootDetail, LootDrop, LootDropKind, LootGroup, LootGroupBy, LootList,
-    LootSummary, LootView,
+    LootDataState, LootDetail, LootDrop, LootDropKind, LootGroup, LootGroupBy, LootLink, LootList,
+    LootSummary, LootView, NpcInfo, Wear,
 };
 
 /// Every loot area (`view: areas`) or every item that drops in one (`items`), summaries
@@ -843,6 +851,28 @@ pub struct CommodityListRequest {
 /// One resource; `id` is a [`CommoditySummary::id`] (`ResourceType.Gold`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommodityDetailRequest {
+    pub target: Option<ChannelRef>,
+    pub id: String,
+}
+
+// The Commodities screen's Mining tab (`mining_list`, `mining_detail`): every mineable
+// resource with its places, quality per place, rock physics and the laser estimate, typed in
+// `starorg_mcp::mining`. Same cached data and states as the commodity list.
+pub use starorg_mcp::mining::{
+    CurveSource as MiningCurveSource, Difficulty, ElementPhysics, Grade as MiningGrade, LaserClass,
+    MineralDetail, MineralSummary, MiningDirectory, MiningInfo, MiningPlace, OverrideUse,
+    PlaceQuality, Recommendation, ShipOption, Tool as MiningTool,
+};
+
+/// Every mineral of `target`'s build, from its cached game data. `None`: `no-channel`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MiningListRequest {
+    pub target: Option<ChannelRef>,
+}
+
+/// One mineral; `id` is a [`MineralSummary::id`], a commodity id or an ore key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MiningDetailRequest {
     pub target: Option<ChannelRef>,
     pub id: String,
 }
@@ -1203,6 +1233,9 @@ pub enum PatchState {
     Retired,
     /// Not worked out yet (the list came before the table): `patch_states` has it.
     Checking,
+    /// A patch later in the order (an own patch, an added repo, the official repo) writes
+    /// the same key and took it; this one writes nothing there. Not a warning.
+    Overridden,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1210,10 +1243,14 @@ pub enum PatchState {
 pub enum PatchOrigin {
     BuiltIn,
     User,
+    /// From the pinned commit of a patch repo (`PatchView::repo` names it).
+    Repo,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PatchView {
+    /// The qualified id: `<id>` for built-in and own patches (and an official copy that
+    /// replaces a built-in), `official/<id>` or `<owner>/<name>/<id>` for a repo patch.
     pub id: String,
     pub title: String,
     pub description: String,
@@ -1221,6 +1258,16 @@ pub struct PatchView {
     pub origin: PatchOrigin,
     pub state: PatchState,
     pub enabled: bool,
+    /// The repo key (`official` or `<owner>/<name>`) of a repo patch, else null.
+    pub repo: Option<String>,
+    /// An official copy used in place of the built-in patch of the same id: one row, origin
+    /// "Official (replaces built-in)".
+    pub replaces_builtin: bool,
+    /// On unless switched: false for a repo patch its `patch-repo.toml` lists in `opt_in`.
+    pub default_on: bool,
+    /// With state `overridden`: the qids of the patches that took its keys.
+    #[serde(default)]
+    pub overridden_by: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1284,6 +1331,189 @@ pub struct NewPatch {
 pub struct PatchExport {
     pub file_name: String,
     pub text: String,
+}
+
+// ---------------------------------------------------------------------------------------
+// Patch repos (spec patch-repos)
+// ---------------------------------------------------------------------------------------
+
+/// A commit of a patch repo: the pin apply reads, or a candidate waiting for a review.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoPinView {
+    pub commit: String,
+    /// The commit's date (RFC 3339), empty when GitHub gave none.
+    pub date: String,
+}
+
+/// A file that was skipped (it still is stored), or a config entry that is ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchFileIssue {
+    pub name: String,
+    pub error: String,
+}
+
+/// One repo of Patches -> Repositories: the official one first, then the added ones in list
+/// order, then `config.toml` entries that are ignored (`config_error`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchRepoView {
+    /// `official` or `<owner>/<name>`; for an ignored config entry, its address as written.
+    pub key: String,
+    pub official: bool,
+    /// `<owner>/<name>` from the address, or the official repo's fixed heading.
+    pub heading: String,
+    pub url: String,
+    /// The pinned `patch-repo.toml`'s `name` ("calls itself ..."); null for the official
+    /// repo and before the first pin.
+    pub declared_name: Option<String>,
+    pub description: String,
+    pub enabled: bool,
+    /// False for the official repo while the app has no id for it ("not published yet"):
+    /// it is never requested.
+    pub published: bool,
+    pub pin: Option<RepoPinView>,
+    /// Downloaded and checked, waiting for "Review update" (added repos only).
+    pub candidate: Option<RepoPinView>,
+    /// The last check (RFC 3339), failed or not.
+    pub checked_at: Option<String>,
+    /// The last check's error.
+    pub error: Option<String>,
+    /// Why the pinned content cannot be read now ("repository content is missing or was
+    /// changed on disk"): its patches are not applied until a check fetches it again.
+    pub load_error: Option<String>,
+    /// Patch files of the pin that are skipped, with their error.
+    pub skipped: Vec<PatchFileIssue>,
+    /// Patches in the pin that load.
+    pub patches: u32,
+    /// Why this `config.toml` entry is ignored (bad address, repeated, ...); it is never
+    /// requested.
+    pub config_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchReposView {
+    /// The master switch, "Download patches from patch repositories".
+    pub download: bool,
+    pub repos: Vec<PatchRepoView>,
+    /// While GitHub's request limit is used up (RFC 3339): no repo is requested before then,
+    /// Check now included.
+    pub rate_limited_until: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoKeyRequest {
+    pub key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoEnableRequest {
+    pub key: String,
+    pub enabled: bool,
+}
+
+/// What started a check: the two automatic triggers wait 6 hours per repo (30 minutes
+/// after a failure); `manual` (Check now) does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RepoCheckReason {
+    /// App start, after the one-time notice.
+    Start,
+    /// The Patches screen opened.
+    Screen,
+    /// Check now.
+    Manual,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoCheckRequest {
+    /// One repo, or null for all that are on.
+    pub key: Option<String>,
+    pub reason: RepoCheckReason,
+}
+
+/// The Add dialog's Fetch: the address as typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoUrlRequest {
+    pub url: String,
+}
+
+/// Add or Accept update: the commit the review showed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoCommitRequest {
+    pub key: String,
+    pub commit: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RepoDiffKind {
+    New,
+    Removed,
+    Changed,
+}
+
+/// One field that differs; null where it is not set on that side.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoFieldChange {
+    pub field: String,
+    pub old: Option<String>,
+    pub new: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoEntryDiff {
+    /// `loc:<id or index>`.
+    pub entry: String,
+    pub key: String,
+    pub op: String,
+    pub fields: Vec<RepoFieldChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoPatchDiff {
+    pub id: String,
+    pub title: String,
+    pub kind: RepoDiffKind,
+    /// The build range in words.
+    pub builds: String,
+    /// On by default in the new set (for a removed patch: in the old one).
+    pub default_on: bool,
+    /// The patch's own fields that differ (`title`, `description`, `reference`, `builds`,
+    /// `revision`).
+    pub fields: Vec<RepoFieldChange>,
+    pub entries: Vec<RepoEntryDiff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoDefaultChange {
+    pub id: String,
+    /// The new default: "now on by default" or "now off by default".
+    pub on: bool,
+}
+
+/// The candidate against the pin (or against nothing at a first add). Hides nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoDiffView {
+    pub changed: u32,
+    pub new: u32,
+    pub removed: u32,
+    pub patches: Vec<RepoPatchDiff>,
+    pub defaults: Vec<RepoDefaultChange>,
+    /// Files that could not be read, with their error (stored, not applied).
+    pub unreadable: Vec<PatchFileIssue>,
+}
+
+/// What Add and Accept update show. Accept names `commit`; when the candidate changed since,
+/// nothing is accepted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoReview {
+    pub key: String,
+    pub url: String,
+    pub commit: String,
+    pub date: String,
+    /// What `patch-repo.toml` calls the repo ("calls itself ...").
+    pub declared_name: Option<String>,
+    pub description: String,
+    pub diff: RepoDiffView,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1364,6 +1594,9 @@ pub struct NetworkSettings {
 pub struct Settings {
     pub appearance: Appearance,
     pub network: NetworkSettings,
+    /// Settings -> Game data. Missing in older saved settings = the defaults.
+    #[serde(default)]
+    pub data: DataSettings,
     pub default_channel: Option<String>,
     pub safe_gpu: bool,
     /// Missing in older saved settings = all off.
@@ -1373,6 +1606,25 @@ pub struct Settings {
     /// (`[sync]`), so the CLI and the launch hooks follow the same switches.
     #[serde(default)]
     pub starorg: StarOrgSettings,
+    /// Settings -> Network -> "Download patches from patch repositories". Stored in
+    /// `config.toml` (`[patch_repos]`). Missing in older saved settings = the default.
+    #[serde(default)]
+    pub patch_repos: PatchRepoSettings,
+}
+
+/// The patch repos' master switch (spec patch-repos). On by default: it then covers only the
+/// official repo until the person adds another. Off = no request for any repo; pinned
+/// patches keep applying.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchRepoSettings {
+    #[serde(default = "on")]
+    pub download: bool,
+}
+
+impl Default for PatchRepoSettings {
+    fn default() -> Self {
+        Self { download: true }
+    }
 }
 
 /// StarOrg Tools environment and what to sync (addendum §5). Defaults: production, Game.log
@@ -1401,6 +1653,30 @@ impl Default for StarOrgSettings {
             pull_blueprints: false,
             pull_fleet: false,
             auto_sync: false,
+        }
+    }
+}
+
+/// Settings > Game data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataSettings {
+    /// "Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game
+    /// build" (on by default): "Read game data" and the screens that read the dataset cache
+    /// may download a dataset of the exact same build instead of extracting it, checked by
+    /// checksum and shape (`starorg_mcp::prebuilt`). Anything not taken from there, offline
+    /// included, is read from `Data.p4k` as before. Never the game text (`global.ini`).
+    #[serde(default = "on")]
+    pub prebuilt_dumps: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+impl Default for DataSettings {
+    fn default() -> Self {
+        Self {
+            prebuilt_dumps: true,
         }
     }
 }
@@ -1579,6 +1855,67 @@ pub struct BlueprintRow {
     pub owners: Vec<BlueprintOwner>,
     /// Owners of an ambiguous name that could be this blueprint ("maybe owned").
     pub maybe: Vec<BlueprintOwner>,
+    /// Missions that can award it ("Earn it") over every channel, sure ones first; each
+    /// entry names the channels whose builds have it.
+    pub earn: Vec<BlueprintEarn>,
+    /// Channels whose build's contracts were read for it: elsewhere its missions are not
+    /// known (name rows: none).
+    pub earn_read: Vec<String>,
+}
+
+/// A mission (the contracts sharing one title) that can award blueprints.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintMission {
+    /// In-game title (`~mission(Location)` reads `[Location]`); `None` = no readable title.
+    pub title: Option<String>,
+    /// Contract debug name (`Name (+2 more)` for a shared title).
+    pub record: String,
+    /// Contract generator record short name (an Explorer search finds it).
+    pub generator: String,
+    /// Faction reputation records its success rewards pay, first seen first.
+    pub factions: Vec<String>,
+    /// Those factions readable (one per `factions` entry): the game's name, else the record
+    /// in words.
+    pub reputation: Vec<String>,
+    /// Star systems of its locality prerequisites; empty = not known.
+    pub systems: Vec<String>,
+    /// MISSION DETAILS `Type:` words (`Chain`, `Once only`), each when every contract is one.
+    pub kinds: Vec<String>,
+    /// MISSION DETAILS `Requires:` standing.
+    pub requires: Option<String>,
+    /// Contracts with this title.
+    pub contracts: u32,
+}
+
+/// How sure one blueprint is from one mission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BlueprintAward {
+    /// A sure pool that holds only this blueprint.
+    Guaranteed,
+    /// A sure pool, this blueprint one draw of several.
+    GuaranteedPool,
+    /// By chance, or only some contracts of the title.
+    Chance,
+}
+
+/// How one mission awards one blueprint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintEarn {
+    /// Index in [`BlueprintFinder::missions`].
+    pub mission: u32,
+    pub award: BlueprintAward,
+    /// MISSION DETAILS `Blueprint reward:` wording (the pool's odds, as in game):
+    /// `Guaranteed`, `Some variants only`, `25%`.
+    pub odds: String,
+    /// Contracts of the title that can award it (of the mission's `contracts`).
+    pub variants: u32,
+    /// Blueprints in its pool: `6`, or `4–6` over several pools.
+    pub pool: String,
+    /// Its share of the pool by weight (`17%`); `None` when the weights are not known.
+    pub pick: Option<String>,
+    /// Channels whose builds have this entry.
+    pub channels: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1587,6 +1924,8 @@ pub struct BlueprintFinder {
     pub characters: Vec<BlueprintFinderCharacter>,
     /// Sorted by name; the app sorts, filters and counts facets.
     pub rows: Vec<BlueprintRow>,
+    /// Every mission the rows' `earn` names, each once (rows refer to them by index).
+    pub missions: Vec<BlueprintMission>,
 }
 
 // ---------------------------------------------------------------------------------------
