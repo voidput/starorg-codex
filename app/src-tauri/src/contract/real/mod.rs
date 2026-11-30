@@ -3488,7 +3488,7 @@ impl Backend for RealBackend {
             let set = store.set_mut(&data, &geid).map_err(io)?;
             let rep =
                 bp_import::merge_with(&export, &catalog as &dyn BlueprintCatalog, set, req.replace);
-            if !req.dry_run && !rep.empty_catalog {
+            if !req.dry_run && !rep.empty_catalog && rep.before_reset.is_none() {
                 store.save(&data).map_err(io)?;
                 self.after_merge(&ch.name, &store);
                 self.mem().last_sc_pick = None;
@@ -3551,6 +3551,7 @@ impl Backend for RealBackend {
                 .collect(),
             empty_catalog: rep.empty_catalog,
             removed: rep.removed,
+            before_reset: rep.before_reset,
         })
     }
 
@@ -3663,6 +3664,64 @@ impl Backend for RealBackend {
         );
         drop(_l);
         self.characters_view(&f, ch)
+    }
+
+    fn reset_character(&self, req: ResetCharacterRequest) -> CmdResult<ResetReport> {
+        let f = self.resolve(&req.target)?;
+        let ch = f.channel(&req.target.channel)?;
+        let id =
+            f.id.clone()
+                .ok_or_else(|| err(ErrorCode::NotFound, "no characters for this install"))?;
+        let at = match req
+            .before
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            Some(t) => bp_repair::parse_reset_time(t)
+                .ok_or_else(|| err(ErrorCode::Invalid, "Give a date like 2026-05-01."))?,
+            None => fsutil::rfc3339(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs()),
+            ),
+        };
+        let _l = if req.dry_run {
+            None
+        } else {
+            Some(self.blueprint_lock(&id, ch)?)
+        };
+        let data = self.data_dir(&f, ch);
+        let mut store = Store::load(&data).map_err(io)?;
+        if !store.characters.characters.contains_key(&req.character) {
+            return Err(err(ErrorCode::NotFound, "no such character"));
+        }
+        let rep = bp_repair::reset_character(&data, &mut store, &req.character, &at).map_err(io)?;
+        if !req.dry_run {
+            store.save(&data).map_err(io)?;
+            self.forget_tables(&f, ch);
+            self.log(
+                LogLevel::Info,
+                None,
+                Some(&ch.name),
+                &format!(
+                    "Reset a character's owned blueprints: {} removed, {} kept",
+                    rep.removed.len(),
+                    rep.after
+                ),
+            );
+        }
+        drop(_l);
+        Ok(ResetReport {
+            channel: ch.name.clone(),
+            dry_run: req.dry_run,
+            character: rep.id,
+            name: rep.name,
+            at: rep.at,
+            before: rep.before as u32,
+            after: rep.after as u32,
+            removed: rep.removed,
+        })
     }
 
     fn fleet_view(&self, req: FleetViewRequest) -> CmdResult<FleetView> {

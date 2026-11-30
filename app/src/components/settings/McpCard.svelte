@@ -109,6 +109,7 @@
           <div class="flex flex-wrap gap-2 pt-1">
             <Button size="sm" variant="outline" onclick={() => copy(st!.claude_code, 'the Claude Code command')}><Copy aria-hidden="true" /> Copy for Claude Code</Button>
             <Button size="sm" variant="outline" onclick={() => copy(st!.claude_desktop, 'the Claude Desktop config')}><Copy aria-hidden="true" /> Copy for Claude Desktop</Button>
+            {#if st.setup_prompt}<Button size="sm" variant="outline" title="A prompt to paste into Claude Code: it connects itself to this server and checks that it worked" onclick={() => copy(st!.setup_prompt ?? null, 'the Claude Code setup prompt')}><Copy aria-hidden="true" /> Copy setup prompt</Button>{/if}
           </div>
           <p class="text-muted-foreground text-[12px]">
             Channels: {st.channels.length ? st.channels.join(', ') : 'none found'}. The token changes every time the server starts; copy the config again after a restart. Claude Desktop reaches the server through the <span class="mono">mcp-remote</span> bridge, which its <span class="mono">npx</span> downloads. The first question about a build reads the game files once (seconds to a minute). Requests show in Activity.
@@ -119,6 +120,8 @@
         <span class="text-muted-foreground">Without the app, over stdio (no token):</span>
         <span class="mono">{st.stdio}</span>
         <Button variant="ghost" size="xs" onclick={() => copy(st!.stdio, 'the command')}><Copy aria-hidden="true" /> Copy</Button>
+        {#if st.stdio_prompt}<Button variant="ghost" size="xs" title="A prompt to paste into Claude Code: it sets up the command line server once (no token)" onclick={() => copy(st!.stdio_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude Code</Button>{/if}
+        {#if st.chat_prompt}<Button variant="ghost" size="xs" title="A prompt to paste into the Claude chat app (Claude Desktop): it walks you through adding the command line server to the app's config file" onclick={() => copy(st!.chat_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude chat</Button>{/if}
       </div>
     {/if}
     <TelemetrySection />

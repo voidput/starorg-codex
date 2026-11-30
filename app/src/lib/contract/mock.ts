@@ -72,6 +72,7 @@ const SAMPLES = samples as unknown as {
   set_starorg_guild: T.StarOrgStatus;
   import_smart_citizen: T.ImportReport;
   rescan_logs: T.RescanReport;
+  reset_character: T.ResetReport;
   query_strings: T.StringsPage;
   fleet_view: T.FleetView;
   fleet_import: T.FleetImportReport;
@@ -1585,6 +1586,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       fleet.imported_at = null;
       fleet.format = null;
       return fleetView(req);
+    },
+    reset_character: ({ req }) => {
+      const c = chan(req.target);
+      const who = SAMPLES.list_characters.characters.find((x) => x.id === req.character && !c.forgotten.has(x.id));
+      if (!who) fail('not-found', 'No such character in the logs.');
+      if (req.before && !/^\d{4}-\d{2}-\d{2}/.test(req.before)) fail('invalid', 'Give a date like 2026-05-01.');
+      // The mock's entries carry no times: a reset takes them all.
+      const removed = (c.owned.get(req.character) ?? []).map((b) => b.name);
+      if (!req.dry_run) c.owned.delete(req.character);
+      return { ...clone(SAMPLES.reset_character), channel: c.summary.channel, dry_run: req.dry_run, character: req.character, name: who!.name, before: removed.length, after: 0, removed };
     },
     forget_character: ({ req }) => {
       const c = chan(req.target);

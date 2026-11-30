@@ -219,6 +219,15 @@ fn samples() -> Value {
         })
         .unwrap()
     );
+    v["reset_character"] = json!(
+        b.reset_character(ResetCharacterRequest {
+            target: live(),
+            character: "1000000000001".into(),
+            before: None,
+            dry_run: true
+        })
+        .unwrap()
+    );
     // Separate inserts: one json! with every sample hits the macro recursion limit.
     for (k, x) in [
         ("fleet_view", json!(fleet_view)),
@@ -601,6 +610,9 @@ fn mcp_samples() -> (McpStatus, McpStatus) {
         claude_code: Some(crate::mcp::claude_code_config(url, token)),
         claude_desktop: Some(crate::mcp::claude_desktop_config(url, token)),
         stdio: crate::mcp::STDIO_COMMAND.into(),
+        setup_prompt: Some(starorg_mcp::setup::http_prompt(url, token)),
+        stdio_prompt: starorg_mcp::setup::STDIO_PROMPT.into(),
+        chat_prompt: starorg_mcp::setup::CHAT_PROMPT.into(),
         requests: vec![
             McpRequest {
                 time: "2026-11-14T21:31:02.114Z".into(),

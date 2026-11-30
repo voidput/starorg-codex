@@ -166,8 +166,19 @@ pub struct OwnedSet {
     pub schema: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geid: Option<String>,
+    /// The set was reset at this time (RFC 3339, UTC): a source dated at or before it is not
+    /// taken, so a re-scan of old logs or an old export does not bring the entries back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_at: Option<String>,
     #[serde(default)]
     pub entries: BTreeMap<String, OwnedEntry>,
+}
+
+/// `time` is at or before `at`, to the second. Both are RFC 3339 in UTC (a log line has
+/// milliseconds, other sources may not), so the first 19 characters compare as text.
+pub fn at_or_before(time: &str, at: &str) -> bool {
+    let cut = |t: &str| t.get(..19).map_or_else(|| t.to_string(), str::to_string);
+    cut(time) <= cut(at)
 }
 
 impl OwnedSet {
@@ -175,14 +186,51 @@ impl OwnedSet {
         Self {
             schema: SCHEMA,
             geid: geid.map(str::to_string),
+            reset_at: None,
             entries: BTreeMap::new(),
         }
     }
 
-    /// Union in one name; returns true when the name was new.
+    /// A source with this time is from before the set's reset and must not count.
+    pub fn before_reset(&self, time: Option<&str>) -> bool {
+        match (&self.reset_at, time) {
+            (Some(at), Some(t)) => at_or_before(t, at),
+            _ => false,
+        }
+    }
+
+    /// Reset the set at `at`: every source dated at or before it, or with no date, goes, and
+    /// entries left with no source go with it. Later sources are held back by
+    /// [`before_reset`](Self::before_reset). Returns the display names removed.
+    pub fn reset(&mut self, at: &str) -> Vec<String> {
+        let removed = self.drop_sources(at, true);
+        self.reset_at = Some(at.to_string());
+        removed
+    }
+
+    /// Drop the sources dated at or before `at` (and the undated ones with `undated`);
+    /// entries left with no source go. Returns the display names removed.
+    fn drop_sources(&mut self, at: &str, undated: bool) -> Vec<String> {
+        let mut removed = Vec::new();
+        self.entries.retain(|_, e| {
+            e.sources.retain(|s| match s.time.as_deref() {
+                Some(t) => !at_or_before(t, at),
+                None => !undated,
+            });
+            let keep = !e.sources.is_empty();
+            if !keep {
+                removed.push(e.name.clone());
+            }
+            keep
+        });
+        removed
+    }
+
+    /// Union in one name; returns true when the name was new. A source from before a reset
+    /// is not taken.
     pub fn add(&mut self, raw_name: &str, src: Source) -> bool {
         let key = normalize(raw_name);
-        if key.is_empty() {
+        if key.is_empty() || self.before_reset(src.time.as_deref()) {
             return false;
         }
         let mut new = false;
@@ -202,7 +250,18 @@ impl OwnedSet {
 
     /// Union another set's entries into this one: sources kept (earliest time per kind),
     /// ids unioned, favourite and ambiguous flags kept. Returns how many names were new.
-    pub fn absorb(&mut self, other: OwnedSet) -> usize {
+    pub fn absorb(&mut self, mut other: OwnedSet) -> usize {
+        // The newer reset counts for both: what either set dropped stays dropped.
+        let at = match (self.reset_at.take(), other.reset_at.take()) {
+            (Some(a), Some(b)) => Some(if at_or_before(&a, &b) { b } else { a }),
+            (a, b) => a.or(b),
+        };
+        if let Some(at) = at {
+            // Undated sources stay: they were taken after a reset, or nothing dates them.
+            self.drop_sources(&at, false);
+            other.drop_sources(&at, false);
+            self.reset_at = Some(at);
+        }
         let mut new = 0;
         for (k, e) in other.entries {
             match self.entries.get_mut(&k) {

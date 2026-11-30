@@ -85,6 +85,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   import_smart_citizen: [{ req: T.ImportRequest }, T.ImportReport];
   rescan_logs: [{ req: T.RescanRequest }, T.RescanReport];
   forget_character: [{ req: T.CharacterRequest }, T.CharactersView];
+  reset_character: [{ req: T.ResetCharacterRequest }, T.ResetReport];
   fleet_view: [{ req: T.FleetViewRequest }, T.FleetView];
   fleet_import: [{ req: T.FleetImportRequest }, T.FleetImportReport];
   fleet_match: [{ req: T.FleetMatchRequest }, T.FleetView];
@@ -195,6 +196,7 @@ export const COMMANDS = [
   'import_smart_citizen',
   'rescan_logs',
   'forget_character',
+  'reset_character',
   'fleet_view',
   'fleet_import',
   'fleet_match',
@@ -487,6 +489,7 @@ export const api = {
   importSmartCitizen: (req: T.ImportRequest) => call('import_smart_citizen', { req }),
   rescanLogs: (req: T.RescanRequest) => call('rescan_logs', { req }),
   forgetCharacter: (req: T.CharacterRequest) => call('forget_character', { req }),
+  resetCharacter: (req: T.ResetCharacterRequest) => call('reset_character', { req }),
   fleetView: (req: T.FleetViewRequest) => call('fleet_view', { req }),
   fleetImport: (req: T.FleetImportRequest) => call('fleet_import', { req }),
   fleetMatch: (req: T.FleetMatchRequest) => call('fleet_match', { req }),

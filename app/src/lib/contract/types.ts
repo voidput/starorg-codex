@@ -1668,6 +1668,32 @@ export interface ImportReport {
   empty_catalog: boolean;
   /** `replace`: entries of an earlier import this export no longer has. */
   removed: string[];
+  /** Nothing was taken: the export is older than the character's blueprint reset (its time). */
+  before_reset?: string | null;
+}
+
+/** Reset one character's owned blueprints (after a wipe). */
+export interface ResetCharacterRequest {
+  target: ChannelRef;
+  /** geid. */
+  character: string;
+  /** Keep what was received after this time: a date (`2026-05-01`) or an RFC 3339 UTC time.
+   *  Null: now, so nothing is kept. */
+  before?: string | null;
+  dry_run: boolean;
+}
+
+export interface ResetReport {
+  channel: string;
+  dry_run: boolean;
+  character: string;
+  name: string;
+  /** The reset time (RFC 3339, UTC). */
+  at: string;
+  before: number;
+  after: number;
+  /** Display names removed. */
+  removed: string[];
 }
 
 /** Re-read every log of a channel from the start. */
@@ -2071,6 +2097,12 @@ export interface McpStatus {
   claude_code: string | null;
   claude_desktop: string | null;
   stdio: string;
+  /** A prompt to paste into Claude Code that connects it to this run, while running. */
+  setup_prompt?: string | null;
+  /** The same for the CLI's stdio server (set up once, no token). */
+  stdio_prompt?: string;
+  /** The same for the Claude chat app (Claude Desktop), which walks the person through it. */
+  chat_prompt?: string;
   /** Newest first, at most 100. */
   requests: McpRequest[];
 }

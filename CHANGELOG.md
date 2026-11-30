@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.8.0](https://github.com/voidput/starorg-codex/compare/v1.7.0...v1.8.0) (2026-11-30)
+
+
+### Features
+
+* **app:** Mining table ranks places and shows patches, air, gravity and the climb to quantum ([32fccab](https://github.com/voidput/starorg-codex/commit/32fccab3f6f336e9cf5b2dad13d3ab075c8bcaab))
+* **data:** patch sizes on mining spawns and the game-bodies dataset ([8efedec](https://github.com/voidput/starorg-codex/commit/8efedecd0efb11f6dec75ed9df249304005e88a2))
+* Mining table ranks places with patches, air, gravity and the climb to quantum; game-bodies dataset ([54625f5](https://github.com/voidput/starorg-codex/commit/54625f58f0873a5de8d5a2bfdf194da0d8fac55a))
+
+
+### Bug Fixes
+
+* **app:** Commodities waits for the install list before it says No game channel ([98a57e7](https://github.com/voidput/starorg-codex/commit/98a57e7db823edbb3eefa36e9905075a06cdc8dd))
+* **core:** WHERE TO GET on ship items has no colour tags ([ce25c4e](https://github.com/voidput/starorg-codex/commit/ce25c4e6b1f10854a360322983174943346b732f))
+
 ## [1.7.0](https://github.com/voidput/starorg-codex/compare/v1.6.0...v1.7.0) (2026-11-29)
 
 

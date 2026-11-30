@@ -2748,6 +2748,7 @@ impl Backend for MockBackend {
                     ],
                 }],
                 removed,
+                before_reset: None,
             })
         })
     }
@@ -2820,6 +2821,47 @@ impl Backend for MockBackend {
                 };
             }
             Ok(characters_view(c))
+        })
+    }
+
+    fn reset_character(&self, req: ResetCharacterRequest) -> CmdResult<ResetReport> {
+        self.with_channel(&req.target, |c, _| {
+            let Some((_, name, _)) = CHARACTERS
+                .iter()
+                .find(|(id, _, _)| *id == req.character && !c.forgotten.contains(*id))
+            else {
+                return Err(AppError::new(
+                    ErrorCode::NotFound,
+                    "No such character in the logs.",
+                ));
+            };
+            let at = match req.before.as_deref() {
+                Some(t) => {
+                    starorg_core::blueprints::repair::parse_reset_time(t).ok_or_else(|| {
+                        AppError::new(ErrorCode::Invalid, "Give a date like 2026-05-01.")
+                    })?
+                }
+                None => "2026-11-30T12:00:00Z".to_string(),
+            };
+            // The mock's entries carry no times: a reset takes them all.
+            let removed: Vec<String> = c
+                .owned
+                .get(&req.character)
+                .map(|set| set.iter().map(|b| b.name.clone()).collect())
+                .unwrap_or_default();
+            if !req.dry_run {
+                c.owned.remove(&req.character);
+            }
+            Ok(ResetReport {
+                channel: c.summary.channel.clone(),
+                dry_run: req.dry_run,
+                character: req.character.clone(),
+                name: (*name).into(),
+                at,
+                before: removed.len() as u32,
+                after: 0,
+                removed,
+            })
         })
     }
 

@@ -200,6 +200,9 @@ pub trait Backend:
     fn rescan_logs(&self, req: RescanRequest) -> CmdResult<RescanReport>;
     /// Deletes one character's owned set (`<geid>.json`) and its entry in the character list.
     fn forget_character(&self, req: CharacterRequest) -> CmdResult<CharactersView>;
+    /// Reset one character's owned blueprints: what was received up to the reset time goes
+    /// and stays gone on a re-scan; dry run first, then confirm.
+    fn reset_character(&self, req: ResetCharacterRequest) -> CmdResult<ResetReport>;
 
     /// Catalogue, fleet and ship-name settings of one channel (addendum §6).
     fn fleet_view(&self, req: FleetViewRequest) -> CmdResult<FleetView>;
@@ -381,6 +384,7 @@ commands! {
     import_smart_citizen(req: ImportRequest) -> ImportReport;
     rescan_logs(req: RescanRequest) -> RescanReport;
     forget_character(req: CharacterRequest) -> CharactersView;
+    reset_character(req: ResetCharacterRequest) -> ResetReport;
     fleet_view(req: FleetViewRequest) -> FleetView;
     fleet_import(req: FleetImportRequest) -> FleetImportReport;
     fleet_match(req: FleetMatchRequest) -> FleetView;
@@ -507,6 +511,7 @@ macro_rules! contract_handler {
             $crate::contract::import_smart_citizen,
             $crate::contract::rescan_logs,
             $crate::contract::forget_character,
+            $crate::contract::reset_character,
             $crate::contract::fleet_view,
             $crate::contract::fleet_import,
             $crate::contract::fleet_match,
@@ -687,6 +692,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "import_smart_citizen",
     "rescan_logs",
     "forget_character",
+    "reset_character",
     "fleet_view",
     "fleet_import",
     "fleet_match",
