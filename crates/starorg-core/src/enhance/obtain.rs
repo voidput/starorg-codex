@@ -573,6 +573,26 @@ pub fn block(
     ))
 }
 
+/// Entity classes (lower case) of the items a vehicle carries: components, ship weapons,
+/// missiles and bombs.
+fn ship_item_classes(gd: &GameData) -> std::collections::BTreeSet<String> {
+    let ship_weapons = gd
+        .weapons
+        .iter()
+        .filter(|w| w.class == crate::model::WeaponClass::Ship)
+        .map(|w| &w.item);
+    gd.components
+        .iter()
+        .map(|c| &c.item)
+        .chain(gd.missiles.iter().map(|m| &m.item))
+        .chain(ship_weapons)
+        .map(|i| {
+            let name = i.record_name.as_str();
+            name.rsplit('.').next().unwrap_or(name).to_ascii_lowercase()
+        })
+        .collect()
+}
+
 /// Offer a block for every class the hints give a description key for (and that key is in
 /// stock, or filled by missing-names); the namesake rule decides shared keys, and an owned key is extended.
 pub fn generate(en: &mut Engine, gd: &GameData, hints: &ObtainHints) {
@@ -580,6 +600,18 @@ pub fn generate(en: &mut Engine, gd: &GameData, hints: &ObtainHints) {
     let p = en.profile;
     let idx = Index::new(gd, stock);
     let empty = ItemObtain::default();
+    // The vehicle loadout screen shows a ship item's description as plain text: an EM tag
+    // would be printed as written. Blocks on ship components, ship weapons and missiles
+    // carry no tags.
+    let ship_items = ship_item_classes(gd);
+    let untagged = Profile {
+        mission: super::profile::Mission {
+            header_em: 0,
+            label_em: 0,
+            ..p.mission.clone()
+        },
+        ..p.clone()
+    };
     let claims: Vec<Claim> = hints
         .desc
         .iter()
@@ -596,7 +628,11 @@ pub fn generate(en: &mut Engine, gd: &GameData, hints: &ObtainHints) {
             let text = block(
                 info,
                 &idx.crafted(&class),
-                p,
+                if ship_items.contains(&class) {
+                    &untagged
+                } else {
+                    p
+                },
                 hints.prices_fetched.as_deref(),
             )?;
             Some(Claim {
@@ -1175,6 +1211,42 @@ mod tests {
             v("item_Descbehr_rifle_01")
         );
         assert!(v("item_Descagri").contains("<EM4>Mined:</EM4> Lyria"));
+        // The same rifle as a ship item (a component, a ship weapon or a missile): the
+        // vehicle loadout screen prints tags as written, so its block has none.
+        for ship in [
+            GameData {
+                components: vec![crate::model::Component {
+                    item: crate::model::ItemIdentity {
+                        record_name: "EntityClassDefinition.BEHR_Rifle_01".into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }],
+                ..gd()
+            },
+            GameData {
+                weapons: vec![crate::model::Weapon {
+                    item: crate::model::ItemIdentity {
+                        record_name: "EntityClassDefinition.BEHR_Rifle_01".into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }],
+                ..gd()
+            },
+        ] {
+            let out = generate_with(&ship, &s, &p, &NoneOwned, None, Some(&hints()));
+            let line = s.find("item_Descbehr_rifle_01").unwrap();
+            let text = out.edits[&line].value(s.value_at(line).unwrap());
+            assert!(text.contains("\\n\\nWHERE TO GET\\nLoot: "), "{text}");
+            assert!(!text.contains("<EM"), "{text}");
+            let line = s.find("item_Descagri").unwrap();
+            assert!(
+                out.edits[&line]
+                    .value(s.value_at(line).unwrap())
+                    .contains("<EM4>Mined:</EM4>")
+            );
+        }
         // Off, or no hints: nothing.
         let off = Profile {
             obtain: false,
