@@ -2973,3 +2973,38 @@ fn a_cached_build_diff_compares_only_the_datasets_both_hold() {
     assert_eq!(e.code, ErrorCode::Invalid);
     assert!(e.message.contains("no dataset in common"), "{}", e.message);
 }
+
+/// "Read game data" takes no progress callback, so its steps reach the window through the
+/// job feed: every step in order, each with its own label, then the end. Before the feed the
+/// read ran with no bar at all.
+#[test]
+fn read_game_data_reports_its_steps_to_the_window() {
+    let f = Fake::new();
+    f.setup_live();
+    let seen: Arc<Mutex<Vec<JobProgress>>> = Arc::default();
+    let log = seen.clone();
+    f.backend
+        .job_feed()
+        .set_sink(Arc::new(move |p| log.lock().unwrap().push(p)));
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    let reads: Vec<&JobProgress> = seen.iter().filter(|p| p.kind == JobKind::Extract).collect();
+    let id = &reads[0].job;
+    assert!(
+        reads.iter().all(|p| &p.job == id && p.steps == 5),
+        "{reads:?}"
+    );
+    let running: Vec<u32> = reads
+        .iter()
+        .filter(|p| p.phase == JobPhase::Running)
+        .map(|p| p.step)
+        .collect();
+    let mut steps = running.clone();
+    steps.dedup();
+    assert_eq!(steps, [1, 2, 3, 4, 5], "{running:?}");
+    assert!(reads.iter().any(|p| p.label == "Reading mining data"));
+    assert_eq!(reads.last().unwrap().phase, JobPhase::Done);
+    assert_eq!(reads.last().unwrap().detail, None);
+}

@@ -164,11 +164,36 @@ struct Mem {
 /// Called with a line worth showing in the app's Activity (extractions).
 pub type Notify = Arc<dyn Fn(String) + Send + Sync>;
 
+/// What the store is doing with one dataset that was not ready, for a progress display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadStep {
+    /// Asking the prebuilt dumps for it.
+    Downloading,
+    /// Extracting it from the game files.
+    Extracting,
+    /// Ready (downloaded or extracted).
+    Done,
+    /// It could not be extracted.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadEvent {
+    pub channel: String,
+    pub dataset: String,
+    pub step: ReadStep,
+}
+
+/// Called as a dataset that was not ready is downloaded or extracted. A dataset served from
+/// the cache makes no call.
+pub type OnRead = Arc<dyn Fn(ReadEvent) + Send + Sync>;
+
 pub struct Store {
     pub cfg: StoreConfig,
     mem: Mutex<Mem>,
     extracting: Mutex<()>,
     notify: Option<Notify>,
+    on_read: Option<OnRead>,
 }
 
 /// A download filled and written to a temp file, waiting to be swapped in.
@@ -315,6 +340,22 @@ impl Store {
             mem: Mutex::default(),
             extracting: Mutex::new(()),
             notify: None,
+            on_read: None,
+        }
+    }
+
+    pub fn with_on_read(mut self, on_read: OnRead) -> Self {
+        self.on_read = Some(on_read);
+        self
+    }
+
+    fn reading(&self, ch: &ChannelSource, dataset: &str, step: ReadStep) {
+        if let Some(f) = &self.on_read {
+            f(ReadEvent {
+                channel: ch.name.clone(),
+                dataset: dataset.to_string(),
+                step,
+            });
         }
     }
 
@@ -934,6 +975,7 @@ impl Store {
             && dataset != starorg_gamedata::strings::NAME
             && p.enabled()
         {
+            self.reading(ch, dataset, ReadStep::Downloading);
             match p
                 .fetch(&ch.name, b, dataset)
                 .and_then(|f| self.finish_download(ch, dir, dataset, f))
@@ -974,6 +1016,7 @@ impl Store {
                 ch.name, d.tag, d.revision, m.seconds
             ));
             self.recorded(dir, &m);
+            self.reading(ch, dataset, ReadStep::Done);
             return Ok(());
         }
         // Current, and not (or no longer known to be) of an older revision: a download that
@@ -990,6 +1033,7 @@ impl Store {
             "MCP: extracting {dataset} for {} ({build}), once per build",
             ch.name
         ));
+        self.reading(ch, dataset, ReadStep::Extracting);
         let m = match self.cfg.extractor.extract(&ch.p4k, dataset, dir) {
             Ok(m) => m,
             // The new revision refused and no extraction: the older one still holds.
@@ -999,7 +1043,10 @@ impl Store {
                 ));
                 return Ok(());
             }
-            Err(e) => return tool_err(format!("{dataset}: {e}")),
+            Err(e) => {
+                self.reading(ch, dataset, ReadStep::Failed);
+                return tool_err(format!("{dataset}: {e}"));
+            }
         };
         self.say(format!(
             "MCP: {dataset} ready in {:.1} s{}",
@@ -1013,6 +1060,7 @@ impl Store {
         }
         self.stamp(dir, dataset, stamps::LOCAL, m.sha256.as_deref())?;
         self.recorded(dir, &m);
+        self.reading(ch, dataset, ReadStep::Done);
         Ok(())
     }
 
@@ -1343,6 +1391,24 @@ mod tests {
         assert!(s2.json_in(live2, &d, "game-law", false).is_err());
         s2.json(live2, "game-law").unwrap();
         assert_eq!(fake.0.load(Ordering::SeqCst), 4);
+    }
+
+    /// A dataset that is not ready reports that it is being extracted and when it is done; one
+    /// served from the cache reports nothing.
+    #[test]
+    fn a_read_reports_each_dataset_it_extracts() {
+        let dir = tempfile::tempdir().unwrap();
+        let seen: Arc<Mutex<Vec<(String, String, ReadStep)>>> = Arc::default();
+        let log = seen.clone();
+        let s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0)))).with_on_read(Arc::new(
+            move |e| log.lock().unwrap().push((e.channel, e.dataset, e.step)),
+        ));
+        let live = s.channel(Some("LIVE")).unwrap();
+        s.json(live, "game-loot").unwrap();
+        s.json(live, "game-loot").unwrap();
+        let got = seen.lock().unwrap().clone();
+        let want = |step| ("LIVE".to_string(), "game-loot".to_string(), step);
+        assert_eq!(got, [want(ReadStep::Extracting), want(ReadStep::Done)]);
     }
 
     struct FakeDump {

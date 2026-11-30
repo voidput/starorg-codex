@@ -1596,6 +1596,7 @@ impl Backend for MockBackend {
                     steps: n,
                     label: "Stopped".into(),
                     cancellable: false,
+                    detail: None,
                 });
                 self.log(
                     LogLevel::Info,
@@ -1622,6 +1623,7 @@ impl Backend for MockBackend {
                     (*label).into()
                 },
                 cancellable: i < 3,
+                detail: None,
             });
             if !self.delay.is_zero() {
                 std::thread::sleep(self.delay);
@@ -1753,6 +1755,7 @@ impl Backend for MockBackend {
                 format!("Applied to {ch_name}")
             },
             cancellable: false,
+            detail: None,
         });
         self.log(
             if rep.warnings.is_empty() {

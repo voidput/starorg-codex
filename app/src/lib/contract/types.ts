@@ -111,6 +111,8 @@ export interface JobProgress {
   steps: number;
   label: string;
   cancellable: boolean;
+  /** What the step is doing right now, when it says: the dataset being read and where from. */
+  detail?: string | null;
 }
 
 // Setup ---------------------------------------------------------------------------------

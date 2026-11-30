@@ -66,6 +66,13 @@ data: when it is not read yet or the cache is from an older version (footer `cac
 press **Read game data** in the preview (about 10 s; reads `Data.p4k` into the cache and
 writes nothing to the game), no apply needed.
 
+While a read runs, the top bar shows it: the step (`3 of 5`), how long it has run, and under
+the bar the dataset being read and where from ("mining: downloading prebuilt data", "bodies:
+reading the game files (2 read)"). A step can cover several datasets, so the step number may
+stay while that line changes; the moving stripe on the bar only shows the app is working.
+Screens that wait for the data (Commodities, Loot) show the same bar under their **Read game
+data** button. A dataset that could not be read is named there and in Activity.
+
 - **Ships, Components, Ship weapons, FPS weapons, Missiles:** a stats block in descriptions
   (speeds, shields, damage, fire rate, range, ...). Each line can be switched on or off.
 - **Name tags:** short tags in item names, such as `[IND-S2-A]` (class, size, grade), built in
