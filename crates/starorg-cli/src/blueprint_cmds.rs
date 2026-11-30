@@ -1,4 +1,4 @@
-//! `blueprints scan|characters|list|use|import|reimport|rescan` (addendum §3, §4).
+//! `blueprints scan|characters|list|use|import|reimport|rescan|reset` (addendum §3, §4).
 
 use crate::apply_cmds::{ctx, find_channel, install, lookup, register, source};
 use crate::commands::{JSON_SCHEMA, fail};
@@ -72,7 +72,108 @@ pub fn run(g: &GlobalOpts, cmd: BlueprintCmd) -> ExitCode {
             dry_run,
             replace,
         } => rescan_cmd(g, &channel, dry_run, replace),
+        BlueprintCmd::Reset {
+            character,
+            channel,
+            before,
+            dry_run,
+        } => reset_cmd(g, &channel, &character, before.as_deref(), dry_run),
     }
+}
+
+fn reset_cmd(
+    g: &GlobalOpts,
+    channel: &str,
+    who: &str,
+    before: Option<&str>,
+    dry_run: bool,
+) -> ExitCode {
+    let at = match before {
+        Some(t) => match repair::parse_reset_time(t) {
+            Some(at) => at,
+            None => {
+                return fail(
+                    g,
+                    exit::USAGE,
+                    "usage",
+                    "--before takes a date (2026-05-01) or a UTC time (2026-05-01T10:00:00Z)",
+                );
+            }
+        },
+        None => fsutil::rfc3339(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()),
+        ),
+    };
+    let c = match ctx(g) {
+        Ok(c) => c,
+        Err(e) => return e,
+    };
+    let i = match install(g) {
+        Ok(i) => i,
+        Err(e) => return e,
+    };
+    let ch = match find_channel(g, &i, channel) {
+        Ok(ch) => ch,
+        Err(e) => return e,
+    };
+    let id = match register(g, &c, &i) {
+        Ok(id) => id,
+        Err(e) => return e,
+    };
+    let data = c.dirs.channel_dir(&id, &ch.name);
+    let _lock = if dry_run {
+        None
+    } else {
+        match blueprint_lock(&c, &id, ch) {
+            Ok(l) => Some(l),
+            Err(e) => return fail(g, exit::SKIPPED, "busy", &e),
+        }
+    };
+    let mut store = match Store::load(&data) {
+        Ok(s) => s,
+        Err(e) => return fail(g, exit::ERROR, "io", &e),
+    };
+    let gid = match store.characters.resolve(who) {
+        Ok(gid) => gid,
+        Err(e) => return fail(g, exit::USAGE, "usage", &e.to_string()),
+    };
+    let rep = match repair::reset_character(&data, &mut store, &gid, &at) {
+        Ok(r) => r,
+        Err(e) => return fail(g, exit::ERROR, "io", &e),
+    };
+    if !dry_run && let Err(e) = store.save(&data) {
+        return fail(g, exit::ERROR, "io", &e);
+    }
+    if g.json {
+        println!(
+            "{}",
+            json!({ "schema": JSON_SCHEMA, "command": "blueprints reset", "channel": ch.name,
+                    "dry_run": dry_run, "written": !dry_run, "report": rep })
+        );
+    } else if !g.quiet {
+        println!(
+            "{}: {}: {} -> {} blueprints, reset at {}{}",
+            ch.name,
+            rep.name,
+            rep.before,
+            rep.after,
+            rep.at,
+            if dry_run {
+                " [dry run: nothing written]"
+            } else {
+                ""
+            }
+        );
+        for n in &rep.removed {
+            println!("    - {n}");
+        }
+        if !dry_run {
+            println!("  re-apply so the [Owned] markers update");
+        }
+    }
+    ExitCode::from(exit::OK)
 }
 
 pub(crate) fn blueprint_lock(c: &Ctx, id: &str, ch: &Channel) -> Result<Lock, String> {
@@ -765,7 +866,7 @@ fn import_cmd(
         .unwrap_or_else(|| geid.clone());
     let mut code = exit::OK;
     let mut wrote = false;
-    if rep.empty_catalog && !dry_run {
+    if (rep.empty_catalog || rep.before_reset.is_some()) && !dry_run {
         code = exit::ERROR;
     } else if !dry_run {
         if let Err(e) = store.save(&data) {
@@ -818,6 +919,11 @@ fn import_cmd(
             println!("  ambiguous: {} -> {}", a.name, a.candidates.join(", "));
         }
         println!("  owned after import: {count_after}");
+    }
+    if let Some(at) = &rep.before_reset {
+        eprintln!(
+            "starorg-codex: this export is from before {name}'s blueprints were reset ({at}); nothing imported. Export again from Smart Citizen."
+        );
     }
     if rep.empty_catalog {
         let msg = "no blueprint names to match against: this build's GameData has no named blueprints; nothing imported";

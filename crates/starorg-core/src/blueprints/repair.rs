@@ -551,6 +551,81 @@ pub fn rebuild_from_logs(
     })
 }
 
+/// What [`reset_character`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ResetReport {
+    pub id: String,
+    pub name: String,
+    /// The reset time (RFC 3339, UTC): what was received at or before it is gone.
+    pub at: String,
+    pub before: usize,
+    pub after: usize,
+    /// Display names removed.
+    pub removed: Vec<String>,
+}
+
+/// Reset one character's owned blueprints at `at` (RFC 3339, UTC): everything received at or
+/// before it goes, from every source, and stays gone when the logs are read again or an older
+/// export is imported. Blueprints received later are kept and new ones are added as before.
+/// Changes `store`; the caller saves it (a save backs the store up first), or does not for a
+/// dry run.
+pub fn reset_character(
+    channel_data: &Path,
+    store: &mut Store,
+    who: &str,
+    at: &str,
+) -> Result<ResetReport, String> {
+    let id = store.characters.canonical(who);
+    let name = store
+        .characters
+        .characters
+        .get(&id)
+        .map(|c| c.name.clone())
+        .ok_or_else(|| "no such character".to_string())?;
+    store.backup = Some(backup_dir(channel_data, "reset"));
+    let set = store.set_mut(channel_data, &id)?;
+    let before = set.entries.len();
+    let removed = set.reset(at);
+    Ok(ResetReport {
+        id,
+        name,
+        at: at.to_string(),
+        before,
+        after: set.entries.len(),
+        removed,
+    })
+}
+
+/// A reset time from what the user gave: a date (`2026-05-01`, the start of that day, UTC) or
+/// a full RFC 3339 UTC time. `None` is not a time this reads.
+pub fn parse_reset_time(text: &str) -> Option<String> {
+    let t = text.trim();
+    let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
+    let date_ok = |d: &str| {
+        let p: Vec<&str> = d.split('-').collect();
+        p.len() == 3
+            && digits(p[0], 4)
+            && digits(p[1], 2)
+            && digits(p[2], 2)
+            && (1..=12).contains(&p[1].parse::<u32>().unwrap_or(0))
+            && (1..=31).contains(&p[2].parse::<u32>().unwrap_or(0))
+    };
+    if date_ok(t) {
+        return Some(format!("{t}T00:00:00Z"));
+    }
+    let (d, rest) = t.split_once('T')?;
+    let clock = rest.strip_suffix('Z')?;
+    let hms = clock.split('.').next()?;
+    let p: Vec<&str> = hms.split(':').collect();
+    let ok = date_ok(d)
+        && p.len() == 3
+        && p.iter().all(|x| digits(x, 2))
+        && p[0] < "24"
+        && p[1] < "60"
+        && p[2] < "61";
+    ok.then(|| format!("{d}T{hms}Z"))
+}
+
 /// Drop source `kind` from every entry (every source when `all`); entries left with no source
 /// go. Returns the display names removed.
 pub fn strip(set: &mut OwnedSet, kind: &str, all: bool) -> Vec<String> {
@@ -574,6 +649,95 @@ pub fn strip(set: &mut OwnedSet, kind: &str, all: bool) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::blueprints::{Characters, SOURCE_SMART_CITIZEN, Source, load_characters, load_set};
+
+    /// A reset drops what was received up to its time, keeps what came later, and a re-scan
+    /// of the old logs, an old export or a merge does not bring anything back.
+    #[test]
+    fn reset_drops_the_past_and_it_stays_gone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path();
+        let mut store = Store::default();
+        store.characters.seen(
+            "1001",
+            Some("77"),
+            "Test_Pilot",
+            Some("2026-03-01T00:00:00.000Z"),
+        );
+        let s = store.set_mut(data, "1001").unwrap();
+        s.add("Old Rifle", src(SOURCE_LOG, "2026-01-02T03:04:05.000Z"));
+        s.add(
+            "Old Import",
+            src(SOURCE_SMART_CITIZEN, "2026-01-05T00:00:00Z"),
+        );
+        s.add("New Helmet", src(SOURCE_LOG, "2026-03-02T00:00:00.000Z"));
+        s.add("Both", src(SOURCE_LOG, "2026-01-02T00:00:00.000Z"));
+        s.add("Both", src(SOURCE_SMART_CITIZEN, "2026-03-05T00:00:00Z"));
+        let rep = reset_character(data, &mut store, "1001", "2026-02-01T00:00:00Z").unwrap();
+        assert_eq!((rep.before, rep.after), (4, 2));
+        assert_eq!(rep.removed, vec!["Old Import", "Old Rifle"]);
+        assert_eq!(rep.name, "Test_Pilot");
+        let s = store.set_mut(data, "1001").unwrap();
+        // The entry that also has a later source stays, with that source only.
+        assert_eq!(s.entries["both"].sources.len(), 1);
+        assert_eq!(s.entries["both"].sources[0].kind, SOURCE_SMART_CITIZEN);
+        // Old lines are held back, to the second; later ones are taken.
+        assert!(!s.add("Old Rifle", src(SOURCE_LOG, "2026-01-02T03:04:05.000Z")));
+        assert!(!s.add("Edge", src(SOURCE_LOG, "2026-02-01T00:00:00.999Z")));
+        assert!(s.add("After", src(SOURCE_LOG, "2026-02-01T00:00:01.000Z")));
+        // Saved with a backup, and an emptied set is still written (it carries the time).
+        store.mark_characters();
+        store.save(data).unwrap();
+        reset_character(data, &mut store, "1001", "2026-12-01T00:00:00Z").unwrap();
+        store.mark_characters();
+        store.save(data).unwrap();
+        let on_disk = load_set(data, "1001").unwrap();
+        assert!(on_disk.entries.is_empty());
+        assert_eq!(on_disk.reset_at.as_deref(), Some("2026-12-01T00:00:00Z"));
+        assert!(crate::blueprints::dir(data).join(BACKUPS).exists());
+        // An unknown character is refused.
+        assert!(reset_character(data, &mut store, "9", "2026-12-01T00:00:00Z").is_err());
+    }
+
+    /// A character that gets a new geid after its reset keeps the reset: the old set merged
+    /// into the new one brings back nothing from before it.
+    #[test]
+    fn a_merge_keeps_the_reset() {
+        let mut old = OwnedSet::new(Some("1001"));
+        old.add("Old Rifle", src(SOURCE_LOG, "2026-01-02T00:00:00.000Z"));
+        old.add("Kept", src(SOURCE_LOG, "2026-04-01T00:00:00.000Z"));
+        let mut new = OwnedSet::new(Some("2002"));
+        new.reset("2026-02-01T00:00:00Z");
+        assert_eq!(new.absorb(old), 1);
+        assert_eq!(new.entries.keys().collect::<Vec<_>>(), vec!["kept"]);
+        // The later of two resets wins.
+        let mut other = OwnedSet::new(Some("3003"));
+        other.reset("2026-05-01T00:00:00Z");
+        new.absorb(other);
+        assert_eq!(new.reset_at.as_deref(), Some("2026-05-01T00:00:00Z"));
+        assert!(new.entries.is_empty());
+    }
+
+    #[test]
+    fn reset_time_is_a_date_or_a_utc_time() {
+        assert_eq!(
+            parse_reset_time(" 2026-05-01 ").as_deref(),
+            Some("2026-05-01T00:00:00Z")
+        );
+        assert_eq!(
+            parse_reset_time("2026-05-01T10:20:30.123Z").as_deref(),
+            Some("2026-05-01T10:20:30Z")
+        );
+        for bad in [
+            "",
+            "yesterday",
+            "2026-13-01",
+            "2026-05-01T10:20:30",
+            "2026-05-01T25:00:00Z",
+            "26-05-01",
+        ] {
+            assert_eq!(parse_reset_time(bad), None, "{bad}");
+        }
+    }
 
     fn src(kind: &str, t: &str) -> Source {
         Source {

@@ -316,6 +316,17 @@ type and are written on the next apply.
 - **Fix owned blueprints:** after a character reset or wipe, **Re-scan game logs** reads every log
   again from the start and **Re-import from Smart Citizen** imports the last export again. Both
   show what changes before writing. Re-apply afterwards so the markers update.
+- **Reset blueprints** (same card): for after a wipe, when the game took your blueprints but
+  the app still lists them. Pick the character; the app removes every blueprint it has for that
+  character, from the game logs, Smart Citizen and StarOrg Tools. They stay removed: reading
+  the old logs again or importing an export made before the reset adds nothing, and a new
+  character id after the wipe keeps the reset. Blueprints you receive afterwards are added as
+  usual. If you have played since the wipe, give the day of the wipe in *Keep blueprints
+  received from this day on* (the day starts at 00:00 UTC) and the later ones are kept. You see the list before
+  anything is removed, and a copy of the store goes to `blueprints/backups/` first. StarOrg
+  Tools keeps its own list on the server: a pull leaves out what it dates before the reset,
+  but clear the list there too. CLI: `starorg-codex blueprints reset --character <name>
+  [--before 2026-05-01] [--dry-run]`.
 - **Markers in game** sums up which markers are on and links to Enhancements -> Blueprints.
 
 ## Ships

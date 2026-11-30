@@ -1971,6 +1971,37 @@ pub struct ImportReport {
     /// `replace`: entries of an earlier import this export no longer has.
     #[serde(default)]
     pub removed: Vec<String>,
+    /// Nothing was taken: the export is older than the character's blueprint reset (the
+    /// reset time).
+    #[serde(default)]
+    pub before_reset: Option<String>,
+}
+
+/// Reset one character's owned blueprints (after a wipe).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResetCharacterRequest {
+    pub target: ChannelRef,
+    /// geid.
+    pub character: String,
+    /// Keep what was received after this time: a date (`2026-05-01`) or an RFC 3339 UTC
+    /// time. `None`: now, so nothing is kept.
+    #[serde(default)]
+    pub before: Option<String>,
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResetReport {
+    pub channel: String,
+    pub dry_run: bool,
+    pub character: String,
+    pub name: String,
+    /// The reset time (RFC 3339, UTC).
+    pub at: String,
+    pub before: u32,
+    pub after: u32,
+    /// Display names removed.
+    pub removed: Vec<String>,
 }
 
 /// Re-read every log of a channel from the start.

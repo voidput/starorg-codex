@@ -15998,6 +15998,7 @@
         "name": "Sample Undersuit"
       }
     ],
+    "before_reset": null,
     "dry_run": true,
     "duplicates": 0,
     "empty_catalog": false,
@@ -21723,6 +21724,25 @@
     "replace": false,
     "replace_refused": null,
     "warnings": []
+  },
+  "reset_character": {
+    "after": 0,
+    "at": "2026-11-30T12:00:00Z",
+    "before": 8,
+    "channel": "LIVE",
+    "character": "1000000000001",
+    "dry_run": true,
+    "name": "Pilot_A",
+    "removed": [
+      "Synthetic Rifle Mk1",
+      "Synthetic Armor Core",
+      "Test Pistol Variant",
+      "Sample Helmet Grey",
+      "Synthetic Cooler S2",
+      "Synthetic Cannon S3",
+      "Sample Medical Gun",
+      "Test Multitool"
+    ]
   },
   "review_patch_repo": {
     "commit": "3333333333333333333333333333333333333333",

@@ -1082,6 +1082,89 @@ fn an_old_store_with_a_reset_character_is_repaired_once() {
     );
 }
 
+/// Reset blueprints: the dry run writes nothing, the real one removes what was received up
+/// to the day given, keeps the rest, and backs the store up. A bad date and an unknown
+/// character are refused.
+#[test]
+fn reset_character_removes_the_past_and_keeps_the_rest() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    let s = f.setup_live();
+    let data = f.dirs.channel_dir(&s.install, "LIVE");
+    let bp = data.join("blueprints");
+    std::fs::create_dir_all(&bp).unwrap();
+    std::fs::write(
+        bp.join("characters.json"),
+        r#"{"repair": 1, "characters": {
+            "100001": {"account_id": "800", "name": "Test_Pilot", "last_seen": "2026-06-01T00:00:00.000Z"}}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        bp.join("100001.json"),
+        r#"{"schema": 1, "geid": "100001", "entries": {
+            "fake rifle kestrel": {"name": "Fake Rifle Kestrel",
+              "sources": [{"kind": "import:smart-citizen", "time": "2026-01-05T00:00:00Z"}]},
+            "test helmet": {"name": "Test Helmet",
+              "sources": [{"kind": "starorg:Test Org", "time": "2026-05-20T10:00:00Z"}]}}}"#,
+    )
+    .unwrap();
+    let req = |before: Option<&str>, dry_run| ResetCharacterRequest {
+        target: f.live(),
+        character: "100001".into(),
+        before: before.map(Into::into),
+        dry_run,
+    };
+    let set = || std::fs::read_to_string(bp.join("100001.json")).unwrap();
+    let before = set();
+    let r = f
+        .backend
+        .reset_character(req(Some("2026-05-01"), true))
+        .unwrap();
+    assert!(r.dry_run && r.name == "Test_Pilot", "{r:?}");
+    assert_eq!((r.before, r.after), (2, 1));
+    assert_eq!(r.removed, ["Fake Rifle Kestrel"]);
+    assert_eq!(r.at, "2026-05-01T00:00:00Z");
+    assert_eq!(set(), before, "dry run: nothing written");
+    assert!(!bp.join("backups").exists());
+
+    let e = f
+        .backend
+        .reset_character(req(Some("last week"), false))
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    let e = f
+        .backend
+        .reset_character(ResetCharacterRequest {
+            character: "999".into(),
+            ..req(None, false)
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
+    assert_eq!(set(), before);
+
+    let r = f
+        .backend
+        .reset_character(req(Some("2026-05-01"), false))
+        .unwrap();
+    assert_eq!(r.removed, ["Fake Rifle Kestrel"]);
+    assert!(set().contains("Test Helmet") && !set().contains("Kestrel"));
+    assert!(
+        set().contains(r#""reset_at": "2026-05-01T00:00:00Z""#),
+        "{}",
+        set()
+    );
+    assert_eq!(std::fs::read_dir(bp.join("backups")).unwrap().count(), 1);
+
+    // No day given: now, so nothing is left.
+    let r = f.backend.reset_character(req(None, false)).unwrap();
+    assert_eq!((r.before, r.after), (1, 0));
+    let mine = f.backend.list_characters(f.live()).unwrap();
+    let me = mine.characters.iter().find(|c| c.id == "100001").unwrap();
+    assert_eq!(me.owned, 0);
+}
+
 /// A reset that also changed the account (nothing proves one character): no merge, but
 /// auto uses the character that owns something and says so; a setting naming a merged geid
 /// shows the kept one.

@@ -111,6 +111,10 @@ pub struct ImportReport {
     pub exported_at: Option<String>,
     /// The catalog was empty: nothing can match.
     pub empty_catalog: bool,
+    /// Nothing was taken: the export is from before the character's blueprints were reset
+    /// (the reset time).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_reset: Option<String>,
 }
 
 impl ImportReport {
@@ -139,6 +143,16 @@ pub fn merge_with(
     replace: bool,
 ) -> ImportReport {
     let idx = index(catalog);
+    // An export from before the set's reset says what was owned then: nothing is taken.
+    if set.before_reset(export.exported_at.as_deref()) {
+        return ImportReport {
+            total: export.blueprints.len(),
+            exported_at: export.exported_at.clone(),
+            empty_catalog: idx.is_empty(),
+            before_reset: set.reset_at.clone(),
+            ..ImportReport::default()
+        };
+    }
     let before: BTreeSet<String> = set.entries.keys().cloned().collect();
     let mut stripped: Vec<(String, String)> = Vec::new();
     if replace && !idx.is_empty() {
@@ -401,6 +415,32 @@ mod tests {
         let mut keep = set.clone();
         let r = merge_with(&fewer, &ListCatalog::default(), &mut keep, true);
         assert!(r.removed.is_empty() && keep == set);
+    }
+
+    /// An export older than the set's reset gives nothing; a newer one imports as usual.
+    #[test]
+    fn an_export_from_before_a_reset_is_not_taken() {
+        let old = parse_export(
+            br#"{"version": 1, "exportedAt": "2026-01-05T00:00:00.000Z",
+                "blueprints": [{"name": "Already Logged", "completed": true}]}"#,
+        )
+        .unwrap();
+        let mut set = OwnedSet::new(Some("1001"));
+        set.reset("2026-02-01T00:00:00Z");
+        for replace in [false, true] {
+            let r = merge_with(&old, &catalog(), &mut set, replace);
+            assert_eq!(r.before_reset.as_deref(), Some("2026-02-01T00:00:00Z"));
+            assert!(!r.changes() && set.entries.is_empty(), "{r:?}");
+            assert_eq!(r.total, 1);
+        }
+        let new = parse_export(
+            br#"{"version": 1, "exportedAt": "2026-03-05T00:00:00.000Z",
+                "blueprints": [{"name": "Already Logged", "completed": true}]}"#,
+        )
+        .unwrap();
+        let r = merge(&new, &catalog(), &mut set);
+        assert_eq!(r.before_reset, None);
+        assert_eq!(r.imported, vec!["Already Logged"]);
     }
 
     #[test]

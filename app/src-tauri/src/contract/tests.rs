@@ -219,6 +219,15 @@ fn samples() -> Value {
         })
         .unwrap()
     );
+    v["reset_character"] = json!(
+        b.reset_character(ResetCharacterRequest {
+            target: live(),
+            character: "1000000000001".into(),
+            before: None,
+            dry_run: true
+        })
+        .unwrap()
+    );
     // Separate inserts: one json! with every sample hits the macro recursion limit.
     for (k, x) in [
         ("fleet_view", json!(fleet_view)),

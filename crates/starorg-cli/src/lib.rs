@@ -573,6 +573,22 @@ pub enum BlueprintCmd {
         #[arg(long)]
         replace: bool,
     },
+    /// Reset a character's owned blueprints (after a wipe): everything received so far goes,
+    /// from every source, and old logs or exports do not bring it back. New ones are added
+    /// as before. The store is backed up first.
+    Reset {
+        #[arg(long, value_name = "NAME|GEID")]
+        character: String,
+        #[arg(long, value_name = "NAME", default_value = "LIVE")]
+        channel: String,
+        /// Keep what was received after this time (UTC): a date (2026-05-01) or a full time
+        /// (2026-05-01T10:00:00Z). Default: now, nothing is kept.
+        #[arg(long, value_name = "DATE")]
+        before: Option<String>,
+        /// Print what would go; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 /// `--test-dcb <FILE>`: a raw DCB instead of the channel's Data.p4k (test hook).
