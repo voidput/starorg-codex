@@ -22,7 +22,7 @@
     qualityText,
     scuPriceText,
     sourcesSummary,
-    spotPlace,
+    slotsText, spotPlace,
   } from '@/lib/sources';
   import { cn } from '@/lib/utils';
   import CollapsibleCard from './CollapsibleCard.svelte';
@@ -74,7 +74,7 @@
   const BELT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_3.5rem_4rem_minmax(0,1fr)_minmax(4rem,6rem)] gap-x-2';
   const SHOP_GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6rem_5.5rem] gap-x-2';
   const SELL_GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_7.5rem_5.5rem] gap-x-2';
-  const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem] gap-x-2';
+  const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem_4.5rem] gap-x-2';
 
   const RARITY: Record<string, string> = {
     rare: 'text-sky-600 dark:text-sky-400',
@@ -243,7 +243,8 @@
               <div role="row" class={cn(SPOT_GRID, 'text-muted-foreground border-b py-1 text-[11px]')}>
                 <span role="columnheader">Spot</span>
                 <span role="columnheader">Spawn point</span>
-                <span role="columnheader" class="text-right" title="Share of the spawn point's slots that place this rock">Slot share</span>
+                <span role="columnheader" class="text-right" title="How many of the spawn point's slots place this rock, of all its slots. Each time the point spawns, it picks one slot">Slots</span>
+                <span role="columnheader" class="text-right" title="Chance that the spawn point picks this rock: its slots' weight against all slots' weight">Slot share</span>
               </div>
               {#each m.spots as s, i (i)}
                 <div role="row" class={cn(SPOT_GRID, 'items-baseline py-0.5')}>
@@ -251,6 +252,7 @@
                     {spotPlace(s)}{#if s.place}<span class="text-muted-foreground"> · {s.area}</span>{/if}
                   </span>
                   <span role="cell" class="text-muted-foreground min-w-0 truncate" title={s.configs.join(', ')}>{s.configs.join(', ')}</span>
+                  <span role="cell" class="text-right tabular-nums">{slotsText(s)}</span>
                   <span role="cell" class="text-right tabular-nums">{pctText(s.slot_share)}</span>
                 </div>
               {/each}

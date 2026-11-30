@@ -116,7 +116,16 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         ], "oreSpawns": [
             {"ore": "quantainium_raw", "location": "Stanton1", "system": "Stanton", "body": "Hurston",
              "rock": "MineableRock_AsteroidRare_Quantainium", "kind": "ship", "spawnShare": 0.12}
+        ], "locations": [
+            {"key": "Stanton1", "starmapRecord": "StarMapObject.Stanton1", "bodySize": 999000, "entries": []}
         ]}),
+    );
+    d.insert(
+        "game-bodies",
+        json!({"_schema": "game-bodies@1", "bodies": [
+            {"key": "stanton1", "starmapRecord": "StarMapObject.Stanton1", "radius": 1000000, "gravity": -9.81,
+             "atmosphere": {"height": 80000, "pressure": 0.9, "stateSource": "template", "model": {"surfaceDensity": 0.9831}}}
+        ], "summary": {"bodies": 1, "withModel": 1}}),
     );
     d.insert(
         "game-commodities",
@@ -1335,6 +1344,9 @@ fn mining_tab_reads_cached_data_and_adds_physics_once_read() {
         .unwrap();
     let p = &q.places[0];
     assert_eq!(p.body.as_deref(), Some("Hurston"));
+    // game-bodies is not read yet: the star map size stands in for the radius.
+    let b = p.body_info.as_ref().unwrap();
+    assert_eq!((b.radius, b.pressure), (Some(999_000.0), None));
     assert_eq!(p.quality.override_location, None);
     assert!(p.difficulty.is_none());
     assert_eq!(p.recommendation.tool, Tool::Ship);
@@ -1363,6 +1375,12 @@ fn mining_tab_reads_cached_data_and_adds_physics_once_read() {
     let p = &q.places[0];
     assert_eq!(p.difficulty.as_ref().unwrap().grade, Grade::Hard);
     assert_eq!(p.recommendation.options[0].power, Some(2000.0));
+    // ... and the bodies: Hurston's radius, gravity and air.
+    let b = p.body_info.as_ref().unwrap();
+    assert_eq!(
+        (b.radius, b.gravity, b.pressure, b.surface_density),
+        (Some(1e6), Some(9.81), Some(0.9), Some(0.9831))
+    );
     assert!((p.recommendation.options[0].effective.unwrap() - 100.0).abs() < 1e-6);
     assert!(t.warm_mining("NOPE").is_err());
     let none = t.mining_detail(Some("LIVE"), "Unobtainium");

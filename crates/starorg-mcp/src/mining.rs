@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+pub use starorg_gamedata::query::bodies::{GameBodies, PlaceBody};
 pub use starorg_gamedata::query::commodities::{CommodityDataState, CommodityRef};
 pub use starorg_gamedata::query::mined::MinedSpot;
 pub use starorg_gamedata::query::mining::*;

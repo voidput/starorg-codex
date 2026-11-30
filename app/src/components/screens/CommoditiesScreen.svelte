@@ -98,6 +98,9 @@
     void app.rev;
     void tick;
     const key = app.targetKey;
+    // Installs not listed yet (the app is starting): keep the placeholder, not "No game
+    // channel". The refresh counter runs this again once they are.
+    if (!untrack(() => app.overview)) return;
     let stale = false;
     const target = untrack(() => (app.target ? $state.snapshot(app.target) : null));
     api
@@ -116,7 +119,7 @@
     void app.rev;
     void tick;
     const key = app.targetKey;
-    if (!miningOpened) return;
+    if (!miningOpened || !untrack(() => app.overview)) return;
     let stale = false;
     const target = untrack(() => (app.target ? $state.snapshot(app.target) : null));
     api

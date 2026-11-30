@@ -34,6 +34,9 @@ export function beltPlace(b: MinedBelt): string {
   return b.system && b.system.toLowerCase() !== name.toLowerCase() ? `${name} · ${b.system}` : name;
 }
 
+/** "3 of 4" slots of the spawn point place the rock; a dash when the count is not known. */
+export const slotsText = (s: Pick<MinedSpot, 'slots' | 'slots_total'>): string => (s.slots_total > 0 ? `${s.slots} of ${s.slots_total}` : '–');
+
 /** The known place, else the readable area. */
 export const spotPlace = (s: MinedSpot): string => s.place ?? s.area;
 

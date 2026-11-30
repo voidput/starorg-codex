@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { curveSource, difficultyInputs, filterMinerals, kindLabel, placeName, powerText, rangeText, scaleNote, shareText, sortMinerals, sortPlaces, trusted } from '../src/lib/mining.ts';
+import { airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, filterMinerals, bestPicks, flyingFactor, flyingWords, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, powerText, quantumText, sortByColumn, rankPlaces, timesText, rangeText, scaleNote, shareText, sortMinerals, sortPlaces, trusted } from '../src/lib/mining.ts';
 import { findNav, isCommoditiesScreen, isScreen, navItems } from '../src/lib/nav.ts';
 import { currentId, stepId } from '../src/lib/commodities.ts';
 import type { MineralDetail, MiningDirectory, MiningInfo, MiningPlace } from '../src/lib/contract/types.ts';
@@ -150,4 +150,126 @@ test('Mining is its own sidebar entry and deep link onto the Commodities screen'
   assert.ok(!isCommoditiesScreen('shops'));
   const ids = navItems(false).map((i) => i.id);
   assert.equal(ids.indexOf('mining'), ids.indexOf('commodities') + 1, 'right after Commodities');
+});
+
+test('spawn weights compare places of one mining kind; no weight stays unknown', () => {
+  const p = (location: string, kind: string | null, spawn_share: number | null) => ({ ...fix.places[0]!, location, kind, spawn_share });
+  const places = [p('A', 'ship', 0.2), p('B', 'ship', 0.05), p('C', 'hand', 15), p('D', 'hand', null), p('E', null, 0)];
+  const w = placeWeights(places);
+  assert.deepEqual(
+    places.map((x) => w.get(placeKey(x))),
+    [1, 0.25, 1, null, null],
+  );
+  assert.equal(placeWeights(null).size, 0);
+  assert.deepEqual([1, 0.5, 0.333, 0.001, null].map(timesText), ['most', '0.5×', '0.33×', '< 0.01×', '–']);
+});
+
+test('patch size and good rocks per patch; nothing without a patch size', () => {
+  const patch = { min_size: 10, max_size: 25, mean_size: 18 };
+  assert.equal(patchText(patch), '10–25');
+  assert.equal(patchText({ min_size: 4, max_size: 4, mean_size: 4 }), '4');
+  assert.equal(patchText(null), '–');
+  assert.equal(perPatchText(0.1, patch), '≈ 1.8');
+  assert.equal(perPatchText(0.004, patch), '≈ 0.07');
+  assert.equal(perPatchText(0.0001, patch), '< 0.01');
+  assert.equal(perPatchText(0.1, null), '–');
+  assert.equal(perPatchText(null, patch), '–');
+  assert.ok(Math.abs(patchChance(0.1, patch)! - (1 - 0.9 ** 18)) < 1e-12);
+  assert.equal(patchChance(0.1, null), null);
+});
+
+test('the body of a place: air pressure in the column, size and gravity when opened', () => {
+  // The mock: Hurston with air, Yela without, Pyro I with only its star map size, belts none.
+  const places = all.flatMap((m) => m.places);
+  const at = (location: string) => places.find((p) => p.location === location)!;
+  const hurston = at('Stanton1').body_info!;
+  assert.equal(airText(hurston), '0.9 atm');
+  assert.match(airTitle(hurston), /read from the game files/i);
+  assert.deepEqual(bodyFacts(hurston), ['radius 1,000 km', 'gravity 9.81 m/s²', 'air 0.9 atm at the surface', 'air up to 80 km', 'surface air density 0.98 kg/m³ (est.)', 'climb 7.1 km before quantum travel (est.)']);
+  const yela = at('Stanton2c').body_info!;
+  assert.equal(airText(yela), 'none');
+  assert.deepEqual(bodyFacts(yela), ['radius 313 km', 'gravity 1.47 m/s²', 'no air', 'climb 2 km before quantum travel (est.)']);
+  const pyro = at('Pyro1').body_info!;
+  assert.equal(airText(pyro), '–');
+  assert.deepEqual(bodyFacts(pyro), ['radius 280 km']);
+  const belt = at('StantonBelt_Aaron');
+  assert.equal(belt.body_info, null);
+  assert.equal(airText(belt.body_info), '–');
+  assert.match(airTitle(belt.body_info), /no planet or moon/);
+  assert.deepEqual(bodyFacts(null), []);
+  const thin = { ...hurston, pressure: 0.004 };
+  assert.equal(airText(thin), '< 0.01 atm');
+  assert.equal(bodyFacts({ ...hurston, gas_giant: true, radius: 5_000 })[0], 'gas giant');
+  assert.equal(bodyFacts({ ...hurston, radius: 5_000 })[0], 'radius 5 km');
+  // Gravity in g: one decimal, two below 0.2.
+  assert.equal(gravityText(hurston), '1 g');
+  assert.equal(gravityText(yela), '0.15 g');
+  assert.equal(gravityText({ ...hurston, gravity: 3.53 }), '0.4 g');
+  assert.equal(gravityText(pyro), '–');
+  assert.equal(gravityText(null), '–');
+  assert.match(gravityTitle(hurston), /9\.81 m\/s².*read from the game files/i);
+  assert.match(gravityTitle(null), /no planet or moon/);
+});
+
+test('recommended places: good rocks for the search time, flying counts a little, unknowns unranked', () => {
+  const base = fix.places[0]!;
+  const quality = { ...base.quality, high: 0.1, full_scale: true, source: 'base' as const };
+  const body = (pressure: number, g: number) => ({ radius: 1, gravity: g * 9.81, pressure, atmosphere_height: 1, surface_density: null, quantum_altitude: null, gas_giant: false });
+  const p = (location: string, over: Partial<MiningPlace>): MiningPlace => ({ ...base, location, kind: 'hand', spawn_share: 10, patch: { min_size: 10, max_size: 20, mean_size: 15 }, quality, body_info: null, ...over });
+  const places = [
+    p('Thick', { body_info: body(1.5, 1) }),
+    p('Thin', { body_info: body(0.1, 0.3) }),
+    p('ThinTwin', { body_info: body(0.1, 0.3) }),
+    p('Half', { spawn_share: 5, body_info: body(0, 0) }),
+    p('NoPatch', { patch: null }),
+    p('Scaled', { quality: { ...quality, full_scale: false } }),
+    p('Ship', { kind: 'ship' }),
+  ];
+  const r = rankPlaces(places);
+  const rank = (l: string) => r.get(placeKey(places.find((x) => x.location === l)!))!;
+  assert.deepEqual(['Thin', 'ThinTwin', 'Thick', 'Half'].map((l) => rank(l).rank), [1, 1, 2, 3], 'the same rocks: thin air first; half the patches loses to thick air');
+  assert.equal(rank('NoPatch').rank, null);
+  assert.match(rank('NoPatch').missing!, /patch size/);
+  assert.match(rank('Scaled').missing!, /quality scale/);
+  assert.equal(rank('Ship').rank, 1, 'ranked within its own kind');
+  assert.deepEqual(
+    sortPlaces(places, 'recommended').map((x) => x.location),
+    ['Thin', 'ThinTwin', 'Thick', 'Half', 'NoPatch', 'Scaled', 'Ship'],
+  );
+  assert.equal(flyingFactor(null), 1);
+  assert.ok(flyingFactor(body(9, 9)) > 0.6, 'the deduction is capped');
+  assert.deepEqual(flyingWords(body(0.1, 0.3)), ['thin air', 'low gravity']);
+  assert.deepEqual(flyingWords(body(0, 1)), ['no air', 'high gravity']);
+  assert.deepEqual(flyingWords(body(0.6, 0.6)), []);
+  const picks = bestPicks(places);
+  assert.equal(picks.length, 1, 'the ship kind has one place: no pick');
+  assert.deepEqual(picks[0]!.places.map((x) => x.location), ['Thin', 'ThinTwin']);
+  assert.deepEqual(picks[0]!.flying, ['thin air', 'low gravity']);
+});
+
+test('one column sorts the places; unknown values last both ways; ties keep the given order', () => {
+  const base = fix.places[0]!;
+  const body = (pressure: number | null) => (pressure === null ? null : { radius: 1, gravity: 9.81, pressure, atmosphere_height: 1, surface_density: null, quantum_altitude: null, gas_giant: false });
+  const p = (location: string, pressure: number | null, mean: number | null): MiningPlace => ({ ...base, location, place: location, system: null, body_info: body(pressure), patch: mean === null ? null : { min_size: 1, max_size: mean, mean_size: mean } });
+  const places = [p('B', 0.9, 4), p('A', 0.1, 18), p('C', null, null), p('D', 0.1, 4)];
+  const order = (...a: Parameters<typeof sortByColumn>) => sortByColumn(...a).map((x) => x.location);
+  assert.deepEqual(order(places, 'air', 'asc'), ['A', 'D', 'B', 'C']);
+  assert.deepEqual(order(places, 'air', 'desc'), ['B', 'A', 'D', 'C']);
+  assert.deepEqual(order(places, 'patch', 'desc'), ['A', 'B', 'D', 'C']);
+  assert.deepEqual(order(places, 'name', 'asc'), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(order(places, 'name', 'desc'), ['D', 'C', 'B', 'A']);
+});
+
+test('climb to quantum: text, words, and a long climb counts a little against a place', () => {
+  const b = (quantum_altitude: number | null) => ({ radius: 1, gravity: 0, pressure: 0, atmosphere_height: 1, surface_density: null, quantum_altitude, gas_giant: false });
+  assert.equal(quantumText(b(2000)), '2 km');
+  assert.equal(quantumText(b(7125)), '7.1 km');
+  assert.equal(quantumText(b(117271)), '117 km');
+  assert.equal(quantumText(b(null)), '–');
+  assert.equal(quantumText(null), '–');
+  assert.deepEqual(flyingWords(b(2000)), ['no air', 'low gravity', 'short climb to quantum']);
+  assert.ok(flyingWords(b(7125)).includes('long climb to quantum'));
+  assert.equal(flyingFactor(b(2000)), 1, 'the 2 km every body asks for costs nothing');
+  assert.ok(flyingFactor(b(7125)) < 1 && flyingFactor(b(7125)) > flyingFactor(b(500_000)));
+  assert.ok(Math.abs(flyingFactor(b(500_000)) - 0.9) < 1e-12, 'capped');
 });

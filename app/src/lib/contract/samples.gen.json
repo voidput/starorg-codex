@@ -4580,7 +4580,9 @@
               ],
               "place": "Rock Cracker, Nyx",
               "rock": "MineableRock_FPS_Stubbite",
-              "slot_share": 1.0
+              "slot_share": 1.0,
+              "slots": 1,
+              "slots_total": 1
             },
             {
               "area": "caves: loot caves occupied",
@@ -4589,7 +4591,9 @@
               ],
               "place": null,
               "rock": "MineableRock_FPS_Stubbite",
-              "slot_share": 0.75
+              "slot_share": 0.75,
+              "slots": 1,
+              "slots_total": 2
             }
           ]
         }
@@ -6021,7 +6025,9 @@
               ],
               "place": "Rock Cracker, Nyx",
               "rock": "MineableRock_FPS_Stubbite",
-              "slot_share": 1.0
+              "slot_share": 1.0,
+              "slots": 1,
+              "slots_total": 1
             },
             {
               "area": "caves: loot caves occupied",
@@ -6030,7 +6036,9 @@
               ],
               "place": null,
               "rock": "MineableRock_FPS_Stubbite",
-              "slot_share": 0.75
+              "slot_share": 0.75,
+              "slots": 1,
+              "slots_total": 2
             }
           ]
         }
@@ -12082,7 +12090,9 @@
             ],
             "place": "Rock Cracker, Nyx",
             "rock": "MineableRock_FPS_Sadaryx",
-            "slot_share": 1.0
+            "slot_share": 1.0,
+            "slots": 1,
+            "slots_total": 1
           }
         ]
       }
@@ -17706,6 +17716,7 @@
       "places": [
         {
           "body": "Aaron Halo",
+          "body_info": null,
           "companions": [
             "Synthium (Ore)"
           ],
@@ -17723,6 +17734,12 @@
           "max_percent": 30.0,
           "min_percent": 10.0,
           "ore": "fixtanium_raw",
+          "patch": {
+            "max_size": 2.0,
+            "mean_size": 1.25,
+            "min_size": 1.0
+          },
+          "patch_share": 0.1,
           "place": "Aaron Halo",
           "quality": {
             "full_scale": true,
@@ -17781,6 +17798,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": 0.029940119760479045,
           "signature": 3900.0,
           "spawn_share": 0.08,
           "system": "Stanton",
@@ -17788,6 +17806,15 @@
         },
         {
           "body": "Pyro I",
+          "body_info": {
+            "atmosphere_height": null,
+            "gas_giant": false,
+            "gravity": null,
+            "pressure": null,
+            "quantum_altitude": null,
+            "radius": 280000.0,
+            "surface_density": null
+          },
           "companions": [
             "Synthium (Ore)"
           ],
@@ -17805,6 +17832,12 @@
           "max_percent": null,
           "min_percent": null,
           "ore": "fixtanium_raw",
+          "patch": {
+            "max_size": 2.0,
+            "mean_size": 1.25,
+            "min_size": 1.0
+          },
+          "patch_share": 0.05,
           "place": "Pyro I",
           "quality": {
             "full_scale": true,
@@ -17861,6 +17894,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": 0.014409221902017292,
           "signature": 3900.0,
           "spawn_share": 0.05,
           "system": "Pyro",
@@ -17868,6 +17902,7 @@
         },
         {
           "body": "Nyx I",
+          "body_info": null,
           "companions": [
             "Synthium (Ore)"
           ],
@@ -17885,6 +17920,8 @@
           "max_percent": 30.0,
           "min_percent": 10.0,
           "ore": "fixtanium_raw",
+          "patch": null,
+          "patch_share": null,
           "place": "Nyx I",
           "quality": {
             "full_scale": true,
@@ -17943,6 +17980,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": null,
           "signature": 3900.0,
           "spawn_share": 0.03,
           "system": "Nyx",
@@ -17950,6 +17988,7 @@
         },
         {
           "body": null,
+          "body_info": null,
           "companions": [
             "Synthium (Ore)"
           ],
@@ -17967,6 +18006,8 @@
           "max_percent": 30.0,
           "min_percent": 10.0,
           "ore": "fixtanium_raw",
+          "patch": null,
+          "patch_share": null,
           "place": "Lagrange B",
           "quality": {
             "full_scale": false,
@@ -18025,6 +18066,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": null,
           "signature": 3900.0,
           "spawn_share": 0.02,
           "system": null,
@@ -18108,6 +18150,7 @@
       "places": [
         {
           "body": "Aaron Halo",
+          "body_info": null,
           "companions": [
             "Synthium (Ore)"
           ],
@@ -18125,6 +18168,12 @@
           "max_percent": 30.0,
           "min_percent": 10.0,
           "ore": "fixtanium_raw",
+          "patch": {
+            "max_size": 2.0,
+            "mean_size": 1.25,
+            "min_size": 1.0
+          },
+          "patch_share": 0.1,
           "place": "Aaron Halo",
           "quality": {
             "full_scale": true,
@@ -18183,6 +18232,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": 0.029940119760479045,
           "signature": 3900.0,
           "spawn_share": 0.08,
           "system": "Stanton",
@@ -18190,6 +18240,15 @@
         },
         {
           "body": "Pyro I",
+          "body_info": {
+            "atmosphere_height": null,
+            "gas_giant": false,
+            "gravity": null,
+            "pressure": null,
+            "quantum_altitude": null,
+            "radius": 280000.0,
+            "surface_density": null
+          },
           "companions": [
             "Synthium (Ore)"
           ],
@@ -18207,6 +18266,12 @@
           "max_percent": null,
           "min_percent": null,
           "ore": "fixtanium_raw",
+          "patch": {
+            "max_size": 2.0,
+            "mean_size": 1.25,
+            "min_size": 1.0
+          },
+          "patch_share": 0.05,
           "place": "Pyro I",
           "quality": {
             "full_scale": true,
@@ -18263,6 +18328,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": 0.014409221902017292,
           "signature": 3900.0,
           "spawn_share": 0.05,
           "system": "Pyro",
@@ -18270,6 +18336,7 @@
         },
         {
           "body": "Nyx I",
+          "body_info": null,
           "companions": [
             "Synthium (Ore)"
           ],
@@ -18287,6 +18354,8 @@
           "max_percent": 30.0,
           "min_percent": 10.0,
           "ore": "fixtanium_raw",
+          "patch": null,
+          "patch_share": null,
           "place": "Nyx I",
           "quality": {
             "full_scale": true,
@@ -18345,6 +18414,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": null,
           "signature": 3900.0,
           "spawn_share": 0.03,
           "system": "Nyx",
@@ -18352,6 +18422,7 @@
         },
         {
           "body": null,
+          "body_info": null,
           "companions": [
             "Synthium (Ore)"
           ],
@@ -18369,6 +18440,8 @@
           "max_percent": 30.0,
           "min_percent": 10.0,
           "ore": "fixtanium_raw",
+          "patch": null,
+          "patch_share": null,
           "place": "Lagrange B",
           "quality": {
             "full_scale": false,
@@ -18427,6 +18500,7 @@
           },
           "rock": "MineableRock_Asteroid_Fixtanium",
           "rock_mass": null,
+          "rock_share": null,
           "signature": 3900.0,
           "spawn_share": 0.02,
           "system": null,
@@ -18496,6 +18570,7 @@
       "places": [
         {
           "body": "Lyria",
+          "body_info": null,
           "companions": [],
           "difficulty": {
             "grade": "medium",
@@ -18511,6 +18586,12 @@
           "max_percent": 100.0,
           "min_percent": 50.0,
           "ore": "mockite_ore",
+          "patch": {
+            "max_size": 21.0,
+            "mean_size": 15.2,
+            "min_size": 10.0
+          },
+          "patch_share": 0.5,
           "place": "Lyria",
           "quality": {
             "full_scale": true,
@@ -18550,6 +18631,7 @@
           },
           "rock": "MineableRock_GroundVehicle_Mockite",
           "rock_mass": null,
+          "rock_share": 0.5,
           "signature": 1700.0,
           "spawn_share": 0.3,
           "system": "Stanton",
@@ -18632,7 +18714,9 @@
           ],
           "place": "Rock Cracker, Nyx",
           "rock": "MineableRock_FPS_Stubbite",
-          "slot_share": 1.0
+          "slot_share": 1.0,
+          "slots": 1,
+          "slots_total": 1
         },
         {
           "area": "caves: loot caves occupied",
@@ -18641,7 +18725,9 @@
           ],
           "place": null,
           "rock": "MineableRock_FPS_Stubbite",
-          "slot_share": 0.75
+          "slot_share": 0.75,
+          "slots": 1,
+          "slots_total": 2
         }
       ],
       "steps": [
@@ -18708,6 +18794,15 @@
       "places": [
         {
           "body": "Hurston",
+          "body_info": {
+            "atmosphere_height": 80000.0,
+            "gas_giant": false,
+            "gravity": 9.81,
+            "pressure": 0.9,
+            "quantum_altitude": 7125.0,
+            "radius": 1000000.0,
+            "surface_density": 0.9831
+          },
           "companions": [
             "Mockite (Ore)"
           ],
@@ -18725,6 +18820,12 @@
           "max_percent": 45.0,
           "min_percent": 20.0,
           "ore": "synthium_ore",
+          "patch": {
+            "max_size": 6.0,
+            "mean_size": 4.5,
+            "min_size": 4.0
+          },
+          "patch_share": 0.2,
           "place": "Hurston",
           "quality": {
             "full_scale": true,
@@ -18783,6 +18884,7 @@
           },
           "rock": "MineableRock_Synthium",
           "rock_mass": null,
+          "rock_share": 0.3103448275862069,
           "signature": 4200.0,
           "spawn_share": 0.4,
           "system": "Stanton",
@@ -18790,6 +18892,15 @@
         },
         {
           "body": "Yela",
+          "body_info": {
+            "atmosphere_height": null,
+            "gas_giant": false,
+            "gravity": 1.47,
+            "pressure": 0.0,
+            "quantum_altitude": 2000.0,
+            "radius": 313000.0,
+            "surface_density": null
+          },
           "companions": [
             "Mockite (Ore)"
           ],
@@ -18807,6 +18918,12 @@
           "max_percent": null,
           "min_percent": null,
           "ore": "synthium_ore",
+          "patch": {
+            "max_size": 6.0,
+            "mean_size": 4.5,
+            "min_size": 4.0
+          },
+          "patch_share": 0.1,
           "place": "Yela",
           "quality": {
             "full_scale": true,
@@ -18863,6 +18980,7 @@
           },
           "rock": "MineableRock_Synthium",
           "rock_mass": null,
+          "rock_share": null,
           "signature": 4200.0,
           "spawn_share": 0.25,
           "system": "Stanton",
