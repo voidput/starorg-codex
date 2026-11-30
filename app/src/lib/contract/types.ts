@@ -946,6 +946,13 @@ export interface PlaceQuality {
   top_share: number | null;
 }
 
+/** Rocks in one patch: fewest, most, and the expected number (an estimate). */
+export interface PatchSize {
+  min_size: number;
+  max_size: number;
+  mean_size: number;
+}
+
 export interface MiningPlace {
   ore: string;
   location: string;
@@ -958,7 +965,14 @@ export interface MiningPlace {
   kind: string | null;
   tier: string | null;
   signature: number | null;
+  /** Spawn weight: compare only between places of one mining kind. */
   spawn_share: number | null;
+  /** Of the patches of this mining kind the place spawns, the share that are this rock (0..1; patches, not rocks: patch sizes are not in the data); null when the place's spawn list is not in the data. */
+  patch_share: number | null;
+  /** How many of the rock one patch holds; null when the data has no patch sizes. */
+  patch: PatchSize | null;
+  /** Of the rocks (not patches) of this mining kind at the place, the estimated share that are this rock. */
+  rock_share: number | null;
   min_percent: number | null;
   max_percent: number | null;
   quality_scales: number[];
@@ -968,6 +982,25 @@ export interface MiningPlace {
   quality: PlaceQuality;
   difficulty: Difficulty | null;
   recommendation: Recommendation;
+  /** The planet or moon (`game-bodies`, else the star map size alone); null for belts and Lagrange points, and when the data does not say. */
+  body_info: PlaceBody | null;
+}
+
+/** A mining place's body. Each number is null when the data does not say. */
+export interface PlaceBody {
+  /** Metres: the body's radius, else its star map size. */
+  radius: number | null;
+  /** m/s², a positive number. */
+  gravity: number | null;
+  /** Surface air pressure in atmospheres, read from the game files (0: no air). */
+  pressure: number | null;
+  /** Top of the air, metres above the surface. */
+  atmosphere_height: number | null;
+  /** Air density at the surface, kg/m³: an estimate, not read from the files. */
+  surface_density: number | null;
+  /** Metres to climb above the surface before quantum travel: the minimum height, or where the air gets thin enough when that is higher (an estimate). */
+  quantum_altitude: number | null;
+  gas_giant: boolean;
 }
 
 export interface OverrideUse {

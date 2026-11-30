@@ -271,6 +271,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 |---|---|---|---|---|---|
 | `game-ammo` | 1 | 4.10.200.58746 | `ammo`, `summary` | | compatible |
 | `game-armor` | 1 | 4.10.200.58746 | `armor`, `clothing`, `bySlot`, `summary` | | compatible |
+| `game-bodies` | 1 | | `bodies`, `summary.withModel` (bodies) | | not published yet |
 | `game-blueprints` | 1 | 4.10.200.58746 | `blueprints`, `rewardPools`, `resourceUse`, `summary` (blueprints) | | compatible |
 | `game-cargo` | 1 | 4.10.200.58746 | `manifests`, `loading`, `summary` | | compatible |
 | `game-commodities` | 1 | 4.10.200.58746 | `resources`, `items`, `damage`, `byGroup`, `summary` (quality) | `description` | compatible; redacted dumps filled |
@@ -283,7 +284,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-loot` | 1 | 4.10.200.58746 | `tables`, `archetypes`, `secondaryChoices`, `filters`, `specialEvents`, `summary` (loot) | | compatible |
 | `game-manufacturers` | 1 | 4.10.200.58746 | `manufacturers`, `byCode`, `summary` | `description` | compatible; redacted dumps filled |
 | `game-mining` | 1 | 4.10.200.58746 | `mineableElements`, `miningModules`, `elementSignatures`, `summary` | | compatible |
-| `game-mining-spawns` | 1 | 4.10.200.58746 | `locations`, `rocks`, `oreSpawns`, `oreLocations`, `summary` (mining spawns) | | compatible |
+| `game-mining-spawns` | 1 | | `locations`, `rocks`, `oreSpawns`, `oreLocations`, `summary.withClusters` (mining spawns) | | dumps without patch sizes (`entries[].cluster`) are not taken: extracted locally until republished |
 | `game-missions` | 1 | 4.10.200.58746 | `missions`, `byGiver`, `summary` | `description` (not long titles: they change `name`) | compatible; redacted dumps filled |
 | `game-npc-loadouts` | 1 | | `actors`, `byLootTable`, `summary` (NPC loadouts) | | not published yet |
 | `game-quantum` | 1 | 4.10.200.58746 | `rules`, `summary` | | compatible |

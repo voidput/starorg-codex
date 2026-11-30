@@ -1040,6 +1040,8 @@ fn mock_sources(name: &str) -> RecordSources {
                 configs: vec!["Sadaryx minable".into()],
                 rock: "MineableRock_FPS_Sadaryx".into(),
                 slot_share: 1.0,
+                slots: 1,
+                slots_total: 1,
             }],
         }]
     } else if lower.contains("aphorite") {
@@ -1068,6 +1070,8 @@ fn mock_sources(name: &str) -> RecordSources {
                 configs: vec!["FPS mineables".into()],
                 rock: "MineableRock_FPS_Aphorite".into(),
                 slot_share: 0.25,
+                slots: 1,
+                slots_total: 4,
             }],
         }]
     } else {

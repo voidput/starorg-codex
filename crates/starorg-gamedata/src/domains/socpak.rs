@@ -343,7 +343,7 @@ pub fn system_level_placements(
 
 /// One zip entry, located through the central directory.
 #[derive(Debug, Clone)]
-struct ZipEntry {
+pub(crate) struct ZipEntry {
     method: u16,
     start: usize,
     size: usize,
@@ -364,7 +364,7 @@ fn u32_at(b: &[u8], at: usize) -> Result<usize, String> {
 /// `readZip`'s directory: entries by central-directory name (`\` turned into `/`), in
 /// first-seen order with a repeated name taking the later entry, as a JS `Map` does.
 /// Directories and methods other than store/deflate are left out.
-fn zip_directory(buffer: &[u8]) -> Result<Vec<(String, ZipEntry)>, String> {
+pub(crate) fn zip_directory(buffer: &[u8]) -> Result<Vec<(String, ZipEntry)>, String> {
     if buffer.len() < 22 {
         return Err("not a zip: no end of central directory".into());
     }
@@ -425,6 +425,12 @@ fn zip_data(buffer: &[u8], entry: &ZipEntry) -> Result<Vec<u8>, String> {
         return Ok(data.to_vec());
     }
     miniz_oxide::inflate::decompress_to_vec(data).map_err(|e| format!("inflate: {e:?}"))
+}
+
+/// One entry's bytes, inflated: for a reader that wants a few entries of a large container
+/// (`game-bodies`), where [`read_zip`] would inflate them all.
+pub(crate) fn zip_entry_data(buffer: &[u8], entry: &ZipEntry) -> Result<Vec<u8>, String> {
+    zip_data(buffer, entry)
 }
 
 /// `readZip`: every stored or deflated entry, by name.

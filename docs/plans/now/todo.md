@@ -44,6 +44,4 @@ Local MCP server, experimental (addendum §10)
 
 Patch repos
 
-- [ ] Official patch repo: first content (copies of `name-fixes` and `quest-items` with `revision = 1`); the repo is public with `pure-carinite`, CI and labels ([#63](https://github.com/voidput/starorg-codex/issues/63)) — [[specs/patch-repos]] ([plain](../specs/patch-repos.md))
-- [ ] Official patch repo: CI against the latest LIVE dump and `patches check` in CI (the id is compiled in, the app requests the repo) ([#63](https://github.com/voidput/starorg-codex/issues/63))
-- [ ] Set the patch repos spec to `status: done` once the official repo's first content and LIVE dump check are in ([#63](https://github.com/voidput/starorg-codex/issues/63))
+- [ ] Official patch repo: CI checks every patch against the latest LIVE text ([#67](https://github.com/voidput/starorg-codex/issues/67))

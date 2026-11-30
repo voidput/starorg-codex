@@ -13,6 +13,7 @@ import {
   priceText,
   qualityText,
   scuPriceText,
+  slotsText,
   sourcesSummary,
   spotPlace,
 } from '../src/lib/sources.ts';
@@ -54,8 +55,10 @@ test('places read as body and system, else the provider key or area', () => {
   assert.equal(beltPlace(belt({})), 'Hurston · Stanton');
   assert.equal(beltPlace(belt({ body: null, location: 'Pyro5a', system: 'Pyro' })), 'Pyro5a · Pyro');
   assert.equal(beltPlace(belt({ body: 'Aaron Halo', system: 'Aaron Halo' })), 'Aaron Halo');
-  assert.equal(spotPlace({ area: 'v3slotpreset rockcracker', place: 'Rock Cracker, Nyx', configs: [], rock: 'R', slot_share: 1 }), 'Rock Cracker, Nyx');
-  assert.equal(spotPlace({ area: 'cave prison', place: null, configs: [], rock: 'R', slot_share: 1 }), 'cave prison');
+  assert.equal(spotPlace({ area: 'v3slotpreset rockcracker', place: 'Rock Cracker, Nyx', configs: [], rock: 'R', slot_share: 1, slots: 1, slots_total: 1 }), 'Rock Cracker, Nyx');
+  assert.equal(spotPlace({ area: 'cave prison', place: null, configs: [], rock: 'R', slot_share: 1, slots: 1, slots_total: 1 }), 'cave prison');
+  assert.equal(slotsText({ slots: 3, slots_total: 4 }), '3 of 4');
+  assert.equal(slotsText({ slots: 0, slots_total: 0 }), '–', 'data without counts');
 });
 
 test('belt bars compare rows of one kind only', () => {

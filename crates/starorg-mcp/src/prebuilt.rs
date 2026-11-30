@@ -186,6 +186,9 @@ fn typed_wikelo(v: &Value) -> Result<(), String> {
 fn typed_mining_spawns(v: &Value) -> Result<(), String> {
     as_type::<starorg_gamedata::query::mined::MiningSpawns>(v, None)
 }
+fn typed_bodies(v: &Value) -> Result<(), String> {
+    as_type::<starorg_gamedata::query::bodies::GameBodies>(v, None)
+}
 fn typed_commodities(v: &Value) -> Result<(), String> {
     as_type::<starorg_gamedata::query::quality::Commodities>(v, None)
 }
@@ -203,6 +206,8 @@ const V200: &[&str] = &["4.10.200.58746"];
 pub const DUMP_USE: &[DumpUse] = &[
     DumpUse { dataset: "game-ammo", schemas: &[1], verified: V200, not_before: None, needs: &["ammo", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-armor", schemas: &[1], verified: V200, not_before: None, needs: &["armor", "clothing", "bySlot", "summary"], may_strip: &[], typed: None },
+    // Planets and moons (the Mining tab's radius, gravity and air columns).
+    DumpUse { dataset: "game-bodies", schemas: &[1], verified: &[], not_before: None, needs: &["bodies", "summary.withModel"], may_strip: &[], typed: Some(typed_bodies) },
     DumpUse { dataset: "game-blueprints", schemas: &[1], verified: V200, not_before: None, needs: &["blueprints", "rewardPools", "resourceUse", "summary"], may_strip: &[], typed: Some(typed_blueprints) },
     DumpUse { dataset: "game-cargo", schemas: &[1], verified: V200, not_before: None, needs: &["manifests", "loading", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-commodities", schemas: &[1], verified: V200, not_before: None, needs: &["resources", "items", "damage", "byGroup", "summary"], may_strip: &["description"], typed: Some(typed_commodities) },
@@ -217,7 +222,9 @@ pub const DUMP_USE: &[DumpUse] = &[
     DumpUse { dataset: "game-loot", schemas: &[1], verified: V200, not_before: None, needs: &["tables", "archetypes", "secondaryChoices", "filters", "specialEvents", "summary"], may_strip: &[], typed: Some(typed_loot) },
     DumpUse { dataset: "game-manufacturers", schemas: &[1], verified: V200, not_before: None, needs: &["manufacturers", "byCode", "summary"], may_strip: &["description"], typed: None },
     DumpUse { dataset: "game-mining", schemas: &[1], verified: V200, not_before: None, needs: &["mineableElements", "miningModules", "elementSignatures", "summary"], may_strip: &[], typed: None },
-    DumpUse { dataset: "game-mining-spawns", schemas: &[1], verified: V200, not_before: None, needs: &["locations", "rocks", "oreSpawns", "oreLocations", "summary"], may_strip: &[], typed: Some(typed_mining_spawns) },
+    // Patch sizes on spawn entries (`locations[].entries[].cluster`, the Mining tab's patch
+    // columns); `summary.withClusters` says the extractor wrote them.
+    DumpUse { dataset: "game-mining-spawns", schemas: &[1], verified: &[], not_before: None, needs: &["locations", "rocks", "oreSpawns", "oreLocations", "summary.withClusters"], may_strip: &[], typed: Some(typed_mining_spawns) },
     // A long title stripped (`title over 120 characters`) also changes `name`: refused.
     DumpUse { dataset: "game-missions", schemas: &[1], verified: V200, not_before: None, needs: &["missions", "byGiver", "summary"], may_strip: &["description"], typed: None },
     // This repository's own domain; sc-gamedata ports it to the same shape.

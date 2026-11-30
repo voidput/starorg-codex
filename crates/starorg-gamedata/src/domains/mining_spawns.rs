@@ -133,6 +133,75 @@ pub struct RockInfo {
     pub spawns_at: Option<Vec<String>>,
 }
 
+/// How a harvestable spawns in patches (`HarvestableClusterPreset`): one spawn of the entry
+/// places `minSize`..`maxSize` of it close together, all the same harvestable.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpawnCluster {
+    /// The preset's record name (`MiningCluster_Med_Lrg`).
+    pub preset: String,
+    /// Chance (0..1) that a spawn is a patch (`probabilityOfClustering` / 100); otherwise
+    /// it is a single one.
+    pub probability: f64,
+    /// Fewest and most per spawn: 1 when it can spawn alone.
+    pub min_size: f64,
+    pub max_size: f64,
+    /// Expected number per spawn: the size ranges weighted by their share, a size taken as
+    /// even within its range, and 1 for the spawns that do not cluster. An estimate.
+    pub mean_size: f64,
+    /// The preset's size ranges with their share of the patches (shares add up to 1).
+    pub sizes: Vec<ClusterSize>,
+}
+
+/// One size range of a cluster preset (`clusterParamsArray[]`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusterSize {
+    pub share: f64,
+    pub min_size: f64,
+    pub max_size: f64,
+}
+
+/// What the dataset rests on that the records do not state (sc-gamedata lists four more,
+/// about `ores`, which this port does not build).
+pub const MINING_ASSUMPTIONS: [&str; 1] = [
+    "locations[].bodySize is the star map object's size (game-starmap locations[].size), in metres. On planets and moons it reads as the radius; the records do not say what it measures, and on other objects (Pyro_AkiroCluster 39000) it is not a body radius.",
+];
+
+/// A cluster preset record as a [`SpawnCluster`]; `None` without a usable size range.
+fn cluster_of(record: &GameRecord) -> Option<SpawnCluster> {
+    let rows: Vec<(f64, f64, f64)> = array(record.value.get("clusterParamsArray"))
+        .iter()
+        .filter_map(|c| {
+            let (a, b) = (num(c.get("minSize"))?, num(c.get("maxSize"))?);
+            let weight = num(c.get("relativeProbability")).unwrap_or(0.0).max(0.0);
+            (a >= 1.0 && b >= 1.0).then_some((weight, a.min(b), a.max(b)))
+        })
+        .collect();
+    let total: f64 = rows.iter().map(|r| r.0).sum();
+    if total <= 0.0 {
+        return None;
+    }
+    let round = |x: f64| js_round(x * 1e4) / 1e4;
+    let probability = (num(record.value.get("probabilityOfClustering")).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0);
+    let sizes: Vec<ClusterSize> = rows
+        .iter()
+        .filter(|r| r.0 > 0.0)
+        .map(|&(w, min_size, max_size)| ClusterSize { share: round(w / total), min_size, max_size })
+        .collect();
+    let in_patch: f64 = rows.iter().map(|&(w, a, b)| w / total * (a + b) / 2.0).sum();
+    let least = sizes.iter().map(|s| s.min_size).fold(f64::INFINITY, f64::min);
+    let most = sizes.iter().map(|s| s.max_size).fold(1.0, f64::max);
+    Some(SpawnCluster {
+        preset: record.short_name.clone(),
+        probability,
+        min_size: if probability < 1.0 { 1.0 } else { least },
+        max_size: if probability > 0.0 { most } else { 1.0 },
+        mean_size: round((1.0 - probability) + probability * in_patch),
+        sizes,
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnEntry {
@@ -157,6 +226,9 @@ pub struct SpawnEntry {
     pub signature: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ores: Option<Vec<OreShare>>,
+    /// How it spawns in patches; absent when the entry names no cluster preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cluster: Option<SpawnCluster>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -171,6 +243,11 @@ pub struct SpawnLocation {
     /// The matching star map object, when the key names one (planets, moons).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starmap_record: Option<String>,
+    /// The star map object's `size`, metres (game-starmap `locations[].size`): read as the
+    /// body's radius, which the records do not state. Absent when the key names no star map
+    /// object (belts, events).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_size: Option<f64>,
     /// Star map chain above the body.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<Vec<String>>,
@@ -395,6 +472,9 @@ impl Domain for MiningSpawns {
                         group_probability,
                         relative_probability,
                         spawn_share,
+                        cluster: ref_file(e.get("clustering"))
+                            .and_then(|f| by_file.get(&f))
+                            .and_then(|r| cluster_of(r)),
                         harvestable,
                         rock: rock.as_ref().map(|r| r.rock.clone()),
                         kind: rock.as_ref().and_then(|r| r.kind.clone()),
@@ -411,6 +491,7 @@ impl Domain for MiningSpawns {
                 system: place.and_then(|p| p.system.clone()).or(provider.system),
                 body: provider.body.or_else(|| place.map(|p| p.name.clone())),
                 starmap_record: place.map(|p| p.record_name.clone()),
+                body_size: place.and_then(|p| p.size),
                 path: place.and_then(|p| p.path.clone()),
                 key: provider.key,
                 record_name: record.name.clone(),
@@ -504,11 +585,16 @@ impl Domain for MiningSpawns {
             "locationsNamed": locations.iter().filter(|l| l.body.as_deref().is_some_and(|b| !b.is_empty())).count(),
             "distinctOres": distinct_ores,
             "spawnEntries": locations.iter().map(|l| l.entries.len()).sum::<usize>(),
+            // Entries with patch sizes (`cluster`): says the extractor wrote them.
+            // Locations with the star map's body size (`bodySize`).
+            "withBodySize": locations.iter().filter(|l| l.body_size.is_some()).count(),
+            "withClusters": locations.iter().flat_map(|l| &l.entries).filter(|e| e.cluster.is_some()).count(),
             "rocks": rocks.len(),
             "rocksWithSignature": rocks.iter().filter(|r| r.signature.is_some_and(|s| s != 0.0)).count(),
         });
 
         let mut body = Map::new();
+        body.insert("_assumptions".into(), json!(MINING_ASSUMPTIONS));
         field(&mut body, "locations", &locations)?;
         field(&mut body, "rocks", &rocks)?;
         field(&mut body, "oreSpawns", &ore_spawns)?;
@@ -607,6 +693,73 @@ mod tests {
         // A tier is read only from tiered names; "CommonShipMineables" is Common.
         assert_eq!(out["rocks"][0]["tier"], "Common");
         assert_eq!(out["rocks"][0]["spawnsAt"], json!(["Hurston"]));
+    }
+
+    /// A spawn entry's cluster preset: 40 % of spawns are a patch of 3 (a quarter of them)
+    /// or 2, the others a single rock, so 1.5 rocks on average. No preset, no `cluster`.
+    #[test]
+    fn an_entry_carries_its_patch_sizes() {
+        let mut records = chain();
+        records[0] = rec(
+            "HarvestableProviderPreset",
+            "HPP_Stanton1",
+            "harvestable/providerpresets/hpp_stanton1",
+            json!({"harvestableGroups": [{"groupName": "SpaceShip_Mineables", "groupProbability": 6, "harvestables": [
+                {"harvestable": "file://./x/harvestable/harvestablepresets/mining_common_iron.json", "relativeProbability": 34.8,
+                 "clustering": "file://./x/harvestable/clusteringpresets/epicshipmineable_cluster.json"},
+                {"harvestable": "file://./x/harvestable/harvestablepresets/mining_common_iron.json", "relativeProbability": 1}]}]}),
+        );
+        records.push(rec(
+            "HarvestableClusterPreset",
+            "EpicShipMineable_Cluster",
+            "harvestable/clusteringpresets/epicshipmineable_cluster",
+            json!({"probabilityOfClustering": 40.0, "clusterParamsArray": [
+                {"relativeProbability": 0.1, "minSize": 3, "maxSize": 3},
+                {"relativeProbability": 0.3, "minSize": 2, "maxSize": 2}]}),
+        ));
+        let out = parse(records, &parse_global_ini("Stanton1=Hurston"));
+        let entries = out["locations"][0]["entries"].as_array().unwrap();
+        let c = &entries[0]["cluster"];
+        assert_eq!(c["preset"], "EpicShipMineable_Cluster");
+        let n = |k: &str| c[k].as_f64().unwrap();
+        assert_eq!((n("probability"), n("minSize"), n("maxSize"), n("meanSize")), (0.4, 1.0, 3.0, 1.5));
+        let sizes: Vec<(f64, f64)> = c["sizes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| (s["share"].as_f64().unwrap(), s["maxSize"].as_f64().unwrap()))
+            .collect();
+        assert_eq!(sizes, [(0.25, 3.0), (0.75, 2.0)]);
+        assert!(entries[1].get("cluster").is_none());
+        assert_eq!(out["summary"]["withClusters"], 1);
+    }
+
+    /// A provider key that names a star map object takes that object's `size`; a belt key
+    /// names none and has no `bodySize`.
+    #[test]
+    fn a_body_carries_its_star_map_size() {
+        let mut records = chain();
+        records.push(rec(
+            "HarvestableProviderPreset",
+            "HPP_Stanton2c_Belt",
+            "harvestable/providerpresets/hpp_stanton2c_belt",
+            json!({"harvestableGroups": []}),
+        ));
+        records.push(srec(
+            "StarMapObject",
+            "starmap/pu/system/stanton/stanton1",
+            json!({"name": "Hurston", "size": 1000000}),
+            Some("Stanton1"),
+        ));
+        let out = parse(records, &Localization::default());
+        let at = |key: &str| {
+            out["locations"].as_array().unwrap().iter().find(|l| l["key"] == key).unwrap().clone()
+        };
+        assert_eq!(at("Stanton1")["bodySize"], 1_000_000.0);
+        assert_eq!(at("Stanton1")["starmapRecord"], "StarMapObject.Stanton1");
+        assert!(at("Stanton2c_Belt").get("bodySize").is_none());
+        assert_eq!(out["summary"]["withBodySize"], 1);
+        assert_eq!(out["_assumptions"], json!(MINING_ASSUMPTIONS));
     }
 
     #[test]

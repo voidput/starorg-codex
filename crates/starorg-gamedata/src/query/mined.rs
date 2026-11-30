@@ -59,6 +59,100 @@ pub struct OreSpawn {
 pub struct MiningSpawns {
     pub rocks: Vec<MinedRock>,
     pub ore_spawns: Vec<OreSpawn>,
+    /// Every spawn entry per body or belt (`locations`): what a rock is weighed against.
+    pub locations: Vec<SpawnPlace>,
+}
+
+/// One body or belt of `game-mining-spawns` `locations`, with all its spawn entries.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SpawnPlace {
+    pub key: String,
+    /// The star map object the key names (`StarMapObject.Stanton1`): planets and moons only.
+    pub starmap_record: Option<String>,
+    /// That object's star map size, metres (read as the body radius); absent in data written
+    /// before it was read.
+    pub body_size: Option<f64>,
+    pub entries: Vec<SpawnPlaceEntry>,
+}
+
+/// One spawn entry of a place: a rock (with its mining kind) or another harvestable.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SpawnPlaceEntry {
+    pub rock: Option<String>,
+    pub kind: Option<String>,
+    pub spawn_share: Option<f64>,
+    /// How it spawns in patches; absent in data written before patch sizes were read.
+    pub cluster: Option<PatchSize>,
+}
+
+/// How many of a rock one spawn places together (`locations[].entries[].cluster`).
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all(deserialize = "camelCase"), default)]
+pub struct PatchSize {
+    /// Fewest and most rocks in one spawn (1 when it can spawn alone).
+    pub min_size: f64,
+    pub max_size: f64,
+    /// Expected rocks per spawn (an estimate: sizes taken as even within their range).
+    pub mean_size: f64,
+}
+
+/// The patch size of a rock at a place, and its share of the rocks of its mining kind
+/// there: spawn weight times mean patch size, against the same sum over every rock of the
+/// kind. The share is `None` unless every weighted entry of the kind has a patch size.
+pub fn patch_of(
+    spawns: &MiningSpawns,
+    location: &str,
+    kind: Option<&str>,
+    rock: &str,
+) -> (Option<PatchSize>, Option<f64>) {
+    let Some(place) = spawns
+        .locations
+        .iter()
+        .find(|l| l.key.eq_ignore_ascii_case(location))
+    else {
+        return (None, None);
+    };
+    let is_rock = |e: &&SpawnPlaceEntry| {
+        e.rock
+            .as_deref()
+            .is_some_and(|r| r.eq_ignore_ascii_case(rock))
+    };
+    let patch = place.entries.iter().filter(is_rock).find_map(|e| e.cluster);
+    let weighed: Vec<&SpawnPlaceEntry> = place
+        .entries
+        .iter()
+        .filter(|e| {
+            kind.is_some() && e.kind.as_deref() == kind && e.spawn_share.is_some_and(|w| w > 0.0)
+        })
+        .collect();
+    let rocks = |e: &SpawnPlaceEntry| Some(e.spawn_share? * e.cluster?.mean_size);
+    let total: Option<f64> = weighed.iter().map(|e| rocks(e)).sum();
+    let own: Option<f64> = weighed.iter().copied().filter(is_rock).map(rocks).sum();
+    let share = match (own, total) {
+        (Some(own), Some(total)) if total > 0.0 && own > 0.0 => Some((own / total).min(1.0)),
+        _ => None,
+    };
+    (patch, share)
+}
+
+/// The summed spawn weight of every rock of one mining kind at a place: what one rock's
+/// weight is a share of. `None` when the place's entries are not in the data (an older
+/// extraction) or hold no weight for the kind.
+pub fn kind_weight(spawns: &MiningSpawns, location: &str, kind: Option<&str>) -> Option<f64> {
+    let kind = kind?;
+    let place = spawns
+        .locations
+        .iter()
+        .find(|l| l.key.eq_ignore_ascii_case(location))?;
+    let total: f64 = place
+        .entries
+        .iter()
+        .filter(|e| e.kind.as_deref() == Some(kind))
+        .filter_map(|e| e.spawn_share)
+        .sum();
+    (total > 0.0).then_some(total)
 }
 
 /// A belt or body that rolls the ore.
@@ -91,8 +185,15 @@ pub struct MinedSpot {
     /// Spawn config names inside the area that place the rock (`FPS mineables`).
     pub configs: Vec<String>,
     pub rock: String,
-    /// Best weight share of the rock among its config's slots (0..1).
+    /// Weight share of the rock among the slots of the config where it is highest (0..1).
     pub slot_share: f64,
+    /// Slots of that config that place the rock (0 with `slots_total` 0: written before
+    /// the counts existed).
+    #[serde(default)]
+    pub slots: u32,
+    /// All slots of that config.
+    #[serde(default)]
+    pub slots_total: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -295,24 +396,41 @@ fn report(spawns: &MiningSpawns, areas: &[LootArea], ore: String) -> MinedReport
     let mut spots = Vec::new();
     for a in areas {
         let mut configs = Vec::new();
-        let mut best: Option<(f64, String)> = None;
+        let mut best: Option<(f64, String, u32, u32)> = None;
         for c in &a.configs {
             let total: f64 = c.slots.iter().map(|s| s.weight.max(0.0)).sum();
+            // A rock may fill several slots of one config: their weights add up.
+            let mut per_rock: Vec<(&str, f64, u32)> = Vec::new();
             for s in &c.slots {
                 if !names.iter().any(|n| s.entity.eq_ignore_ascii_case(n)) {
                     continue;
                 }
-                let share = if total > 0.0 { s.weight / total } else { 0.0 };
-                let name = c.name.clone().unwrap_or_else(|| "(unnamed)".into());
-                if !configs.contains(&name) {
-                    configs.push(name);
+                match per_rock
+                    .iter_mut()
+                    .find(|(e, _, _)| e.eq_ignore_ascii_case(&s.entity))
+                {
+                    Some(r) => {
+                        r.1 += s.weight.max(0.0);
+                        r.2 += 1;
+                    }
+                    None => per_rock.push((&s.entity, s.weight.max(0.0), 1)),
                 }
-                if best.as_ref().is_none_or(|(b, _)| share > *b) {
-                    best = Some((share, s.entity.clone()));
+            }
+            if per_rock.is_empty() {
+                continue;
+            }
+            let name = c.name.clone().unwrap_or_else(|| "(unnamed)".into());
+            if !configs.contains(&name) {
+                configs.push(name);
+            }
+            for (entity, weight, n) in per_rock {
+                let share = if total > 0.0 { weight / total } else { 0.0 };
+                if best.as_ref().is_none_or(|(b, ..)| share > *b) {
+                    best = Some((share, entity.to_string(), n, c.slots.len() as u32));
                 }
             }
         }
-        if let Some((slot_share, entity)) = best {
+        if let Some((slot_share, entity, slots, slots_total)) = best {
             let rock = rocks
                 .iter()
                 .find(|r| r.rock.eq_ignore_ascii_case(&entity))
@@ -323,6 +441,8 @@ fn report(spawns: &MiningSpawns, areas: &[LootArea], ore: String) -> MinedReport
                 configs,
                 rock,
                 slot_share,
+                slots,
+                slots_total,
             });
         }
     }
@@ -509,5 +629,26 @@ mod tests {
         assert_eq!(q.spots[0].place, None);
         assert_eq!(r[1].ore, "iron_ore");
         assert!(r[1].belts.is_empty());
+    }
+
+    /// A rock in several slots of one spawn config: the weights add up, and the spot says
+    /// how many of the config's slots are its own.
+    #[test]
+    fn a_rock_in_several_slots_adds_up() {
+        let s = spawns();
+        let rock = where_mined(&s, &[], "sadaryx")[0].rocks[0].clone();
+        let areas = [area(
+            "cave_z",
+            "FPS mineables",
+            &[
+                (&rock, 1.0),
+                ("Other_Rock", 1.0),
+                (&rock, 1.0),
+                (&rock, 1.0),
+            ],
+        )];
+        let spot = &where_mined(&s, &areas, "sadaryx")[0].spots[0];
+        assert_eq!(spot.slot_share, 0.75);
+        assert_eq!((spot.slots, spot.slots_total), (3, 4));
     }
 }

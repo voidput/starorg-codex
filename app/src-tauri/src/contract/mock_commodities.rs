@@ -14,7 +14,7 @@ use starorg_mcp::commodities::{
     kiosks_from_files, quality_resources, where_mined,
 };
 use starorg_mcp::mining::{
-    ElementIn, MiningIndex, WeaponIn, build_index, directory, empty_directory,
+    ElementIn, GameBodies, MiningIndex, WeaponIn, build_index, directory, empty_directory,
 };
 use std::sync::OnceLock;
 
@@ -175,8 +175,38 @@ fn spawns_json() -> Value {
             {"ore": "fixtanium_raw", "location": "Nyx1", "system": "Nyx", "body": "Nyx I", "rock": "MineableRock_Asteroid_Fixtanium", "kind": "ship", "tier": "Legendary", "spawnShare": 0.03, "minPercent": 10, "maxPercent": 30, "qualityScale": 1},
             {"ore": "fixtanium_raw", "location": "Lagrange_B", "system": "Lagrange", "rock": "MineableRock_Asteroid_Fixtanium", "kind": "ship", "tier": "Legendary", "spawnShare": 0.02, "minPercent": 10, "maxPercent": 30, "qualityScale": 0.79},
             {"ore": "mockite_ore", "location": "Stanton3a", "system": "Stanton", "body": "Lyria", "rock": "MineableRock_GroundVehicle_Mockite", "kind": "vehicle", "signature": 1700, "spawnShare": 0.3, "minPercent": 50, "maxPercent": 100}
+        ],
+        "locations": [
+            {"key": "Stanton1", "starmapRecord": "StarMapObject.Stanton1", "bodySize": 1000000, "entries": [
+                {"rock": "MineableRock_Synthium", "kind": "ship", "spawnShare": 0.4, "cluster": {"minSize": 4, "maxSize": 6, "meanSize": 4.5}},
+                {"rock": "MineableRock_Other", "kind": "ship", "spawnShare": 1.6, "cluster": {"minSize": 2, "maxSize": 4, "meanSize": 2.5}},
+                {"rock": "MineableRock_Hand", "kind": "hand", "spawnShare": 25}]},
+            {"key": "Stanton2c", "starmapRecord": "StarMapObject.Stanton2c", "bodySize": 313000, "entries": [
+                {"rock": "MineableRock_Synthium", "kind": "ship", "spawnShare": 0.25, "cluster": {"minSize": 4, "maxSize": 6, "meanSize": 4.5}},
+                {"rock": "MineableRock_Other", "kind": "ship", "spawnShare": 2.25}]},
+            {"key": "StantonBelt_Aaron", "entries": [
+                {"rock": "MineableRock_Asteroid_Fixtanium", "kind": "ship", "spawnShare": 0.08, "cluster": {"minSize": 1, "maxSize": 2, "meanSize": 1.25}},
+                {"rock": "MineableRock_Other", "kind": "ship", "spawnShare": 0.72, "cluster": {"minSize": 4, "maxSize": 6, "meanSize": 4.5}}]},
+            {"key": "Pyro1", "starmapRecord": "StarMapObject.Pyro1", "bodySize": 280000, "entries": [
+                {"rock": "MineableRock_Asteroid_Fixtanium", "kind": "ship", "spawnShare": 0.05, "cluster": {"minSize": 1, "maxSize": 2, "meanSize": 1.25}},
+                {"rock": "MineableRock_Other", "kind": "ship", "spawnShare": 0.95, "cluster": {"minSize": 4, "maxSize": 6, "meanSize": 4.5}}]},
+            {"key": "Stanton3a", "entries": [
+                {"rock": "MineableRock_GroundVehicle_Mockite", "kind": "vehicle", "spawnShare": 0.3, "cluster": {"minSize": 10, "maxSize": 21, "meanSize": 15.2}},
+                {"rock": "MineableRock_Other", "kind": "vehicle", "spawnShare": 0.3, "cluster": {"minSize": 10, "maxSize": 21, "meanSize": 15.2}}]}
         ]
     })
+}
+
+/// Planets and moons (`game-bodies` `bodies`): Hurston with air, Yela without. Pyro I has
+/// no row, so only its star map size is known.
+fn bodies_json() -> Value {
+    json!({"quantumMinimumAltitude": 2000, "bodies": [
+        {"key": "stanton1", "starmapRecord": "StarMapObject.Stanton1", "radius": 1000000, "gravity": -9.81,
+         "atmosphere": {"height": 80000, "pressure": 0.9, "stateSource": "template",
+                        "model": {"scaleHeight": 8786.4, "surfaceDensity": 0.9831, "quantumPressureAltitude": 7125, "curve": []}}},
+        {"key": "stanton2c", "starmapRecord": "StarMapObject.Stanton2c", "radius": 313000, "gravity": -1.47,
+         "atmosphere": {"pressure": 0, "stateSource": "inline"}}
+    ]})
 }
 
 /// Rock physics (`game-mining` `mineableElements`): one easy, one medium, one hard ore and
@@ -299,12 +329,14 @@ fn mock() -> &'static MockData {
         let elements: Vec<ElementIn> =
             serde_json::from_value(elements_json()).expect("mock elements");
         let weapons: Vec<WeaponIn> = serde_json::from_value(lasers_json()).expect("mock lasers");
+        let bodies: GameBodies = serde_json::from_value(bodies_json()).expect("mock bodies");
         let mining = build_index(
             &data,
             Some(&spawns),
             Some(&areas),
             Some(&elements),
             Some(&weapons),
+            Some(&bodies),
         );
         MockData {
             spawns,

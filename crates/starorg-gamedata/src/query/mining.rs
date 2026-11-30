@@ -11,6 +11,7 @@
 //! | `game-item-sources` | hand-placed spots (caves, events) through [`super::mined::where_mined`] |
 //! | `game-mining` (optional) | `MineableElement` physics: resistance, instability, charge window |
 //! | `game-weapons` (optional) | mining laser power (the first beam mode of each `WeaponMining`) |
+//! | `game-bodies` (optional) | a place's body: radius, gravity, surface air pressure and density |
 //!
 //! What the files do not hold is said, never guessed: refining yields are server-side, a
 //! rock's mass is rolled when it spawns (the records carry a placeholder), and a curve
@@ -18,6 +19,7 @@
 //! or body name. The difficulty grade and the laser recommendation are labelled estimates
 //! with their inputs; see [`difficulty`] and [`recommend`].
 
+use super::bodies::{GameBodies, PlaceBody, place_body};
 use super::commodities::{CommodityData, CommodityRef, ResourceRow, group_label};
 use super::en_us;
 use super::mined::{MinedSpot, MiningSpawns, ore_core, where_mined};
@@ -252,6 +254,15 @@ pub struct MiningPlace {
     pub signature: Option<f64>,
     /// Spawn weight (see [`super::mined::MinedBelt::spawn_share`]): compare within a kind.
     pub spawn_share: Option<f64>,
+    /// Of the spawn entries (patches) of this mining kind at the place, the share that are
+    /// this rock (0..1). A share of patches, not of rocks: patch sizes differ per rock and
+    /// are not in this data. `None` when the place's full spawn list is not in the data.
+    pub patch_share: Option<f64>,
+    /// How many of the rock one patch holds; `None` when the data has no patch sizes.
+    pub patch: Option<super::mined::PatchSize>,
+    /// Of the rocks (not patches) of this mining kind at the place, the estimated share
+    /// that are this rock: patch share weighted by mean patch size.
+    pub rock_share: Option<f64>,
     /// Share of the rock that is this ore, percent.
     pub min_percent: Option<f64>,
     pub max_percent: Option<f64>,
@@ -265,6 +276,9 @@ pub struct MiningPlace {
     pub quality: PlaceQuality,
     pub difficulty: Option<Difficulty>,
     pub recommendation: Recommendation,
+    /// The planet or moon: size, gravity and air (`game-bodies`, else the star map size
+    /// alone); `None` for belts and Lagrange points, and when neither dataset says.
+    pub body_info: Option<PlaceBody>,
 }
 
 /// A curve override and how many spawn rows it applies to (0: it names a place no spawn
@@ -799,13 +813,14 @@ fn physics_of(ore: &str, e: &ElementIn) -> ElementPhysics {
 ///
 /// `spawns` (`game-mining-spawns`) and `areas` (`game-item-sources`) may be missing too: the
 /// index then says so ([`MiningIndex::spawns_read`], [`MiningIndex::spots_read`]) instead of
-/// "no place".
+/// "no place". `bodies` (`game-bodies`, optional) adds each place's body.
 pub fn build_index(
     data: &CommodityData,
     spawns: Option<&MiningSpawns>,
     areas: Option<&[LootArea]>,
     elements: Option<&[ElementIn]>,
     weapons: Option<&[WeaponIn]>,
+    bodies: Option<&GameBodies>,
 ) -> MiningIndex {
     let (spawns_read, spots_read) = (spawns.is_some(), areas.is_some());
     let empty = MiningSpawns::default();
@@ -867,6 +882,7 @@ pub fn build_index(
                 data,
                 spawns,
                 areas,
+                bodies,
                 &by_ore,
                 &lasers,
                 lasers_read,
@@ -895,6 +911,7 @@ fn mineral(
     data: &CommodityData,
     spawns: &MiningSpawns,
     areas: &[LootArea],
+    bodies: Option<&GameBodies>,
     by_ore: &HashMap<String, &ElementIn>,
     lasers: &[LaserClass],
     lasers_read: bool,
@@ -1013,6 +1030,9 @@ fn mineral(
             tier: s.tier.clone(),
             signature: s.signature.or_else(|| rock.and_then(|r| r.signature)),
             spawn_share: s.spawn_share,
+            patch_share: None,
+            patch: None,
+            rock_share: None,
             min_percent: s.min_percent,
             max_percent: s.max_percent,
             quality_scales: s.quality_scale.into_iter().collect(),
@@ -1021,6 +1041,13 @@ fn mineral(
             quality,
             difficulty: difficulty(e),
             recommendation: recommend(s.kind.as_deref(), e, lasers, lasers_read),
+            body_info: place_body(
+                bodies,
+                spawns
+                    .locations
+                    .iter()
+                    .find(|l| l.key.eq_ignore_ascii_case(&s.location)),
+            ),
         });
     }
     for p in &mut places {
@@ -1028,6 +1055,12 @@ fn mineral(
         p.spawn_share = p
             .spawn_share
             .map(|x| x / super::mined::ore_parts(spawns, &p.rock, &p.ore));
+        p.patch_share = p.spawn_share.and_then(|x| {
+            super::mined::kind_weight(spawns, &p.location, p.kind.as_deref())
+                .map(|total| (x / total).min(1.0))
+        });
+        (p.patch, p.rock_share) =
+            super::mined::patch_of(spawns, &p.location, p.kind.as_deref(), &p.rock);
     }
     let kind_rank = |k: Option<&str>| match k {
         Some("ship") => 0,
@@ -1179,6 +1212,14 @@ mod tests {
                 {"ore": "aluminium_ore", "location": "Stanton1", "system": "Stanton", "body": "Hurston", "rock": "Rock_Q", "kind": "ship", "spawnShare": 0.3},
                 {"ore": "minableelement_groundvehicle_mockite", "location": "Stanton3a", "system": "Stanton", "body": "Lyria",
                  "rock": "Rock_Gem", "kind": "vehicle", "spawnShare": 0.4}
+            ],
+            "locations": [
+                {"key": "Stanton1", "entries": [
+                    {"rock": "Rock_Q", "kind": "ship", "spawnShare": 0.01, "cluster": {"minSize": 1, "maxSize": 2, "meanSize": 1.5}},
+                    {"rock": "Rock_Q", "kind": "ship", "spawnShare": 0.02, "cluster": {"minSize": 1, "maxSize": 2, "meanSize": 1.5}},
+                    {"rock": "Rock_Common", "kind": "ship", "spawnShare": 0.27, "cluster": {"minSize": 4, "maxSize": 6, "meanSize": 4.5}},
+                    {"rock": "Rock_Hand", "kind": "hand", "spawnShare": 25},
+                    {"spawnShare": 35}]}
             ]
         }))
         .unwrap()
@@ -1230,7 +1271,14 @@ mod tests {
 
     fn full() -> MiningIndex {
         let (e, w) = (elements(), weapons());
-        build_index(&data(), Some(&spawns()), Some(&areas()), Some(&e), Some(&w))
+        build_index(
+            &data(),
+            Some(&spawns()),
+            Some(&areas()),
+            Some(&e),
+            Some(&w),
+            None,
+        )
     }
 
     #[test]
@@ -1265,11 +1313,55 @@ mod tests {
 
     #[test]
     fn spelling_differences_match_without_the_element_link() {
-        let ix = build_index(&data(), Some(&spawns()), Some(&areas()), None, None);
+        let ix = build_index(&data(), Some(&spawns()), Some(&areas()), None, None, None);
         let al = ix.detail("ResourceType.Ore_Aluminum").unwrap();
         assert_eq!(al.ores, ["aluminium_ore"]);
         assert!(al.elements.is_empty() && !ix.physics && !ix.lasers_read);
         assert!(al.places[0].difficulty.is_none());
+    }
+
+    /// A place's body: the `game-bodies` row with its star map record, else the star map
+    /// size alone; none for a belt or a Lagrange point.
+    #[test]
+    fn places_carry_their_body() {
+        let mut s = spawns();
+        s.locations[0].starmap_record = Some("StarMapObject.Stanton1".into());
+        s.locations[0].body_size = Some(999_000.0);
+        s.locations.push(super::super::mined::SpawnPlace {
+            key: "Pyro3".into(),
+            starmap_record: Some("StarMapObject.Pyro3".into()),
+            body_size: Some(310_000.0),
+            ..Default::default()
+        });
+        let bodies: GameBodies = serde_json::from_value(json!({"bodies": [
+            {"starmapRecord": "StarMapObject.Stanton1", "radius": 1000000.0, "gravity": -9.81,
+             "atmosphere": {"height": 80000.0, "pressure": 0.9, "model": {"surfaceDensity": 0.9831}}}
+        ]}))
+        .unwrap();
+        let ix = build_index(&data(), Some(&s), None, None, None, Some(&bodies));
+        let q = ix.detail("ResourceType.Raw_Quantainium").unwrap();
+        let at = |loc: &str| q.places.iter().find(|p| p.location == loc).unwrap();
+        let hurston = at("Stanton1").body_info.clone().unwrap();
+        assert_eq!(
+            (hurston.radius, hurston.gravity, hurston.pressure),
+            (Some(1e6), Some(9.81), Some(0.9))
+        );
+        assert_eq!(
+            (hurston.atmosphere_height, hurston.surface_density),
+            (Some(80_000.0), Some(0.9831))
+        );
+        let monox = at("Pyro3").body_info.clone().unwrap();
+        assert_eq!((monox.radius, monox.pressure), (Some(310_000.0), None));
+        assert_eq!(at("Stanton1_Belt").body_info, None);
+        assert_eq!(at("Lagrange_A").body_info, None);
+        // Without game-bodies: the star map size only.
+        let ix = build_index(&data(), Some(&s), None, None, None, None);
+        let q = ix.detail("ResourceType.Raw_Quantainium").unwrap();
+        let p = q.places.iter().find(|p| p.location == "Stanton1").unwrap();
+        assert_eq!(
+            p.body_info.as_ref().map(|b| (b.radius, b.pressure)),
+            Some((Some(999_000.0), None))
+        );
     }
 
     #[test]
@@ -1288,7 +1380,7 @@ mod tests {
             ]
         }))
         .unwrap();
-        let ix = build_index(&data(), Some(&s), None, None, None);
+        let ix = build_index(&data(), Some(&s), None, None, None, None);
         let q = ix.detail("ResourceType.Raw_Quantainium").unwrap();
         assert_eq!(q.places.len(), 1);
         let p = &q.places[0];
@@ -1304,6 +1396,22 @@ mod tests {
         assert_eq!(q.places.len(), 5);
         let hurston = q.places.iter().find(|p| p.location == "Stanton1").unwrap();
         assert!((hurston.spawn_share.unwrap() - 0.03).abs() < 1e-9);
+        // 0.03 of the 0.3 that Hurston's ship-mined rocks weigh; hand rocks and plants
+        // are not counted. A place whose spawn list is not in the data has no share.
+        assert!((hurston.patch_share.unwrap() - 0.1).abs() < 1e-9);
+        // Its patches hold 1.5 rocks, the common rock's 4.5: 0.045 of 1.26 rocks.
+        let patch = hurston.patch.unwrap();
+        assert_eq!(
+            (patch.min_size, patch.max_size, patch.mean_size),
+            (1.0, 2.0, 1.5)
+        );
+        assert!((hurston.rock_share.unwrap() - 0.045 / 1.26).abs() < 1e-9);
+        assert!(
+            q.places
+                .iter()
+                .filter(|p| p.location != "Stanton1")
+                .all(|p| p.patch_share.is_none() && p.patch.is_none() && p.rock_share.is_none())
+        );
         assert_eq!(
             (hurston.min_percent, hurston.max_percent),
             (Some(20.0), Some(50.0))
@@ -1565,7 +1673,7 @@ mod tests {
         assert_eq!(q.best_high, monox.quality.high);
         assert!(!q.best_high_uncertain);
         assert!(ix.spawns_read && ix.spots_read);
-        let none = build_index(&data(), None, None, None, None);
+        let none = build_index(&data(), None, None, None, None, None);
         assert!(!none.spawns_read && !none.spots_read);
         assert!(
             none.minerals

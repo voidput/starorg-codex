@@ -408,7 +408,11 @@ export interface MinedSpot {
   place: string | null;
   configs: string[];
   rock: string;
+  /** Weight share of the rock among the slots of the spawn point where it is highest (0..1). */
   slot_share: number;
+  /** Slots of that spawn point that place the rock, and all its slots. */
+  slots: number;
+  slots_total: number;
 }
 
 export interface MinedReport {
