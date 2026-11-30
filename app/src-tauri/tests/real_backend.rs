@@ -2993,7 +2993,7 @@ fn read_game_data_reports_its_steps_to_the_window() {
     let reads: Vec<&JobProgress> = seen.iter().filter(|p| p.kind == JobKind::Extract).collect();
     let id = &reads[0].job;
     assert!(
-        reads.iter().all(|p| &p.job == id && p.steps == 5),
+        reads.iter().all(|p| &p.job == id && p.steps == 6),
         "{reads:?}"
     );
     let running: Vec<u32> = reads
@@ -3003,7 +3003,7 @@ fn read_game_data_reports_its_steps_to_the_window() {
         .collect();
     let mut steps = running.clone();
     steps.dedup();
-    assert_eq!(steps, [1, 2, 3, 4, 5], "{running:?}");
+    assert_eq!(steps, [1, 2, 3, 4, 5, 6], "{running:?}");
     assert!(reads.iter().any(|p| p.label == "Reading mining data"));
     assert_eq!(reads.last().unwrap().phase, JobPhase::Done);
     assert_eq!(reads.last().unwrap().detail, None);

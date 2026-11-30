@@ -17,6 +17,7 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
+  import ReadProgress from '@/components/common/ReadProgress.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { WikeloDetail, WikeloList, WikeloNeed } from '@/lib/contract/types';
   import { amountText, durationText, filterTrades, groupTrades, limitText } from '@/lib/wikelo';
@@ -148,6 +149,7 @@
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
         {reading ? 'Reading game data…' : 'Read game data'}
       </Button>
+      {#if reading}<ReadProgress class="basis-full" />{/if}
     {/snippet}
   </FullEmpty>
 {:else}
