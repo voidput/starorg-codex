@@ -38,6 +38,8 @@ registry! {
 
     blueprints, // blueprints.ts
 
+    bodies, // Rust only (planets and moons: radius, gravity, atmosphere; body containers in the archive)
+
     cargo, // cargo.ts
 
     commodities, // commodities.ts

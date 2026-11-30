@@ -20,7 +20,10 @@ use rayon::prelude::*;
 use serde_json::Value;
 
 /// Every filter of every domain in the `sc-gamedata` registry that produced the golden
-/// dumps (build 4.10.200.58746), i.e. everything its extraction pulled from the DataCore.
+/// dumps (build 4.10.200.58746), i.e. everything its extraction pulled from the DataCore,
+/// plus the filters of domains sc-gamedata added since (`game-bodies`: the room air,
+/// `roomsystem/atmospherestatetemplates`, `gascompositiontemplates`, `gasparams`, and the
+/// planet class in `entities/environment`). No other ported domain's filters reach those.
 /// A ported domain's `filters()` must be a subset; a test checks the registry.
 pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/ammoparams/**",
@@ -36,6 +39,7 @@ pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/crafting/qualityquantization/**",
     "**/damage/**",
     "**/entities/commodities/**",
+    "**/entities/environment/**",
     "**/entities/groundvehicles/**",
     "**/entities/mineable/**",
     "**/entities/monitoredzone",
@@ -65,6 +69,9 @@ pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/refiningprocess/**",
     "**/reputation/**",
     "**/resourcetypedatabase/**",
+    "**/roomsystem/atmospherestatetemplates/**",
+    "**/roomsystem/gascompositiontemplates/**",
+    "**/roomsystem/gasparams/**",
     "**/scitemmanufacturer/**",
     "**/sglobalsalvagerepairbeamparams/**",
     "**/starmap/**",

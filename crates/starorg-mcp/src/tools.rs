@@ -34,6 +34,7 @@ use crate::store::{ChannelSource, Store, ToolError, ToolResult, tool_err};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use starorg_core::ini::StockIni;
+use starorg_gamedata::query::bodies::GameBodies;
 use starorg_gamedata::query::fuzzy::{self, Entry, EntryKind};
 use starorg_gamedata::query::mined::{MinedReport, MiningSpawns, where_mined as mined_query};
 use starorg_gamedata::query::obtain::{
@@ -62,6 +63,7 @@ const MINING_DATASETS: &[&str] = &[
     "game-item-sources",
     "game-mining",
     "game-weapons",
+    "game-bodies",
 ];
 
 /// The UEX commodity kiosk prices (`starorg_net::uex::COMMODITY_PRICES_FILE`).
@@ -553,6 +555,14 @@ impl Ctx<'_> {
         self.store.typed(&self.dir, "mining-spawns", || {
             serde_json::from_value::<MiningSpawns>((*self.json("game-mining-spawns")?).clone())
                 .map_err(|e| ToolError(format!("game-mining-spawns: {e}")))
+        })
+    }
+
+    /// `game-bodies` as the Mining tab reads it (a place's radius, gravity and air).
+    fn bodies(&self) -> ToolResult<Arc<GameBodies>> {
+        self.store.typed(&self.dir, "bodies", || {
+            serde_json::from_value::<GameBodies>((*self.json("game-bodies")?).clone())
+                .map_err(|e| ToolError(format!("game-bodies: {e}")))
         })
     }
 
@@ -2108,13 +2118,15 @@ impl Tools {
     }
 
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
-    /// `game-mining` (rock physics) and `game-weapons` (mining laser power). Each runs in
-    /// the extraction worker under the memory limit; a cached one is not extracted again.
-    /// The app's "Read game data" calls this.
+    /// `game-mining` (rock physics), `game-weapons` (mining laser power) and `game-bodies`
+    /// (each place's radius, gravity and air). Each runs in the extraction worker under the
+    /// memory limit; a cached one is not extracted again. The app's "Read game data" calls
+    /// this.
     pub fn warm_mining(&self, channel: &str) -> ToolResult<()> {
         let ctx = Ctx::for_channel(&self.store, Some(channel))?;
         ctx.json("game-mining")?;
         ctx.json("game-weapons")?;
+        ctx.json("game-bodies")?;
         Ok(())
     }
 
@@ -2131,6 +2143,8 @@ impl Tools {
         ctx.store
             .typed_files(&ctx.dir, "mining-index", MINING_DATASETS, || {
                 let spawns = ctx.mining_spawns().ok();
+                // Not read yet (or unreadable): the places show no body numbers.
+                let bodies = ctx.bodies().ok();
                 let areas = ctx
                     .store
                     .typed(&ctx.dir, "loot-areas", || {
@@ -2151,6 +2165,7 @@ impl Tools {
                     areas.as_deref().map(Vec::as_slice),
                     elements.as_deref(),
                     weapons.as_deref(),
+                    bodies.as_deref(),
                 ))
             })
             .ok()
