@@ -957,9 +957,10 @@ fn a_check_that_runs_out_of_time_stops_between_requests() {
         f.net.requests()
     );
     assert!(!RepoState::load(&f.dirs).unwrap().repos.contains_key(ADDED));
-    // With time enough the same Fetch goes through.
-    *f.hooked.delay.lock().unwrap() = std::time::Duration::ZERO;
-    f.net.clear_requests();
+    // With time enough the same Fetch goes through. A fresh backend with the default
+    // budget: 150 ms is too little for a whole Fetch on a slow CI runner.
+    let f = Fake::new();
+    f.push_added("Alpha fixed");
     let r =
         f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
             .unwrap();
