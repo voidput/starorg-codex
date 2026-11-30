@@ -125,6 +125,8 @@ writes nothing to the game), no apply needed.
 - **Where to get:** a WHERE TO GET block after the description (and after its stats block) of
   items and commodities, from the game files: loot containers, crafting from a blueprint,
   contract rewards, mining places and ore quality. Names are never changed.
+  On ship components, ship weapons and missiles the block has no colours: the vehicle loadout
+  screen prints colour tags as written.
   - *Detail*: **Short** is one line, `Get: Loot (Rare) · Craft [BP] · Reward`; **Normal** is the
     header and one line per source with the top 3 places, `+N` for the rest
     (`Loot: Weapons rack (Rare) at Bunkers, Locker (Common) at Caves +3`); **Detailed** adds
@@ -419,8 +421,30 @@ a high roll. Pick one for:
 - **Rock physics** (folded, open it to see): resistance, instability and the optimal charge window (where it sits, how far
   it moves, how thin it is) from the game's mineable element records. Rock mass is not known:
   the game rolls it when a rock spawns.
-- **Where found:** every body or belt that spawns it, **Most common** first or **Best quality**
-  first. Each row shows its mining kind, its quality range and where the curve comes from
+- **Where found:** every body or belt that spawns it. **Recommended** first (the default),
+  **Most common** first or **Best quality** first; a click on a column header sorts by that
+  column (again: the other way, a third time: off), and the chosen button orders the rows the
+  column ties. The columns:
+  - **#**: the rank among places mined the same way, and a **Best pick** line above the table.
+    An estimate of where you get the most good rocks for the time spent searching: how often
+    the rock's patches show up, how many rocks a patch holds and how many of them roll 700 or
+    more, with a little off for thick air, high gravity and a long climb to quantum. It does
+    not know how far away a place is. A place with no patch size, an unknown curve or a quality
+    scale below 1 is not ranked, and says why.
+  - **Air**, **Gravity**: the body's surface air pressure (atmospheres) and gravity (g), read
+    from the game files. Thinner air means less drag and lower gravity makes hovering easier;
+    the files give no speed figures, so the app shows none.
+  - **To quantum** (*est.*): how far you climb before quantum travel works: the game's minimum
+    height (2 km), or where the air gets thin enough when that is higher.
+  - **Of patches**: rocks spawn in patches of one kind of rock. Of the patches of that mining
+    kind at the place, the share that are this rock.
+  - **How many**: patches of this rock against the place with the most ("most", "0.5×"). The
+    files give no count per place.
+  - **Patch size** and **≥ 700 a patch** (*est.*): rocks in one patch, and how many of them
+    you can expect at 700 or more. Each rock rolls its own quality.
+
+  Open a row for the body's radius, air height and estimated air density, the chance that a
+  patch holds one of the best rolls, and the rank or why there is none. Each row also shows its mining kind, its quality range and where the curve comes from
   (*same as base*, the override, or not known), the estimated share of rolls at 700 or more
   (*est.*: a normal curve cut to its range), the best shown rolls with their shares, and the
   difficulty. A row whose
@@ -431,7 +455,9 @@ a high roll. Pick one for:
   more, best rolls with their shares, the scale note), then one rock line (tier, kind, how much
   of it is this ore, what else it can hold, scan signature) and the difficulty with its inputs.
 - **Hand-placed spots:** caves, asteroid bases and events whose spawn points place the rock;
-  they roll the base curve (the data does not say which system a spot is in).
+  they roll the base curve (the data does not say which system a spot is in). **Slots** says
+  how many of the spawn point's slots hold the rock ("3 of 4"); **Slot share** is the chance
+  that a spawn picks it, by the slots' weights.
 
 **Estimates.** The quality shares and the difficulty are worked out, not read, and say so:
 

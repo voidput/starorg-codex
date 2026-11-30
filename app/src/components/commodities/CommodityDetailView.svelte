@@ -9,7 +9,7 @@
   import Settings from '@lucide/svelte/icons/settings';
   import { Button } from '@/components/ui/button';
   import type { CommodityDetail, KioskPrice } from '@/lib/contract/types';
-  import { beltBars, beltPlace, fetchedText, pctText, qualityText, scuPriceText, spotPlace } from '@/lib/sources';
+  import { beltBars, beltPlace, fetchedText, pctText, qualityText, scuPriceText, slotsText, spotPlace } from '@/lib/sources';
   import { explosionText, numText, scuText } from '@/lib/commodities';
   import { cn } from '@/lib/utils';
   import CommodityCalculator from './CommodityCalculator.svelte';
@@ -28,7 +28,7 @@
 
   const KIOSK_GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_7.5rem_5.5rem] gap-x-2';
   const BELT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_3.5rem_4rem_minmax(0,1fr)_minmax(4rem,6rem)] gap-x-2';
-  const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem] gap-x-2';
+  const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem_4.5rem] gap-x-2';
   const STEP_GRID = 'grid grid-cols-[4rem_6rem_minmax(4rem,1fr)_3.5rem] gap-x-2';
 
   const mined = $derived(Array.isArray(c.mined) ? c.mined : null);
@@ -230,12 +230,14 @@
               <div role="row" class={cn(SPOT_GRID, 'text-muted-foreground border-b py-1 text-[11px]')}>
                 <span role="columnheader">Spot</span>
                 <span role="columnheader">Spawn point</span>
-                <span role="columnheader" class="text-right" title="Share of the spawn point's slots that place this rock">Slot share</span>
+                <span role="columnheader" class="text-right" title="How many of the spawn point's slots place this rock, of all its slots. Each time the point spawns, it picks one slot">Slots</span>
+                <span role="columnheader" class="text-right" title="Chance that the spawn point picks this rock: its slots' weight against all slots' weight">Slot share</span>
               </div>
               {#each m.spots as s, i (i)}
                 <div role="row" class={cn(SPOT_GRID, 'items-baseline py-0.5')}>
                   <span role="cell" class="min-w-0 truncate" title={s.area}>{spotPlace(s)}{#if s.place}<span class="text-muted-foreground"> · {s.area}</span>{/if}</span>
                   <span role="cell" class="text-muted-foreground min-w-0 truncate" title={s.configs.join(', ')}>{s.configs.join(', ')}</span>
+                  <span role="cell" class="text-right tabular-nums">{slotsText(s)}</span>
                   <span role="cell" class="text-right tabular-nums">{pctText(s.slot_share)}</span>
                 </div>
               {/each}
