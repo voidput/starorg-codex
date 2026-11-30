@@ -754,6 +754,29 @@ pub struct UexTokenRequest {
     pub token: Option<String>,
 }
 
+// The Wikelo screen (`wikelo_list`, `wikelo_detail`): every trade Wikelo offers and, for one,
+// what to bring down to raw materials, from the channel's cached data
+// (`starorg_mcp::wikelo`).
+pub use starorg_mcp::wikelo::{
+    Amount as WikeloAmount, BlueprintAward as WikeloBlueprintAward, ChoiceTotal as WikeloChoice,
+    Need as WikeloNeed, Part as WikeloPart, Recipe as WikeloRecipe, RepAward as WikeloRepAward,
+    Totals as WikeloTotals, WikeloDetail, WikeloList, WikeloState, WikeloSummary, WikeloTrade,
+};
+
+/// Every Wikelo trade of the channel. `target`: whose cached data is read (`None`:
+/// `missing`). Nothing is extracted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WikeloListRequest {
+    pub target: Option<ChannelRef>,
+}
+
+/// One trade by its [`WikeloSummary::id`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WikeloDetailRequest {
+    pub target: Option<ChannelRef>,
+    pub id: String,
+}
+
 // The Loot screen (`loot_list`, `loot_detail`): every loot area with what drops there and
 // every item with where, from the channel's cached loot data, typed in `starorg_mcp::loot`.
 pub use starorg_mcp::loot::{

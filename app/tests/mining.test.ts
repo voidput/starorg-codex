@@ -273,3 +273,30 @@ test('climb to quantum: text, words, and a long climb counts a little against a 
   assert.ok(flyingFactor(b(7125)) < 1 && flyingFactor(b(7125)) > flyingFactor(b(500_000)));
   assert.ok(Math.abs(flyingFactor(b(500_000)) - 0.9) < 1e-12, 'capped');
 });
+
+test('by place: a place lists the resources of the kind picked, and the search finds places or resources', async () => {
+  const { filterPlaces } = await import('../src/lib/mining.ts');
+  const ore = (name: string, kind: string) => ({ mineral: `id:${name}`, name, kind, tier: null, patch_share: null, rock_share: null, patch: null, high: null, high_trusted: false, max_percent: null });
+  const places = [
+    { key: 'Stanton1', place: 'Hurston', system: 'Stanton', body_info: null, ores: [ore('Quantainium', 'ship'), ore('Hadanite', 'hand')] },
+    { key: 'Stanton2c', place: 'Yela', system: 'Stanton', body_info: null, ores: [ore('Aphorite', 'hand')] },
+  ];
+  assert.deepEqual(filterPlaces(places, '', '').map((p) => p.place), ['Hurston', 'Yela']);
+  assert.deepEqual(filterPlaces(places, '', 'ship').map((p) => [p.place, p.ores.map((o) => o.name)]), [['Hurston', ['Quantainium']]]);
+  assert.deepEqual(filterPlaces(places, 'aphorite', '').map((p) => p.place), ['Yela']);
+  assert.deepEqual(filterPlaces(places, 'stanton hurston', '').map((p) => p.place), ['Hurston']);
+  assert.deepEqual(filterPlaces(undefined, '', ''), []);
+});
+
+test('a planet-file place names the ground the rock is on most', async () => {
+  const { groundText, groundList } = await import('../src/lib/mining.ts');
+  const g = (ground: string, key: string, density: number | null) => ({ ground, key, density });
+  assert.equal(groundText({ grounds: [g('granite', 'granite_02', 0.06), g('semi-arid', 'semi_arid_01', 0.02)] }), 'granite');
+  // A tie names every top ground once: two granites are one word, two kinds are two.
+  assert.equal(groundText({ grounds: [g('granite', 'granite_01', 0.0351), g('granite', 'granite_02', 0.0351)] }), 'granite');
+  assert.equal(groundText({ grounds: [g('granite', 'granite_01', 0.03), g('limestone', 'limestone_02', 0.03), g('arid', 'arid_01', 0.01)] }), 'granite, limestone');
+  assert.equal(groundText({ grounds: [g('arid', 'arid_01', null), g('balanced', 'balanced_01', null)] }), 'arid, balanced');
+  assert.equal(groundText({ grounds: [] }), '');
+  assert.equal(groundText({}), '');
+  assert.equal(groundList({ grounds: [g('granite', 'granite_02', 0.06), g('arid', 'arid_01', null)] }), 'granite (granite_02, density 0.06) · arid (arid_01)');
+});

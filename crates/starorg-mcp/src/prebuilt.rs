@@ -224,7 +224,9 @@ pub const DUMP_USE: &[DumpUse] = &[
     DumpUse { dataset: "game-mining", schemas: &[1], verified: V200, not_before: None, needs: &["mineableElements", "miningModules", "elementSignatures", "summary"], may_strip: &[], typed: None },
     // Patch sizes on spawn entries (`locations[].entries[].cluster`, the Mining tab's patch
     // columns); `summary.withClusters` says the extractor wrote them.
-    DumpUse { dataset: "game-mining-spawns", schemas: &[1], verified: &[], not_before: None, needs: &["locations", "rocks", "oreSpawns", "oreLocations", "summary.withClusters"], may_strip: &[], typed: Some(typed_mining_spawns) },
+    // `summary.planetFileLocations` says the extractor reads the bodies whose rocks a planet
+    // file places (Nyx I from 5.0; 0 on a build with none).
+    DumpUse { dataset: "game-mining-spawns", schemas: &[1], verified: &[], not_before: None, needs: &["locations", "rocks", "oreSpawns", "oreLocations", "summary.withClusters", "summary.planetFileLocations"], may_strip: &[], typed: Some(typed_mining_spawns) },
     // A long title stripped (`title over 120 characters`) also changes `name`: refused.
     DumpUse { dataset: "game-missions", schemas: &[1], verified: V200, not_before: None, needs: &["missions", "byGiver", "summary"], may_strip: &["description"], typed: None },
     // This repository's own domain; sc-gamedata ports it to the same shape.
@@ -240,7 +242,9 @@ pub const DUMP_USE: &[DumpUse] = &[
     // sc-gamedata 350e7053b; older dumps lack their positions.
     DumpUse { dataset: "game-starmap", schemas: &[1], verified: &[], not_before: Some("2026-11-26"), needs: &["locations", "byType", "summary"], may_strip: &["description"], typed: None },
     DumpUse { dataset: "game-weapons", schemas: &[1], verified: V200, not_before: None, needs: &["shipWeapons", "fpsWeapons", "missiles", "summary"], may_strip: &[], typed: None },
-    DumpUse { dataset: "game-wikelo-trades", schemas: &[1], verified: V200, not_before: None, needs: &["trades", "totalDemand", "summary"], may_strip: &[], typed: Some(typed_wikelo) },
+    // Trades read from the collector's contracts too (5.0's Tiburon, Ironclad, Pitbull...):
+    // `summary.fromContracts` says the extractor reads them (LIVE r8, PTU r4 onwards).
+    DumpUse { dataset: "game-wikelo-trades", schemas: &[1], verified: V200, not_before: None, needs: &["trades", "totalDemand", "summary.fromContracts"], may_strip: &[], typed: Some(typed_wikelo) },
 ];
 
 /// Published datasets known to differ from what this app extracts for the same build, by

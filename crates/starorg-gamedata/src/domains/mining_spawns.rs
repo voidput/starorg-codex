@@ -26,6 +26,7 @@ use crate::output::js_key_order;
 use crate::records::{GameRecord, RecordSet, array, at, num, str_};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use crate::domains::bodies::planet_resources;
 use std::collections::HashMap;
 
 pub static DOMAIN: MiningSpawns = MiningSpawns;
@@ -164,8 +165,9 @@ pub struct ClusterSize {
 
 /// What the dataset rests on that the records do not state (sc-gamedata lists four more,
 /// about `ores`, which this port does not build).
-pub const MINING_ASSUMPTIONS: [&str; 1] = [
+pub const MINING_ASSUMPTIONS: [&str; 2] = [
     "locations[].bodySize is the star map object's size (game-starmap locations[].size), in metres. On planets and moons it reads as the radius; the records do not say what it measures, and on other objects (Pyro_AkiroCluster 39000) it is not a body radius.",
+    "A location with source \"planetFile\" (Nyx I from PTU 5.0) has no HarvestableProviderPreset record: its entries are the rows of the body's planet file (game-bodies bodies[].resources[]), in group \"PlanetResources\". They carry ground, density, portion and sizeRange in place of the probabilities, so spawnShare is absent; density is not comparable with spawnShare, and its unit is not stated. A rock on several grounds has one entry per ground. Only what the planet file places is listed: hand-mineable rocks the star map text names for the body are not in it.",
 ];
 
 /// A cluster preset record as a [`SpawnCluster`]; `None` without a usable size range.
@@ -229,6 +231,17 @@ pub struct SpawnEntry {
     /// How it spawns in patches; absent when the entry names no cluster preset.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cluster: Option<SpawnCluster>,
+    /// Planet file rows only (game-bodies `bodies[].resources[]`): the ground the row is
+    /// tied to (`granite_01`, `arid_01`, or a tag set), and its density, portion and
+    /// size range as the file gives them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ground: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub density: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portion: Option<f64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub size_range: Vec<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -251,6 +264,10 @@ pub struct SpawnLocation {
     /// Star map chain above the body.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<Vec<String>>,
+    /// "planetFile" when entries come from the body's planet file and not from a
+    /// `HarvestableProviderPreset` record; `recordName` is then the container's path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<&'static str>,
     pub entries: Vec<SpawnEntry>,
     /// Every ore reachable at this location.
     pub ores: Vec<String>,
@@ -281,6 +298,11 @@ struct OreSpawn {
     max_percent: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     quality_scale: Option<f64>,
+    /// Planet file rows only: see `locations[].entries[].ground`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ground: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    density: Option<f64>,
 }
 
 /// `buildIndexes`: records by lower-cased file name (a later duplicate wins).
@@ -408,6 +430,15 @@ impl Domain for MiningSpawns {
         ]
     }
 
+    /// The planet files and the resource library `planet_resources` reads (ours: this
+    /// port opens the archive only for a domain that names files).
+    fn files(&self) -> &'static [&'static str] {
+        &[
+            crate::domains::bodies::BODY_CONTAINERS,
+            crate::domains::bodies::RESOURCE_LIBRARY,
+        ]
+    }
+
     fn needs_localization(&self) -> bool {
         true
     }
@@ -482,6 +513,10 @@ impl Domain for MiningSpawns {
                         deposit: rock.as_ref().and_then(|r| r.deposit.clone()),
                         signature: rock.as_ref().and_then(|r| r.signature),
                         ores: resolved,
+                        ground: None,
+                        density: None,
+                        portion: None,
+                        size_range: Vec::new(),
                     });
                 }
             }
@@ -495,6 +530,75 @@ impl Domain for MiningSpawns {
                 path: place.and_then(|p| p.path.clone()),
                 key: provider.key,
                 record_name: record.name.clone(),
+                source: None,
+                entries,
+                ores: sorted_names(ores),
+            });
+        }
+        // Bodies whose rocks the planet file scatters (no provider record names them).
+        let (mut planet_locations, mut planet_entries) = (0, 0);
+        for body in planet_resources(ctx) {
+            let mut entries = Vec::new();
+            let mut ores: Vec<String> = Vec::new();
+            for row in &body.resources {
+                let rock = row
+                    .rock_record
+                    .as_deref()
+                    .and_then(|n| ctx.records.by_name(n))
+                    .and_then(|r| describe_rock(r, &by_file, loc));
+                // A row naming neither a library resource nor a rock says nothing usable.
+                let Some(harvestable) = row.name.clone().or_else(|| row.rock.as_ref().map(|r| r.to_lowercase())) else {
+                    continue;
+                };
+                let resolved = rock.as_ref().and_then(|r| r.ores.clone());
+                for ore in resolved.iter().flatten() {
+                    push_unique(&mut ores, &ore.element);
+                }
+                entries.push(SpawnEntry {
+                    group: "PlanetResources".to_string(),
+                    group_probability: None,
+                    relative_probability: None,
+                    spawn_share: None,
+                    cluster: None,
+                    harvestable,
+                    rock: rock.as_ref().map(|r| r.rock.clone()).or_else(|| row.rock.clone()),
+                    kind: rock.as_ref().and_then(|r| r.kind.clone()),
+                    tier: rock.as_ref().and_then(|r| r.tier.clone()),
+                    deposit: rock.as_ref().and_then(|r| r.deposit.clone()),
+                    signature: rock.as_ref().and_then(|r| r.signature),
+                    ores: resolved,
+                    ground: row.ground.clone(),
+                    density: row.density,
+                    portion: row.portion,
+                    size_range: row.size_range.clone(),
+                });
+            }
+            if entries.is_empty() {
+                continue;
+            }
+            planet_locations += 1;
+            planet_entries += entries.len();
+            let place = starmap.get(&body.key);
+            let key = place
+                .map(|p| p.record_name.find('.').map_or(&p.record_name[..], |d| &p.record_name[d + 1..]).to_string())
+                .unwrap_or_else(|| body.key.clone());
+            if let Some(known) = locations.iter_mut().find(|l| l.key.eq_ignore_ascii_case(&key)) {
+                known.entries.extend(entries);
+                for ore in ores {
+                    push_unique(&mut known.ores, &ore);
+                }
+                known.ores = sorted_names(std::mem::take(&mut known.ores));
+                continue;
+            }
+            locations.push(SpawnLocation {
+                system: place.and_then(|p| p.system.clone()),
+                body: place.map(|p| p.name.clone()),
+                starmap_record: place.map(|p| p.record_name.clone()),
+                body_size: place.and_then(|p| p.size),
+                path: place.and_then(|p| p.path.clone()),
+                key,
+                record_name: body.container.clone(),
+                source: Some("planetFile"),
                 entries,
                 ores: sorted_names(ores),
             });
@@ -550,6 +654,8 @@ impl Domain for MiningSpawns {
                         min_percent: o.min_percent,
                         max_percent: o.max_percent,
                         quality_scale: o.quality_scale,
+                        ground: e.ground.clone(),
+                        density: e.density,
                     })
                 })
             })
@@ -589,6 +695,9 @@ impl Domain for MiningSpawns {
             // Locations with the star map's body size (`bodySize`).
             "withBodySize": locations.iter().filter(|l| l.body_size.is_some()).count(),
             "withClusters": locations.iter().flat_map(|l| &l.entries).filter(|e| e.cluster.is_some()).count(),
+            // Locations and entries read from planet files (`source: "planetFile"`).
+            "planetFileLocations": planet_locations,
+            "planetFileEntries": planet_entries,
             "rocks": rocks.len(),
             "rocksWithSignature": rocks.iter().filter(|r| r.signature.is_some_and(|s| s != 0.0)).count(),
         });
@@ -824,6 +933,71 @@ mod tests {
             describe_rock(&records[2], &by_file, &Localization::new()).unwrap().tier.as_deref(),
             Some("Uncommon")
         );
+    }
+
+    /// A body with no provider record whose planet file scatters a rock: a location of its
+    /// own, entries with the ground and density, and the ore listed there.
+    #[test]
+    fn a_planet_file_places_rocks_on_a_body() {
+        use crate::cryxml::tests::node;
+        use crate::domains::bodies::tests::{pivot, socpak};
+        let planet = r#"{"data": {"General": {"resourceDistributions": [
+            {"planetResourceGUID": "res-iron", "distributions": [
+              {"name": "granite_01", "eDistType": "eGeology", "fDensity": 0.05, "fSubDistributionPortion": 0.75,
+               "assetSizeRange": [10.0, 100.0], "entityClass": "id-MineableRock_SurfaceCommon_Iron"},
+              {"name": "arid_01", "eDistType": "eSubstate", "fDensity": 0.02, "fSubDistributionPortion": 0.75,
+               "assetSizeRange": [10.0, 100.0], "entityClass": "id-MineableRock_SurfaceCommon_Iron"}]},
+            {"planetResourceGUID": "res-none", "distributions": [{"eDistType": "eGeology", "fDensity": 10.0}]}]}}}"#;
+        let mut files = crate::fixtures::MemFiles::default();
+        files.insert(
+            r"Data\ObjectContainers\PU\system\nyx\nyx1.socpak",
+            socpak("nyx1", planet, &pivot(node("state", &[], vec![]), None, &[])),
+        );
+        files.insert(r"Data\Libs\Planets\resources\iron.resource", b"{\"guid\": \"res-iron\", \"name\": \"iron\", \"bMinable\": true}".to_vec());
+        let mut records = chain();
+        records.push(srec("StarMapObject", "starmap/pu/system/nyx/nyx1", json!({"name": "Nyx I", "size": 1000000}), Some("Nyx1")));
+        let set = RecordSet::new(records);
+        let loc = Localization::default();
+        let out = DOMAIN.parse(&ParseContext::new(&set, &loc, &files)).unwrap();
+        let nyx = out["locations"].as_array().unwrap().iter().find(|l| l["key"] == "Nyx1").unwrap();
+        assert_eq!(
+            (&nyx["source"], &nyx["body"],  &nyx["recordName"], &nyx["bodySize"], &nyx["ores"]),
+            (
+                &json!("planetFile"),
+                &json!("Nyx I"),
+                
+                &json!("Data/ObjectContainers/PU/system/nyx/nyx1.socpak"),
+                &json!(1000000.0),
+                &json!(["iron_ore"])
+            )
+        );
+        // The row naming nothing is dropped; the rock keeps one entry per ground.
+        let entries = nyx["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 2);
+        let e = &entries[0];
+        assert_eq!(
+            (&e["group"], &e["harvestable"], &e["rock"], &e["tier"], &e["ground"], &e["density"], &e["portion"], &e["sizeRange"]),
+            (
+                &json!("PlanetResources"),
+                &json!("iron"),
+                &json!("MineableRock_SurfaceCommon_Iron"),
+                &json!("Common"),
+                &json!("granite_01"),
+                &json!(0.05),
+                &json!(0.75),
+                &json!([10.0, 100.0])
+            )
+        );
+        assert!(e.get("spawnShare").is_none());
+        assert_eq!(entries[1]["ground"], "arid_01");
+        let spawns: Vec<&Value> = out["oreSpawns"].as_array().unwrap().iter().filter(|s| s["location"] == "Nyx1").collect();
+        assert_eq!(spawns.len(), 2);
+        assert_eq!((&spawns[0]["ore"], &spawns[0]["ground"], &spawns[0]["density"]), (&json!("iron_ore"), &json!("granite_01"), &json!(0.05)));
+        assert!(out["oreLocations"]["iron_ore"].as_array().unwrap().contains(&json!("Nyx I")));
+        assert_eq!((&out["summary"]["planetFileLocations"], &out["summary"]["planetFileEntries"]), (&json!(1), &json!(2)));
+        // No planet file rows: the provider locations carry none of the new keys.
+        let hurston = out["locations"].as_array().unwrap().iter().find(|l| l["key"] == "Stanton1").unwrap();
+        assert!(hurston.get("source").is_none() && hurston["entries"][0].get("ground").is_none());
     }
 
     #[test]

@@ -60,6 +60,9 @@ const builtinRows = (): T.PatchView[] =>
     .map((x) => (x.replaces_builtin ? { ...clone(x), origin: 'built-in' as const, repo: null, replaces_builtin: false } : clone(x)));
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
+  wikelo_list_missing: T.WikeloList;
+  wikelo_list: T.WikeloList;
+  wikelo_detail: T.WikeloDetail;
   profile_schema: T.ProfileSchema;
   list_patches: T.PatchView[];
   get_settings: T.Settings;
@@ -1115,6 +1118,18 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // The Rust mock's synthetic loot once the channel's game data was read (setup or Read game data).
     // The detail waits longer than the list, so its skeleton shows while the list is usable.
+    // The Rust mock's sample trades once the channel's game data was read (Read game data).
+    wikelo_list: async ({ req }) => {
+      await sleep(delay);
+      return clone(req.target && dataRead.has(id(req.target)) ? SAMPLES.wikelo_list : SAMPLES.wikelo_list_missing);
+    },
+    wikelo_detail: async ({ req }) => {
+      await sleep(delay);
+      if (!req.target || !dataRead.has(id(req.target))) return { ...clone(SAMPLES.wikelo_list_missing), trade: null };
+      // The sample holds the Tiburon trade; other ids answer "not a trade of this build".
+      const d = clone(SAMPLES.wikelo_detail);
+      return d.trade?.summary.id === req.id ? d : { ...d, trade: null };
+    },
     loot_list: async ({ req }) => {
       await sleep(delay);
       return mockLootList(lootData as unknown as LootMockData, !!req.target && dataRead.has(id(req.target)), req.view);

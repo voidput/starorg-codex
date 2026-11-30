@@ -19103,6 +19103,192 @@
       }
     ],
     "physics": true,
+    "places": [
+      {
+        "body_info": null,
+        "key": "Nyx1",
+        "ores": [
+          {
+            "high": 0.359157308691607,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": 30.0,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": null,
+            "patch_share": null,
+            "rock_share": null,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Nyx I",
+        "system": "Nyx"
+      },
+      {
+        "body_info": {
+          "atmosphere_height": null,
+          "gas_giant": false,
+          "gravity": null,
+          "pressure": null,
+          "quantum_altitude": null,
+          "radius": 280000.0,
+          "surface_density": null
+        },
+        "key": "Pyro1",
+        "ores": [
+          {
+            "high": 0.317004800528123,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": null,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": {
+              "max_size": 2.0,
+              "mean_size": 1.25,
+              "min_size": 1.0
+            },
+            "patch_share": 0.05,
+            "rock_share": 0.014409221902017292,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Pyro I",
+        "system": "Pyro"
+      },
+      {
+        "body_info": null,
+        "key": "StantonBelt_Aaron",
+        "ores": [
+          {
+            "high": 0.317004800528123,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": 30.0,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": {
+              "max_size": 2.0,
+              "mean_size": 1.25,
+              "min_size": 1.0
+            },
+            "patch_share": 0.1,
+            "rock_share": 0.029940119760479045,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Aaron Halo",
+        "system": "Stanton"
+      },
+      {
+        "body_info": {
+          "atmosphere_height": 80000.0,
+          "gas_giant": false,
+          "gravity": 9.81,
+          "pressure": 0.9,
+          "quantum_altitude": 7125.0,
+          "radius": 1000000.0,
+          "surface_density": 0.9831
+        },
+        "key": "Stanton1",
+        "ores": [
+          {
+            "high": 0.04829272871472412,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": 45.0,
+            "mineral": "ResourceType.Ore_Synthium",
+            "name": "Synthium (Ore)",
+            "patch": {
+              "max_size": 6.0,
+              "mean_size": 4.5,
+              "min_size": 4.0
+            },
+            "patch_share": 0.2,
+            "rock_share": 0.3103448275862069,
+            "tier": "Common"
+          }
+        ],
+        "place": "Hurston",
+        "system": "Stanton"
+      },
+      {
+        "body_info": null,
+        "key": "Stanton3a",
+        "ores": [
+          {
+            "high": 0.16508864591031183,
+            "high_trusted": true,
+            "kind": "vehicle",
+            "max_percent": 100.0,
+            "mineral": "ResourceType.Ore_Mockite",
+            "name": "Mockite (Ore)",
+            "patch": {
+              "max_size": 21.0,
+              "mean_size": 15.2,
+              "min_size": 10.0
+            },
+            "patch_share": 0.5,
+            "rock_share": 0.5,
+            "tier": null
+          }
+        ],
+        "place": "Lyria",
+        "system": "Stanton"
+      },
+      {
+        "body_info": {
+          "atmosphere_height": null,
+          "gas_giant": false,
+          "gravity": 1.47,
+          "pressure": 0.0,
+          "quantum_altitude": 2000.0,
+          "radius": 313000.0,
+          "surface_density": null
+        },
+        "key": "Stanton2c",
+        "ores": [
+          {
+            "high": 0.04829272871472412,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": null,
+            "mineral": "ResourceType.Ore_Synthium",
+            "name": "Synthium (Ore)",
+            "patch": {
+              "max_size": 6.0,
+              "mean_size": 4.5,
+              "min_size": 4.0
+            },
+            "patch_share": 0.1,
+            "rock_share": null,
+            "tier": "Common"
+          }
+        ],
+        "place": "Yela",
+        "system": "Stanton"
+      },
+      {
+        "body_info": null,
+        "key": "Lagrange_B",
+        "ores": [
+          {
+            "high": 0.317004800528123,
+            "high_trusted": false,
+            "kind": "ship",
+            "max_percent": 30.0,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": null,
+            "patch_share": null,
+            "rock_share": null,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Lagrange B",
+        "system": null
+      }
+    ],
     "spawns_read": true,
     "spots_read": true,
     "state": "ready"
@@ -19113,6 +19299,7 @@
     "lasers_read": false,
     "minerals": [],
     "physics": false,
+    "places": [],
     "spawns_read": false,
     "spots_read": false,
     "state": "not-read"
@@ -31664,5 +31851,275 @@
       "repo": "voidput/starorg-codex"
     },
     "skipped_version": null
+  },
+  "wikelo_detail": {
+    "build": "PTU 5.0",
+    "state": "ready",
+    "trade": {
+      "blueprints": [
+        {
+          "blueprints": [
+            "Metamaterial Test #173"
+          ],
+          "chance": 1.0,
+          "pool": "BP_REWARD_CollectorMaterial_003"
+        }
+      ],
+      "description": "Very big gun.",
+      "hand_ins": [
+        {
+          "amount": 11.0,
+          "key": "carryable_2h_cy_collectormaterial_003",
+          "min_quality": null,
+          "name": "Metamaterial Test #173",
+          "recipe": {
+            "blueprint": "Metamaterial Test #173",
+            "crafts": 11.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": "SUBSTRATE",
+                "options": [
+                  {
+                    "amount": 110.0,
+                    "key": "Savrilium",
+                    "min_quality": 600.0,
+                    "name": "Savrilium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "LATTICE",
+                "options": [
+                  {
+                    "amount": 88.0,
+                    "key": "Widow",
+                    "min_quality": null,
+                    "name": "Widow",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "FILAMENT COATING",
+                "options": [
+                  {
+                    "amount": 44.0,
+                    "key": "harvestable_pouchweed",
+                    "min_quality": null,
+                    "name": "Pouchweed",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 770.0
+          },
+          "unit": "x"
+        },
+        {
+          "amount": 11.0,
+          "key": "carryable_2h_cy_collectormaterial_006",
+          "min_quality": null,
+          "name": "Metamaterial Test #188",
+          "recipe": {
+            "blueprint": "Metamaterial Test #188",
+            "crafts": 11.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": "SUBSTRATE",
+                "options": [
+                  {
+                    "amount": 11.0,
+                    "key": "harvestable_mineral_1h_carinitepure",
+                    "min_quality": null,
+                    "name": "Carinite (Pure)",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "LATTICE",
+                "options": [
+                  {
+                    "amount": 44.0,
+                    "key": "Elespo",
+                    "min_quality": null,
+                    "name": "Elespo",
+                    "recipe": null,
+                    "unit": "SCU"
+                  },
+                  {
+                    "amount": 44.0,
+                    "key": "carryable_tbo_creature_trophy_vlkapexfang",
+                    "min_quality": null,
+                    "name": "Valakkar Fang (Apex)",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 770.0
+          },
+          "unit": "x"
+        }
+      ],
+      "record": "ContractGenerator.TheCollector",
+      "reputation": [
+        {
+          "amount": 30.0,
+          "faction": "FactionReputation_Wikelo"
+        }
+      ],
+      "rewards": [
+        {
+          "amount": 1.0,
+          "key": "aegs_tiburon_collector_military",
+          "min_quality": null,
+          "name": "Aegis Tiburon Wikelo War Special",
+          "unit": "x"
+        }
+      ],
+      "summary": {
+        "crafted": true,
+        "hand_ins": [
+          "11 × Metamaterial Test #173",
+          "11 × Metamaterial Test #188"
+        ],
+        "id": "t-tib",
+        "kind": "ship",
+        "max_per_player": 1,
+        "reward_guessed": false,
+        "rewards": [
+          "Aegis Tiburon Wikelo War Special"
+        ],
+        "source": "contract",
+        "title": "Tiburon? You want?"
+      },
+      "totals": {
+        "choices": [
+          {
+            "label": "Metamaterial Test #188: LATTICE",
+            "options": [
+              {
+                "amount": 44.0,
+                "key": "Elespo",
+                "min_quality": null,
+                "name": "Elespo",
+                "unit": "SCU"
+              },
+              {
+                "amount": 44.0,
+                "key": "carryable_tbo_creature_trophy_vlkapexfang",
+                "min_quality": null,
+                "name": "Valakkar Fang (Apex)",
+                "unit": "x"
+              }
+            ],
+            "pick": 1
+          }
+        ],
+        "craft_seconds": 1540.0,
+        "fixed": [
+          {
+            "amount": 110.0,
+            "key": "Savrilium",
+            "min_quality": 600.0,
+            "name": "Savrilium",
+            "unit": "SCU"
+          },
+          {
+            "amount": 88.0,
+            "key": "Widow",
+            "min_quality": null,
+            "name": "Widow",
+            "unit": "SCU"
+          },
+          {
+            "amount": 11.0,
+            "key": "harvestable_mineral_1h_carinitepure",
+            "min_quality": null,
+            "name": "Carinite (Pure)",
+            "unit": "x"
+          },
+          {
+            "amount": 44.0,
+            "key": "harvestable_pouchweed",
+            "min_quality": null,
+            "name": "Pouchweed",
+            "unit": "x"
+          }
+        ]
+      }
+    }
+  },
+  "wikelo_list": {
+    "build": "PTU 5.0",
+    "state": "ready",
+    "trades": [
+      {
+        "crafted": true,
+        "hand_ins": [
+          "11 × Metamaterial Test #173",
+          "11 × Metamaterial Test #188"
+        ],
+        "id": "t-tib",
+        "kind": "ship",
+        "max_per_player": 1,
+        "reward_guessed": false,
+        "rewards": [
+          "Aegis Tiburon Wikelo War Special"
+        ],
+        "source": "contract",
+        "title": "Tiburon? You want?"
+      },
+      {
+        "crafted": false,
+        "hand_ins": [
+          "48 SCU Savrilium"
+        ],
+        "id": "t-apollo",
+        "kind": "ship",
+        "max_per_player": null,
+        "reward_guessed": false,
+        "rewards": [],
+        "source": "contract",
+        "title": "Vehicle Apollo Triage"
+      },
+      {
+        "crafted": false,
+        "hand_ins": [
+          "2 × Pouchweed"
+        ],
+        "id": "t-old",
+        "kind": "ship",
+        "max_per_player": null,
+        "reward_guessed": true,
+        "rewards": [
+          "Polaris"
+        ],
+        "source": "template",
+        "title": "Vehicles Polaris"
+      }
+    ]
+  },
+  "wikelo_list_missing": {
+    "build": null,
+    "state": "missing",
+    "trades": []
   }
 }

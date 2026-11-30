@@ -346,7 +346,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-loot` | 1 | 4.10.200.58746 | `tables`, `archetypes`, `secondaryChoices`, `filters`, `specialEvents`, `summary` (loot) | | compatible |
 | `game-manufacturers` | 1 | 4.10.200.58746 | `manufacturers`, `byCode`, `summary` | `description` | compatible; redacted dumps filled |
 | `game-mining` | 1 | 4.10.200.58746 | `mineableElements`, `miningModules`, `elementSignatures`, `summary` | | compatible |
-| `game-mining-spawns` | 1 | | `locations`, `rocks`, `oreSpawns`, `oreLocations`, `summary.withClusters` (mining spawns) | | dumps without patch sizes (`entries[].cluster`) are not taken: extracted locally until republished |
+| `game-mining-spawns` | 1 | | `locations`, `rocks`, `oreSpawns`, `oreLocations`, `summary.withClusters`, `summary.planetFileLocations` (mining spawns) | | dumps without patch sizes (`entries[].cluster`) or without the planet-file places (Nyx I from 5.0: `source: "planetFile"`, `ground`, `density`; LIVE 4.10.201.48085-r8, PTU 5.0.202.46035-r4 onwards) are not taken: extracted locally. Reading the planet files makes the local extraction open the archive (about 8 s and 1.6 GB on PTU 5.0, from 2 s and 0.9 GB) |
 | `game-missions` | 1 | 4.10.200.58746 | `missions`, `byGiver`, `summary` | `description` (not long titles: they change `name`) | compatible; redacted dumps filled |
 | `game-npc-loadouts` | 1 | | `actors`, `byLootTable`, `summary` (NPC loadouts) | | not published yet |
 | `game-quantum` | 1 | 4.10.200.58746 | `rules`, `summary` | | compatible |
@@ -358,7 +358,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-shops` | 1 | 4.10.200.58746 | `selling`, `commodities`, `buying`, `summary` | | compatible |
 | `game-starmap` | 1 | | `locations`, `byType`, `summary`; extracted on or after 2026-11-26 | `description` | needs a dump with sc-gamedata's plain-container fix (350e7053b) |
 | `game-weapons` | 1 | 4.10.200.58746 | `shipWeapons`, `fpsWeapons`, `missiles`, `summary` | | compatible |
-| `game-wikelo-trades` | 1 | 4.10.200.58746 | `trades`, `totalDemand`, `summary` (Wikelo trades) | | compatible |
+| `game-wikelo-trades` | 1 | 4.10.200.58746 | `trades`, `totalDemand`, `summary.fromContracts` (Wikelo trades, the contract-list trades included) | | dumps without the contract trades (before LIVE 4.10.201.48085-r8, PTU 5.0.202.46035-r4) are not taken: extracted locally |
 | `game-strings-english` | never | | | | published with name keys only |
 | `game-search-index` | never | | | | built locally from item-tags and ships |
 

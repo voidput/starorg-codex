@@ -2684,7 +2684,7 @@ impl Backend for RealBackend {
     fn read_game_data(&self, req: ReadGameDataRequest) -> CmdResult<ChannelSummary> {
         let f = self.resolve(&req.target)?;
         let ch = f.channel(&req.target.channel)?;
-        let job = self.job_start(JobKind::Extract, Some(&ch.name), 5, "Reading game data");
+        let job = self.job_start(JobKind::Extract, Some(&ch.name), 6, "Reading game data");
         let r = (|| {
             let d = self.loaded(&f, ch, true)?;
             // Where to get: extract its datasets whatever the saved profile says, so the
@@ -2746,7 +2746,19 @@ impl Backend for RealBackend {
                     &format!("{}: NPC gear data: {e}", ch.name),
                 );
             }
-            self.log_step_sources(&f, &ch.name, "NPC gear data", sources);
+            sources = self.log_step_sources(&f, &ch.name, "NPC gear data", sources);
+            // Wikelo: the trades, blueprints, item names and strings of the Wikelo screen. A
+            // failure is only a warning: the screen then says its data is not read.
+            self.job_step(&mut job, 6, "Reading Wikelo data", None);
+            if let Err(e) = self.warm_wikelo(&f, &ch.name) {
+                self.log(
+                    LogLevel::Warn,
+                    Some(JobKind::Extract),
+                    Some(&ch.name),
+                    &format!("{}: Wikelo data: {e}", ch.name),
+                );
+            }
+            self.log_step_sources(&f, &ch.name, "Wikelo data", sources);
             Ok::<_, AppError>(())
         })();
         match &r {
@@ -2788,6 +2800,20 @@ impl Backend for RealBackend {
 
     fn loot_detail(&self, req: LootDetailRequest) -> CmdResult<LootDetail> {
         Ok(self.loot_detail_of(req))
+    }
+
+    fn wikelo_list(&self, req: WikeloListRequest) -> CmdResult<WikeloList> {
+        Ok(match self.loot_tools(req.target.as_ref()) {
+            Some((tools, ch)) => tools.wikelo_list(Some(&ch)),
+            None => starorg_mcp::wikelo::missing_list(),
+        })
+    }
+
+    fn wikelo_detail(&self, req: WikeloDetailRequest) -> CmdResult<WikeloDetail> {
+        Ok(match self.loot_tools(req.target.as_ref()) {
+            Some((tools, ch)) => tools.wikelo_detail(Some(&ch), &req.id),
+            None => starorg_mcp::wikelo::missing_detail(),
+        })
     }
 
     fn shop_inventory(&self, req: ShopInventoryRequest) -> CmdResult<ShopDirectory> {

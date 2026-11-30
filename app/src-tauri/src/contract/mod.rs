@@ -103,6 +103,10 @@ pub trait Backend:
     fn loot_list(&self, req: LootListRequest) -> CmdResult<LootList>;
     /// One area's items or one item's areas, likeliest first (rough odds per spawned box).
     fn loot_detail(&self, req: LootDetailRequest) -> CmdResult<LootDetail>;
+    /// Every Wikelo trade of the channel's cached data (`missing` until "Read game data").
+    fn wikelo_list(&self, req: WikeloListRequest) -> CmdResult<WikeloList>;
+    /// One Wikelo trade: rewards, hand-ins expanded through their blueprints, raw totals.
+    fn wikelo_detail(&self, req: WikeloDetailRequest) -> CmdResult<WikeloDetail>;
     /// The Shops screen: every UEX item terminal by system and place, with what it sells
     /// (`state: missing` while the UEX files are not there). Reads the UEX files and the
     /// channel's cached item data; nothing is downloaded or extracted.
@@ -339,6 +343,8 @@ commands! {
     fetch_uex() -> ObtainStatus;
     loot_list(req: LootListRequest) -> LootList;
     loot_detail(req: LootDetailRequest) -> LootDetail;
+    wikelo_list(req: WikeloListRequest) -> WikeloList;
+    wikelo_detail(req: WikeloDetailRequest) -> WikeloDetail;
     shop_inventory(req: ShopInventoryRequest) -> ShopDirectory;
     shop_items(req: ShopItemsRequest) -> ShopItems;
     shop_item_search(req: ShopItemSearchRequest) -> ShopItemSearch;
@@ -466,6 +472,8 @@ macro_rules! contract_handler {
             $crate::contract::fetch_uex,
             $crate::contract::loot_list,
             $crate::contract::loot_detail,
+            $crate::contract::wikelo_list,
+            $crate::contract::wikelo_detail,
             $crate::contract::shop_inventory,
             $crate::contract::shop_items,
             $crate::contract::shop_item_search,
@@ -647,6 +655,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "fetch_uex",
     "loot_list",
     "loot_detail",
+    "wikelo_list",
+    "wikelo_detail",
     "shop_inventory",
     "shop_items",
     "shop_item_search",

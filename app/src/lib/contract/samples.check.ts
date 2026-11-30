@@ -34,6 +34,9 @@ interface Samples {
   loot_detail_item: T.LootDetail;
   loot_detail_gear: T.LootDetail;
   loot_detail_body: T.LootDetail;
+  wikelo_list_missing: T.WikeloList;
+  wikelo_list: T.WikeloList;
+  wikelo_detail: T.WikeloDetail;
   shop_inventory: T.ShopDirectory;
   shop_inventory_missing: T.ShopDirectory;
   shop_inventory_linked: T.ShopDirectory;
