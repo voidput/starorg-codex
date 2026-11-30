@@ -1,7 +1,7 @@
 ---
 title: "Patch repos: patches from git repositories, without an app update"
 tags: [docs, plans, specs]
-status: active
+status: done
 updated: 2026-11-29
 ---
 
@@ -377,7 +377,9 @@ That is still enough to mislead (a renamed item, a rewritten mission text), so:
   - [x] Signed commits are required on `main`.
   - [x] Both Validate jobs are required checks.
   - [ ] CI runs every patch against the latest LIVE dump; a `missing` or `target-changed`
-        entry fails the build unless the file is marked as retired.
+        entry fails the build unless the file is marked as retired. Not built: it needs a
+        public source of the stock text's hashes per build; tracked in
+        [#67](https://github.com/voidput/starorg-codex/issues/67).
   - [x] The repo's numeric id is compiled into the app (`OFFICIAL_REPO_ID`, 1476949640; set
         2026-11-29 by the owner's call, before the LIVE dump check in CI exists).
 - **Added repo**: adding one shows a notice that its author can change the game's text, and
@@ -630,11 +632,11 @@ All but the last line run without a network, against a mock transport.
 
 ## Rollout
 
-Done (2026-11-29, branch `feat/patch-repos`): steps 1 to 3, and the user guide, privacy and
-ADR parts of step 5. The official repo is public and `OFFICIAL_REPO_ID` is set, so the app
-requests it. Left of step 4: the copies of the text-only built-ins as first content, the CI
-check against the latest LIVE dump, and CI's use of `patches check`; then this spec to
-`status: done`.
+Done: all five steps, released in app version 1.7.0 (2026-11-29). The official repo is
+public, holds `name-fixes`, `quest-items` (copies, `revision = 1`) and the opt-in
+`pure-carinite`, its CI uses `patches check`, and `OFFICIAL_REPO_ID` is set, so the app
+requests it. One item of the Trust checklist is left and tracked on its own: the CI check
+against the latest LIVE text ([#67](https://github.com/voidput/starorg-codex/issues/67)).
 
 1. Core: `revision`, repo rules, origin, `qid`, the order and `overridden`, the store and
    pins, the review diff, mock transport, `patches check`. The ADR update. No network yet.
@@ -647,9 +649,8 @@ check against the latest LIVE dump, and CI's use of `patches check`; then this s
    with `revision = 1`) and one new opt-in patch, `pure-carinite` (not a built-in today).
    Built-in patches with `[[data]]` or `fill_name` stay in the app. When the checklist
    under Trust is done, a release sets `OFFICIAL_REPO_ID` and the official repo goes live
-   (the id was set early, on 2026-11-29; the repo holds `pure-carinite` only so far).
-5. Docs: user guide (Patches), privacy, this spec to `status: done`. User guide and privacy
-   done; the spec stays `active` until step 4 is done.
+   (the id was set on 2026-11-29, before the LIVE check exists). Done.
+5. Docs: user guide (Patches), privacy, this spec to `status: done`. Done.
 
 ## Decisions (owner, 2026-11-29)
 
