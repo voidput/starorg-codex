@@ -307,6 +307,7 @@ fn samples() -> Value {
     for (k, x) in commodity_samples()
         .into_iter()
         .chain(super::tests_loot::loot_samples())
+        .chain(super::tests_loot::wikelo_samples())
     {
         v[k] = x;
     }

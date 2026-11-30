@@ -37,6 +37,7 @@ pub mod stamps;
 pub mod stdio;
 pub mod store;
 pub mod tools;
+pub mod wikelo;
 pub mod worker;
 
 #[cfg(feature = "http")]

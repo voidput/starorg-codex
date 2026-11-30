@@ -2056,6 +2056,26 @@ impl Backend for MockBackend {
         ))
     }
 
+    /// `starorg_mcp::wikelo::sample` once the channel's game data was read: `missing` until
+    /// then, and without a channel.
+    fn wikelo_list(&self, req: WikeloListRequest) -> CmdResult<WikeloList> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        Ok(if read {
+            starorg_mcp::wikelo::sample().list()
+        } else {
+            starorg_mcp::wikelo::missing_list()
+        })
+    }
+
+    fn wikelo_detail(&self, req: WikeloDetailRequest) -> CmdResult<WikeloDetail> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        Ok(if read {
+            starorg_mcp::wikelo::sample().detail(&req.id)
+        } else {
+            starorg_mcp::wikelo::missing_detail()
+        })
+    }
+
     /// The synthetic shops of `mock_shops` once "Fetch now" ran (the sample user's folder
     /// lacks the terminals file before that): `missing` until then.
     fn shop_inventory(&self, req: ShopInventoryRequest) -> CmdResult<ShopDirectory> {

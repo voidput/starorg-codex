@@ -418,7 +418,17 @@ A mineable resource's **Where it is mined** has a **Mining details** link to the
 **Mining** lists every mineable resource of the build: ores, gems and raw minerals, the
 hand-mined and ROC-mined ones, and the harvestables with a quality curve. Chips narrow it by how
 it is mined (**Hand**, **ROC**, **Ship**); **Best quality** sorts by the best place's chance of
-a high roll. Pick one for:
+a high roll.
+
+**By place** turns it around: every planet, moon and belt by system, with how many resources
+spawn there. Pick one to see them all, ship-mined, ROC-mined and hand-mined apart, most common
+first: share of patches, patch size, the most of the rock that is the resource, and the share of
+rolls at 700 or more. The chips and the search work there too (search a place or a resource:
+`hadanite` lists every place with it). A resource in two rocks at one place shows its more
+common one; click its name to open it under **By resource**, with every rock. Nyx I (5.0) shows
+the ground and the density in place of the patch columns (see *Ground* below).
+
+**By resource**: pick one for:
 
 - **Raw to refined:** what it refines into (click it for its Commodities row; the header links
   the resource's own row too). The refining yield is not in the game files (the server works it
@@ -447,6 +457,15 @@ a high roll. Pick one for:
     the files give no speed figures, so the app shows none.
   - **To quantum** (*est.*): how far you climb before quantum travel works: the game's minimum
     height (2 km), or where the air gets thin enough when that is higher.
+  - **Ground** (game version 5.0 and later, Nyx I): from 5.0 the game places Nyx I's surface
+    rocks in the planet's own file, by ground type, with no spawn table. Such a place shows
+    *mostly on granite (est.)* (or arid, semi-arid, limestone, balanced) after its name: the
+    ground with the highest density for that rock, every one of them when several tie. It is
+    an estimate: no file says density means where a rock spawns most. Open the row for all
+    its grounds and their densities. The file gives no spawn weight, so the place has no *Of
+    patches*, *How many* or *Patch size* and is not ranked; the density's unit is not stated
+    and it does not compare with other places. Only ship-mined rocks are placed this way: the
+    hand-mined rocks the star map text lists for Nyx I are in no file read here.
   - **Of patches**: rocks spawn in patches of one kind of rock. Of the patches of that mining
     kind at the place, the share that are this rock.
   - **How many**: patches of this rock against the place with the most ("most", "0.5×"). The
@@ -596,6 +615,31 @@ typing a few letters jumps to the next row starting with them.
 The index is built once per game build and kept in memory while the app runs, so switching views
 or screens does not rebuild it. The lists carry only each row's summary and tree path; the
 drops load when you pick a row.
+
+## Wikelo
+
+**Wikelo** (Game group) lists every trade Wikelo offers on the channel, grouped by what you get
+(ships and vehicles, weapons, armour and suits, items, favours). Search finds a trade by its
+title, its reward or anything it asks for (`tiburon`, `metamaterial`, `savrilium`). Pick one to
+see:
+
+- **The reward**, by its name in game ("Aegis Tiburon Wikelo War Special"), Wikelo's text and
+  how often one player can do it. For a few older trades the files name no reward item; the
+  reward is then read from the trade's name and the screen says so.
+- **Hand in:** each thing to bring. A hand-in a blueprint makes shows how it is crafted, slot
+  by slot (`SUBSTRATE`, `LATTICE`...), with the amounts for all of them (11 crafts of a
+  material that takes 10 SCU of Savrilium is 110 SCU), down to raw materials, and the
+  crafting time.
+- **Everything you need:** the raw materials of the whole trade summed, with the lowest
+  quality a step asks for. A slot where you pick one of several options (Elespo *or* Valakkar
+  fangs) is listed apart, with the total for each option.
+- **Blueprints the trade awards** and its **reputation**. When in the trade a blueprint is
+  granted is not stated in the files, so the screen does not say.
+
+It reads the channel's cached game data; until a build is read the screen offers **Read game
+data**. Trades marked unreleased or test in the files are left out. The trades come from two
+places in the files: older ones from their own template, newer ones (5.0's Tiburon, Ironclad,
+Pitbull) from Wikelo's contract list; both are listed alike.
 
 ## Live telemetry
 

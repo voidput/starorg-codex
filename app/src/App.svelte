@@ -24,6 +24,7 @@
   import ShopsScreen from '@/components/screens/ShopsScreen.svelte';
   import CommoditiesScreen from '@/components/screens/CommoditiesScreen.svelte';
   import LootScreen from '@/components/screens/LootScreen.svelte';
+  import WikeloScreen from '@/components/screens/WikeloScreen.svelte';
   import SetupWizard from '@/components/wizard/SetupWizard.svelte';
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
@@ -142,6 +143,8 @@
             <CommoditiesScreen tab={screen} />
           {:else if screen === 'loot'}
             <LootScreen />
+          {:else if screen === 'wikelo'}
+            <WikeloScreen />
           {:else if screen === 'telemetry'}
             {#if telemetry.status}<TelemetryScreen />{/if}
           {:else if screen === 'backups'}

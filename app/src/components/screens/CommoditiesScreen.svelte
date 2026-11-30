@@ -32,11 +32,12 @@
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import CommodityDetailView from '@/components/commodities/CommodityDetailView.svelte';
   import MiningDetailView from '@/components/commodities/MiningDetailView.svelte';
+  import MiningPlaceView from '@/components/commodities/MiningPlaceView.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { CommodityDirectory, CommodityInfo, MiningDirectory, MiningInfo } from '@/lib/contract/types';
   import { currentId, filterCommodities, flatRows, groupChips, stepId, visibleRange } from '@/lib/commodities';
-  import { filterMinerals, GRADE_LABEL, gradeTone, KINDS, kindLabel, sortMinerals, type MineralSort, type MiningKind } from '@/lib/mining';
+  import { filterMinerals, filterPlaces, GRADE_LABEL, gradeTone, KINDS, kindLabel, sortMinerals, type MineralSort, type MiningKind } from '@/lib/mining';
   import { pctText } from '@/lib/sources';
   import type { CommoditiesTab } from '@/lib/nav';
   import { uexAgeDays, uexAgeText } from '@/lib/shops';
@@ -78,6 +79,13 @@
   let mError = $state<ContractError | null>(null);
   let mKind = $state<MiningKind>('');
   let mSort = $state<MineralSort>('name');
+  /** Mining: one resource's places, or one place's resources ("By place"). */
+  let mView = $state<'resource' | 'place'>('resource');
+  let mPlace = $state<string | null>(null);
+  const VIEWS: { id: 'resource' | 'place'; label: string; hint: string }[] = [
+    { id: 'resource', label: 'By resource', hint: 'Pick a resource: where it spawns' },
+    { id: 'place', label: 'By place', hint: 'Pick a planet, moon or belt: what spawns there' },
+  ];
   let mPicked = $state<string | null>(null);
   let mInfo = $state<MiningInfo | null>(null);
   let mInfoError = $state<ContractError | null>(null);
@@ -144,6 +152,17 @@
 
   const minerals = $derived(sortMinerals(filterMinerals(mdir?.minerals, query, mKind), mSort));
   const mWin = $derived(visibleRange(mScrollTop, mViewH, ROW, minerals.length));
+  const places = $derived(filterPlaces(mdir?.places, query, mKind));
+  const placeShown = $derived(places.find((p) => p.key === mPlace) ?? places[0] ?? null);
+  /** The place list in system groups. */
+  const placeGroups = $derived(
+    [...new Set(places.map((p) => p.system ?? 'Other'))].map((system) => ({ system, places: places.filter((p) => (p.system ?? 'Other') === system) })),
+  );
+  function openMineral(id: string) {
+    mView = 'resource';
+    pickMineral(id);
+    queueMicrotask(() => mReveal(id));
+  }
   /** A mineral the Commodities tab asked for, until the Mining list is there. */
   let mPending = $state<string | null>(null);
   /** An id the Commodities tab asked for that the Mining list does not have. */
@@ -467,7 +486,8 @@
               {/each}
               <span class="text-muted-foreground ml-auto text-[11.5px]" aria-live="polite">{minerals.length} of {mdir?.minerals.length ?? 0}</span>
             </div>
-            <Segmented size="sm" ariaLabel="Sort minerals" class="justify-self-start" options={SORTS} bind:value={mSort} />
+            <Segmented size="sm" ariaLabel="Mining view" class="justify-self-start" options={VIEWS} bind:value={mView} />
+            {#if mView === 'resource'}<Segmented size="sm" ariaLabel="Sort minerals" class="justify-self-start" options={SORTS} bind:value={mSort} />{/if}
           {/if}
         </div>
         {#if tab === 'commodities'}
@@ -521,6 +541,29 @@
           <div class="grid gap-1.5 p-3" aria-busy="true">
             {#each Array(8) as _, i (i)}<Skeleton class="h-6 w-full" />{/each}
           </div>
+        {:else if mView === 'place'}
+          {#if !places.length}
+            <p class="text-muted-foreground px-3 py-6 text-center text-[12px]">{mdir.spawns_read ? 'No place matches.' : 'Not known yet: the mining spawns are not read (Read game data).'}</p>
+          {:else}
+            <div class="max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto py-1" role="listbox" aria-label="Places">
+              {#each placeGroups as g (g.system)}
+                <div class="eyebrow text-muted-foreground px-3 pt-2 pb-1" role="presentation">{g.system} <span class="mono font-normal">{g.places.length}</span></div>
+                {#each g.places as pl (pl.key)}
+                  {@const on = placeShown?.key === pl.key}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    class={cn('flex w-full items-center gap-2 px-3 py-1 text-left', on ? 'bg-primary/15 text-foreground' : 'hover:bg-muted')}
+                    onclick={() => (mPlace = pl.key)}
+                  >
+                    <span class={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-medium')}>{pl.place}</span>
+                    <span class="text-muted-foreground shrink-0 text-[10.5px]">{pl.ores.length}</span>
+                  </button>
+                {/each}
+              {/each}
+            </div>
+          {/if}
         {:else if !minerals.length}
           <p class="text-muted-foreground px-3 py-6 text-center text-[12px]">{mdir.minerals.length ? 'No mineral matches.' : 'Not known: no mineable resource in this build\'s data.'}</p>
         {:else}
@@ -580,6 +623,14 @@
             <p class="text-muted-foreground py-6 text-center text-[12px]">Not known: this build has no such commodity.</p>
           {:else}
             <p class="text-muted-foreground py-6 text-center">Pick a commodity.</p>
+          {/if}
+        {:else if mView === 'place'}
+          {#if placeShown}
+            <MiningPlaceView p={placeShown} onmineral={openMineral} />
+          {:else if !mdir}
+            <Skeleton class="h-60 w-full" />
+          {:else}
+            <p class="text-muted-foreground py-6 text-center">Pick a place.</p>
           {/if}
         {:else if mMissing !== null}
           <p class="text-muted-foreground py-6 text-center text-[12px]">Not found: <span class="mono">{mMissing}</span> is not a mineable resource of this build. Pick one from the list.</p>
