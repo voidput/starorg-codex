@@ -238,6 +238,10 @@ pub struct JobProgress {
     pub steps: u32,
     pub label: String,
     pub cancellable: bool,
+    /// What the step is doing right now, when it reports that: the dataset being read and
+    /// where from ("mining: reading the game files (2 read)").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------

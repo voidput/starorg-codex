@@ -2186,6 +2186,7 @@ impl MockBackend {
             steps,
             label: label.into(),
             cancellable: false,
+            detail: None,
         };
         progress(p.clone());
         p

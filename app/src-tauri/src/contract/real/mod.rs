@@ -19,6 +19,7 @@ pub(crate) mod convert;
 mod dev;
 mod diag;
 pub mod dialogs;
+pub mod jobfeed;
 mod loot;
 mod memory;
 mod patch_repos;
@@ -428,6 +429,8 @@ pub struct RealBackend {
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
+    /// Job progress on its way to the window (real/jobfeed.rs).
+    feed: Arc<jobfeed::JobFeed>,
     /// Longest one patch repo check may take ([`patch_repos::CHECK_BUDGET`]).
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
@@ -584,6 +587,7 @@ impl RealBackend {
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
+            feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
         }
@@ -623,6 +627,11 @@ impl RealBackend {
     }
 
     /// Where the app puts the opener and installer once its window exists.
+    /// Where job progress goes; the app gives it the window's event once it exists.
+    pub fn job_feed(&self) -> Arc<jobfeed::JobFeed> {
+        self.feed.clone()
+    }
+
     pub fn update_host(&self) -> crate::update::HostSlot {
         self.update.host()
     }
@@ -693,7 +702,9 @@ impl RealBackend {
             steps,
             label: label.to_string(),
             cancellable: false,
+            detail: None,
         };
+        self.feed.report(&p);
         // One slot for overview.job: a second job (remove while an apply runs, or an apply
         // skipped on the lock) does not hide the one already running.
         if m.job.is_none() {
@@ -711,12 +722,16 @@ impl RealBackend {
     ) {
         p.step = step;
         p.label = label.to_string();
+        p.detail = None;
         {
             let mut m = self.mem();
             if m.job.as_ref().is_none_or(|j| j.job == p.job) {
                 m.job = Some(p.clone());
             }
         }
+        // The feed reaches the window on its own; a caller's callback (tests, the wizard's
+        // own listener) gets the step as before.
+        self.feed.report(p);
         if let Some(cb) = progress {
             cb(p.clone());
         }
@@ -732,6 +747,8 @@ impl RealBackend {
         p.phase = phase;
         p.step = p.steps;
         p.label = label.to_string();
+        p.detail = None;
+        self.feed.report(&p);
         // A job may have written to the cache or the backups: Settings measures again.
         self.sizes_changed();
         {

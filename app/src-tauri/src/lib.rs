@@ -32,13 +32,23 @@ pub fn builder<R: tauri::Runtime>(
 /// The backend the app runs with: the real one over starorg-core, or the in-memory mock with
 /// the non-default `mock-backend` feature. The other values receive the native dialogs and
 /// the update opener/installer once the app exists.
-fn backend() -> (BackendState, contract::real::DialogSlot, update::HostSlot) {
+fn backend() -> (
+    BackendState,
+    contract::real::DialogSlot,
+    update::HostSlot,
+    std::sync::Arc<contract::real::jobfeed::JobFeed>,
+) {
     let slot = contract::real::DialogSlot::default();
     #[cfg(feature = "mock-backend")]
     {
         // Slow enough to see progress in the window, fast enough not to annoy.
         let b = contract::mock::MockBackend::new(std::time::Duration::from_millis(250));
-        (BackendState::new(b), slot, update::HostSlot::default())
+        (
+            BackendState::new(b),
+            slot,
+            update::HostSlot::default(),
+            Default::default(),
+        )
     }
     #[cfg(not(feature = "mock-backend"))]
     {
@@ -60,6 +70,7 @@ fn backend() -> (BackendState, contract::real::DialogSlot, update::HostSlot) {
                 house.storage_housekeeping()
             });
         let host = b.update_host();
+        let feed = b.job_feed();
         // "Sync automatically after game exit" (Settings -> StarOrg Tools): a cheap check
         // every 20 s that does nothing unless that switch, the network switch and a sign-in
         // are all on.
@@ -73,13 +84,13 @@ fn backend() -> (BackendState, contract::real::DialogSlot, update::HostSlot) {
                 }
             })
             .expect("cannot start the StarOrg sync watcher");
-        (BackendState(b), slot, host)
+        (BackendState(b), slot, host, feed)
     }
 }
 
 /// Start the GUI. [`gpu::apply`] must already have run (see `main.rs`).
 pub fn run() {
-    let (state, dialogs, update_host) = backend();
+    let (state, dialogs, update_host, job_feed) = backend();
     let app = builder(tauri::Builder::default(), DiscoveryConfig::default(), state)
         .plugin(tauri_plugin_dialog::init());
     // Used from Rust only (update::host); the webview has no updater permission. The key
@@ -94,6 +105,13 @@ pub fn run() {
     app.setup(move |app| {
         dialogs.set(contract::real::TauriDialogs(app.handle().clone()));
         update_host.set(update::host::TauriUpdateHost(app.handle().clone()));
+        // Every job step reaches the window, also from commands that take no progress
+        // callback ("Read game data"), with the dataset being read as its detail.
+        let handle = app.handle().clone();
+        job_feed.set_sink(std::sync::Arc::new(move |p| {
+            use tauri::Emitter;
+            let _ = handle.emit(contract::types::JOB_EVENT, p);
+        }));
         Ok(())
     })
     .build(tauri::generate_context!())

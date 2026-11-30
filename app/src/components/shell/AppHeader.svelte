@@ -30,7 +30,9 @@
       {#if why}
         <span id="apply-blocked" class="text-warning flex items-center gap-1 text-[12px]"><TriangleAlert class="size-3.5" aria-hidden="true" /> {why}</span>
       {/if}
-      {#if app.busy && app.job}
+      <!-- Also for a game data read or a market data download a screen started: those do
+           not set `busy` (they do not block Apply's button themselves), and ran with no bar. -->
+      {#if app.job && (app.busy || app.job.kind === 'extract' || app.job.kind === 'uex')}
         <JobProgress job={app.job} compact />
       {/if}
       <ApplyButton

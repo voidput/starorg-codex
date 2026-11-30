@@ -28,6 +28,7 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
+  import ReadProgress from '@/components/common/ReadProgress.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import CommodityDetailView from '@/components/commodities/CommodityDetailView.svelte';
@@ -394,6 +395,7 @@
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
         {reading ? 'Reading game data…' : 'Read game data'}
       </Button>
+      {#if reading}<ReadProgress class="basis-full" />{/if}
     {/snippet}
   </FullEmpty>
 {:else}
