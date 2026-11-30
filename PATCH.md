@@ -3,8 +3,9 @@
 Two kinds of patch live here:
 
 1. **Text patches**: the app's Patches feature. A `.patch.toml` file that fixes or adds to a
-   string in the game's `global.ini`. You can keep one for yourself or send it upstream as a
-   built-in patch.
+   string in the game's `global.ini`. You can keep one for yourself or send it upstream: to the
+   [official patch repository](https://github.com/voidput/starorg-codex-patches), or, when it
+   needs `[[data]]` or `fill_name`, as a built-in patch here.
 2. **Code patches**: changes to this repo, sent as a pull request.
 
 Rules for both: no game prose in the repo, no game files, no real player data
@@ -135,7 +136,20 @@ with `\n` as two characters:
 printf '%s' 'Old Name' | sha256sum
 ```
 
-### Send it upstream as a built-in patch
+### Send it upstream
+
+**New text patches go to the official patch repository,**
+[voidput/starorg-codex-patches](https://github.com/voidput/starorg-codex-patches), not into this
+repo. The app downloads them (*Patches*, group *Official*), so a patch there reaches people
+without an app release. Its `CONTRIBUTING.md` has the rules (text only, `expect_sha256` on every
+entry, renames and labels start switched off) and a "Propose a patch" issue form.
+
+A patch becomes a built-in here only when it cannot live there: it has a `[[data]]` entry or a
+`fill_name` entry, which downloaded patches may not use. `name-fixes` and `quest-items` are
+built in for history and have a copy in the official repository; change them there (raise
+`revision`), not here. `name-fixes` stays built in because the blueprint catalog reads it.
+
+### As a built-in patch
 
 1. Add `crates/starorg-core/patches/<id>.patch.toml`. Start with a comment saying which build
    you checked it against and how. Keys, record names and our own hint text only: no CIG
