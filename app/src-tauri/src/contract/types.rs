@@ -2657,6 +2657,15 @@ pub struct McpStatus {
     pub claude_desktop: Option<String>,
     /// The same tools over stdio from the CLI: `starorg-codex mcp`.
     pub stdio: String,
+    /// A prompt to paste into Claude Code that connects it to this run, while running.
+    #[serde(default)]
+    pub setup_prompt: Option<String>,
+    /// The same for the CLI's stdio server (set up once, no token).
+    #[serde(default)]
+    pub stdio_prompt: String,
+    /// The same for the Claude chat app (Claude Desktop), which walks the person through it.
+    #[serde(default)]
+    pub chat_prompt: String,
     /// Newest first, at most 100.
     pub requests: Vec<McpRequest>,
 }

@@ -337,10 +337,35 @@ pub enum Command {
         )]
         memory_limit: Option<String>,
     },
-    /// Experimental: a local MCP server on stdin/stdout with read-only game data tools
-    /// (search, item, where to buy/found, how to obtain, missions, compare, strings, diff).
-    /// For Claude Code / Claude Desktop; see docs/mcp.md. Reads only; no network.
+    /// Experimental: a local MCP server with read-only game data tools (search, item, where
+    /// to buy/found, how to obtain, missions, compare, strings, diff). On stdin/stdout by
+    /// default (the client starts it); `--http` serves it on 127.0.0.1 until stopped. For
+    /// Claude Code / Claude Desktop; see docs/mcp.md. Reads only; no network.
     Mcp {
+        /// Serve over HTTP on 127.0.0.1 and keep running (Ctrl+C stops it), instead of
+        /// stdin/stdout. Prints the address, the token and the command that connects Claude
+        /// Code. The token is new at every start unless STARORG_MCP_TOKEN gives one (32 or
+        /// more letters and digits).
+        #[arg(long)]
+        http: bool,
+        /// With --http: the port (default: any free port).
+        #[arg(long, value_name = "PORT", requires = "http")]
+        port: Option<u16>,
+        /// Print a prompt to paste into Claude Code that sets this server up, then exit.
+        /// With --http: start the server and print the prompt for that run.
+        #[arg(long)]
+        setup_prompt: bool,
+        /// With --setup-prompt: who the prompt is for. `code`: Claude Code, which runs the
+        /// steps itself. `chat`: the Claude chat app (Claude Desktop), which walks you
+        /// through them.
+        #[arg(
+            long = "for",
+            value_name = "code|chat",
+            value_enum,
+            default_value = "code",
+            requires = "setup_prompt"
+        )]
+        prompt_for: mcp_cmd::PromptFor,
         /// Default channel for tools that are not given one (default: the app's default
         /// channel, else LIVE).
         #[arg(long, value_name = "NAME")]
@@ -1147,12 +1172,33 @@ where
             }
         }
         Command::Mcp {
+            http,
+            port,
+            setup_prompt,
+            prompt_for,
             channel,
             memory_limit,
-        } => match mem_opts::resolve(&cli.global, memory_limit.as_deref()) {
-            Ok(l) => mcp_cmd::run(&cli.global, channel.as_deref(), l),
-            Err(code) => code,
-        },
+        } => {
+            if setup_prompt && http && prompt_for == mcp_cmd::PromptFor::Chat {
+                return commands::fail(
+                    &cli.global,
+                    exit::USAGE,
+                    "usage",
+                    "--for chat is for the stdio server: leave out --http (the chat app starts the server itself)",
+                );
+            }
+            if setup_prompt && !http {
+                return mcp_cmd::print_setup_prompt(&cli.global, prompt_for);
+            }
+            let http = http.then(|| mcp_cmd::Http {
+                port: port.unwrap_or(0),
+                prompt: setup_prompt,
+            });
+            match mem_opts::resolve(&cli.global, memory_limit.as_deref()) {
+                Ok(l) => mcp_cmd::run(&cli.global, channel.as_deref(), l, http),
+                Err(code) => code,
+            }
+        }
         Command::ExtractWorker {
             p4k,
             out,

@@ -141,3 +141,109 @@ fn worker_refuses_to_write_into_the_game() {
     assert_eq!(o.status.code(), Some(2));
     assert!(!live.join("x").exists());
 }
+
+/// One HTTP/1.1 POST to the server; the status line and the body.
+fn post(addr: &str, auth: Option<&str>, body: &str) -> (String, String) {
+    use std::io::Read;
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    let auth = auth.map_or(String::new(), |t| format!("Authorization: Bearer {t}\r\n"));
+    write!(
+        s,
+        "POST /mcp HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    let (head, body) = out.split_once("\r\n\r\n").unwrap_or((out.as_str(), ""));
+    (
+        head.lines().next().unwrap_or_default().to_string(),
+        body.to_string(),
+    )
+}
+
+/// `mcp --http`: says how to connect on stdout, answers with the token and refuses without
+/// it, on 127.0.0.1 only; `STARORG_MCP_TOKEN` gives the token, a short one is refused.
+#[test]
+fn http_server_from_the_command_line() {
+    let f = Fake::new();
+    let token = "0123456789abcdef0123456789abcdef";
+    let mut child = f
+        .cmd(&["--json", "mcp", "--http", "--setup-prompt"])
+        .env("STARORG_MCP_TOKEN", token)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    out.read_line(&mut line).unwrap();
+    let hello: Value = serde_json::from_str(&line).unwrap();
+    let url = hello["url"].as_str().unwrap();
+    let addr = url
+        .strip_prefix("http://")
+        .and_then(|u| u.strip_suffix("/mcp"))
+        .unwrap();
+    let checks = || {
+        assert!(addr.starts_with("127.0.0.1:"), "{url}");
+        assert_eq!(hello["token"], token);
+        assert_eq!(hello["transport"], "http");
+        let add = hello["claude_code"].as_str().unwrap();
+        assert!(add.contains(url) && add.contains(token), "{add}");
+        assert!(hello["setup_prompt"].as_str().unwrap().contains(add));
+        let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}"#;
+        let (status, _) = post(addr, None, init);
+        assert!(status.contains("401"), "{status}");
+        let (status, body) = post(addr, Some(token), init);
+        assert!(status.contains("200"), "{status}");
+        let v: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["result"]["serverInfo"]["name"], "starorg-codex");
+    };
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(checks));
+    // It runs until stopped.
+    assert!(child.try_wait().unwrap().is_none());
+    child.kill().unwrap();
+    child.wait().unwrap();
+    if let Err(e) = r {
+        std::panic::resume_unwind(e);
+    }
+
+    let o = f
+        .cmd(&["mcp", "--http"])
+        .env("STARORG_MCP_TOKEN", "short")
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
+    let o = f.run(&["mcp", "--port", "4100"]);
+    assert_eq!(o.status.code(), Some(2), "--port needs --http: {o:?}");
+}
+
+/// `mcp --setup-prompt` prints the paste-in prompt and exits; it starts no server.
+#[test]
+fn setup_prompt_is_printed() {
+    let f = Fake::new();
+    let o = f.run(&["mcp", "--setup-prompt"]);
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    let text = String::from_utf8(o.stdout).unwrap();
+    assert_eq!(text, starorg_mcp::setup::STDIO_PROMPT);
+    assert!(text.contains("claude mcp add --scope user starorg-codex -- starorg-codex mcp"));
+    let (code, v) = f.json(&["mcp", "--setup-prompt"]);
+    assert_eq!(code, 0);
+    assert_eq!(v["transport"], "stdio");
+    assert_eq!(v["setup_prompt"], starorg_mcp::setup::STDIO_PROMPT);
+    // The chat app's prompt; it is for the stdio server only.
+    let o = f.run(&["mcp", "--setup-prompt", "--for", "chat"]);
+    assert_eq!(
+        String::from_utf8(o.stdout).unwrap(),
+        starorg_mcp::setup::CHAT_PROMPT
+    );
+    let o = f.run(&["mcp", "--http", "--setup-prompt", "--for", "chat"]);
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
+    let o = f.run(&["mcp", "--for", "chat"]);
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "--for needs --setup-prompt: {o:?}"
+    );
+}

@@ -19,8 +19,8 @@ sha2.workspace = true
 getrandom = { workspace = true, optional = true }
 
 [features]
-# The loopback streamable-HTTP transport (the app). A plain std::net server, no HTTP crate;
-# the CLI leaves it off and speaks stdio only (ci.yml checks the CLI's dependency tree).
+# The loopback streamable-HTTP transport (the app, and `starorg-codex mcp --http`). A plain
+# std::net server, no HTTP crate (ci.yml checks the CLI's dependency tree for one).
 http = ["dep:getrandom"]
 
 [build-dependencies]

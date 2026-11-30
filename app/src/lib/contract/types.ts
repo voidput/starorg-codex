@@ -2097,6 +2097,12 @@ export interface McpStatus {
   claude_code: string | null;
   claude_desktop: string | null;
   stdio: string;
+  /** A prompt to paste into Claude Code that connects it to this run, while running. */
+  setup_prompt?: string | null;
+  /** The same for the CLI's stdio server (set up once, no token). */
+  stdio_prompt?: string;
+  /** The same for the Claude chat app (Claude Desktop), which walks the person through it. */
+  chat_prompt?: string;
   /** Newest first, at most 100. */
   requests: McpRequest[];
 }
