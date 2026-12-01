@@ -32,6 +32,7 @@ updated: 2026-11-29
 - [Missing names: names for item keys stock lacks, and a raw-key guard](plans/specs/missing-names.md)
 - [Live telemetry (experimental): the game's local gRPC service in the app](plans/specs/live-telemetry.md)
 - [Patch repos: patches from git repositories, without an app update](plans/specs/patch-repos.md)
+- [Standalone MCP: game data from the published dumps, UEX and the wikis, no install needed](plans/specs/mcp-standalone.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

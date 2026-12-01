@@ -34,6 +34,7 @@ pub mod patch_repos;
 pub mod releases;
 pub mod starorg;
 pub mod uex;
+pub mod web;
 
 use serde::Deserialize;
 use starorg_core::source::SourceError;

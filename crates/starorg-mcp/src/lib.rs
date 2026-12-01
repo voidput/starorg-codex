@@ -26,6 +26,7 @@ pub mod hints;
 pub mod loot;
 pub mod loot_tree;
 pub mod mining;
+pub mod online;
 pub mod owned;
 pub mod prebuilt;
 pub mod protocol;
@@ -63,6 +64,7 @@ pub fn channels_of(install: &Install, dirs: &AppDirs) -> Vec<ChannelSource> {
             build: c.build.as_ref().map(|b| b.version.clone()),
             dir: c.dir.clone(),
             data_dir: id.as_ref().map(|id| dirs.channel_dir(id, &c.name)),
+            dump_only: false,
         })
         .collect()
 }
@@ -99,6 +101,9 @@ pub fn config_for(
         cache_cap,
         prebuilt: None,
         serve_dumps,
+        published: None,
+        uex_api: None,
+        wiki_api: None,
     }
 }
 

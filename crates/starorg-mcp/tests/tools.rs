@@ -276,6 +276,7 @@ impl World {
             build: Some(build.into()),
             dir: self.root.join("game").join(name),
             data_dir: data.then(|| self.root.join("data").join(name)),
+            dump_only: false,
         };
         let applied = std::fs::read(
             self.root
@@ -300,6 +301,9 @@ impl World {
             cache_cap: None,
             prebuilt: None,
             serve_dumps: true,
+            published: None,
+            uex_api: None,
+            wiki_api: None,
         }
     }
 
@@ -398,6 +402,10 @@ fn lifecycle_and_schemas() {
             "compare",
             "string",
             "diff",
+            "builds",
+            "datasets",
+            "dataset_search",
+            "dataset_read",
             "status"
         ]
     );
@@ -1788,4 +1796,217 @@ fn a_fetch_while_the_tools_run_refreshes_every_uex_answer() {
     assert_eq!(items.shop.unwrap().name, "Dumper's Depot");
     // Nothing extracted again: only the UEX-derived values were rebuilt.
     assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
+}
+
+/// The generic dataset tools: every dataset with its collections (only what is cached is
+/// opened), a search by names, and a record or a page of a collection.
+#[test]
+fn generic_dataset_tools() {
+    let w = World::new();
+    let s = w.server();
+    // First use reads the dataset (extracted here by the fake).
+    let found = ok(
+        &s,
+        "dataset_search",
+        json!({"dataset": "ships", "query": "gladius"}),
+    );
+    assert_eq!(found["matches"]["total"], 1, "{found}");
+    let m = &found["matches"]["rows"][0];
+    assert_eq!(
+        (m["collection"].as_str(), m["name"].as_str()),
+        (Some("vehicles"), Some("Aegis Gladius"))
+    );
+    let key = m["key"].as_str().unwrap().to_string();
+    let r = ok(
+        &s,
+        "dataset_read",
+        json!({"dataset": "ships", "collection": "vehicles", "key": key}),
+    );
+    assert_eq!(r["record"]["role"], "Light Fighter");
+    let page = ok(
+        &s,
+        "dataset_read",
+        json!({"dataset": "ships", "collection": "vehicles", "limit": 1}),
+    );
+    assert_eq!(page["records"]["total"], 2);
+    assert!(page["records"]["nextCursor"].is_string());
+    // Any text field with `everywhere`: the role is not a name.
+    let none = ok(
+        &s,
+        "dataset_search",
+        json!({"dataset": "ships", "query": "light fighter"}),
+    );
+    assert_eq!(none["matches"]["total"], 0);
+    let all = ok(
+        &s,
+        "dataset_search",
+        json!({"dataset": "ships", "query": "light fighter", "everywhere": true}),
+    );
+    assert_eq!(all["matches"]["total"], 2);
+    let list = ok(&s, "datasets", json!({}));
+    let ships = list["datasets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["dataset"] == "ships")
+        .unwrap();
+    assert_eq!(ships["cached"], true);
+    assert_eq!(ships["collections"][0]["name"], "vehicles");
+    let (err, v) = call(
+        &s,
+        "dataset_read",
+        json!({"dataset": "ships", "collection": "nope"}),
+    );
+    assert!(err && v.as_str().unwrap().contains("vehicles"), "{v}");
+    // Offline: no published builds.
+    let (err, v) = call(&s, "builds", json!({}));
+    assert!(err && v.as_str().unwrap().contains("--online"), "{v}");
+}
+
+struct FakePublished;
+impl starorg_mcp::online::Published for FakePublished {
+    fn builds(&self) -> Result<Vec<starorg_mcp::online::PublishedBuild>, String> {
+        let b = |build: &str, ch: &str| starorg_mcp::online::PublishedBuild {
+            build: build.into(),
+            channel: Some(ch.into()),
+            title: format!("{ch} ({build})"),
+            published: None,
+        };
+        Ok(vec![b("4.10.201.48085", "LIVE"), b("4.10.199.1", "LIVE")])
+    }
+}
+
+/// Two published builds whose ships differ (Arrow faster in the newer one).
+struct FakeDumps;
+impl starorg_mcp::prebuilt::Prebuilt for FakeDumps {
+    fn enabled(&self) -> bool {
+        true
+    }
+    fn fetch(
+        &self,
+        _: &str,
+        build: &str,
+        dataset: &str,
+    ) -> Result<starorg_mcp::prebuilt::Fetched, String> {
+        if dataset != "game-ships" {
+            return Err("not in this fake".into());
+        }
+        let speed = if build == "4.10.201.48085" { 250 } else { 230 };
+        let doc = json!({"_build": build, "_schema": "game-ships@1", "vehicles": [
+            {"name": "Anvil Arrow", "recordName": "EntityClassDefinition.ANVL_Arrow", "flight": {"scmSpeed": speed}}
+        ], "byManufacturer": {}, "byRole": {}, "summary": {}});
+        Ok(starorg_mcp::prebuilt::Fetched {
+            tag: build.into(),
+            revision: "r1-abc".into(),
+            tag_ref: "ref".into(),
+            bytes: doc.to_string().into_bytes(),
+        })
+    }
+}
+
+/// With --online: the builds tool lists the published builds, and diff compares two of them
+/// (downloaded as published), whatever this machine has cached.
+#[test]
+fn builds_and_a_diff_between_published_builds() {
+    let w = World::new();
+    let mut cfg = w.config();
+    cfg.published = Some(std::sync::Arc::new(FakePublished));
+    cfg.prebuilt = Some(std::sync::Arc::new(FakeDumps));
+    let s = starorg_mcp::server(cfg, None);
+    let b = ok(&s, "builds", json!({}));
+    assert_eq!(b["builds"]["total"], 2);
+    assert_eq!(b["builds"]["rows"][0]["build"], "4.10.201.48085");
+    let d = ok(
+        &s,
+        "diff",
+        json!({"dataset": "ships", "from_build": "4.10.199.1", "to_build": "4.10.201.48085"}),
+    );
+    assert_eq!(d["from"], "LIVE 4.10.199.1 (published)");
+    assert_eq!(d["to"], "LIVE 4.10.201.48085 (published)");
+    assert_eq!(d["summary"]["vehicles"]["changed"], 1, "{d}");
+    let (err, v) = call(
+        &s,
+        "diff",
+        json!({"dataset": "ships", "from_build": "4.10.199.1", "to_build": "9.9.9.9"}),
+    );
+    assert!(
+        err && v.as_str().unwrap().contains("not a published build"),
+        "{v}"
+    );
+}
+
+struct FakeUexApi;
+impl starorg_mcp::online::uex::UexApi for FakeUexApi {
+    fn rows(&self, endpoint: &str) -> Result<Vec<Value>, String> {
+        Ok(match endpoint {
+            "commodities" => vec![json!({"id": 1, "name": "Laranite", "code": "LARA"})],
+            _ => vec![],
+        })
+    }
+    fn has_token(&self) -> bool {
+        false
+    }
+}
+
+struct FakeWiki;
+impl starorg_mcp::online::wiki::WikiApi for FakeWiki {
+    fn get(&self, _: &str) -> Result<Value, String> {
+        Ok(json!({"query": {"search": [{"title": "Gladius", "snippet": "x"}]}}))
+    }
+}
+
+/// The UEX and wiki tools are listed only when the server has them (--online), and answer
+/// with their source and licence.
+#[test]
+fn online_tools_are_listed_only_online() {
+    let w = World::new();
+    let list = |s: &Server| -> Vec<String> {
+        let mut log = Vec::new();
+        let r = s
+            .handle(
+                &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+                &mut log,
+            )
+            .unwrap();
+        r["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let offline = w.server();
+    assert!(
+        !list(&offline)
+            .iter()
+            .any(|n| n.starts_with("uex_") || n.starts_with("wiki_"))
+    );
+    // Not listed offline: the protocol refuses it as an unknown tool.
+    let mut log = Vec::new();
+    let r = offline
+        .handle(
+            &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "uex_commodities", "arguments": {}}}),
+            &mut log,
+        )
+        .unwrap();
+    assert!(
+        r["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unknown tool"),
+        "{r}"
+    );
+    let mut cfg = w.config();
+    cfg.uex_api = Some(std::sync::Arc::new(FakeUexApi));
+    cfg.wiki_api = Some(std::sync::Arc::new(FakeWiki));
+    let s = starorg_mcp::server(cfg, None);
+    let names = list(&s);
+    assert_eq!(names.iter().filter(|n| n.starts_with("uex_")).count(), 6);
+    assert_eq!(names.iter().filter(|n| n.starts_with("wiki_")).count(), 4);
+    let c = ok(&s, "uex_commodities", json!({}));
+    assert_eq!(c["commodities"]["rows"][0]["name"], "Laranite");
+    assert!(c["source"].as_str().unwrap().contains("UEX"));
+    let r = ok(&s, "wiki_search", json!({"query": "gladius"}));
+    assert_eq!(r["results"][0]["title"], "Gladius");
+    assert!(r["licence"].as_str().unwrap().contains("CC BY-SA"));
 }

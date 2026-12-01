@@ -1054,7 +1054,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | `sync` | StarOrg Tools environment and what to sync (the CLI itself never connects) |
 | `doctor` | Installs, paths, casing, other tools' traces; changes nothing |
 | `dev` | Records, type exports, game files, models and sounds |
-| `mcp` | Experimental local MCP server on stdin/stdout; `--http` serves it on 127.0.0.1 until stopped, `--setup-prompt` prints a prompt that has Claude Code connect itself ([mcp](mcp.md)) |
+| `mcp` | Experimental local MCP server on stdin/stdout; `--http` serves it on 127.0.0.1 until stopped, `--setup-prompt` prints a prompt that has Claude Code connect itself, `--online` answers without a game install from the published dumps and adds UEX and wiki tools ([mcp](mcp.md#standalone-mode---online)) |
 | `build`, `gamedata`, `version` | Write the output or the game data to a file; version details |
 
 ## Troubleshooting

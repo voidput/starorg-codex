@@ -83,6 +83,45 @@ For a server that is already running over HTTP, the prompt carries that run's ad
 token: `starorg-codex mcp --http --setup-prompt` prints it, and in the app it is **Copy setup
 prompt** while the server is on. Treat it like the token: paste it only into your own client.
 
+## Standalone mode (`--online`)
+
+`starorg-codex mcp --online` answers without a game install: every dataset comes from the
+published dumps (`voidput/sc-gamedata-dumps`), the newest build of each channel (LIVE, PTU)
+unless a tool names another. With an install, the dumps fill in what is not extracted here yet.
+Without the flag nothing is ever downloaded; a build of the command-line tool without the
+`online` feature (`--no-default-features`) has no HTTP client at all.
+
+```sh
+starorg-codex mcp --online                     # standalone when no install is found
+UEX_TOKEN=... starorg-codex mcp --online       # also UEX's 15-day averages
+claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
+```
+
+What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
+are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`
+tool says so per channel. The string table and the `string` tool need a game install.
+
+It adds these tools (listed only with `--online`; `builds` and the generic dataset tools are
+always listed):
+
+| Tool | Asks | Source |
+|---|---|---|
+| `builds` | the published builds, newest first, with their channel | GitHub releases of the dumps repo |
+| `diff` (`from_build`, `to_build`) | a dataset between any two published builds (a usable local copy of a build is preferred) | the dumps |
+| `datasets`, `dataset_search`, `dataset_read` | any dataset's collections, a search over record names (or every text field), one record or a page | the build's datasets |
+| `uex_commodities`, `uex_commodity_prices`, `uex_commodity_averages`, `uex_terminals`, `uex_trade_routes`, `uex_commodity_ranking` | commodities, prices per terminal (best sell first), 15-day averages (needs `UEX_TOKEN`), terminals, trade routes (best profit first), UEX's ranking (an endpoint UEX marks deprecated) | UEX Corp API, player-reported |
+| `wiki_search`, `wiki_page` | search and article text (lead section, or `full`) | starcitizen.tools (`sct`, default; CC BY-SA 4.0) or star-citizen.wiki (`scw`; CC BY-NC-SA 4.0, non-commercial) |
+| `wiki_vehicle`, `wiki_item` | the Star Citizen Wiki's record of a vehicle or an item | api.star-citizen.wiki v2 |
+
+Every network answer names its source; wiki answers carry the page link and the licence, and
+the text keeps it: attribute the wiki when you use it. Answers are cached on disk in
+`<cache>/mcp/online/` (UEX: 10 minutes for prices and routes, 12 hours for the commodity and
+terminal lists; wikis: 1 hour; dumps: by commit, as for the app). A dump the app's rules refuse
+(an older extraction, a known bad file) is refused here too, with the reason.
+
+This covers what SCMCP (`voidput/SCMCP`) offered: patch history (`builds`, `diff`), generic
+dataset reads, UEX economy and both wikis.
+
 ## Connect a client
 
 **Claude Code, command line server:**
@@ -430,7 +469,9 @@ in the app shows these numbers first. Details: addendum 7.18.
 
 - Read-only: no tool writes game files, settings or the owned-blueprint store. The only writes
   are the cache folder above.
-- No network: the server opens no outgoing connection. The app's HTTP server binds `127.0.0.1`
+- No network: the server opens no outgoing connection, except with `--online` (see
+  [Standalone mode](#standalone-mode---online): GitHub, UEX and the two wikis, over HTTPS, nothing
+  about you). The app's HTTP server binds `127.0.0.1`
   only (never `0.0.0.0`), needs `Authorization: Bearer <token>` on every request (a random
   256-bit token per start, compared in constant time), refuses a browser `Origin` that is not
   `localhost`/`127.0.0.1` (DNS rebinding), caps request bodies at 1 MiB, and answers one
