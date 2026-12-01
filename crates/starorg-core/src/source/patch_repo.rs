@@ -31,6 +31,10 @@
 //!   repo's waits as the candidate until the person accepts it after a review
 //!   ([`diff_sets`]). One lock ([`with_lock`]) covers every change to the state file, the
 //!   store and `[patch_repos]` in `config.toml`.
+//! - **Only reviewed files apply.** Accepting records the patch files the review showed
+//!   ([`Reviewed`]). A pinned file the review did not show (one for a newer app, which reads
+//!   only after an upgrade) stays off ([`hold_unreviewed`]) until a review that lists it is
+//!   accepted: its pin's own commit is raised as the candidate ([`raise_held_reviews`]).
 //! - **When.** At most every [`CHECK_INTERVAL`] per repo for the automatic checks,
 //!   [`RETRY_AFTER_FAILURE`] after a failure, and no repo at all before a rate limit's reset
 //!   ([`due`], [`pick_due`], [`rate_limited_until`]). The reset is GitHub's, kept apart from
@@ -89,6 +93,8 @@ pub const STORE_CHANGED: &str = "repository content is missing or was changed on
 pub const RATE_LIMITED: &str = "GitHub's request limit is used up";
 /// [`accept`]'s error when the candidate is no longer the commit the person was shown.
 pub const CANDIDATE_CHANGED: &str = "the update changed since you looked at it";
+/// The error of a pinned patch file the accepted review did not show ([`hold_unreviewed`]).
+pub const NEEDS_REVIEW: &str = "not reviewed yet: it applies once you accept its review (in the app or with `patches repos accept`)";
 
 // ---------------------------------------------------------------------------------------
 // Addresses and keys
@@ -461,6 +467,24 @@ pub struct RepoRecord {
     /// The last check's error; empty when it worked.
     #[serde(default)]
     pub error: String,
+    /// What the accepted review of the pin showed. `None` on a pin accepted before this was
+    /// recorded ([`hold_unreviewed`] has a rule for those).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed: Option<Reviewed>,
+}
+
+/// The patch files a review showed, recorded when it is accepted.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reviewed {
+    /// The commit reviewed.
+    pub commit: String,
+    /// The app version that showed the review.
+    #[serde(default)]
+    pub app: String,
+    /// The patch files that read and were shown, by file name: their SHA-256. A file the
+    /// app could not read then (for a newer app) is not here.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
 }
 
 /// `<data>/patch-repos.json`, by repo key.
@@ -1315,28 +1339,130 @@ pub fn check_one(
         Ok(Ok(out))
     })
     .map_err(io_err)?;
-    done.or_else(fail)
+    let out = done.or_else(fail)?;
+    // Nothing new, but the pin may hold a file that reads only now (after an upgrade).
+    if out == CheckResult::Unchanged
+        && !target.official
+        && raise_held_reviews(dirs)
+            .map_err(io_err)?
+            .iter()
+            .any(|k| k == key)
+        && let Some(pin) = RepoState::load(dirs)?
+            .repos
+            .get(key)
+            .and_then(|r| r.candidate.clone())
+    {
+        return Ok(CheckResult::Candidate(pin));
+    }
+    Ok(out)
 }
 
 /// Accept the waiting candidate of `key` as its pin. `commit` is the one the person was
-/// shown: when the candidate changed since, nothing is accepted.
+/// shown: when the candidate changed since, nothing is accepted. The patch files that read
+/// now (the ones the review showed) are recorded as reviewed; only they apply.
 pub fn accept(dirs: &AppDirs, key: &str, commit: &str) -> Result<(), String> {
     update_state(dirs, |st| {
         let r = st
             .repos
             .get_mut(key)
             .ok_or_else(|| format!("no update of {key} is waiting"))?;
-        match r.candidate.take() {
-            Some(c) if c.commit == commit => {
-                RepoStore::new(dirs).prune(key, &[c.commit.as_str()]);
-                r.pin = Some(c);
-                Ok(())
-            }
-            other => {
-                r.candidate = other;
-                Err(CANDIDATE_CHANGED.into())
+        let c = match r.candidate.clone() {
+            Some(c) if c.commit == commit => c,
+            _ => return Err(CANDIDATE_CHANGED.into()),
+        };
+        let store = RepoStore::new(dirs);
+        let set = store.open(key, &c).and_then(|f| load_set(&f))?;
+        r.reviewed = Some(Reviewed {
+            commit: c.commit.clone(),
+            app: crate::patch::this_app_version(),
+            files: set
+                .patches
+                .iter()
+                .map(|(n, _, sha)| (n.clone(), sha.clone()))
+                .collect(),
+        });
+        store.prune(key, &[c.commit.as_str()]);
+        r.candidate = None;
+        r.pin = Some(c);
+        Ok(())
+    })
+}
+
+/// Take out of `set`, the parsed pin of `key`, the patch files the accepted review did not
+/// show, and return their names. Such a file read as "needs StarOrg Codex X" in the review
+/// and reads after an upgrade; it stays off until a review lists it ([`raise_held_reviews`]).
+/// A pin accepted before reviews were recorded holds every file an app before 1.9.0 could
+/// not read: schema 2 (which `min_app` needs). The official repo is pinned without a review:
+/// nothing is held.
+pub fn hold_unreviewed(key: &str, rec: &RepoRecord, set: &mut RepoSet) -> Vec<String> {
+    if key == OFFICIAL_KEY {
+        return Vec::new();
+    }
+    let pin = rec.pin.as_ref().map(|p| p.commit.as_str());
+    // A record for another commit (an older app accepted after a downgrade, or a hand edit)
+    // says nothing about this pin: the rule for unrecorded pins applies.
+    let reviewed = rec
+        .reviewed
+        .as_ref()
+        .filter(|r| Some(r.commit.as_str()) == pin);
+    let (keep, held): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut set.patches)
+            .into_iter()
+            .partition(|(name, p, sha)| match reviewed {
+                Some(r) => r.files.get(name) == Some(sha),
+                None => p.schema < 2 && p.min_app.is_none(),
+            });
+    set.patches = keep;
+    held.into_iter().map(|(n, _, _)| n).collect()
+}
+
+/// The pinned set of `key` as it applies (without held files): what a review compares the
+/// candidate with, so a held file shows as new. `None` without a pin or when it fails to read.
+pub fn review_base(dirs: &AppDirs, key: &str, rec: &RepoRecord) -> Option<RepoSet> {
+    let pin = rec.pin.as_ref()?;
+    let mut set = RepoStore::new(dirs)
+        .open(key, pin)
+        .and_then(|f| load_set(&f))
+        .ok()?;
+    hold_unreviewed(key, rec, &mut set);
+    Some(set)
+}
+
+/// Whether the pin of `key` holds a file no accepted review showed, with no candidate
+/// waiting (whose review would show it).
+fn holds_unreviewed(dirs: &AppDirs, key: &str, rec: &RepoRecord) -> bool {
+    if key == OFFICIAL_KEY || rec.candidate.is_some() {
+        return false;
+    }
+    let Some(pin) = rec.pin.as_ref() else {
+        return false;
+    };
+    let Ok(mut set) = RepoStore::new(dirs)
+        .open(key, pin)
+        .and_then(|f| load_set(&f))
+    else {
+        return false;
+    };
+    !hold_unreviewed(key, rec, &mut set).is_empty()
+}
+
+/// Raise a review for each added repo whose pin holds files no accepted review showed: the
+/// pin's own commit becomes the candidate, so the app and `patches repos accept` show those
+/// files as new. Returns the keys raised. Nothing is written when there are none.
+pub fn raise_held_reviews(dirs: &AppDirs) -> Result<Vec<String>, String> {
+    let st = RepoState::load(dirs).map_err(|e| e.to_string())?;
+    if !st.repos.iter().any(|(k, r)| holds_unreviewed(dirs, k, r)) {
+        return Ok(Vec::new());
+    }
+    update_state(dirs, |st| {
+        let mut raised = Vec::new();
+        for (k, r) in st.repos.iter_mut() {
+            if holds_unreviewed(dirs, k, r) {
+                r.candidate = r.pin.clone();
+                raised.push(k.clone());
             }
         }
+        Ok(raised)
     })
 }
 
@@ -2753,6 +2879,137 @@ mod tests {
             qids(&load(&dirs)),
             ["someorg/their-patches/a", "someorg/their-patches/b"]
         );
+    }
+
+    /// A file for a newer app shows in the review only as unreadable. After an upgrade it
+    /// reads, but stays off until a review that lists it, with its entries, is accepted.
+    #[test]
+    fn a_file_for_a_newer_app_applies_only_after_its_own_review() {
+        let (_t, dirs, m) = setup();
+        let hidden = b"schema = 2\nid = \"hidden\"\ntitle = \"Hidden\"\nmin_app = \"1.9.0\"\n\
+            [[loc]]\nkey = \"name_b\"\nop = \"set\"\nvalue = \"UNREVIEWED TEXT\"\n"
+            .to_vec();
+        push(
+            &m,
+            &[
+                (REPO_TOML, manifest(&[])),
+                ("patches/shown.patch.toml", patch("shown", "name_a", "A")),
+                ("patches/hidden.patch2.toml", hidden),
+            ],
+        );
+        let hidden_qid = "someorg/their-patches/hidden";
+        let pin = patch::with_app_version("1.8.0", || {
+            let CheckResult::Candidate(c) = check_one(&dirs, &m, &added(), None, NOW, &go).unwrap()
+            else {
+                panic!("no candidate")
+            };
+            let set = load_set(&RepoStore::new(&dirs).open(ADDED, &c).unwrap()).unwrap();
+            let d = diff_sets(None, &set);
+            assert_eq!(d.new, 1);
+            assert!(d.unreadable[0].newer_app);
+            accept(&dirs, ADDED, &c.commit).unwrap();
+            set_repo(&dirs, URL, true);
+            assert_eq!(qids(&load(&dirs)), ["someorg/their-patches/shown"]);
+            c
+        });
+        let r = rec(&dirs, ADDED);
+        let reviewed = r.reviewed.as_ref().unwrap();
+        assert_eq!(reviewed.app, "1.8.0");
+        assert_eq!(
+            reviewed.files.keys().collect::<Vec<_>>(),
+            ["shown.patch.toml"]
+        );
+
+        patch::with_app_version("1.9.0", || {
+            // It reads now, but nobody saw it: off, with an error that says why.
+            let set = load(&dirs);
+            assert_eq!(qids(&set), ["someorg/their-patches/shown"]);
+            let e = set
+                .errors
+                .iter()
+                .find(|e| e.name == "someorg/their-patches/hidden.patch2.toml")
+                .unwrap();
+            assert_eq!(e.error, NEEDS_REVIEW);
+            // A check raises a review of the pinned commit that lists it as new.
+            let got = check_one(&dirs, &m, &added(), None, NOW + CHECK_INTERVAL, &go).unwrap();
+            assert_eq!(got, CheckResult::Candidate(pin.clone()));
+            let r = rec(&dirs, ADDED);
+            let base = review_base(&dirs, ADDED, &r).unwrap();
+            let cand = load_set(&RepoStore::new(&dirs).open(ADDED, &pin).unwrap()).unwrap();
+            let d = diff_sets(Some(&base), &cand);
+            assert_eq!((d.new, d.changed, d.removed), (1, 0, 0));
+            assert_eq!(d.patches[0].id, "hidden");
+            assert!(
+                serde_json::to_string(&d)
+                    .unwrap()
+                    .contains("UNREVIEWED TEXT")
+            );
+            assert!(
+                !qids(&load(&dirs)).contains(&hidden_qid),
+                "not before accept"
+            );
+            // Cancel keeps it off; the next check raises it again.
+            preview_cancel(&dirs, ADDED).unwrap();
+            assert!(!qids(&load(&dirs)).contains(&hidden_qid));
+            assert_eq!(raise_held_reviews(&dirs).unwrap(), [ADDED]);
+            accept(&dirs, ADDED, &pin.commit).unwrap();
+            let set = load(&dirs);
+            assert!(qids(&set).contains(&hidden_qid));
+            assert!(!set.errors.iter().any(|e| e.error == NEEDS_REVIEW));
+            assert!(raise_held_reviews(&dirs).unwrap().is_empty());
+            assert_eq!(rec(&dirs, ADDED).reviewed.unwrap().app, "1.9.0");
+
+            // A pin accepted before reviews were recorded holds its `min_app` files.
+            let mut st = state(&dirs);
+            st.repos.get_mut(ADDED).unwrap().reviewed = None;
+            st.save(&dirs).unwrap();
+            let json = std::fs::read_to_string(dirs.patch_repos_json()).unwrap();
+            assert!(!json.contains("reviewed"), "{json}");
+            assert_eq!(qids(&load(&dirs)), ["someorg/their-patches/shown"]);
+            assert_eq!(raise_held_reviews(&dirs).unwrap(), [ADDED]);
+        });
+    }
+
+    /// 1.8.0 read only schema 1, so its review skipped every schema 2 file, `min_app` or
+    /// not. A pin with no review record therefore holds them all until one lists them.
+    #[test]
+    fn a_pin_without_a_review_record_holds_its_schema_2_files() {
+        let (_t, dirs, m) = setup();
+        let plain2 = b"schema = 2\nid = \"plain2\"\ntitle = \"Plain\"\n\
+            [[loc]]\nkey = \"name_b\"\nop = \"set\"\nvalue = \"UNREVIEWED TEXT\"\n"
+            .to_vec();
+        push(
+            &m,
+            &[
+                (REPO_TOML, manifest(&[])),
+                ("patches/shown.patch.toml", patch("shown", "name_a", "A")),
+                ("patches/plain2.patch.toml", plain2),
+            ],
+        );
+        let pin = pinned(&dirs, &m);
+        let plain_qid = "someorg/their-patches/plain2";
+        assert!(qids(&load(&dirs)).contains(&plain_qid));
+        // The record an older app leaves: no `reviewed`.
+        let mut st = state(&dirs);
+        st.repos.get_mut(ADDED).unwrap().reviewed = None;
+        st.save(&dirs).unwrap();
+        let set = load(&dirs);
+        assert_eq!(qids(&set), ["someorg/their-patches/shown"]);
+        let e = set
+            .errors
+            .iter()
+            .find(|e| e.name == "someorg/their-patches/plain2.patch.toml")
+            .unwrap();
+        assert_eq!(e.error, NEEDS_REVIEW);
+        assert_eq!(raise_held_reviews(&dirs).unwrap(), [ADDED]);
+        let r = rec(&dirs, ADDED);
+        let base = review_base(&dirs, ADDED, &r).unwrap();
+        let cand = load_set(&RepoStore::new(&dirs).open(ADDED, &pin).unwrap()).unwrap();
+        let d = diff_sets(Some(&base), &cand);
+        assert_eq!((d.new, d.changed, d.removed), (1, 0, 0));
+        assert_eq!(d.patches[0].id, "plain2");
+        accept(&dirs, ADDED, &pin.commit).unwrap();
+        assert!(qids(&load(&dirs)).contains(&plain_qid));
     }
 
     #[test]

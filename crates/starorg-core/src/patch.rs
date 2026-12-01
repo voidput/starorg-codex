@@ -197,9 +197,34 @@ fn app_version(v: &str) -> Option<Vec<u64>> {
     parts.filter(|p| (1..=3).contains(&p.len()))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// A test's stand-in for this app's version ([`with_app_version`]).
+    static TEST_APP_VERSION: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// This app's version (`1.9.0`); a test can stand in another with [`with_app_version`].
+pub fn this_app_version() -> String {
+    #[cfg(test)]
+    if let Some(v) = TEST_APP_VERSION.with(|v| v.borrow().clone()) {
+        return v;
+    }
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// Run `f` as if this app were version `v` (this thread only).
+#[cfg(test)]
+pub(crate) fn with_app_version<T>(v: &str, f: impl FnOnce() -> T) -> T {
+    let before = TEST_APP_VERSION.with(|t| t.replace(Some(v.to_string())));
+    let out = f();
+    TEST_APP_VERSION.with(|t| *t.borrow_mut() = before);
+    out
+}
+
 /// This app's version is at least `min`.
 pub fn app_at_least(min: &str) -> bool {
-    match (app_version(min), app_version(env!("CARGO_PKG_VERSION"))) {
+    match (app_version(min), app_version(&this_app_version())) {
         (Some(mut m), Some(mut have)) => {
             m.resize(3, 0);
             have.resize(3, 0);
@@ -671,20 +696,29 @@ fn load_repo_patches(
     };
     let store = RepoStore::new(dirs);
     for (key, rank) in tiers {
-        let Some(pin) = state.repos.get(&key).and_then(|r| r.pin.as_ref()) else {
+        let Some(rec) = state.repos.get(&key) else {
+            continue;
+        };
+        let Some(pin) = rec.pin.as_ref() else {
             continue;
         };
         let loaded = store.open(&key, pin).and_then(|f| repo::load_set(&f));
-        let rs = match loaded {
+        let mut rs = match loaded {
             Ok(rs) => rs,
             Err(error) => {
                 set.errors.push(PatchFileError::new(key, error));
                 continue;
             }
         };
+        // A file the accepted review did not show stays off until a review lists it.
+        let held = repo::hold_unreviewed(&key, rec, &mut rs);
         set.errors.extend(
             rs.errors
                 .into_iter()
+                .chain(
+                    held.into_iter()
+                        .map(|n| PatchFileError::new(n, repo::NEEDS_REVIEW)),
+                )
                 .map(|e| PatchFileError::new(format!("{key}/{}", e.name), e.error)),
         );
         let origin = PatchOrigin::Repo {

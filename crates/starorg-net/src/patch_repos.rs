@@ -10,7 +10,7 @@
 //! - `api.github.com/repos/{owner}/{name}/git/trees/{sha}`, never recursive: the root of
 //!   that commit, then its `patches` folder;
 //! - `raw.githubusercontent.com/{owner}/{name}/{commit}/{path}`: `patch-repo.toml` and
-//!   `patches/<stem>.patch.toml`, nothing else.
+//!   `patches/<stem>.patch.toml` or `patches/<stem>.patch2.toml`, nothing else.
 //!
 //! Rules this module enforces (the core checks content, limits and hashes on top):
 //!
@@ -28,6 +28,7 @@
 //!   a generic `User-Agent`; no token, cookie or install id.
 
 use serde::Deserialize;
+use starorg_core::patch::patch_stem;
 use starorg_core::source::patch_repo::{
     CommitInfo, PatchRepoTransport, REPO_TOML, RepoAddr, RepoError, RepoInfo, TreeItem,
     TreeListing, valid_stem,
@@ -168,11 +169,12 @@ fn object_id(s: &str) -> Result<&str, RepoError> {
     }
 }
 
-/// `patch-repo.toml` or `patches/<stem>.patch.toml`; nothing else is ever requested.
+/// `patch-repo.toml` or `patches/<stem>` with one of the core's patch suffixes
+/// ([`patch_stem`]: `.patch.toml` or `.patch2.toml`); nothing else is ever requested.
 fn file_path(p: &str) -> Result<&str, RepoError> {
     let ok = p == REPO_TOML
         || p.strip_prefix("patches/")
-            .and_then(|f| f.strip_suffix(".patch.toml"))
+            .and_then(patch_stem)
             .is_some_and(valid_stem);
     if ok {
         Ok(p)
@@ -349,6 +351,10 @@ mod tests {
             )
         );
         assert!(raw_url(RAW, &a, C, REPO_TOML).is_ok());
+        // Both suffixes the core takes.
+        for s in starorg_core::patch::PATCH_SUFFIXES {
+            assert!(raw_url(RAW, &a, C, &format!("patches/x{s}")).is_ok(), "{s}");
+        }
         // A hand-made address that parse would not give.
         for (o, n) in [
             ("a/b", "c"),
@@ -382,6 +388,9 @@ mod tests {
             "patches/.patch.toml",
             "patches/a b.patch.toml",
             "patches/a.toml",
+            "patches/a.patch3.toml",
+            "patches/a.PATCH.toml",
+            "patches/con.patch2.toml",
             "./patch-repo.toml",
             "/patch-repo.toml",
         ] {
@@ -511,7 +520,8 @@ mod tests {
     const MANIFEST: &[u8] = b"schema = 1\nname = \"Test patches\"\n";
     const PATCH: &[u8] = b"schema = 1\nid = \"fix\"\ntitle = \"Fix\"\n\n[[loc]]\nkey = \"k\"\nop = \"set\"\nvalue = \"v\"\n";
 
-    fn repo_routes() -> BTreeMap<String, Answer> {
+    /// A repository whose `patches/` holds `patch` (the [`PATCH`] bytes) and a non-patch file.
+    fn repo_routes(patch: &str) -> BTreeMap<String, Answer> {
         let r = "/api/repos/someorg/their-patches";
         let root = serde_json::json!({ "tree": [
             { "path": "patch-repo.toml", "mode": "100644", "type": "blob",
@@ -521,7 +531,7 @@ mod tests {
               "sha": git_blob_sha1(b"x"), "size": 1 },
         ], "truncated": false });
         let sub = serde_json::json!({ "tree": [
-            { "path": "fix.patch.toml", "mode": "100644", "type": "blob",
+            { "path": patch, "mode": "100644", "type": "blob",
               "sha": git_blob_sha1(PATCH), "size": PATCH.len() },
             { "path": "notes.txt", "mode": "100644", "type": "blob",
               "sha": git_blob_sha1(b"y"), "size": 1 },
@@ -544,7 +554,7 @@ mod tests {
                 ok(MANIFEST),
             ),
             (
-                format!("/raw/someorg/their-patches/{C}/patches/fix.patch.toml"),
+                format!("/raw/someorg/their-patches/{C}/patches/{patch}"),
                 ok(PATCH),
             ),
         ])
@@ -554,7 +564,7 @@ mod tests {
     /// to the API host only, and the stored set reads back.
     #[test]
     fn download_over_http_takes_only_patch_files() {
-        let srv = Server::start(repo_routes());
+        let srv = Server::start(repo_routes("fix.patch.toml"));
         let t = srv.transport();
         let tmp = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(tmp.path());
@@ -589,6 +599,27 @@ mod tests {
             core_repo::fetch(&t, &store, &a, &a.key(), Some(4242), &[C], None, &|| Ok(())).unwrap();
         assert_eq!(again, Fetched::Unchanged { repo_id: 4242 });
         assert_eq!(srv.seen().len(), 8);
+    }
+
+    /// A repository holding a `.patch2.toml` file downloads too: the core takes both
+    /// suffixes, and this transport used to refuse the second one's path.
+    #[test]
+    fn download_over_http_takes_a_patch2_file() {
+        let srv = Server::start(repo_routes("fix.patch2.toml"));
+        let t = srv.transport();
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(tmp.path());
+        let store = RepoStore::new(&dirs);
+        let a = addr();
+        let got = core_repo::fetch(&t, &store, &a, &a.key(), None, &[], None, &|| Ok(())).unwrap();
+        let Fetched::Stored { pin, .. } = got else {
+            panic!("{got:?}")
+        };
+        let set = core_repo::load_set(&store.open(&a.key(), &pin).unwrap()).unwrap();
+        assert_eq!(set.patches.len(), 1);
+        assert!(srv.seen().iter().any(|(p, api)| {
+            !api && *p == format!("/raw/someorg/their-patches/{C}/patches/fix.patch2.toml")
+        }));
     }
 
     #[test]

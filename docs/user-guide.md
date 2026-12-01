@@ -240,7 +240,9 @@ you added (headed `<owner>/<name>`), and *Your own patches*.
   changed patch or entry (a dropped guard is marked), patches whose default changed, and files
   that could not be read. Until you press **Accept update**, apply keeps using the version you
   accepted before. When the repository changed again while you looked, nothing is accepted and
-  the new review is shown.
+  the new review is shown. A file that could not be read because it needs a newer app version is
+  not accepted with the rest: once you update the app, it shows *Update waiting* again and that
+  file applies only after you review and accept it.
 - **Each header** also has the date of the version in use and its patch count, **Check now**
   (the reason shows below it when it cannot be pressed), the last check's error, files that
   were skipped (with why), and for an added repository the name it gives itself (*Calls itself
@@ -270,7 +272,9 @@ Command line: `starorg-codex patches --channel LIVE` shows each patch's origin a
 version in use, waiting updates, errors and skipped files; `repos add <url>` records one,
 switched off and not reviewed (review it in the app); `repos enable|disable <url>` (also for the
 official address; an added repository must be reviewed first); `repos remove <url>`; `repos
-accept <url>` prints the review of a waiting update and changes nothing, `--yes` accepts it.
+accept <url>` prints the review of a waiting update and changes nothing; `--commit <sha> --yes`
+accepts it (the commit from the review, its first 7 or more hex digits are enough; another
+waiting update is refused).
 `patches check <dir>` checks a repository folder with the same rules and limits as a download
 and exits 1 on any error. The command-line tool never downloads anything itself: it uses what
 the app downloaded.

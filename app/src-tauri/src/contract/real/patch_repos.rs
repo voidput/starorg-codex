@@ -227,7 +227,17 @@ impl RealBackend {
     fn repo_row(&self, st: &RepoState, key: &str, addr: &RepoAddr, enabled: bool) -> PatchRepoView {
         let official = key == OFFICIAL_KEY;
         let rec = st.repos.get(key).cloned().unwrap_or_default();
-        let set = rec.pin.as_ref().map(|p| self.stored_set(key, p));
+        let set = rec.pin.as_ref().map(|p| {
+            // A file no accepted review showed does not apply: skipped, not counted.
+            self.stored_set(key, p).map(|mut s| {
+                let held = repo::hold_unreviewed(key, &rec, &mut s);
+                s.errors.extend(
+                    held.into_iter()
+                        .map(|n| patch::PatchFileError::new(n, repo::NEEDS_REVIEW)),
+                );
+                s
+            })
+        });
         let (declared_name, description, skipped, patches, load_error) = match &set {
             Some(Ok(s)) => (
                 (!official && !s.manifest.name.is_empty()).then(|| s.manifest.name.clone()),
@@ -312,6 +322,9 @@ impl RealBackend {
                 t.key.clone()
             };
             let old = self.pinned_set(&t.key);
+            let pinned = RepoState::load(self.dirs())
+                .ok()
+                .and_then(|s| s.repos.get(&t.key)?.pin.clone());
             let go = self.keep_going(Some(&t.key), self.check_deadline());
             let got = repo::check_one(
                 self.dirs(),
@@ -324,6 +337,19 @@ impl RealBackend {
             match got {
                 Ok(CheckResult::NotPublished | CheckResult::Unchanged) => {}
                 Ok(CheckResult::Pinned(pin)) => self.log_official_pin(&t.key, &pin, old.as_ref()),
+                // The pin's own commit raised again: no update, files held for a review.
+                Ok(CheckResult::Candidate(pin))
+                    if pinned.as_ref().is_some_and(|p| p.commit == pin.commit) =>
+                {
+                    self.log(
+                        LogLevel::Info,
+                        None,
+                        None,
+                        &format!(
+                            "{heading}: files this app can read now are waiting for your review"
+                        ),
+                    )
+                }
                 Ok(CheckResult::Candidate(pin)) => self.log(
                     LogLevel::Info,
                     None,
@@ -480,7 +506,8 @@ impl RealBackend {
         self.patch_repos_view()
     }
 
-    /// The waiting candidate of `key` against its pin (nothing at a first add).
+    /// The waiting candidate of `key` against its pin as it applies (nothing at a first add):
+    /// a pinned file no accepted review showed is new here.
     fn review_of(&self, key: &str, addr: &RepoAddr, rec: &RepoRecord) -> CmdResult<RepoReview> {
         let cand = rec.candidate.as_ref().ok_or_else(|| {
             err(
@@ -489,7 +516,7 @@ impl RealBackend {
             )
         })?;
         let new = self.stored_set(key, cand).map_err(invalid)?;
-        let old = rec.pin.as_ref().and_then(|p| self.stored_set(key, p).ok());
+        let old = repo::review_base(self.dirs(), key, rec);
         Ok(RepoReview {
             key: key.to_string(),
             url: addr.url(),
@@ -736,7 +763,8 @@ impl RealBackend {
     }
 
     /// At app start: records of previews the person never finished, and store folders no
-    /// record names, are deleted. Not on a timer.
+    /// record names, are deleted, and a review is raised for a pinned file that reads only
+    /// now (after an upgrade). Not on a timer.
     pub fn patch_repo_housekeeping(&self) {
         let dirs = self.dirs();
         if !dirs.patch_repos_json().exists() && !dirs.patch_repos_dir().exists() {
@@ -755,6 +783,24 @@ impl RealBackend {
                 None,
                 &format!("Patch repositories: {e}"),
             );
+        }
+        match repo::raise_held_reviews(dirs) {
+            Ok(raised) => {
+                for k in raised {
+                    self.log(
+                        LogLevel::Info,
+                        None,
+                        None,
+                        &format!("{k}: files this app can read now are waiting for your review"),
+                    );
+                }
+            }
+            Err(e) => self.log(
+                LogLevel::Warn,
+                None,
+                None,
+                &format!("Patch repositories: {e}"),
+            ),
         }
     }
 }

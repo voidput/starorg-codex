@@ -65,7 +65,9 @@ pub fn run(g: &GlobalOpts, cmd: PatchesCmd) -> ExitCode {
                 Some(ReposCmd::Remove { url }) => remove(g, dirs, &url),
                 Some(ReposCmd::Enable { url }) => switch(g, dirs, &url, true),
                 Some(ReposCmd::Disable { url }) => switch(g, dirs, &url, false),
-                Some(ReposCmd::Accept { url, yes }) => accept(g, dirs, &url, yes),
+                Some(ReposCmd::Accept { url, commit, yes }) => {
+                    accept(g, dirs, &url, commit.as_deref(), yes)
+                }
             }
         }
     }
@@ -154,7 +156,17 @@ fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool) -> RepoRo
     let key = addr.key();
     let official = key == OFFICIAL_KEY;
     let rec = st.repos.get(&key).cloned().unwrap_or_default();
-    let set = rec.pin.as_ref().map(|p| stored_set(dirs, &key, p));
+    let set = rec.pin.as_ref().map(|p| {
+        // A file no accepted review showed does not apply: skipped, not counted.
+        stored_set(dirs, &key, p).map(|mut s| {
+            let held = repo::hold_unreviewed(&key, &rec, &mut s);
+            s.errors.extend(
+                held.into_iter()
+                    .map(|n| PatchFileError::new(n, repo::NEEDS_REVIEW)),
+            );
+            s
+        })
+    });
     let (patches, skipped, declared_name, load_error) = match set {
         Some(Ok(s)) => (
             s.patches.len(),
@@ -191,6 +203,8 @@ fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool) -> RepoRo
 }
 
 fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
+    // A pinned file that reads only now (after an upgrade) waits for its own review.
+    let _ = repo::raise_held_reviews(dirs);
     let cfg = match load_config(g, dirs) {
         Ok(c) => c.patch_repos,
         Err(e) => return e,
@@ -432,7 +446,15 @@ fn switch(g: &GlobalOpts, dirs: &AppDirs, url: &str, on: bool) -> ExitCode {
 // patches repos accept
 // ---------------------------------------------------------------------------------------
 
-fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, yes: bool) -> ExitCode {
+/// A `--commit` value: a commit's full id or its first 7 or more hex digits (any case),
+/// lower-cased; `None` when it is not one.
+fn commit_arg(given: &str) -> Option<String> {
+    let given = given.trim().to_ascii_lowercase();
+    ((7..=40).contains(&given.len()) && given.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then_some(given)
+}
+
+fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, commit: Option<&str>, yes: bool) -> ExitCode {
     let addr = match parse_addr(g, url) {
         Ok(a) => a,
         Err(e) => return e,
@@ -449,6 +471,19 @@ fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, yes: bool) -> ExitCode {
         return e;
     }
     let key = addr.key();
+    let commit = match commit.map(commit_arg) {
+        Some(None) => {
+            return fail(
+                g,
+                exit::USAGE,
+                "usage",
+                "--commit takes the commit's full id or its first 7 or more hex digits",
+            );
+        }
+        Some(Some(c)) => Some(c),
+        None => None,
+    };
+    let _ = repo::raise_held_reviews(dirs);
     let rec = match load_state(g, dirs) {
         Ok(s) => s.repos.get(&key).cloned().unwrap_or_default(),
         Err(e) => return e,
@@ -465,10 +500,22 @@ fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, yes: bool) -> ExitCode {
         Ok(s) => s,
         Err(e) => return fail(g, exit::ERROR, "io", &plain(&e)),
     };
-    let old = rec
-        .pin
-        .as_ref()
-        .and_then(|p| stored_set(dirs, &key, p).ok());
+    if let Some(c) = &commit
+        && !cand.commit.starts_with(c.as_str())
+    {
+        return fail(
+            g,
+            exit::ERROR,
+            "stale",
+            &format!(
+                "the waiting update is {}, not {}; review it again",
+                repo::short_commit(&cand.commit),
+                c
+            ),
+        );
+    }
+    // Compared with the pin as it applies: a pinned file no accepted review showed is new.
+    let old = repo::review_base(dirs, &key, &rec);
     let diff = repo::diff_sets(old.as_ref(), &new);
     let accepted = yes && {
         if let Err(e) = repo::accept(dirs, &key, &cand.commit) {
@@ -496,8 +543,9 @@ fn accept(g: &GlobalOpts, dirs: &AppDirs, url: &str, yes: bool) -> ExitCode {
         } else {
             println!(
                 "Nothing was changed. To accept this update, run it again with --yes: \
-                 starorg-codex patches repos accept {} --yes",
-                addr.url()
+                 starorg-codex patches repos accept {} --commit {} --yes",
+                addr.url(),
+                repo::short_commit(&cand.commit)
             );
         }
     }
