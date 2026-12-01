@@ -92,7 +92,9 @@ Never commit the private key. Nothing in this repo generates one.
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 4. Replace the single line in `app/src-tauri/updater-public-key.txt` with the public key (the
    base64 text starting `dW50cnVzdGVkIGNvbW1lbnQ6`) and commit it. The app reads it at compile
-   time; release.yml merges it into the Tauri config.
+   time; release.yml merges it into the Tauri config. Also replace `UPDATER_PUBKEY` in
+   `scripts/install-linux.sh` (same base64 text; `scripts/install-linux.sh --app` verifies the AppImage
+   against it) - the `release scripts` job in ci.yml fails if the two differ.
 5. The next release: the Release workflow's "Updater signing" step reports enabled, the AppImage
    and Windows installers get `.sig` files, and `latest.json` is uploaded. Without the secret or
    the key the step prints a notice and releases build exactly as before.

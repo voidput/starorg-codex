@@ -85,7 +85,7 @@ Deferred majors (each has a targeted `ignore` in `dependabot.yml`; drop it when 
 `scorecard.yml` publishes results (badge in the README). Known advisories in transitive
 dependencies with no fix (Tauri's GTK3 stack, keyring's Secret Service backend, StarBreaker's UI
 renderer) are listed with reasons in both `deny.toml` and `osv-scanner.toml`; review them on every
-Tauri, keyring or StarBreaker bump. Releases carry an SLSA provenance bundle
+Tauri, keyring or StarBreaker bump. The release workflow's blocking `audit` job and `checksums` asset guard are in [release](release.md#release-gates). Releases carry an SLSA provenance bundle
 (`starorg-codex-vX.Y.Z.intoto.jsonl`, from `actions/attest-build-provenance` over SHA256SUMS).
 
 ## Fuzzing

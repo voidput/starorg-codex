@@ -180,11 +180,28 @@ jobs:
         run: |
           scripts/gen-notices.sh --check || echo "::warning::THIRD_PARTY_NOTICES.md is stale: run scripts/gen-notices.sh and commit the result."
 
+  # Release helper scripts: the asset-list guard fixtures, and the updater key embedded in
+  # scripts/install-linux.sh must match app/src-tauri/updater-public-key.txt (docs/updates.md).
+  scripts:
+    name: release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Asset guard fixtures
+        run: scripts/tests/check-release-assets.test.sh
+      - name: Installer embeds the updater public key
+        run: |
+          key="$(tr -d '\n\r ' < app/src-tauri/updater-public-key.txt)"
+          grep -qF -- "UPDATER_PUBKEY=\"$key\"" scripts/install-linux.sh ||
+            { echo "::error::UPDATER_PUBKEY in scripts/install-linux.sh differs from app/src-tauri/updater-public-key.txt"; exit 1; }
+
   # Push runs on main/dev only (not PRs): Discord embed on failure, or on the first green run after one
   # (notify-discord.yml, docs/ci.md). No-ops without a webhook secret for the branch.
   notify:
     if: ${{ !cancelled() && github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'dev') }}
-    needs: [rust, deny, cli-deps, ui, notices]
+    needs: [rust, deny, cli-deps, ui, notices, scripts]
     permissions:
       actions: read
     uses: ./.github/workflows/notify-discord.yml
