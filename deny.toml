@@ -100,6 +100,9 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant 4 via keyring 3 -> secret-service 4 -> zbus 4" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names 3 via keyring 3 -> secret-service 4 -> zbus 4" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 4 via keyring 3 -> secret-service 4 -> zbus 4" },
+  # chrono 0.4.45 (unmaintained): an optional dependency of serde_with (Tauri stack); it is in
+  # Cargo.lock but not compiled (`cargo tree -i chrono` is empty), so it cannot be removed here.
+  { id = "RUSTSEC-2026-0543", reason = "chrono 0.4.45 unmaintained; optional dep of serde_with (Tauri stack), in Cargo.lock only, not compiled" },
   # Same list for Scorecard's Vulnerabilities check: osv-scanner.toml.
 ]
 

@@ -175,7 +175,8 @@ gh attestation verify StarOrg.Codex_<v>_amd64.AppImage -R voidput/starorg-codex
 
 `sha256sum` must print `OK` for each file you have. `gh attestation verify` (GitHub CLI) proves
 the file was built by this repo's release workflow. The installer script always checks
-`SHA256SUMS` and refuses a file that does not match.
+`SHA256SUMS` and refuses a file that does not match. With `minisign` installed it also checks the AppImage's
+`.sig` against the updater key built into the script; without it, only the checksum is verified (the script says so). `--no-signature` (or `STARORG_SKIP_SIGNATURE=1`) skips the signature check, e.g. for a fork built with another key. The CLI archive has no signature; it is checked against `SHA256SUMS` only (use `gh attestation verify` for provenance).
 
 ## Install the command line tool
 

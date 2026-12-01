@@ -28,6 +28,7 @@ WANT_APP=0
 UNINSTALL=0
 DRY_RUN=0
 WORK=""
+SKIP_SIGNATURE="${STARORG_SKIP_SIGNATURE:-0}"
 
 usage() {
     cat <<EOF
@@ -39,13 +40,14 @@ Usage: install-linux.sh [options]
   --app             Also install the desktop app (AppImage, menu entry, icon)
   --bin-dir DIR     Where to put the files (default: \${XDG_BIN_HOME:-\$HOME/.local/bin},
                     now $BIN_DIR)
+  --no-signature    Skip the AppImage signature check (minisign); the checksum is still verified
   --dry-run         Show what would happen; download nothing but the checksum list
   --uninstall       Remove the CLI (and with --app the AppImage, menu entry, icon).
                     Settings, backups and the game are left alone.
   -h, --help        This help
 
 Environment: STARORG_REPO (default voidput/starorg-codex), XDG_BIN_HOME,
-XDG_DATA_HOME, XDG_CACHE_HOME.
+XDG_DATA_HOME, XDG_CACHE_HOME, STARORG_SKIP_SIGNATURE=1 (same as --no-signature).
 EOF
 }
 
@@ -101,6 +103,7 @@ while [ $# -gt 0 ]; do
         ;;
     --app) WANT_APP=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
+    --no-signature) SKIP_SIGNATURE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
@@ -236,6 +239,12 @@ APP_ASSET=""
 if [ "$WANT_APP" = 1 ]; then
     APP_ASSET="$(printf '%s\n' "$sums" | awk '$2 ~ /_amd64\.AppImage$/ { sub(/^\*/, "", $2); print $2; exit }')"
     [ -n "$APP_ASSET" ] || die "release $TAG has no AppImage (see the release page; the .deb/.rpm are installed with your package manager)"
+    # A plain file name only: it is joined to $BASE and $WORK below.
+    case "$APP_ASSET" in
+    */* | *..*) die "unexpected AppImage name in SHA256SUMS: $APP_ASSET" ;;
+    esac
+    printf '%s\n' "$APP_ASSET" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*_amd64\.AppImage$' ||
+        die "unexpected AppImage name in SHA256SUMS: $APP_ASSET"
 fi
 
 if [ "$DRY_RUN" = 1 ]; then
@@ -271,7 +280,34 @@ fetch() {
     say "  checksum ok"
 }
 
+# The updater's minisign public key (app/src-tauri/updater-public-key.txt, base64 as stored
+# there; keep in sync when the key rotates).
+UPDATER_PUBKEY="dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFFN0JFNUY0Q0E4NEQ2MUEKUldRYTFvVEs5T1Y3SHZYQS92MDhxdzFwRGthY3MyY2NMY3c4OHVBQUV0OVg4SVFjVDdtWm9FZDIK"
+
+# With minisign installed, check the AppImage's .sig against the updater key; the checksum
+# alone only proves it matches SHA256SUMS from the same release.
+verify_signature() {
+    if [ "$SKIP_SIGNATURE" = 1 ]; then
+        warn "  signature check skipped (--no-signature): only the checksum was verified"
+        return 0
+    fi
+    if ! command -v minisign >/dev/null 2>&1; then
+        say "  only the checksum was verified (install minisign to check the signature too)"
+        return 0
+    fi
+    in_sums "$1.sig" || die "$1.sig is not in SHA256SUMS of $TAG: cannot verify the signature (use --no-signature to skip it, checksum only)"
+    fetch "$1.sig"
+    printf '%s' "$UPDATER_PUBKEY" | base64 -d >"$WORK/updater.pub" || die "bad embedded public key"
+    # Tauri stores the .sig base64-encoded.
+    base64 -d <"$WORK/$1.sig" >"$WORK/$1.minisig" 2>/dev/null || die "$1.sig is not a valid signature file"
+    minisign -Vm "$WORK/$1" -p "$WORK/updater.pub" -x "$WORK/$1.minisig" >/dev/null ||
+        die "signature check failed for $1: not installed (a fork or unsigned build? use --no-signature to skip it)"
+    say "  signature ok (minisign)"
+}
+
 fetch "$CLI_ASSET"
+# The CLI archive has no .sig: the checksum (and `gh attestation verify`) is all there is.
+say "  CLI archive: only the checksum was verified (no signature is published for it; see docs/linux.md)"
 mkdir -p "$WORK/cli"
 tar -xzf "$WORK/$CLI_ASSET" -C "$WORK/cli"
 cli_bin="$WORK/cli/$CLI_NAME-$TAG-linux-x86_64/$CLI_NAME"
@@ -293,6 +329,7 @@ fi
 
 if [ "$WANT_APP" = 1 ]; then
     fetch "$APP_ASSET"
+    verify_signature "$APP_ASSET"
     chmod 0755 "$WORK/$APP_ASSET"
     # The icon comes out of the verified AppImage (extracting needs no FUSE).
     icon_rel="usr/share/icons/hicolor/128x128/apps/$APP_ID.png"
