@@ -44,6 +44,15 @@ Optional on any `[[loc]]` entry: `expect_sha256` (SHA-256 of the stock value; on
 entry is skipped as `target-changed`), `requires` (the `id` of a `[[data]]` entry in the same
 file), `optional = true` (a key missing from the build is `not-needed`, not a warning).
 
+**Options** (schema 2, app 1.9.0 and later): `[[options]]` tables (`id`, `title`, optional
+`description`, `default = true|false`, on by default) are parts of the patch a person switches
+on and off on their own, under the patch's switch in Patches. An entry with `option = "<id>"`
+applies only while that option is on; an entry without one applies whenever the patch is on.
+A file with options is named `<id>.patch2.toml`, says `schema = 2` and, in a repository,
+`min_app = "1.9.0"`: app 1.8.0 and older read only `*.patch.toml`, so they never see it. An
+app older than `min_app` skips the file with a note. The switches are stored per channel as
+`<patch id>#<option id>`; `starorg-codex patches` lists them, the app switches them.
+
 `fill_name = true` (with `op = "set"` only, no `expect_sha256` or `optional`): a curated item
 name where the stock name is missing or a placeholder. Stock lacks the key: the entry replaces
 the name *Fix missing item names* added (`no-data` when nothing added it, the switch is off).

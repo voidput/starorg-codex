@@ -194,6 +194,18 @@ pub fn patch_view(p: &LoadedPatch, t: Option<&Table>) -> PatchView {
             .and_then(|t| t.overridden_by.get(&p.qid))
             .cloned()
             .unwrap_or_default(),
+        options: p
+            .file
+            .options
+            .iter()
+            .map(|o| PatchOptionView {
+                id: o.id.clone(),
+                title: o.title.clone(),
+                description: o.description.clone(),
+                default: o.default,
+                enabled: p.option_on(&o.id),
+            })
+            .collect(),
     }
 }
 
@@ -463,8 +475,13 @@ pub fn doctor(b: &RealBackend) -> DoctorReport {
         None,
     )];
     for e in &set.errors {
+        // A file for a newer app is not broken: said, not warned about.
         patches.push(chk(
-            CheckLevel::Warn,
+            if e.newer_app {
+                CheckLevel::Info
+            } else {
+                CheckLevel::Warn
+            },
             format!("Patch {} skipped", e.name),
             Some(e.error.clone()),
         ));

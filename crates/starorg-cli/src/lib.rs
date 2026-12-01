@@ -405,7 +405,8 @@ pub enum PatchesCmd {
         #[command(subcommand)]
         cmd: Option<ReposCmd>,
     },
-    /// Check a patch repository's folder (patch-repo.toml and patches/*.patch.toml) with
+    /// Check a patch repository's folder (patch-repo.toml and patches/*.patch.toml or
+    /// *.patch2.toml) with
     /// the rules and limits for downloaded repositories. Reads no data folder; exits 1 on
     /// any error.
     Check {

@@ -1,14 +1,14 @@
 ---
 title: Our own patch format for CIG data bugs
 tags: [docs, decisions]
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Our own patch format for CIG data bugs
 
 Status: accepted (2026-11-14), revised the same day after review; extended 2026-11-22
-(curated `fill_name` names) and 2026-11-29 (patch repos: `revision`, an order between tiers,
-`overridden`)
+(curated `fill_name` names), 2026-11-29 (patch repos: `revision`, an order between tiers,
+`overridden`) and 2026-11-30 (schema 2: options, `min_app`, `.patch2.toml`)
 
 ## Context
 
@@ -105,6 +105,31 @@ state, so changing patches marks a channel as needing re-apply.
   that cleared its name and description keys. The namesake rule (the record named after a key
   owns it) already solves it, and clearing the key left the gun nameless in loadout lists.
   Patches are for wrong pointers, not for shared keys. v1 ships the two Hockrow patches.
+
+## Options (schema 2, 2026-11-30)
+
+A patch can have **options**: parts a person switches on and off on their own, under the
+patch's switch (`[[options]]` with `id`, `title`, `description`, `default`; an entry names one
+with `option`). An entry of an option that is off is `disabled` and writes nothing; an entry
+without `option` applies whenever the patch is on. An option's switch is stored in the
+profile's existing lists as `<qid>#<option id>`, only while it differs from the default, so the
+settings file keeps its shape. The patch set's hash adds the options' states of a patch that
+has options, so switching one marks the channel as needing a re-apply; a set without options
+keeps its hash.
+
+**Older apps.** The format refuses unknown fields and any schema but its own, so a file with
+options is an error to app 1.8.0 and older. Such a file is named `<id>.patch2.toml`: those
+apps take only `*.patch.toml` from a repository (and from the own-patch folder), so they never
+see it. It also carries `min_app`, read before the rest of the file: an app older than that
+skips it with a `needs StarOrg Codex <version> or newer` note (`newer_app`, shown as
+information, not as an error), so a later format can use the same rule. One id in both forms
+refuses a repository.
+
+Considered: a subfolder for newer files (old apps ignore it too, but the downloader lists and
+pins one folder; a second listing is more code in the part that checks sizes and hashes); a
+minimum app version in `patch-repo.toml` (old apps refuse an unknown repo schema, so the whole
+repository would stop for them); pick-one groups of options (not needed yet: two on/off
+options cover the cases at hand).
 
 ## Consequences
 

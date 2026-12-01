@@ -760,6 +760,9 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
                 "qid": p.qid, "id": p.file.id, "title": p.file.title, "origin": p.origin,
                 "replaces_builtin": p.replaces_builtin, "default_on": p.default_on, "enabled": p.enabled,
                 "builds": p.file.builds, "data_entries": p.file.data.len(), "loc_entries": p.file.loc.len(),
+                "options": p.file.options.iter().map(|o| json!({
+                    "id": o.id, "title": o.title, "default": o.default, "enabled": p.option_on(&o.id),
+                })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(), "errors": set.errors, "outcomes": outcomes, "note": note })
         );
     } else if !g.quiet {
@@ -779,6 +782,16 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
                 plain(&p.file.title),
                 crate::patch_repo_cmds::origin_note(p)
             );
+            // Options are switched in the app (Patches); here they are listed.
+            for o in &p.file.options {
+                println!(
+                    "    option {:<17} {:<3} {}{}",
+                    plain(&o.id),
+                    if p.option_on(&o.id) { "on" } else { "off" },
+                    plain(&o.title),
+                    if o.default { "" } else { " (off by default)" }
+                );
+            }
             for o in outcomes.iter().flatten().filter(|o| o.patch == p.qid) {
                 let s = serde_json::to_value(o.state).ok();
                 println!(
@@ -789,7 +802,12 @@ pub fn patches(g: &GlobalOpts, channel: Option<&str>) -> ExitCode {
             }
         }
         for e in &set.errors {
-            eprintln!("error in {}: {}", plain(&e.name), plain(&e.error));
+            // A file for a newer app is not an error of this one.
+            if e.newer_app {
+                println!("skipped {}: {}", plain(&e.name), plain(&e.error));
+            } else {
+                eprintln!("error in {}: {}", plain(&e.name), plain(&e.error));
+            }
         }
         if let Some(n) = note {
             println!("{n}");

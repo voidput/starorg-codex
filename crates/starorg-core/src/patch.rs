@@ -95,6 +95,10 @@ pub struct DataEntry {
     pub field: String,
     pub expect: String,
     pub set: String,
+    /// Schema 2: the patch option this entry belongs to; it applies only while that option
+    /// is on. `None`: whenever the patch is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +152,61 @@ pub struct LocEntry {
     /// is the stock name being bad) or `optional`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fill_name: bool,
+    /// Schema 2: the patch option this entry belongs to; it applies only while that option
+    /// is on. `None`: whenever the patch is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub option: Option<String>,
+}
+
+/// Schema 2: a part of a patch a person can switch on and off on its own (the patch itself
+/// still has its own switch). Entries name it with `option`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PatchOption {
+    /// Letters, digits, `-` and `_`; unique in the patch.
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    /// On until the person switches it off.
+    #[serde(default = "default_true")]
+    pub default: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// A patch file name: `<id>.patch.toml`, or `<id>.patch2.toml` for a file an app before
+/// 1.9.0 cannot read (schema 2, `min_app`). Those apps take only the first form from a
+/// repository and leave the second alone, so it never shows there as an error.
+pub const PATCH_SUFFIXES: [&str; 2] = [".patch.toml", ".patch2.toml"];
+
+/// The id part of a patch file name, `None` when the name has neither suffix.
+pub fn patch_stem(name: &str) -> Option<&str> {
+    PATCH_SUFFIXES.iter().find_map(|s| name.strip_suffix(s))
+}
+
+/// The start of the error of a patch made for a newer app ([`PatchFileError::newer_app`]).
+pub const NEEDS_APP: &str = "needs StarOrg Codex ";
+
+/// `1.9.0` as numbers; `None` when it is not one.
+fn app_version(v: &str) -> Option<Vec<u64>> {
+    let v = v.trim().trim_start_matches('v');
+    let parts: Option<Vec<u64>> = v.split('.').map(|x| x.parse().ok()).collect();
+    parts.filter(|p| (1..=3).contains(&p.len()))
+}
+
+/// This app's version is at least `min`.
+pub fn app_at_least(min: &str) -> bool {
+    match (app_version(min), app_version(env!("CARGO_PKG_VERSION"))) {
+        (Some(mut m), Some(mut have)) => {
+            m.resize(3, 0);
+            have.resize(3, 0);
+            have >= m
+        }
+        _ => false,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,6 +226,13 @@ pub struct PatchFile {
     /// higher ([`load_patches`]).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub revision: u32,
+    /// Schema 2: the oldest app version that reads this file (`1.9.0`). A newer file is
+    /// skipped with a [`NEEDS_APP`] error, not applied in part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_app: Option<String>,
+    /// Schema 2: parts a person switches on and off on their own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<PatchOption>,
     #[serde(default)]
     pub data: Vec<DataEntry>,
     #[serde(default)]
@@ -216,6 +282,10 @@ pub struct LoadedPatch {
     /// On unless the profile says otherwise: false for a repo patch its `patch-repo.toml`
     /// lists in `opt_in`.
     pub default_on: bool,
+    /// The patch's options that are on ([`PatchOption::default`] unless the profile switched
+    /// them, as `<qid>#<option id>`). Set by [`load_patches`]; a patch built another way has
+    /// every option at its default ([`LoadedPatch::option_on`]).
+    pub options_on: Option<std::collections::BTreeSet<String>>,
 }
 
 impl LoadedPatch {
@@ -234,8 +304,33 @@ impl LoadedPatch {
             rank,
             replaces_builtin: false,
             default_on: true,
+            options_on: None,
         }
     }
+
+    /// Whether the option `id` of this patch is on: the profile's switch, else its default.
+    pub fn option_on(&self, id: &str) -> bool {
+        match &self.options_on {
+            Some(on) => on.contains(id),
+            None => self
+                .file
+                .options
+                .iter()
+                .find(|o| o.id == id)
+                .is_some_and(|o| o.default),
+        }
+    }
+
+    /// An entry of this patch with `option` applies: no option, or that option on.
+    pub fn entry_on(&self, option: Option<&str>) -> bool {
+        option.is_none_or(|o| self.option_on(o))
+    }
+}
+
+/// The profile switch of a patch option: `<qid>#<option id>`, in the same lists as the
+/// patches' own switches.
+pub fn option_qid(qid: &str, option: &str) -> String {
+    format!("{qid}#{option}")
 }
 
 /// A patch file that could not be used. It is skipped with a warning.
@@ -243,6 +338,20 @@ impl LoadedPatch {
 pub struct PatchFileError {
     pub name: String,
     pub error: String,
+    /// The file is for a newer app ([`NEEDS_APP`]): not broken, only not for this version.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub newer_app: bool,
+}
+
+impl PatchFileError {
+    pub fn new(name: impl Into<String>, error: impl Into<String>) -> Self {
+        let error = error.into();
+        Self {
+            name: name.into(),
+            newer_app: error.starts_with(NEEDS_APP),
+            error,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -253,9 +362,64 @@ pub struct PatchSet {
 
 /// Parse and check one patch file.
 pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
+    // `min_app` first, from the raw table: a file for a newer app may use fields this one
+    // does not know, and must say so rather than fail on them.
+    if let Ok(raw) = toml::from_str::<toml::Table>(text)
+        && let Some(min) = raw.get("min_app").and_then(toml::Value::as_str)
+    {
+        if app_version(min).is_none() {
+            return Err(format!("min_app {min:?} is not a version like 1.9.0"));
+        }
+        if !app_at_least(min) {
+            return Err(format!("{NEEDS_APP}{min} or newer"));
+        }
+    }
     let p: PatchFile = toml::from_str(text).map_err(|e| e.to_string())?;
-    if p.schema != 1 {
+    if !(1..=2).contains(&p.schema) {
         return Err(format!("unsupported schema {}", p.schema));
+    }
+    let schema2 = !p.options.is_empty()
+        || p.min_app.is_some()
+        || p.loc.iter().any(|l| l.option.is_some())
+        || p.data.iter().any(|d| d.option.is_some());
+    if schema2 && p.schema < 2 {
+        return Err("options, option and min_app need schema = 2".into());
+    }
+    let mut option_ids = std::collections::BTreeSet::new();
+    for o in &p.options {
+        if o.id.is_empty()
+            || !o
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err(format!(
+                "option id {:?} must be non-empty and use only letters, digits, - and _",
+                o.id
+            ));
+        }
+        if !option_ids.insert(o.id.as_str()) {
+            return Err(format!("option id {:?} is used twice", o.id));
+        }
+        if o.title.trim().is_empty() {
+            return Err(format!("option {:?} needs a title", o.id));
+        }
+    }
+    let unknown = |opt: &Option<String>| {
+        opt.as_deref()
+            .filter(|o| !option_ids.contains(o))
+            .map(|o| format!("names option {o:?}, which this patch does not define"))
+    };
+    for d in &p.data {
+        if let Some(e) = unknown(&d.option) {
+            return Err(format!("data {:?} {e}", d.id));
+        }
+    }
+    for (i, l) in p.loc.iter().enumerate() {
+        if let Some(e) = unknown(&l.option) {
+            let name = l.id.clone().unwrap_or_else(|| format!("loc[{i}]"));
+            return Err(format!("{name:?} {e}"));
+        }
     }
     if p.id.is_empty()
         || !p
@@ -265,7 +429,7 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
     {
         return Err("id must be non-empty and use only letters, digits, - and _".into());
     }
-    if let Some(stem) = name.strip_suffix(".patch.toml")
+    if let Some(stem) = patch_stem(name)
         && stem != p.id
     {
         return Err(format!("file name {name:?} does not match id {}", p.id));
@@ -398,10 +562,10 @@ pub fn load_patches(dirs: &AppDirs, sw: PatchSwitches<'_>, build: Option<&BuildI
         Ok(file) => {
             // Repo qids hold a `/`, ids never do: this compares built-in and own ids only.
             if set.patches.iter().any(|p| p.qid == file.id) {
-                set.errors.push(PatchFileError {
-                    name: name.into(),
-                    error: format!("duplicate patch id {}", file.id),
-                });
+                set.errors.push(PatchFileError::new(
+                    name,
+                    format!("duplicate patch id {}", file.id),
+                ));
                 return;
             }
             let enabled = sw.on(&file.id, true);
@@ -412,21 +576,19 @@ pub fn load_patches(dirs: &AppDirs, sw: PatchSwitches<'_>, build: Option<&BuildI
                 enabled,
             ));
         }
-        Err(error) => set.errors.push(PatchFileError {
-            name: name.into(),
-            error,
-        }),
+        Err(error) => set.errors.push(PatchFileError::new(name, error)),
     };
     for (name, text) in BUILTIN {
         add(name, text, PatchOrigin::Builtin, &mut set);
     }
     load_repo_patches(dirs, sw, build, &mut set);
+    // (Own patches are added below; options are resolved for every patch at the end.)
     let dir = dirs.user_patches();
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .map(|rd| {
             rd.filter_map(Result::ok)
                 .map(|e| e.path())
-                .filter(|p| p.to_string_lossy().ends_with(".patch.toml"))
+                .filter(|p| is_patch_file(p))
                 .collect()
         })
         .unwrap_or_default();
@@ -444,16 +606,24 @@ pub fn load_patches(dirs: &AppDirs, sw: PatchSwitches<'_>, build: Option<&BuildI
                     PatchOrigin::User { path: path.clone() },
                     &mut set,
                 ),
-                Err(_) => set.errors.push(PatchFileError {
-                    name,
-                    error: "not valid UTF-8".into(),
-                }),
+                Err(_) => set
+                    .errors
+                    .push(PatchFileError::new(name, "not valid UTF-8")),
             },
             Ok(None) => {}
-            Err(e) => set.errors.push(PatchFileError {
-                name,
-                error: e.to_string(),
-            }),
+            Err(e) => set.errors.push(PatchFileError::new(name, e.to_string())),
+        }
+    }
+    for p in &mut set.patches {
+        if !p.file.options.is_empty() {
+            p.options_on = Some(
+                p.file
+                    .options
+                    .iter()
+                    .filter(|o| sw.on(&option_qid(&p.qid, &o.id), o.default))
+                    .map(|o| o.id.clone())
+                    .collect(),
+            );
         }
     }
     set
@@ -472,10 +642,8 @@ fn load_repo_patches(
     let cfg = match crate::config::Config::load(dirs) {
         Ok(c) => c.patch_repos,
         Err(e) => {
-            set.errors.push(PatchFileError {
-                name: "config.toml".into(),
-                error: e.to_string(),
-            });
+            set.errors
+                .push(PatchFileError::new("config.toml", e.to_string()));
             return;
         }
     };
@@ -496,10 +664,8 @@ fn load_repo_patches(
     let state = match RepoState::load(dirs) {
         Ok(s) => s,
         Err(e) => {
-            set.errors.push(PatchFileError {
-                name: "patch-repos.json".into(),
-                error: e.to_string(),
-            });
+            set.errors
+                .push(PatchFileError::new("patch-repos.json", e.to_string()));
             return;
         }
     };
@@ -512,15 +678,15 @@ fn load_repo_patches(
         let rs = match loaded {
             Ok(rs) => rs,
             Err(error) => {
-                set.errors.push(PatchFileError { name: key, error });
+                set.errors.push(PatchFileError::new(key, error));
                 continue;
             }
         };
-        set.errors
-            .extend(rs.errors.into_iter().map(|e| PatchFileError {
-                name: format!("{key}/{}", e.name),
-                error: e.error,
-            }));
+        set.errors.extend(
+            rs.errors
+                .into_iter()
+                .map(|e| PatchFileError::new(format!("{key}/{}", e.name), e.error)),
+        );
         let origin = PatchOrigin::Repo {
             key: key.clone(),
             commit: pin.commit.clone(),
@@ -540,14 +706,14 @@ fn load_repo_patches(
                 // A repo file holds text only, so a copy of a built-in with game data edits
                 // or curated names would drop them: those built-ins stay in the app.
                 if newer && (!builtin.data.is_empty() || builtin.loc.iter().any(|l| l.fill_name)) {
-                    set.errors.push(PatchFileError {
-                        name: format!("{key}/{name}"),
-                        error: format!(
+                    set.errors.push(PatchFileError::new(
+                        format!("{key}/{name}"),
+                        format!(
                             "the built-in patch {} also changes game data or names items, so \
                              a repository copy cannot replace it; the built-in applies",
                             file.id
                         ),
-                    });
+                    ));
                     continue;
                 }
                 if newer {
@@ -563,6 +729,7 @@ fn load_repo_patches(
                         rank: RANK_OFFICIAL,
                         replaces_builtin: true,
                         default_on: true,
+                        options_on: None,
                     };
                 }
                 continue;
@@ -578,6 +745,7 @@ fn load_repo_patches(
                 rank,
                 replaces_builtin: false,
                 default_on,
+                options_on: None,
             });
         }
     }
@@ -597,6 +765,22 @@ impl PatchSet {
                     p.qid, p.sha256, p.enabled, p.rank
                 ),
                 _ => format!("{}:{}:{}", p.qid, p.sha256, p.enabled),
+            })
+            .zip(self.patches.iter())
+            .map(|(line, p)| {
+                // Options' states only for a patch that has options: a set without any keeps
+                // its hash.
+                if p.file.options.is_empty() {
+                    return line;
+                }
+                let on: Vec<&str> = p
+                    .file
+                    .options
+                    .iter()
+                    .filter(|o| p.option_on(&o.id))
+                    .map(|o| o.id.as_str())
+                    .collect();
+                format!("{line}:options={}", on.join(","))
             })
             .collect();
         parts.extend(
@@ -897,7 +1081,12 @@ pub fn data_overlay(set: &PatchSet, gd: &GameData, build: Option<&BuildInfo>) ->
         if !in_range(&p.file.builds, build).0 {
             continue;
         }
-        for d in &p.file.data {
+        for d in p
+            .file
+            .data
+            .iter()
+            .filter(|d| p.entry_on(d.option.as_deref()))
+        {
             if data_state(gd, d).0 == EntryState::Applies {
                 set_field(out.get_or_insert_with(|| gd.clone()), d);
             }
@@ -981,13 +1170,27 @@ pub fn run(
         }
 
         let mut data_states: BTreeMap<&str, EntryState> = BTreeMap::new();
+        let off = |o: &Option<String>| format!("option {:?} is off", o.as_deref().unwrap_or(""));
         for d in &p.file.data {
+            if !p.entry_on(d.option.as_deref()) {
+                data_states.insert(d.id.as_str(), EntryState::Disabled);
+                outcomes.push(out(
+                    format!("data:{}", d.id),
+                    EntryState::Disabled,
+                    off(&d.option),
+                ));
+                continue;
+            }
             let (state, detail) = data_state(game_data, d);
             data_states.insert(d.id.as_str(), state);
             outcomes.push(out(format!("data:{}", d.id), state, detail));
         }
 
         for (i, l) in p.file.loc.iter().enumerate() {
+            if !p.entry_on(l.option.as_deref()) {
+                outcomes.push(out(loc_name(i, l), EntryState::Disabled, off(&l.option)));
+                continue;
+            }
             let fixed = requires_no_data(l, &data_states);
             let (state, detail, edit) = eval_loc(l, stock, snap, &data_states);
             written.push(Written {
@@ -1379,9 +1582,10 @@ pub fn user_patch_path(dirs: &AppDirs, id: &str) -> PathBuf {
     dirs.user_patches().join(format!("{id}.patch.toml"))
 }
 
-/// Does `path` look like a patch file name?
+/// Does `path` look like a patch file name (either suffix, [`PATCH_SUFFIXES`])?
 pub fn is_patch_file(path: &Path) -> bool {
-    path.to_string_lossy().ends_with(".patch.toml")
+    path.file_name()
+        .is_some_and(|n| patch_stem(&n.to_string_lossy()).is_some())
 }
 
 #[cfg(test)]
@@ -1442,6 +1646,93 @@ mod tests {
     }
 
     const HDR: &str = "schema = 1\ntitle = \"t\"\n";
+
+    /// Two options in one patch: the short names on by default, the mark off. Entries of
+    /// an off option are `disabled` and write nothing; switching it on writes it.
+    const OPTIONS: &str = "schema = 2\ntitle = \"t\"\nid = \"cave\"\n\
+        [[options]]\nid = \"short\"\ntitle = \"Short names\"\n\
+        [[options]]\nid = \"mark\"\ntitle = \"Mark\"\ndefault = false\n\
+        [[loc]]\nid = \"always\"\nkey = \"p2m1_desc\"\nop = \"set\"\nvalue = \"A\"\n\
+        [[loc]]\nid = \"s\"\noption = \"short\"\nkey = \"p2m4_desc\"\nop = \"set\"\nvalue = \"S\"\n\
+        [[loc]]\nid = \"m\"\noption = \"mark\"\nkey = \"name_a\"\nop = \"set\"\nvalue = \"!! Old Name !!\"\n";
+
+    #[test]
+    fn options_switch_their_entries() {
+        let s = snap();
+        let mut set = set_of(&[OPTIONS]);
+        let states = |set: &PatchSet| {
+            let (edits, outcomes, _) = run(set, &GameData::default(), &s, None);
+            let o: Vec<(String, EntryState)> =
+                outcomes.into_iter().map(|o| (o.entry, o.state)).collect();
+            let e: Vec<String> = edits.into_iter().map(|e| e.value).collect();
+            (o, e)
+        };
+        let (o, e) = states(&set);
+        assert_eq!(
+            o,
+            [
+                ("loc:always".to_string(), EntryState::Applies),
+                ("loc:s".to_string(), EntryState::Applies),
+                ("loc:m".to_string(), EntryState::Disabled),
+            ]
+        );
+        assert_eq!(e, ["A", "S"]);
+        let before = set.hash();
+        // The profile turns the mark on and the short names off.
+        set.patches[0].options_on = Some(["mark".to_string()].into());
+        let (o, e) = states(&set);
+        assert_eq!(o[1].1, EntryState::Disabled);
+        assert_eq!(o[2].1, EntryState::Applies);
+        assert_eq!(e, ["A", "!! Old Name !!"]);
+        assert_ne!(set.hash(), before, "an option switch needs a re-apply");
+        // The patch off: every entry off, whatever the options say.
+        set.patches[0].enabled = false;
+        let (o, e) = states(&set);
+        assert!(o.iter().all(|x| x.1 == EntryState::Disabled) && e.is_empty());
+    }
+
+    #[test]
+    fn options_and_min_app_need_schema_2_and_known_options() {
+        let bad = |t: &str| parse_patch("x", t).unwrap_err();
+        assert!(bad(&OPTIONS.replace("schema = 2", "schema = 1")).contains("schema = 2"));
+        assert!(
+            bad(&OPTIONS.replace("option = \"mark\"", "option = \"nope\"")).contains("\"nope\"")
+        );
+        assert!(
+            bad(&OPTIONS.replace("id = \"mark\"\ntitle", "id = \"short\"\ntitle"))
+                .contains("used twice")
+        );
+        assert!(
+            bad(&OPTIONS.replace("id = \"short\"\ntitle", "id = \"a b\"\ntitle"))
+                .contains("option id")
+        );
+        // A file for a newer app says so, before its unknown fields fail it.
+        let newer = "schema = 9\ntitle = \"t\"\nid = \"n\"\nmin_app = \"99.0.0\"\nfuture = 1\n";
+        let e = bad(newer);
+        assert!(e.starts_with(NEEDS_APP) && e.contains("99.0.0"), "{e}");
+        assert!(PatchFileError::new("n.patch2.toml", e).newer_app);
+        assert!(!PatchFileError::new("x", "bad").newer_app);
+        assert!(
+            bad("schema = 2\ntitle = \"t\"\nid = \"n\"\nmin_app = \"soon\"\n").contains("min_app")
+        );
+        // This app reads a file for itself or older.
+        let mine = format!(
+            "schema = 2\ntitle = \"t\"\nid = \"n\"\nmin_app = \"{}\"\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        assert!(parse_patch("n.patch2.toml", &mine).is_ok());
+        assert!(app_at_least("1.0") && !app_at_least("99.1"));
+        // The second suffix names the file the same way.
+        assert_eq!(patch_stem("cave.patch2.toml"), Some("cave"));
+        assert_eq!(patch_stem("cave.patch.toml"), Some("cave"));
+        assert_eq!(patch_stem("cave.toml"), None);
+        assert!(
+            parse_patch("other.patch2.toml", OPTIONS)
+                .unwrap_err()
+                .contains("does not match")
+        );
+        assert!(is_patch_file(Path::new("/x/cave.patch2.toml")));
+    }
 
     #[test]
     fn rejects_bad_files() {
@@ -1942,10 +2233,7 @@ mod tests {
         let b = format!("{HDR}id = \"b\"\n");
         let mut set = set_of(&[&a, &b]);
         set.patches[1].enabled = false;
-        set.errors.push(PatchFileError {
-            name: "x.patch.toml".into(),
-            error: "bad".into(),
-        });
+        set.errors.push(PatchFileError::new("x.patch.toml", "bad"));
         let old = [
             format!("a:{}:true", fsutil::sha256_hex(a.as_bytes())),
             format!("b:{}:false", fsutil::sha256_hex(b.as_bytes())),

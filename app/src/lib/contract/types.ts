@@ -1377,6 +1377,18 @@ export interface PatchView {
   default_on: boolean;
   /** With state `overridden`: the qids of the patches that took its keys. */
   overridden_by: string[];
+  /** Parts of the patch switched on and off on their own (schema 2). */
+  options?: PatchOptionView[];
+}
+
+/** One option of a patch and its switch on this channel. */
+export interface PatchOptionView {
+  id: string;
+  title: string;
+  description: string;
+  /** On until switched off. */
+  default: boolean;
+  enabled: boolean;
 }
 
 export interface PatchRef {
@@ -1402,6 +1414,8 @@ export interface PatchToggle {
   target: ChannelRef;
   id: string;
   enabled: boolean;
+  /** Switch this option of the patch, not the patch itself. */
+  option?: string | null;
 }
 
 export type LocOp = 'set' | 'append' | 'prepend' | 'replace';

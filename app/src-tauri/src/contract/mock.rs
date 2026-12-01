@@ -261,6 +261,7 @@ fn builtin_patches() -> Vec<PatchView> {
         replaces_builtin: false,
         default_on: true,
         overridden_by: Vec::new(),
+        options: Vec::new(),
     };
     vec![
         p(
@@ -2267,7 +2268,19 @@ impl Backend for MockBackend {
     fn set_patch_enabled(&self, req: PatchToggle) -> CmdResult<PatchView> {
         self.with_channel(&req.target, |c, s| {
             if let Some(v) = s.repos.find(&req.id) {
-                repos::switch(&mut c.profile, &v.id, v.default_on, req.enabled);
+                match &req.option {
+                    Some(o) => {
+                        let Some(opt) = v.options.iter().find(|x| &x.id == o) else {
+                            return Err(AppError::new(
+                                ErrorCode::NotFound,
+                                format!("Patch {} has no option {o}", req.id),
+                            ));
+                        };
+                        let q = starorg_core::patch::option_qid(&v.id, o);
+                        repos::switch(&mut c.profile, &q, opt.default, req.enabled);
+                    }
+                    None => repos::switch(&mut c.profile, &v.id, v.default_on, req.enabled),
+                }
                 return channel_patches(c, &s.repos)
                     .into_iter()
                     .find(|p| p.id == req.id)
@@ -2365,6 +2378,7 @@ impl Backend for MockBackend {
             replaces_builtin: false,
             default_on: true,
             overridden_by: Vec::new(),
+            options: Vec::new(),
         };
         let text = patch_toml(&view, &req);
         self.with_channel(&req.target, |c, s| {
@@ -2412,6 +2426,7 @@ impl Backend for MockBackend {
                     replaces_builtin: false,
                     default_on: true,
                     overridden_by: Vec::new(),
+                    options: Vec::new(),
                 });
             if have.contains(&pick.id) {
                 return Err(AppError::new(

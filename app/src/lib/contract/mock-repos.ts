@@ -80,7 +80,12 @@ export function createRepoMock(params: URLSearchParams) {
         .flatMap((r) => pinned.get(r.key) ?? [])
         .map((x) => {
           const enabled = !p.patches_disabled.includes(x.id) && (p.patches_enabled.includes(x.id) || x.default_on);
-          return { ...clone(x), enabled, state: enabled ? x.state : 'disabled' };
+          // Options switch as `<qid>#<option>` in the same lists, as in Rust.
+          const options = (x.options ?? []).map((o) => {
+            const q = `${x.id}#${o.id}`;
+            return { ...o, enabled: !p.patches_disabled.includes(q) && (p.patches_enabled.includes(q) || o.default) };
+          });
+          return { ...clone(x), enabled, state: enabled ? x.state : 'disabled', options };
         }),
     find: (qid: string) => [...pinned.values()].flat().find((x) => x.id === qid) ?? null,
     setEnabled: (key: string, enabled: boolean) => {

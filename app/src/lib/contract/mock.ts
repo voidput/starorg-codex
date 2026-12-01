@@ -1308,7 +1308,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     set_patch_enabled: ({ req }) => {
       const c = chan(req.target);
       const r = repoMock.find(req.id);
-      if (r) {
+      if (r && req.option) {
+        const o = r.options?.find((x) => x.id === req.option) ?? fail('not-found', `Patch ${req.id} has no option ${req.option}`);
+        switchPatch(c.profile, `${r.id}#${o.id}`, o.default, req.enabled);
+      } else if (r) {
         switchPatch(c.profile, r.id, r.default_on, req.enabled);
       } else {
         const p = c.patches.find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
