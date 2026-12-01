@@ -81,6 +81,13 @@ bad value is still an error. So later additions read in this and newer builds.
 
 ## Secrets and variables
 
+The signing secrets (the updater key and password, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
+`AZURE_TENANT_ID` and the four `MS_STORE_*` secrets) are environment secrets of the **`release`**
+environment (Settings -> Environments), which only `main` may use and which needs the owner's
+approval. Only the `cli`, `app` and `store` jobs name that environment, so no other workflow run
+or branch can read them. Do not add them as repository secrets. Variables and the Discord
+webhooks stay repository-wide.
+
 `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (updater key; lose it and installs stop updating).
 Optional: without them (or with the placeholder in `app/src-tauri/updater-public-key.txt`) releases build
 without `.sig`/`latest.json` and the app offers download only. Key setup: [updates](updates.md).

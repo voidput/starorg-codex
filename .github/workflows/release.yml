@@ -121,6 +121,8 @@ jobs:
 
   cli:
     name: cli (${{ matrix.name }})
+    # Signing secrets live in the protected `release` environment (main only, approval).
+    environment: release
     needs: [release-please, notices]
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ${{ matrix.os }}
@@ -221,6 +223,8 @@ jobs:
 
   app:
     name: app (${{ matrix.os }})
+    # Signing secrets live in the protected `release` environment (main only, approval).
+    environment: release
     needs: [release-please, notices]
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ${{ matrix.os }}
@@ -368,6 +372,8 @@ jobs:
   # from Partner Center -> Product identity; without them every step after the check is skipped.
   store:
     name: store (msix)
+    # Signing secrets live in the protected `release` environment (main only, approval).
+    environment: release
     needs: [release-please, notices]
     if: needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.prerelease != 'true'
     runs-on: windows-latest

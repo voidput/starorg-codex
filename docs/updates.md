@@ -87,7 +87,7 @@ Never commit the private key. Nothing in this repo generates one.
    It prints the public key and writes `~/.tauri/starorg-codex.key` (private) and `.key.pub`.
 2. Store the private key file content and the password in 1Password (losing them ends updates
    for every existing install).
-3. GitHub repo -> Settings -> Secrets and variables -> Actions: add
+3. GitHub repo -> Settings -> Environments -> `release` -> Environment secrets: add
    `TAURI_SIGNING_PRIVATE_KEY` (the private key file's content) and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 4. Replace the single line in `app/src-tauri/updater-public-key.txt` with the public key (the
