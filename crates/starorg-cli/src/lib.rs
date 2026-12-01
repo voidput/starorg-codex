@@ -512,7 +512,8 @@ pub enum HookCmd {
     Install {
         #[command(flatten)]
         scripts: HookScripts,
-        /// Call this binary by absolute path instead of `starorg-codex` from PATH.
+        /// Call this binary by absolute path [default: the `starorg-codex` found on PATH, by
+        /// its absolute path; a PATH lookup at launch when none is found].
         #[arg(long, value_name = "PATH")]
         bin: Option<PathBuf>,
     },
@@ -1040,6 +1041,18 @@ pub fn process_priority(cmd: &Command) -> Option<starorg_core::background::Prior
     }
 }
 
+/// What may still run as root or elevated: `version` and `doctor` (which says why the rest is
+/// refused), both read only. `--help` never gets this far. The hidden worker modes (this
+/// `extract-worker` and the MCP worker, which returns before this check) follow their
+/// parent's decision: only a run that passed this check starts one. Started by hand they are
+/// not covered; they write only to the `--out` folder they are given.
+pub fn allowed_when_elevated(cmd: &Command) -> bool {
+    matches!(
+        cmd,
+        Command::Version | Command::Doctor | Command::ExtractWorker { .. }
+    )
+}
+
 /// Parse `args` (including the program name) and run. Never panics on bad input.
 pub fn run<I, T>(args: I) -> ExitCode
 where
@@ -1065,6 +1078,22 @@ where
             });
         }
     };
+    // Root or elevated: refuse before anything reads or writes the app folders. The worker
+    // skips the check (on Windows it starts `whoami.exe`, once per worker otherwise);
+    // `version` and `doctor` still ask, so they move no old app folders as root.
+    let elevated = !matches!(cli.command, Command::ExtractWorker { .. })
+        && starorg_core::fsutil::elevation_blocks_apply();
+    if elevated && !allowed_when_elevated(&cli.command) {
+        return commands::fail(
+            &cli.global,
+            exit::ERROR,
+            "elevated",
+            &format!(
+                "{}; run it as your normal user, without sudo or \"Run as administrator\"",
+                starorg_core::fsutil::elevated_refusal()
+            ),
+        );
+    }
     // How hard this run may use the machine (starorg_core::background): before any thread
     // starts, so every later thread and worker inherits it.
     match process_priority(&cli.command) {
@@ -1082,7 +1111,7 @@ where
                 ..
             }
     );
-    if !reads_no_app_folders {
+    if !reads_no_app_folders && !elevated {
         migrate_app_folders(&cli.command);
     }
     match cli.command {
@@ -1256,6 +1285,31 @@ where
 mod tests {
     use super::*;
     use starorg_core::background::Priority;
+
+    fn allowed(args: &[&str]) -> bool {
+        allowed_when_elevated(&Cli::try_parse_from(args).unwrap().command)
+    }
+
+    /// As root or elevated only `version`, `doctor` and the worker run; every writer is
+    /// refused at start.
+    #[test]
+    fn elevated_runs_only_read_only_commands() {
+        assert!(allowed(&["x", "version"]));
+        assert!(allowed(&["x", "doctor"]));
+        assert!(allowed(&[
+            "x",
+            "extract-worker",
+            "--p4k",
+            "a",
+            "--out",
+            "b"
+        ]));
+        assert!(!allowed(&["x", "apply", "--all"]));
+        assert!(!allowed(&["x", "hook", "install"]));
+        assert!(!allowed(&["x", "hook", "prelaunch"]));
+        assert!(!allowed(&["x", "status"]));
+        assert!(!allowed(&["x", "mcp"]));
+    }
 
     fn priority_of(args: &[&str]) -> Option<Priority> {
         let cli = Cli::try_parse_from(args).unwrap();

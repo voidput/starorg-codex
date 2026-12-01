@@ -919,7 +919,9 @@ sent: [privacy](privacy.md#network).
   (or a private file when there is none),
   never shown again and sent only to `api.uexcorp.space`. **Remove** deletes it. Apply again
   after a fetch.
-- **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks.
+- **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
+  calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
+  hooks](linux.md#launch-hooks)).
 - **Advanced -> Developer mode:** adds the Dev group (below). **Memory limit** caps each
   Developer mode and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops
   at 90% of it). **Asset cache:** where decoded sounds, exported models and previews go (1 GB,

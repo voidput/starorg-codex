@@ -480,6 +480,60 @@ fn first_start_moves_the_old_app_folders_once() {
     );
 }
 
+/// As root (forced through the `test-hooks` switch): every command but `version` and `doctor`
+/// is refused at start with kind "elevated", and no app folder is created or moved.
+#[cfg(unix)]
+#[test]
+fn elevated_start_refuses_writers_and_moves_nothing() {
+    let t = tempfile::tempdir().unwrap();
+    let home = t.path();
+    old_folders(home);
+    let env = xdg(home);
+    let elevated = |args: &[&str]| {
+        env(&mut Command::new(BIN))
+            .args(args)
+            .arg("--json")
+            .env("STARORG_TEST_FORCE_ELEVATED", "1")
+            .env("STARORG_TEST_ALLOW_ELEVATED", "1")
+            .output()
+            .unwrap()
+    };
+    for args in [
+        &["status"][..],
+        &["apply", "--all"],
+        &["hook", "status"],
+        &["hook", "install"],
+        &["hook", "prelaunch"],
+        &["mcp"],
+        &[
+            "setup",
+            "--channel",
+            "LIVE",
+            "--preset",
+            "recommended",
+            "--yes",
+        ],
+    ] {
+        let o = elevated(args);
+        assert_eq!(o.status.code(), Some(1), "{args:?}: {o:?}");
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["error"]["kind"], "elevated", "{args:?}: {v}");
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("refusing to run as root or elevated"),
+            "{v}"
+        );
+    }
+    let o = elevated(&["version"]);
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    for d in ["config", "data", "cache"] {
+        assert!(!home.join(d).join("starorg-codex").exists(), "{d} created");
+        assert!(home.join(d).join("starorg-strings").exists(), "{d} moved");
+    }
+}
+
 /// The app and a launch hook starting at once: each folder is moved by exactly one of them.
 #[cfg(unix)]
 #[test]

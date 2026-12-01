@@ -20,6 +20,16 @@ pub const CLI: &str = "starorg-codex";
 /// The CLI's name before 0.3.0; still installed as an alias for one release.
 pub const LEGACY_CLI: &str = "starorg-strings";
 
+/// The installed [`CLI`] on `PATH` (absolute entries only, executable), for the block's
+/// `bin`: the game launch then runs that file, not whatever `PATH` finds at that moment.
+pub fn find_cli() -> Option<PathBuf> {
+    fsutil::find_in_path(if cfg!(windows) {
+        "starorg-codex.exe"
+    } else {
+        CLI
+    })
+}
+
 /// Scripts are small; anything bigger is not a hook script.
 pub const SCRIPT_LIMIT: u64 = 1 << 20;
 
@@ -373,7 +383,9 @@ pub fn read(script: &Script) -> Result<String, String> {
 
 /// Back up the current script into `backup_dir`, then replace it in place (temp file beside
 /// the real file, rename; mode kept; a link stays a link). Returns the backup path.
+/// Refused as root or elevated ([`fsutil::refuse_elevated`]).
 pub fn write(script: &Script, old: &str, new: &str, backup_dir: &Path) -> Result<PathBuf, String> {
+    fsutil::refuse_elevated()?;
     std::fs::create_dir_all(backup_dir).map_err(|e| e.to_string())?;
     let name = script
         .real
@@ -564,6 +576,27 @@ mod tests {
             },
         );
         assert!(b.contains("hook postexit --game-dir '/g/Roberts Space Industries/StarCitizen' ${WINEPREFIX:+--prefix \"$WINEPREFIX\"} --timeout 120 || true"));
+    }
+
+    /// Root or elevated: neither locate nor write edits a script (a planted link could aim
+    /// them at a root-owned file), and no backup is made.
+    #[cfg(unix)]
+    #[test]
+    fn hook_edits_refused_when_elevated() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("sc-prelaunch.sh");
+        std::fs::write(&path, SCRIPT).unwrap();
+        let (missing, why) =
+            fsutil::as_elevated(|| locate(Kind::Prelaunch, &path, &[])).unwrap_err();
+        assert!(!missing);
+        assert!(why.contains(fsutil::ELEVATED_REFUSAL), "{why}");
+        let s = locate(Kind::Prelaunch, &path, &[]).unwrap();
+        let new = install(SCRIPT, &blk()).unwrap();
+        let backups = d.path().join("backups");
+        let e = fsutil::as_elevated(|| write(&s, SCRIPT, &new, &backups)).unwrap_err();
+        assert!(e.contains(fsutil::ELEVATED_REFUSAL), "{e}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), SCRIPT);
+        assert!(!backups.exists());
     }
 
     #[cfg(unix)]

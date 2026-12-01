@@ -101,3 +101,10 @@ cargo deny check --workspace
 (cd app && npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high)
 uvx --from actionlint-py actionlint
 ```
+
+Tests as root (a root container, some CI images) or in an elevated Windows shell: the CLI, the
+app, hook edits, the telemetry switch and the file owner check all refuse to run elevated, so
+set `STARORG_TEST_ALLOW_ELEVATED=1` (the Windows CI job does) and run the workspace
+(`cargo test --workspace`), not one crate: only the dev-dependencies turn on the `test-hooks`
+feature that reads it, so `cargo test -p starorg-core` alone never does.
+`STARORG_TEST_FORCE_ELEVATED=1` (same feature) does the opposite, for the refusal tests.

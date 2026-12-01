@@ -246,4 +246,21 @@ fn elevated_refusal_is_the_default() {
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(text.contains("elevated"), "{text}");
     assert!(!f.ini("LIVE").exists());
+    // The refusal is at start, for every command but `version` and `doctor`: a fresh home
+    // gets no app folders.
+    let fresh = Native::new();
+    let home = fresh.base.join("home");
+    for args in [&["status"][..], &["hook", "status"]] {
+        let o = fresh.cmd(args, false).output().unwrap();
+        assert_eq!(o.status.code(), Some(1), "{args:?}: {o:?}");
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["error"]["kind"], "elevated", "{args:?}: {v}");
+    }
+    let o = fresh.cmd(&["version"], false).output().unwrap();
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    assert!(
+        !home.exists(),
+        "app folders created under {}",
+        home.display()
+    );
 }

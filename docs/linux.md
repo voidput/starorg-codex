@@ -249,8 +249,11 @@ If your prefix is somewhere else, point it at the game:
 
 A few rules the code enforces on Linux:
 
-- **Not as root.** Apply refuses to run as root (`refusing to run as root or elevated`), so
-  never use `sudo starorg-codex`.
+- **Not as root.** The CLI refuses to run as root (`refusing to run as root or elevated`);
+  only `version` and `doctor` still answer. The app shows a message and closes. Hook edits
+  and the telemetry switch refuse too, so never use `sudo starorg-codex` or `sudo
+  starorg-codex-app`. The hidden worker modes the app and CLI start for themselves are not
+  checked: they follow the process that started them.
 - **Casing.** The prefix is case-sensitive but Wine is not. We write into the folders as they
   exist (`Data/`, `USER.cfg`) and stop with an error if two spellings exist side by side.
 - **Game running.** A running `StarCitizen.exe` in the same prefix and channel blocks an apply
@@ -267,6 +270,13 @@ launcher may not have your shell's `PATH`, install the block with the absolute p
 starorg-codex hook install --bin ~/.local/bin/starorg-codex
 starorg-codex hook status
 ```
+
+Without `--bin`, `hook install` and the app's **Install** button (Settings -> Launch hooks)
+both write the absolute path of the `starorg-codex` found on `PATH` (absolute `PATH` folders
+only, executable files only), so the app and `hook status` agree; they fall back to a `PATH`
+lookup at launch only when none is found. A block written by an older version (a `PATH`
+lookup) shows as *Outdated*; install again to pin the path. If you move the CLI later, the
+block shows as *Outdated* again.
 
 `hook uninstall` removes the block again. A block written by 0.2 (old `starorg-strings`
 markers) is reported as outdated and `hook install` replaces it in place. Use `--prefix` (or `--prelaunch-script` /
@@ -339,7 +349,7 @@ is not on your `PATH` it prints the exact line to add for your shell (bash, zsh,
 | No icon in the taskbar on Wayland | The window's app id is `starorg-codex-app`; the packages and the installer script ship a `starorg-codex-app.desktop` for it. For a hand-placed AppImage, run the installer with `--app` or create that file |
 | .deb: "unable to locate package" | Use `./` before the file name: `sudo apt install ./StarOrg.Codex_<v>_amd64.deb` |
 | "No Star Citizen install found" | Start the RSI Launcher in the prefix once (it writes the log we read), or Browse / `--prefix` / `--game-dir` ([first run](#first-run-find-the-game-in-the-wine-prefix)) |
-| "refusing to run as root or elevated" | Run it as your normal user, without sudo |
+| "refusing to run as root or elevated", or the app says it does not run as root | Run it as your normal user, without sudo |
 | "the game is running for LIVE" | Quit the game fully (also check for a leftover `StarCitizen.exe` with `pgrep -af StarCitizen`), then apply again |
 | A duplicate-case error (`data` and `Data`) | Two folders differ only in case inside the game folder; Wine may use either. Merge them by hand, then apply again. `starorg-codex doctor` reports casing problems |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. On some older WebKitGTK builds, `--safe-gpu` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn it off: try the app without them (and unset the variable). Otherwise check that the GPU driver is installed and working. "Export .glb" works either way; open the file in Blender |
