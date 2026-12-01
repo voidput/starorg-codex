@@ -112,7 +112,7 @@
             {#if st.setup_prompt}<Button size="sm" variant="outline" title="A prompt to paste into Claude Code: it connects itself to this server and checks that it worked" onclick={() => copy(st!.setup_prompt ?? null, 'the Claude Code setup prompt')}><Copy aria-hidden="true" /> Copy setup prompt</Button>{/if}
           </div>
           <p class="text-muted-foreground text-[12px]">
-            Channels: {st.channels.length ? st.channels.join(', ') : 'none found'}. The token changes every time the server starts; copy the config again after a restart. Claude Desktop reaches the server through the <span class="mono">mcp-remote</span> bridge, which its <span class="mono">npx</span> downloads. The first question about a build reads the game files once (seconds to a minute). Requests show in Activity.
+            Channels: {st.channels.length ? st.channels.join(', ') : 'none found'}. The token changes every time the server starts; copy the config again after a restart. Claude Code reads the token from <span class="mono">STARORG_MCP_CLIENT_TOKEN</span>: set it to the token in the terminal you start Claude Code from, so the token stays out of the command and the setup prompt (in Windows cmd.exe use double quotes around the header; PowerShell and Git Bash take the line as it is). Claude Desktop reaches the server through the <span class="mono">mcp-remote</span> bridge, a pinned release its <span class="mono">npx</span> downloads. The first question about a build reads the game files once (seconds to a minute). Requests show in Activity.
           </p>
         </div>
       {/if}

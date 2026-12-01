@@ -1182,8 +1182,10 @@ mod http {
         assert_eq!(send(addr, &format!("DELETE /mcp HTTP/1.1\r\nAuthorization: Bearer {token}\r\nMcp-Session-Id: {sid}\r\n\r\n")).0, 200);
         assert_eq!(post(addr, Some(&token), &hdr, init).0, 404);
 
+        // Refused before the token checked out: counted, not logged one by one.
         let entries = log.lock().unwrap().clone();
-        assert!(entries.iter().any(|e| e.status == 401));
+        assert!(entries.iter().all(|e| e.status != 401 && e.status != 403));
+        assert_eq!(srv.refused(), 4);
         assert!(
             entries
                 .iter()
@@ -1204,10 +1206,11 @@ mod http {
         let w = World::new();
         let n = Arc::new(AtomicUsize::new(0));
         let n2 = n.clone();
+        let token = new_token().unwrap();
         let srv = HttpServer::start(
             w.server(),
             0,
-            new_token().unwrap(),
+            token.clone(),
             Some(Arc::new(move |_| {
                 if n2.fetch_add(1, Ordering::SeqCst) < 12 {
                     panic!("test: request hook fails");
@@ -1216,8 +1219,11 @@ mod http {
         )
         .unwrap();
         let addr = srv.addr();
-        let raw = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{}";
-        // A panicked request gets no answer (empty read); 503 = no free slot; 401 = answered.
+        // With the token, so the request reaches the hook (a refused one is only counted).
+        let raw = format!(
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nContent-Length: 2\r\n\r\n{{}}"
+        );
+        // A panicked request gets no answer (empty read); 503 = no free slot; 415 = answered.
         let status = || {
             let mut s = TcpStream::connect(addr).unwrap();
             s.write_all(raw.as_bytes()).unwrap();
@@ -1230,7 +1236,7 @@ mod http {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             match status() {
-                Some(401) => break,
+                Some(415) => break,
                 None | Some(503) => {}
                 Some(other) => panic!("unexpected {other}"),
             }

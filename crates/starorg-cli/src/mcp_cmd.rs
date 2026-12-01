@@ -24,7 +24,8 @@ pub struct Http {
 }
 
 /// The token of an HTTP run when the user gives one (so a saved client config keeps working
-/// across starts).
+/// across starts). Server side only: Claude Code reads the token from
+/// `setup::CLIENT_TOKEN_ENV`, so a client variable left in a shell profile never fixes it.
 pub const TOKEN_ENV: &str = "STARORG_MCP_TOKEN";
 
 /// `--for`: which Claude the paste-in prompt is written for.
@@ -56,23 +57,23 @@ pub fn print_setup_prompt(g: &GlobalOpts, who: PromptFor) -> ExitCode {
     ExitCode::from(exit::OK)
 }
 
-/// The run's token: `STARORG_MCP_TOKEN` when set (refused when it is short or has anything but
-/// letters and digits), else a random one.
-fn http_token() -> Result<String, String> {
+/// The run's token and whether it is fixed: `STARORG_MCP_TOKEN` when set (refused when it is
+/// short or has anything but letters and digits), else a random one.
+fn http_token() -> Result<(String, bool), String> {
     match std::env::var(TOKEN_ENV) {
         Ok(t) if !t.is_empty() => {
             if t.len() < 32 || !t.bytes().all(|b| b.is_ascii_alphanumeric()) {
                 return Err(format!("{TOKEN_ENV} must be 32 or more letters and digits"));
             }
-            Ok(t)
+            Ok((t, true))
         }
-        _ => starorg_mcp::http::new_token(),
+        _ => starorg_mcp::http::new_token().map(|t| (t, false)),
     }
 }
 
 /// Serve over HTTP until the process is stopped.
 fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http) -> ExitCode {
-    let token = match http_token() {
+    let (token, fixed_token) = match http_token() {
         Ok(t) => t,
         Err(e) => return fail(g, exit::USAGE, "usage", &e),
     };
@@ -95,21 +96,26 @@ fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http)
         }
     };
     let (url, token) = (srv.url(), srv.token().to_string());
-    let add = starorg_mcp::setup::claude_code_http(&url, &token);
-    let prompt = http
-        .prompt
-        .then(|| starorg_mcp::setup::http_prompt(&url, &token));
+    let add = starorg_mcp::setup::claude_code_http(&url);
+    let prompt = http.prompt.then(|| starorg_mcp::setup::http_prompt(&url));
     if g.json {
         println!(
             "{}",
             serde_json::json!({ "schema": crate::commands::JSON_SCHEMA, "command": "mcp",
-                "transport": "http", "url": url, "token": token, "claude_code": add,
-                "setup_prompt": prompt })
+                "transport": "http", "url": url, "token": token, "fixed_token": fixed_token,
+                "claude_code": add, "setup_prompt": prompt })
         );
     } else {
         println!("MCP server: {url}");
         println!("Token:      {token}");
+        if fixed_token {
+            println!("            (fixed token from {TOKEN_ENV}, not new at this start)");
+        }
         println!("Claude Code: {add}");
+        println!(
+            "             (start Claude Code with the token in {})",
+            starorg_mcp::setup::CLIENT_TOKEN_ENV
+        );
         match &prompt {
             Some(p) => println!("\nPaste this into Claude Code:\n\n{p}"),
             None => println!("A prompt that has Claude Code connect itself: add --setup-prompt"),

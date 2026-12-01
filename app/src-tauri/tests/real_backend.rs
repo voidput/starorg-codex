@@ -2426,8 +2426,10 @@ fn local_mcp_server_is_off_until_switched_on_and_needs_its_token() {
     assert!(out.contains("LIVE") && out.contains("PTU"));
     // No dataset was extracted to answer `status`.
     assert!(!f.dirs.cache.join("mcp").join("LIVE").exists());
+    // The refused request is counted, not listed.
     let st = f.backend.mcp_status().unwrap();
-    assert_eq!(st.requests.len(), 2);
+    assert_eq!(st.requests.len(), 1);
+    assert_eq!(st.refused, 1);
     assert!(
         f.backend
             .activity(10)

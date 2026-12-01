@@ -23,7 +23,9 @@
   });
 
   const shown = $derived((Array.isArray(st?.requests) ? st!.requests : []).slice(0, 20));
-  const what = (r: McpStatus['requests'][number]) => r.tool ?? r.method ?? (r.status === 401 ? 'refused: no or wrong token' : 'request');
+  const what = (r: McpStatus['requests'][number]) => r.tool ?? r.method ?? 'request';
+  // Requests without the right token are only counted, so a flood of them cannot push real ones out of the list.
+  const refused = $derived(st?.refused ?? 0);
 </script>
 
 {#if st && (st.running || shown.length)}
@@ -32,7 +34,7 @@
       <Card.Title class="text-[13px]">Local MCP server</Card.Title>
       <ToneBadge tone={st.running ? 'success' : 'muted'} label={st.running ? 'Running' : 'Off'} />
       {#if st.url}<span class="mono text-muted-foreground text-[12px]">{st.url}</span>{/if}
-      <span class="text-muted-foreground ml-auto text-[12px]">{st.requests.length} request{st.requests.length === 1 ? '' : 's'}{st.started ? ` since ${fmtDateTime(st.started)}` : ''}</span>
+      <span class="text-muted-foreground ml-auto text-[12px]">{st.requests.length} request{st.requests.length === 1 ? '' : 's'}{refused ? `, ${refused} refused (no or wrong token)` : ''}{st.started ? ` since ${fmtDateTime(st.started)}` : ''}</span>
       {#if st.running}<p class="text-muted-foreground w-full text-[11.5px]" data-memory-reminder>Each dataset's first read: {reminderText(memory.status)}</p>{/if}
     </Card.Header>
     {#if shown.length}

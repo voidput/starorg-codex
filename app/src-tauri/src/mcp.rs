@@ -41,17 +41,22 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// `claude mcp add` for Claude Code.
-pub fn claude_code_config(url: &str, token: &str) -> String {
-    starorg_mcp::setup::claude_code_http(url, token)
+/// `claude mcp add` for Claude Code; it reads the token from `STARORG_MCP_CLIENT_TOKEN`.
+pub fn claude_code_config(url: &str) -> String {
+    starorg_mcp::setup::claude_code_http(url)
 }
+
+/// The `mcp-remote` release the Claude Desktop entry runs: pinned, so the code that holds
+/// the token is the one that was looked at, not whatever npm has newest. A release that has
+/// been out for a while, not one from a burst of same-day uploads.
+pub const MCP_REMOTE: &str = "mcp-remote@0.16.7";
 
 /// `claude_desktop_config.json` entry: Claude Desktop starts stdio servers, so it reaches
 /// this one through the `mcp-remote` bridge (an npm package the user's npx fetches).
 pub fn claude_desktop_config(url: &str, token: &str) -> String {
     let v = serde_json::json!({"mcpServers": {"starorg-codex": {
         "command": "npx",
-        "args": ["-y", "mcp-remote", url, "--header", "Authorization:${STARORG_MCP_AUTH}"],
+        "args": ["-y", MCP_REMOTE, url, "--header", "Authorization:${STARORG_MCP_AUTH}"],
         "env": {"STARORG_MCP_AUTH": format!("Bearer {token}")}
     }}});
     serde_json::to_string_pretty(&v).unwrap_or_default()
@@ -63,24 +68,18 @@ pub const STDIO_COMMAND: &str = "starorg-codex mcp";
 impl McpHost {
     pub fn status(&self) -> McpStatus {
         let s = lock(&self.state);
-        let (url, token) = match &s.server {
-            Some(h) => (Some(h.url()), Some(h.token().to_string())),
-            None => (None, None),
+        let (url, token, refused) = match &s.server {
+            Some(h) => (Some(h.url()), Some(h.token().to_string()), h.refused()),
+            None => (None, None, 0),
         };
         McpStatus {
             running: s.server.is_some(),
-            claude_code: url
-                .as_deref()
-                .zip(token.as_deref())
-                .map(|(u, t)| claude_code_config(u, t)),
+            claude_code: url.as_deref().map(claude_code_config),
             claude_desktop: url
                 .as_deref()
                 .zip(token.as_deref())
                 .map(|(u, t)| claude_desktop_config(u, t)),
-            setup_prompt: url
-                .as_deref()
-                .zip(token.as_deref())
-                .map(|(u, t)| starorg_mcp::setup::http_prompt(u, t)),
+            setup_prompt: url.as_deref().map(starorg_mcp::setup::http_prompt),
             stdio_prompt: starorg_mcp::setup::STDIO_PROMPT.into(),
             chat_prompt: starorg_mcp::setup::CHAT_PROMPT.into(),
             url,
@@ -90,6 +89,7 @@ impl McpHost {
             channels: s.channels.clone(),
             stdio: STDIO_COMMAND.into(),
             requests: lock(&self.shared.requests).iter().rev().cloned().collect(),
+            refused,
         }
     }
 
@@ -246,16 +246,23 @@ mod tests {
         assert!(url.starts_with("http://127.0.0.1:") && url.ends_with("/mcp"));
         let token = on.token.clone().unwrap();
         assert_eq!(token.len(), 64);
-        assert!(on.claude_code.as_deref().unwrap().contains(&token));
-        assert!(on.claude_desktop.as_deref().unwrap().contains("mcp-remote"));
+        // Claude Code reads the token from its environment; the prompt never carries it.
+        let add = on.claude_code.as_deref().unwrap();
+        assert!(add.contains("${STARORG_MCP_CLIENT_TOKEN}") && !add.contains(&token));
+        assert!(!on.setup_prompt.as_deref().unwrap().contains(&token));
+        // Desktop's bridge is a pinned release.
+        let desktop = on.claude_desktop.as_deref().unwrap();
+        assert!(desktop.contains("\"mcp-remote@0.16.7\""), "{desktop}");
         // Enabling again keeps the same server and token.
         assert_eq!(host.enable(|| Ok(cfg(dir.path()))).token.unwrap(), token);
 
         assert_eq!(post(&url, None), 401);
         assert_eq!(post(&url, Some(&token)), 200);
-        let reqs = host.status().requests;
-        assert_eq!(reqs[0].tool.as_deref(), Some("status"));
-        assert_eq!(reqs[1].status, 401);
+        // The refused request is counted, not listed.
+        let st = host.status();
+        assert_eq!(st.requests.len(), 1);
+        assert_eq!(st.requests[0].tool.as_deref(), Some("status"));
+        assert_eq!(st.refused, 1);
 
         let off = host.disable();
         assert!(!off.running && off.url.is_none());

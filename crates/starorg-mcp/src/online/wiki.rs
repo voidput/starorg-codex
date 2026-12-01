@@ -71,8 +71,12 @@ impl<W: WikiApi> WikiApi for CachedWiki<W> {
     }
 }
 
-/// `%`-encode a query value or a path segment.
+/// `%`-encode a query value or a path segment. A value of only dots is encoded whole, so it
+/// never makes a `.` or `..` path segment.
 fn enc(v: &str) -> String {
+    if !v.is_empty() && v.bytes().all(|b| b == b'.') {
+        return "%2E".repeat(v.len());
+    }
     v.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -194,10 +198,14 @@ pub fn search(api: &dyn WikiApi, wiki: Wiki, query: &str, limit: usize) -> Resul
                 .enumerate()
                 .filter_map(|(i, t)| {
                     let t = t.as_str()?;
-                    Some(json!({
-                        "title": t,
-                        "url": urls.get(i).and_then(Value::as_str).map_or_else(|| wiki.page_url(t), str::to_string),
-                    }))
+                    // Only a link on the wiki itself is passed on; anything else is rebuilt.
+                    let own = format!("{}/", wiki.site());
+                    let url = urls
+                        .get(i)
+                        .and_then(Value::as_str)
+                        .filter(|u| u.starts_with(&own) && !u.contains(char::is_whitespace))
+                        .map_or_else(|| wiki.page_url(t), str::to_string);
+                    Some(json!({"title": t, "url": url}))
                 })
                 .collect()
         }
@@ -253,6 +261,10 @@ pub fn scw_record(api: &dyn WikiApi, kind: &str, name: &str) -> Result<Value, St
         "item" => "items",
         _ => return Err(format!("unknown kind {kind}")),
     };
+    // A server may decode `%2E` again, so a name of only dots is not sent at all.
+    if name.trim_matches('.').is_empty() {
+        return Err(format!("no {kind} is named {name:?}"));
+    }
     let v = api.get(&format!("{SCW_API}/{path}/{}", enc(name)))?;
     let data = v.get("data").cloned().unwrap_or(v);
     Ok(json!({
@@ -327,6 +339,54 @@ mod tests {
                 .any(|u| u == "https://api.star-citizen.wiki/api/v2/vehicles/Gladius")
         );
         assert!(Wiki::parse(Some("x")).is_err());
+    }
+
+    /// A name of only dots never becomes a `.` or `..` path segment, and a search result link
+    /// that leaves the wiki is replaced by the wiki's own page link.
+    #[test]
+    fn names_and_links_stay_on_the_wiki() {
+        assert_eq!(enc(".."), "%2E%2E");
+        assert_eq!(enc("."), "%2E");
+        assert_eq!(enc("a.b"), "a.b");
+        assert_eq!(Wiki::Scw.page_url(".."), "https://star-citizen.wiki/%2E%2E");
+        let f = Fake(Mutex::new(Vec::new()));
+        for name in ["..", ".", ""] {
+            assert!(scw_record(&f, "item", name).is_err(), "{name:?}");
+        }
+        assert!(f.0.lock().unwrap().is_empty());
+
+        struct Links;
+        impl WikiApi for Links {
+            fn get(&self, _: &str) -> Result<Value, String> {
+                Ok(json!([
+                    "x",
+                    ["A", "B", "C", "D"],
+                    [],
+                    [
+                        "https://evil.example/A",
+                        "https://star-citizen.wiki.evil.example/B",
+                        "https://star-citizen.wiki/C",
+                        "javascript:alert(1)"
+                    ]
+                ]))
+            }
+        }
+        let s = search(&Links, Wiki::Scw, "x", 5).unwrap();
+        let urls: Vec<&str> = s["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["url"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                "https://star-citizen.wiki/A",
+                "https://star-citizen.wiki/B",
+                "https://star-citizen.wiki/C",
+                "https://star-citizen.wiki/D"
+            ]
+        );
     }
 
     #[test]
