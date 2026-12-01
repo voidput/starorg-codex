@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # User guide
@@ -319,10 +319,12 @@ type and are written on the next apply.
   known* rather than none (after this update every build is read once more, for the star
   systems). The list is worked out once per build with the finder's catalogue.
 - **Where ownership comes from:**
-  - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. The app reads new
-    lines when you open Blueprints; on Linux the post-exit hook does it after every session;
-    the CLI with `starorg-codex blueprints scan`. On Windows, a scheduled task can scan and
-    re-apply for you ([windows](windows.md#after-playing-blueprints-and-re-apply)).
+  - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. Only the game's own
+    notification line counts, not the same words inside another line (such as a channel name
+    another player chose). The app reads new lines when you open Blueprints; on Linux the
+    post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
+    On Windows, a scheduled task can scan and re-apply for you
+    ([windows](windows.md#after-playing-blueprints-and-re-apply)).
   - **Smart Citizen import.** **Import from Smart Citizen** reads its blueprint tracker export
     (`owned-blueprints.json`) into the character you choose.
   - **StarOrg Tools** (optional, off by default, needs sign-in): pull your owned list into one
