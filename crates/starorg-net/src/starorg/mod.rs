@@ -62,8 +62,6 @@ pub enum StarOrgError {
     },
     /// An answer the client does not understand.
     Protocol(String),
-    /// The browser came back with a `state` this attempt did not send.
-    StateMismatch,
     Cancelled(String),
     Timeout,
 }
@@ -87,9 +85,6 @@ impl std::fmt::Display for StarOrgError {
                 write!(f, "StarOrg Tools answered {status}: {detail}")
             }
             Self::Protocol(e) => write!(f, "unexpected answer from StarOrg Tools: {e}"),
-            Self::StateMismatch => f.write_str(
-                "the browser returned a sign-in this app did not start; nothing was linked",
-            ),
             Self::Cancelled(e) => f.write_str(e),
             Self::Timeout => f.write_str("no answer from the browser in time; sign-in stopped"),
         }

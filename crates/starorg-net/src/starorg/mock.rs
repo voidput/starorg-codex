@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recorded {
@@ -196,7 +196,7 @@ fn random_text(prefix: &str) -> String {
 
 fn serve(mut s: TcpStream, st: &Mutex<MockState>) {
     let _ = s.set_nonblocking(false);
-    let Some(req) = wire::read_request(&mut s) else {
+    let Some(req) = wire::read_request(&mut s, Instant::now() + Duration::from_secs(5)) else {
         return;
     };
     let mut g = st.lock().unwrap_or_else(|p| p.into_inner());

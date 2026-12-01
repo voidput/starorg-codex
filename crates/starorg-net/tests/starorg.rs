@@ -64,8 +64,10 @@ fn cancel_and_foreign_state_end_the_attempt_without_a_token() {
     let m = MockServer::start();
     m.state().login = LoginMode::Deny;
     assert!(matches!(sign_in(&m), Err(StarOrgError::Cancelled(_))));
+    // A foreign state is answered and ignored: the attempt waits on until its deadline.
     m.state().login = LoginMode::WrongState;
-    assert_eq!(sign_in(&m).unwrap_err(), StarOrgError::StateMismatch);
+    let r = client(&m).sign_in(&fake_browser, Duration::from_secs(2), &|| false);
+    assert_eq!(r.unwrap_err(), StarOrgError::Timeout);
     assert_eq!(m.valid_tokens(), 0);
     assert!(
         !m.requests()

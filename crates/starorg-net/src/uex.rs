@@ -128,7 +128,8 @@ pub trait UexTransport: Send + Sync {
     fn get(&self, endpoint: &str, token: Option<&str>) -> Result<Answer, UexError>;
 }
 
-/// HTTPS to [`BASE`]: OS TLS, https only, a timeout and the app's user agent.
+/// HTTPS to [`BASE`]: OS TLS, https only, a timeout and the app's user agent. No redirect
+/// is followed, so the token never goes anywhere but [`BASE`].
 pub struct HttpTransport {
     agent: ureq::Agent,
     base: String,
@@ -136,21 +137,33 @@ pub struct HttpTransport {
 
 impl HttpTransport {
     pub fn new() -> Self {
+        Self::build(BASE, true)
+    }
+
+    /// A loopback test server in place of [`BASE`] (plain HTTP).
+    #[cfg(test)]
+    fn with_base(base: &str) -> Self {
+        Self::build(base, false)
+    }
+
+    fn build(base: &str, https_only: bool) -> Self {
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)
             .build();
         let agent = ureq::Agent::config_builder()
             .tls_config(tls)
-            .https_only(true)
+            .https_only(https_only)
             .timeout_global(Some(Duration::from_secs(120)))
             .user_agent(concat!("starorg-codex/", env!("CARGO_PKG_VERSION")))
             .http_status_as_error(false)
+            // Never follow a redirect with the bearer token on it.
+            .max_redirects(0)
             .build()
             .into();
         Self {
             agent,
-            base: BASE.to_string(),
+            base: base.to_string(),
         }
     }
 }
@@ -173,6 +186,11 @@ impl UexTransport for HttpTransport {
             .call()
             .map_err(|e| UexError::Network(format!("{endpoint}: {e}")))?;
         let status = resp.status().as_u16();
+        if (300..400).contains(&status) {
+            return Err(UexError::Refused(format!(
+                "{endpoint} answered with a redirect (HTTP {status}), which is not followed"
+            )));
+        }
         let mut body = Vec::new();
         resp.into_body()
             .into_reader()
@@ -750,6 +768,33 @@ mod tests {
         );
         assert!(!dir.path().join(PRICES_FILE).exists());
         assert_eq!(*fake.seen.lock().unwrap(), [None, None]);
+    }
+
+    /// A redirect is an error and is not followed: the token reaches nothing but the first URL.
+    #[test]
+    fn a_redirect_is_refused_not_followed() {
+        use crate::test_server::{Server, moved, ok};
+        for status in [301, 302, 303, 307, 308] {
+            let srv = Server::start(std::collections::BTreeMap::from([
+                ("/2.0/terminals".to_string(), moved(status, "/elsewhere")),
+                ("/elsewhere".to_string(), ok("{}")),
+            ]));
+            let t = HttpTransport::with_base(&format!("{}/2.0", srv.base));
+            let e = match t.get("terminals", Some("sekrit-0123456789")) {
+                Err(e) => e,
+                Ok(a) => panic!("HTTP {} accepted", a.status),
+            };
+            assert!(
+                matches!(&e, UexError::Refused(m) if m.contains("redirect")),
+                "{status}: {e:?}"
+            );
+            assert!(!e.to_string().contains("sekrit"));
+            assert_eq!(
+                srv.seen(),
+                [("/2.0/terminals".to_string(), true)],
+                "{status}: the redirect was not followed"
+            );
+        }
     }
 
     /// Real network, no token: every file fetches and parses.

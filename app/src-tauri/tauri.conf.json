@@ -95,7 +95,8 @@
   "plugins": {
     "updater": {
       "pubkey": "REPLACE-WITH-THE-PUBLIC-KEY-FROM-npx-tauri-signer-generate",
-      "endpoints": []
+      "endpoints": [],
+      "requireSignedVersion": true
     }
   }
 }

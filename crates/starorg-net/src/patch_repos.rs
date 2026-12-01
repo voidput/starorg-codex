@@ -472,7 +472,8 @@ mod tests {
                     match listener.accept() {
                         Ok((mut s, _)) => {
                             let _ = s.set_nonblocking(false);
-                            let Some(req) = wire::read_request(&mut s) else {
+                            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+                            let Some(req) = wire::read_request(&mut s, deadline) else {
                                 continue;
                             };
                             let api = req.header("x-github-api-version") == Some("2022-11-28");
