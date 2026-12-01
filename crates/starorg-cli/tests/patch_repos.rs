@@ -174,10 +174,15 @@ fn accept_shows_the_review_and_changes_nothing_without_yes() {
     let repo::CheckResult::Candidate(c1) = first else {
         panic!("{first:?}")
     };
+    // --yes names the commit reviewed: without it, clap refuses.
+    let o = f.run(&["patches", "repos", "accept", URL, "--yes"]);
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
     assert_eq!(
-        f.run(&["patches", "repos", "accept", URL, "--yes"])
-            .status
-            .code(),
+        f.run(&[
+            "patches", "repos", "accept", URL, "--commit", &c1.commit, "--yes"
+        ])
+        .status
+        .code(),
         Some(0)
     );
     let commit2 = t.push(
@@ -206,9 +211,30 @@ fn accept_shows_the_review_and_changes_nothing_without_yes() {
     assert!(text.contains("\"Old\" -> \"New\""), "{text}");
     assert!(text.contains("now off by default"), "{text}");
     assert!(text.contains("Nothing was changed"), "{text}");
+    assert!(
+        text.contains(&format!("--commit {} --yes", &commit2[..7])),
+        "{text}"
+    );
     assert_eq!(state(), before);
 
-    let (code, v) = f.json(&["patches", "repos", "accept", URL, "--yes"]);
+    // Another commit than the one waiting is refused, and nothing changes.
+    let o = f.run(&[
+        "patches", "repos", "accept", URL, "--commit", &c1.commit, "--yes",
+    ]);
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("review it again"));
+    assert_eq!(state(), before);
+    for bad in ["abc", "not-a-commit", &"0".repeat(41)] {
+        let o = f.run(&["patches", "repos", "accept", URL, "--commit", bad, "--yes"]);
+        assert_eq!(o.status.code(), Some(2), "{bad}: {o:?}");
+    }
+    assert_eq!(state(), before);
+
+    // A prefix of 7 or more hex digits names it (any case).
+    let prefix = commit2[..9].to_ascii_uppercase();
+    let (code, v) = f.json(&[
+        "patches", "repos", "accept", URL, "--commit", &prefix, "--yes",
+    ]);
     assert_eq!(code, 0, "{v}");
     assert_eq!(v["accepted"], true);
     let (_, v) = f.json(&["patches", "repos"]);
@@ -238,6 +264,87 @@ fn accept_shows_the_review_and_changes_nothing_without_yes() {
     let text = String::from_utf8_lossy(&o.stdout);
     assert!(text.contains(&format!("{KEY}/rename")), "{text}");
     assert!(text.contains(&format!("({KEY})")), "{text}");
+}
+
+/// A pin whose record has no review (left by an older app) holds its schema 2 files: they
+/// are skipped, `patches repos` raises the pin's commit as the candidate, and `accept`
+/// shows the held file as new with its entries; it applies only once that is accepted.
+#[test]
+fn a_held_file_is_skipped_until_its_review_is_accepted() {
+    let f = Fake::new();
+    assert_eq!(
+        f.run(&["patches", "repos", "add", URL]).status.code(),
+        Some(0)
+    );
+    let t = MemTransport::new();
+    let plain2 = b"schema = 2\nid = \"plain2\"\ntitle = \"Plain\"\n[[loc]]\nkey = \"item_NameB\"\nop = \"set\"\nvalue = \"HELD TEXT\"\n";
+    let commit = t.push(
+        "someorg/their-patches",
+        77,
+        &[
+            ("patch-repo.toml", &manifest(&[])),
+            ("patches/rename.patch.toml", &patch("rename", "Old", true)),
+            ("patches/plain2.patch.toml", plain2),
+        ],
+    );
+    assert!(matches!(download(&f, &t), repo::CheckResult::Candidate(_)));
+    let o = f.run(&[
+        "patches", "repos", "accept", URL, "--commit", &commit, "--yes",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    assert_eq!(
+        f.run(&["patches", "repos", "enable", URL]).status.code(),
+        Some(0)
+    );
+    // The record an app before reviews were recorded leaves: no `reviewed`.
+    let path = dirs(&f).patch_repos_json();
+    let mut st: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let rec = st["repos"][KEY].as_object_mut().unwrap();
+    assert!(rec.remove("reviewed").is_some(), "{st}");
+    std::fs::write(&path, serde_json::to_vec(&st).unwrap()).unwrap();
+    let held = format!("{KEY}/plain2");
+    let listed = |f: &Fake| {
+        let (code, v) = f.json(&["patches"]);
+        assert_eq!(code, 0, "{v}");
+        v["patches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["qid"] == held)
+    };
+    assert!(!listed(&f), "held before review");
+
+    let (code, v) = f.json(&["patches", "repos"]);
+    assert_eq!(code, 0, "{v}");
+    let row = &v["repos"][1];
+    assert_eq!(row["candidate"]["commit"], commit, "{v}");
+    assert_eq!(row["pin"]["commit"], commit);
+    assert_eq!(row["patches"], 1, "the held file is not counted: {v}");
+    let skipped = row["skipped"].as_array().unwrap();
+    assert!(
+        skipped
+            .iter()
+            .any(|e| e["name"] == "plain2.patch.toml" && e["error"] == repo::NEEDS_REVIEW),
+        "{v}"
+    );
+
+    let (code, v) = f.json(&["patches", "repos", "accept", URL]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["accepted"], false);
+    assert_eq!(
+        (&v["diff"]["new"], &v["diff"]["changed"]),
+        (&1.into(), &0.into())
+    );
+    assert!(v["diff"].to_string().contains("HELD TEXT"), "{v}");
+    assert!(!listed(&f), "not before accept");
+    let o = f.run(&[
+        "patches", "repos", "accept", URL, "--commit", &commit, "--yes",
+    ]);
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    assert!(listed(&f), "applies once accepted");
+    let (_, v) = f.json(&["patches", "repos"]);
+    assert_eq!(v["repos"][1]["candidate"], Value::Null, "{v}");
+    assert_eq!(v["repos"][1]["patches"], 2);
 }
 
 #[test]

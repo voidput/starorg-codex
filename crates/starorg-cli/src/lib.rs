@@ -436,8 +436,12 @@ pub enum ReposCmd {
     /// Show the waiting update of an added repository. Changes nothing without --yes.
     Accept {
         url: String,
-        /// Accept the update shown.
-        #[arg(long)]
+        /// The commit of the update you reviewed: its full id or its first 7 or more hex
+        /// digits, as the review prints it. Another waiting update is refused.
+        #[arg(long, value_name = "SHA")]
+        commit: Option<String>,
+        /// Accept the update shown (needs --commit).
+        #[arg(long, requires = "commit")]
         yes: bool,
     },
 }

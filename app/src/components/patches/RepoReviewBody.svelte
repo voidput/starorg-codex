@@ -125,7 +125,7 @@
   {#if unreadable.length}
     <section class="grid gap-1" aria-labelledby="review-unreadable">
       <h3 id="review-unreadable" class="text-[13px] font-semibold">Could not be read ({unreadable.length})</h3>
-      <p class="text-muted-foreground text-[12px]">These files are skipped; the others apply.</p>
+      <p class="text-muted-foreground text-[12px]">These files do not apply; the others do. A file that needs a newer app version is not accepted with this review: after you update the app, it waits for its own review before it can apply.</p>
       <ul class="grid gap-0.5 text-[12.5px]">
         {#each unreadable as u (u.name)}<li><span class="mono break-all">{u.name}</span>: <span class="break-words">{u.error}</span></li>{/each}
       </ul>

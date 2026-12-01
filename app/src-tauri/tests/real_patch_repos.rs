@@ -493,6 +493,81 @@ fn a_candidate_waits_for_accept_of_the_commit_shown() {
     }));
 }
 
+/// A pin whose record has no review (left by an older app) holds its schema 2 files: the
+/// row skips them, start raises the pin's commit for review, the review lists the file as
+/// new, and it applies only once that is accepted.
+#[test]
+fn a_held_file_applies_only_after_its_review_is_accepted() {
+    let f = Fake::new();
+    let plain2 = b"schema = 2\nid = \"plain2\"\ntitle = \"Plain\"\n[[loc]]\nkey = \"item_NameB\"\nop = \"set\"\nvalue = \"Held B\"\n";
+    f.net.push(
+        "SomeOrg/their-patches",
+        4242,
+        &[
+            ("patch-repo.toml", MANIFEST),
+            (
+                "patches/fix.patch.toml",
+                &patch_file("fix", "Fix", "item_NameA", "Alpha fixed", ""),
+            ),
+            ("patches/plain2.patch.toml", plain2),
+        ],
+    );
+    let pin = f.add().commit;
+    f.enable(ADDED, true);
+    let held = "someorg/their-patches/plain2";
+    assert!(f.patch(&f.live(), held).is_some());
+    // The record an app before reviews were recorded leaves.
+    let mut st = RepoState::load(&f.dirs).unwrap();
+    st.repos.get_mut(ADDED).unwrap().reviewed = None;
+    st.save(&f.dirs).unwrap();
+    assert!(f.patch(&f.live(), held).is_none(), "held before review");
+    let v = f.b.list_patch_repos().unwrap();
+    let row = v.repos.iter().find(|x| x.key == ADDED).unwrap();
+    assert_eq!(row.patches, 1, "the held file is not counted");
+    assert!(
+        row.skipped
+            .iter()
+            .any(|s| s.name == "plain2.patch.toml" && s.error == repo::NEEDS_REVIEW)
+    );
+
+    f.b.patch_repo_housekeeping();
+    let v = f.b.list_patch_repos().unwrap();
+    let row = v.repos.iter().find(|x| x.key == ADDED).unwrap();
+    assert_eq!(row.candidate.as_ref().unwrap().commit, pin);
+    let review =
+        f.b.review_patch_repo(RepoKeyRequest { key: ADDED.into() })
+            .unwrap();
+    assert_eq!(review.commit, pin);
+    assert_eq!(
+        (review.diff.new, review.diff.changed, review.diff.removed),
+        (1, 0, 0)
+    );
+    assert_eq!(review.diff.patches[0].id, "plain2");
+    // Cancel keeps it off; the next check raises it again, logged as no update.
+    f.b.cancel_patch_repo_preview(RepoKeyRequest { key: ADDED.into() })
+        .unwrap();
+    assert!(f.patch(&f.live(), held).is_none());
+    let v = f.check_now();
+    let row = v.repos.iter().find(|x| x.key == ADDED).unwrap();
+    assert_eq!(row.candidate.as_ref().unwrap().commit, pin);
+    let log = f.b.activity(50).unwrap();
+    assert!(log.iter().any(|l| l.message
+        == format!("{ADDED}: files this app can read now are waiting for your review")));
+    assert!(
+        !log.iter().any(|l| l.message.contains("an update (")),
+        "the pinned commit is not an update"
+    );
+    f.b.accept_patch_repo(RepoCommitRequest {
+        key: ADDED.into(),
+        commit: pin.clone(),
+    })
+    .unwrap();
+    assert!(f.patch(&f.live(), held).is_some(), "applies once accepted");
+    let v = f.b.list_patch_repos().unwrap();
+    let row = v.repos.iter().find(|x| x.key == ADDED).unwrap();
+    assert_eq!((row.patches, row.candidate.is_none()), (2, true));
+}
+
 #[test]
 fn master_switch_off_makes_no_request_and_pins_keep_applying() {
     let f = Fake::new();

@@ -324,6 +324,17 @@ hides nothing:
 **Accept** names the commit the person was shown. When the candidate is no longer that
 commit, nothing is accepted and the review is shown again.
 
+**Only reviewed files apply.** As built, accept records with the pin the patch files the review
+showed (name and SHA-256) and the app version. A file that could not be read then, such as one
+whose `min_app` is newer than the app, is not accepted with it: after an upgrade it reads but
+stays off, listed as "not reviewed yet". The pin's own commit then waits as the candidate (raised
+at app start, after a check and by `patches repos` / `repos accept`), and its review compares it
+with the pin as it applies, so the file shows as new with every entry. Cancel keeps it off and it
+is raised again. A pin accepted before this was recorded holds every file an app before 1.9.0
+could not read (schema 2, which `min_app` needs), so it is reviewed once more. A held file is
+listed with the repo's skipped files and not in its patch count. The official repo is pinned
+without a review, so nothing of it is held.
+
 A patch that leaves `opt_in` in the official repo turns on for people who never chose: that
 is the same power as adding a new patch there, and it is written to Activity. As built,
 Activity also gets each new official pin with its count line, a waiting update, a restored
@@ -530,7 +541,9 @@ game data has. The owner chose this default (see Decisions).
 - `... repos enable <url>`, `disable <url>`: the repo switch (the official address works
   here). `enable` on a repo with no pin is an error that says to review it in the app.
 - `... repos accept <url>` prints the same review as the app and changes nothing;
-  `--yes` accepts the candidate it printed. As built, `accept` of the official address is an
+  `--yes` accepts the candidate it printed. As built, `--yes` needs `--commit <sha>` (the full
+  id or its first 7 or more hex digits, as the review prints it); when another candidate is
+  waiting, nothing is accepted. As built, `accept` of the official address is an
   error (its updates need no review).
 - `starorg-codex patches check <dir> [--json]`: parses `<dir>/patch-repo.toml` and
   `<dir>/patches/*.patch.toml` with the repo rules and limits of this spec. It reads no
@@ -622,7 +635,8 @@ All but the last line run without a network, against a mock transport.
   no apply, store kept. Patch switch off: not applied.
 - Old app reading a newer file: that file skipped and listed, the rest applied.
 - CLI: `repos add` writes an entry that is off and has no pin; `enable` without a pin
-  fails; `accept` without `--yes` changes nothing; `remove` of the official address fails;
+  fails; `accept` without `--yes` changes nothing, `--yes` without `--commit` or with another
+  commit is refused; `remove` of the official address fails;
   `patches check` exits non-zero on each kind of error.
 - Copy to own patches: the id is made unique; the repo patch is off in this channel only.
 - One ignored test against the real official repo. As built, the ignored test
