@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.9.0](https://github.com/voidput/starorg-codex/compare/v1.8.0...v1.9.0) (2026-12-01)
+
+
+### Features
+
+* **app:** game data reads show their progress ([63cea47](https://github.com/voidput/starorg-codex/commit/63cea470f07fc0a157fa79f9b6bb5d96928ec318))
+* **app:** Wikelo screen, Mining by place, and Nyx I ground types ([0532672](https://github.com/voidput/starorg-codex/commit/0532672b2e31e286e70e55c5597dcda4ec0ef1dc))
+* **blueprints:** reset a character's owned blueprints after a wipe ([7dc0788](https://github.com/voidput/starorg-codex/commit/7dc0788e8046cbe59f34365784139acde00dbac3))
+* **mcp:** serve over HTTP from the command line, and setup prompts for Claude ([3c7c617](https://github.com/voidput/starorg-codex/commit/3c7c617ba2258d089adff8ce9a73377e62ca50ec))
+* **patches:** options inside a patch, min_app and .patch2.toml ([3e98a85](https://github.com/voidput/starorg-codex/commit/3e98a852deacf7da952d751662070cd157ecd6f9))
+* Wikelo screen, Mining by place, patch options, blueprint reset, read progress, MCP over HTTP ([751e35f](https://github.com/voidput/starorg-codex/commit/751e35fab6d728a23bef66aaf836320abc7228bf))
+
+
+### Bug Fixes
+
+* **app:** Read game data's six steps in the progress test; Wikelo shows the read's bar ([3d168a7](https://github.com/voidput/starorg-codex/commit/3d168a780430fbf38ebfdd282b740c54cde22575))
+
 ## [1.8.0](https://github.com/voidput/starorg-codex/compare/v1.7.0...v1.8.0) (2026-11-30)
 
 
