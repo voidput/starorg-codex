@@ -111,9 +111,20 @@ four fixed addresses.
 Settings -> Experimental -> Local MCP server, and the command `starorg-codex mcp`, let an AI
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
-- It makes no network request. The app's server listens on `127.0.0.1` only (other computers
-  cannot reach it) and needs a token that is made fresh each time it starts. It is off at every
-  start of the app.
+- It makes no network request, unless you start the command-line server with `--online`
+  (below). The app's server listens on `127.0.0.1` only (other computers cannot reach it) and
+  needs a token that is made fresh each time it starts. It is off at every start of the app.
+- **`starorg-codex mcp --online`** (standalone mode, only with that flag): the server also asks,
+  over HTTPS, `api.github.com` and `raw.githubusercontent.com` for the public game data dumps
+  (`voidput/sc-gamedata-dumps`: the list of builds, then the files a question needs),
+  `api.uexcorp.space` for UEX market data (the commodity or terminal asked about), and
+  `starcitizen.tools`, `star-citizen.wiki` and `api.star-citizen.wiki` for wiki searches and
+  pages (the words or title asked about). No other host, and no redirect is followed to one. The
+  requests carry the app name and version as the user agent and what the question names, nothing
+  about you, your game or your blueprints. A UEX token is sent to UEX only when you set
+  `UEX_TOKEN` in the server's environment; it is never in an answer or a log line. Answers are
+  kept in `<cache>/mcp/online/` (UEX for 10 minutes, lists for 12 hours, wikis for an hour) so a
+  question asked again is not asked again.
 - Answers can include your owned blueprints and character names. They go only to the local
   client you connected. If that client is an assistant that runs in the cloud, it sends the
   answers to its provider as part of your conversation, under that provider's privacy terms.

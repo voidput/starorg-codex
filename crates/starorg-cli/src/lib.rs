@@ -348,6 +348,12 @@ pub enum Command {
         /// more letters and digits).
         #[arg(long)]
         http: bool,
+        /// Standalone mode: also read the published game data dumps over HTTPS, so the tools
+        /// answer without a game install (newest LIVE and PTU builds; descriptions are not in
+        /// the dumps). With an install, dumps fill in what is not extracted yet. Without this
+        /// flag nothing is ever downloaded.
+        #[arg(long)]
+        online: bool,
         /// With --http: the port (default: any free port).
         #[arg(long, value_name = "PORT", requires = "http")]
         port: Option<u16>,
@@ -1174,6 +1180,7 @@ where
         }
         Command::Mcp {
             http,
+            online,
             port,
             setup_prompt,
             prompt_for,
@@ -1196,7 +1203,7 @@ where
                 prompt: setup_prompt,
             });
             match mem_opts::resolve(&cli.global, memory_limit.as_deref()) {
-                Ok(l) => mcp_cmd::run(&cli.global, channel.as_deref(), l, http),
+                Ok(l) => mcp_cmd::run(&cli.global, channel.as_deref(), l, http, online),
                 Err(code) => code,
             }
         }

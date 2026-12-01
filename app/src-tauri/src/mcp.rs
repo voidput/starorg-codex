@@ -205,6 +205,9 @@ mod tests {
             cache_cap: None,
             prebuilt: None,
             serve_dumps: true,
+            published: None,
+            uex_api: None,
+            wiki_api: None,
         }
     }
 

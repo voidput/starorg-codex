@@ -79,12 +79,23 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Without the `online` feature (`mcp --online`) the CLI holds no HTTP client and no GUI
+      # library; with it (the default, release builds) the only client is ureq, the one
+      # starorg-net uses for the app, and still no GUI library.
       - name: cargo tree
         run: |
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '
+          tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none --no-default-features)
+          if echo "$tree" | grep -Eiq "$bad"; then
+            echo "forbidden dependency in the CLI tree without online:"
+            echo "$tree" | grep -Ei "$bad"
+            exit 1
+          fi
           tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none)
-          if echo "$tree" | grep -Eiq '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '; then
-            echo "forbidden dependency in the CLI tree:"
-            echo "$tree" | grep -Ei '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '
+          other=$(echo "$tree" | grep -Ei "$bad" | grep -Eiv '^ureq ' || true)
+          if [ -n "$other" ]; then
+            echo "forbidden dependency in the CLI tree with online (only ureq is allowed):"
+            echo "$other"
             exit 1
           fi
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through

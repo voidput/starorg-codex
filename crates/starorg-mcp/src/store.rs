@@ -85,7 +85,14 @@ pub struct ChannelSource {
     /// The app's data folder for this channel (owned blueprints); `None` before the
     /// install is registered.
     pub data_dir: Option<PathBuf>,
+    /// A channel with no game install (`mcp --online` standalone): its datasets come from
+    /// the published dumps only, nothing is extracted, and a dump's redacted prose stays
+    /// out (no local string table to fill it from). `p4k` and `dir` are empty.
+    pub dump_only: bool,
 }
+
+/// The note a dump-only channel's answers carry once: what the dumps leave out.
+pub const DUMP_ONLY_NOTE: &str = "no game install: data from the published dumps, without item and mission descriptions (the dumps carry no CIG prose)";
 
 /// A tool failure the client sees as `isError` text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,6 +140,13 @@ pub struct StoreConfig {
     /// `[data] prebuilt_dumps`), when `prebuilt` is `None`; with a `prebuilt` its switch
     /// decides. Off: they are extracted locally.
     pub serve_dumps: bool,
+    /// The published dump builds (`mcp --online`): the `builds` tool, and `diff` with a
+    /// build not cached here. `None`: offline, those parts say so.
+    pub published: Option<Arc<dyn crate::online::Published>>,
+    /// UEX Corp's API (`mcp --online`): the uex_* tools. `None`: those tools are not listed.
+    pub uex_api: Option<Arc<dyn crate::online::uex::UexApi>>,
+    /// The wikis (`mcp --online`): the wiki_* tools. `None`: those tools are not listed.
+    pub wiki_api: Option<Arc<dyn crate::online::wiki::WikiApi>>,
 }
 
 type Typed = Arc<dyn Any + Send + Sync>;
@@ -281,11 +295,13 @@ pub fn mark_used(dir: &Path) {
 }
 
 /// The game version of a build folder name (`<build>-<fingerprint>`): the name without its
-/// 8-hex fingerprint, e.g. `4.10.200.58746-0a1b2c3d` -> `4.10.200.58746`.
+/// 8-hex fingerprint, e.g. `4.10.200.58746-0a1b2c3d` -> `4.10.200.58746`, or without `-dump`
+/// (a dump-only channel's folder).
 pub fn build_version(folder: &str) -> &str {
     match folder.rsplit_once('-') {
         Some((v, fp))
-            if !v.is_empty() && fp.len() == 8 && fp.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            if !v.is_empty()
+                && (fp == "dump" || fp.len() == 8 && fp.bytes().all(|b| b.is_ascii_hexdigit())) =>
         {
             v
         }
@@ -436,8 +452,14 @@ impl Store {
     /// `<cache>/<CHANNEL>/<build>-<fingerprint>` for the channel's current archive.
     pub fn build_dir(&self, ch: &ChannelSource) -> PathBuf {
         let build = segment(ch.build.as_deref().unwrap_or("unknown"));
-        self.channel_cache(ch)
-            .join(format!("{build}-{}", Self::fingerprint(&ch.p4k)))
+        // A dump-only channel has no archive to fingerprint: a folder of its own, never one
+        // an install's extraction uses.
+        let id = if ch.dump_only {
+            "dump".to_string()
+        } else {
+            Self::fingerprint(&ch.p4k)
+        };
+        self.channel_cache(ch).join(format!("{build}-{id}"))
     }
 
     /// Build folders cached for a channel, newest first: `(folder name, path)`.
@@ -895,7 +917,8 @@ impl Store {
             bytes,
         } = fetched;
         let mut doc: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-        let text = if crate::prebuilt::redacted(&doc).is_none() {
+        // A dump-only channel has no string table to fill from: served as published.
+        let text = if ch.dump_only || crate::prebuilt::redacted(&doc).is_none() {
             drop(doc);
             bytes
         } else {
@@ -981,6 +1004,16 @@ impl Store {
                 .and_then(|f| self.finish_download(ch, dir, dataset, f))
             {
                 Ok(got) => dump = Some(got),
+                Err(why) if ch.dump_only => {
+                    // Nothing to fall back to: a cached copy serves, else the tool says why.
+                    if self.is_current(dir, dataset) {
+                        return Ok(());
+                    }
+                    return tool_err(format!(
+                        "{dataset}: not in the published dumps for {} {build} ({why})",
+                        ch.name
+                    ));
+                }
                 Err(why) => self.say_once(
                     format!("prebuilt:{}:{build}", ch.name),
                     format!(
@@ -989,6 +1022,11 @@ impl Store {
                     ),
                 ),
             }
+        } else if ch.dump_only && !self.is_current(dir, dataset) {
+            return tool_err(format!(
+                "{dataset}: {} has no game install and this dataset is not taken from the dumps",
+                ch.name
+            ));
         }
         let _g = lock(&self.extracting);
         if let Some(d) = dump {
@@ -1329,6 +1367,7 @@ mod tests {
                     build: Some("4.10.200.58746".into()),
                     dir: p4k.parent().unwrap().into(),
                     data_dir: None,
+                    dump_only: false,
                 },
                 ChannelSource {
                     name: "PTU".into(),
@@ -1336,6 +1375,7 @@ mod tests {
                     build: Some("../../evil".into()),
                     dir: dir.into(),
                     data_dir: None,
+                    dump_only: false,
                 },
             ],
             default_channel: Some("PTU".into()),
@@ -1346,6 +1386,9 @@ mod tests {
             cache_cap: None,
             prebuilt: None,
             serve_dumps: true,
+            published: None,
+            uex_api: None,
+            wiki_api: None,
         })
     }
 
@@ -1825,6 +1868,42 @@ mod tests {
         );
         assert!(s.is_current(&d, "game-missions"));
     }
+    /// A dump-only channel (no game install): a redacted dump is served as published
+    /// (no string table to fill from, none extracted), nothing is ever extracted, and a
+    /// dataset the dumps cannot give is an error that says so.
+    #[test]
+    fn a_dump_only_channel_never_extracts_and_serves_dumps_unfilled() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let mut s = store(dir.path(), fake.clone());
+        s.cfg.channels = vec![crate::online::dump_channel("LIVE", "4.10.200.58746")];
+        let dump = Arc::new(FakeDump::new(Ok(())));
+        *dump.body.lock().unwrap() =
+            r#"{"_redacted": ["description"], "missions": [{"descriptionKey": "k"}]}"#;
+        s.cfg.prebuilt = Some(dump.clone());
+        let live = s.channel(Some("LIVE")).unwrap();
+        let v = s.json(live, "game-missions").unwrap();
+        assert!(v.get("_filled").is_none(), "served as published");
+        assert_eq!(v["missions"][0]["descriptionKey"], "k");
+        let d = s.build_dir(live);
+        assert!(
+            !d.join("game-strings-english.json").exists(),
+            "no string table extracted"
+        );
+        assert_eq!(fake.0.load(Ordering::SeqCst), 0, "nothing extracted");
+        // The string table is never taken from a dump: here it is simply not there.
+        let e = s.json(live, starorg_gamedata::strings::NAME).unwrap_err();
+        assert!(e.0.contains("no game install"), "{}", e.0);
+        // A failed download is the tool's error, not an extraction.
+        let mut s = store(dir.path(), fake.clone());
+        s.cfg.channels = vec![crate::online::dump_channel("LIVE", "4.10.200.58746")];
+        s.cfg.prebuilt = Some(Arc::new(FakeDump::new(Err("not in the dump".into()))));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let e = s.json(live, "game-ships").unwrap_err();
+        assert!(e.0.contains("not in the published dumps"), "{}", e.0);
+        assert_eq!(fake.0.load(Ordering::SeqCst), 0);
+    }
+
     #[test]
     fn extracts_once_then_serves_from_disk_and_memory() {
         let dir = tempfile::tempdir().unwrap();

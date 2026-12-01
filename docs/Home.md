@@ -29,6 +29,7 @@ updated: 2026-11-29
 - [[plans/specs/missing-names|Missing names: names for item keys stock lacks, and a raw-key guard]] ([plain](plans/specs/missing-names.md))
 - [[plans/specs/live-telemetry|Live telemetry (experimental): the game's local gRPC service in the app]] ([plain](plans/specs/live-telemetry.md))
 - [[plans/specs/patch-repos|Patch repos: patches from git repositories, without an app update]] ([plain](plans/specs/patch-repos.md))
+- [[plans/specs/mcp-standalone|Standalone MCP: game data from the published dumps, UEX and the wikis, no install needed]] ([plain](plans/specs/mcp-standalone.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)

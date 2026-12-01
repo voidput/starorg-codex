@@ -124,13 +124,105 @@ fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http)
     }
 }
 
+/// How long one build's dump downloads may take in all (a standalone server has nothing
+/// else to read, so longer than the app's).
+#[cfg(feature = "online")]
+const ONLINE_BUDGET: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// `--online`: the published dumps as the source of every dataset not extracted here. With
+/// no install found, dump-only channels of the newest published builds.
+#[cfg(feature = "online")]
+fn go_online(cfg: &mut starorg_mcp::store::StoreConfig) -> Result<(), String> {
+    use starorg_mcp::prebuilt::DumpPrebuilt;
+    let p = DumpPrebuilt::new(
+        Box::new(starorg_net::GitHubTransport::new()),
+        Arc::new(|| true),
+    )
+    .with_check_transport(Box::new(starorg_net::GitHubTransport::quick()))
+    .with_budget(ONLINE_BUDGET);
+    cfg.prebuilt = Some(Arc::new(p));
+    cfg.serve_dumps = true;
+    cfg.published = Some(Arc::new(starorg_mcp::online::ReleaseList::new(
+        starorg_net::GitHubTransport::new(),
+    )));
+    let online_cache = cfg.cache_dir.join("online");
+    cfg.uex_api = Some(Arc::new(starorg_mcp::online::uex::CachedUex::new(
+        UexOnline::from_env()?,
+        online_cache.join("uex"),
+    )));
+    cfg.wiki_api = Some(Arc::new(starorg_mcp::online::wiki::CachedWiki::new(
+        WikiOnline(starorg_net::web::JsonGet::new(
+            &starorg_mcp::online::wiki::HOSTS,
+        )),
+        online_cache.join("wiki"),
+    )));
+    if cfg.channels.is_empty() {
+        cfg.channels = starorg_mcp::online::dump_channels(&starorg_net::GitHubTransport::new())?;
+    }
+    Ok(())
+}
+
+/// UEX Corp's API for the uex_* tools, with the token of `UEX_TOKEN` when set (from the
+/// environment only, never from a tool's arguments).
+#[cfg(feature = "online")]
+struct UexOnline {
+    transport: starorg_net::uex::HttpTransport,
+    token: Option<String>,
+}
+
+#[cfg(feature = "online")]
+impl UexOnline {
+    fn from_env() -> Result<Self, String> {
+        let token = match std::env::var("UEX_TOKEN") {
+            Ok(t) => starorg_net::uex::clean_token(&t).map_err(|e| format!("UEX_TOKEN: {e}"))?,
+            Err(_) => None,
+        };
+        Ok(Self {
+            transport: starorg_net::uex::HttpTransport::new(),
+            token,
+        })
+    }
+}
+
+#[cfg(feature = "online")]
+impl starorg_mcp::online::uex::UexApi for UexOnline {
+    fn rows(&self, endpoint: &str) -> Result<Vec<serde_json::Value>, String> {
+        use starorg_net::uex::UexTransport;
+        let t = self.token.as_deref();
+        let a = self.transport.get(endpoint, t).map_err(|e| e.to_string())?;
+        starorg_net::uex::rows_of(endpoint, &a, t).map_err(|e| e.to_string())
+    }
+    fn has_token(&self) -> bool {
+        self.token.is_some()
+    }
+}
+
+#[cfg(feature = "online")]
+struct WikiOnline(starorg_net::web::JsonGet);
+
+#[cfg(feature = "online")]
+impl starorg_mcp::online::wiki::WikiApi for WikiOnline {
+    fn get(&self, url: &str) -> Result<serde_json::Value, String> {
+        self.0.get(url)
+    }
+}
+
+#[cfg(not(feature = "online"))]
+fn go_online(_cfg: &mut starorg_mcp::store::StoreConfig) -> Result<(), String> {
+    Err(
+        "this build of starorg-codex has no network support (built without the online feature)"
+            .into(),
+    )
+}
+
 /// `limit`: bytes per extraction worker (`--memory-limit`), `None` = no limit. `http`: serve
-/// over HTTP instead of stdio.
+/// over HTTP instead of stdio. `online`: [`go_online`].
 pub fn run(
     g: &GlobalOpts,
     channel: Option<&str>,
     limit: Option<u64>,
     http: Option<Http>,
+    online: bool,
 ) -> ExitCode {
     let Some(dirs) = AppDirs::from_env() else {
         return fail(
@@ -161,6 +253,9 @@ pub fn run(
         .with_limit(Arc::new(move || limit))
         .with_priority(starorg_core::background::Priority::Background);
     let mut cfg = starorg_mcp::config_from_env(&req, &dirs, Arc::new(extractor));
+    if online && let Err(e) = go_online(&mut cfg) {
+        return fail(g, exit::ERROR, "error", &e);
+    }
     if let Some(ch) = channel {
         if !cfg.channels.iter().any(|c| c.name.eq_ignore_ascii_case(ch)) {
             let have: Vec<&str> = cfg.channels.iter().map(|c| c.name.as_str()).collect();
