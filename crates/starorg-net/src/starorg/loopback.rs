@@ -12,6 +12,9 @@ const PAGE_OK: &str = "<!doctype html><meta charset=utf-8><title>StarOrg Codex</
 const PAGE_CANCELLED: &str = "<!doctype html><meta charset=utf-8><title>StarOrg Codex</title><body style=\"font:16px system-ui;margin:3rem\"><h1>Sign-in cancelled</h1><p>Nothing was linked. You can close this tab.</p>";
 const PAGE_BAD: &str = "<!doctype html><meta charset=utf-8><title>StarOrg Codex</title><body style=\"font:16px system-ui;margin:3rem\"><h1>This sign-in was not started by StarOrg Codex</h1><p>Nothing was linked. Start again from the app.</p>";
 
+/// Longest time one request may take to arrive (a browser sends it at once).
+const REQUEST_TIME: Duration = Duration::from_secs(5);
+
 pub struct Loopback {
     listener: TcpListener,
     port: u16,
@@ -46,8 +49,10 @@ impl Loopback {
     }
 
     /// Wait for the browser's return until `deadline` or `cancel()`. Other paths get a 404
-    /// and the wait goes on; a `state` that is not ours ends the attempt (nothing is
-    /// exchanged).
+    /// and a `/callback` with a `state` that is not ours gets an error page; the wait goes on
+    /// after both, so another program on this computer cannot end the attempt. Each request
+    /// must arrive whole within [`REQUEST_TIME`] (and by `deadline`), so a slow peer cannot
+    /// hold off Cancel.
     pub fn wait(
         &self,
         expected_state: &str,
@@ -73,7 +78,8 @@ impl Loopback {
                 continue;
             }
             let _ = stream.set_nonblocking(false);
-            let Some(req) = wire::read_request(&mut stream) else {
+            let by = deadline.min(Instant::now() + REQUEST_TIME);
+            let Some(req) = wire::read_request(&mut stream, by) else {
                 wire::respond(&mut stream, 400, "text/plain", &[], b"bad request");
                 continue;
             };
@@ -92,7 +98,7 @@ impl Loopback {
                     &[],
                     PAGE_BAD.as_bytes(),
                 );
-                return Err(StarOrgError::StateMismatch);
+                continue;
             }
             if let Some(e) = req.param("error") {
                 wire::respond(
@@ -179,14 +185,73 @@ mod tests {
         assert_eq!(r.unwrap(), "one-time-code-abcdef");
     }
 
+    /// Like [`run`], with a short deadline; also returns each answer's status line.
+    fn run_until(
+        targets: Vec<String>,
+        wait: Duration,
+    ) -> (Result<String, StarOrgError>, Vec<String>) {
+        let lb = Loopback::bind().unwrap();
+        let port = lb.port();
+        let t = std::thread::spawn(move || {
+            targets
+                .iter()
+                .map(|x| get(port, x).lines().next().unwrap_or("").to_string())
+                .collect::<Vec<_>>()
+        });
+        let r = lb.wait("expected-state-0123456789", Instant::now() + wait, &|| {
+            false
+        });
+        (r, t.join().unwrap())
+    }
+
     #[test]
-    fn state_mismatch_is_rejected() {
+    fn a_wrong_state_is_answered_and_the_wait_goes_on() {
+        let (r, answers) = run_until(
+            vec![
+                "/callback?code=one-time-code-abcdef&state=someone-elses-state-xx".into(),
+                "/callback?code=one-time-code-abcdef".into(),
+            ],
+            Duration::from_millis(1500),
+        );
+        assert!(matches!(r, Err(StarOrgError::Timeout)), "{r:?}");
+        assert_eq!(answers, ["HTTP/1.1 400 Bad Request"; 2]);
+    }
+
+    #[test]
+    fn a_right_callback_after_a_wrong_one_signs_in() {
         let r = run(vec![
-            "/callback?code=one-time-code-abcdef&state=someone-elses-state-xx".into(),
+            "/callback?code=someone-elses-code-xx&state=someone-elses-state-xx".into(),
+            "/callback?code=one-time-code-abcdef&state=expected-state-0123456789".into(),
         ]);
-        assert!(matches!(r, Err(StarOrgError::StateMismatch)), "{r:?}");
-        let r = run(vec!["/callback?code=one-time-code-abcdef".into()]);
-        assert!(matches!(r, Err(StarOrgError::StateMismatch)), "{r:?}");
+        assert_eq!(r.unwrap(), "one-time-code-abcdef");
+    }
+
+    /// A peer that sends a byte now and then does not hold the wait past the request time
+    /// limit: Cancel is seen soon after.
+    #[test]
+    fn a_slow_request_does_not_hold_off_cancel() {
+        let lb = Loopback::bind().unwrap();
+        let port = lb.port();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let sp = stop.clone();
+        let drip = std::thread::spawn(move || {
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            for b in b"GET /callback?state=x HTTP/1.1\r\n".iter().cycle() {
+                if sp.load(std::sync::atomic::Ordering::Relaxed) || s.write_all(&[*b]).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        });
+        let start = Instant::now();
+        // Cancelled while the slow peer is being read.
+        let cancel = || start.elapsed() > Duration::from_millis(300);
+        let r = lb.wait("s", Instant::now() + Duration::from_secs(60), &cancel);
+        let took = start.elapsed();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        drip.join().unwrap();
+        assert!(matches!(r, Err(StarOrgError::Cancelled(_))), "{r:?}");
+        assert!(took < REQUEST_TIME + Duration::from_secs(3), "{took:?}");
     }
 
     #[test]

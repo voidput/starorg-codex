@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::time::Duration;
+use std::time::Instant;
 
 /// Largest request head accepted.
 pub const MAX_HEAD: usize = 16 * 1024;
@@ -84,9 +84,23 @@ pub fn parse_query(q: &str) -> Option<Vec<(String, String)>> {
         .collect()
 }
 
-/// Read one request. `None` for anything malformed or too large.
-pub fn read_request(stream: &mut TcpStream) -> Option<Request> {
-    stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+/// Read up to `chunk.len()` bytes, giving up at `deadline`. `None` at the deadline, on an
+/// error or at the end of the stream.
+fn read_by(stream: &mut TcpStream, chunk: &mut [u8], deadline: Instant) -> Option<usize> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return None;
+    }
+    stream.set_read_timeout(Some(left)).ok()?;
+    match stream.read(chunk) {
+        Ok(0) | Err(_) => None,
+        Ok(n) => Some(n),
+    }
+}
+
+/// Read one request, all of it by `deadline` (a peer sending a byte at a time cannot hold
+/// the connection longer). `None` for anything malformed, too large or too slow.
+pub fn read_request(stream: &mut TcpStream, deadline: Instant) -> Option<Request> {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     let head_end = loop {
@@ -96,10 +110,7 @@ pub fn read_request(stream: &mut TcpStream) -> Option<Request> {
         if buf.len() > MAX_HEAD {
             return None;
         }
-        let n = stream.read(&mut chunk).ok()?;
-        if n == 0 {
-            return None;
-        }
+        let n = read_by(stream, &mut chunk, deadline)?;
         buf.extend_from_slice(&chunk[..n]);
     };
     let head = std::str::from_utf8(&buf[..head_end]).ok()?;
@@ -130,10 +141,7 @@ pub fn read_request(stream: &mut TcpStream) -> Option<Request> {
         return None;
     }
     while req.body.len() < len {
-        let n = stream.read(&mut chunk).ok()?;
-        if n == 0 {
-            return None;
-        }
+        let n = read_by(stream, &mut chunk, deadline)?;
         req.body.extend_from_slice(&chunk[..n]);
     }
     req.body.truncate(len);

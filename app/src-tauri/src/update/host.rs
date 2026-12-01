@@ -173,6 +173,19 @@ mod tests {
         }
     }
 
+    /// The updater only installs a package whose signature names the version announced, so
+    /// a newer version number cannot be paired with an older signed package. The builder has
+    /// no setter for it; release.yml's `--config` merges over this object and keeps the key.
+    #[test]
+    fn updater_requires_a_signed_version() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let c: tauri_plugin_updater::Config =
+            serde_json::from_value(conf["plugins"]["updater"].clone()).unwrap();
+        assert!(c.require_signed_version);
+        assert!(!c.allow_downgrades);
+    }
+
     #[test]
     fn placeholders_are_not_keys() {
         assert!(!pubkey_is_real(PLACEHOLDER));

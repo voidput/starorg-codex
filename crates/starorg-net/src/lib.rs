@@ -12,6 +12,11 @@
 //!   updates" is on);
 //! - `raw.githubusercontent.com`: the dataset files at that commit.
 //!
+//! The dumps repo is reached by name but trusted by id: before the first release, tag, tree
+//! or file request, `api.github.com/repos/{owner}/{name}` must answer with
+//! [`DUMPS_REPO_ID`]. No redirect is followed (GitHub answers a renamed repository with one,
+//! and the old name can be taken by someone else).
+//!
 //! [`patch_repos`] reads patch repos (spec patch-repos) while Settings -> Network ->
 //! "Download patches from patch repositories" is on (the default; it covers the official
 //! repository only until the person adds another): from `api.github.com` the repository's
@@ -36,10 +41,16 @@ pub mod starorg;
 pub mod uex;
 pub mod web;
 
+#[cfg(test)]
+mod test_server;
+
 use serde::Deserialize;
 use starorg_core::source::SourceError;
-use starorg_core::source::dump::{DUMPS_REPO, DumpTransport, ReleaseInfo, TreeEntry};
+use starorg_core::source::dump::{
+    DUMPS_REPO, DUMPS_REPO_ID, DumpTransport, ReleaseInfo, TreeEntry,
+};
 use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
@@ -51,43 +62,90 @@ const MAX_API_BYTES: u64 = 4 * 1024 * 1024;
 /// GitHub transport for the dumps repo.
 pub struct GitHubTransport {
     agent: ureq::Agent,
+    api: String,
+    raw: String,
     repo: String,
+    repo_id: u64,
+    /// The repository answered with `repo_id` (checked once per transport).
+    verified: AtomicBool,
 }
 
 impl GitHubTransport {
     pub fn new() -> Self {
-        Self::for_repo(DUMPS_REPO)
-    }
-
-    pub fn for_repo(repo: &str) -> Self {
-        Self::with_timeouts(repo, Duration::from_secs(60), Duration::from_secs(10))
+        Self::with_timeouts(Duration::from_secs(60), Duration::from_secs(10))
     }
 
     /// For the background check whether a cached dump was published again: a few small
     /// requests, given up after 5 s (the cached copy is served meanwhile).
     pub fn quick() -> Self {
-        Self::with_timeouts(DUMPS_REPO, Duration::from_secs(5), Duration::from_secs(5))
+        Self::with_timeouts(Duration::from_secs(5), Duration::from_secs(5))
     }
 
-    fn with_timeouts(repo: &str, global: Duration, connect: Duration) -> Self {
+    fn with_timeouts(global: Duration, connect: Duration) -> Self {
+        Self::build(API, RAW, DUMPS_REPO, DUMPS_REPO_ID, global, connect, true)
+    }
+
+    /// A loopback test server in place of both hosts (plain HTTP).
+    #[cfg(test)]
+    fn with_hosts(api: &str, raw: &str, repo: &str, repo_id: u64) -> Self {
+        let t = Duration::from_secs(10);
+        Self::build(api, raw, repo, repo_id, t, t, false)
+    }
+
+    fn build(
+        api: &str,
+        raw: &str,
+        repo: &str,
+        repo_id: u64,
+        global: Duration,
+        connect: Duration,
+        https_only: bool,
+    ) -> Self {
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(RootCerts::PlatformVerifier)
             .build();
         let agent = ureq::Agent::config_builder()
             .tls_config(tls)
-            .https_only(true)
+            .https_only(https_only)
             .timeout_global(Some(global))
             // An unreachable GitHub fails fast: callers fall back to local data.
             .timeout_connect(Some(connect))
             .user_agent(concat!("starorg-codex/", env!("CARGO_PKG_VERSION")))
             .http_status_as_error(false)
+            // A renamed repository answers with a redirect; the old name may be someone
+            // else's by now, so it is an error, never followed.
+            .max_redirects(0)
             .build()
             .into();
         Self {
             agent,
+            api: api.to_string(),
+            raw: raw.to_string(),
             repo: repo.to_string(),
+            repo_id,
+            verified: AtomicBool::new(false),
         }
+    }
+
+    /// The repository behind the name is still the one pinned by id. A failure is not
+    /// remembered, so the next request asks again.
+    fn verify(&self) -> Result<(), SourceError> {
+        if self.verified.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let url = format!("{}/repos/{}", self.api, self.repo);
+        let r: ApiRepo = self
+            .get_json(&url)?
+            .ok_or_else(|| SourceError::Unavailable(format!("{} not found", self.repo)))?;
+        if r.id != self.repo_id {
+            return Err(SourceError::Check(format!(
+                "{} is repository {}, not the dumps repository {}",
+                self.repo, r.id, self.repo_id
+            )));
+        }
+        self.verified.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
     fn get(&self, url: &str, max: u64) -> Result<Option<Vec<u8>>, SourceError> {
@@ -99,6 +157,11 @@ impl GitHubTransport {
             .call()
             .map_err(net)?;
         let status = resp.status().as_u16();
+        if (300..400).contains(&status) {
+            return Err(SourceError::Check(format!(
+                "{url}: GitHub answered with a redirect (HTTP {status}), which is not followed; the repository may have moved"
+            )));
+        }
         if status == 404 {
             return Ok(None);
         }
@@ -145,6 +208,11 @@ fn url_safe(s: &str) -> Result<&str, SourceError> {
     } else {
         Err(SourceError::Check(format!("refusing URL part {s:?}")))
     }
+}
+
+#[derive(Deserialize)]
+struct ApiRepo {
+    id: u64,
 }
 
 #[derive(Deserialize)]
@@ -207,11 +275,12 @@ const RELEASE_PAGES: usize = 3;
 
 impl DumpTransport for GitHubTransport {
     fn releases(&self) -> Result<Vec<ReleaseInfo>, SourceError> {
+        self.verify()?;
         let mut out = Vec::new();
         for page in 1..=RELEASE_PAGES {
             let url = format!(
-                "{API}/repos/{}/releases?per_page={RELEASES_PER_PAGE}&page={page}",
-                self.repo
+                "{}/repos/{}/releases?per_page={RELEASES_PER_PAGE}&page={page}",
+                self.api, self.repo
             );
             let got = self.get_json::<Vec<ApiRelease>>(&url)?.unwrap_or_default();
             let last = got.len() < RELEASES_PER_PAGE;
@@ -224,12 +293,24 @@ impl DumpTransport for GitHubTransport {
     }
 
     fn release(&self, tag: &str) -> Result<Option<ReleaseInfo>, SourceError> {
-        let url = format!("{API}/repos/{}/releases/tags/{}", self.repo, url_safe(tag)?);
+        self.verify()?;
+        let url = format!(
+            "{}/repos/{}/releases/tags/{}",
+            self.api,
+            self.repo,
+            url_safe(tag)?
+        );
         Ok(self.get_json::<ApiRelease>(&url)?.map(ApiRelease::info))
     }
 
     fn tag_commit(&self, tag: &str) -> Result<String, SourceError> {
-        let url = format!("{API}/repos/{}/commits/{}", self.repo, url_safe(tag)?);
+        self.verify()?;
+        let url = format!(
+            "{}/repos/{}/commits/{}",
+            self.api,
+            self.repo,
+            url_safe(tag)?
+        );
         self.get_json::<ApiCommit>(&url)?
             .map(|c| c.sha)
             .ok_or_else(|| SourceError::Unavailable(format!("tag {tag} not found")))
@@ -238,11 +319,13 @@ impl DumpTransport for GitHubTransport {
     /// `commits/<ref>` answers 422 for a missing ref, so the ref is looked up first (404 when
     /// there is none), then resolved to its commit (an annotated tag dereferenced).
     fn find_tag_commit(&self, tag: &str) -> Result<Option<String>, SourceError> {
+        self.verify()?;
         if self.tag_ref(tag)?.is_none() {
             return Ok(None);
         }
         let url = format!(
-            "{API}/repos/{}/commits/refs/tags/{}",
+            "{}/repos/{}/commits/refs/tags/{}",
+            self.api,
             self.repo,
             url_safe(tag)?
         );
@@ -253,13 +336,21 @@ impl DumpTransport for GitHubTransport {
 
     /// `git/ref/tags/<tag>`: the object the ref names (404: no such tag).
     fn tag_ref(&self, tag: &str) -> Result<Option<String>, SourceError> {
-        let url = format!("{API}/repos/{}/git/ref/tags/{}", self.repo, url_safe(tag)?);
+        self.verify()?;
+        let url = format!(
+            "{}/repos/{}/git/ref/tags/{}",
+            self.api,
+            self.repo,
+            url_safe(tag)?
+        );
         Ok(self.get_json::<ApiRef>(&url)?.map(|r| r.object.sha))
     }
 
     fn tree(&self, commit: &str) -> Result<Vec<TreeEntry>, SourceError> {
+        self.verify()?;
         let url = format!(
-            "{API}/repos/{}/git/trees/{}?recursive=1",
+            "{}/repos/{}/git/trees/{}?recursive=1",
+            self.api,
             self.repo,
             url_safe(commit)?
         );
@@ -283,8 +374,10 @@ impl DumpTransport for GitHubTransport {
     }
 
     fn file(&self, commit: &str, path: &str, max: u64) -> Result<Vec<u8>, SourceError> {
+        self.verify()?;
         let url = format!(
-            "{RAW}/{}/{}/{}",
+            "{}/{}/{}/{}",
+            self.raw,
             self.repo,
             url_safe(commit)?,
             url_safe(path)?
@@ -297,6 +390,8 @@ impl DumpTransport for GitHubTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_server::{Answer, Server, moved, ok};
+    use std::collections::BTreeMap;
 
     #[test]
     fn url_parts_are_checked() {
@@ -306,6 +401,117 @@ mod tests {
         assert!(url_safe("a?b").is_err());
         assert!(url_safe("a b").is_err());
         assert!(url_safe("").is_err());
+    }
+
+    const C: &str = "0123456789abcdef0123456789abcdef01234567";
+    const R: &str = "/api/repos/someorg/dumps";
+
+    fn transport(srv: &Server, id: u64) -> GitHubTransport {
+        GitHubTransport::with_hosts(
+            &format!("{}/api", srv.base),
+            &format!("{}/raw", srv.base),
+            "someorg/dumps",
+            id,
+        )
+    }
+
+    fn routes(id: u64) -> BTreeMap<String, Answer> {
+        BTreeMap::from([
+            (
+                R.to_string(),
+                ok(format!(r#"{{"id": {id}, "full_name": "someorg/dumps"}}"#)),
+            ),
+            (
+                format!("{R}/releases/tags/1.0"),
+                ok(r#"{"tag_name": "1.0", "name": "One", "body": "- Channel: LIVE"}"#),
+            ),
+            (
+                format!("{R}/git/trees/{C}"),
+                ok(r#"{"tree": [{"path": "a.json", "type": "blob", "sha": "x", "size": 2}]}"#),
+            ),
+            (format!("/raw/someorg/dumps/{C}/a.json"), ok("{}")),
+        ])
+    }
+
+    /// The repository's id is asked for once, before anything else, and then trusted.
+    #[test]
+    fn the_pinned_repository_is_checked_once_first() {
+        let srv = Server::start(routes(42));
+        let t = transport(&srv, 42);
+        assert_eq!(t.release("1.0").unwrap().unwrap().title, "One");
+        assert!(t.release("1.0").unwrap().is_some());
+        assert_eq!(t.tree(C).unwrap()[0].path, "a.json");
+        assert_eq!(t.file(C, "a.json", 10).unwrap(), b"{}");
+        let paths: Vec<String> = srv.seen().into_iter().map(|(p, _)| p).collect();
+        assert_eq!(
+            paths,
+            [
+                R.to_string(),
+                format!("{R}/releases/tags/1.0"),
+                format!("{R}/releases/tags/1.0"),
+                format!("{R}/git/trees/{C}"),
+                format!("/raw/someorg/dumps/{C}/a.json"),
+            ]
+        );
+    }
+
+    /// Another repository under the name (the old one renamed, the name taken): nothing
+    /// from it is read, and the next call asks again.
+    #[test]
+    fn another_repository_under_the_name_is_refused() {
+        let srv = Server::start(routes(7));
+        let t = transport(&srv, 42);
+        for _ in 0..2 {
+            let e = t.release("1.0").unwrap_err();
+            assert!(
+                matches!(&e, SourceError::Check(m) if m.contains("not the dumps")),
+                "{e:?}"
+            );
+            assert!(matches!(t.tree(C), Err(SourceError::Check(_))));
+            assert!(matches!(
+                t.file(C, "a.json", 10),
+                Err(SourceError::Check(_))
+            ));
+            assert!(matches!(t.releases(), Err(SourceError::Check(_))));
+        }
+        assert!(srv.seen().iter().all(|(p, _)| p == R), "{:?}", srv.seen());
+    }
+
+    /// GitHub redirects a renamed repository; the redirect is an error, never followed.
+    #[test]
+    fn redirects_are_refused_not_followed() {
+        for status in [301, 302, 307, 308] {
+            let mut r = routes(42);
+            r.insert(R.to_string(), moved(status, "/api/repositories/42"));
+            r.insert("/api/repositories/42".to_string(), ok(r#"{"id": 42}"#));
+            let srv = Server::start(r);
+            let e = transport(&srv, 42).release("1.0").unwrap_err();
+            assert!(
+                matches!(&e, SourceError::Check(m) if m.contains("redirect")),
+                "{e:?}"
+            );
+            assert_eq!(srv.seen().len(), 1, "{status}: not followed");
+
+            let mut r = routes(42);
+            r.insert(
+                format!("/raw/someorg/dumps/{C}/a.json"),
+                moved(status, "/elsewhere"),
+            );
+            let srv = Server::start(r);
+            let e = transport(&srv, 42).file(C, "a.json", 10).unwrap_err();
+            assert!(
+                matches!(&e, SourceError::Check(m) if m.contains("redirect")),
+                "{e:?}"
+            );
+            assert!(srv.seen().iter().all(|(p, _)| p != "/elsewhere"));
+        }
+    }
+
+    /// Real network: the dumps repository still has the id compiled in.
+    #[test]
+    #[ignore = "network"]
+    fn dumps_repo_id_matches() {
+        GitHubTransport::new().verify().unwrap();
     }
 
     /// Real network: the published LIVE 4.10.200.58746 dump fetches and verifies.

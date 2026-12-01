@@ -75,7 +75,9 @@ and 12 (release, updater); this note is the as-built reference and the owner's c
 
 The bundle type is the one Tauri stamps into the binary at bundling. The manifest used is the
 checked release's own `https://github.com/<repo>/releases/download/<tag>/latest.json`, and the
-install is refused if it names another version.
+install is refused if it names another version, or if the package's signature does not name that
+same version (`requireSignedVersion` in `tauri.conf.json`), so an older signed package cannot be
+passed off as a newer one.
 
 ## Signing setup (owner, once)
 
