@@ -1,7 +1,7 @@
 //! HTTPS transport for [`starorg_core::source::dump`] (addendum §1).
 //!
-//! This is the only crate with an HTTP client outside the updater plugin. The CLI never
-//! links it; the app links it for its network switches. For the dumps (Developer mode's Diff
+//! This is the only crate with an HTTP client outside the updater plugin. The CLI links it
+//! only with its `online` feature (`mcp --online`); the app links it for its network switches. For the dumps (Developer mode's Diff
 //! while "Download published LIVE builds for Diff" is on; prebuilt datasets of the installed
 //! build while Settings -> Game data -> "Download prebuilt game data" is on, the default,
 //! `starorg_mcp::prebuilt`) and the update check it talks to two hosts, both read only:
@@ -54,6 +54,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
+/// The TLS setup of every client in this crate: the OS trust store, never a bundled
+/// certificate list. Windows uses SChannel (native-tls); elsewhere rustls on ring with
+/// rustls-platform-verifier, so the static musl CLI needs no OpenSSL.
+pub(crate) fn tls_config() -> TlsConfig {
+    let builder = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier);
+    #[cfg(windows)]
+    let builder = builder.provider(TlsProvider::NativeTls);
+    #[cfg(not(windows))]
+    let builder = builder
+        .provider(TlsProvider::Rustls)
+        .unversioned_rustls_crypto_provider(std::sync::Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ));
+    builder.build()
+}
+
 const API: &str = "https://api.github.com";
 const RAW: &str = "https://raw.githubusercontent.com";
 /// Largest API response read (the tree listing of a build is about 10 KB).
@@ -101,12 +117,8 @@ impl GitHubTransport {
         connect: Duration,
         https_only: bool,
     ) -> Self {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
         let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(tls_config())
             .https_only(https_only)
             .timeout_global(Some(global))
             // An unreachable GitHub fails fast: callers fall back to local data.

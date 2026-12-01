@@ -23,7 +23,6 @@ use std::collections::HashSet;
 use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// The UEX API, version 2.
 pub const BASE: &str = "https://api.uexcorp.space/2.0";
@@ -147,12 +146,8 @@ impl HttpTransport {
     }
 
     fn build(base: &str, https_only: bool) -> Self {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
         let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(crate::tls_config())
             .https_only(https_only)
             .timeout_global(Some(Duration::from_secs(120)))
             .user_agent(concat!("starorg-codex/", env!("CARGO_PKG_VERSION")))

@@ -103,6 +103,20 @@ jobs:
             echo "$other"
             exit 1
           fi
+      # The release CLI for Linux is a static musl build (release.yml). It has no OpenSSL to
+      # link, so a C dependency that needs one (openssl-sys via native-tls) breaks only the
+      # release; 1.10.0 shipped without its Linux CLI that way. Build scripts run on check.
+      - name: musl tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: CLI checks for the musl release target
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          if cargo tree -p starorg-cli --locked -e normal --target x86_64-unknown-linux-musl -i openssl-sys >/dev/null 2>&1; then
+            echo "::error::openssl-sys is in the musl CLI tree"
+            cargo tree -p starorg-cli --locked -e normal --target x86_64-unknown-linux-musl -i openssl-sys
+            exit 1
+          fi
+          cargo check --release --locked -p starorg-cli --target x86_64-unknown-linux-musl
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through
       # dev-dependencies; a release build of the CLI or the app must never carry them.
       - name: No test hooks in release builds

@@ -14,12 +14,20 @@ starorg-core.workspace = true
 serde.workspace = true
 # preserve_order: the UEX files keep sc-gamedata's key order.
 serde_json = { workspace = true, features = ["preserve_order"] }
-# The OS TLS stack and trust store (SChannel on Windows, OpenSSL on Linux); no bundled
-# certificate list.
-ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
 # StarOrg Tools sign-in: PKCE S256 and random verifier/state.
 sha2.workspace = true
 getrandom.workspace = true
+
+# The OS trust store everywhere, no bundled certificate list (`tls_config` in lib.rs).
+# Windows: the OS TLS stack (SChannel).
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+
+# Elsewhere: rustls on ring with rustls-platform-verifier (the system certificates). No
+# OpenSSL, so the static musl CLI release builds; no webpki-roots.
+[target.'cfg(not(windows))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [features]
 # A local stand-in for StarOrg Tools on 127.0.0.1 (starorg::mock), for tests only: the app

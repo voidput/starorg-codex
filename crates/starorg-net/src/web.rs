@@ -4,7 +4,6 @@
 
 use std::io::Read;
 use std::time::Duration;
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// Largest answer read.
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
@@ -17,12 +16,8 @@ pub struct JsonGet {
 impl JsonGet {
     /// Only URLs starting with one of `hosts` (`https://starcitizen.tools/`) are asked.
     pub fn new(hosts: &[&str]) -> Self {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
         let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(crate::tls_config())
             .https_only(true)
             .timeout_global(Some(Duration::from_secs(30)))
             .timeout_connect(Some(Duration::from_secs(10)))
