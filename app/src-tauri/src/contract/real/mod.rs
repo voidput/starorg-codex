@@ -535,6 +535,19 @@ fn switch_patch(p: &mut Profile, lp: &patch::LoadedPatch, on: bool) {
     }
 }
 
+/// An option's switch in the profile (`<qid>#<option>` in the same lists as the patches'):
+/// only a switch that differs from the option's default is stored.
+fn switch_option(p: &mut Profile, lp: &patch::LoadedPatch, o: &patch::PatchOption, on: bool) {
+    let q = patch::option_qid(&lp.qid, &o.id);
+    p.patches_enabled.retain(|x| *x != q);
+    p.patches_disabled.retain(|x| *x != q);
+    if on && !o.default {
+        p.patches_enabled.push(q);
+    } else if !on && o.default {
+        p.patches_disabled.push(q);
+    }
+}
+
 fn io(e: impl std::fmt::Display) -> AppError {
     err(ErrorCode::Internal, e.to_string())
 }
@@ -3101,7 +3114,18 @@ impl Backend for RealBackend {
                 format!("no patch {} for {}", req.id, ch.name),
             ));
         };
-        switch_patch(&mut p, lp, req.enabled);
+        match &req.option {
+            Some(o) => {
+                let Some(opt) = lp.file.options.iter().find(|x| &x.id == o) else {
+                    return Err(err(
+                        ErrorCode::NotFound,
+                        format!("patch {} has no option {o}", req.id),
+                    ));
+                };
+                switch_option(&mut p, lp, opt, req.enabled);
+            }
+            None => switch_patch(&mut p, lp, req.enabled),
+        }
         self.save_profile(SaveProfileRequest {
             target: req.target.clone(),
             profile: p,

@@ -198,6 +198,12 @@ The list shows at once. Working out each patch's state needs the build's full te
 the first visit after a start or a change the badges read *Checking…* for a moment and then
 fill in.
 
+A patch can have **options**: parts you switch on and off on their own, as checkboxes under
+its title (they work while the patch is on). For example one patch can shorten the other cave
+minerals' names and, as a second option, mark Carinite (Pure) with `!!`. Changing an option
+takes effect on the next apply, like a patch switch. Patches with options need app 1.9.0 or
+later; an older app does not list them.
+
 ### Patch repositories
 
 Fixes can also come from public GitHub repositories of patch files, so a fix reaches you

@@ -291,6 +291,7 @@ impl Fake {
                 target: self.live(),
                 id: id.into(),
                 enabled: on,
+                option: None,
             })
             .unwrap()
     }
@@ -703,6 +704,7 @@ fn patch_switches_follow_defaults_and_the_built_in_pair() {
             target: live,
             id: "official/nope".into(),
             enabled: false,
+            option: None,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::NotFound);

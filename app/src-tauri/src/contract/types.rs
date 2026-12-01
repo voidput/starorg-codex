@@ -1295,6 +1295,20 @@ pub struct PatchView {
     /// With state `overridden`: the qids of the patches that took its keys.
     #[serde(default)]
     pub overridden_by: Vec<String>,
+    /// Parts of the patch a person switches on and off on their own (schema 2).
+    #[serde(default)]
+    pub options: Vec<PatchOptionView>,
+}
+
+/// One option of a patch and its switch on this channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchOptionView {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    /// On until switched off.
+    pub default: bool,
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1328,6 +1342,9 @@ pub struct PatchToggle {
     pub target: ChannelRef,
     pub id: String,
     pub enabled: bool,
+    /// Switch this option of the patch, not the patch itself.
+    #[serde(default)]
+    pub option: Option<String>,
 }
 
 /// Loc ops a user patch made in the app can use (spec 4.5; `append_from` needs a file).

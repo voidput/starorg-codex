@@ -394,6 +394,7 @@ fn mock_patch_repos_add_review_accept_remove() {
             target: live(),
             id: pure.id.clone(),
             enabled: true,
+            option: None,
         })
         .unwrap();
     assert!(on.enabled);
@@ -403,6 +404,7 @@ fn mock_patch_repos_add_review_accept_remove() {
         target: live(),
         id: pure.id.clone(),
         enabled: false,
+        option: None,
     })
     .unwrap();
     let p = b.get_profile(live()).unwrap();
@@ -455,6 +457,7 @@ fn mock_patch_repos_add_review_accept_remove() {
         target: live(),
         id: "someorg/synthetic-pack/syn-short-ships".into(),
         enabled: false,
+        option: None,
     })
     .unwrap();
     let v = b
@@ -3330,4 +3333,42 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         b.blueprint_finder(req(&["NOPE"])).unwrap_err().code,
         ErrorCode::NotFound
     );
+}
+
+/// The mock's official sample patch has two options: switching one stores `<qid>#<option>`
+/// (as the real backend does) and the list shows it; an unknown option is refused.
+#[test]
+fn a_patch_option_switches_in_the_mock() {
+    let b = MockBackend::default();
+    let live = ChannelRef {
+        install: "inst-7f3a".into(),
+        channel: "LIVE".into(),
+    };
+    let list = b.list_patches(live.clone()).unwrap();
+    let p = list
+        .iter()
+        .find(|p| !p.options.is_empty())
+        .expect("a sample patch with options")
+        .clone();
+    let mark = p.options.iter().find(|o| !o.default).unwrap().id.clone();
+    let np = b
+        .set_patch_enabled(PatchToggle {
+            target: live.clone(),
+            id: p.id.clone(),
+            enabled: true,
+            option: Some(mark.clone()),
+        })
+        .unwrap();
+    assert!(np.options.iter().find(|o| o.id == mark).unwrap().enabled);
+    let prof = b.get_profile(live.clone()).unwrap();
+    assert!(prof.patches_enabled.contains(&format!("{}#{mark}", p.id)));
+    let e = b
+        .set_patch_enabled(PatchToggle {
+            target: live,
+            id: p.id,
+            enabled: true,
+            option: Some("nope".into()),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
 }

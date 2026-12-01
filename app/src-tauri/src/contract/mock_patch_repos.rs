@@ -45,6 +45,16 @@ fn pin(commit: &str, date: &str) -> RepoPinView {
     }
 }
 
+fn option(id: &str, title: &str, d: &str, default: bool) -> PatchOptionView {
+    PatchOptionView {
+        id: id.into(),
+        title: title.into(),
+        description: d.into(),
+        default,
+        enabled: default,
+    }
+}
+
 fn repo_patch(repo: &str, id: &str, title: &str, d: &str, default_on: bool) -> PatchView {
     PatchView {
         id: format!("{repo}/{id}"),
@@ -58,6 +68,7 @@ fn repo_patch(repo: &str, id: &str, title: &str, d: &str, default_on: bool) -> P
         replaces_builtin: false,
         default_on,
         overridden_by: Vec::new(),
+        options: Vec::new(),
     }
 }
 
@@ -211,13 +222,30 @@ impl Default for RepoMock {
             repos: vec![
                 MockRepo {
                     view: official,
-                    patches: vec![repo_patch(
-                        OFFICIAL_KEY,
-                        "syn-pure-ore",
-                        "Pure ore names",
-                        "Drops the word \"Raw\" from synthetic ore names (taste, off by default).",
-                        false,
-                    )],
+                    patches: vec![PatchView {
+                        // Two options (schema 2): each its own switch inside the patch.
+                        options: vec![
+                            option(
+                                "short",
+                                "Short names",
+                                "Synthetic ores get a three-letter name.",
+                                true,
+                            ),
+                            option(
+                                "mark",
+                                "Mark the pure ore",
+                                "The pure ore gets !! around its name.",
+                                false,
+                            ),
+                        ],
+                        ..repo_patch(
+                            OFFICIAL_KEY,
+                            "syn-pure-ore",
+                            "Pure ore names",
+                            "Drops the word \"Raw\" from synthetic ore names (taste, off by default).",
+                            false,
+                        )
+                    }],
                     next: None,
                 },
                 MockRepo {
@@ -279,6 +307,12 @@ impl RepoMock {
                 v.enabled = !has(&p.patches_disabled) && (has(&p.patches_enabled) || v.default_on);
                 if !v.enabled {
                     v.state = PatchState::Disabled;
+                }
+                let qid = v.id.clone();
+                for o in &mut v.options {
+                    let q = starorg_core::patch::option_qid(&qid, &o.id);
+                    o.enabled = !p.patches_disabled.contains(&q)
+                        && (p.patches_enabled.contains(&q) || o.default);
                 }
                 v
             })

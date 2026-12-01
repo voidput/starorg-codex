@@ -1888,11 +1888,83 @@ fn table_cache_follows_edits_inside_and_outside_the_app() {
             target: f.live(),
             id: on.id.clone(),
             enabled: false,
+            option: None,
         })
         .unwrap();
     let after = f.backend.list_patches(f.live()).unwrap();
     let p = after.iter().find(|p| p.id == on.id).unwrap();
     assert_eq!((p.enabled, p.state), (false, PatchState::Disabled));
+}
+
+/// An own patch with options (a `.patch2.toml` file): the list shows each option and its
+/// default; switching one stores `<id>#<option>` only while it differs from the default, and
+/// an unknown option is refused.
+#[test]
+fn a_patch_option_switches_on_its_own() {
+    let f = Fake::new();
+    f.setup_live();
+    let dir = f.dirs.user_patches();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("cave.patch2.toml"),
+        "schema = 2\nid = \"cave\"\ntitle = \"Cave\"\n\
+         [[options]]\nid = \"short\"\ntitle = \"Short names\"\n\
+         [[options]]\nid = \"mark\"\ntitle = \"Mark\"\ndefault = false\n\
+         [[loc]]\nid = \"s\"\noption = \"short\"\nkey = \"name_a\"\nop = \"append\"\nvalue = \" S\"\n\
+         [[loc]]\nid = \"m\"\noption = \"mark\"\nkey = \"name_b\"\nop = \"append\"\nvalue = \" M\"\n",
+    )
+    .unwrap();
+    let opts = |f: &Fake| -> Vec<(String, bool, bool)> {
+        let list = f.backend.list_patches(f.live()).unwrap();
+        let p = list
+            .iter()
+            .find(|p| p.id == "cave")
+            .expect("the patch is listed");
+        p.options
+            .iter()
+            .map(|o| (o.id.clone(), o.default, o.enabled))
+            .collect()
+    };
+    assert_eq!(
+        opts(&f),
+        [("short".into(), true, true), ("mark".into(), false, false)]
+    );
+    let toggle = |option: &str, enabled: bool| PatchToggle {
+        target: f.live(),
+        id: "cave".into(),
+        enabled,
+        option: Some(option.into()),
+    };
+    f.backend.set_patch_enabled(toggle("mark", true)).unwrap();
+    f.backend.set_patch_enabled(toggle("short", false)).unwrap();
+    assert_eq!(
+        opts(&f),
+        [("short".into(), true, false), ("mark".into(), false, true)]
+    );
+    let p = f.backend.get_profile(f.live()).unwrap();
+    assert!(
+        p.patches_enabled.contains(&"cave#mark".to_string()),
+        "{p:?}"
+    );
+    assert!(
+        p.patches_disabled.contains(&"cave#short".to_string()),
+        "{p:?}"
+    );
+    // Back to the defaults: nothing stored.
+    f.backend.set_patch_enabled(toggle("mark", false)).unwrap();
+    f.backend.set_patch_enabled(toggle("short", true)).unwrap();
+    let p = f.backend.get_profile(f.live()).unwrap();
+    assert!(
+        !p.patches_enabled
+            .iter()
+            .chain(&p.patches_disabled)
+            .any(|x| x.starts_with("cave#"))
+    );
+    let e = f
+        .backend
+        .set_patch_enabled(toggle("nope", true))
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
 }
 
 #[test]
@@ -1905,6 +1977,7 @@ fn unknown_patch_id_is_refused_and_not_saved() {
             target: f.live(),
             id: "user-x".into(),
             enabled: false,
+            option: None,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::NotFound);
