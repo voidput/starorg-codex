@@ -1487,6 +1487,21 @@ fn starorg_switching_environment_signs_out_and_a_revoked_token_asks_again() {
 }
 
 #[test]
+fn starorg_signing_in_again_revokes_the_previous_token() {
+    let m = starorg_server();
+    let f = starorg_fake(&m);
+    set_sync(&f, true, |s| s.push_blueprints = true);
+    f.backend.starorg_login("LIVE".into()).unwrap();
+    assert_eq!(m.valid_tokens(), 1);
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected, "{st:?}");
+    assert_eq!(m.state().revoked, 1, "the first token was revoked");
+    assert_eq!(m.valid_tokens(), 1, "only the new token is valid");
+    // The new token is the one kept and used.
+    f.backend.starorg_push("LIVE".into()).unwrap();
+}
+
+#[test]
 fn starorg_sign_out_with_the_switch_off_says_it_did_not_revoke() {
     let m = starorg_server();
     let f = starorg_fake(&m);
@@ -2411,8 +2426,10 @@ fn local_mcp_server_is_off_until_switched_on_and_needs_its_token() {
     assert!(out.contains("LIVE") && out.contains("PTU"));
     // No dataset was extracted to answer `status`.
     assert!(!f.dirs.cache.join("mcp").join("LIVE").exists());
+    // The refused request is counted, not listed.
     let st = f.backend.mcp_status().unwrap();
-    assert_eq!(st.requests.len(), 2);
+    assert_eq!(st.requests.len(), 1);
+    assert_eq!(st.refused, 1);
     assert!(
         f.backend
             .activity(10)

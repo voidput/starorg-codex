@@ -24,7 +24,8 @@ pub struct Http {
 }
 
 /// The token of an HTTP run when the user gives one (so a saved client config keeps working
-/// across starts).
+/// across starts). Server side only: Claude Code reads the token from
+/// `setup::CLIENT_TOKEN_ENV`, so a client variable left in a shell profile never fixes it.
 pub const TOKEN_ENV: &str = "STARORG_MCP_TOKEN";
 
 /// `--for`: which Claude the paste-in prompt is written for.
@@ -56,23 +57,23 @@ pub fn print_setup_prompt(g: &GlobalOpts, who: PromptFor) -> ExitCode {
     ExitCode::from(exit::OK)
 }
 
-/// The run's token: `STARORG_MCP_TOKEN` when set (refused when it is short or has anything but
-/// letters and digits), else a random one.
-fn http_token() -> Result<String, String> {
+/// The run's token and whether it is fixed: `STARORG_MCP_TOKEN` when set (refused when it is
+/// short or has anything but letters and digits), else a random one.
+fn http_token() -> Result<(String, bool), String> {
     match std::env::var(TOKEN_ENV) {
         Ok(t) if !t.is_empty() => {
             if t.len() < 32 || !t.bytes().all(|b| b.is_ascii_alphanumeric()) {
                 return Err(format!("{TOKEN_ENV} must be 32 or more letters and digits"));
             }
-            Ok(t)
+            Ok((t, true))
         }
-        _ => starorg_mcp::http::new_token(),
+        _ => starorg_mcp::http::new_token().map(|t| (t, false)),
     }
 }
 
 /// Serve over HTTP until the process is stopped.
 fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http) -> ExitCode {
-    let token = match http_token() {
+    let (token, fixed_token) = match http_token() {
         Ok(t) => t,
         Err(e) => return fail(g, exit::USAGE, "usage", &e),
     };
@@ -95,21 +96,26 @@ fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http)
         }
     };
     let (url, token) = (srv.url(), srv.token().to_string());
-    let add = starorg_mcp::setup::claude_code_http(&url, &token);
-    let prompt = http
-        .prompt
-        .then(|| starorg_mcp::setup::http_prompt(&url, &token));
+    let add = starorg_mcp::setup::claude_code_http(&url);
+    let prompt = http.prompt.then(|| starorg_mcp::setup::http_prompt(&url));
     if g.json {
         println!(
             "{}",
             serde_json::json!({ "schema": crate::commands::JSON_SCHEMA, "command": "mcp",
-                "transport": "http", "url": url, "token": token, "claude_code": add,
-                "setup_prompt": prompt })
+                "transport": "http", "url": url, "token": token, "fixed_token": fixed_token,
+                "claude_code": add, "setup_prompt": prompt })
         );
     } else {
         println!("MCP server: {url}");
         println!("Token:      {token}");
+        if fixed_token {
+            println!("            (fixed token from {TOKEN_ENV}, not new at this start)");
+        }
         println!("Claude Code: {add}");
+        println!(
+            "             (start Claude Code with the token in {})",
+            starorg_mcp::setup::CLIENT_TOKEN_ENV
+        );
         match &prompt {
             Some(p) => println!("\nPaste this into Claude Code:\n\n{p}"),
             None => println!("A prompt that has Claude Code connect itself: add --setup-prompt"),
@@ -124,13 +130,105 @@ fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http)
     }
 }
 
+/// How long one build's dump downloads may take in all (a standalone server has nothing
+/// else to read, so longer than the app's).
+#[cfg(feature = "online")]
+const ONLINE_BUDGET: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// `--online`: the published dumps as the source of every dataset not extracted here. With
+/// no install found, dump-only channels of the newest published builds.
+#[cfg(feature = "online")]
+fn go_online(cfg: &mut starorg_mcp::store::StoreConfig) -> Result<(), String> {
+    use starorg_mcp::prebuilt::DumpPrebuilt;
+    let p = DumpPrebuilt::new(
+        Box::new(starorg_net::GitHubTransport::new()),
+        Arc::new(|| true),
+    )
+    .with_check_transport(Box::new(starorg_net::GitHubTransport::quick()))
+    .with_budget(ONLINE_BUDGET);
+    cfg.prebuilt = Some(Arc::new(p));
+    cfg.serve_dumps = true;
+    cfg.published = Some(Arc::new(starorg_mcp::online::ReleaseList::new(
+        starorg_net::GitHubTransport::new(),
+    )));
+    let online_cache = cfg.cache_dir.join("online");
+    cfg.uex_api = Some(Arc::new(starorg_mcp::online::uex::CachedUex::new(
+        UexOnline::from_env()?,
+        online_cache.join("uex"),
+    )));
+    cfg.wiki_api = Some(Arc::new(starorg_mcp::online::wiki::CachedWiki::new(
+        WikiOnline(starorg_net::web::JsonGet::new(
+            &starorg_mcp::online::wiki::HOSTS,
+        )),
+        online_cache.join("wiki"),
+    )));
+    if cfg.channels.is_empty() {
+        cfg.channels = starorg_mcp::online::dump_channels(&starorg_net::GitHubTransport::new())?;
+    }
+    Ok(())
+}
+
+/// UEX Corp's API for the uex_* tools, with the token of `UEX_TOKEN` when set (from the
+/// environment only, never from a tool's arguments).
+#[cfg(feature = "online")]
+struct UexOnline {
+    transport: starorg_net::uex::HttpTransport,
+    token: Option<String>,
+}
+
+#[cfg(feature = "online")]
+impl UexOnline {
+    fn from_env() -> Result<Self, String> {
+        let token = match std::env::var("UEX_TOKEN") {
+            Ok(t) => starorg_net::uex::clean_token(&t).map_err(|e| format!("UEX_TOKEN: {e}"))?,
+            Err(_) => None,
+        };
+        Ok(Self {
+            transport: starorg_net::uex::HttpTransport::new(),
+            token,
+        })
+    }
+}
+
+#[cfg(feature = "online")]
+impl starorg_mcp::online::uex::UexApi for UexOnline {
+    fn rows(&self, endpoint: &str) -> Result<Vec<serde_json::Value>, String> {
+        use starorg_net::uex::UexTransport;
+        let t = self.token.as_deref();
+        let a = self.transport.get(endpoint, t).map_err(|e| e.to_string())?;
+        starorg_net::uex::rows_of(endpoint, &a, t).map_err(|e| e.to_string())
+    }
+    fn has_token(&self) -> bool {
+        self.token.is_some()
+    }
+}
+
+#[cfg(feature = "online")]
+struct WikiOnline(starorg_net::web::JsonGet);
+
+#[cfg(feature = "online")]
+impl starorg_mcp::online::wiki::WikiApi for WikiOnline {
+    fn get(&self, url: &str) -> Result<serde_json::Value, String> {
+        self.0.get(url)
+    }
+}
+
+#[cfg(not(feature = "online"))]
+fn go_online(_cfg: &mut starorg_mcp::store::StoreConfig) -> Result<(), String> {
+    Err(
+        "this build of starorg-codex has no network support (built without the online feature)"
+            .into(),
+    )
+}
+
 /// `limit`: bytes per extraction worker (`--memory-limit`), `None` = no limit. `http`: serve
-/// over HTTP instead of stdio.
+/// over HTTP instead of stdio. `online`: [`go_online`].
 pub fn run(
     g: &GlobalOpts,
     channel: Option<&str>,
     limit: Option<u64>,
     http: Option<Http>,
+    online: bool,
 ) -> ExitCode {
     let Some(dirs) = AppDirs::from_env() else {
         return fail(
@@ -161,6 +259,9 @@ pub fn run(
         .with_limit(Arc::new(move || limit))
         .with_priority(starorg_core::background::Priority::Background);
     let mut cfg = starorg_mcp::config_from_env(&req, &dirs, Arc::new(extractor));
+    if online && let Err(e) = go_online(&mut cfg) {
+        return fail(g, exit::ERROR, "error", &e);
+    }
     if let Some(ch) = channel {
         if !cfg.channels.iter().any(|c| c.name.eq_ignore_ascii_case(ch)) {
             let have: Vec<&str> = cfg.channels.iter().map(|c| c.name.as_str()).collect();

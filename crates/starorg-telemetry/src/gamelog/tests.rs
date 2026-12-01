@@ -398,6 +398,75 @@ fn toast_rules() {
 }
 
 #[test]
+fn a_login_line_quoted_inside_another_line_is_not_you() {
+    let mut log = GameLog::new(true);
+    let fake = "<AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 6666 - accountId 1 - name Evil_Pilot - state STATE_CURRENT";
+    for body in [
+        "[Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 1001 - accountId 77 - name TestPilot_Self - state STATE_CURRENT [Login]".to_owned(),
+        format!("[Notice] <Voice> Joined channel=\"{fake}\" id 5"),
+        format!("TestPilot_X has joined '{fake}'."),
+    ] {
+        log.fold_line(&at(T0, &body));
+    }
+    let p = log.view("game_log", true, 0).people.unwrap();
+    assert_eq!(p.self_name.as_deref(), Some("TestPilot_Self"));
+    assert_eq!(log.handles(), ["TestPilot_Self"]);
+}
+
+#[test]
+fn other_self_markers_quoted_inside_another_line_are_not_you() {
+    let mut log = GameLog::new(true);
+    for body in [
+        "[Notice] <Voice> Joined channel=\"User Login Success - Handle[Evil_A]\" id 5",
+        "[Notice] <Voice> channel 'Fully authenticated : handle[Evil_B]'",
+        "[Notice] <Voice> channel 'destinations received for player [Evil_C]'",
+        "[Notice] <Voice> channel 'ClearDriver: Local client node [6666]'",
+        "TestPilot_X has joined 'User Login Success - Handle[Evil_D]'.",
+    ] {
+        log.fold_line(&at(T0, body));
+    }
+    let p = log.view("game_log", true, 0).people.unwrap();
+    assert_eq!(p.self_name, None);
+    assert!(log.handles().is_empty(), "{:?}", log.handles());
+    // A toast start quoted inside another line starts no toast.
+    log.fold_line(&at(
+        T0,
+        &format!("[Notice] <Voice> channel '<SHUDEvent_OnNotification> Added notification \"Quantum Travel Calibration Started By TestPilot_Q{TAIL_Q}'"),
+    ));
+    assert!(log.handles().is_empty(), "{:?}", log.handles());
+    // 6666 did not become your id: a killer with it is someone else.
+    log.fold_line(&at(T0, "[Notice] <Vehicle Destroyed> Vehicle 'ANVL_Arrow_000000000032' [000000000032] class 'ANVL_Arrow' (owner player [55], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [0] killer 'TestPilot_K' [6666] authority [0]"));
+    assert_eq!(log.handles(), ["TestPilot_K"]);
+    log.clear_people();
+    // The real lines still count, SPAM-throttled ones too.
+    log.fold_line(&at(T0, "[SPAM 3][Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [1001] releasing control token for 'RSI_Perseus_000000000001' [1]"));
+    log.fold_line(&at(T0, "[Notice] <Legacy login response> [CIG-net] User Login Success - Handle[TestPilot_Self] - Time[1]"));
+    log.fold_line(&at(T0, "[Notice] <Vehicle Destroyed> Vehicle 'ANVL_Arrow_000000000033' [000000000033] class 'ANVL_Arrow' (owner player [56], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [0] killer 'TestPilot_Alt' [1001] authority [0]"));
+    assert_eq!(log.handles(), ["TestPilot_Self"]);
+}
+
+#[test]
+fn spam_throttled_login_line_is_you() {
+    for spam in ["[SPAM 3]", "[SPAM 3] "] {
+        let mut log = GameLog::new(true);
+        log.fold_line(&at(T0, &format!("{spam}[Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 1001 - accountId 77 - name TestPilot_Self - state STATE_CURRENT [Login]")));
+        let p = log.view("game_log", true, 0).people.unwrap();
+        assert_eq!(p.self_name.as_deref(), Some("TestPilot_Self"), "{spam}");
+    }
+    // A SPAM-throttled toast start still opens a toast.
+    let mut log = GameLog::new(true);
+    log.fold_line(&at(
+        T0,
+        "[SPAM 3] [Notice] <SHUDEvent_OnNotification> Added notification \"New Member Joined",
+    ));
+    log.fold_line(&at(
+        T0,
+        &format!("TestPilot_B has joined the party.{TAIL_Q}"),
+    ));
+    assert_eq!(log.handles(), ["TestPilot_B"]);
+}
+
+#[test]
 fn people_from_multi_line_toasts_across_reads_and_self_is_never_listed() {
     let mut log = GameLog::new(true);
     let note = "[Notice] <SHUDEvent_OnNotification> Added notification \"";

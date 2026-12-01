@@ -360,14 +360,15 @@ fn script_path(kind: Kind, s: &HookScripts, p: &Places) -> Option<PathBuf> {
     given.or_else(|| p.prefix.as_ref().map(|x| x.join(kind.script_name())))
 }
 
+/// The block for this run. Without `--bin`, the `starorg-codex` found on `PATH`, by its
+/// absolute path (the block the app's Install writes), so `hook install` and the app agree on
+/// what is current; a `PATH` lookup at launch only when none is found.
 fn block_opts(g: &GlobalOpts, bin: Option<&Path>, p: &Places) -> BlockOpts {
     BlockOpts {
-        bin: bin.map(|b| {
-            std::path::absolute(b)
-                .unwrap_or_else(|_| b.to_path_buf())
-                .to_string_lossy()
-                .into_owned()
-        }),
+        bin: bin
+            .map(|b| std::path::absolute(b).unwrap_or_else(|_| b.to_path_buf()))
+            .or_else(hooks::find_cli)
+            .map(|b| b.to_string_lossy().into_owned()),
         game_dir: p.game_dir.clone(),
         timeout: None,
         notify: g.notify,
@@ -375,8 +376,7 @@ fn block_opts(g: &GlobalOpts, bin: Option<&Path>, p: &Places) -> BlockOpts {
 }
 
 fn on_path() -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(hooks::CLI).is_file()))
+    hooks::find_cli().is_some()
 }
 
 fn edit(g: &GlobalOpts, s: &HookScripts, bin: Option<&Path>, install_: bool) -> ExitCode {
@@ -387,6 +387,10 @@ fn edit(g: &GlobalOpts, s: &HookScripts, bin: Option<&Path>, install_: bool) -> 
             "unsupported",
             "LUG Helper hooks are Linux only; on Windows run `apply --all --if-stale` yourself",
         );
+    }
+    // Also checked at start (lib.rs) and in hooks::write; here so nothing is read first.
+    if let Err(e) = starorg_core::fsutil::refuse_elevated() {
+        return fail(g, exit::ERROR, "elevated", &e);
     }
     let c = match ctx(g) {
         Ok(c) => c,

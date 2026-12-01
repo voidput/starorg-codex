@@ -61,8 +61,12 @@ The summary for all platforms is in the [README](../README.md#system-requirement
    at all and there is no "Run anyway". Release builds are signed; use a release, not a
    prerelease. Turning Smart App Control off cannot be undone without resetting Windows, so we do
    not recommend it.
-5. Do **not** run StarOrg Codex as administrator. It refuses to change game files when
-   elevated (a mistake there could leave files only an administrator can fix).
+5. Do **not** run StarOrg Codex as administrator. Elevated, the app shows a message and
+   closes, and the CLI refuses every command except `version` and `doctor` (a mistake there
+   could leave files only an administrator can fix). When Windows cannot say whether the
+   process is elevated (`whoami.exe` does not run, e.g. blocked by AppLocker), it counts as
+   elevated and the message says so. The hidden worker modes the app and CLI start for
+   themselves are not checked: they follow the process that started them.
 
 The portable zip (CLI `starorg-codex.exe`) needs no install; unzip it anywhere. To run it as
 `starorg-codex` from any terminal, put it in a folder on your user `PATH`, e.g. in PowerShell:
@@ -139,7 +143,7 @@ while the game runs it still reads the logs but skips the write, and a later run
 
 1. Task Scheduler -> **Create Task...** (not *Basic Task*, which cannot repeat).
 2. **General:** name `StarOrg Codex blueprints`; *Run only when user is logged on*; leave
-   **Run with highest privileges** off (apply refuses to run elevated).
+   **Run with highest privileges** off (the CLI refuses to run elevated).
 3. **Triggers -> New:** *At log on* of your user; tick **Repeat task every 1 hour** for
    **Indefinitely**.
 4. **Actions -> New:** *Start a program*; Program: the full path of `starorg-codex.exe` (e.g.
@@ -190,7 +194,8 @@ the Store app, use the in-app steps above.
 | Symptom | What to do |
 |---|---|
 | "No Star Citizen install found" | Start the RSI Launcher once (it writes the log we read), or Browse to the folder that contains `LIVE` |
-| "refusing to run as root or elevated" | Start StarOrg Codex normally, not with "Run as administrator"; if UAC is off on your PC, apply cannot run |
+| "refusing to run as root or elevated", or the app says it does not run as administrator | Start StarOrg Codex normally, not with "Run as administrator"; if UAC is off on your PC, StarOrg Codex cannot run |
+| "could not check whether this process is root or elevated", or the app says it could not check | `whoami.exe` did not run (an AppLocker or WDAC policy may block it): allow `C:\Windows\System32\whoami.exe` for your user |
 | "cannot write in <folder> ... icacls" | Run the shown `icacls` command in a normal (not admin) terminal for your user, or reinstall the game library under your user folder |
 | "the game is running for LIVE" | Quit the game fully (check Task Manager for `StarCitizen.exe`), then apply again |
 | "the launcher is installing LIVE" | Wait for the launcher's download or verify to finish |
@@ -324,8 +329,9 @@ Check the first run against Microsoft's current `msstore` CLI docs, since its fl
 CI runs `cargo test --workspace --locked` on `windows-latest`, including the native apply flow
 (`crates/starorg-cli/tests/native_flow.rs`), the real-backend tests and the `cfg(windows)`
 discovery tests. GitHub's runners are administrators, so the tests switch on a test-only override
-(`STARORG_TEST_ALLOW_ELEVATED`, compiled in only with the `test-hooks` feature that only
-dev-dependencies enable; CI checks no release dependency tree has it).
+(`STARORG_TEST_ALLOW_ELEVATED`, set for the whole Windows job in `ci.yml`, compiled in only with
+the `test-hooks` feature that only dev-dependencies enable; CI checks no release dependency tree
+has it).
 
 Before a release is called Windows-ready, a person runs [windows-test-checklist](windows-test-checklist.md)
 on a real install.

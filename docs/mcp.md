@@ -23,9 +23,11 @@ Three ways to run it, same tools:
 | Default | - | - | **off**; the switch is not saved, so each app start begins off |
 
 `mcp --http` prints the address, the token and the `claude mcp add` line (one JSON object with
-`--json`), then a line per tool call. With `--port` and a token of your own in
-`STARORG_MCP_TOKEN` (32 or more letters and digits) the address and token stay the same from
-start to start, so a client you connected once keeps working. It listens on `127.0.0.1` only.
+`--json`), then a line per tool call. The `claude mcp add` line does not hold the token: Claude
+Code reads it from `STARORG_MCP_CLIENT_TOKEN` (see [Connect a client](#connect-a-client)). With
+`--port` and a token of your own in `STARORG_MCP_TOKEN` (32 or more letters and digits) the
+address and token stay the same from start to start, so a client you connected once keeps
+working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` only.
 
 ## Let Claude set it up
 
@@ -79,9 +81,51 @@ servers on the internet, and this one answers on your computer only.
 
 ### A server that is already running
 
-For a server that is already running over HTTP, the prompt carries that run's address and
-token: `starorg-codex mcp --http --setup-prompt` prints it, and in the app it is **Copy setup
-prompt** while the server is on. Treat it like the token: paste it only into your own client.
+For a server that is already running over HTTP, the prompt carries that run's address but not
+its token: `starorg-codex mcp --http --setup-prompt` prints it, and in the app it is **Copy
+setup prompt** while the server is on. The token stays out of the chat: before you start Claude
+Code, put it in `STARORG_MCP_CLIENT_TOKEN` in that terminal (see [Connect a client](#connect-a-client)),
+and Claude Code reads it from there when it connects. The prompt tells Claude never to ask for
+the token or print it.
+
+## Standalone mode (`--online`)
+
+`starorg-codex mcp --online` answers without a game install: every dataset comes from the
+published dumps (`voidput/sc-gamedata-dumps`), the newest build of each channel (LIVE, PTU)
+unless a tool names another. With an install, the dumps fill in what is not extracted here yet.
+Without the flag nothing is ever downloaded; a build of the command-line tool without the
+`online` feature (`--no-default-features`) has no HTTP client at all.
+
+```sh
+starorg-codex mcp --online                     # standalone when no install is found
+UEX_TOKEN=... starorg-codex mcp --online       # also UEX's 15-day averages
+claude mcp add --scope user starorg-codex -- starorg-codex mcp --online
+```
+
+What changes without a game: the dumps carry no CIG prose, so item and mission descriptions
+are absent (names, stats, prices, loot, mining, crafting and Wikelo all answer); the `status`
+tool says so per channel. The string table and the `string` tool need a game install.
+
+It adds these tools (listed only with `--online`; `builds` and the generic dataset tools are
+always listed):
+
+| Tool | Asks | Source |
+|---|---|---|
+| `builds` | the published builds, newest first, with their channel | GitHub releases of the dumps repo |
+| `diff` (`from_build`, `to_build`) | a dataset between any two published builds (a usable local copy of a build is preferred) | the dumps |
+| `datasets`, `dataset_search`, `dataset_read` | any dataset's collections, a search over record names (or every text field), one record or a page | the build's datasets |
+| `uex_commodities`, `uex_commodity_prices`, `uex_commodity_averages`, `uex_terminals`, `uex_trade_routes`, `uex_commodity_ranking` | commodities, prices per terminal (best sell first), 15-day averages (needs `UEX_TOKEN`), terminals, trade routes (best profit first), UEX's ranking (an endpoint UEX marks deprecated) | UEX Corp API, player-reported |
+| `wiki_search`, `wiki_page` | search and article text (lead section, or `full`) | starcitizen.tools (`sct`, default; CC BY-SA 4.0) or star-citizen.wiki (`scw`; CC BY-NC-SA 4.0, non-commercial) |
+| `wiki_vehicle`, `wiki_item` | the Star Citizen Wiki's record of a vehicle or an item | api.star-citizen.wiki v2 |
+
+Every network answer names its source; wiki answers carry the page link and the licence, and
+the text keeps it: attribute the wiki when you use it. Answers are cached on disk in
+`<cache>/mcp/online/` (UEX: 10 minutes for prices and routes, 12 hours for the commodity and
+terminal lists; wikis: 1 hour; dumps: by commit, as for the app). A dump the app's rules refuse
+(an older extraction, a known bad file) is refused here too, with the reason.
+
+This covers what SCMCP (`voidput/SCMCP`) offered: patch history (`builds`, `diff`), generic
+dataset reads, UEX economy and both wikis.
 
 ## Connect a client
 
@@ -91,12 +135,34 @@ prompt** while the server is on. Treat it like the token: paste it only into you
 claude mcp add starorg-codex -- starorg-codex mcp
 ```
 
-**Claude Code, the app's server or `mcp --http`** (Settings shows this line with the real URL
-and token, *Copy for Claude Code*; `mcp --http` prints it):
+**Claude Code, the app's server or `mcp --http`** (Settings shows this line with the real URL,
+*Copy for Claude Code*; `mcp --http` prints it):
 
 ```sh
-claude mcp add --transport http starorg-codex http://127.0.0.1:<port>/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http starorg-codex http://127.0.0.1:<port>/mcp --header 'Authorization: Bearer ${STARORG_MCP_CLIENT_TOKEN}'
 ```
+
+The single quotes matter: they keep `${STARORG_MCP_CLIENT_TOKEN}` as written, so the token is not on
+the command line or in Claude Code's config, and Claude Code fills it in from its environment
+each time it connects. Start Claude Code from a terminal where the variable holds the token
+(Settings: *Token*, copy; `mcp --http`: the `Token:` line). Typing it in at a hidden prompt
+keeps it out of your shell history:
+
+```sh
+read -rs STARORG_MCP_CLIENT_TOKEN && export STARORG_MCP_CLIENT_TOKEN   # paste the token, Enter
+claude
+```
+
+In PowerShell 7: `$env:STARORG_MCP_CLIENT_TOKEN = Read-Host -MaskInput`. Windows `cmd.exe`
+passes single quotes on as they are, which breaks the header: there, write it in double quotes
+(`--header "Authorization: Bearer ${STARORG_MCP_CLIENT_TOKEN}"`; cmd leaves `${...}` alone) and
+set the variable with `set STARORG_MCP_CLIENT_TOKEN=<token>`, or run the line from PowerShell or
+Git Bash. After the server starts again (new token), set the variable again and start a new
+Claude Code session.
+
+This is a different variable from `STARORG_MCP_TOKEN`, on purpose: that one is read by
+`mcp --http` as a [fixed token](#a-fixed-token), so the client's copy can sit in your shell
+profile without stopping the server from making a fresh token at each start.
 
 **Claude Desktop** starts stdio servers from `claude_desktop_config.json`. Either the command line
 server:
@@ -106,18 +172,33 @@ server:
 ```
 
 or the app's server through the `mcp-remote` bridge (*Copy for Claude Desktop*; Desktop's `npx`
-downloads the bridge from npm, which is the client's network use, not ours):
+downloads the bridge from npm, which is the client's network use, not ours). The entry names one
+release of the bridge (`mcp-remote@0.16.7`), so a newer upload to npm is not run with your
+token until StarOrg Codex names it:
 
 ```json
 { "mcpServers": { "starorg-codex": {
     "command": "npx",
-    "args": ["-y", "mcp-remote", "http://127.0.0.1:<port>/mcp", "--header", "Authorization:${STARORG_MCP_AUTH}"],
+    "args": ["-y", "mcp-remote@0.16.7", "http://127.0.0.1:<port>/mcp", "--header", "Authorization:${STARORG_MCP_AUTH}"],
     "env": { "STARORG_MCP_AUTH": "Bearer <token>" } } } }
 ```
 
 The token and port change every time the app's server starts: copy the config again after a
 restart. The stdio command line server has neither; `mcp --http` keeps both when you set
 `--port` and `STARORG_MCP_TOKEN`.
+
+### A fixed token
+
+A token of your own in `STARORG_MCP_TOKEN` stays valid across restarts until you change it, and
+every client you gave it keeps sending it. While the server is stopped, any other program on this
+computer could listen on the same port and receive that token from a client that tries to
+connect, then use it once your server is back. Prefer the token made fresh at every start (leave
+`STARORG_MCP_TOKEN` unset when you start `mcp --http`, or use the app's switch); use a fixed one
+only on a computer where you trust every program, and change it if you suspect it leaked. When
+`mcp --http` takes its token from `STARORG_MCP_TOKEN` it says so under the `Token:` line ("fixed
+token ... not new at this start"; `"fixed_token": true` with `--json`), so a variable left set in
+a shell profile does not quietly stop the token from changing. The app's server ignores the
+variable.
 
 ## Tools
 
@@ -430,18 +511,26 @@ in the app shows these numbers first. Details: addendum 7.18.
 
 - Read-only: no tool writes game files, settings or the owned-blueprint store. The only writes
   are the cache folder above.
-- No network: the server opens no outgoing connection. The app's HTTP server binds `127.0.0.1`
+- No network: the server opens no outgoing connection, except with `--online` (see
+  [Standalone mode](#standalone-mode---online): GitHub, UEX and the two wikis, over HTTPS, nothing
+  about you). The app's HTTP server binds `127.0.0.1`
   only (never `0.0.0.0`), needs `Authorization: Bearer <token>` on every request (a random
   256-bit token per start, compared in constant time), refuses a browser `Origin` that is not
   `localhost`/`127.0.0.1` (DNS rebinding), caps request bodies at 1 MiB, and answers one
-  endpoint, `/mcp`.
+  endpoint, `/mcp`. A request must arrive whole within 10 seconds of its connection, and the
+  body is read only after the origin and token checks, so a program without the token cannot
+  hold one of the 8 connections for longer or make the server read more than 16 KiB.
 - Your owned blueprints, character names and fleet are personal data. They are answered only to
   the local client you connected; StarOrg Codex sends them nowhere. What that client (an AI
   assistant) then does with an answer is up to the client and its provider: an assistant that
   runs in the cloud sends tool answers to its provider as part of the conversation. Leave the
   server off, or do not ask about owned blueprints, if you do not want that.
 - The token is shown in Settings so you can copy it; it is not written to the log or to
-  diagnostics. Requests in Activity show the tool and the result code, not the arguments.
+  diagnostics, and it is not in the setup prompt or the `claude mcp add` line (Claude Code reads
+  it from `STARORG_MCP_CLIENT_TOKEN`). Requests in Activity show the tool and the result code, not the
+  arguments. Requests refused for a missing or wrong token, a foreign origin or a broken or late
+  request are only counted there ("N refused"), so they cannot push real requests out of the
+  list.
 
 ## Protocol
 

@@ -30,6 +30,20 @@ and the throwaway dry run (first done for v0.0.1 in M0; still the way to test a 
 - `release-please-config.json`, `.release-please-manifest.json`: version (`0.3.0` at the time of writing), tags `vX.Y.Z`,
   minor bumps before 1.0.
 
+## Release gates
+
+- `audit` runs `npm audit --omit=dev --audit-level=moderate` before anything is built. release-please has
+  already tagged and published the release by then, so a red `audit` leaves a release with no assets: bump or
+  fix the dependency, then re-run the failed jobs of that run.
+- All `npm ci` calls in the workflow use `--ignore-scripts` (the lockfile's only install script is
+  `fsevents`, macOS only); every checkout sets `persist-credentials: false`.
+- `checksums` downloads the release and runs `scripts/check-release-assets.sh` on the files on disk before
+  hashing: the release must hold exactly the names the workflow publishes for that version (fixtures in
+  `scripts/tests/check-release-assets.test.sh`, run by CI). A hand-uploaded or renamed asset fails the job;
+  delete it from the release and re-run. A new installer type needs an entry in the script.
+- Not covered: replacing a published asset with another file of the same name (`--clobber`). Closing that
+  needs per-job manifests as workflow artifacts; not done.
+
 ## Version handling (known weak spot)
 
 Root `Cargo.toml` is a virtual workspace, so release-please's `rust` strategy has no `[package]` to read.
@@ -66,6 +80,13 @@ From the colour settings on, unknown `[enhance]` keys are **ignored with a warni
 bad value is still an error. So later additions read in this and newer builds.
 
 ## Secrets and variables
+
+The signing secrets (the updater key and password, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
+`AZURE_TENANT_ID` and the four `MS_STORE_*` secrets) are environment secrets of the **`release`**
+environment (Settings -> Environments), which only `main` may use and which needs the owner's
+approval. Only the `cli`, `app` and `store` jobs name that environment, so no other workflow run
+or branch can read them. Do not add them as repository secrets. Variables and the Discord
+webhooks stay repository-wide.
 
 `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (updater key; lose it and installs stop updating).
 Optional: without them (or with the placeholder in `app/src-tauri/updater-public-key.txt`) releases build

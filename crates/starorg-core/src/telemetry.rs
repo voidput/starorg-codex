@@ -382,6 +382,7 @@ pub enum LineChange {
 /// otherwise let go of the lines, which reverts each one when no other channel relies on it
 /// and it is still ours. `replace_other` lets an explicit other value (for example `= 0`) be
 /// replaced; the previous line comes back on undo. `channel_ref` is `<install-id>/<CHANNEL>`.
+/// Refused as root or elevated ([`crate::fsutil::refuse_elevated`]).
 pub fn configure_user_cfg(
     dirs: &AppDirs,
     channel_dir: &Path,
@@ -389,6 +390,7 @@ pub fn configure_user_cfg(
     s: &Settings,
     replace_other: bool,
 ) -> Result<CfgChange, CfgError> {
+    crate::fsutil::refuse_elevated().map_err(CfgError::NotWritable)?;
     if !s.enabled {
         // Off: the triggers line first, the reverse of the order the lines were adopted in.
         let triggers = usercfg::drop_line(dirs, channel_dir, channel_ref, &TELEMETRY_TRIGGERS)?;

@@ -75,7 +75,9 @@ and 12 (release, updater); this note is the as-built reference and the owner's c
 
 The bundle type is the one Tauri stamps into the binary at bundling. The manifest used is the
 checked release's own `https://github.com/<repo>/releases/download/<tag>/latest.json`, and the
-install is refused if it names another version.
+install is refused if it names another version, or if the package's signature does not name that
+same version (`requireSignedVersion` in `tauri.conf.json`), so an older signed package cannot be
+passed off as a newer one.
 
 ## Signing setup (owner, once)
 
@@ -85,12 +87,14 @@ Never commit the private key. Nothing in this repo generates one.
    It prints the public key and writes `~/.tauri/starorg-codex.key` (private) and `.key.pub`.
 2. Store the private key file content and the password in 1Password (losing them ends updates
    for every existing install).
-3. GitHub repo -> Settings -> Secrets and variables -> Actions: add
+3. GitHub repo -> Settings -> Environments -> `release` -> Environment secrets: add
    `TAURI_SIGNING_PRIVATE_KEY` (the private key file's content) and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 4. Replace the single line in `app/src-tauri/updater-public-key.txt` with the public key (the
    base64 text starting `dW50cnVzdGVkIGNvbW1lbnQ6`) and commit it. The app reads it at compile
-   time; release.yml merges it into the Tauri config.
+   time; release.yml merges it into the Tauri config. Also replace `UPDATER_PUBKEY` in
+   `scripts/install-linux.sh` (same base64 text; `scripts/install-linux.sh --app` verifies the AppImage
+   against it) - the `release scripts` job in ci.yml fails if the two differ.
 5. The next release: the Release workflow's "Updater signing" step reports enabled, the AppImage
    and Windows installers get `.sig` files, and `latest.json` is uploaded. Without the secret or
    the key the step prints a notice and releases build exactly as before.

@@ -21,6 +21,11 @@ jobs:
   rust:
     name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # windows-latest runs elevated, and the CLI and app refuse to start elevated. Test builds
+    # (test-hooks feature only) honour this override; release binaries never read it, and
+    # native_flow's elevated_refusal_is_the_default removes it to check the real refusal.
+    env:
+      STARORG_TEST_ALLOW_ELEVATED: ${{ matrix.os == 'windows-latest' && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -79,12 +84,23 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Without the `online` feature (`mcp --online`) the CLI holds no HTTP client and no GUI
+      # library; with it (the default, release builds) the only client is ureq, the one
+      # starorg-net uses for the app, and still no GUI library.
       - name: cargo tree
         run: |
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '
+          tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none --no-default-features)
+          if echo "$tree" | grep -Eiq "$bad"; then
+            echo "forbidden dependency in the CLI tree without online:"
+            echo "$tree" | grep -Ei "$bad"
+            exit 1
+          fi
           tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none)
-          if echo "$tree" | grep -Eiq '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '; then
-            echo "forbidden dependency in the CLI tree:"
-            echo "$tree" | grep -Ei '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '
+          other=$(echo "$tree" | grep -Ei "$bad" | grep -Eiv '^ureq ' || true)
+          if [ -n "$other" ]; then
+            echo "forbidden dependency in the CLI tree with online (only ureq is allowed):"
+            echo "$other"
             exit 1
           fi
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through
@@ -164,11 +180,28 @@ jobs:
         run: |
           scripts/gen-notices.sh --check || echo "::warning::THIRD_PARTY_NOTICES.md is stale: run scripts/gen-notices.sh and commit the result."
 
+  # Release helper scripts: the asset-list guard fixtures, and the updater key embedded in
+  # scripts/install-linux.sh must match app/src-tauri/updater-public-key.txt (docs/updates.md).
+  scripts:
+    name: release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Asset guard fixtures
+        run: scripts/tests/check-release-assets.test.sh
+      - name: Installer embeds the updater public key
+        run: |
+          key="$(tr -d '\n\r ' < app/src-tauri/updater-public-key.txt)"
+          grep -qF -- "UPDATER_PUBKEY=\"$key\"" scripts/install-linux.sh ||
+            { echo "::error::UPDATER_PUBKEY in scripts/install-linux.sh differs from app/src-tauri/updater-public-key.txt"; exit 1; }
+
   # Push runs on main/dev only (not PRs): Discord embed on failure, or on the first green run after one
   # (notify-discord.yml, docs/ci.md). No-ops without a webhook secret for the branch.
   notify:
     if: ${{ !cancelled() && github.event_name != 'pull_request' && (github.ref_name == 'main' || github.ref_name == 'dev') }}
-    needs: [rust, deny, cli-deps, ui, notices]
+    needs: [rust, deny, cli-deps, ui, notices, scripts]
     permissions:
       actions: read
     uses: ./.github/workflows/notify-discord.yml

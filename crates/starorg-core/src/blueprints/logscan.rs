@@ -7,6 +7,12 @@
 //! - `Added notification "Received Blueprint: <name>: "` belongs to the current character of
 //!   the same file. Before any login line it is *unattributed*. The queue dump and
 //!   `UpdateNotificationItem` lines repeat the text and are not counted.
+//! - Both markers count only right after the line's `<time> [Notice] ` prefix (the blueprint
+//!   text after `<SHUDEvent_OnNotification> `), so the same words quoted inside another line,
+//!   such as a channel name another player chose, are ignored. An optional `[SPAM <n>]`
+//!   before `[Notice]` is allowed. Known limit: the game stamps each next line of a multi-line
+//!   toast with its own `<time> `, so if a player-set name could hold a line break, its next
+//!   line could copy a whole real line and still count. Not seen in logs; not guarded.
 //! - Scans are incremental: per file we keep size, mtime, the hash of its first bytes, the
 //!   offset after the last complete line and the character at that offset. The game renames
 //!   `Game.log` into `logbackups/` on the next start; the head hash finds the old record so a
@@ -30,6 +36,7 @@ pub const MAX_READ: u64 = 512 << 20;
 
 const LOGIN: &[u8] = b"<AccountLoginCharacterStatus_Character>";
 const CURRENT: &[u8] = b" - state STATE_CURRENT";
+const NOTIFY: &[u8] = b"<SHUDEvent_OnNotification>";
 const BLUEPRINT: &[u8] = b"Added notification \"Received Blueprint: ";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,18 +112,43 @@ fn field<'a>(line: &'a str, key: &str, stop: &str) -> Option<&'a str> {
     (!v.is_empty()).then_some(v)
 }
 
+/// The text after `<time> [Notice] <tag>` (the game may put `[SPAM <n>]` before `[Notice]`
+/// on repeated lines), or `None` when the line has another shape. The markers only count at
+/// this fixed position: the same text quoted inside another line (a channel name, a toast's
+/// next line) is someone else's words.
+fn after_tag<'a>(line: &'a str, tag: &[u8]) -> Option<&'a str> {
+    let rest = line.trim_start_matches('\u{FEFF}').strip_prefix('<')?;
+    let end = rest.find('>')?;
+    if end > 40 {
+        return None;
+    }
+    let mut rest = rest[end + 1..].trim_start();
+    if let Some((n, after)) = rest.strip_prefix("[SPAM ").and_then(|r| r.split_once(']'))
+        && !n.is_empty()
+        && n.bytes().all(|b| b.is_ascii_digit())
+    {
+        rest = after.trim_start();
+    }
+    let rest = rest.strip_prefix("[Notice]")?;
+    let rest = rest
+        .trim_start()
+        .strip_prefix(std::str::from_utf8(tag).ok()?)?;
+    Some(rest.trim_start())
+}
+
 fn parse_login(line: &str) -> Option<Event> {
     if line.contains("nickname=\"") {
         return None;
     }
-    let geid = field(line, " geid ", " ")?;
+    let rest = after_tag(line, LOGIN)?.strip_prefix("Character:")?;
+    let geid = field(rest, " geid ", " ")?;
     if !geid.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let account_id = field(line, " accountId ", " ")
+    let account_id = field(rest, " accountId ", " ")
         .filter(|a| a.bytes().all(|b| b.is_ascii_digit()))
         .map(str::to_string);
-    let name = field(line, " name ", " - state")?;
+    let name = field(rest, " name ", " - state")?;
     Some(Event::Login {
         geid: geid.to_string(),
         account_id,
@@ -127,8 +159,7 @@ fn parse_login(line: &str) -> Option<Event> {
 
 fn parse_blueprint(line: &str) -> Option<Event> {
     let needle = std::str::from_utf8(BLUEPRINT).ok()?;
-    let at = line.find(needle)? + needle.len();
-    let rest = &line[at..];
+    let rest = after_tag(line, NOTIFY)?.strip_prefix(needle)?;
     let end = rest.find('"')?;
     let name = rest[..end].trim().trim_end_matches(':').trim();
     (!name.is_empty()).then(|| Event::Blueprint {
@@ -644,6 +675,59 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn markers_quoted_inside_other_lines_are_ignored() {
+        let fake_bp = "Added notification \"Received Blueprint: Forged Rifle: \"";
+        let fake_login = "<AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 6666 - accountId 1 - name Evil_Pilot - state STATE_CURRENT";
+        let t = "<2026-01-02T03:07:00.000Z>";
+        let text = format!(
+            "{L1}\
+             {t} [Notice] <SHUDEvent_OnNotification> Added notification \"You have joined channel 'Ship : {fake_bp}'.: \" [5] to queue.\n\
+             {t} TestPilot_X has joined the channel '{fake_bp}'.: \" [5] to queue.\n\
+             {t} [Notice] <Voice> Joined channel=\"{fake_bp}\" id 5\n\
+             {t} [Notice] <SHUDEvent_OnNotification> Added notification \"TestPilot_X has joined the channel '{fake_login}'.: \" [6]\n\
+             {t} TestPilot_X has joined '{fake_login}'.\n\
+             {t} [Notice] <Voice> channel=\"{fake_login}\"\n\
+             {}",
+            bp("2026-01-02T03:08:00.000Z", "Real Helmet"),
+        );
+        let p = parse(text.as_bytes());
+        let names: Vec<_> = p
+            .events
+            .iter()
+            .map(|e| match e {
+                Event::Login { name, .. } | Event::Blueprint { name, .. } => name.as_str(),
+            })
+            .collect();
+        assert_eq!(names, ["Test_Pilot", "Real Helmet"]);
+    }
+
+    #[test]
+    fn anchored_markers_allow_extra_whitespace() {
+        let text = "<2026-01-02T03:04:05.000Z>  [Notice]\t<AccountLoginCharacterStatus_Character>  Character: createdAt 1 - updatedAt 2 - geid 1001 - accountId 77 - name Test_Pilot - state STATE_CURRENT\r\n<2026-01-02T03:05:00.000Z>  [Notice]  <SHUDEvent_OnNotification>  Added notification \"Received Blueprint: Arms One: \" [1]\r\n";
+        let p = parse(text.as_bytes());
+        assert_eq!(p.events.len(), 2, "{:?}", p.events);
+    }
+
+    #[test]
+    fn spam_throttled_lines_still_count() {
+        for spam in ["[SPAM 3]", "[SPAM 3] "] {
+            let text = format!(
+                "<2026-01-02T03:04:05.000Z> {spam}[Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 1001 - accountId 77 - name Test_Pilot - state STATE_CURRENT\n\
+                 <2026-01-02T03:05:00.000Z> {spam}[Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: Arms One: \" [1] to queue.\n\
+                 <2026-01-02T03:06:00.000Z> [SPAM x] [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: Not Digits: \" [1] to queue.\n"
+            );
+            let names: Vec<_> = parse(text.as_bytes())
+                .events
+                .into_iter()
+                .map(|e| match e {
+                    Event::Login { name, .. } | Event::Blueprint { name, .. } => name,
+                })
+                .collect();
+            assert_eq!(names, ["Test_Pilot", "Arms One"], "{spam}");
+        }
     }
 
     fn setup() -> (tempfile::TempDir, PathBuf, PathBuf) {

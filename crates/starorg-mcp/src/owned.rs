@@ -95,6 +95,7 @@ mod tests {
             build: None,
             dir: dir.path().into(),
             data_dir: Some(dir.path().into()),
+            dump_only: false,
         };
         let bp = |name: &str| BlueprintLike {
             name: format!("BP_{name}"),

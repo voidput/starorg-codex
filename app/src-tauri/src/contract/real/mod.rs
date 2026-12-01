@@ -552,6 +552,20 @@ fn io(e: impl std::fmt::Display) -> AppError {
     err(ErrorCode::Internal, e.to_string())
 }
 
+/// The hook block's options: the installed CLI by its absolute path when one was found (so
+/// the game launch runs that file, not whatever `PATH` holds then), else `PATH` lookup.
+fn block_opts_for(cli: Option<&Path>) -> hooks::BlockOpts {
+    hooks::BlockOpts {
+        bin: cli
+            .filter(|p| p.is_absolute())
+            .and_then(Path::to_str)
+            .map(str::to_string),
+        game_dir: None,
+        timeout: None,
+        notify: false,
+    }
+}
+
 fn busy_or(e: LockError, what: &str) -> AppError {
     match e {
         LockError::Held(_) => err(ErrorCode::Busy, format!("{what} is busy; try again")),
@@ -1923,22 +1937,11 @@ impl RealBackend {
     }
 
     fn block_opts() -> hooks::BlockOpts {
-        hooks::BlockOpts {
-            bin: None,
-            game_dir: None,
-            timeout: None,
-            notify: false,
-        }
+        block_opts_for(hooks::find_cli().as_deref())
     }
 
     fn cli_on_path() -> bool {
-        let exe = if cfg!(windows) {
-            "starorg-codex.exe"
-        } else {
-            "starorg-codex"
-        };
-        std::env::var_os("PATH")
-            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()))
+        hooks::find_cli().is_some()
     }
 
     fn hooks_view(&self) -> HooksStatus {
@@ -4178,6 +4181,25 @@ mod tests {
     use super::{check_profile, convert, migration_note, user_patch_id};
     use crate::contract::types::Preset;
     use starorg_core::state::Migration;
+
+    /// The block calls the found CLI by its absolute path; `PATH` only when none was found.
+    #[cfg(unix)]
+    #[test]
+    fn hook_block_names_the_found_cli() {
+        use super::block_opts_for;
+        use starorg_core::hooks;
+        let cli = std::path::Path::new("/opt/starorg/bin/starorg-codex");
+        let b = hooks::block(hooks::Kind::Prelaunch, &block_opts_for(Some(cli)));
+        assert!(
+            b.contains("if [ -x /opt/starorg/bin/starorg-codex ]; then"),
+            "{b}"
+        );
+        assert!(!b.contains("command -v"), "{b}");
+        let b = hooks::block(hooks::Kind::Prelaunch, &block_opts_for(None));
+        assert!(b.contains("command -v starorg-codex"), "{b}");
+        let rel = block_opts_for(Some(std::path::Path::new("bin/starorg-codex")));
+        assert_eq!(rel.bin, None);
+    }
 
     #[test]
     fn migration_note_claims_a_change_only_for_changed_values() {

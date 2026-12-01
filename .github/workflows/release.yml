@@ -60,14 +60,33 @@ jobs:
           TAG: ${{ steps.rp.outputs.tag_name }}
         run: gh release edit "$TAG" --prerelease --repo "$GITHUB_REPOSITORY"
 
-  notices:
+  # Gate: a moderate+ advisory in the shipped (production) npm dependencies blocks the release.
+  # Needs no secrets; same check as security.yml, which only reports on pushes and PRs.
+  audit:
     needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: npm audit (production dependencies)
+        working-directory: app
+        run: npm audit --omit=dev --audit-level=moderate
+
+  notices:
+    needs: [release-please, audit]
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
@@ -78,9 +97,11 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
+      # No install scripts: the only one in the lockfile is fsevents (macOS, not built here); the
+      # build tools ship their binaries as optionalDependencies.
       - name: npm ci
         working-directory: app
-        run: npm ci
+        run: npm ci --ignore-scripts
       - name: Generate THIRD_PARTY_NOTICES.md
         run: |
           scripts/gen-notices.sh --check || {
@@ -100,6 +121,8 @@ jobs:
 
   cli:
     name: cli (${{ matrix.name }})
+    # Signing secrets live in the protected `release` environment (main only, approval).
+    environment: release
     needs: [release-please, notices]
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ${{ matrix.os }}
@@ -115,6 +138,8 @@ jobs:
           - { name: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc, ext: zip }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install toolchain from rust-toolchain.toml
         shell: bash
         run: |
@@ -198,6 +223,8 @@ jobs:
 
   app:
     name: app (${{ matrix.os }})
+    # Signing secrets live in the protected `release` environment (main only, approval).
+    environment: release
     needs: [release-please, notices]
     if: needs.release-please.outputs.release_created == 'true'
     runs-on: ${{ matrix.os }}
@@ -211,6 +238,8 @@ jobs:
         os: [ubuntu-22.04, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Detect app/
         id: app
         shell: bash
@@ -241,10 +270,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
+      # No install scripts: the only one in the lockfile is fsevents (macOS, not built here); the
+      # build tools ship their binaries as optionalDependencies.
       - name: npm ci
         if: steps.app.outputs.present == 'true'
         working-directory: app
-        run: npm ci
+        run: npm ci --ignore-scripts
       # In-app updates (docs/updates.md): signed updater artifacts (.sig) and latest.json only
       # when the TAURI_SIGNING_PRIVATE_KEY secret exists AND app/src-tauri/updater-public-key.txt
       # holds the matching public key. Otherwise the installers build exactly as before,
@@ -341,6 +372,8 @@ jobs:
   # from Partner Center -> Product identity; without them every step after the check is skipped.
   store:
     name: store (msix)
+    # Signing secrets live in the protected `release` environment (main only, approval).
+    environment: release
     needs: [release-please, notices]
     if: needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.prerelease != 'true'
     runs-on: windows-latest
@@ -356,6 +389,8 @@ jobs:
       TAG: ${{ needs.release-please.outputs.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Store identity
         id: identity
         shell: bash
@@ -393,10 +428,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: app/package-lock.json
+      # No install scripts: the only one in the lockfile is fsevents (macOS, not built here); the
+      # build tools ship their binaries as optionalDependencies.
       - name: npm ci
         if: steps.identity.outputs.configured == 'true'
         working-directory: app
-        run: npm ci
+        run: npm ci --ignore-scripts
       # The app exe only (assets are embedded): no installer, no updater artifacts. The worker
       # runs from the same exe, so nothing else goes into the package.
       - name: Build the Store flavour
@@ -474,6 +511,9 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: SHA256SUMS over every release asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -481,8 +521,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           mkdir out && cd out
+          # Guard: hash only what this workflow publishes. The names are checked after the
+          # download, on the files actually on disk (scripts/check-release-assets.sh), so an
+          # asset added in between cannot slip in; a stray, missing or lookalike file fails.
           gh release download "$TAG" -R "$REPO" --pattern '*' --skip-existing
-          rm -f SHA256SUMS latest.json
+          rm -f SHA256SUMS latest.json "starorg-codex-$TAG.intoto.jsonl"
+          ls -1 | ../scripts/check-release-assets.sh "$TAG" -
           sha256sum -- * | tee SHA256SUMS
           gh release upload "$TAG" -R "$REPO" SHA256SUMS --clobber
       # SLSA build provenance for every asset, also as a release file: `gh attestation verify`

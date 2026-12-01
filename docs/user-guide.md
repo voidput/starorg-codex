@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # User guide
@@ -240,7 +240,9 @@ you added (headed `<owner>/<name>`), and *Your own patches*.
   changed patch or entry (a dropped guard is marked), patches whose default changed, and files
   that could not be read. Until you press **Accept update**, apply keeps using the version you
   accepted before. When the repository changed again while you looked, nothing is accepted and
-  the new review is shown.
+  the new review is shown. A file that could not be read because it needs a newer app version is
+  not accepted with the rest: once you update the app, it shows *Update waiting* again and that
+  file applies only after you review and accept it.
 - **Each header** also has the date of the version in use and its patch count, **Check now**
   (the reason shows below it when it cannot be pressed), the last check's error, files that
   were skipped (with why), and for an added repository the name it gives itself (*Calls itself
@@ -270,7 +272,9 @@ Command line: `starorg-codex patches --channel LIVE` shows each patch's origin a
 version in use, waiting updates, errors and skipped files; `repos add <url>` records one,
 switched off and not reviewed (review it in the app); `repos enable|disable <url>` (also for the
 official address; an added repository must be reviewed first); `repos remove <url>`; `repos
-accept <url>` prints the review of a waiting update and changes nothing, `--yes` accepts it.
+accept <url>` prints the review of a waiting update and changes nothing; `--commit <sha> --yes`
+accepts it (the commit from the review, its first 7 or more hex digits are enough; another
+waiting update is refused).
 `patches check <dir>` checks a repository folder with the same rules and limits as a download
 and exits 1 on any error. The command-line tool never downloads anything itself: it uses what
 the app downloaded.
@@ -315,10 +319,12 @@ type and are written on the next apply.
   known* rather than none (after this update every build is read once more, for the star
   systems). The list is worked out once per build with the finder's catalogue.
 - **Where ownership comes from:**
-  - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. The app reads new
-    lines when you open Blueprints; on Linux the post-exit hook does it after every session;
-    the CLI with `starorg-codex blueprints scan`. On Windows, a scheduled task can scan and
-    re-apply for you ([windows](windows.md#after-playing-blueprints-and-re-apply)).
+  - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. Only the game's own
+    notification line counts, not the same words inside another line (such as a channel name
+    another player chose). The app reads new lines when you open Blueprints; on Linux the
+    post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
+    On Windows, a scheduled task can scan and re-apply for you
+    ([windows](windows.md#after-playing-blueprints-and-re-apply)).
   - **Smart Citizen import.** **Import from Smart Citizen** reads its blueprint tracker export
     (`owned-blueprints.json`) into the character you choose.
   - **StarOrg Tools** (optional, off by default, needs sign-in): pull your owned list into one
@@ -913,7 +919,9 @@ sent: [privacy](privacy.md#network).
   (or a private file when there is none),
   never shown again and sent only to `api.uexcorp.space`. **Remove** deletes it. Apply again
   after a fetch.
-- **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks.
+- **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
+  calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
+  hooks](linux.md#launch-hooks)).
 - **Advanced -> Developer mode:** adds the Dev group (below). **Memory limit** caps each
   Developer mode and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops
   at 90% of it). **Asset cache:** where decoded sounds, exported models and previews go (1 GB,
@@ -1054,7 +1062,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | `sync` | StarOrg Tools environment and what to sync (the CLI itself never connects) |
 | `doctor` | Installs, paths, casing, other tools' traces; changes nothing |
 | `dev` | Records, type exports, game files, models and sounds |
-| `mcp` | Experimental local MCP server on stdin/stdout; `--http` serves it on 127.0.0.1 until stopped, `--setup-prompt` prints a prompt that has Claude Code connect itself ([mcp](mcp.md)) |
+| `mcp` | Experimental local MCP server on stdin/stdout; `--http` serves it on 127.0.0.1 until stopped, `--setup-prompt` prints a prompt that has Claude Code connect itself, `--online` answers without a game install from the published dumps and adds UEX and wiki tools ([mcp](mcp.md#standalone-mode---online)) |
 | `build`, `gamedata`, `version` | Write the output or the game data to a file; version details |
 
 ## Troubleshooting

@@ -265,19 +265,67 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "diff",
             "Diff channels or builds",
-            "What changed in one dataset between two channels (e.g. LIVE and PTU), or between a channel and an older build cached on this machine: added, removed and changed records.",
+            "What changed in one dataset between two channels (e.g. LIVE and PTU), between a channel and an older build cached on this machine, or (with --online) between any two published builds: added, removed and changed records.",
             schema(
                 channels,
                 merge(
                     json!({
                         "dataset": {"type": "string", "description": "Dataset: items (item-tags), ships, weapons, fps-weapons, armor, ship-components, consumables, missions, blueprints, loot, shops, strings, ... (any game-* name)."},
                         "to": {"type": "string", "description": "Channel to compare with (default: the `channel` again, with from_build)."},
-                        "from_build": {"type": "string", "description": "A cached build folder of `channel` (see status) instead of its current build."},
+                        "from_build": {"type": "string", "description": "A build to compare from instead of `channel`'s current one: a cached build folder of `channel` (see status), or, with --online, any published build (see builds)."},
+                        "to_build": {"type": "string", "description": "With --online: a published build to compare to (see builds), instead of `to`'s current one."},
                         "match": {"type": "string", "description": "Only records whose key contains this."}
                     }),
                     paging(),
                 ),
                 &["dataset"],
+            ),
+        ),
+        d(
+            "builds",
+            "Published builds",
+            "The game builds whose data is published (voidput/sc-gamedata-dumps), newest first, with their channel. Needs the server started with --online. Use a build with `diff` (from_build / to_build).",
+            schema(channels, paging(), &[]),
+        ),
+        d(
+            "datasets",
+            "Datasets",
+            "Every game dataset with its collections (top-level lists and tables) and how many records each holds, for the build of `channel`. Use with dataset_search and dataset_read to look at any record directly.",
+            schema(channels, json!({}), &[]),
+        ),
+        d(
+            "dataset_search",
+            "Search a dataset",
+            "Records of any dataset whose name, class name, record name, title or id holds every word of `query` (case-insensitive), with their collection and key for dataset_read.",
+            schema(
+                channels,
+                merge(
+                    json!({
+                        "dataset": {"type": "string", "description": "Dataset (ships, missions, blueprints, mining-spawns, wikelo-trades, ... any game-* name)."},
+                        "query": {"type": "string", "description": "Words to find."},
+                        "collection": {"type": "string", "description": "Only this collection (see datasets)."},
+                        "everywhere": {"type": "boolean", "description": "Also match any text field of the record, not only its names."}
+                    }),
+                    paging(),
+                ),
+                &["dataset", "query"],
+            ),
+        ),
+        d(
+            "dataset_read",
+            "Read dataset records",
+            "One record of a dataset by its key (from dataset_search), or the records of a collection a page at a time. Long lists inside a record are cut, with a count.",
+            schema(
+                channels,
+                merge(
+                    json!({
+                        "dataset": {"type": "string", "description": "Dataset, as for dataset_search."},
+                        "collection": {"type": "string", "description": "Collection (see datasets)."},
+                        "key": {"type": "string", "description": "The record's key (from dataset_search); without it, a page of the collection."}
+                    }),
+                    paging(),
+                ),
+                &["dataset", "collection"],
             ),
         ),
         d(
@@ -287,6 +335,388 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
             schema(channels, json!({}), &[]),
         ),
     ]
+}
+
+// ---------------------------------------------------------------- published builds and generic datasets
+
+/// `build` among the published builds; `None` when it is not one (or the server is offline:
+/// then only cached builds can be named).
+fn published_build(
+    store: &Store,
+    build: &str,
+) -> ToolResult<Option<crate::online::PublishedBuild>> {
+    let Some(p) = &store.cfg.published else {
+        return Ok(None);
+    };
+    let all = p.builds().map_err(ToolError)?;
+    Ok(all.into_iter().find(|b| b.build == build))
+}
+
+/// A cached build folder of `ch` for `build` serves `ds` (read only, nothing extracted).
+fn cached_usable(store: &Store, ch: &ChannelSource, build: &str, ds: &str) -> bool {
+    store
+        .cached_builds(ch)
+        .iter()
+        .filter(|(n, _)| n == build || n.starts_with(&format!("{build}-")))
+        .any(|(_, dir)| store.json_in(ch, dir, ds, false).is_ok())
+}
+
+/// One side of a diff from a published build: its dataset from the dumps (downloaded once,
+/// then cached), as published (no descriptions), and a label.
+fn published_side(store: &Store, build: &str, ds: &str) -> ToolResult<(String, Arc<Value>)> {
+    if store.cfg.published.is_none() {
+        return tool_err(format!(
+            "{build} is not cached here, and published builds need the server started with --online"
+        ));
+    }
+    let Some(b) = published_build(store, build)? else {
+        return tool_err(format!(
+            "{build} is not a published build; the builds tool lists them"
+        ));
+    };
+    let channel = b.channel.clone().unwrap_or_else(|| "BUILD".into());
+    let ch = crate::online::dump_channel(&channel, &b.build);
+    let v = store.json(&ch, ds)?;
+    Ok((format!("{channel} {} (published)", b.build), v))
+}
+
+fn builds_tool(store: &Store, a: &Args<'_>) -> ToolResult<Value> {
+    let Some(p) = &store.cfg.published else {
+        return tool_err(
+            "the published builds are listed only when the server runs with --online (starorg-codex mcp --online)",
+        );
+    };
+    let all = p.builds().map_err(ToolError)?;
+    Ok(json!({"source": "voidput/sc-gamedata-dumps", "builds": page(&all, a)?}))
+}
+
+/// The record lists and tables of a dataset: every top-level key but `_*` and `summary`.
+fn collections(v: &Value) -> Vec<(String, &Value)> {
+    v.as_object()
+        .map(|m| {
+            m.iter()
+                .filter(|(k, x)| {
+                    !k.starts_with('_')
+                        && k.as_str() != "summary"
+                        && (x.is_array() || x.is_object())
+                })
+                .map(|(k, x)| (k.clone(), x))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The records of a collection with their keys: an array's by its key field (as `diff`), an
+/// object's by its own keys.
+fn records(coll: &Value) -> Vec<(String, &Value)> {
+    match coll {
+        Value::Array(a) => {
+            let k = key_field(a, &[]);
+            a.iter()
+                .enumerate()
+                .map(|(i, v)| (key_of(v, k, i), v))
+                .collect()
+        }
+        Value::Object(m) => m.iter().map(|(k, v)| (k.clone(), v)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn datasets_tool(ctx: &Ctx<'_>) -> ToolResult<Value> {
+    let dir = ctx.store.build_dir(ctx.ch);
+    let rows: Vec<Value> = crate::worker::extractable()
+        .into_iter()
+        .map(|d| {
+            let cached = dir.join(format!("{d}.json")).is_file();
+            let mut row = json!({"dataset": d.trim_start_matches("game-"), "cached": cached});
+            // Collections only for what is here already: listing never downloads or extracts.
+            if cached && let Ok(v) = ctx.store.json_in(ctx.ch, &dir, d, false) {
+                row["collections"] = json!(
+                    collections(&v)
+                        .iter()
+                        .map(|(k, x)| json!({"name": k, "records": records(x).len()}))
+                        .collect::<Vec<_>>()
+                );
+            }
+            row
+        })
+        .collect();
+    Ok(json!({
+        "channel": ctx.ch.name,
+        "build": ctx.ch.build,
+        "note": "a dataset not cached is read on first use by dataset_search or dataset_read",
+        "datasets": rows,
+    }))
+}
+
+/// The text of a record's names, and with `everywhere` of every string in it, lower case.
+fn record_text(v: &Value, everywhere: bool) -> String {
+    fn strings(v: &Value, out: &mut String, depth: usize) {
+        if depth > 6 {
+            return;
+        }
+        match v {
+            Value::String(s) => {
+                out.push(' ');
+                out.push_str(&s.to_lowercase());
+            }
+            Value::Array(a) => a.iter().for_each(|x| strings(x, out, depth + 1)),
+            Value::Object(m) => m.values().for_each(|x| strings(x, out, depth + 1)),
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    if everywhere {
+        strings(v, &mut out, 0);
+    } else {
+        for k in [
+            "name",
+            "displayName",
+            "className",
+            "recordName",
+            "title",
+            "id",
+            "key",
+            "debugName",
+        ] {
+            if let Some(s) = v.get(k).and_then(Value::as_str) {
+                out.push(' ');
+                out.push_str(&s.to_lowercase());
+            }
+        }
+    }
+    out
+}
+
+fn dataset_search(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let ds = dataset_name(a.need("dataset")?)?;
+    let words: Vec<String> = a
+        .need("query")?
+        .to_lowercase()
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    let only = a.str("collection");
+    let everywhere = a.bool("everywhere");
+    let v = ctx.json(&ds)?;
+    let mut hits: Vec<Value> = Vec::new();
+    for (name, coll) in collections(&v) {
+        if only.is_some_and(|c| c != name) {
+            continue;
+        }
+        for (key, r) in records(coll) {
+            let text = format!("{} {}", key.to_lowercase(), record_text(r, everywhere));
+            if words.iter().all(|w| text.contains(w.as_str())) {
+                hits.push(json!({"collection": name, "key": key, "name": label(r)}));
+            }
+        }
+    }
+    Ok(json!({
+        "dataset": ds,
+        "channel": ctx.ch.name,
+        "build": ctx.ch.build,
+        "matches": page(&hits, a)?,
+    }))
+}
+
+fn dataset_read(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
+    let ds = dataset_name(a.need("dataset")?)?;
+    let want = a.need("collection")?;
+    let v = ctx.json(&ds)?;
+    let cols = collections(&v);
+    let Some((_, coll)) = cols.iter().find(|(n, _)| n == want) else {
+        return tool_err(format!(
+            "{ds} has no collection {want}; it has: {}",
+            cols.iter()
+                .map(|(n, _)| n.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    };
+    let recs = records(coll);
+    match a.str("key") {
+        Some(k) => {
+            let Some((key, r)) = recs.iter().find(|(x, _)| x == k) else {
+                return tool_err(format!(
+                    "no record {k} in {ds} {want}; dataset_search finds keys"
+                ));
+            };
+            Ok(json!({"dataset": ds, "collection": want, "key": key, "record": compact(r, 0)}))
+        }
+        None => {
+            let rows: Vec<Value> = recs
+                .iter()
+                .map(|(k, r)| json!({"key": k, "record": compact(r, 1)}))
+                .collect();
+            Ok(json!({"dataset": ds, "collection": want, "records": page(&rows, a)?}))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- UEX and the wikis (--online)
+
+fn online_def(
+    name: &'static str,
+    title: &'static str,
+    description: &'static str,
+    props: Value,
+    required: &[&str],
+) -> ToolDef {
+    ToolDef {
+        name,
+        title,
+        description,
+        input_schema: json!({"type": "object", "properties": props, "required": required}),
+        // Answers come from a web service: not the same every time.
+        annotations: json!({"readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": true}),
+    }
+}
+
+fn uex_definitions() -> Vec<ToolDef> {
+    let page = paging();
+    vec![
+        online_def(
+            "uex_commodities",
+            "UEX commodities",
+            "Every commodity UEX Corp lists (player-reported market data), or those matching `query`, with UEX's average buy and sell price.",
+            merge(
+                json!({"query": {"type": "string", "description": "Words of the name or code."}}),
+                page.clone(),
+            ),
+            &[],
+        ),
+        online_def(
+            "uex_commodity_prices",
+            "UEX commodity prices",
+            "Where a commodity sells and buys, terminal by terminal (best sell price first), or every commodity of one terminal. Player-reported (UEX Corp).",
+            merge(
+                json!({"commodity": {"type": "string", "description": "Commodity name or code (e.g. Laranite)."}, "terminal": {"type": "string", "description": "Terminal name, instead of a commodity (e.g. TDD Area 18)."}}),
+                page.clone(),
+            ),
+            &[],
+        ),
+        online_def(
+            "uex_commodity_averages",
+            "UEX 15-day averages",
+            "A commodity's average buy and sell prices and stock over the last 15 days (UEX Corp; needs the server started with UEX_TOKEN).",
+            json!({"commodity": {"type": "string", "description": "Commodity name or code."}}),
+            &["commodity"],
+        ),
+        online_def(
+            "uex_terminals",
+            "UEX terminals",
+            "Trading terminals by name, place or system, optionally of one type (commodity, item, vehicle_buy, vehicle_rent, fuel, refinery_audit, ...).",
+            merge(
+                json!({"query": {"type": "string", "description": "Words of the terminal, its place or its system."}, "type": {"type": "string", "description": "Terminal type."}}),
+                page.clone(),
+            ),
+            &[],
+        ),
+        online_def(
+            "uex_trade_routes",
+            "UEX trade routes",
+            "Profitable routes for a commodity, or from a terminal (optionally to one), best profit first, sized to an investment in aUEC.",
+            merge(
+                json!({"commodity": {"type": "string"}, "from": {"type": "string", "description": "Starting terminal."}, "to": {"type": "string", "description": "Destination terminal."}, "investment": {"type": "integer", "description": "aUEC to spend."}}),
+                page.clone(),
+            ),
+            &[],
+        ),
+        online_def(
+            "uex_commodity_ranking",
+            "UEX commodity ranking",
+            "UEX's ranking of commodities by profitability (an endpoint UEX marks deprecated; it may stop answering).",
+            page,
+            &[],
+        ),
+    ]
+}
+
+fn wiki_definitions() -> Vec<ToolDef> {
+    let wiki = json!({"type": "string", "enum": ["sct", "scw"], "description": "sct: starcitizen.tools (default, CC BY-SA); scw: star-citizen.wiki (CC BY-NC-SA, non-commercial)."});
+    vec![
+        online_def(
+            "wiki_search",
+            "Search the wikis",
+            "Search starcitizen.tools or the Star Citizen Wiki for any topic (ships, places, lore, guides). Answers are page titles with links; the text keeps its wiki's licence.",
+            json!({"query": {"type": "string"}, "wiki": wiki.clone(), "limit": {"type": "integer", "description": "Up to 20; default 10."}}),
+            &["query"],
+        ),
+        online_def(
+            "wiki_page",
+            "Read a wiki article",
+            "An article's plain text (the lead section, or the whole article with full), with its link and licence. Attribute the wiki when you use it.",
+            json!({"title": {"type": "string", "description": "Exact title (from wiki_search)."}, "wiki": wiki, "full": {"type": "boolean"}}),
+            &["title"],
+        ),
+        online_def(
+            "wiki_vehicle",
+            "Star Citizen Wiki vehicle",
+            "The Star Citizen Wiki's record of a ship or ground vehicle by name (manufacturer, sizes, crew, speeds, prices). CC BY-NC-SA.",
+            json!({"name": {"type": "string", "description": "Vehicle name, e.g. Gladius."}}),
+            &["name"],
+        ),
+        online_def(
+            "wiki_item",
+            "Star Citizen Wiki item",
+            "The Star Citizen Wiki's record of a weapon, armour piece or ship component by name. CC BY-NC-SA.",
+            json!({"name": {"type": "string", "description": "Item name."}}),
+            &["name"],
+        ),
+    ]
+}
+
+fn uex_tool(store: &Store, name: &str, a: &Args<'_>) -> ToolResult<Value> {
+    use crate::online::uex;
+    let Some(api) = store.cfg.uex_api.as_deref() else {
+        return tool_err("the UEX tools need the server started with --online");
+    };
+    let e = ToolError;
+    let v = match name {
+        "uex_commodities" => {
+            json!({"commodities": page(&uex::commodities(api, a.str("query")).map_err(e)?, a)?})
+        }
+        "uex_commodity_prices" => {
+            let (label, rows) =
+                uex::prices(api, a.str("commodity"), a.str("terminal")).map_err(e)?;
+            json!({"for": label, "prices": page(&rows, a)?})
+        }
+        "uex_commodity_averages" => uex::averages(api, a.need("commodity")?).map_err(e)?,
+        "uex_terminals" => {
+            json!({"terminals": page(&uex::terminals(api, a.str("query"), a.str("type")).map_err(e)?, a)?})
+        }
+        "uex_trade_routes" => {
+            let inv = a.0.get("investment").and_then(Value::as_u64);
+            json!({"routes": page(&uex::routes(api, a.str("commodity"), a.str("from"), a.str("to"), inv).map_err(e)?, a)?})
+        }
+        "uex_commodity_ranking" => json!({"ranking": page(&uex::ranking(api).map_err(e)?, a)?}),
+        other => return tool_err(format!("unknown tool {other}")),
+    };
+    let mut v = v;
+    v["source"] = json!(uex::SOURCE);
+    Ok(v)
+}
+
+fn wiki_tool(store: &Store, name: &str, a: &Args<'_>) -> ToolResult<Value> {
+    use crate::online::wiki::{self, Wiki};
+    let Some(api) = store.cfg.wiki_api.as_deref() else {
+        return tool_err("the wiki tools need the server started with --online");
+    };
+    let e = ToolError;
+    match name {
+        "wiki_search" => {
+            let w = Wiki::parse(a.str("wiki")).map_err(e)?;
+            let n = a.0.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
+            wiki::search(api, w, a.need("query")?, n).map_err(ToolError)
+        }
+        "wiki_page" => {
+            let w = Wiki::parse(a.str("wiki")).map_err(e)?;
+            wiki::page(api, w, a.need("title")?, a.bool("full")).map_err(ToolError)
+        }
+        "wiki_vehicle" => wiki::scw_record(api, "vehicle", a.need("name")?).map_err(ToolError),
+        "wiki_item" => wiki::scw_record(api, "item", a.need("name")?).map_err(ToolError),
+        other => tool_err(format!("unknown tool {other}")),
+    }
 }
 
 // ---------------------------------------------------------------- arguments
@@ -1681,6 +2111,14 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let from_ch = ctx.ch;
     let to_ch = ctx.store.channel(a.str("to").or(Some(&from_ch.name)))?;
     let (from_label, from_val) = match a.str("from_build") {
+        // A build cached here with this dataset usable wins (it has the descriptions); else,
+        // online, the published one.
+        Some(b)
+            if published_build(ctx.store, b)?.is_some()
+                && !cached_usable(ctx.store, from_ch, b, &ds) =>
+        {
+            published_side(ctx.store, b, &ds)?
+        }
         Some(b) => {
             let builds = ctx.store.cached_builds(from_ch);
             let Some((name, dir)) = builds.iter().find(|(n, _)| n == b || n.starts_with(b)) else {
@@ -1700,9 +2138,9 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             )
         }
         None => {
-            if to_ch.name == from_ch.name {
+            if to_ch.name == from_ch.name && a.str("to_build").is_none() {
                 return tool_err(
-                    "give `to` (another channel) or `from_build` (an older cached build)",
+                    "give `to` (another channel), `from_build` (an older build) or `to_build`",
                 );
             }
             (
@@ -1715,7 +2153,13 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             )
         }
     };
-    let to_val = ctx.store.json(to_ch, &ds)?;
+    let (to_label, to_val) = match a.str("to_build") {
+        Some(b) => published_side(ctx.store, b, &ds)?,
+        None => (
+            format!("{} {}", to_ch.name, to_ch.build.as_deref().unwrap_or("?")),
+            ctx.store.json(to_ch, &ds)?,
+        ),
+    };
     let filter = a.str("match").map(str::to_lowercase);
     let keep = |k: &str| filter.as_ref().is_none_or(|f| k.to_lowercase().contains(f));
     let mut changes: Vec<Value> = Vec::new();
@@ -1814,7 +2258,6 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             );
         }
     }
-    let to_label = format!("{} {}", to_ch.name, to_ch.build.as_deref().unwrap_or("?"));
     Ok(json!({
         "dataset": ds,
         "from": from_label,
@@ -1849,6 +2292,8 @@ fn status(store: &Store) -> ToolResult<Value> {
                 })
                 .collect();
             json!({"channel": ch.name, "build": ch.build,
+                   "source": if ch.dump_only { "published dumps only (no game install)" } else { "game install" },
+                   "note": ch.dump_only.then_some(crate::store::DUMP_ONLY_NOTE),
                    "default": store.default_channel().is_some_and(|d| d.name == ch.name),
                    "cached": builds})
         })
@@ -1858,7 +2303,11 @@ fn status(store: &Store) -> ToolResult<Value> {
         "server": {"rss": crate::rss::now(), "loaded": store.loaded()},
         "uexFolder": store.cfg.uex_dir.as_ref().map(|d| d.display().to_string()),
         "uexPresent": store.uex(PRICES_FILE).is_some(),
-        "network": "none: this server makes no network request and listens on this computer only",
+        "network": if store.cfg.prebuilt.is_some() {
+            "online: published game data dumps from GitHub (voidput/sc-gamedata-dumps) over HTTPS; no data about you is sent"
+        } else {
+            "none: this server makes no network request and listens on this computer only"
+        },
     }))
 }
 
@@ -2214,7 +2663,14 @@ impl Tools {
     }
 
     pub fn definitions(&self) -> Vec<ToolDef> {
-        definitions(&self.store.channel_names())
+        let mut defs = definitions(&self.store.channel_names());
+        if self.store.cfg.uex_api.is_some() {
+            defs.extend(uex_definitions());
+        }
+        if self.store.cfg.wiki_api.is_some() {
+            defs.extend(wiki_definitions());
+        }
+        defs
     }
 
     /// The Loot screen of a channel's build ([`crate::loot::LootScreen`]), built once per
@@ -2469,6 +2925,15 @@ impl Tools {
         if name == "status" {
             return status(&self.store);
         }
+        if name == "builds" {
+            return builds_tool(&self.store, &a);
+        }
+        if name.starts_with("uex_") {
+            return uex_tool(&self.store, name, &a);
+        }
+        if name.starts_with("wiki_") {
+            return wiki_tool(&self.store, name, &a);
+        }
         let ctx = Ctx::new(&self.store, &a)?;
         match name {
             "search" => search(&ctx, &a),
@@ -2482,6 +2947,9 @@ impl Tools {
             "compare" => compare(&ctx, &a),
             "string" => string(&ctx, &a, &self.applied),
             "diff" => diff(&ctx, &a),
+            "datasets" => datasets_tool(&ctx),
+            "dataset_search" => dataset_search(&ctx, &a),
+            "dataset_read" => dataset_read(&ctx, &a),
             other => tool_err(format!("unknown tool {other}")),
         }
     }

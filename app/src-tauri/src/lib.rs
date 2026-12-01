@@ -88,8 +88,41 @@ fn backend() -> (
     }
 }
 
+/// What the app says, in a message box, when started as root or elevated.
+pub const ELEVATED_MESSAGE: &str = "StarOrg Codex does not run as root or as administrator: \
+     files it wrote then could be ones only an administrator can fix, and a link planted in \
+     your folders could point it at a system file.\n\nClose this and start StarOrg Codex \
+     normally (not with sudo or \"Run as administrator\").";
+
+/// What the app says when it could not check whether it runs elevated (Windows: `whoami.exe`
+/// did not run, e.g. blocked by AppLocker or WDAC). It refuses then too, to be safe.
+pub const ELEVATION_UNKNOWN_MESSAGE: &str = "StarOrg Codex could not check whether it runs \
+     as administrator (whoami.exe did not run; a policy such as AppLocker may block it), so it \
+     does not start, to be safe.\n\nAllow C:\\Windows\\System32\\whoami.exe for your user, or \
+     ask your administrator to.";
+
+/// The message box text for this refusal.
+fn elevated_message() -> &'static str {
+    if starorg_core::fsutil::elevation_unknown() {
+        ELEVATION_UNKNOWN_MESSAGE
+    } else {
+        ELEVATED_MESSAGE
+    }
+}
+
 /// Start the GUI. [`gpu::apply`] must already have run (see `main.rs`).
+///
+/// As root or elevated it refuses to start: a message box and exit, before the backend
+/// exists (it moves old folders, tidies caches and can sync at start, so "refuse only the
+/// writers" would leave those running elevated). Worker processes never get here: they
+/// follow the app that started them, and started by hand they write only to the `--out`
+/// folder (or dialog path) they are given.
 pub fn run() {
+    let context = tauri::generate_context!();
+    if starorg_core::fsutil::elevation_blocks_apply() {
+        refuse_elevated(context);
+        return;
+    }
     let (state, dialogs, update_host, job_feed) = backend();
     let app = builder(tauri::Builder::default(), DiscoveryConfig::default(), state)
         .plugin(tauri_plugin_dialog::init());
@@ -114,7 +147,7 @@ pub fn run() {
         }));
         Ok(())
     })
-    .build(tauri::generate_context!())
+    .build(context)
     .expect("error while building StarOrg Codex")
     .run(|app, event| {
         // The local MCP server (docs/mcp.md) and a live telemetry stream stop with the app.
@@ -125,6 +158,31 @@ pub fn run() {
             let _ = b.telemetry_stop();
         }
     });
+}
+
+/// The elevated start: no main window, no backend, no commands; one error message box, then
+/// exit with code 1. Also on stderr for a terminal start.
+fn refuse_elevated(mut context: tauri::Context<tauri::Wry>) {
+    eprintln!(
+        "starorg-codex-app: {}",
+        starorg_core::fsutil::elevated_refusal()
+    );
+    context.config_mut().app.windows.clear();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+            let handle = app.handle().clone();
+            app.dialog()
+                .message(elevated_message())
+                .title("StarOrg Codex")
+                .kind(MessageDialogKind::Error)
+                .show(move |_| handle.exit(1));
+            Ok(())
+        })
+        .build(context)
+        .expect("error while building StarOrg Codex")
+        .run(|_, _| {});
 }
 
 /// `starorg-codex-app extract-worker --p4k <P> --out <DIR> [--ini-only] [--keyrefs]`: the extraction

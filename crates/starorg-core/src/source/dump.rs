@@ -28,6 +28,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const DUMPS_REPO: &str = "voidput/sc-gamedata-dumps";
+/// GitHub's numeric id of [`DUMPS_REPO`]. It stays with the repository through a rename; a
+/// different repository created under the old name has another one.
+pub const DUMPS_REPO_ID: u64 = 1_358_007_217;
 
 /// Largest dataset accepted (the biggest one is about 5 MB on 4.10).
 pub const MAX_DATASET_BYTES: u64 = 64 * 1024 * 1024;

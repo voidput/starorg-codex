@@ -8,10 +8,17 @@
 /// The name the server is registered under in a client.
 pub const SERVER_NAME: &str = "starorg-codex";
 
-/// `claude mcp add` for the app's or `mcp --http`'s server.
-pub fn claude_code_http(url: &str, token: &str) -> String {
+/// Where Claude Code finds the HTTP server's bearer token. Not `STARORG_MCP_TOKEN`, which
+/// `mcp --http` reads as a fixed token of its own: a client variable kept in a shell profile
+/// must not stop a later server from making a fresh token.
+pub const CLIENT_TOKEN_ENV: &str = "STARORG_MCP_CLIENT_TOKEN";
+
+/// `claude mcp add` for the app's or `mcp --http`'s server. The token is not in it: the single
+/// quotes keep `${STARORG_MCP_CLIENT_TOKEN}` as written, and Claude Code fills it in from its
+/// own environment each time it connects.
+pub fn claude_code_http(url: &str) -> String {
     format!(
-        "claude mcp add --transport http {SERVER_NAME} {url} --header \"Authorization: Bearer {token}\""
+        "claude mcp add --transport http {SERVER_NAME} {url} --header 'Authorization: Bearer ${{{CLIENT_TOKEN_ENV}}}'"
     )
 }
 
@@ -50,22 +57,26 @@ Good to know: this works in the Claude desktop app only; claude.ai in a web brow
 ";
 
 /// For a server that is already running over HTTP (the app's switch, or `mcp --http`): the
-/// address and token are in the prompt, and change when that server starts again.
-pub fn http_prompt(url: &str, token: &str) -> String {
-    let add = claude_code_http(url, token);
+/// address is in the prompt, which changes when that server starts again. The token is not:
+/// the person puts it in `STARORG_MCP_CLIENT_TOKEN` where they start Claude Code, so it never
+/// goes into the chat.
+pub fn http_prompt(url: &str) -> String {
+    let add = claude_code_http(url);
     format!(
         "\
 Connect Claude Code to my StarOrg Codex MCP server. It is running on this computer right now and answers questions about my Star Citizen game data. It is local and read-only.
 
+The server needs a token, which I keep out of this chat: Claude Code reads it from the {CLIENT_TOKEN_ENV} environment variable that I set before starting Claude Code. Never ask me for the token, never print or echo that variable, and do not put the token into any command.
+
 Do these steps in order and tell me what each one showed:
 
-1. Run `claude mcp list`. If a server named `{SERVER_NAME}` is already there, run `claude mcp remove {SERVER_NAME}` first: its address and token change every time the server starts.
-2. Run this exactly:
+1. Run `claude mcp list`. If a server named `{SERVER_NAME}` is already there, run `claude mcp remove {SERVER_NAME}` first: its address changes every time the server starts.
+2. Run this exactly, with the single quotes (they keep the token a reference that Claude Code fills in when it connects):
    {add}
-3. Run `claude mcp list` again and check that `{SERVER_NAME}` shows as connected. If it does not, tell me to check that the server is still switched on, show me the error and stop.
+3. Run `claude mcp list` again and check that `{SERVER_NAME}` shows as connected. If it does not, show me the error and stop. Then tell me to check that the server is still switched on, and that I started Claude Code from a terminal where {CLIENT_TOKEN_ENV} holds the server's current token.
 4. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".
 
-Good to know: the token in step 2 is a password for this one run of the server; do not post it anywhere. When the server is switched off and on again, I need to give you a new copy of this prompt. The first question about a game build reads the game files once and can take up to a minute. To undo all of this: `claude mcp remove {SERVER_NAME}`.
+Good to know: when the server is switched off and on again, its address and token change: I need a new copy of this prompt, the new token in {CLIENT_TOKEN_ENV} and a new Claude Code session. The first question about a game build reads the game files once and can take up to a minute. To undo all of this: `claude mcp remove {SERVER_NAME}`.
 "
     )
 }
@@ -88,10 +99,15 @@ mod tests {
 
     #[test]
     fn the_http_prompt_names_this_run_and_nothing_else() {
-        let p = http_prompt("http://127.0.0.1:4000/mcp", "abc123");
+        let p = http_prompt("http://127.0.0.1:4000/mcp");
+        // The token stays out of the prompt and the command: Claude Code reads it from the
+        // environment when it connects.
         assert!(p.contains(
-            "claude mcp add --transport http starorg-codex http://127.0.0.1:4000/mcp --header \"Authorization: Bearer abc123\""
+            "claude mcp add --transport http starorg-codex http://127.0.0.1:4000/mcp --header 'Authorization: Bearer ${STARORG_MCP_CLIENT_TOKEN}'"
         ));
+        // Not the variable `mcp --http` reads as a fixed server token.
+        assert!(!p.contains("STARORG_MCP_TOKEN"));
+        assert!(p.contains("Never ask me for the token"));
         assert!(p.contains("claude mcp remove starorg-codex"));
         // Neither prompt asks for a download or an install by the assistant.
         for text in [p.as_str(), STDIO_PROMPT, CHAT_PROMPT] {

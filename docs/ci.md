@@ -85,7 +85,7 @@ Deferred majors (each has a targeted `ignore` in `dependabot.yml`; drop it when 
 `scorecard.yml` publishes results (badge in the README). Known advisories in transitive
 dependencies with no fix (Tauri's GTK3 stack, keyring's Secret Service backend, StarBreaker's UI
 renderer) are listed with reasons in both `deny.toml` and `osv-scanner.toml`; review them on every
-Tauri, keyring or StarBreaker bump. Releases carry an SLSA provenance bundle
+Tauri, keyring or StarBreaker bump. The release workflow's blocking `audit` job and `checksums` asset guard are in [release](release.md#release-gates). Releases carry an SLSA provenance bundle
 (`starorg-codex-vX.Y.Z.intoto.jsonl`, from `actions/attest-build-provenance` over SHA256SUMS).
 
 ## Fuzzing
@@ -101,3 +101,10 @@ cargo deny check --workspace
 (cd app && npm audit --omit=dev --audit-level=moderate && npm audit --audit-level=high)
 uvx --from actionlint-py actionlint
 ```
+
+Tests as root (a root container, some CI images) or in an elevated Windows shell: the CLI, the
+app, hook edits, the telemetry switch and the file owner check all refuse to run elevated, so
+set `STARORG_TEST_ALLOW_ELEVATED=1` (the Windows CI job does) and run the workspace
+(`cargo test --workspace`), not one crate: only the dev-dependencies turn on the `test-hooks`
+feature that reads it, so `cargo test -p starorg-core` alone never does.
+`STARORG_TEST_FORCE_ELEVATED=1` (same feature) does the opposite, for the refusal tests.

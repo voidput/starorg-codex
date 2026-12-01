@@ -4873,6 +4873,7 @@ dependencies = [
  "starorg-core",
  "starorg-data",
  "starorg-mcp",
+ "starorg-net",
  "tempfile",
  "toml 1.2.1+spec-1.1.0",
 ]

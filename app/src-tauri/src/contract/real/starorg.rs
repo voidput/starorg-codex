@@ -313,10 +313,6 @@ impl RealBackend {
                 ErrorCode::Internal,
                 format!("Unexpected answer from {host}."),
             ),
-            StarOrgError::StateMismatch => (
-                ErrorCode::Invalid,
-                "The browser returned a sign-in this app did not start. Nothing was linked.".into(),
-            ),
             StarOrgError::Cancelled(_) => (
                 ErrorCode::Cancelled,
                 "Sign-in cancelled. Nothing was linked.".into(),
@@ -416,6 +412,7 @@ impl RealBackend {
                 &cancel,
             )
             .map_err(|e| self.so_err(env, e))?;
+        self.revoke_previous(env);
         let now = fsutil::unix_now();
         let store = self
             .starorg
@@ -459,6 +456,31 @@ impl RealBackend {
             &format!("Signed in to {}", core_env(env).host()),
         );
         self.starorg_view(channel)
+    }
+
+    /// Before a new sign-in replaces the stored token: revoke the old one on the server when
+    /// the network switch allows it (best effort, as on sign-out), so it does not stay valid
+    /// there until it expires.
+    fn revoke_previous(&self, env: StarOrgEnv) {
+        if !self.settings().network.starorg {
+            return;
+        }
+        let Ok(Some((old, _))) = self.starorg.tokens.get(env.into()) else {
+            return;
+        };
+        let revoked = Client::new(&(self.starorg.base)(env), &user_agent())
+            .is_ok_and(|c| c.with_token(old).logout().is_ok());
+        if !revoked {
+            self.log(
+                LogLevel::Warn,
+                Some(JobKind::Sync),
+                None,
+                &format!(
+                    "Signing in to {} again; the previous token was not confirmed revoked there",
+                    core_env(env).host()
+                ),
+            );
+        }
     }
 
     pub(super) fn starorg_cancel_login_impl(&self) {

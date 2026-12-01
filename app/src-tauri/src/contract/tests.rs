@@ -611,30 +611,21 @@ fn mcp_samples() -> (McpStatus, McpStatus) {
         started: Some("2026-11-14T21:30:05.000Z".into()),
         error: None,
         channels: vec!["LIVE".into(), "PTU".into()],
-        claude_code: Some(crate::mcp::claude_code_config(url, token)),
+        claude_code: Some(crate::mcp::claude_code_config(url)),
         claude_desktop: Some(crate::mcp::claude_desktop_config(url, token)),
         stdio: crate::mcp::STDIO_COMMAND.into(),
-        setup_prompt: Some(starorg_mcp::setup::http_prompt(url, token)),
+        setup_prompt: Some(starorg_mcp::setup::http_prompt(url)),
         stdio_prompt: starorg_mcp::setup::STDIO_PROMPT.into(),
         chat_prompt: starorg_mcp::setup::CHAT_PROMPT.into(),
-        requests: vec![
-            McpRequest {
-                time: "2026-11-14T21:31:02.114Z".into(),
-                method: Some("tools/call".into()),
-                tool: Some("how_to_obtain".into()),
-                status: 200,
-                ok: true,
-                millis: 412,
-            },
-            McpRequest {
-                time: "2026-11-14T21:30:40.020Z".into(),
-                method: None,
-                tool: None,
-                status: 401,
-                ok: false,
-                millis: 0,
-            },
-        ],
+        requests: vec![McpRequest {
+            time: "2026-11-14T21:31:02.114Z".into(),
+            method: Some("tools/call".into()),
+            tool: Some("how_to_obtain".into()),
+            status: 200,
+            ok: true,
+            millis: 412,
+        }],
+        refused: 1,
     };
     (off, on)
 }
