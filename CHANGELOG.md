@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.10.0](https://github.com/voidput/starorg-codex/compare/v1.9.0...v1.10.0) (2026-12-01)
+
+
+### Features
+
+* **mcp:** standalone mode with --online: published dumps, UEX and the wikis ([a8cfb7d](https://github.com/voidput/starorg-codex/commit/a8cfb7d3b9ce37a9b7264f0a7e5ad94d662a21d0))
+
+
+### Bug Fixes
+
+* **app:** keep unix-only test imports inside the unix test ([428466c](https://github.com/voidput/starorg-codex/commit/428466cc56ddc91a4948521de817a09712a5ae5f))
+* **blueprints:** anchor Game.log blueprint and login markers to the tag ([e063700](https://github.com/voidput/starorg-codex/commit/e063700332484ce888bd6c086addb61c51030488))
+* **core:** refuse elevated runs, fail closed, guard every protected writer ([bed3123](https://github.com/voidput/starorg-codex/commit/bed3123539054d82ef8b28a1d3001d991b13868b))
+* **mcp:** pre-auth deadline, token kept out of prompts, pinned bridge ([5d698f2](https://github.com/voidput/starorg-codex/commit/5d698f2160e7e3bd14c94685e2c5988561671adc))
+* **net:** no redirects with tokens, pin the dumps repo, sturdier sign-in ([8c183fb](https://github.com/voidput/starorg-codex/commit/8c183fb05e4f84c6ebf08c15cc13b927ef591f3e))
+* **patch-repos:** fetch .patch2.toml, apply only reviewed files, bind CLI accept to a commit ([cdff68f](https://github.com/voidput/starorg-codex/commit/cdff68f29aec94ec7f59c920d0bdbfb90b460d55))
+
 ## [1.9.0](https://github.com/voidput/starorg-codex/compare/v1.8.0...v1.9.0) (2026-12-01)
 
 

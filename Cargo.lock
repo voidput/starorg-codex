@@ -4983,7 +4983,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-cli"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "clap",
  "serde",
@@ -4999,7 +4999,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-codex-app"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "keyring",
  "open",
@@ -5022,7 +5022,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-core"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.3",
@@ -5041,7 +5041,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-data"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "crc32c",
  "gltf",
@@ -5068,7 +5068,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-gamedata"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "clap",
  "miniz_oxide 0.9.1",
@@ -5082,7 +5082,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-mcp"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "getrandom 0.4.3",
  "serde",
@@ -5097,7 +5097,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-net"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "getrandom 0.4.3",
  "rustls",
@@ -5112,7 +5112,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-telemetry"
-version = "1.9.0"
+version = "1.10.0"
 dependencies = [
  "http",
  "memchr",
