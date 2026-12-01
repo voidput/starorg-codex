@@ -4178,15 +4178,16 @@ impl RealBackend {
 
 #[cfg(test)]
 mod tests {
-    use super::{block_opts_for, check_profile, convert, migration_note, user_patch_id};
+    use super::{check_profile, convert, migration_note, user_patch_id};
     use crate::contract::types::Preset;
-    use starorg_core::hooks;
     use starorg_core::state::Migration;
 
     /// The block calls the found CLI by its absolute path; `PATH` only when none was found.
     #[cfg(unix)]
     #[test]
     fn hook_block_names_the_found_cli() {
+        use super::block_opts_for;
+        use starorg_core::hooks;
         let cli = std::path::Path::new("/opt/starorg/bin/starorg-codex");
         let b = hooks::block(hooks::Kind::Prelaunch, &block_opts_for(Some(cli)));
         assert!(
