@@ -10,7 +10,9 @@
 //!
 //! Self-only lines (`Handle[...]`, `handle[...]`, `destinations received for player [...]`,
 //! the current character's login line, `ClearDriver: Local client node [<id>]`) build your own
-//! identity: you are never listed as someone else.
+//! identity: you are never listed as someone else. They count only at their fixed place after
+//! `[Notice] <Tag>` (or, where the tag is not known, before any quote), so the same words
+//! quoted inside another line, such as a channel name, do not change who you are.
 //!
 //! **Privacy.** Handles live in memory only, for the current Game.log, and only while the
 //! People switch is on. They are never put into events, the Activity log, the diagnostics text
@@ -282,19 +284,38 @@ pub fn toast_hits(text: &str) -> Vec<Hit<'_>> {
     out
 }
 
+/// The body after the game's optional `[SPAM <n>]` throttle prefix (digits only).
+fn skip_spam(body: &str) -> &str {
+    let b = body.trim_start();
+    if let Some((n, rest)) = b.strip_prefix("[SPAM ").and_then(|r| r.split_once(']'))
+        && n.bytes().all(|c| c.is_ascii_digit())
+    {
+        return rest.trim_start();
+    }
+    b
+}
+
+/// The text right after `[Notice] <Tag>` at the start of a body (after an optional SPAM
+/// prefix), or `None`. Self markers count only here: the same words quoted later in another
+/// line (a channel name another player chose) are not you.
+fn after_notice<'a>(body: &'a str, tag: &str) -> Option<&'a str> {
+    skip_spam(body)
+        .strip_prefix("[Notice]")?
+        .trim_start()
+        .strip_prefix(tag)
+}
+
+/// The text inside `marker...]` when the marker comes before any quote in the body (quoted
+/// text is someone else's words). For self lines whose exact tag is not known.
+fn unquoted<'a>(body: &'a str, marker: &str) -> Option<&'a str> {
+    let v = super::between(body, marker, "]")?;
+    let quote = body.find(['"', '\'']).unwrap_or(body.len());
+    (body.find(marker)? < quote).then_some(v)
+}
+
 /// A tagged log line (`[Notice] <Tag>`, optionally after `[SPAM <n>]`): it ends a toast.
 fn tagged(body: &str) -> bool {
-    let b = body.trim_start();
-    let b = match b.strip_prefix("[SPAM ") {
-        Some(r) => r.split_once(']').map_or(r, |(n, rest)| {
-            if n.bytes().all(|c| c.is_ascii_digit()) {
-                rest.trim_start()
-            } else {
-                r
-            }
-        }),
-        None => b,
-    };
+    let b = skip_spam(body);
     let Some(r) = b.strip_prefix('[') else {
         return false;
     };
@@ -467,8 +488,8 @@ impl PeopleState {
                 return self.changed(before);
             }
         }
-        if let Some(i) = body.find(NOTE_START) {
-            let first = body[i + NOTE_START.len()..].to_owned();
+        if let Some(first) = after_notice(body, NOTE_START) {
+            let first = first.to_owned();
             self.try_toast(vec![first], ts.and_then(parse_ts));
             return self.changed(before);
         }
@@ -482,18 +503,30 @@ impl PeopleState {
             self.see("party", &p, "party_launch", t, None, None, true);
             return self.changed(before);
         }
-        let mut handle = super::between(body, "User Login Success - Handle[", "]")
-            .or_else(|| super::between(body, "Fully authenticated : handle[", "]"))
-            .or_else(|| super::between(body, "destinations received for player [", "]"))
+        // Self markers count only at their fixed place: the same text quoted in another line
+        // is not you.
+        let mut handle = after_notice(body, "<Legacy login response>")
+            .map(|r| r.trim_start())
+            .map(|r| r.strip_prefix("[CIG-net]").unwrap_or(r).trim_start())
+            .and_then(|r| r.strip_prefix("User Login Success - Handle["))
+            .and_then(|r| r.split_once(']'))
+            .map(|(h, _)| h)
+            .or_else(|| unquoted(body, "Fully authenticated : handle["))
+            .or_else(|| unquoted(body, "destinations received for player ["))
             .map(str::to_owned);
         let mut geid = None;
-        if body.contains("<AccountLoginCharacterStatus_Character> Character: ")
-            && body.contains(" - state ")
+        if let Some(rest) = after_notice(body, "<AccountLoginCharacterStatus_Character>")
+            .and_then(|r| r.trim_start().strip_prefix("Character:"))
+            && rest.contains(" - state ")
         {
-            geid = super::between(body, " geid ", " ").map(str::to_owned);
-            handle = super::between(body, " - name ", " - state").map(|s| s.trim().to_owned());
-        } else if let Some(g) = super::between(body, "ClearDriver: Local client node [", "]") {
-            geid = Some(g.to_owned());
+            geid = super::between(rest, " geid ", " ").map(str::to_owned);
+            handle = super::between(rest, " - name ", " - state").map(|s| s.trim().to_owned());
+        } else if let Some(g) = after_notice(body, "<Vehicle Control Flow>")
+            .map(str::trim_start)
+            .and_then(|r| r.strip_prefix("CVehicleMovementBase::ClearDriver: Local client node ["))
+            .and_then(|r| r.split_once(']'))
+        {
+            geid = Some(g.0.to_owned());
         }
         if handle.is_some() || geid.is_some() {
             self.add_self(handle.as_deref(), geid.as_deref());

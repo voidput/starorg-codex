@@ -1016,7 +1016,7 @@ mod tests {
         let login = "<2026-01-02T03:04:05.000Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 1001 - accountId 77 - name Test_Pilot - state STATE_CURRENT [Login]\n";
         let bp = |n: &str| {
             format!(
-                "<2026-01-02T03:05:00.000Z> [Notice] Added notification \"Received Blueprint: {n}: \" [1] to queue.\n"
+                "<2026-01-02T03:05:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: {n}: \" [1] to queue.\n"
             )
         };
         let old = ch.join("logbackups/old.log");

@@ -302,6 +302,8 @@ impl GameLog {
 
 /// `<2026-11-21T12:34:56.789Z> body` -> (time stamp, body); a line without one is all body.
 pub(crate) fn split_ts(line: &str) -> (Option<&str>, &str) {
+    // The first line of a file can start with a byte order mark.
+    let line = line.strip_prefix('\u{FEFF}').unwrap_or(line);
     if let Some(rest) = line.strip_prefix('<')
         && rest.as_bytes().first().is_some_and(u8::is_ascii_digit)
         && let Some(end) = rest.find('>')
