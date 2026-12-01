@@ -51,6 +51,11 @@ pub struct OreSpawn {
     pub max_percent: Option<f64>,
     /// Multiplier on the rolled quality of this ore in this rock.
     pub quality_scale: Option<f64>,
+    /// Rows from a body's planet file only (Nyx I from 5.0): the ground the rock is tied
+    /// to (`granite_01`, `semi_arid_01`) and the density the file gives for it there. Such
+    /// a row has no spawn share.
+    pub ground: Option<String>,
+    pub density: Option<f64>,
 }
 
 /// The parts of `game-mining-spawns` this reads.

@@ -7,7 +7,7 @@ use super::*;
 
 impl RealBackend {
     /// The install's tools and the channel name, when `target` resolves.
-    fn loot_tools(
+    pub(super) fn loot_tools(
         &self,
         target: Option<&ChannelRef>,
     ) -> Option<(Arc<starorg_mcp::tools::Tools>, String)> {

@@ -111,6 +111,8 @@ export interface JobProgress {
   steps: number;
   label: string;
   cancellable: boolean;
+  /** What the step is doing right now, when it says: the dataset being read and where from. */
+  detail?: string | null;
 }
 
 // Setup ---------------------------------------------------------------------------------
@@ -481,6 +483,112 @@ export interface LootSummary {
   worn: number;
   /** Best rough odds per spawned box (or NPC body), 0 to 1. */
   best: number;
+}
+
+// Wikelo ---------------------------------------------------------------------------------
+
+export type WikeloState = 'ready' | 'missing';
+
+/** One Wikelo trade in the list. */
+export interface WikeloSummary {
+  /** Unique across the trades (a template GUID or a contract id). */
+  id: string;
+  /** The trade's title in game, else a readable form of its record name. */
+  title: string;
+  /** What you receive, by name. */
+  rewards: string[];
+  /** The rewards are read from the trade's name: the files name no reward item. */
+  reward_guessed: boolean;
+  /** `ship`, `weapon`, `armour`, `item` or `favour`. */
+  kind: string;
+  /** What you hand in, with amounts ("11 × Metamaterial Test #173"). */
+  hand_ins: string[];
+  /** Some hand-in is crafted. */
+  crafted: boolean;
+  /** How often one player can do it; null: no limit, or not stated. */
+  max_per_player: number | null;
+  /** `contract` (read from the collector's contracts) or `template`. */
+  source: string;
+}
+
+export interface WikeloList {
+  state: WikeloState;
+  build: string | null;
+  trades: WikeloSummary[];
+}
+
+/** An amount of an item (`unit` `x`) or of a resource in SCU. */
+export interface WikeloAmount {
+  key: string;
+  name: string;
+  amount: number;
+  unit: string;
+  /** Lowest quality a crafting step asks for (resources only). */
+  min_quality: number | null;
+}
+
+/** One thing to bring, and how it is crafted when a blueprint makes it. */
+export interface WikeloNeed extends WikeloAmount {
+  recipe: WikeloRecipe | null;
+}
+
+export interface WikeloRecipe {
+  blueprint: string;
+  crafts: number;
+  /** Seconds for every craft together. */
+  seconds: number | null;
+  parts: WikeloPart[];
+  more_tiers: boolean;
+  other_blueprints: number;
+}
+
+/** A blueprint slot: every option when `pick` equals their number, else any `pick` of them. */
+export interface WikeloPart {
+  label: string | null;
+  pick: number;
+  options: WikeloNeed[];
+}
+
+export interface WikeloChoice {
+  label: string;
+  pick: number;
+  options: WikeloAmount[];
+}
+
+export interface WikeloTotals {
+  fixed: WikeloAmount[];
+  choices: WikeloChoice[];
+  craft_seconds: number;
+}
+
+export interface WikeloBlueprintAward {
+  pool: string;
+  blueprints: string[];
+  chance: number | null;
+}
+
+export interface WikeloRepAward {
+  faction: string | null;
+  amount: number | null;
+}
+
+export interface WikeloTrade {
+  /** The list row of the trade. */
+  summary: WikeloSummary;
+  description: string | null;
+  rewards: WikeloAmount[];
+  hand_ins: WikeloNeed[];
+  totals: WikeloTotals;
+  blueprints: WikeloBlueprintAward[];
+  reputation: WikeloRepAward[];
+  record: string | null;
+}
+
+export interface WikeloDetail {
+  state: WikeloState;
+  build: string | null;
+  /** null: no such trade in this build. */
+  trade: WikeloTrade | null;
 }
 
 /** `loot_list`: areas by group (Other last), path then name, or items by name. */
@@ -889,6 +997,38 @@ export interface MiningDirectory {
   spawns_read: boolean;
   /** `game-item-sources` was read (else no spot is known yet). */
   spots_read: boolean;
+  /** Every body and belt with the resources that spawn there ("By place"). */
+  places?: PlaceSummary[];
+}
+
+/** One body or belt and every resource that spawns there. */
+export interface PlaceSummary {
+  /** Provider key (`Stanton1`). */
+  key: string;
+  place: string;
+  system: string | null;
+  body_info: PlaceBody | null;
+  /** Ship, then ROC, then hand; most common first within each. */
+  ores: PlaceOre[];
+}
+
+export interface PlaceOre {
+  /** The mineral's id (opens it). */
+  mineral: string;
+  name: string;
+  kind: string | null;
+  tier: string | null;
+  patch_share: number | null;
+  rock_share: number | null;
+  patch: PatchSize | null;
+  /** Estimated share of rolls at 700 or more. */
+  high: number | null;
+  /** `high` compares with other places (full scale, known curve). */
+  high_trusted: boolean;
+  max_percent: number | null;
+  /** Planet-file places (Nyx I from 5.0): the grounds the rock is on, densest first; such a
+   *  place has no patch share or patch size. */
+  grounds?: PlaceGround[];
 }
 
 export interface ElementPhysics {
@@ -953,6 +1093,16 @@ export interface PatchSize {
   mean_size: number;
 }
 
+/** One ground a rock is tied to on a body, from the body's planet file. */
+export interface PlaceGround {
+  /** Readable name: `granite`, `semi-arid`. */
+  ground: string;
+  /** As in the file: `granite_01`. */
+  key: string;
+  /** The file's density for the rock on this ground; its unit is not stated. */
+  density: number | null;
+}
+
 export interface MiningPlace {
   ore: string;
   location: string;
@@ -984,6 +1134,9 @@ export interface MiningPlace {
   recommendation: Recommendation;
   /** The planet or moon (`game-bodies`, else the star map size alone); null for belts and Lagrange points, and when the data does not say. */
   body_info: PlaceBody | null;
+  /** The ground the rock is scattered over, densest first: only for a body whose rocks its
+   *  planet file places (Nyx I from 5.0). Absent everywhere else. */
+  grounds?: PlaceGround[];
 }
 
 /** A mining place's body. Each number is null when the data does not say. */
@@ -1224,6 +1377,18 @@ export interface PatchView {
   default_on: boolean;
   /** With state `overridden`: the qids of the patches that took its keys. */
   overridden_by: string[];
+  /** Parts of the patch switched on and off on their own (schema 2). */
+  options?: PatchOptionView[];
+}
+
+/** One option of a patch and its switch on this channel. */
+export interface PatchOptionView {
+  id: string;
+  title: string;
+  description: string;
+  /** On until switched off. */
+  default: boolean;
+  enabled: boolean;
 }
 
 export interface PatchRef {
@@ -1249,6 +1414,8 @@ export interface PatchToggle {
   target: ChannelRef;
   id: string;
   enabled: boolean;
+  /** Switch this option of the patch, not the patch itself. */
+  option?: string | null;
 }
 
 export type LocOp = 'set' | 'append' | 'prepend' | 'replace';
@@ -1668,6 +1835,32 @@ export interface ImportReport {
   empty_catalog: boolean;
   /** `replace`: entries of an earlier import this export no longer has. */
   removed: string[];
+  /** Nothing was taken: the export is older than the character's blueprint reset (its time). */
+  before_reset?: string | null;
+}
+
+/** Reset one character's owned blueprints (after a wipe). */
+export interface ResetCharacterRequest {
+  target: ChannelRef;
+  /** geid. */
+  character: string;
+  /** Keep what was received after this time: a date (`2026-05-01`) or an RFC 3339 UTC time.
+   *  Null: now, so nothing is kept. */
+  before?: string | null;
+  dry_run: boolean;
+}
+
+export interface ResetReport {
+  channel: string;
+  dry_run: boolean;
+  character: string;
+  name: string;
+  /** The reset time (RFC 3339, UTC). */
+  at: string;
+  before: number;
+  after: number;
+  /** Display names removed. */
+  removed: string[];
 }
 
 /** Re-read every log of a channel from the start. */
@@ -2071,6 +2264,12 @@ export interface McpStatus {
   claude_code: string | null;
   claude_desktop: string | null;
   stdio: string;
+  /** A prompt to paste into Claude Code that connects it to this run, while running. */
+  setup_prompt?: string | null;
+  /** The same for the CLI's stdio server (set up once, no token). */
+  stdio_prompt?: string;
+  /** The same for the Claude chat app (Claude Desktop), which walks the person through it. */
+  chat_prompt?: string;
   /** Newest first, at most 100. */
   requests: McpRequest[];
 }

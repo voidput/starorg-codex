@@ -23,7 +23,8 @@ use serde_json::Value;
 /// dumps (build 4.10.200.58746), i.e. everything its extraction pulled from the DataCore,
 /// plus the filters of domains sc-gamedata added since (`game-bodies`: the room air,
 /// `roomsystem/atmospherestatetemplates`, `gascompositiontemplates`, `gasparams`, and the
-/// planet class in `entities/environment`). No other ported domain's filters reach those.
+/// planet class in `entities/environment`; `game-wikelo-trades`: the faction records of its
+/// reputation rewards, `factions/factionreputation`, and the blueprint pools it names, `crafting/blueprintrewards`). No other ported domain's filters reach those.
 /// A ported domain's `filters()` must be a subset; a test checks the registry.
 pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/ammoparams/**",
@@ -34,6 +35,7 @@ pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/contracts/contractscenarios/**",
     "**/contracts/contracttemplates/**",
     "**/crafting/**",
+    "**/crafting/blueprintrewards/**",
     "**/crafting/globalparams/**",
     "**/crafting/qualitydistribution/**",
     "**/crafting/qualityquantization/**",
@@ -55,6 +57,7 @@ pub const GOLDEN_EXTRACTION_FILTERS: &[&str] = &[
     "**/entities/scitem/ships/weapons/**",
     "**/entities/scitem/weapons/**",
     "**/entities/spaceships/**",
+    "**/factions/factionreputation/**",
     "**/globalcargoloadingparams/**",
     "**/globalquantumdriveparams/**",
     "**/globalshopparams/**",

@@ -124,6 +124,7 @@
     "enabled": true,
     "id": "user-sample-label-fix",
     "keys": 1,
+    "options": [],
     "origin": "user",
     "overridden_by": [],
     "replaces_builtin": false,
@@ -7557,6 +7558,7 @@
     "enabled": true,
     "id": "user-syn-short-labels",
     "keys": 1,
+    "options": [],
     "origin": "user",
     "overridden_by": [],
     "replaces_builtin": false,
@@ -15998,6 +16000,7 @@
         "name": "Sample Undersuit"
       }
     ],
+    "before_reset": null,
     "dry_run": true,
     "duplicates": 0,
     "empty_catalog": false,
@@ -16195,6 +16198,7 @@
       "enabled": true,
       "id": "syn-typo-cargo",
       "keys": 3,
+      "options": [],
       "origin": "repo",
       "overridden_by": [],
       "replaces_builtin": true,
@@ -16208,6 +16212,7 @@
       "enabled": true,
       "id": "syn-missing-rep",
       "keys": 12,
+      "options": [],
       "origin": "built-in",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16221,6 +16226,7 @@
       "enabled": true,
       "id": "syn-old-name",
       "keys": 1,
+      "options": [],
       "origin": "built-in",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16234,6 +16240,7 @@
       "enabled": true,
       "id": "syn-moved-key",
       "keys": 2,
+      "options": [],
       "origin": "built-in",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16247,6 +16254,7 @@
       "enabled": true,
       "id": "user-sample-label-fix",
       "keys": 1,
+      "options": [],
       "origin": "user",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16260,6 +16268,22 @@
       "enabled": false,
       "id": "official/syn-pure-ore",
       "keys": 1,
+      "options": [
+        {
+          "default": true,
+          "description": "Synthetic ores get a three-letter name.",
+          "enabled": true,
+          "id": "short",
+          "title": "Short names"
+        },
+        {
+          "default": false,
+          "description": "The pure ore gets !! around its name.",
+          "enabled": false,
+          "id": "mark",
+          "title": "Mark the pure ore"
+        }
+      ],
       "origin": "repo",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16273,6 +16297,7 @@
       "enabled": true,
       "id": "someorg/synthetic-pack/syn-short-labels",
       "keys": 1,
+      "options": [],
       "origin": "repo",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16288,6 +16313,7 @@
       "enabled": true,
       "id": "syn-typo-cargo",
       "keys": 3,
+      "options": [],
       "origin": "repo",
       "overridden_by": [],
       "replaces_builtin": true,
@@ -16301,6 +16327,7 @@
       "enabled": true,
       "id": "syn-missing-rep",
       "keys": 12,
+      "options": [],
       "origin": "built-in",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16314,6 +16341,7 @@
       "enabled": true,
       "id": "syn-old-name",
       "keys": 1,
+      "options": [],
       "origin": "built-in",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16327,6 +16355,7 @@
       "enabled": true,
       "id": "syn-moved-key",
       "keys": 2,
+      "options": [],
       "origin": "built-in",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16340,6 +16369,7 @@
       "enabled": true,
       "id": "user-syn-short-labels",
       "keys": 1,
+      "options": [],
       "origin": "user",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16353,6 +16383,22 @@
       "enabled": false,
       "id": "official/syn-pure-ore",
       "keys": 1,
+      "options": [
+        {
+          "default": true,
+          "description": "Synthetic ores get a three-letter name.",
+          "enabled": true,
+          "id": "short",
+          "title": "Short names"
+        },
+        {
+          "default": false,
+          "description": "The pure ore gets !! around its name.",
+          "enabled": false,
+          "id": "mark",
+          "title": "Mark the pure ore"
+        }
+      ],
       "origin": "repo",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -16366,6 +16412,7 @@
       "enabled": false,
       "id": "someorg/synthetic-pack/syn-short-labels",
       "keys": 1,
+      "options": [],
       "origin": "repo",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -17589,13 +17636,16 @@
   },
   "mcp_status": {
     "channels": [],
+    "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
     "claude_code": null,
     "claude_desktop": null,
     "error": null,
     "requests": [],
     "running": false,
+    "setup_prompt": null,
     "started": null,
     "stdio": "starorg-codex mcp",
+    "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "token": null,
     "url": null
   },
@@ -19099,6 +19149,192 @@
       }
     ],
     "physics": true,
+    "places": [
+      {
+        "body_info": null,
+        "key": "Nyx1",
+        "ores": [
+          {
+            "high": 0.359157308691607,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": 30.0,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": null,
+            "patch_share": null,
+            "rock_share": null,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Nyx I",
+        "system": "Nyx"
+      },
+      {
+        "body_info": {
+          "atmosphere_height": null,
+          "gas_giant": false,
+          "gravity": null,
+          "pressure": null,
+          "quantum_altitude": null,
+          "radius": 280000.0,
+          "surface_density": null
+        },
+        "key": "Pyro1",
+        "ores": [
+          {
+            "high": 0.317004800528123,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": null,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": {
+              "max_size": 2.0,
+              "mean_size": 1.25,
+              "min_size": 1.0
+            },
+            "patch_share": 0.05,
+            "rock_share": 0.014409221902017292,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Pyro I",
+        "system": "Pyro"
+      },
+      {
+        "body_info": null,
+        "key": "StantonBelt_Aaron",
+        "ores": [
+          {
+            "high": 0.317004800528123,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": 30.0,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": {
+              "max_size": 2.0,
+              "mean_size": 1.25,
+              "min_size": 1.0
+            },
+            "patch_share": 0.1,
+            "rock_share": 0.029940119760479045,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Aaron Halo",
+        "system": "Stanton"
+      },
+      {
+        "body_info": {
+          "atmosphere_height": 80000.0,
+          "gas_giant": false,
+          "gravity": 9.81,
+          "pressure": 0.9,
+          "quantum_altitude": 7125.0,
+          "radius": 1000000.0,
+          "surface_density": 0.9831
+        },
+        "key": "Stanton1",
+        "ores": [
+          {
+            "high": 0.04829272871472412,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": 45.0,
+            "mineral": "ResourceType.Ore_Synthium",
+            "name": "Synthium (Ore)",
+            "patch": {
+              "max_size": 6.0,
+              "mean_size": 4.5,
+              "min_size": 4.0
+            },
+            "patch_share": 0.2,
+            "rock_share": 0.3103448275862069,
+            "tier": "Common"
+          }
+        ],
+        "place": "Hurston",
+        "system": "Stanton"
+      },
+      {
+        "body_info": null,
+        "key": "Stanton3a",
+        "ores": [
+          {
+            "high": 0.16508864591031183,
+            "high_trusted": true,
+            "kind": "vehicle",
+            "max_percent": 100.0,
+            "mineral": "ResourceType.Ore_Mockite",
+            "name": "Mockite (Ore)",
+            "patch": {
+              "max_size": 21.0,
+              "mean_size": 15.2,
+              "min_size": 10.0
+            },
+            "patch_share": 0.5,
+            "rock_share": 0.5,
+            "tier": null
+          }
+        ],
+        "place": "Lyria",
+        "system": "Stanton"
+      },
+      {
+        "body_info": {
+          "atmosphere_height": null,
+          "gas_giant": false,
+          "gravity": 1.47,
+          "pressure": 0.0,
+          "quantum_altitude": 2000.0,
+          "radius": 313000.0,
+          "surface_density": null
+        },
+        "key": "Stanton2c",
+        "ores": [
+          {
+            "high": 0.04829272871472412,
+            "high_trusted": true,
+            "kind": "ship",
+            "max_percent": null,
+            "mineral": "ResourceType.Ore_Synthium",
+            "name": "Synthium (Ore)",
+            "patch": {
+              "max_size": 6.0,
+              "mean_size": 4.5,
+              "min_size": 4.0
+            },
+            "patch_share": 0.1,
+            "rock_share": null,
+            "tier": "Common"
+          }
+        ],
+        "place": "Yela",
+        "system": "Stanton"
+      },
+      {
+        "body_info": null,
+        "key": "Lagrange_B",
+        "ores": [
+          {
+            "high": 0.317004800528123,
+            "high_trusted": false,
+            "kind": "ship",
+            "max_percent": 30.0,
+            "mineral": "ResourceType.Raw_Fixtanium",
+            "name": "Fixtanium (Raw)",
+            "patch": null,
+            "patch_share": null,
+            "rock_share": null,
+            "tier": "Legendary"
+          }
+        ],
+        "place": "Lagrange B",
+        "system": null
+      }
+    ],
     "spawns_read": true,
     "spots_read": true,
     "state": "ready"
@@ -19109,6 +19345,7 @@
     "lasers_read": false,
     "minerals": [],
     "physics": false,
+    "places": [],
     "spawns_read": false,
     "spots_read": false,
     "state": "not-read"
@@ -19475,6 +19712,7 @@
       "enabled": true,
       "id": "syn-moved-key",
       "keys": 2,
+      "options": [],
       "origin": "built-in",
       "overridden_by": [],
       "replaces_builtin": false,
@@ -21724,6 +21962,25 @@
     "replace_refused": null,
     "warnings": []
   },
+  "reset_character": {
+    "after": 0,
+    "at": "2026-11-30T12:00:00Z",
+    "before": 8,
+    "channel": "LIVE",
+    "character": "1000000000001",
+    "dry_run": true,
+    "name": "Pilot_A",
+    "removed": [
+      "Synthetic Rifle Mk1",
+      "Synthetic Armor Core",
+      "Test Pistol Variant",
+      "Sample Helmet Grey",
+      "Synthetic Cooler S2",
+      "Synthetic Cannon S3",
+      "Sample Medical Gun",
+      "Test Multitool"
+    ]
+  },
   "review_patch_repo": {
     "commit": "3333333333333333333333333333333333333333",
     "date": "2026-11-13T09:00:00Z",
@@ -22147,6 +22404,7 @@
       "LIVE",
       "PTU"
     ],
+    "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
     "claude_code": "claude mcp add --transport http starorg-codex http://127.0.0.1:41237/mcp --header \"Authorization: Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"",
     "claude_desktop": "{\n  \"mcpServers\": {\n    \"starorg-codex\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"mcp-remote\",\n        \"http://127.0.0.1:41237/mcp\",\n        \"--header\",\n        \"Authorization:${STARORG_MCP_AUTH}\"\n      ],\n      \"env\": {\n        \"STARORG_MCP_AUTH\": \"Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n      }\n    }\n  }\n}",
     "error": null,
@@ -22169,8 +22427,10 @@
       }
     ],
     "running": true,
+    "setup_prompt": "Connect Claude Code to my StarOrg Codex MCP server. It is running on this computer right now and answers questions about my Star Citizen game data. It is local and read-only.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `claude mcp list`. If a server named `starorg-codex` is already there, run `claude mcp remove starorg-codex` first: its address and token change every time the server starts.\n2. Run this exactly:\n   claude mcp add --transport http starorg-codex http://127.0.0.1:41237/mcp --header \"Authorization: Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n3. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, tell me to check that the server is still switched on, show me the error and stop.\n4. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the token in step 2 is a password for this one run of the server; do not post it anywhere. When the server is switched off and on again, I need to give you a new copy of this prompt. The first question about a game build reads the game files once and can take up to a minute. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "started": "2026-11-14T21:30:05.000Z",
     "stdio": "starorg-codex mcp",
+    "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "url": "http://127.0.0.1:41237/mcp"
   },
@@ -31638,5 +31898,275 @@
       "repo": "voidput/starorg-codex"
     },
     "skipped_version": null
+  },
+  "wikelo_detail": {
+    "build": "PTU 5.0",
+    "state": "ready",
+    "trade": {
+      "blueprints": [
+        {
+          "blueprints": [
+            "Metamaterial Test #173"
+          ],
+          "chance": 1.0,
+          "pool": "BP_REWARD_CollectorMaterial_003"
+        }
+      ],
+      "description": "Very big gun.",
+      "hand_ins": [
+        {
+          "amount": 11.0,
+          "key": "carryable_2h_cy_collectormaterial_003",
+          "min_quality": null,
+          "name": "Metamaterial Test #173",
+          "recipe": {
+            "blueprint": "Metamaterial Test #173",
+            "crafts": 11.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": "SUBSTRATE",
+                "options": [
+                  {
+                    "amount": 110.0,
+                    "key": "Savrilium",
+                    "min_quality": 600.0,
+                    "name": "Savrilium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "LATTICE",
+                "options": [
+                  {
+                    "amount": 88.0,
+                    "key": "Widow",
+                    "min_quality": null,
+                    "name": "Widow",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "FILAMENT COATING",
+                "options": [
+                  {
+                    "amount": 44.0,
+                    "key": "harvestable_pouchweed",
+                    "min_quality": null,
+                    "name": "Pouchweed",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 770.0
+          },
+          "unit": "x"
+        },
+        {
+          "amount": 11.0,
+          "key": "carryable_2h_cy_collectormaterial_006",
+          "min_quality": null,
+          "name": "Metamaterial Test #188",
+          "recipe": {
+            "blueprint": "Metamaterial Test #188",
+            "crafts": 11.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": "SUBSTRATE",
+                "options": [
+                  {
+                    "amount": 11.0,
+                    "key": "harvestable_mineral_1h_carinitepure",
+                    "min_quality": null,
+                    "name": "Carinite (Pure)",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "LATTICE",
+                "options": [
+                  {
+                    "amount": 44.0,
+                    "key": "Elespo",
+                    "min_quality": null,
+                    "name": "Elespo",
+                    "recipe": null,
+                    "unit": "SCU"
+                  },
+                  {
+                    "amount": 44.0,
+                    "key": "carryable_tbo_creature_trophy_vlkapexfang",
+                    "min_quality": null,
+                    "name": "Valakkar Fang (Apex)",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 770.0
+          },
+          "unit": "x"
+        }
+      ],
+      "record": "ContractGenerator.TheCollector",
+      "reputation": [
+        {
+          "amount": 30.0,
+          "faction": "FactionReputation_Wikelo"
+        }
+      ],
+      "rewards": [
+        {
+          "amount": 1.0,
+          "key": "aegs_tiburon_collector_military",
+          "min_quality": null,
+          "name": "Aegis Tiburon Wikelo War Special",
+          "unit": "x"
+        }
+      ],
+      "summary": {
+        "crafted": true,
+        "hand_ins": [
+          "11 × Metamaterial Test #173",
+          "11 × Metamaterial Test #188"
+        ],
+        "id": "t-tib",
+        "kind": "ship",
+        "max_per_player": 1,
+        "reward_guessed": false,
+        "rewards": [
+          "Aegis Tiburon Wikelo War Special"
+        ],
+        "source": "contract",
+        "title": "Tiburon? You want?"
+      },
+      "totals": {
+        "choices": [
+          {
+            "label": "Metamaterial Test #188: LATTICE",
+            "options": [
+              {
+                "amount": 44.0,
+                "key": "Elespo",
+                "min_quality": null,
+                "name": "Elespo",
+                "unit": "SCU"
+              },
+              {
+                "amount": 44.0,
+                "key": "carryable_tbo_creature_trophy_vlkapexfang",
+                "min_quality": null,
+                "name": "Valakkar Fang (Apex)",
+                "unit": "x"
+              }
+            ],
+            "pick": 1
+          }
+        ],
+        "craft_seconds": 1540.0,
+        "fixed": [
+          {
+            "amount": 110.0,
+            "key": "Savrilium",
+            "min_quality": 600.0,
+            "name": "Savrilium",
+            "unit": "SCU"
+          },
+          {
+            "amount": 88.0,
+            "key": "Widow",
+            "min_quality": null,
+            "name": "Widow",
+            "unit": "SCU"
+          },
+          {
+            "amount": 11.0,
+            "key": "harvestable_mineral_1h_carinitepure",
+            "min_quality": null,
+            "name": "Carinite (Pure)",
+            "unit": "x"
+          },
+          {
+            "amount": 44.0,
+            "key": "harvestable_pouchweed",
+            "min_quality": null,
+            "name": "Pouchweed",
+            "unit": "x"
+          }
+        ]
+      }
+    }
+  },
+  "wikelo_list": {
+    "build": "PTU 5.0",
+    "state": "ready",
+    "trades": [
+      {
+        "crafted": true,
+        "hand_ins": [
+          "11 × Metamaterial Test #173",
+          "11 × Metamaterial Test #188"
+        ],
+        "id": "t-tib",
+        "kind": "ship",
+        "max_per_player": 1,
+        "reward_guessed": false,
+        "rewards": [
+          "Aegis Tiburon Wikelo War Special"
+        ],
+        "source": "contract",
+        "title": "Tiburon? You want?"
+      },
+      {
+        "crafted": false,
+        "hand_ins": [
+          "48 SCU Savrilium"
+        ],
+        "id": "t-apollo",
+        "kind": "ship",
+        "max_per_player": null,
+        "reward_guessed": false,
+        "rewards": [],
+        "source": "contract",
+        "title": "Vehicle Apollo Triage"
+      },
+      {
+        "crafted": false,
+        "hand_ins": [
+          "2 × Pouchweed"
+        ],
+        "id": "t-old",
+        "kind": "ship",
+        "max_per_player": null,
+        "reward_guessed": true,
+        "rewards": [
+          "Polaris"
+        ],
+        "source": "template",
+        "title": "Vehicles Polaris"
+      }
+    ]
+  },
+  "wikelo_list_missing": {
+    "build": null,
+    "state": "missing",
+    "trades": []
   }
 }

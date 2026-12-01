@@ -161,6 +161,19 @@
     }
   }
 
+  async function toggleOption(p: PatchView, option: string, enabled: boolean) {
+    if (!app.target || !patches) return;
+    try {
+      const np = await api.setPatchEnabled({ target: app.target, id: p.id, enabled, option });
+      patches = patches.map((x) => (x.id === np.id ? np : x));
+      reload++;
+      const title = np.options?.find((o) => o.id === option)?.title ?? option;
+      toast('success', `${np.title}: ${title} ${enabled ? 'on' : 'off'}`, 'Takes effect on the next apply.');
+    } catch (e) {
+      toast('error', 'Could not change the option', toContractError(e).message);
+    }
+  }
+
   async function open(p: PatchView) {
     if (!app.target) return;
     detail = null;
@@ -312,6 +325,7 @@
             caption={`${g.heading}: patches for ${app.channel?.channel ?? ''}`}
             empty={g.kind === 'own' ? 'No patches of your own yet.' : g.repo && !g.repo.enabled ? 'Switched off: its patches are not listed or applied.' : 'No patches from it for this build.'}
             ontoggle={toggle}
+            onoption={toggleOption}
             onopen={open}
             onexport={exportPatch}
             ondelete={deletePatch}

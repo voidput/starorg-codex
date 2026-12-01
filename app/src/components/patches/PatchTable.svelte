@@ -3,9 +3,11 @@
    * The rows of one group on the Patches screen: title, keys, state badge, switch and actions.
    * An official copy that replaces a built-in says so; an opt-in repo patch that is off reads
    * "Off by default"; an overridden one names the patch that took its key. Own patches have
-   * Export and Delete, repo patches Copy to own patches.
+   * Export and Delete, repo patches Copy to own patches. A patch with options lists them
+   * under its title, each with its own switch (usable while the patch is on).
    */
   import { Switch } from '@/components/ui/switch';
+  import { Checkbox } from '@/components/ui/checkbox';
   import { Button } from '@/components/ui/button';
   import ConfirmButton from '@/components/common/ConfirmButton.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
@@ -14,6 +16,7 @@
   import CopyPlus from '@lucide/svelte/icons/copy-plus';
   import type { PatchView } from '@/lib/contract/types';
   import { int, patchStateView } from '@/lib/format';
+  import { cn } from '@/lib/utils';
   import { domId, offByDefault, overriddenHint, overriddenLabel } from '@/lib/patchrepos';
 
   let {
@@ -22,6 +25,7 @@
     caption,
     empty,
     ontoggle,
+    onoption,
     onopen,
     onexport,
     ondelete,
@@ -34,6 +38,8 @@
     /** Shown instead of an empty table. */
     empty: string;
     ontoggle: (p: PatchView, on: boolean) => void;
+    /** Switch one option of a patch. */
+    onoption: (p: PatchView, option: string, on: boolean) => void;
     onopen: (p: PatchView) => void;
     onexport: (p: PatchView) => void;
     ondelete: (p: PatchView) => void;
@@ -74,6 +80,22 @@
               </div>
               <div class="text-muted-foreground text-[12px]">{p.description}</div>
               <div class="mono text-muted-foreground text-[11px] break-all">{p.id}</div>
+              {#if p.options?.length}
+                <fieldset class="mt-1.5 grid gap-1" aria-label={`Options of ${p.title}`}>
+                  <legend class="sr-only">Options of {p.title}</legend>
+                  {#each p.options as o (o.id)}
+                    {@const cid = domId('opt', `${p.id}#${o.id}`)}
+                    <div class="flex items-start gap-2">
+                      <Checkbox id={cid} checked={o.enabled} disabled={!p.enabled} class="mt-0.5" onCheckedChange={(on) => onoption(p, o.id, on === true)} />
+                      <label for={cid} class={cn('grid text-[12.5px]', !p.enabled && 'text-muted-foreground')}>
+                        <span>{o.title}{#if !o.default}<span class="text-muted-foreground"> · off by default</span>{/if}</span>
+                        {#if o.description}<span class="text-muted-foreground text-[11.5px]">{o.description}</span>{/if}
+                      </label>
+                    </div>
+                  {/each}
+                  {#if !p.enabled}<span class="text-muted-foreground text-[11.5px]">Switch the patch on to use its options.</span>{/if}
+                </fieldset>
+              {/if}
             </td>
             <td class="mono px-3 py-2">{int(p.keys)}</td>
             <td class="px-3 py-2"><ToneBadge tone={v.tone} label={v.label} hint={v.hint} /></td>

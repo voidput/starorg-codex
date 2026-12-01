@@ -213,16 +213,23 @@ pub fn valid_stem(s: &str) -> bool {
 
 /// What a name in `patches/` is: `None` when it is not a patch file (never taken), else the
 /// stem, or why the name refuses the repo.
+///
+/// Both suffixes of [`crate::patch::PATCH_SUFFIXES`] are taken: `.patch2.toml` holds a file
+/// an app before 1.9.0 cannot read, and those apps leave that name alone.
 fn patch_name(name: &str) -> Option<Result<&str, String>> {
-    if !name.to_ascii_lowercase().ends_with(PATCH_SUFFIX) {
+    let lower = name.to_ascii_lowercase();
+    if !crate::patch::PATCH_SUFFIXES
+        .iter()
+        .any(|s| lower.ends_with(s))
+    {
         return None;
     }
-    Some(match name.strip_suffix(PATCH_SUFFIX) {
+    Some(match crate::patch::patch_stem(name) {
         Some(stem) if valid_stem(stem) => Ok(stem),
         // `{:?}`: the name is the repository's text and lands in records and terminals.
         _ => Err(format!(
             "{:?} is not a usable patch file name (letters, digits, - and _, at most \
-             {MAX_STEM}, not a device name, ending in {PATCH_SUFFIX})",
+             {MAX_STEM}, not a device name, ending in {PATCH_SUFFIX} or .patch2.toml)",
             format!("{PATCHES_DIR}/{name}")
         )),
     })
@@ -257,6 +264,16 @@ fn check_listing(toml_size: u64, patches: &[(&str, u64)]) -> Result<(), String> 
     if let Some(n) = dump::case_collision(patches.iter().map(|(n, _)| *n)) {
         return Err(format!(
             "{PATCHES_DIR}/ holds {n} twice (names that differ only in case)"
+        ));
+    }
+    // One id, one file: `x.patch.toml` beside `x.patch2.toml` would load one id twice.
+    if let Some(n) = dump::case_collision(
+        patches
+            .iter()
+            .filter_map(|(n, _)| crate::patch::patch_stem(n)),
+    ) {
+        return Err(format!(
+            "{PATCHES_DIR}/ holds the patch id {n} in two files (.patch.toml and .patch2.toml)"
         ));
     }
     let total = patches.iter().map(|(_, s)| *s).sum::<u64>() + toml_size;
@@ -792,10 +809,7 @@ fn parse_one(name: &str, bytes: Vec<u8>) -> Result<(PatchFile, String), String> 
 fn add_parsed(set: &mut RepoSet, name: &str, r: Result<(PatchFile, String), String>) {
     match r {
         Ok((p, sha)) => set.patches.push((name.to_string(), p, sha)),
-        Err(error) => set.errors.push(PatchFileError {
-            name: name.to_string(),
-            error,
-        }),
+        Err(error) => set.errors.push(PatchFileError::new(name, error)),
     }
 }
 
@@ -1509,6 +1523,7 @@ fn entry_fields(l: &LocEntry) -> Vec<(&'static str, Option<String>)> {
         ),
         ("requires", l.requires.clone()),
         ("optional", l.optional.then(|| "true".to_string())),
+        ("option", l.option.clone()),
         ("expect_sha256", l.expect_sha256.clone()),
     ]
 }
@@ -1547,6 +1562,26 @@ fn patch_fields(p: &PatchFile) -> Vec<(&'static str, Option<String>)> {
         (
             "revision",
             (p.revision != 0).then(|| p.revision.to_string()),
+        ),
+        ("min_app", p.min_app.clone()),
+        // The options as one line each: `id: title (on|off by default)`.
+        (
+            "options",
+            Some(
+                p.options
+                    .iter()
+                    .map(|o| {
+                        format!(
+                            "{}: {} ({} by default)",
+                            o.id,
+                            o.title,
+                            if o.default { "on" } else { "off" }
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+            .filter(|s| !s.is_empty()),
         ),
     ]
 }
@@ -2142,6 +2177,49 @@ mod tests {
         assert!(set.errors.is_empty());
     }
 
+    /// A `.patch2.toml` file (options, for app 1.9.0 and later) is taken beside the plain
+    /// ones and loads with its options; one id in both forms refuses the repo.
+    #[test]
+    fn a_patch2_file_is_taken_and_one_id_twice_refuses() {
+        let (_t, dirs, m) = setup();
+        let opts = format!(
+            "schema = 2\nid = \"b\"\ntitle = \"T b\"\nmin_app = \"1.0.0\"\n[[options]]\nid = \"o\"\ntitle = \"O\"\ndefault = false\n[[loc]]\nid = \"x\"\noption = \"o\"\nkey = \"k\"\nop = \"set\"\nvalue = \"v\"\nexpect_sha256 = \"{}\"\n",
+            sha256_hex(b"Old")
+        );
+        push(
+            &m,
+            &[
+                (REPO_TOML, manifest(&[])),
+                ("patches/a.patch.toml", patch("a", "name_a", "A")),
+                ("patches/b.patch2.toml", opts.clone().into_bytes()),
+            ],
+        );
+        let Fetched::Stored { pin, .. } = fetch_new(&dirs, &m).unwrap() else {
+            panic!()
+        };
+        let f = RepoStore::new(&dirs).open(ADDED, &pin).unwrap();
+        let set = load_set(&f).unwrap();
+        assert!(set.errors.is_empty(), "{:?}", set.errors);
+        let b = set
+            .patches
+            .iter()
+            .find(|(n, _, _)| n == "b.patch2.toml")
+            .unwrap();
+        assert_eq!(b.1.options[0].id, "o");
+
+        let (_t, dirs, m) = setup();
+        push(
+            &m,
+            &[
+                (REPO_TOML, manifest(&[])),
+                ("patches/b.patch.toml", patch("b", "name_b", "B")),
+                ("patches/b.patch2.toml", opts.into_bytes()),
+            ],
+        );
+        let e = refused(fetch_new(&dirs, &m));
+        assert!(e.contains("two files"), "{e}");
+    }
+
     #[test]
     fn path_rules_refuse_the_repo() {
         for (files, why) in [
@@ -2709,7 +2787,7 @@ mod tests {
                 ("patches/new.patch.toml", patch("new", "name_n", "N")),
                 (
                     "patches/bad.patch.toml",
-                    b"schema = 2\nid = \"bad\"\ntitle = \"x\"\n".to_vec(),
+                    b"schema = 3\nid = \"bad\"\ntitle = \"x\"\n".to_vec(),
                 ),
             ],
         );

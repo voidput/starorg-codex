@@ -43,9 +43,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// `claude mcp add` for Claude Code.
 pub fn claude_code_config(url: &str, token: &str) -> String {
-    format!(
-        "claude mcp add --transport http starorg-codex {url} --header \"Authorization: Bearer {token}\""
-    )
+    starorg_mcp::setup::claude_code_http(url, token)
 }
 
 /// `claude_desktop_config.json` entry: Claude Desktop starts stdio servers, so it reaches
@@ -79,6 +77,12 @@ impl McpHost {
                 .as_deref()
                 .zip(token.as_deref())
                 .map(|(u, t)| claude_desktop_config(u, t)),
+            setup_prompt: url
+                .as_deref()
+                .zip(token.as_deref())
+                .map(|(u, t)| starorg_mcp::setup::http_prompt(u, t)),
+            stdio_prompt: starorg_mcp::setup::STDIO_PROMPT.into(),
+            chat_prompt: starorg_mcp::setup::CHAT_PROMPT.into(),
             url,
             token,
             started: s.started.clone(),

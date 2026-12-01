@@ -4,7 +4,7 @@
  * shows. The data comes from `mining_list` (summaries) and `mining_detail` (one mineral),
  * typed in `starorg_mcp::mining`.
  */
-import type { Difficulty, MineralSummary, MiningGrade, MiningPlace, MiningTool, PatchSize, PlaceBody, PlaceQuality, QualityRange } from './contract/types';
+import type { PlaceSummary, Difficulty, MineralSummary, MiningGrade, MiningPlace, MiningTool, PatchSize, PlaceBody, PlaceQuality, QualityRange } from './contract/types';
 import { matchesWords } from './shops.ts';
 
 /** The kind chips: every kind of mining, then the three the rocks name. */
@@ -120,6 +120,26 @@ export const placeKey = (p: Pick<MiningPlace, 'ore' | 'location' | 'rock'>): str
 export function placeName(p: Pick<MiningPlace, 'place' | 'location' | 'system'>): string {
   const name = p.place || p.location;
   return p.system && p.system.toLowerCase() !== name.toLowerCase() ? `${name} · ${p.system}` : name;
+}
+
+/**
+ * The ground a rock is on most at a place whose rocks the planet file places (Nyx I from
+ * 5.0): the ground with the highest density, every one of them when several tie
+ * (`granite`, or `granite, limestone`). Empty when the place has no ground data.
+ */
+export function groundText(p: Pick<MiningPlace, 'grounds'>): string {
+  const grounds = Array.isArray(p.grounds) ? p.grounds : [];
+  if (!grounds.length) return '';
+  const known = grounds.filter((g) => g.density !== null && Number.isFinite(g.density));
+  // No density anywhere: nothing says which is most, so every ground is named.
+  const top = known.length ? known.filter((g) => g.density === Math.max(...known.map((x) => x.density as number))) : grounds;
+  return [...new Set(top.map((g) => g.ground))].join(', ');
+}
+
+/** Every ground of the place with its density, densest first, for the tooltip and the detail. */
+export function groundList(p: Pick<MiningPlace, 'grounds'>): string {
+  const grounds = Array.isArray(p.grounds) ? p.grounds : [];
+  return grounds.map((g) => `${g.ground} (${g.key}${g.density !== null ? `, density ${g.density}` : ''})`).join(' · ');
 }
 
 /** "501–1000" of a curve; a dash when unknown. */
@@ -428,4 +448,21 @@ export function sortByColumn(places: MiningPlace[], col: PlaceColumn, dir: SortD
       return sign * c || a.i - b.i;
     })
     .map((x) => x.p);
+}
+
+/**
+ * The places of "By place" that match the search (a word of the place, its system or any
+ * resource there) and have a resource of the mining kind; each with its resources of that
+ * kind only. Order kept (system, then name).
+ */
+export function filterPlaces(places: PlaceSummary[] | null | undefined, query: string, kind: MiningKind): PlaceSummary[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return (Array.isArray(places) ? places : [])
+    .map((p) => ({ ...p, ores: kind ? p.ores.filter((o) => o.kind === kind) : p.ores }))
+    .filter((p) => p.ores.length)
+    .filter((p) => {
+      if (!words.length) return true;
+      const hay = [p.place, p.system ?? '', ...p.ores.map((o) => o.name)].join(' ').toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
 }

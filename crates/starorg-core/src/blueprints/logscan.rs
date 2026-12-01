@@ -262,7 +262,7 @@ impl Store {
         // An empty set that has no file yet is not written (a character with no blueprints
         // needs none).
         let needed = |s: &OwnedSet, p: Result<PathBuf, String>| -> Result<bool, String> {
-            Ok(!s.entries.is_empty() || p?.exists())
+            Ok(!s.entries.is_empty() || s.reset_at.is_some() || p?.exists())
         };
         for g in &self.dirty_sets {
             if let Some(s) = self.sets.get(g)
@@ -893,6 +893,53 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    /// After a reset the old log lines no longer count: not on the next scan, not on a
+    /// re-scan from the start (with or without replace), and not under the character's new
+    /// geid. A line written after the reset does.
+    #[test]
+    fn a_reset_survives_a_rescan_of_the_old_logs() {
+        use super::super::repair::{rebuild_from_logs, reset_character};
+        let (_d, ch, data) = setup();
+        let old_log = format!("{L1}{}", bp("2026-01-02T03:06:00.000Z", "Arms One"));
+        std::fs::write(ch.join("Game.log"), &old_log).unwrap();
+        run(&ch, &data);
+        let disk = || crate::blueprints::load_set(&data, "1001").unwrap();
+        assert_eq!(disk().entries.len(), 1);
+
+        let mut s = Store::load(&data).unwrap();
+        let r = reset_character(&data, &mut s, "1001", "2026-02-01T00:00:00Z").unwrap();
+        assert_eq!(r.removed, vec!["Arms One"]);
+        s.save(&data).unwrap();
+        assert!(disk().entries.is_empty());
+
+        for replace in [false, true] {
+            let mut s = Store::load(&data).unwrap();
+            let r = rebuild_from_logs(&ch, &data, &mut s, replace, None).unwrap();
+            assert!(!r.changes(), "replace {replace}: {r:?}");
+            s.save(&data).unwrap();
+            assert!(disk().entries.is_empty(), "replace {replace}");
+            assert_eq!(disk().reset_at.as_deref(), Some("2026-02-01T00:00:00Z"));
+        }
+
+        // A new session after the wipe: a new geid, one new blueprint. The characters merge
+        // and only the new blueprint is owned.
+        let login = L1
+            .replace("geid 1001", "geid 3003")
+            .replace("2026-01-02T03:04:05.000Z", "2026-03-01T00:01:00.000Z");
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{old_log}{login}{}",
+                bp("2026-03-01T00:02:00.000Z", "Legs Two")
+            ),
+        )
+        .unwrap();
+        run(&ch, &data);
+        let set = crate::blueprints::load_set(&data, "3003").unwrap();
+        assert_eq!(set.entries.keys().collect::<Vec<_>>(), vec!["legs two"]);
+        assert_eq!(set.reset_at.as_deref(), Some("2026-02-01T00:00:00Z"));
     }
 
     /// Re-scan from scratch: the log part is rebuilt, an imported entry stays; a dry run

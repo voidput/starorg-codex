@@ -30,12 +30,14 @@ pub mod owned;
 pub mod prebuilt;
 pub mod protocol;
 pub mod rss;
+pub mod setup;
 pub mod shops;
 pub mod sources;
 pub mod stamps;
 pub mod stdio;
 pub mod store;
 pub mod tools;
+pub mod wikelo;
 pub mod worker;
 
 #[cfg(feature = "http")]

@@ -24,6 +24,7 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
+  import ReadProgress from '@/components/common/ReadProgress.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import VirtualList from '@/components/common/VirtualList.svelte';
@@ -415,6 +416,7 @@
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
         {reading ? 'Reading game data…' : 'Read game data'}
       </Button>
+      {#if reading}<ReadProgress class="basis-full" />{/if}
     {/snippet}
   </FullEmpty>
 {:else}

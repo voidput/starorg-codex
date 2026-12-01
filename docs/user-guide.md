@@ -66,6 +66,13 @@ data: when it is not read yet or the cache is from an older version (footer `cac
 press **Read game data** in the preview (about 10 s; reads `Data.p4k` into the cache and
 writes nothing to the game), no apply needed.
 
+While a read runs, the top bar shows it: the step (`3 of 5`), how long it has run, and under
+the bar the dataset being read and where from ("mining: downloading prebuilt data", "bodies:
+reading the game files (2 read)"). A step can cover several datasets, so the step number may
+stay while that line changes; the moving stripe on the bar only shows the app is working.
+Screens that wait for the data (Commodities, Loot) show the same bar under their **Read game
+data** button. A dataset that could not be read is named there and in Activity.
+
 - **Ships, Components, Ship weapons, FPS weapons, Missiles:** a stats block in descriptions
   (speeds, shields, damage, fire rate, range, ...). Each line can be switched on or off.
 - **Name tags:** short tags in item names, such as `[IND-S2-A]` (class, size, grade), built in
@@ -190,6 +197,12 @@ imported again (patch packs).
 The list shows at once. Working out each patch's state needs the build's full text table, so on
 the first visit after a start or a change the badges read *Checking…* for a moment and then
 fill in.
+
+A patch can have **options**: parts you switch on and off on their own, as checkboxes under
+its title (they work while the patch is on). For example one patch can shorten the other cave
+minerals' names and, as a second option, mark Carinite (Pure) with `!!`. Changing an option
+takes effect on the next apply, like a patch switch. Patches with options need app 1.9.0 or
+later; an older app does not list them.
 
 ### Patch repositories
 
@@ -316,6 +329,17 @@ type and are written on the next apply.
 - **Fix owned blueprints:** after a character reset or wipe, **Re-scan game logs** reads every log
   again from the start and **Re-import from Smart Citizen** imports the last export again. Both
   show what changes before writing. Re-apply afterwards so the markers update.
+- **Reset blueprints** (same card): for after a wipe, when the game took your blueprints but
+  the app still lists them. Pick the character; the app removes every blueprint it has for that
+  character, from the game logs, Smart Citizen and StarOrg Tools. They stay removed: reading
+  the old logs again or importing an export made before the reset adds nothing, and a new
+  character id after the wipe keeps the reset. Blueprints you receive afterwards are added as
+  usual. If you have played since the wipe, give the day of the wipe in *Keep blueprints
+  received from this day on* (the day starts at 00:00 UTC) and the later ones are kept. You see the list before
+  anything is removed, and a copy of the store goes to `blueprints/backups/` first. StarOrg
+  Tools keeps its own list on the server: a pull leaves out what it dates before the reset,
+  but clear the list there too. CLI: `starorg-codex blueprints reset --character <name>
+  [--before 2026-05-01] [--dry-run]`.
 - **Markers in game** sums up which markers are on and links to Enhancements -> Blueprints.
 
 ## Ships
@@ -407,7 +431,17 @@ A mineable resource's **Where it is mined** has a **Mining details** link to the
 **Mining** lists every mineable resource of the build: ores, gems and raw minerals, the
 hand-mined and ROC-mined ones, and the harvestables with a quality curve. Chips narrow it by how
 it is mined (**Hand**, **ROC**, **Ship**); **Best quality** sorts by the best place's chance of
-a high roll. Pick one for:
+a high roll.
+
+**By place** turns it around: every planet, moon and belt by system, with how many resources
+spawn there. Pick one to see them all, ship-mined, ROC-mined and hand-mined apart, most common
+first: share of patches, patch size, the most of the rock that is the resource, and the share of
+rolls at 700 or more. The chips and the search work there too (search a place or a resource:
+`hadanite` lists every place with it). A resource in two rocks at one place shows its more
+common one; click its name to open it under **By resource**, with every rock. Nyx I (5.0) shows
+the ground and the density in place of the patch columns (see *Ground* below).
+
+**By resource**: pick one for:
 
 - **Raw to refined:** what it refines into (click it for its Commodities row; the header links
   the resource's own row too). The refining yield is not in the game files (the server works it
@@ -436,6 +470,15 @@ a high roll. Pick one for:
     the files give no speed figures, so the app shows none.
   - **To quantum** (*est.*): how far you climb before quantum travel works: the game's minimum
     height (2 km), or where the air gets thin enough when that is higher.
+  - **Ground** (game version 5.0 and later, Nyx I): from 5.0 the game places Nyx I's surface
+    rocks in the planet's own file, by ground type, with no spawn table. Such a place shows
+    *mostly on granite (est.)* (or arid, semi-arid, limestone, balanced) after its name: the
+    ground with the highest density for that rock, every one of them when several tie. It is
+    an estimate: no file says density means where a rock spawns most. Open the row for all
+    its grounds and their densities. The file gives no spawn weight, so the place has no *Of
+    patches*, *How many* or *Patch size* and is not ranked; the density's unit is not stated
+    and it does not compare with other places. Only ship-mined rocks are placed this way: the
+    hand-mined rocks the star map text lists for Nyx I are in no file read here.
   - **Of patches**: rocks spawn in patches of one kind of rock. Of the patches of that mining
     kind at the place, the share that are this rock.
   - **How many**: patches of this rock against the place with the most ("most", "0.5×"). The
@@ -585,6 +628,31 @@ typing a few letters jumps to the next row starting with them.
 The index is built once per game build and kept in memory while the app runs, so switching views
 or screens does not rebuild it. The lists carry only each row's summary and tree path; the
 drops load when you pick a row.
+
+## Wikelo
+
+**Wikelo** (Game group) lists every trade Wikelo offers on the channel, grouped by what you get
+(ships and vehicles, weapons, armour and suits, items, favours). Search finds a trade by its
+title, its reward or anything it asks for (`tiburon`, `metamaterial`, `savrilium`). Pick one to
+see:
+
+- **The reward**, by its name in game ("Aegis Tiburon Wikelo War Special"), Wikelo's text and
+  how often one player can do it. For a few older trades the files name no reward item; the
+  reward is then read from the trade's name and the screen says so.
+- **Hand in:** each thing to bring. A hand-in a blueprint makes shows how it is crafted, slot
+  by slot (`SUBSTRATE`, `LATTICE`...), with the amounts for all of them (11 crafts of a
+  material that takes 10 SCU of Savrilium is 110 SCU), down to raw materials, and the
+  crafting time.
+- **Everything you need:** the raw materials of the whole trade summed, with the lowest
+  quality a step asks for. A slot where you pick one of several options (Elespo *or* Valakkar
+  fangs) is listed apart, with the total for each option.
+- **Blueprints the trade awards** and its **reputation**. When in the trade a blueprint is
+  granted is not stated in the files, so the screen does not say.
+
+It reads the channel's cached game data; until a build is read the screen offers **Read game
+data**. Trades marked unreleased or test in the files are left out. The trades come from two
+places in the files: older ones from their own template, newer ones (5.0's Tiburon, Ironclad,
+Pitbull) from Wikelo's contract list; both are listed alike.
 
 ## Live telemetry
 
@@ -980,13 +1048,13 @@ command lists its options; `--json` gives one JSON object for scripts.
 | `backups --channel LIVE` / `restore --channel LIVE --backup <id>` | List and restore backups |
 | `patches --channel LIVE` | Patches and their outcome |
 | `patches repos [add\|remove\|enable\|disable\|accept]` / `patches check <dir>` | Patch repositories ([Patches](#patch-repositories)); `check` validates a repository folder |
-| `blueprints scan\|characters\|list\|use\|import\|reimport\|rescan` | Owned blueprints per character |
+| `blueprints scan\|characters\|list\|use\|import\|reimport\|rescan\|reset` | Owned blueprints per character |
 | `fleet import\|list\|match\|clear` | Fleet for ship order and names |
 | `hook install\|uninstall\|status` | LUG Helper launch hooks (Linux) |
 | `sync` | StarOrg Tools environment and what to sync (the CLI itself never connects) |
 | `doctor` | Installs, paths, casing, other tools' traces; changes nothing |
 | `dev` | Records, type exports, game files, models and sounds |
-| `mcp` | Experimental local MCP server on stdin/stdout ([mcp](mcp.md)) |
+| `mcp` | Experimental local MCP server on stdin/stdout; `--http` serves it on 127.0.0.1 until stopped, `--setup-prompt` prints a prompt that has Claude Code connect itself ([mcp](mcp.md)) |
 | `build`, `gamedata`, `version` | Write the output or the game data to a file; version details |
 
 ## Troubleshooting

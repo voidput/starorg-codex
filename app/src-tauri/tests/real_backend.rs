@@ -1082,6 +1082,89 @@ fn an_old_store_with_a_reset_character_is_repaired_once() {
     );
 }
 
+/// Reset blueprints: the dry run writes nothing, the real one removes what was received up
+/// to the day given, keeps the rest, and backs the store up. A bad date and an unknown
+/// character are refused.
+#[test]
+fn reset_character_removes_the_past_and_keeps_the_rest() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    let s = f.setup_live();
+    let data = f.dirs.channel_dir(&s.install, "LIVE");
+    let bp = data.join("blueprints");
+    std::fs::create_dir_all(&bp).unwrap();
+    std::fs::write(
+        bp.join("characters.json"),
+        r#"{"repair": 1, "characters": {
+            "100001": {"account_id": "800", "name": "Test_Pilot", "last_seen": "2026-06-01T00:00:00.000Z"}}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        bp.join("100001.json"),
+        r#"{"schema": 1, "geid": "100001", "entries": {
+            "fake rifle kestrel": {"name": "Fake Rifle Kestrel",
+              "sources": [{"kind": "import:smart-citizen", "time": "2026-01-05T00:00:00Z"}]},
+            "test helmet": {"name": "Test Helmet",
+              "sources": [{"kind": "starorg:Test Org", "time": "2026-05-20T10:00:00Z"}]}}}"#,
+    )
+    .unwrap();
+    let req = |before: Option<&str>, dry_run| ResetCharacterRequest {
+        target: f.live(),
+        character: "100001".into(),
+        before: before.map(Into::into),
+        dry_run,
+    };
+    let set = || std::fs::read_to_string(bp.join("100001.json")).unwrap();
+    let before = set();
+    let r = f
+        .backend
+        .reset_character(req(Some("2026-05-01"), true))
+        .unwrap();
+    assert!(r.dry_run && r.name == "Test_Pilot", "{r:?}");
+    assert_eq!((r.before, r.after), (2, 1));
+    assert_eq!(r.removed, ["Fake Rifle Kestrel"]);
+    assert_eq!(r.at, "2026-05-01T00:00:00Z");
+    assert_eq!(set(), before, "dry run: nothing written");
+    assert!(!bp.join("backups").exists());
+
+    let e = f
+        .backend
+        .reset_character(req(Some("last week"), false))
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    let e = f
+        .backend
+        .reset_character(ResetCharacterRequest {
+            character: "999".into(),
+            ..req(None, false)
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
+    assert_eq!(set(), before);
+
+    let r = f
+        .backend
+        .reset_character(req(Some("2026-05-01"), false))
+        .unwrap();
+    assert_eq!(r.removed, ["Fake Rifle Kestrel"]);
+    assert!(set().contains("Test Helmet") && !set().contains("Kestrel"));
+    assert!(
+        set().contains(r#""reset_at": "2026-05-01T00:00:00Z""#),
+        "{}",
+        set()
+    );
+    assert_eq!(std::fs::read_dir(bp.join("backups")).unwrap().count(), 1);
+
+    // No day given: now, so nothing is left.
+    let r = f.backend.reset_character(req(None, false)).unwrap();
+    assert_eq!((r.before, r.after), (1, 0));
+    let mine = f.backend.list_characters(f.live()).unwrap();
+    let me = mine.characters.iter().find(|c| c.id == "100001").unwrap();
+    assert_eq!(me.owned, 0);
+}
+
 /// A reset that also changed the account (nothing proves one character): no merge, but
 /// auto uses the character that owns something and says so; a setting naming a merged geid
 /// shows the kept one.
@@ -1805,11 +1888,83 @@ fn table_cache_follows_edits_inside_and_outside_the_app() {
             target: f.live(),
             id: on.id.clone(),
             enabled: false,
+            option: None,
         })
         .unwrap();
     let after = f.backend.list_patches(f.live()).unwrap();
     let p = after.iter().find(|p| p.id == on.id).unwrap();
     assert_eq!((p.enabled, p.state), (false, PatchState::Disabled));
+}
+
+/// An own patch with options (a `.patch2.toml` file): the list shows each option and its
+/// default; switching one stores `<id>#<option>` only while it differs from the default, and
+/// an unknown option is refused.
+#[test]
+fn a_patch_option_switches_on_its_own() {
+    let f = Fake::new();
+    f.setup_live();
+    let dir = f.dirs.user_patches();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("cave.patch2.toml"),
+        "schema = 2\nid = \"cave\"\ntitle = \"Cave\"\n\
+         [[options]]\nid = \"short\"\ntitle = \"Short names\"\n\
+         [[options]]\nid = \"mark\"\ntitle = \"Mark\"\ndefault = false\n\
+         [[loc]]\nid = \"s\"\noption = \"short\"\nkey = \"name_a\"\nop = \"append\"\nvalue = \" S\"\n\
+         [[loc]]\nid = \"m\"\noption = \"mark\"\nkey = \"name_b\"\nop = \"append\"\nvalue = \" M\"\n",
+    )
+    .unwrap();
+    let opts = |f: &Fake| -> Vec<(String, bool, bool)> {
+        let list = f.backend.list_patches(f.live()).unwrap();
+        let p = list
+            .iter()
+            .find(|p| p.id == "cave")
+            .expect("the patch is listed");
+        p.options
+            .iter()
+            .map(|o| (o.id.clone(), o.default, o.enabled))
+            .collect()
+    };
+    assert_eq!(
+        opts(&f),
+        [("short".into(), true, true), ("mark".into(), false, false)]
+    );
+    let toggle = |option: &str, enabled: bool| PatchToggle {
+        target: f.live(),
+        id: "cave".into(),
+        enabled,
+        option: Some(option.into()),
+    };
+    f.backend.set_patch_enabled(toggle("mark", true)).unwrap();
+    f.backend.set_patch_enabled(toggle("short", false)).unwrap();
+    assert_eq!(
+        opts(&f),
+        [("short".into(), true, false), ("mark".into(), false, true)]
+    );
+    let p = f.backend.get_profile(f.live()).unwrap();
+    assert!(
+        p.patches_enabled.contains(&"cave#mark".to_string()),
+        "{p:?}"
+    );
+    assert!(
+        p.patches_disabled.contains(&"cave#short".to_string()),
+        "{p:?}"
+    );
+    // Back to the defaults: nothing stored.
+    f.backend.set_patch_enabled(toggle("mark", false)).unwrap();
+    f.backend.set_patch_enabled(toggle("short", true)).unwrap();
+    let p = f.backend.get_profile(f.live()).unwrap();
+    assert!(
+        !p.patches_enabled
+            .iter()
+            .chain(&p.patches_disabled)
+            .any(|x| x.starts_with("cave#"))
+    );
+    let e = f
+        .backend
+        .set_patch_enabled(toggle("nope", true))
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
 }
 
 #[test]
@@ -1822,6 +1977,7 @@ fn unknown_patch_id_is_refused_and_not_saved() {
             target: f.live(),
             id: "user-x".into(),
             enabled: false,
+            option: None,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::NotFound);
@@ -2889,4 +3045,39 @@ fn a_cached_build_diff_compares_only_the_datasets_both_hold() {
     let e = diff("cached:LIVE:4.10.100.1-00000001", "build:LIVE").unwrap_err();
     assert_eq!(e.code, ErrorCode::Invalid);
     assert!(e.message.contains("no dataset in common"), "{}", e.message);
+}
+
+/// "Read game data" takes no progress callback, so its steps reach the window through the
+/// job feed: every step in order, each with its own label, then the end. Before the feed the
+/// read ran with no bar at all.
+#[test]
+fn read_game_data_reports_its_steps_to_the_window() {
+    let f = Fake::new();
+    f.setup_live();
+    let seen: Arc<Mutex<Vec<JobProgress>>> = Arc::default();
+    let log = seen.clone();
+    f.backend
+        .job_feed()
+        .set_sink(Arc::new(move |p| log.lock().unwrap().push(p)));
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    let reads: Vec<&JobProgress> = seen.iter().filter(|p| p.kind == JobKind::Extract).collect();
+    let id = &reads[0].job;
+    assert!(
+        reads.iter().all(|p| &p.job == id && p.steps == 6),
+        "{reads:?}"
+    );
+    let running: Vec<u32> = reads
+        .iter()
+        .filter(|p| p.phase == JobPhase::Running)
+        .map(|p| p.step)
+        .collect();
+    let mut steps = running.clone();
+    steps.dedup();
+    assert_eq!(steps, [1, 2, 3, 4, 5, 6], "{running:?}");
+    assert!(reads.iter().any(|p| p.label == "Reading mining data"));
+    assert_eq!(reads.last().unwrap().phase, JobPhase::Done);
+    assert_eq!(reads.last().unwrap().detail, None);
 }

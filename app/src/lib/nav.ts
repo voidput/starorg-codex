@@ -5,7 +5,7 @@
  * mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9 opens the Explorer and
  * Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
  */
-export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'telemetry' | 'backups' | 'activity' | 'settings' | DevScreenId;
+export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | 'telemetry' | 'backups' | 'activity' | 'settings' | DevScreenId;
 export type DevScreenId = 'explorer' | 'datasets' | 'diff' | 'files';
 
 export interface NavItem {
@@ -42,6 +42,7 @@ export const NAV: NavGroup[] = [
       { id: 'commodities', label: 'Commodities', description: 'Every tradable resource: refined form, quality, where it is mined, kiosk prices', key: '' },
       { id: 'mining', label: 'Mining', description: 'Every mineable resource: where it spawns, quality by place, rock profile, difficulty and which laser it takes', key: '' },
       { id: 'loot', label: 'Loot', description: 'What drops in each loot area, and where each item drops, with rough odds per box', key: '' },
+      { id: 'wikelo', label: 'Wikelo', description: "Wikelo's trades: what each gives and everything to bring, down to raw materials", key: '' },
     ],
   },
   {

@@ -261,6 +261,7 @@ fn builtin_patches() -> Vec<PatchView> {
         replaces_builtin: false,
         default_on: true,
         overridden_by: Vec::new(),
+        options: Vec::new(),
     };
     vec![
         p(
@@ -1596,6 +1597,7 @@ impl Backend for MockBackend {
                     steps: n,
                     label: "Stopped".into(),
                     cancellable: false,
+                    detail: None,
                 });
                 self.log(
                     LogLevel::Info,
@@ -1622,6 +1624,7 @@ impl Backend for MockBackend {
                     (*label).into()
                 },
                 cancellable: i < 3,
+                detail: None,
             });
             if !self.delay.is_zero() {
                 std::thread::sleep(self.delay);
@@ -1753,6 +1756,7 @@ impl Backend for MockBackend {
                 format!("Applied to {ch_name}")
             },
             cancellable: false,
+            detail: None,
         });
         self.log(
             if rep.warnings.is_empty() {
@@ -2056,6 +2060,26 @@ impl Backend for MockBackend {
         ))
     }
 
+    /// `starorg_mcp::wikelo::sample` once the channel's game data was read: `missing` until
+    /// then, and without a channel.
+    fn wikelo_list(&self, req: WikeloListRequest) -> CmdResult<WikeloList> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        Ok(if read {
+            starorg_mcp::wikelo::sample().list()
+        } else {
+            starorg_mcp::wikelo::missing_list()
+        })
+    }
+
+    fn wikelo_detail(&self, req: WikeloDetailRequest) -> CmdResult<WikeloDetail> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        Ok(if read {
+            starorg_mcp::wikelo::sample().detail(&req.id)
+        } else {
+            starorg_mcp::wikelo::missing_detail()
+        })
+    }
+
     /// The synthetic shops of `mock_shops` once "Fetch now" ran (the sample user's folder
     /// lacks the terminals file before that): `missing` until then.
     fn shop_inventory(&self, req: ShopInventoryRequest) -> CmdResult<ShopDirectory> {
@@ -2244,7 +2268,19 @@ impl Backend for MockBackend {
     fn set_patch_enabled(&self, req: PatchToggle) -> CmdResult<PatchView> {
         self.with_channel(&req.target, |c, s| {
             if let Some(v) = s.repos.find(&req.id) {
-                repos::switch(&mut c.profile, &v.id, v.default_on, req.enabled);
+                match &req.option {
+                    Some(o) => {
+                        let Some(opt) = v.options.iter().find(|x| &x.id == o) else {
+                            return Err(AppError::new(
+                                ErrorCode::NotFound,
+                                format!("Patch {} has no option {o}", req.id),
+                            ));
+                        };
+                        let q = starorg_core::patch::option_qid(&v.id, o);
+                        repos::switch(&mut c.profile, &q, opt.default, req.enabled);
+                    }
+                    None => repos::switch(&mut c.profile, &v.id, v.default_on, req.enabled),
+                }
                 return channel_patches(c, &s.repos)
                     .into_iter()
                     .find(|p| p.id == req.id)
@@ -2342,6 +2378,7 @@ impl Backend for MockBackend {
             replaces_builtin: false,
             default_on: true,
             overridden_by: Vec::new(),
+            options: Vec::new(),
         };
         let text = patch_toml(&view, &req);
         self.with_channel(&req.target, |c, s| {
@@ -2389,6 +2426,7 @@ impl Backend for MockBackend {
                     replaces_builtin: false,
                     default_on: true,
                     overridden_by: Vec::new(),
+                    options: Vec::new(),
                 });
             if have.contains(&pick.id) {
                 return Err(AppError::new(
@@ -2748,6 +2786,7 @@ impl Backend for MockBackend {
                     ],
                 }],
                 removed,
+                before_reset: None,
             })
         })
     }
@@ -2820,6 +2859,47 @@ impl Backend for MockBackend {
                 };
             }
             Ok(characters_view(c))
+        })
+    }
+
+    fn reset_character(&self, req: ResetCharacterRequest) -> CmdResult<ResetReport> {
+        self.with_channel(&req.target, |c, _| {
+            let Some((_, name, _)) = CHARACTERS
+                .iter()
+                .find(|(id, _, _)| *id == req.character && !c.forgotten.contains(*id))
+            else {
+                return Err(AppError::new(
+                    ErrorCode::NotFound,
+                    "No such character in the logs.",
+                ));
+            };
+            let at = match req.before.as_deref() {
+                Some(t) => {
+                    starorg_core::blueprints::repair::parse_reset_time(t).ok_or_else(|| {
+                        AppError::new(ErrorCode::Invalid, "Give a date like 2026-05-01.")
+                    })?
+                }
+                None => "2026-11-30T12:00:00Z".to_string(),
+            };
+            // The mock's entries carry no times: a reset takes them all.
+            let removed: Vec<String> = c
+                .owned
+                .get(&req.character)
+                .map(|set| set.iter().map(|b| b.name.clone()).collect())
+                .unwrap_or_default();
+            if !req.dry_run {
+                c.owned.remove(&req.character);
+            }
+            Ok(ResetReport {
+                channel: c.summary.channel.clone(),
+                dry_run: req.dry_run,
+                character: req.character.clone(),
+                name: (*name).into(),
+                at,
+                before: removed.len() as u32,
+                after: 0,
+                removed,
+            })
         })
     }
 

@@ -60,6 +60,9 @@ const builtinRows = (): T.PatchView[] =>
     .map((x) => (x.replaces_builtin ? { ...clone(x), origin: 'built-in' as const, repo: null, replaces_builtin: false } : clone(x)));
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
+  wikelo_list_missing: T.WikeloList;
+  wikelo_list: T.WikeloList;
+  wikelo_detail: T.WikeloDetail;
   profile_schema: T.ProfileSchema;
   list_patches: T.PatchView[];
   get_settings: T.Settings;
@@ -72,6 +75,7 @@ const SAMPLES = samples as unknown as {
   set_starorg_guild: T.StarOrgStatus;
   import_smart_citizen: T.ImportReport;
   rescan_logs: T.RescanReport;
+  reset_character: T.ResetReport;
   query_strings: T.StringsPage;
   fleet_view: T.FleetView;
   fleet_import: T.FleetImportReport;
@@ -1114,6 +1118,18 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // The Rust mock's synthetic loot once the channel's game data was read (setup or Read game data).
     // The detail waits longer than the list, so its skeleton shows while the list is usable.
+    // The Rust mock's sample trades once the channel's game data was read (Read game data).
+    wikelo_list: async ({ req }) => {
+      await sleep(delay);
+      return clone(req.target && dataRead.has(id(req.target)) ? SAMPLES.wikelo_list : SAMPLES.wikelo_list_missing);
+    },
+    wikelo_detail: async ({ req }) => {
+      await sleep(delay);
+      if (!req.target || !dataRead.has(id(req.target))) return { ...clone(SAMPLES.wikelo_list_missing), trade: null };
+      // The sample holds the Tiburon trade; other ids answer "not a trade of this build".
+      const d = clone(SAMPLES.wikelo_detail);
+      return d.trade?.summary.id === req.id ? d : { ...d, trade: null };
+    },
     loot_list: async ({ req }) => {
       await sleep(delay);
       return mockLootList(lootData as unknown as LootMockData, !!req.target && dataRead.has(id(req.target)), req.view);
@@ -1292,7 +1308,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     set_patch_enabled: ({ req }) => {
       const c = chan(req.target);
       const r = repoMock.find(req.id);
-      if (r) {
+      if (r && req.option) {
+        const o = r.options?.find((x) => x.id === req.option) ?? fail('not-found', `Patch ${req.id} has no option ${req.option}`);
+        switchPatch(c.profile, `${r.id}#${o.id}`, o.default, req.enabled);
+      } else if (r) {
         switchPatch(c.profile, r.id, r.default_on, req.enabled);
       } else {
         const p = c.patches.find((x) => x.id === req.id) ?? fail('not-found', `No patch ${req.id}`);
@@ -1585,6 +1604,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       fleet.imported_at = null;
       fleet.format = null;
       return fleetView(req);
+    },
+    reset_character: ({ req }) => {
+      const c = chan(req.target);
+      const who = SAMPLES.list_characters.characters.find((x) => x.id === req.character && !c.forgotten.has(x.id));
+      if (!who) fail('not-found', 'No such character in the logs.');
+      if (req.before && !/^\d{4}-\d{2}-\d{2}/.test(req.before)) fail('invalid', 'Give a date like 2026-05-01.');
+      // The mock's entries carry no times: a reset takes them all.
+      const removed = (c.owned.get(req.character) ?? []).map((b) => b.name);
+      if (!req.dry_run) c.owned.delete(req.character);
+      return { ...clone(SAMPLES.reset_character), channel: c.summary.channel, dry_run: req.dry_run, character: req.character, name: who!.name, before: removed.length, after: 0, removed };
     },
     forget_character: ({ req }) => {
       const c = chan(req.target);

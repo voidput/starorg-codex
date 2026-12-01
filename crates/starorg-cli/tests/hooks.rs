@@ -662,6 +662,40 @@ fn reset_character_reimport_and_rescan() {
     let bp_dir = f.data_dir("LIVE").join("blueprints");
     assert!(bp_dir.join("backups").is_dir());
     assert!(!bp_dir.join("100001.json").exists());
+
+    // Reset: a bad date is a usage error, the dry run writes nothing, the real one empties
+    // the set, and neither a re-scan nor the old export brings anything back.
+    let reset = ["blueprints", "reset", "--character", "Test_Pilot"];
+    let o = f.run(&[&reset[..], &["--before", "soon"]].concat());
+    assert_eq!(o.status.code(), Some(2), "{o:?}");
+    let (code, v) = f.json(&[&reset[..], &["--dry-run"]].concat());
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["written"], false);
+    assert_eq!(v["report"]["before"].as_u64().unwrap(), owned, "{v}");
+    assert_eq!(v["report"]["after"], 0, "{v}");
+    let (_, v) = f.json(&["blueprints", "list", "--character", "Test_Pilot"]);
+    assert_eq!(v["count"].as_u64().unwrap(), owned, "{v}");
+    let (code, v) = f.json(&reset);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(
+        v["report"]["removed"].as_array().unwrap().len() as u64,
+        owned
+    );
+    let (code, v) = f.json(&["blueprints", "rescan", "--replace"]);
+    assert_eq!(code, 0, "{v}");
+    let (_, v) = f.json(&["blueprints", "list", "--character", "Test_Pilot"]);
+    assert_eq!(v["count"], 0, "{v}");
+    let (code, v) = f.json(&[
+        "blueprints",
+        "reimport",
+        "--character",
+        "Test_Pilot",
+        "--test-catalog",
+        cats,
+    ]);
+    assert_eq!(code, 1, "an export older than the reset: {v}");
+    assert_eq!(v["written"], false);
+    assert!(v["report"]["before_reset"].is_string(), "{v}");
 }
 
 const PRE: &str = "#!/usr/bin/env bash\n# user's pre-launch script\nWINEPREFIX=\"${WINEPREFIX:-$HOME/games/sc}\"\necho \"user: prelaunch\"\nexit 0\n";

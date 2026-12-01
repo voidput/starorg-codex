@@ -29,6 +29,9 @@ pub struct MiningDirectory {
     pub spawns_read: bool,
     /// `game-item-sources` was read (else no hand-placed spot is known yet).
     pub spots_read: bool,
+    /// Every body and belt with the resources that spawn there ("By place").
+    #[serde(default)]
+    pub places: Vec<PlaceSummary>,
 }
 
 /// `mining_detail`: one mineral, `None` when the id names none.
@@ -49,6 +52,7 @@ pub fn empty_directory(state: CommodityDataState) -> MiningDirectory {
         lasers: Vec::new(),
         spawns_read: false,
         spots_read: false,
+        places: Vec::new(),
     }
 }
 
@@ -63,6 +67,7 @@ pub fn directory(ix: &MiningIndex, build: Option<String>) -> MiningDirectory {
         lasers: ix.lasers.clone(),
         spawns_read: ix.spawns_read,
         spots_read: ix.spots_read,
+        places: places(ix),
     }
 }
 

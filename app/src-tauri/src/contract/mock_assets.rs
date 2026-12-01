@@ -711,6 +711,7 @@ impl MockBackend {
                 steps: 2,
                 label: label.into(),
                 cancellable: true,
+                detail: None,
             });
         }
     }

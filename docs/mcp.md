@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-11-25
+updated: 2026-11-30
 ---
 
 # Local MCP server (experimental)
@@ -12,15 +12,76 @@ client): "where do I get the FS-9?", "does Pilot_A own the Arrowhead blueprint?"
 in ships between LIVE and PTU?". It is **read-only** and **local**: it reads the game install and
 the app's own folders, writes only its cache, and makes no network request.
 
-Two ways to run it, same tools:
+Three ways to run it, same tools:
 
-| | Command line | App |
-|---|---|---|
-| Start | `starorg-codex mcp [--channel PTU]` | Settings -> Experimental -> **Local MCP server** |
-| Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`, a free port |
-| Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start |
-| Stops | when the client closes stdin | when switched off, and when the app exits |
-| Default | - | **off**; the switch is not saved, so each app start begins off |
+| | Command line, stdio | Command line, HTTP | App |
+|---|---|---|---|
+| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Experimental -> **Local MCP server** |
+| Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`; a free port unless `--port` | streamable HTTP on `127.0.0.1`, a free port |
+| Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start unless `STARORG_MCP_TOKEN` gives one | bearer token, new at every start |
+| Stops | when the client closes stdin | Ctrl+C | when switched off, and when the app exits |
+| Default | - | - | **off**; the switch is not saved, so each app start begins off |
+
+`mcp --http` prints the address, the token and the `claude mcp add` line (one JSON object with
+`--json`), then a line per tool call. With `--port` and a token of your own in
+`STARORG_MCP_TOKEN` (32 or more letters and digits) the address and token stay the same from
+start to start, so a client you connected once keeps working. It listens on `127.0.0.1` only.
+
+## Let Claude set it up
+
+Paste this into Claude Code. It checks that the command line tool is there, finds your game,
+adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
+--setup-prompt` prints the same text, and Settings -> Experimental -> Local MCP server has it
+under **Prompt for Claude Code**.
+
+```text
+Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
+
+Do these steps in order and tell me what each one showed:
+
+1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.
+2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir "<folder>"` in step 4.
+3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.
+4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir "<folder>" mcp`).
+5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.
+6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like "where do I get the FS-9?" or "what changed in ships between LIVE and PTU?".
+
+Good to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.
+```
+
+### Claude chat app (Claude Desktop)
+
+The chat app cannot run commands, so its prompt has Claude walk you through the steps instead:
+find the tool's full path, add the server to the app's config file, restart, check. Paste it
+into a chat in the desktop app (`starorg-codex mcp --setup-prompt --for chat` prints it; in
+the app: **Prompt for Claude chat**):
+
+```text
+Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
+
+You cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:
+
+1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.
+2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.
+3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `"starorg-codex": {"command": "<the full path from step 1>", "args": ["mcp"]}`. On Windows write every backslash in the path twice. It must be valid JSON.
+4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.
+5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask "use starorg-codex: status" and you should get an answer that lists my game channels.
+6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\Claude\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.
+
+Good to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.
+```
+
+By hand, the same thing: Claude menu -> Settings -> Developer -> **Edit Config**, add the
+`starorg-codex` entry shown under [Connect a client](#connect-a-client) (with the full path of
+`starorg-codex` as `command` when the app does not find it), save, quit the app completely and
+start it again. Claude in a web browser (claude.ai) cannot use it: a browser chat only reaches
+servers on the internet, and this one answers on your computer only.
+
+### A server that is already running
+
+For a server that is already running over HTTP, the prompt carries that run's address and
+token: `starorg-codex mcp --http --setup-prompt` prints it, and in the app it is **Copy setup
+prompt** while the server is on. Treat it like the token: paste it only into your own client.
 
 ## Connect a client
 
@@ -30,8 +91,8 @@ Two ways to run it, same tools:
 claude mcp add starorg-codex -- starorg-codex mcp
 ```
 
-**Claude Code, the app's server** (Settings shows this line with the real URL and token; *Copy
-for Claude Code*):
+**Claude Code, the app's server or `mcp --http`** (Settings shows this line with the real URL
+and token, *Copy for Claude Code*; `mcp --http` prints it):
 
 ```sh
 claude mcp add --transport http starorg-codex http://127.0.0.1:<port>/mcp --header "Authorization: Bearer <token>"
@@ -55,7 +116,8 @@ downloads the bridge from npm, which is the client's network use, not ours):
 ```
 
 The token and port change every time the app's server starts: copy the config again after a
-restart. The command line server has neither.
+restart. The stdio command line server has neither; `mcp --http` keeps both when you set
+`--port` and `STARORG_MCP_TOKEN`.
 
 ## Tools
 
@@ -284,7 +346,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-loot` | 1 | 4.10.200.58746 | `tables`, `archetypes`, `secondaryChoices`, `filters`, `specialEvents`, `summary` (loot) | | compatible |
 | `game-manufacturers` | 1 | 4.10.200.58746 | `manufacturers`, `byCode`, `summary` | `description` | compatible; redacted dumps filled |
 | `game-mining` | 1 | 4.10.200.58746 | `mineableElements`, `miningModules`, `elementSignatures`, `summary` | | compatible |
-| `game-mining-spawns` | 1 | | `locations`, `rocks`, `oreSpawns`, `oreLocations`, `summary.withClusters` (mining spawns) | | dumps without patch sizes (`entries[].cluster`) are not taken: extracted locally until republished |
+| `game-mining-spawns` | 1 | | `locations`, `rocks`, `oreSpawns`, `oreLocations`, `summary.withClusters`, `summary.planetFileLocations` (mining spawns) | | dumps without patch sizes (`entries[].cluster`) or without the planet-file places (Nyx I from 5.0: `source: "planetFile"`, `ground`, `density`; LIVE 4.10.201.48085-r8, PTU 5.0.202.46035-r4 onwards) are not taken: extracted locally. Reading the planet files makes the local extraction open the archive (about 8 s and 1.6 GB on PTU 5.0, from 2 s and 0.9 GB) |
 | `game-missions` | 1 | 4.10.200.58746 | `missions`, `byGiver`, `summary` | `description` (not long titles: they change `name`) | compatible; redacted dumps filled |
 | `game-npc-loadouts` | 1 | | `actors`, `byLootTable`, `summary` (NPC loadouts) | | not published yet |
 | `game-quantum` | 1 | 4.10.200.58746 | `rules`, `summary` | | compatible |
@@ -296,7 +358,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-shops` | 1 | 4.10.200.58746 | `selling`, `commodities`, `buying`, `summary` | | compatible |
 | `game-starmap` | 1 | | `locations`, `byType`, `summary`; extracted on or after 2026-11-26 | `description` | needs a dump with sc-gamedata's plain-container fix (350e7053b) |
 | `game-weapons` | 1 | 4.10.200.58746 | `shipWeapons`, `fpsWeapons`, `missiles`, `summary` | | compatible |
-| `game-wikelo-trades` | 1 | 4.10.200.58746 | `trades`, `totalDemand`, `summary` (Wikelo trades) | | compatible |
+| `game-wikelo-trades` | 1 | 4.10.200.58746 | `trades`, `totalDemand`, `summary.fromContracts` (Wikelo trades, the contract-list trades included) | | dumps without the contract trades (before LIVE 4.10.201.48085-r8, PTU 5.0.202.46035-r4) are not taken: extracted locally |
 | `game-strings-english` | never | | | | published with name keys only |
 | `game-search-index` | never | | | | built locally from item-tags and ships |
 

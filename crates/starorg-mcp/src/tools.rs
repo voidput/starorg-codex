@@ -2249,6 +2249,52 @@ impl Tools {
             .ok()
     }
 
+    /// The Wikelo screen's index for the channel's current build (cached data only), built
+    /// again when one of its datasets changes. `None` while the trades are not cached.
+    fn wikelo_screen(&self, channel: Option<&str>) -> Option<Arc<crate::wikelo::WikeloScreen>> {
+        let ctx = self.cached_ctx(channel)?;
+        ctx.store
+            .typed_files(&ctx.dir, "wikelo-screen", crate::wikelo::DATASETS, || {
+                let trades = ctx.json("game-wikelo-trades")?;
+                let label = format!(
+                    "{} {}",
+                    ctx.ch.name,
+                    ctx.ch.build.as_deref().unwrap_or("unknown build")
+                );
+                Ok(crate::wikelo::WikeloScreen::build(
+                    &trades,
+                    ctx.json("game-blueprints").ok().as_deref(),
+                    ctx.json("game-item-tags").ok().as_deref(),
+                    ctx.json(starorg_gamedata::strings::NAME).ok().as_deref(),
+                    Some(label),
+                ))
+            })
+            .ok()
+    }
+
+    /// The app's Wikelo screen: every trade (`missing` while the trades are not cached).
+    pub fn wikelo_list(&self, channel: Option<&str>) -> crate::wikelo::WikeloList {
+        self.wikelo_screen(channel)
+            .map_or_else(crate::wikelo::missing_list, |s| s.list())
+    }
+
+    /// One trade: rewards, hand-ins expanded through their blueprints, raw totals.
+    pub fn wikelo_detail(&self, channel: Option<&str>, id: &str) -> crate::wikelo::WikeloDetail {
+        self.wikelo_screen(channel)
+            .map_or_else(crate::wikelo::missing_detail, |s| s.detail(id))
+    }
+
+    /// Extract what the Wikelo screen reads for the channel's current build: the trades,
+    /// the blueprints, item names and the string table. The app's "Read game data" calls
+    /// this; a cached one is not extracted again.
+    pub fn warm_wikelo(&self, channel: &str) -> ToolResult<()> {
+        let ctx = Ctx::for_channel(&self.store, Some(channel))?;
+        for d in crate::wikelo::DATASETS {
+            ctx.json(d)?;
+        }
+        Ok(())
+    }
+
     /// Extract the NPC worn-gear dataset (`game-npc-loadouts`) for the channel's current
     /// build, in the extraction worker under the memory limit; a cached one is not
     /// extracted again. The app's "Read game data" calls this.

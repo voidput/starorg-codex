@@ -19,6 +19,7 @@ pub(crate) mod convert;
 mod dev;
 mod diag;
 pub mod dialogs;
+pub mod jobfeed;
 mod loot;
 mod memory;
 mod patch_repos;
@@ -428,6 +429,8 @@ pub struct RealBackend {
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
+    /// Job progress on its way to the window (real/jobfeed.rs).
+    feed: Arc<jobfeed::JobFeed>,
     /// Longest one patch repo check may take ([`patch_repos::CHECK_BUDGET`]).
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
@@ -532,6 +535,19 @@ fn switch_patch(p: &mut Profile, lp: &patch::LoadedPatch, on: bool) {
     }
 }
 
+/// An option's switch in the profile (`<qid>#<option>` in the same lists as the patches'):
+/// only a switch that differs from the option's default is stored.
+fn switch_option(p: &mut Profile, lp: &patch::LoadedPatch, o: &patch::PatchOption, on: bool) {
+    let q = patch::option_qid(&lp.qid, &o.id);
+    p.patches_enabled.retain(|x| *x != q);
+    p.patches_disabled.retain(|x| *x != q);
+    if on && !o.default {
+        p.patches_enabled.push(q);
+    } else if !on && o.default {
+        p.patches_disabled.push(q);
+    }
+}
+
 fn io(e: impl std::fmt::Display) -> AppError {
     err(ErrorCode::Internal, e.to_string())
 }
@@ -584,6 +600,7 @@ impl RealBackend {
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
+            feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
         }
@@ -623,6 +640,11 @@ impl RealBackend {
     }
 
     /// Where the app puts the opener and installer once its window exists.
+    /// Where job progress goes; the app gives it the window's event once it exists.
+    pub fn job_feed(&self) -> Arc<jobfeed::JobFeed> {
+        self.feed.clone()
+    }
+
     pub fn update_host(&self) -> crate::update::HostSlot {
         self.update.host()
     }
@@ -693,7 +715,9 @@ impl RealBackend {
             steps,
             label: label.to_string(),
             cancellable: false,
+            detail: None,
         };
+        self.feed.report(&p);
         // One slot for overview.job: a second job (remove while an apply runs, or an apply
         // skipped on the lock) does not hide the one already running.
         if m.job.is_none() {
@@ -711,12 +735,16 @@ impl RealBackend {
     ) {
         p.step = step;
         p.label = label.to_string();
+        p.detail = None;
         {
             let mut m = self.mem();
             if m.job.as_ref().is_none_or(|j| j.job == p.job) {
                 m.job = Some(p.clone());
             }
         }
+        // The feed reaches the window on its own; a caller's callback (tests, the wizard's
+        // own listener) gets the step as before.
+        self.feed.report(p);
         if let Some(cb) = progress {
             cb(p.clone());
         }
@@ -732,6 +760,8 @@ impl RealBackend {
         p.phase = phase;
         p.step = p.steps;
         p.label = label.to_string();
+        p.detail = None;
+        self.feed.report(&p);
         // A job may have written to the cache or the backups: Settings measures again.
         self.sizes_changed();
         {
@@ -2684,7 +2714,7 @@ impl Backend for RealBackend {
     fn read_game_data(&self, req: ReadGameDataRequest) -> CmdResult<ChannelSummary> {
         let f = self.resolve(&req.target)?;
         let ch = f.channel(&req.target.channel)?;
-        let job = self.job_start(JobKind::Extract, Some(&ch.name), 5, "Reading game data");
+        let job = self.job_start(JobKind::Extract, Some(&ch.name), 6, "Reading game data");
         let r = (|| {
             let d = self.loaded(&f, ch, true)?;
             // Where to get: extract its datasets whatever the saved profile says, so the
@@ -2746,7 +2776,19 @@ impl Backend for RealBackend {
                     &format!("{}: NPC gear data: {e}", ch.name),
                 );
             }
-            self.log_step_sources(&f, &ch.name, "NPC gear data", sources);
+            sources = self.log_step_sources(&f, &ch.name, "NPC gear data", sources);
+            // Wikelo: the trades, blueprints, item names and strings of the Wikelo screen. A
+            // failure is only a warning: the screen then says its data is not read.
+            self.job_step(&mut job, 6, "Reading Wikelo data", None);
+            if let Err(e) = self.warm_wikelo(&f, &ch.name) {
+                self.log(
+                    LogLevel::Warn,
+                    Some(JobKind::Extract),
+                    Some(&ch.name),
+                    &format!("{}: Wikelo data: {e}", ch.name),
+                );
+            }
+            self.log_step_sources(&f, &ch.name, "Wikelo data", sources);
             Ok::<_, AppError>(())
         })();
         match &r {
@@ -2788,6 +2830,20 @@ impl Backend for RealBackend {
 
     fn loot_detail(&self, req: LootDetailRequest) -> CmdResult<LootDetail> {
         Ok(self.loot_detail_of(req))
+    }
+
+    fn wikelo_list(&self, req: WikeloListRequest) -> CmdResult<WikeloList> {
+        Ok(match self.loot_tools(req.target.as_ref()) {
+            Some((tools, ch)) => tools.wikelo_list(Some(&ch)),
+            None => starorg_mcp::wikelo::missing_list(),
+        })
+    }
+
+    fn wikelo_detail(&self, req: WikeloDetailRequest) -> CmdResult<WikeloDetail> {
+        Ok(match self.loot_tools(req.target.as_ref()) {
+            Some((tools, ch)) => tools.wikelo_detail(Some(&ch), &req.id),
+            None => starorg_mcp::wikelo::missing_detail(),
+        })
     }
 
     fn shop_inventory(&self, req: ShopInventoryRequest) -> CmdResult<ShopDirectory> {
@@ -3058,7 +3114,18 @@ impl Backend for RealBackend {
                 format!("no patch {} for {}", req.id, ch.name),
             ));
         };
-        switch_patch(&mut p, lp, req.enabled);
+        match &req.option {
+            Some(o) => {
+                let Some(opt) = lp.file.options.iter().find(|x| &x.id == o) else {
+                    return Err(err(
+                        ErrorCode::NotFound,
+                        format!("patch {} has no option {o}", req.id),
+                    ));
+                };
+                switch_option(&mut p, lp, opt, req.enabled);
+            }
+            None => switch_patch(&mut p, lp, req.enabled),
+        }
         self.save_profile(SaveProfileRequest {
             target: req.target.clone(),
             profile: p,
@@ -3488,7 +3555,7 @@ impl Backend for RealBackend {
             let set = store.set_mut(&data, &geid).map_err(io)?;
             let rep =
                 bp_import::merge_with(&export, &catalog as &dyn BlueprintCatalog, set, req.replace);
-            if !req.dry_run && !rep.empty_catalog {
+            if !req.dry_run && !rep.empty_catalog && rep.before_reset.is_none() {
                 store.save(&data).map_err(io)?;
                 self.after_merge(&ch.name, &store);
                 self.mem().last_sc_pick = None;
@@ -3551,6 +3618,7 @@ impl Backend for RealBackend {
                 .collect(),
             empty_catalog: rep.empty_catalog,
             removed: rep.removed,
+            before_reset: rep.before_reset,
         })
     }
 
@@ -3663,6 +3731,64 @@ impl Backend for RealBackend {
         );
         drop(_l);
         self.characters_view(&f, ch)
+    }
+
+    fn reset_character(&self, req: ResetCharacterRequest) -> CmdResult<ResetReport> {
+        let f = self.resolve(&req.target)?;
+        let ch = f.channel(&req.target.channel)?;
+        let id =
+            f.id.clone()
+                .ok_or_else(|| err(ErrorCode::NotFound, "no characters for this install"))?;
+        let at = match req
+            .before
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            Some(t) => bp_repair::parse_reset_time(t)
+                .ok_or_else(|| err(ErrorCode::Invalid, "Give a date like 2026-05-01."))?,
+            None => fsutil::rfc3339(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_secs()),
+            ),
+        };
+        let _l = if req.dry_run {
+            None
+        } else {
+            Some(self.blueprint_lock(&id, ch)?)
+        };
+        let data = self.data_dir(&f, ch);
+        let mut store = Store::load(&data).map_err(io)?;
+        if !store.characters.characters.contains_key(&req.character) {
+            return Err(err(ErrorCode::NotFound, "no such character"));
+        }
+        let rep = bp_repair::reset_character(&data, &mut store, &req.character, &at).map_err(io)?;
+        if !req.dry_run {
+            store.save(&data).map_err(io)?;
+            self.forget_tables(&f, ch);
+            self.log(
+                LogLevel::Info,
+                None,
+                Some(&ch.name),
+                &format!(
+                    "Reset a character's owned blueprints: {} removed, {} kept",
+                    rep.removed.len(),
+                    rep.after
+                ),
+            );
+        }
+        drop(_l);
+        Ok(ResetReport {
+            channel: ch.name.clone(),
+            dry_run: req.dry_run,
+            character: rep.id,
+            name: rep.name,
+            at: rep.at,
+            before: rep.before as u32,
+            after: rep.after as u32,
+            removed: rep.removed,
+        })
     }
 
     fn fleet_view(&self, req: FleetViewRequest) -> CmdResult<FleetView> {

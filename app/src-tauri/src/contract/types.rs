@@ -238,6 +238,10 @@ pub struct JobProgress {
     pub steps: u32,
     pub label: String,
     pub cancellable: bool,
+    /// What the step is doing right now, when it reports that: the dataset being read and
+    /// where from ("mining: reading the game files (2 read)").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -754,6 +758,29 @@ pub struct UexTokenRequest {
     pub token: Option<String>,
 }
 
+// The Wikelo screen (`wikelo_list`, `wikelo_detail`): every trade Wikelo offers and, for one,
+// what to bring down to raw materials, from the channel's cached data
+// (`starorg_mcp::wikelo`).
+pub use starorg_mcp::wikelo::{
+    Amount as WikeloAmount, BlueprintAward as WikeloBlueprintAward, ChoiceTotal as WikeloChoice,
+    Need as WikeloNeed, Part as WikeloPart, Recipe as WikeloRecipe, RepAward as WikeloRepAward,
+    Totals as WikeloTotals, WikeloDetail, WikeloList, WikeloState, WikeloSummary, WikeloTrade,
+};
+
+/// Every Wikelo trade of the channel. `target`: whose cached data is read (`None`:
+/// `missing`). Nothing is extracted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WikeloListRequest {
+    pub target: Option<ChannelRef>,
+}
+
+/// One trade by its [`WikeloSummary::id`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WikeloDetailRequest {
+    pub target: Option<ChannelRef>,
+    pub id: String,
+}
+
 // The Loot screen (`loot_list`, `loot_detail`): every loot area with what drops there and
 // every item with where, from the channel's cached loot data, typed in `starorg_mcp::loot`.
 pub use starorg_mcp::loot::{
@@ -1268,6 +1295,20 @@ pub struct PatchView {
     /// With state `overridden`: the qids of the patches that took its keys.
     #[serde(default)]
     pub overridden_by: Vec<String>,
+    /// Parts of the patch a person switches on and off on their own (schema 2).
+    #[serde(default)]
+    pub options: Vec<PatchOptionView>,
+}
+
+/// One option of a patch and its switch on this channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PatchOptionView {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    /// On until switched off.
+    pub default: bool,
+    pub enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1301,6 +1342,9 @@ pub struct PatchToggle {
     pub target: ChannelRef,
     pub id: String,
     pub enabled: bool,
+    /// Switch this option of the patch, not the patch itself.
+    #[serde(default)]
+    pub option: Option<String>,
 }
 
 /// Loc ops a user patch made in the app can use (spec 4.5; `append_from` needs a file).
@@ -1971,6 +2015,37 @@ pub struct ImportReport {
     /// `replace`: entries of an earlier import this export no longer has.
     #[serde(default)]
     pub removed: Vec<String>,
+    /// Nothing was taken: the export is older than the character's blueprint reset (the
+    /// reset time).
+    #[serde(default)]
+    pub before_reset: Option<String>,
+}
+
+/// Reset one character's owned blueprints (after a wipe).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResetCharacterRequest {
+    pub target: ChannelRef,
+    /// geid.
+    pub character: String,
+    /// Keep what was received after this time: a date (`2026-05-01`) or an RFC 3339 UTC
+    /// time. `None`: now, so nothing is kept.
+    #[serde(default)]
+    pub before: Option<String>,
+    pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResetReport {
+    pub channel: String,
+    pub dry_run: bool,
+    pub character: String,
+    pub name: String,
+    /// The reset time (RFC 3339, UTC).
+    pub at: String,
+    pub before: u32,
+    pub after: u32,
+    /// Display names removed.
+    pub removed: Vec<String>,
 }
 
 /// Re-read every log of a channel from the start.
@@ -2626,6 +2701,15 @@ pub struct McpStatus {
     pub claude_desktop: Option<String>,
     /// The same tools over stdio from the CLI: `starorg-codex mcp`.
     pub stdio: String,
+    /// A prompt to paste into Claude Code that connects it to this run, while running.
+    #[serde(default)]
+    pub setup_prompt: Option<String>,
+    /// The same for the CLI's stdio server (set up once, no token).
+    #[serde(default)]
+    pub stdio_prompt: String,
+    /// The same for the Claude chat app (Claude Desktop), which walks the person through it.
+    #[serde(default)]
+    pub chat_prompt: String,
     /// Newest first, at most 100.
     pub requests: Vec<McpRequest>,
 }

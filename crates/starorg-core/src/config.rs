@@ -166,10 +166,7 @@ impl PatchRepos {
                     continue;
                 }
             };
-            bad.push(crate::patch::PatchFileError {
-                name: e.url.clone(),
-                error,
-            });
+            bad.push(crate::patch::PatchFileError::new(e.url.clone(), error));
         }
         (ok, bad)
     }

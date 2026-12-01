@@ -279,6 +279,50 @@ pub struct MiningPlace {
     /// The planet or moon: size, gravity and air (`game-bodies`, else the star map size
     /// alone); `None` for belts and Lagrange points, and when neither dataset says.
     pub body_info: Option<PlaceBody>,
+    /// The ground the rock is scattered over, densest first: only for a body whose rocks
+    /// are placed by its planet file (Nyx I from 5.0). Empty everywhere else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grounds: Vec<PlaceGround>,
+}
+
+/// One ground a rock is tied to on a body, from the body's planet file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaceGround {
+    /// Readable name: `granite`, `semi-arid`.
+    pub ground: String,
+    /// As in the file: `granite_01`.
+    pub key: String,
+    /// The file's density for the rock on this ground. Its unit is not stated; it compares
+    /// grounds of one body only, and not with a spawn share.
+    pub density: Option<f64>,
+}
+
+/// `semi_arid_01` -> `semi-arid`, `granite_02` -> `granite`: the ground without its variant
+/// number.
+pub fn ground_label(key: &str) -> String {
+    let mut parts: Vec<&str> = key.split('_').filter(|p| !p.is_empty()).collect();
+    if parts.len() > 1
+        && parts
+            .last()
+            .is_some_and(|p| p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        parts.pop();
+    }
+    parts.join("-").to_lowercase()
+}
+
+/// Add a planet-file ground to a place's list, once per ground key.
+fn add_ground(grounds: &mut Vec<PlaceGround>, key: Option<&str>, density: Option<f64>) {
+    let Some(key) = key.filter(|k| !k.is_empty()) else {
+        return;
+    };
+    if !grounds.iter().any(|g| g.key.eq_ignore_ascii_case(key)) {
+        grounds.push(PlaceGround {
+            ground: ground_label(key),
+            key: key.to_string(),
+            density,
+        });
+    }
 }
 
 /// A curve override and how many spawn rows it applies to (0: it names a place no spawn
@@ -349,6 +393,124 @@ pub struct MineralSummary {
     /// The hardest grade over its places.
     pub difficulty: Option<Grade>,
     pub has_override: bool,
+}
+
+/// One body or belt and every resource that spawns there (the Mining tab's "By place").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaceSummary {
+    /// Provider key (`Stanton1`).
+    pub key: String,
+    /// Readable name (`Hurston`, `Yela Belt`).
+    pub place: String,
+    pub system: Option<String>,
+    /// Size, gravity and air, when the data has them.
+    pub body_info: Option<PlaceBody>,
+    /// Most common first within each mining kind (ship, vehicle, hand).
+    pub ores: Vec<PlaceOre>,
+}
+
+/// One resource at a place, from that resource's place row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaceOre {
+    /// The mineral's id (opens it in the Mining tab).
+    pub mineral: String,
+    pub name: String,
+    pub kind: Option<String>,
+    pub tier: Option<String>,
+    /// Share of the kind's patches here that are this rock (see [`MiningPlace::patch_share`]).
+    pub patch_share: Option<f64>,
+    pub rock_share: Option<f64>,
+    pub patch: Option<super::mined::PatchSize>,
+    /// Estimated share of rolls at 700 or more, when its curve is known.
+    pub high: Option<f64>,
+    /// The share is comparable: full quality scale and a known curve.
+    pub high_trusted: bool,
+    pub max_percent: Option<f64>,
+    /// Places a planet file fills (Nyx I from 5.0): the grounds the rock is on, densest
+    /// first; such a place has no patch share or patch size.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grounds: Vec<PlaceGround>,
+}
+
+/// How common a resource is at a place, for ordering one place's rows: the patch share,
+/// else (a planet-file place, which has none) the density of its densest ground. A place
+/// has one or the other, so the two are never compared.
+fn weight(o: &PlaceOre) -> f64 {
+    o.patch_share
+        .or_else(|| o.grounds.first().and_then(|g| g.density))
+        .unwrap_or(-1.0)
+}
+
+/// Every place of the index with its resources, places by system then name. A resource that
+/// spawns at a place in several rocks keeps its most common row per mining kind.
+pub fn places(ix: &MiningIndex) -> Vec<PlaceSummary> {
+    let mut out: Vec<PlaceSummary> = Vec::new();
+    for m in &ix.minerals {
+        for p in &m.places {
+            let at = match out.iter().position(|s| s.key == p.location) {
+                Some(i) => i,
+                None => {
+                    out.push(PlaceSummary {
+                        key: p.location.clone(),
+                        place: p.place.clone(),
+                        system: p.system.clone(),
+                        body_info: p.body_info.clone(),
+                        ores: Vec::new(),
+                    });
+                    out.len() - 1
+                }
+            };
+            let ore = PlaceOre {
+                mineral: m.id.clone(),
+                name: m.name.clone(),
+                kind: p.kind.clone(),
+                tier: p.tier.clone(),
+                patch_share: p.patch_share,
+                rock_share: p.rock_share,
+                patch: p.patch,
+                high: p.quality.high,
+                high_trusted: p.quality.trusted(),
+                max_percent: p.max_percent,
+                grounds: p.grounds.clone(),
+            };
+            let ores = &mut out[at].ores;
+            match ores
+                .iter_mut()
+                .find(|o| o.mineral == ore.mineral && o.kind == ore.kind)
+            {
+                // The more common rock of the two.
+                Some(o) if weight(&ore) > weight(o) => *o = ore,
+                Some(_) => {}
+                None => ores.push(ore),
+            }
+        }
+    }
+    let kind_rank = |k: Option<&str>| match k {
+        Some("ship") => 0,
+        Some("vehicle") => 1,
+        Some("hand") => 2,
+        _ => 3,
+    };
+    for s in &mut out {
+        s.ores.sort_by(|a, b| {
+            kind_rank(a.kind.as_deref())
+                .cmp(&kind_rank(b.kind.as_deref()))
+                .then_with(|| {
+                    weight(b)
+                        .partial_cmp(&weight(a))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .then_with(|| compare_names(&a.name, &b.name))
+        });
+    }
+    out.sort_by(|a, b| {
+        a.system
+            .is_none()
+            .cmp(&b.system.is_none())
+            .then_with(|| a.system.cmp(&b.system))
+            .then_with(|| compare_names(&a.place, &b.place))
+    });
+    out
 }
 
 /// Every mineral of a build, built once per build.
@@ -955,6 +1117,7 @@ fn mineral(
             {
                 p.quality_scales.push(qs);
             }
+            add_ground(&mut p.grounds, s.ground.as_deref(), s.density);
             continue;
         }
         let system = real_system(s.system.as_deref());
@@ -1019,7 +1182,10 @@ fn mineral(
             }
         }
         let e = element(&s.ore);
+        let mut grounds = Vec::new();
+        add_ground(&mut grounds, s.ground.as_deref(), s.density);
         places.push(MiningPlace {
+            grounds,
             ore: s.ore.clone(),
             location: s.location.clone(),
             place: place_label(s.body.as_deref(), &s.location, &body_of),
@@ -1051,6 +1217,12 @@ fn mineral(
         });
     }
     for p in &mut places {
+        // Densest ground first; equal densities keep the file's order.
+        p.grounds.sort_by(|a, b| {
+            b.density
+                .partial_cmp(&a.density)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         p.quality.full_scale = p.quality_scales.iter().all(|x| *x == 1.0);
         p.spawn_share = p
             .spawn_share
@@ -1387,6 +1559,118 @@ mod tests {
         assert_eq!(p.spawn_share, Some(0.12012), "not 0.24024");
         assert_eq!((p.min_percent, p.max_percent), (Some(5.7), Some(78.3)));
         assert_eq!(p.quality_scales, [1.0, 0.49]);
+    }
+
+    /// "By place": each location with every resource there, places by system then name,
+    /// resources by kind then share; a resource found in two rocks of one kind keeps the
+    /// more common.
+    #[test]
+    fn places_list_what_each_body_has() {
+        let ix = full();
+        let all = places(&ix);
+        let keys: Vec<&str> = all.iter().map(|p| p.key.as_str()).collect();
+        let mut sorted = all.clone();
+        sorted.sort_by(|a, b| {
+            a.system
+                .is_none()
+                .cmp(&b.system.is_none())
+                .then(a.system.cmp(&b.system))
+                .then(compare_names(&a.place, &b.place))
+        });
+        assert_eq!(
+            keys,
+            sorted.iter().map(|p| p.key.as_str()).collect::<Vec<_>>()
+        );
+        let hurston = all.iter().find(|p| p.key == "Stanton1").unwrap();
+        assert!(
+            hurston
+                .ores
+                .iter()
+                .any(|o| o.mineral == "ResourceType.Raw_Quantainium")
+        );
+        // Every resource of the index that lists Hurston is in Hurston's list once per kind.
+        for m in &ix.minerals {
+            for k in m
+                .places
+                .iter()
+                .filter(|p| p.location == "Stanton1")
+                .map(|p| p.kind.clone())
+            {
+                assert_eq!(
+                    hurston
+                        .ores
+                        .iter()
+                        .filter(|o| o.mineral == m.id && o.kind == k)
+                        .count(),
+                    1,
+                    "{}",
+                    m.id
+                );
+            }
+        }
+        // Ship rows first, then by share.
+        let ranks: Vec<u8> = hurston
+            .ores
+            .iter()
+            .map(|o| match o.kind.as_deref() {
+                Some("ship") => 0,
+                Some("vehicle") => 1,
+                Some("hand") => 2,
+                _ => 3,
+            })
+            .collect();
+        assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "{ranks:?}");
+    }
+
+    /// A body whose rocks its planet file places (Nyx I from 5.0): the place is listed with
+    /// no spawn share, and with the grounds the rock is on, densest first; a ground named
+    /// twice (two parts of the rock) counts once.
+    #[test]
+    fn a_planet_file_place_names_its_grounds() {
+        let s: MiningSpawns = serde_json::from_value(json!({
+            "rocks": [{"rock": "Rock_Q_v5", "kind": "ship", "ores": [
+                {"element": "quantainium_raw", "minPercent": 5.0, "maxPercent": 10.0},
+                {"element": "quantainium_raw", "minPercent": 20.0, "maxPercent": 40.0}]}],
+            "oreSpawns": [
+                {"ore": "quantainium_raw", "location": "Nyx1", "system": "Nyx", "body": "Nyx I", "rock": "Rock_Q_v5",
+                 "kind": "ship", "minPercent": 5.0, "maxPercent": 10.0, "ground": "semi_arid_01", "density": 0.02},
+                {"ore": "quantainium_raw", "location": "Nyx1", "system": "Nyx", "body": "Nyx I", "rock": "Rock_Q_v5",
+                 "kind": "ship", "minPercent": 20.0, "maxPercent": 40.0, "ground": "semi_arid_01", "density": 0.02},
+                {"ore": "quantainium_raw", "location": "Nyx1", "system": "Nyx", "body": "Nyx I", "rock": "Rock_Q_v5",
+                 "kind": "ship", "minPercent": 5.0, "maxPercent": 10.0, "ground": "granite_02", "density": 0.06},
+                {"ore": "quantainium_raw", "location": "Stanton1", "system": "Stanton", "body": "Hurston",
+                 "rock": "Rock_Q_v5", "kind": "ship", "spawnShare": 0.03, "minPercent": 5.0, "maxPercent": 10.0}
+            ],
+            "locations": [{"key": "Nyx1", "source": "planetFile", "starmapRecord": "StarMapObject.Nyx1", "bodySize": 1000000.0,
+                "entries": [{"rock": "Rock_Q_v5", "kind": "ship", "ground": "granite_02", "density": 0.06}]}]
+        }))
+        .unwrap();
+        let ix = build_index(&data(), Some(&s), None, None, None, None);
+        let q = ix.detail("ResourceType.Raw_Quantainium").unwrap();
+        let nyx = q.places.iter().find(|p| p.location == "Nyx1").unwrap();
+        assert_eq!(nyx.place, "Nyx I");
+        assert_eq!(
+            (nyx.spawn_share, nyx.patch_share, nyx.patch),
+            (None, None, None)
+        );
+        let grounds: Vec<(&str, &str, Option<f64>)> = nyx
+            .grounds
+            .iter()
+            .map(|g| (g.ground.as_str(), g.key.as_str(), g.density))
+            .collect();
+        assert_eq!(
+            grounds,
+            [
+                ("granite", "granite_02", Some(0.06)),
+                ("semi-arid", "semi_arid_01", Some(0.02))
+            ]
+        );
+        assert_eq!((nyx.min_percent, nyx.max_percent), (Some(5.0), Some(40.0)));
+        // A place from a spawn table has no ground.
+        let hurston = q.places.iter().find(|p| p.location == "Stanton1").unwrap();
+        assert!(hurston.grounds.is_empty());
+        assert_eq!(ground_label("limestone_02"), "limestone");
+        assert_eq!(ground_label("Bush"), "bush");
     }
 
     #[test]

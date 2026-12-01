@@ -517,3 +517,39 @@ fn mock_loot_data_matches_the_committed_file() {
         path.display()
     );
 }
+
+/// Samples of the Wikelo screen: before "Read game data", the list, and the Tiburon trade.
+pub(super) fn wikelo_samples() -> Vec<(&'static str, Value)> {
+    let b = MockBackend::default();
+    let missing = b
+        .wikelo_list(WikeloListRequest {
+            target: Some(live()),
+        })
+        .unwrap();
+    assert_eq!(missing.state, WikeloState::Missing);
+    read_live(&b);
+    let list = b
+        .wikelo_list(WikeloListRequest {
+            target: Some(live()),
+        })
+        .unwrap();
+    assert_eq!(list.state, WikeloState::Ready);
+    let tib = &list
+        .trades
+        .iter()
+        .find(|t| t.title == "Tiburon? You want?")
+        .unwrap()
+        .id;
+    let detail = b
+        .wikelo_detail(WikeloDetailRequest {
+            target: Some(live()),
+            id: tib.clone(),
+        })
+        .unwrap();
+    assert!(detail.trade.is_some());
+    vec![
+        ("wikelo_list_missing", json!(missing)),
+        ("wikelo_list", json!(list)),
+        ("wikelo_detail", json!(detail)),
+    ]
+}

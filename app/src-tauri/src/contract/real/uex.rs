@@ -285,6 +285,18 @@ impl RealBackend {
         let tools = self.origin_tools(f).map_err(|e| e.message)?;
         tools.warm_npc_gear(channel).map_err(|e| e.0)
     }
+
+    /// "Read game data": what the Wikelo screen reads (trades, blueprints, item names,
+    /// strings), under the same worker and memory limit as the Where to get datasets.
+    pub(super) fn warm_wikelo(&self, f: &Found, channel: &str) -> Result<(), String> {
+        if !self.cfg.source.obtain_hints() {
+            return Err(
+                "this game data source extracts no datasets, so Wikelo stays not read".into(),
+            );
+        }
+        let tools = self.origin_tools(f).map_err(|e| e.message)?;
+        tools.warm_wikelo(channel).map_err(|e| e.0)
+    }
 }
 
 /// `24,146`.

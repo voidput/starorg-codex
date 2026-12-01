@@ -12,7 +12,7 @@
   import type { MineralDetail, MiningPlace } from '@/lib/contract/types';
   import { pctText, qualityText, slotsText, spotPlace } from '@/lib/sources';
   import { numText } from '@/lib/commodities';
-  import { airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, GRADE_LABEL, gradeTone, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, rangeText, timesText, scaleNote, shareText, sortPlaces, type PlaceSort, bestPicks, flyingWords, rankPlaces, FIRST_DIR, sortByColumn, type PlaceColumn, type SortDir, quantumText, quantumTitle } from '@/lib/mining';
+  import { airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, GRADE_LABEL, gradeTone, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, rangeText, timesText, scaleNote, shareText, sortPlaces, type PlaceSort, bestPicks, flyingWords, rankPlaces, FIRST_DIR, sortByColumn, type PlaceColumn, type SortDir, quantumText, quantumTitle, groundText, groundList } from '@/lib/mining';
   import { cn } from '@/lib/utils';
 
   interface Props {
@@ -191,7 +191,7 @@
               >
             </span>
             <span role="cell" class={cn('text-right tabular-nums', r?.rank === 1 ? 'text-primary font-medium' : 'text-muted-foreground')} title={r?.rank ? `Rank ${r.rank} of the ${kindLabel(p.kind)}-mined places` : `Not ranked: ${r?.missing ?? 'not known'}`}>{r?.rank ?? '–'}</span>
-            <span role="cell" class="min-w-0 truncate" title={p.location}>{placeName(p)}</span>
+            <span role="cell" class="min-w-0 truncate" title={groundText(p) ? `${p.location}: this rock is on ${groundList(p)}` : p.location}>{placeName(p)}{#if groundText(p)}<span class="text-muted-foreground"> · mostly on {groundText(p)} (est.)</span>{/if}</span>
             <span role="cell" class={cn('text-right tabular-nums', p.body_info?.pressure == null && 'text-muted-foreground')} title={airTitle(p.body_info)}>{airText(p.body_info)}</span>
             <span role="cell" class={cn('text-right tabular-nums', p.body_info?.gravity == null && 'text-muted-foreground')} title={gravityTitle(p.body_info)}>{gravityText(p.body_info)}</span>
             <span role="cell" class={cn('text-right tabular-nums', p.body_info?.quantum_altitude == null && 'text-muted-foreground')} title={quantumTitle(p.body_info)}>{quantumText(p.body_info)}</span>
@@ -241,6 +241,12 @@
               <p class="text-muted-foreground m-0">
                 Rock: {p.tier ?? 'tier not known'} · {kindLabel(p.kind)}-mined{p.patch_share !== null ? ` · ${pctText(p.patch_share)} of the ${kindLabel(p.kind)}-mined patches here` : ''}{w !== null ? (w >= 0.995 ? ' · no place spawns more of it' : ` · ${timesText(w)} as many as the top place`) : ''} · {m.name} {shareText(p.min_percent, p.max_percent)}{p.companions.length ? ` · also ${p.companions.join(', ')}` : ''}{p.signature !== null ? ` · signature ${numText(p.signature, 0)}` : ''}
               </p>
+              {#if groundText(p)}
+                <p class="m-0">
+                  <span class="font-medium">Ground:</span> mostly on {groundText(p)} (est.: the ground with the highest density; no file says density means where it spawns most). {groundList(p)}.
+                  <span class="text-muted-foreground">From the planet's own file (game version 5.0 and later): it gives a density per ground and no spawn weight, so this place is not ranked or compared with the others. The unit of the density is not stated.</span>
+                </p>
+              {/if}
               {#if bodyFacts(p.body_info).length}
                 <p class="m-0"><span class="font-medium">{p.body ?? placeName(p)}:</span> {bodyFacts(p.body_info).join(' · ')}</p>
               {/if}

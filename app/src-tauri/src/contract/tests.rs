@@ -219,6 +219,15 @@ fn samples() -> Value {
         })
         .unwrap()
     );
+    v["reset_character"] = json!(
+        b.reset_character(ResetCharacterRequest {
+            target: live(),
+            character: "1000000000001".into(),
+            before: None,
+            dry_run: true
+        })
+        .unwrap()
+    );
     // Separate inserts: one json! with every sample hits the macro recursion limit.
     for (k, x) in [
         ("fleet_view", json!(fleet_view)),
@@ -298,6 +307,7 @@ fn samples() -> Value {
     for (k, x) in commodity_samples()
         .into_iter()
         .chain(super::tests_loot::loot_samples())
+        .chain(super::tests_loot::wikelo_samples())
     {
         v[k] = x;
     }
@@ -384,6 +394,7 @@ fn mock_patch_repos_add_review_accept_remove() {
             target: live(),
             id: pure.id.clone(),
             enabled: true,
+            option: None,
         })
         .unwrap();
     assert!(on.enabled);
@@ -393,6 +404,7 @@ fn mock_patch_repos_add_review_accept_remove() {
         target: live(),
         id: pure.id.clone(),
         enabled: false,
+        option: None,
     })
     .unwrap();
     let p = b.get_profile(live()).unwrap();
@@ -445,6 +457,7 @@ fn mock_patch_repos_add_review_accept_remove() {
         target: live(),
         id: "someorg/synthetic-pack/syn-short-ships".into(),
         enabled: false,
+        option: None,
     })
     .unwrap();
     let v = b
@@ -601,6 +614,9 @@ fn mcp_samples() -> (McpStatus, McpStatus) {
         claude_code: Some(crate::mcp::claude_code_config(url, token)),
         claude_desktop: Some(crate::mcp::claude_desktop_config(url, token)),
         stdio: crate::mcp::STDIO_COMMAND.into(),
+        setup_prompt: Some(starorg_mcp::setup::http_prompt(url, token)),
+        stdio_prompt: starorg_mcp::setup::STDIO_PROMPT.into(),
+        chat_prompt: starorg_mcp::setup::CHAT_PROMPT.into(),
         requests: vec![
             McpRequest {
                 time: "2026-11-14T21:31:02.114Z".into(),
@@ -3317,4 +3333,42 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         b.blueprint_finder(req(&["NOPE"])).unwrap_err().code,
         ErrorCode::NotFound
     );
+}
+
+/// The mock's official sample patch has two options: switching one stores `<qid>#<option>`
+/// (as the real backend does) and the list shows it; an unknown option is refused.
+#[test]
+fn a_patch_option_switches_in_the_mock() {
+    let b = MockBackend::default();
+    let live = ChannelRef {
+        install: "inst-7f3a".into(),
+        channel: "LIVE".into(),
+    };
+    let list = b.list_patches(live.clone()).unwrap();
+    let p = list
+        .iter()
+        .find(|p| !p.options.is_empty())
+        .expect("a sample patch with options")
+        .clone();
+    let mark = p.options.iter().find(|o| !o.default).unwrap().id.clone();
+    let np = b
+        .set_patch_enabled(PatchToggle {
+            target: live.clone(),
+            id: p.id.clone(),
+            enabled: true,
+            option: Some(mark.clone()),
+        })
+        .unwrap();
+    assert!(np.options.iter().find(|o| o.id == mark).unwrap().enabled);
+    let prof = b.get_profile(live.clone()).unwrap();
+    assert!(prof.patches_enabled.contains(&format!("{}#{mark}", p.id)));
+    let e = b
+        .set_patch_enabled(PatchToggle {
+            target: live,
+            id: p.id,
+            enabled: true,
+            option: Some("nope".into()),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
 }

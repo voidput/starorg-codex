@@ -583,6 +583,7 @@ impl RealBackend {
         let _l = self.blueprint_lock(&id, ch)?;
         let mut set = blueprints::load_set(&data, &req.character).map_err(io)?;
         let (mut added, mut already, mut unmatched) = (Vec::new(), 0u32, Vec::new());
+        let mut before_reset = 0u32;
         for r in rows {
             let key = blueprints::normalize(&r.name);
             if key.is_empty() {
@@ -590,6 +591,12 @@ impl RealBackend {
             }
             if known.as_ref().is_some_and(|k| !k.contains_key(&key)) {
                 unmatched.push(r.name);
+                continue;
+            }
+            // Received before this character's blueprints were reset: the server's list
+            // still has it, the game does not.
+            if set.before_reset(r.acquired_at.as_deref()) {
+                before_reset += 1;
                 continue;
             }
             let src = blueprints::Source {
@@ -612,8 +619,13 @@ impl RealBackend {
             Some(JobKind::Sync),
             Some(&req.channel),
             &format!(
-                "Pulled from StarOrg ({from}): {} added, {already} already known",
-                added.len()
+                "Pulled from StarOrg ({from}): {} added, {already} already known{}",
+                added.len(),
+                if before_reset > 0 {
+                    format!(", {before_reset} from before the blueprint reset left out")
+                } else {
+                    String::new()
+                }
             ),
         );
         Ok(SyncReport {

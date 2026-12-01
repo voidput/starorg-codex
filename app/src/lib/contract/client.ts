@@ -40,6 +40,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   fetch_uex: [Record<string, never>, T.ObtainStatus];
   loot_list: [{ req: T.LootListRequest }, T.LootList];
   loot_detail: [{ req: T.LootDetailRequest }, T.LootDetail];
+  wikelo_list: [{ req: { target: T.ChannelRef | null } }, T.WikeloList];
+  wikelo_detail: [{ req: { target: T.ChannelRef | null; id: string } }, T.WikeloDetail];
   shop_inventory: [{ req: T.ShopInventoryRequest }, T.ShopDirectory];
   shop_items: [{ req: T.ShopItemsRequest }, T.ShopItems];
   shop_item_search: [{ req: T.ShopItemSearchRequest }, T.ShopItemSearch];
@@ -85,6 +87,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   import_smart_citizen: [{ req: T.ImportRequest }, T.ImportReport];
   rescan_logs: [{ req: T.RescanRequest }, T.RescanReport];
   forget_character: [{ req: T.CharacterRequest }, T.CharactersView];
+  reset_character: [{ req: T.ResetCharacterRequest }, T.ResetReport];
   fleet_view: [{ req: T.FleetViewRequest }, T.FleetView];
   fleet_import: [{ req: T.FleetImportRequest }, T.FleetImportReport];
   fleet_match: [{ req: T.FleetMatchRequest }, T.FleetView];
@@ -150,6 +153,8 @@ export const COMMANDS = [
   'fetch_uex',
   'loot_list',
   'loot_detail',
+  'wikelo_list',
+  'wikelo_detail',
   'shop_inventory',
   'shop_items',
   'shop_item_search',
@@ -195,6 +200,7 @@ export const COMMANDS = [
   'import_smart_citizen',
   'rescan_logs',
   'forget_character',
+  'reset_character',
   'fleet_view',
   'fleet_import',
   'fleet_match',
@@ -431,6 +437,8 @@ export const api = {
   /** "Fetch now": download both UEX files (network-off unless "Download UEX market data" is on). */
   fetchUex: () => call('fetch_uex', none),
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
+  wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
+  wikeloDetail: (target: T.ChannelRef | null, id: string) => call('wikelo_detail', { req: { target, id } }),
   lootList: (target: T.ChannelRef | null, view: T.LootView) => call('loot_list', { req: { target, view } }),
   /** One area's items or one item's areas, likeliest first (rough odds per spawned box). */
   lootDetail: (target: T.ChannelRef | null, view: T.LootView, id: string, filter: string | null = null, group_by: T.LootGroupBy | null = null, groups: string[] | null = null) =>
@@ -487,6 +495,7 @@ export const api = {
   importSmartCitizen: (req: T.ImportRequest) => call('import_smart_citizen', { req }),
   rescanLogs: (req: T.RescanRequest) => call('rescan_logs', { req }),
   forgetCharacter: (req: T.CharacterRequest) => call('forget_character', { req }),
+  resetCharacter: (req: T.ResetCharacterRequest) => call('reset_character', { req }),
   fleetView: (req: T.FleetViewRequest) => call('fleet_view', { req }),
   fleetImport: (req: T.FleetImportRequest) => call('fleet_import', { req }),
   fleetMatch: (req: T.FleetMatchRequest) => call('fleet_match', { req }),
