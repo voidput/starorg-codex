@@ -506,13 +506,6 @@ impl Hard {
     }
 }
 
-fn find_in_path(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|d| d.join(name))
-        .find(|p| p.is_file())
-}
-
 /// Run `cmd` to completion within `limit`, killed after that; true when it exited 0.
 fn run_quick(mut cmd: Command, limit: Duration) -> bool {
     cmd.stdin(std::process::Stdio::null())
@@ -556,7 +549,8 @@ pub fn systemd_run() -> Option<&'static Path> {
     }
     FOUND
         .get_or_init(|| {
-            let p = find_in_path("systemd-run")?;
+            // Absolute PATH entries only (crate::fsutil::find_in_path).
+            let p = crate::fsutil::find_in_path("systemd-run")?;
             let mut c = Command::new(&p);
             c.args([
                 "--user",

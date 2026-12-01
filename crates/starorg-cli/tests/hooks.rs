@@ -778,6 +778,48 @@ fn hook_install_status_uninstall() {
     assert_eq!(v["scripts"][0]["result"], "not-installed");
 }
 
+/// Without `--bin` the block pins the `starorg-codex` found on `PATH` (as the app's Install
+/// does), so the CLI and the app agree on what is current; `PATH` lookup only when none.
+#[test]
+fn plain_install_pins_the_cli_found_on_path() {
+    let f = Fake::new();
+    let (pre, _) = scripts(&f);
+    let prefix = f.prefix.to_str().unwrap();
+    let bin_dir = f.base.join("bin");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    let cli = bin_dir.join("starorg-codex");
+    std::os::unix::fs::symlink(BIN, &cli).unwrap();
+    let run = |path: &Path, args: &[&str]| {
+        let o = f
+            .cmd(args)
+            .arg("--json")
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        json_of(&o)
+    };
+    let none = f.base.join("no-such-dir");
+    let v = run(&none, &["hook", "install", "--prefix", prefix]);
+    assert_eq!(v["scripts"][0]["result"], "installed", "{v}");
+    assert!(
+        std::fs::read_to_string(&pre)
+            .unwrap()
+            .contains("command -v starorg-codex")
+    );
+    // A PATH-lookup block is outdated once a CLI is found; install pins it.
+    let v = run(&bin_dir, &["hook", "status", "--prefix", prefix]);
+    assert_eq!(v["scripts"][0]["result"], "outdated", "{v}");
+    let v = run(&bin_dir, &["hook", "install", "--prefix", prefix]);
+    assert_eq!(v["scripts"][0]["result"], "updated", "{v}");
+    let text = std::fs::read_to_string(&pre).unwrap();
+    assert!(text.contains(cli.to_str().unwrap()), "{text}");
+    assert!(!text.contains("command -v"), "{text}");
+    let v = run(&bin_dir, &["hook", "status", "--prefix", prefix]);
+    assert_eq!(v["scripts"][0]["result"], "installed", "{v}");
+    let v = run(&bin_dir, &["hook", "install", "--prefix", prefix]);
+    assert_eq!(v["scripts"][0]["result"], "already-installed", "{v}");
+}
+
 #[test]
 fn hook_refuses_game_folders_and_missing_scripts() {
     let f = Fake::new();

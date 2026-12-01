@@ -149,6 +149,20 @@ pub(crate) fn lookup(c: &Ctx, i: &Install) -> Option<String> {
     config::lookup_install(&cfg, &outputs, i).map(|(id, _)| id)
 }
 
+/// `notify-send` arguments; `--` ends the options, so a summary starting with `-` (it can
+/// carry a channel or file name) is never read as one.
+fn notify_args<'a>(urgency: &'a str, summary: &'a str) -> [&'a str; 7] {
+    [
+        "--app-name",
+        "StarOrg Codex",
+        "--urgency",
+        urgency,
+        "--",
+        "StarOrg Codex",
+        summary,
+    ]
+}
+
 pub(crate) fn notify(g: &GlobalOpts, code: u8, summary: &str, applied_something: bool) {
     if !g.notify || cfg!(windows) {
         return;
@@ -159,14 +173,7 @@ pub(crate) fn notify(g: &GlobalOpts, code: u8, summary: &str, applied_something:
     }
     let urgency = if code == 1 { "critical" } else { "normal" };
     let r = std::process::Command::new("notify-send")
-        .args([
-            "--app-name",
-            "StarOrg Codex",
-            "--urgency",
-            urgency,
-            "StarOrg Codex",
-            summary,
-        ])
+        .args(notify_args(urgency, summary))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -1008,4 +1015,17 @@ pub fn doctor(g: &GlobalOpts) -> ExitCode {
         );
     }
     ExitCode::from(exit::OK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::notify_args;
+
+    /// The summary comes after `--`: one starting with `-` stays the body.
+    #[test]
+    fn notify_summary_is_never_an_option() {
+        let a = notify_args("normal", "--help");
+        let end = a.iter().position(|x| *x == "--").unwrap();
+        assert_eq!(&a[end + 1..], ["StarOrg Codex", "--help"]);
+    }
 }

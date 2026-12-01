@@ -21,6 +21,11 @@ jobs:
   rust:
     name: rust (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # windows-latest runs elevated, and the CLI and app refuse to start elevated. Test builds
+    # (test-hooks feature only) honour this override; release binaries never read it, and
+    # native_flow's elevated_refusal_is_the_default removes it to check the real refusal.
+    env:
+      STARORG_TEST_ALLOW_ELEVATED: ${{ matrix.os == 'windows-latest' && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:

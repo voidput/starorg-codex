@@ -410,3 +410,22 @@ fn bad_alert_values_read_as_defaults() {
     );
     assert!(valid_rule_id("g_load") && !valid_rule_id("") && !valid_rule_id("A"));
 }
+
+/// Root or elevated, the switch never touches `USER.cfg`, even without the CLI's or app's
+/// start check.
+#[test]
+fn configure_user_cfg_refuses_when_elevated() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    std::fs::write(ch.join("USER.cfg"), "r_width = 1\n").unwrap();
+    let s = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    let r = crate::fsutil::as_elevated(|| configure_user_cfg(&dirs, &ch, "i/PTU", &s, false));
+    let e = r.unwrap_err().to_string();
+    assert!(e.contains(crate::fsutil::ELEVATED_REFUSAL), "{e}");
+    assert_eq!(cfg_text(&ch.join("USER.cfg")), "r_width = 1\n");
+}

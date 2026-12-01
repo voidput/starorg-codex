@@ -162,9 +162,21 @@ pub fn remove_retry(path: &Path) -> std::io::Result<()> {
 
 /// Write `bytes` to `tmp`, fsync it, rename it over `target`, fsync the folder. `tmp` must be
 /// in the same folder as `target`. On error the temp file is removed.
+///
+/// `tmp` is created new (`O_EXCL`), never opened through a link someone put there: a
+/// leftover at that name (a link itself, never what it points to) is removed first, and if
+/// one appears again in between, the write fails.
 pub fn write_via(tmp: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    match std::fs::remove_file(tmp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
     let result = (|| {
-        let mut f = std::fs::File::create(tmp)?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
@@ -403,32 +415,39 @@ pub fn rfc3339(secs: u64) -> String {
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
 }
 
-/// Effective user id of this process (Linux: from `/proc/self/status`, no unsafe code).
+/// Effective user id of this process. Linux: `geteuid` (rustix, no unsafe code), so it
+/// never fails. Other Unix: the owner of a file we just created.
 #[cfg(unix)]
 pub fn current_uid() -> Option<u32> {
-    let s = std::fs::read_to_string("/proc/self/status").ok()?;
-    let line = s.lines().find(|l| l.starts_with("Uid:"))?;
-    // Uid: real effective saved fs
-    line.split_whitespace().nth(2)?.parse().ok()
+    #[cfg(target_os = "linux")]
+    {
+        Some(rustix::process::geteuid().as_raw())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let f = tempfile::tempfile().ok()?;
+        f.metadata().ok().map(|m| m.uid())
+    }
 }
 
-/// Is this process running as root (Linux) or elevated (Windows)? Apply refuses if so
-/// (through [`elevation_blocks_apply`]); diagnostics show the plain answer.
+/// Is this process running as root (Unix) or elevated (Windows)? Fails closed: when this
+/// cannot be told, the answer is yes. Apply, hook edits and the telemetry switch refuse if
+/// so (through [`elevation_blocks_apply`]), and the CLI and the app refuse to start.
 ///
 /// Windows: the process token's integrity level, read from `whoami /groups` (the SID
 /// `S-1-16-12288` "High Mandatory Level" or `S-1-16-16384` "System" is present only in an
 /// elevated or SYSTEM process; SIDs are not translated, so this works in every language).
-/// Asked once per process: elevation cannot change while a process runs. If `whoami` cannot
-/// run, `net session` decides (it succeeds only elevated, but needs the Server service).
+/// Asked once per process: elevation cannot change while a process runs. When `whoami`
+/// cannot run, the answer cannot be told and counts as elevated.
 pub fn is_elevated() -> bool {
     #[cfg(unix)]
     {
-        current_uid() == Some(0)
+        current_uid().is_none_or(|u| u == 0)
     }
     #[cfg(windows)]
     {
-        static ELEVATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ELEVATED.get_or_init(windows_elevated)
+        elevated_from(windows_groups())
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -436,33 +455,72 @@ pub fn is_elevated() -> bool {
     }
 }
 
-#[cfg(windows)]
-fn windows_elevated() -> bool {
-    let system32 = system32();
-    let mut whoami = std::process::Command::new(system32.join("whoami.exe"));
-    whoami.args(["/groups", "/fo", "csv", "/nh"]);
-    if let Ok(o) = no_console_window(&mut whoami)
-        .stderr(std::process::Stdio::null())
-        .output()
-        && o.status.success()
+/// True when [`is_elevated`] says yes only because it could not tell (Windows: `whoami.exe`
+/// did not run; other Unix: no temp file for the owner check). The refusal then says so.
+pub fn elevation_unknown() -> bool {
+    #[cfg(unix)]
     {
-        return groups_show_elevated(&String::from_utf8_lossy(&o.stdout));
+        current_uid().is_none()
     }
-    let mut net = std::process::Command::new(system32.join("net.exe"));
-    net.arg("session");
-    no_console_window(&mut net)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+    #[cfg(windows)]
+    {
+        windows_groups().is_none()
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        false
+    }
+}
+
+/// The elevation answer from `whoami /groups` output; `None` (whoami did not run, or failed)
+/// counts as elevated, so the guard fails closed.
+pub fn elevated_from(whoami_groups: Option<&str>) -> bool {
+    whoami_groups.is_none_or(groups_show_elevated)
+}
+
+/// `whoami /groups` output, asked once per process (elevation cannot change while a process
+/// runs); `None` when it did not run or failed. The old `net session` fallback is gone: it
+/// fails both when not elevated and when the Server service is off, so it proved nothing.
+#[cfg(windows)]
+fn windows_groups() -> Option<&'static str> {
+    static GROUPS: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    GROUPS
+        .get_or_init(|| {
+            let mut whoami = std::process::Command::new(system32().join("whoami.exe"));
+            whoami.args(["/groups", "/fo", "csv", "/nh"]);
+            let o = no_console_window(&mut whoami)
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output()
+                .ok()?;
+            o.status
+                .success()
+                .then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+        })
+        .as_deref()
 }
 
 /// `%SystemRoot%\System32`: system tools are started by full path, never through `PATH`.
+///
+/// `SystemRoot` comes from the environment: the real Windows folder needs a Win32 call,
+/// which the workspace's no-unsafe rule rules out. A relative value, or one without a
+/// `System32` folder, is ignored (`C:\Windows` then). The registry copy
+/// (`HKLM\...\Windows NT\CurrentVersion\SystemRoot`, through `winreg`) was not taken: it
+/// adds a Windows-only dependency for a case that needs a hostile parent process, and such a
+/// parent already decides what this process runs (its `PATH`, its working folder, the
+/// binary itself). That is the residual: a false `SystemRoot` from the parent picks the
+/// `whoami.exe` we run.
 #[cfg(windows)]
 pub fn system32() -> PathBuf {
-    std::env::var_os("SystemRoot")
-        .filter(|v| !v.is_empty())
+    system32_from(std::env::var_os("SystemRoot"))
+}
+
+/// [`system32`] for a given `SystemRoot` value.
+#[cfg(windows)]
+fn system32_from(system_root: Option<std::ffi::OsString>) -> PathBuf {
+    system_root
         .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.join("System32").is_dir())
         .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
         .join("System32")
 }
@@ -473,6 +531,40 @@ pub fn groups_show_elevated(text: &str) -> bool {
         let l = l.to_ascii_uppercase();
         l.contains("S-1-16-12288") || l.contains("S-1-16-16384")
     })
+}
+
+/// The first `name` in `PATH` that is a regular file (executable, on Unix). Relative `PATH`
+/// entries (`.`, an empty entry) are skipped: they would resolve against whatever folder
+/// this process happens to run in. The path is returned as found, not with links resolved.
+pub fn find_in_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    find_in_dirs(std::env::split_paths(&path), name)
+}
+
+fn find_in_dirs(dirs: impl IntoIterator<Item = PathBuf>, name: &str) -> Option<PathBuf> {
+    dirs.into_iter()
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join(name))
+        .find(|p| is_executable_file(p))
+}
+
+/// A regular file (after links) that, on Unix, has an execute bit set.
+fn is_executable_file(p: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(p) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }
 
 /// Windows: start a console program without flashing a console window over the GUI
@@ -500,11 +592,37 @@ pub fn test_allow_elevated(on: bool) {
     TEST_ALLOW_ELEVATED.store(on, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// The apply guard: refuse when root or elevated (spec 11). Without the `test-hooks` feature
-/// this is exactly [`is_elevated`].
+#[cfg(test)]
+thread_local! {
+    /// Unit tests only: act as if elevated on this thread, to check the refusals.
+    static TEST_FORCE_ELEVATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Unit tests only: run `f` as if root or elevated (this thread only).
+#[cfg(test)]
+pub(crate) fn as_elevated<T>(f: impl FnOnce() -> T) -> T {
+    TEST_FORCE_ELEVATED.with(|c| c.set(true));
+    let r = f();
+    TEST_FORCE_ELEVATED.with(|c| c.set(false));
+    r
+}
+
+/// The guard of every writer that edits files outside the app folders (apply, remove,
+/// restore, hook edits, the telemetry switch) and of the CLI's and app's start: refuse when
+/// root or elevated (spec 11). Without the `test-hooks` feature this is exactly
+/// [`is_elevated`].
 pub fn elevation_blocks_apply() -> bool {
+    #[cfg(test)]
+    if TEST_FORCE_ELEVATED.with(std::cell::Cell::get) {
+        return true;
+    }
     #[cfg(feature = "test-hooks")]
     {
+        // Integration tests: act as root or elevated (checked first, so it beats the
+        // allow switch CI sets for the whole Windows job).
+        if std::env::var_os("STARORG_TEST_FORCE_ELEVATED").is_some_and(|v| v == "1") {
+            return true;
+        }
         if TEST_ALLOW_ELEVATED.load(std::sync::atomic::Ordering::SeqCst)
             || std::env::var_os("STARORG_TEST_ALLOW_ELEVATED").is_some_and(|v| v == "1")
         {
@@ -514,7 +632,35 @@ pub fn elevation_blocks_apply() -> bool {
     is_elevated()
 }
 
+/// The message every elevation refusal uses (docs and tests look for it).
+pub const ELEVATED_REFUSAL: &str = "refusing to run as root or elevated";
+
+/// The refusal when elevation could not be told ([`elevation_unknown`]).
+pub const ELEVATION_UNKNOWN_REFUSAL: &str = "refusing to run: could not check whether this \
+     process is root or elevated (on Windows: whoami.exe did not run)";
+
+/// The refusal message for this process: [`ELEVATION_UNKNOWN_REFUSAL`] when the answer could
+/// not be told, else [`ELEVATED_REFUSAL`]. Call only once [`elevation_blocks_apply`] said yes.
+pub fn elevated_refusal() -> &'static str {
+    if elevation_unknown() {
+        ELEVATION_UNKNOWN_REFUSAL
+    } else {
+        ELEVATED_REFUSAL
+    }
+}
+
+/// [`elevation_blocks_apply`] as an error, for writers outside apply (hook edits, the
+/// telemetry switch), so library callers are safe without the CLI's or app's start check.
+pub fn refuse_elevated() -> Result<(), String> {
+    if elevation_blocks_apply() {
+        return Err(ELEVATED_REFUSAL.into());
+    }
+    Ok(())
+}
+
 /// Is the file at `path` (already resolved) a regular file owned by the current user?
+/// Refused outright as root (or when the user cannot be told): every file passes an owner
+/// check for root, so a planted link could point it at a system file.
 pub fn owned_regular_file(path: &Path) -> Result<(), String> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if !meta.file_type().is_file() {
@@ -523,17 +669,29 @@ pub fn owned_regular_file(path: &Path) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if let Some(uid) = current_uid()
-            && meta.uid() != uid
-        {
-            return Err(format!(
-                "{} is owned by uid {}, not by the current user (uid {uid})",
-                path.display(),
-                meta.uid()
-            ));
-        }
+        owner_check(path, meta.uid(), current_uid(), elevation_blocks_apply())?;
     }
     Ok(())
+}
+
+/// [`owned_regular_file`]'s owner rule: refused when `blocked` (root, elevated or unknown
+/// user, see [`elevation_blocks_apply`]); otherwise the file must be `me`'s.
+#[cfg(unix)]
+fn owner_check(path: &Path, file_uid: u32, me: Option<u32>, blocked: bool) -> Result<(), String> {
+    if blocked {
+        return Err(format!("{}: {ELEVATED_REFUSAL}", path.display()));
+    }
+    match me {
+        Some(uid) if uid == file_uid => Ok(()),
+        Some(uid) => Err(format!(
+            "{} is owned by uid {file_uid}, not by the current user (uid {uid})",
+            path.display()
+        )),
+        None => Err(format!(
+            "{}: cannot tell the current user, so cannot check the owner",
+            path.display()
+        )),
+    }
 }
 
 /// Random hex id (install ids).
@@ -734,5 +892,110 @@ mod tests {
         let a = random_id(8);
         assert_eq!(a.len(), 16);
         assert_ne!(a, random_id(8));
+    }
+
+    /// Root (or an unknown user) is refused outright: every file would pass the owner test.
+    #[cfg(unix)]
+    #[test]
+    fn owner_check_refuses_root_and_unknown_users() {
+        let p = Path::new("/x/sc-prelaunch.sh");
+        let e = owner_check(p, 0, Some(0), true).unwrap_err();
+        assert!(e.contains(ELEVATED_REFUSAL), "{e}");
+        assert!(owner_check(p, 1000, Some(1000), false).is_ok());
+        assert!(owner_check(p, 0, Some(1000), false).is_err());
+        assert!(owner_check(p, 1000, None, false).is_err());
+    }
+
+    /// Elevated, even a file of our own is refused (Unix: root owns every file it creates).
+    #[cfg(unix)]
+    #[test]
+    fn owned_regular_file_refuses_when_elevated() {
+        let t = tempfile::tempdir().unwrap();
+        let f = t.path().join("f");
+        std::fs::write(&f, "x").unwrap();
+        if current_uid() != Some(0) {
+            assert!(owned_regular_file(&f).is_ok());
+        }
+        let e = as_elevated(|| owned_regular_file(&f)).unwrap_err();
+        assert!(e.contains(ELEVATED_REFUSAL), "{e}");
+        assert!(as_elevated(refuse_elevated).is_err());
+    }
+
+    /// No `whoami` output (it did not run, or failed) counts as elevated: fail closed.
+    #[test]
+    fn whoami_failure_counts_as_elevated() {
+        assert!(elevated_from(None));
+        assert!(!elevated_from(Some(
+            "\"Everyone\",\"Well-known group\",\"S-1-1-0\"\r\n"
+        )));
+        assert!(elevated_from(Some(
+            "\"Mandatory Label\\High Mandatory Level\",\"Label\",\"S-1-16-12288\"\r\n"
+        )));
+        assert!(!elevated_from(Some(
+            "\"Mandatory Label\\Medium Mandatory Level\",\"Label\",\"S-1-16-8192\"\r\n"
+        )));
+    }
+
+    /// A relative or bogus `SystemRoot` never picks the folder `whoami.exe` runs from.
+    #[cfg(windows)]
+    #[test]
+    fn system32_ignores_a_relative_or_bogus_system_root() {
+        let fallback = PathBuf::from(r"C:\Windows\System32");
+        assert_eq!(system32_from(None), fallback);
+        assert_eq!(system32_from(Some("Windows".into())), fallback);
+        assert_eq!(system32_from(Some(r".\evil".into())), fallback);
+        assert_eq!(
+            system32_from(Some(r"C:\no-such-starorg-folder".into())),
+            fallback
+        );
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir(t.path().join("System32")).unwrap();
+        assert_eq!(
+            system32_from(Some(t.path().as_os_str().to_owned())),
+            t.path().join("System32")
+        );
+    }
+
+    /// The effective uid comes from the kernel, so the elevation answer always has one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_effective_uid_is_always_known() {
+        let uid = current_uid().expect("geteuid never fails");
+        assert_eq!(is_elevated(), uid == 0);
+    }
+
+    /// A link planted at the temp name is replaced, never written through.
+    #[cfg(unix)]
+    #[test]
+    fn write_via_never_follows_a_planted_temp_link() {
+        let t = tempfile::tempdir().unwrap();
+        let victim = t.path().join("victim");
+        std::fs::write(&victim, "keep").unwrap();
+        let target = t.path().join("target");
+        let tmp = t.path().join(".target.tmp");
+        std::os::unix::fs::symlink(&victim, &tmp).unwrap();
+        write_via(&tmp, &target, b"new").unwrap();
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new");
+        assert!(std::fs::symlink_metadata(&tmp).is_err());
+    }
+
+    /// Relative `PATH` entries are skipped; on Unix the file must be executable.
+    #[test]
+    fn find_in_dirs_wants_absolute_dirs_and_executables() {
+        let t = tempfile::tempdir().unwrap();
+        let dir = t.path().join("bin");
+        std::fs::create_dir(&dir).unwrap();
+        let tool = dir.join("tool");
+        std::fs::write(&tool, "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(find_in_dirs([dir.clone()], "tool"), None);
+            std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert_eq!(find_in_dirs([dir.clone()], "tool"), Some(tool));
+        assert_eq!(find_in_dirs([PathBuf::from("bin")], "tool"), None);
+        assert_eq!(find_in_dirs([PathBuf::new(), dir.clone()], "nope"), None);
     }
 }
