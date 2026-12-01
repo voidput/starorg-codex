@@ -111,7 +111,10 @@ jobs:
       - name: CLI checks for the musl release target
         run: |
           rustup target add x86_64-unknown-linux-musl
-          if cargo tree -p starorg-cli --locked -e normal --target x86_64-unknown-linux-musl -i openssl-sys >/dev/null 2>&1; then
+          # `cargo tree -i` exits 0 with "nothing to print" when the crate is not in this tree
+          # (the app still has openssl-sys in Cargo.lock), so look at what it prints.
+          tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none --target x86_64-unknown-linux-musl)
+          if echo "$tree" | grep -q '^openssl-sys '; then
             echo "::error::openssl-sys is in the musl CLI tree"
             cargo tree -p starorg-cli --locked -e normal --target x86_64-unknown-linux-musl -i openssl-sys
             exit 1

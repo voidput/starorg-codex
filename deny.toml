@@ -1,5 +1,12 @@
 # cargo-deny configuration. StarBreaker is the only git dependency, and only from our mirror
 # (ADR docs/decisions/starbreaker-as-library.md).
+
+# Only the targets we ship (release.yml): a crate pulled in for another platform never reaches
+# a user (e.g. webpki-root-certs, CDLA-Permissive-2.0, which rustls-platform-verifier uses on
+# wasm32 only).
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "x86_64-pc-windows-msvc"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
