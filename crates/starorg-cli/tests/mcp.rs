@@ -192,10 +192,17 @@ fn http_server_from_the_command_line() {
     let checks = || {
         assert!(addr.starts_with("127.0.0.1:"), "{url}");
         assert_eq!(hello["token"], token);
+        assert_eq!(hello["fixed_token"], true);
         assert_eq!(hello["transport"], "http");
+        // The token is printed on its own, never in the command or the prompt for Claude.
         let add = hello["claude_code"].as_str().unwrap();
-        assert!(add.contains(url) && add.contains(token), "{add}");
-        assert!(hello["setup_prompt"].as_str().unwrap().contains(add));
+        assert!(
+            add.contains(url) && add.contains("${STARORG_MCP_CLIENT_TOKEN}"),
+            "{add}"
+        );
+        assert!(!add.contains(token), "{add}");
+        let prompt = hello["setup_prompt"].as_str().unwrap();
+        assert!(prompt.contains(add) && !prompt.contains(token));
         let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}"#;
         let (status, _) = post(addr, None, init);
         assert!(status.contains("401"), "{status}");
@@ -221,6 +228,49 @@ fn http_server_from_the_command_line() {
     assert_eq!(o.status.code(), Some(2), "{o:?}");
     let o = f.run(&["mcp", "--port", "4100"]);
     assert_eq!(o.status.code(), Some(2), "--port needs --http: {o:?}");
+}
+
+/// The variable Claude Code reads the token from does not fix the server's token: with only
+/// it set, `mcp --http` still makes a fresh token at every start.
+#[test]
+fn the_client_token_variable_does_not_fix_the_server_token() {
+    let f = Fake::new();
+    let client = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let hello = |text: bool| {
+        let mut args = vec!["mcp", "--http"];
+        if !text {
+            args.insert(0, "--json");
+        }
+        let mut child = f
+            .cmd(&args)
+            .env_remove("STARORG_MCP_TOKEN")
+            .env("STARORG_MCP_CLIENT_TOKEN", client)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut lines = String::new();
+        for _ in 0..if text { 4 } else { 1 } {
+            out.read_line(&mut lines).unwrap();
+        }
+        child.kill().unwrap();
+        child.wait().unwrap();
+        lines
+    };
+    let (a, b): (Value, Value) = (
+        serde_json::from_str(&hello(false)).unwrap(),
+        serde_json::from_str(&hello(false)).unwrap(),
+    );
+    assert_eq!(a["fixed_token"], false);
+    assert_ne!(a["token"], client);
+    assert_ne!(a["token"], b["token"]);
+    let text = hello(true);
+    assert!(
+        !text.contains("fixed token") && !text.contains(client),
+        "{text}"
+    );
 }
 
 /// `mcp --setup-prompt` prints the paste-in prompt and exits; it starts no server.

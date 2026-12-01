@@ -344,8 +344,8 @@ pub enum Command {
     Mcp {
         /// Serve over HTTP on 127.0.0.1 and keep running (Ctrl+C stops it), instead of
         /// stdin/stdout. Prints the address, the token and the command that connects Claude
-        /// Code. The token is new at every start unless STARORG_MCP_TOKEN gives one (32 or
-        /// more letters and digits).
+        /// Code (which reads the token from STARORG_MCP_CLIENT_TOKEN). The token is new at
+        /// every start unless STARORG_MCP_TOKEN gives one (32 or more letters and digits).
         #[arg(long)]
         http: bool,
         /// Standalone mode: also read the published game data dumps over HTTPS, so the tools

@@ -2695,7 +2695,8 @@ pub struct McpStatus {
     pub error: Option<String>,
     /// Channels the tools answer for.
     pub channels: Vec<String>,
-    /// `claude mcp add ...` for Claude Code, while running.
+    /// `claude mcp add ...` for Claude Code, while running (the token comes from
+    /// `STARORG_MCP_CLIENT_TOKEN`).
     pub claude_code: Option<String>,
     /// `claude_desktop_config.json` entry (through `mcp-remote`), while running.
     pub claude_desktop: Option<String>,
@@ -2710,8 +2711,12 @@ pub struct McpStatus {
     /// The same for the Claude chat app (Claude Desktop), which walks the person through it.
     #[serde(default)]
     pub chat_prompt: String,
-    /// Newest first, at most 100.
+    /// Newest first, at most 100. Only requests with the right token.
     pub requests: Vec<McpRequest>,
+    /// Requests refused since the start for a missing or wrong token, a foreign origin or a
+    /// broken or late head: counted only.
+    #[serde(default)]
+    pub refused: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -9,12 +9,16 @@
 //! Every request needs `Authorization: Bearer <token>` (`401` otherwise). The socket is bound
 //! to `127.0.0.1` only, a browser `Origin` other than localhost is refused (`403`, against
 //! DNS rebinding), bodies are capped at 1 MiB, and each connection is closed after its
-//! answer. [`HttpServer::stop`] (or dropping it) stops accepting and joins the thread.
+//! answer. A request must arrive whole within [`REQUEST_DEADLINE`] of its connection, and the
+//! body is read only after the origin and token checks, so a caller without the token holds a
+//! connection for seconds and at most 16 KiB of headers. Those refused requests are only
+//! counted ([`HttpServer::refused`]), not passed to the request log one by one.
+//! [`HttpServer::stop`] (or dropping it) stops accepting and joins the thread.
 
 use crate::protocol::{Handled, PROTOCOL_VERSIONS, Server};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -23,8 +27,10 @@ pub const PATH: &str = "/mcp";
 const MAX_BODY: usize = 1 << 20;
 const MAX_HEAD: usize = 16 << 10;
 const MAX_CONNECTIONS: usize = 8;
+/// How long one request may take to arrive, head and body, from its connection.
+pub const REQUEST_DEADLINE: Duration = Duration::from_secs(10);
 
-/// One HTTP request the server answered, for the app's request log.
+/// One HTTP request with the right token that the server answered, for the app's request log.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RequestLog {
     pub status: u16,
@@ -53,6 +59,7 @@ pub struct HttpServer {
     addr: SocketAddr,
     token: String,
     stop: Arc<AtomicBool>,
+    refused: Arc<AtomicU64>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -62,6 +69,8 @@ struct Shared {
     sessions: Mutex<Vec<String>>,
     on_request: Option<OnRequest>,
     open: AtomicUsize,
+    deadline: Duration,
+    refused: Arc<AtomicU64>,
 }
 
 impl HttpServer {
@@ -72,16 +81,29 @@ impl HttpServer {
         token: String,
         on_request: Option<OnRequest>,
     ) -> std::io::Result<Self> {
+        Self::start_with(server, port, token, on_request, REQUEST_DEADLINE)
+    }
+
+    fn start_with(
+        server: Server,
+        port: u16,
+        token: String,
+        on_request: Option<OnRequest>,
+        deadline: Duration,
+    ) -> std::io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         listener.set_nonblocking(true)?;
         let addr = listener.local_addr()?;
         let stop = Arc::new(AtomicBool::new(false));
+        let refused = Arc::new(AtomicU64::new(0));
         let shared = Arc::new(Shared {
             server,
             token: token.clone(),
             sessions: Mutex::new(Vec::new()),
             on_request,
             open: AtomicUsize::new(0),
+            deadline,
+            refused: refused.clone(),
         });
         let flag = stop.clone();
         let thread = std::thread::Builder::new()
@@ -91,6 +113,7 @@ impl HttpServer {
             addr,
             token,
             stop,
+            refused,
             thread: Some(thread),
         })
     }
@@ -105,6 +128,12 @@ impl HttpServer {
 
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    /// Requests refused before the token was checked or because it was missing or wrong
+    /// (`400`, `403`, `408`, `401`...): counted here instead of the request log.
+    pub fn refused(&self) -> u64 {
+        self.refused.load(Ordering::SeqCst)
     }
 
     pub fn stop(&mut self) {
@@ -141,6 +170,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, peer)) => {
+                let accepted = Instant::now();
                 // Bound to loopback, so this holds; checked anyway.
                 if !peer.ip().is_loopback() {
                     continue;
@@ -156,9 +186,8 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
                     .name("mcp-http-conn".into())
                     .spawn(move || {
                         let _ = stream.set_nonblocking(false);
-                        let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
                         let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-                        connection(&stream, &slot.0);
+                        connection(&stream, &slot.0, accepted + slot.0.deadline);
                     });
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -185,8 +214,36 @@ impl Request {
     }
 }
 
-fn read_request(stream: &TcpStream) -> Result<Request, (u16, &'static str)> {
-    let mut r = BufReader::new(stream);
+/// Reads from the stream until `until`: each read waits only for the time left, so a peer
+/// that sends a byte now and then cannot stretch a request past the deadline.
+struct Timed<'a> {
+    stream: &'a TcpStream,
+    until: Instant,
+}
+
+impl Read for Timed<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        let mut s = self.stream;
+        s.read(buf)
+    }
+}
+
+fn unreadable(e: std::io::Error) -> (u16, &'static str) {
+    match e.kind() {
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
+            (408, "the request took too long")
+        }
+        _ => (400, "unreadable request"),
+    }
+}
+
+/// The request line and headers (at most [`MAX_HEAD`] bytes); the body is left unread.
+fn read_head(r: &mut impl BufRead) -> Result<Request, (u16, &'static str)> {
     let mut head = Vec::new();
     loop {
         let mut line = Vec::new();
@@ -194,7 +251,7 @@ fn read_request(stream: &TcpStream) -> Result<Request, (u16, &'static str)> {
             .by_ref()
             .take((MAX_HEAD - head.len().min(MAX_HEAD)) as u64 + 1)
             .read_until(b'\n', &mut line)
-            .map_err(|_| (400, "unreadable request"))?;
+            .map_err(unreadable)?;
         if n == 0 {
             return Err((400, "incomplete request"));
         }
@@ -218,12 +275,16 @@ fn read_request(stream: &TcpStream) -> Result<Request, (u16, &'static str)> {
         .filter_map(|l| l.split_once(':'))
         .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
         .collect();
-    let mut req = Request {
+    Ok(Request {
         method,
         path,
         headers,
         body: Vec::new(),
-    };
+    })
+}
+
+/// The body after the head, at most [`MAX_BODY`] bytes. Only for a caller with the token.
+fn read_body(r: &mut impl Read, req: &mut Request) -> Result<(), (u16, &'static str)> {
     if req
         .header("transfer-encoding")
         .is_some_and(|t| !t.eq_ignore_ascii_case("identity"))
@@ -239,8 +300,23 @@ fn read_request(stream: &TcpStream) -> Result<Request, (u16, &'static str)> {
     }
     req.body = vec![0; len];
     r.read_exact(&mut req.body)
-        .map_err(|_| (400, "body shorter than Content-Length"))?;
-    Ok(req)
+        .map_err(|e| match unreadable(e) {
+            (408, m) => (408, m),
+            _ => (400, "body shorter than Content-Length"),
+        })
+}
+
+/// After a refusal: stop sending, then throw away what the peer still sends (a few KiB, until
+/// the deadline), so closing does not reset the connection before it read the answer.
+fn drain(r: &mut impl Read) {
+    let mut buf = [0u8; 4096];
+    let mut left = MAX_HEAD;
+    while left > 0 {
+        match r.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => left = left.saturating_sub(n),
+        }
+    }
 }
 
 fn reason(status: u16) -> &'static str {
@@ -253,6 +329,7 @@ fn reason(status: u16) -> &'static str {
         404 => "Not Found",
         405 => "Method Not Allowed",
         406 => "Not Acceptable",
+        408 => "Request Timeout",
         411 => "Length Required",
         413 => "Payload Too Large",
         415 => "Unsupported Media Type",
@@ -306,7 +383,7 @@ fn origin_ok(origin: Option<&str>) -> bool {
     }
 }
 
-fn connection(stream: &TcpStream, s: &Shared) -> Option<RequestLog> {
+fn connection(stream: &TcpStream, s: &Shared, until: Instant) -> Option<RequestLog> {
     let started = Instant::now();
     let mut log = RequestLog {
         status: 0,
@@ -326,12 +403,21 @@ fn connection(stream: &TcpStream, s: &Shared) -> Option<RequestLog> {
         Some(log)
     };
     let text = |m: &str| m.as_bytes().to_vec();
-    let req = match read_request(stream) {
-        Ok(r) => r,
-        Err((status, msg)) => return finish(log, status, &[], &text(msg)),
+    let mut r = BufReader::new(Timed { stream, until });
+    // Before the token is known good: count, answer, and do not log or read a body.
+    let refuse = |r: &mut BufReader<Timed>, status: u16, headers: &[(&str, String)], msg: &str| {
+        s.refused.fetch_add(1, Ordering::SeqCst);
+        let _ = respond(stream, status, headers, msg.as_bytes());
+        let _ = stream.shutdown(Shutdown::Write);
+        drain(r);
+        None
+    };
+    let mut req = match read_head(&mut r) {
+        Ok(req) => req,
+        Err((status, msg)) => return refuse(&mut r, status, &[], msg),
     };
     if !origin_ok(req.header("origin")) {
-        return finish(log, 403, &[], &text("origin not allowed"));
+        return refuse(&mut r, 403, &[], "origin not allowed");
     }
     let auth = req
         .header("authorization")
@@ -341,12 +427,15 @@ fn connection(stream: &TcpStream, s: &Shared) -> Option<RequestLog> {
         })
         .map(str::trim);
     if !auth.is_some_and(|t| same(t.as_bytes(), s.token.as_bytes())) {
-        return finish(
-            log,
+        return refuse(
+            &mut r,
             401,
             &[("WWW-Authenticate", "Bearer".to_string())],
-            &text("missing or wrong bearer token"),
+            "missing or wrong bearer token",
         );
+    }
+    if let Err((status, msg)) = read_body(&mut r, &mut req) {
+        return finish(log, status, &[], &text(msg));
     }
     let path = req.path.split('?').next().unwrap_or("");
     if path != PATH {
@@ -456,6 +545,111 @@ mod tests {
         assert!(!origin_ok(Some("https://evil.example")));
         assert!(!origin_ok(Some("http://localhost.evil.example")));
         assert!(!origin_ok(Some("null")));
+    }
+
+    struct NoExtract;
+    impl crate::worker::Extractor for NoExtract {
+        fn extract(
+            &self,
+            _: &std::path::Path,
+            d: &str,
+            _: &std::path::Path,
+        ) -> Result<crate::worker::Measurement, String> {
+            Err(format!("{d}: no game in this test"))
+        }
+    }
+
+    fn start(dir: &std::path::Path, deadline: Duration, log: OnRequest) -> HttpServer {
+        let cfg = crate::store::StoreConfig {
+            channels: vec![],
+            default_channel: None,
+            cache_dir: dir.join("mcp"),
+            uex_dir: None,
+            our_outputs: vec![],
+            extractor: Arc::new(NoExtract),
+            cache_cap: None,
+            prebuilt: None,
+            serve_dumps: true,
+            published: None,
+            uex_api: None,
+            wiki_api: None,
+        };
+        HttpServer::start_with(
+            crate::server(cfg, None),
+            0,
+            new_token().unwrap(),
+            Some(log),
+            deadline,
+        )
+        .unwrap()
+    }
+
+    fn ping(addr: SocketAddr, token: &str) -> String {
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+        let mut c = TcpStream::connect(addr).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        write!(
+            c,
+            "POST /mcp HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        // A busy answer closes with the body unread, which may reset the connection.
+        let mut out = Vec::new();
+        let _ = c.read_to_end(&mut out);
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// Eight connections that send nothing hold every slot only until the deadline; then a
+    /// caller with the token is answered, and the idle ones are counted, not logged.
+    #[test]
+    fn idle_connections_give_their_slot_back_at_the_deadline() {
+        let dir = tempfile::tempdir().unwrap();
+        let log: Arc<Mutex<Vec<RequestLog>>> = Arc::default();
+        let l2 = log.clone();
+        let srv = start(
+            dir.path(),
+            Duration::from_secs(1),
+            Arc::new(move |r| l2.lock().unwrap().push(r)),
+        );
+        let idle: Vec<TcpStream> = (0..MAX_CONNECTIONS)
+            .map(|_| TcpStream::connect(srv.addr()).unwrap())
+            .collect();
+        // Well inside the deadline, so a slow runner still finds every slot taken.
+        std::thread::sleep(Duration::from_millis(200));
+        let busy = ping(srv.addr(), srv.token());
+        assert!(!busy.starts_with("HTTP/1.1 200"), "{busy}");
+        // A byte now and then does not stretch the deadline either.
+        let mut drip = &idle[0];
+        let _ = drip.write_all(b"P");
+        std::thread::sleep(Duration::from_millis(1300));
+        let out = ping(srv.addr(), srv.token());
+        assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+        drop(idle);
+        assert_eq!(srv.refused(), MAX_CONNECTIONS as u64);
+        let log = log.lock().unwrap();
+        assert_eq!(log.len(), 1, "{log:?}");
+        assert_eq!(log[0].method.as_deref(), Some("ping"));
+    }
+
+    /// Without the token the answer is `401` at once: the announced 1 MiB body is never read.
+    #[test]
+    fn a_401_comes_before_the_body() {
+        let dir = tempfile::tempdir().unwrap();
+        let srv = start(dir.path(), Duration::from_secs(30), Arc::new(|_| {}));
+        let mut c = TcpStream::connect(srv.addr()).unwrap();
+        c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let started = Instant::now();
+        write!(
+            c,
+            "POST /mcp HTTP/1.1\r\nAuthorization: Bearer wrong\r\nContent-Type: application/json\r\nContent-Length: {MAX_BODY}\r\n\r\n"
+        )
+        .unwrap();
+        let mut out = String::new();
+        c.read_to_string(&mut out).unwrap();
+        assert!(out.starts_with("HTTP/1.1 401"), "{out}");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(srv.refused(), 1);
     }
 
     #[test]

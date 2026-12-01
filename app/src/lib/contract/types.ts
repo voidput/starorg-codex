@@ -2270,8 +2270,10 @@ export interface McpStatus {
   stdio_prompt?: string;
   /** The same for the Claude chat app (Claude Desktop), which walks the person through it. */
   chat_prompt?: string;
-  /** Newest first, at most 100. */
+  /** Newest first, at most 100. Only requests with the right token. */
   requests: McpRequest[];
+  /** Requests refused since the start (no or wrong token, foreign origin, broken or late head): counted only. */
+  refused?: number;
 }
 
 export interface McpToggle {
