@@ -152,6 +152,21 @@ test('group by category, maker or character (a row per owning character, plus No
   assert.deepEqual(c.map((g) => [g.label, g.rows.length]), [['Alt_B', 4], ['Pilot_A', 6], ['unattributed', 1], ['Not owned', 30]]);
 });
 
+test('group by mission: a blueprint under each of its missions, with owned / needed per mission', () => {
+  const row = (g: { label: string; rows: unknown[]; have?: number; need?: number }) => [g.label, g.rows.length, g.have, g.need];
+  const all = view(P({ owned: 'all', group: 'mission' })).groups!;
+  assert.deepEqual(all.map(row), [['Eliminate the Sample Warlord', 4, 1, 3], ['Recover the Cargo near [Location]', 4, 1, 3], ['SYN_Debug_Reward', 1, 0, 1], ['Synthetic Courier Run', 2, 0, 2], ['Not from missions', 29, 7, 22], ['Missions not known', 1, 1, 0]]);
+  // The owned toggle filters the rows, not the two numbers: "Missing" lists what each mission
+  // still has for you, and a mission with nothing left to earn drops out.
+  const need = view(P({ owned: 'missing', group: 'mission' })).groups!;
+  assert.deepEqual(need.map(row), [['Eliminate the Sample Warlord', 3, 1, 3], ['Recover the Cargo near [Location]', 3, 1, 3], ['SYN_Debug_Reward', 1, 0, 1], ['Synthetic Courier Run', 2, 0, 2], ['Not from missions', 22, 7, 22]]);
+  assert.ok(need.every((g) => g.rows.length === g.need));
+  const have = view(P({ owned: 'owned', group: 'mission' })).groups!;
+  assert.ok(have.every((g) => g.rows.length === g.have));
+  // A blueprint two missions award sits under both.
+  assert.equal(all.filter((g) => g.rows.some((r) => r.name === 'Synthetic Rifle Mk2')).length, 2);
+});
+
 test('prefs: stored, validated, cleared', () => {
   assert.deepEqual(parsePrefs(null), DEFAULT_PREFS);
   assert.deepEqual(parsePrefs('{bad json'), DEFAULT_PREFS);

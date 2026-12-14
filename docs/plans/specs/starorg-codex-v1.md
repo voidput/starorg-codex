@@ -1180,6 +1180,13 @@ Sections are joined with `\n\n`, in this order. A section with no content is lef
 - **Requires.** The lowest required standing's display name, when present.
 - **Type.** `Chain` (the contract has linked or prerequisite contracts), `Once only`
   (`onceOnly`), each when every contract of the group has it. Left out when neither applies.
+- **Cooldown, Respawn.** `Cooldown` is `PersonalCooldownTime` (contract override, then the
+  handler's `contractParams`, then `defaultAvailability.personalCooldownTime`) when
+  `HasPersonalCooldown` (same order) is on and the time is above 0. `Respawn` is the
+  contract's `generationParams.respawnTime` when above 0. Minutes, each with its
+  `...Variation` as `±`; shown as days, hours and minutes. Per variant like Reputation, else
+  the shortest and longest wait. A time override on a contract whose `HasPersonalCooldown`
+  is off (76 contracts on LIVE 4.10.201) gives no line: the data does not say the game honours it.
 - Contracts flagged `notForRelease` or `workInProgress` are not used.
 - Section header text and every emphasis tag are profile settings (section 6.6).
 

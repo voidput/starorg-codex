@@ -70,4 +70,7 @@ pub mod validate;
 /// hostiles, ships to protect), from its spawn groups and the vehicles their tags match.
 /// 13 = WHERE TO GET on ship components, ship weapons and missiles has no EM tags: the
 /// vehicle loadout screen prints them as written.
-pub const OUTPUT_VERSION: u32 = 13;
+/// 14 = MISSION DETAILS: reputation needed as a number next to the standing (`Requires:`)
+/// the crime-stat range a contract is offered in (`CrimeStat:`), `Cooldown:` and `Respawn:`; intro contracts get
+/// the same blocks, and their item rewards count for WHERE TO GET `Reward:`.
+pub const OUTPUT_VERSION: u32 = 14;

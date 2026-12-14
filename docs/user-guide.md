@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-11-30
+updated: 2026-12-13
 ---
 
 # User guide
@@ -89,6 +89,19 @@ data** button. A dataset that could not be read is named there and in Activity.
     its rank (`Rank 2`), the standing it requires (with the faction when two standings have the
     same name), or the one system it is offered in. When nothing in the data tells the variants
     apart the range stays. A required standing whose name the game files lack reads `not known`.
+  - `Requires:` names the standing and the reputation it starts at
+    (`Requires: Jr. Contractor, 800 rep`); a standing that starts at 0 shows its name only.
+    `CrimeStat:` is the crime-stat range the contract is offered in (`up to 2`, or `1–5`),
+    when the game files set one.
+  - `Cooldown:` is how long you wait to be offered the contract again after completing it
+    (`Cooldown: 1 h ± 5 min`), for contracts the game files give a personal cooldown.
+    `Respawn:` is how long the game takes to generate the offer again once it is taken
+    (`Respawn: 5 ± 2 min`). Both come from the game files, in minutes; the `±` part is the
+    spread the game rolls around the time. In the game log the two add up: a contract with a
+    1 h cooldown and a 5 min respawn came back 65 to 76 minutes after it was completed. A
+    contract a party member shares with you skips your cooldown.
+  - A giver's intro contracts (offered once, before its regular ones) get the same sections,
+    and their item rewards count for the `Reward:` line of WHERE TO GET.
     The faction's in-game name follows `Reputation` when the game data has one.
   - `Systems: Stanton, Pyro, Nyx` lists the systems when the contracts with this description are
     offered in more than one (a single contract offered in two systems gets it too). A shared
@@ -313,6 +326,10 @@ type and are written on the next apply.
   weights); **Chance** is everything else. With Developer mode on, **Find in Explorer** searches
   the Explorer for the contract's record. The **Missions** filter keeps guaranteed, from a
   guaranteed pool, by chance, not from missions or not known; **Reputation** keeps one faction's.
+  **Group by Mission** turns the list around: one group per mission with the blueprints it can
+  award (a blueprint sits under each of its missions), and each header says how many of them
+  you own and how many you still need. With **Missing** it lists the missions worth running;
+  with **Owned**, the ones you have blueprints from.
   In All channels every build's missions are listed, each with its channel when not every build
   has it, and the Channel filter narrows them too. Contracts come only from a local read of the
   game data: until a build has been read that way its blueprints say their missions are *not

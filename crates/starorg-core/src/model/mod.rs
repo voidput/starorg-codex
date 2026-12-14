@@ -25,8 +25,8 @@ pub use items::{
 };
 pub use missions::{
     Blueprint, BlueprintPool, BlueprintPoolEntry, BlueprintReward, BlueprintTier, Contract,
-    ItemReward, KeySource, ReputationReward, ReputationStanding, SpawnGroup, SpawnOption,
-    SpawnRole, SpawnSlot,
+    CrimeStat, ItemReward, KeySource, ReputationReward, ReputationStanding, SpawnGroup,
+    SpawnOption, SpawnRole, SpawnSlot, Wait,
 };
 pub use obtain::{
     ItemObtain, LootHint, MinedHint, ObtainHints, QualityHint, QualityOverride, SellHint, ShopHint,
@@ -51,7 +51,11 @@ use std::collections::BTreeMap;
 ///   prerequisites), for the blueprint finder's "Earn it".
 /// - 7: ship groups every contract spawns (`Contract::spawns`), with the vehicles each
 ///   option's tag query matches.
-pub const GAMEDATA_SCHEMA: u32 = 7;
+/// - 8: the crime-stat range a contract is offered in (`Contract::crime_stat`), and each
+///   handler's `introContracts` (`Contract::intro`).
+/// - 9: how long a contract stays away after it is completed (`Contract::cooldown`) and
+///   until its offer is generated again (`Contract::respawn`).
+pub const GAMEDATA_SCHEMA: u32 = 9;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

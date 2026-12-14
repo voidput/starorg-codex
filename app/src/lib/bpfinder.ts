@@ -15,12 +15,17 @@
  * how missions award them (guaranteed, from a guaranteed pool, by chance, not from missions, not
  * known) and "Reputation" by the factions those missions pay. Both only count the missions of the
  * channels in view (or picked).
+ *
+ * Group by "Mission" turns the table around: one group per mission with the blueprints it can
+ * award (a blueprint sits under each of its missions), and each header says how many of them
+ * are owned and how many are still needed. Those two numbers ignore the owned toggle, so
+ * "Missing" + Mission lists the missions worth running with what each still has for you.
  */
 import type { BlueprintEarn, BlueprintFinder, BlueprintKind, BlueprintMission, BlueprintOwner, BlueprintRow } from './contract/types';
 
 export type OwnedFilter = 'all' | 'owned' | 'missing';
 export type SortKey = 'name' | 'kind' | 'manufacturer' | 'size' | 'acquired' | 'source' | 'owners';
-export type GroupKey = 'none' | 'kind' | 'manufacturer' | 'character';
+export type GroupKey = 'none' | 'kind' | 'manufacturer' | 'character' | 'mission';
 export type Scope = 'channel' | 'all';
 export type FacetId = 'kind' | 'type' | 'manufacturer' | 'size' | 'source' | 'character' | 'missing' | 'channel' | 'earn' | 'faction';
 
@@ -85,6 +90,7 @@ export const GROUPS: { id: GroupKey; label: string }[] = [
   { id: 'kind', label: 'Category' },
   { id: 'manufacturer', label: 'Manufacturer' },
   { id: 'character', label: 'Character' },
+  { id: 'mission', label: 'Mission' },
 ];
 
 export const KINDS: { id: BlueprintKind; label: string }[] = [
@@ -262,7 +268,19 @@ export interface Group {
   id: string;
   label: string;
   rows: BlueprintRow[];
+  /**
+   * Mission groups: of the blueprints the mission awards that pass every filter but the owned
+   * toggle, how many the characters in view own and how many they lack.
+   */
+  have?: number;
+  need?: number;
 }
+
+/** Group ids of the rows no mission awards, and of those whose missions are not known. */
+export const NO_MISSION = 'none';
+export const MISSION_UNKNOWN = 'unknown';
+/** Group id of a mission: by what it is, not its index (collapsed groups outlive a build). */
+export const missionGroupId = (m: BlueprintMission) => `m:${m.title ?? ''}|${m.record}|${m.generator}`;
 
 export interface FinderView {
   /** Matching rows, sorted. */
@@ -429,7 +447,7 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
 
   const hits = evals.filter((e) => e.ownedOk && passAll(e));
   const sorted = sortRows(hits, p, words.length > 0);
-  return { rows: sorted.map((e) => e.r), groups: groupRows(sorted, p, ctx), facets, owned, maybe: maybeN, total: rows.length };
+  return { rows: sorted.map((e) => e.r), groups: groupRows(sorted, p, ctx, data, evals.filter((e) => passAll(e))), facets, owned, maybe: maybeN, total: rows.length };
 }
 
 const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
@@ -442,6 +460,9 @@ interface Sortable {
   r: BlueprintRow;
   score: number;
   byChars: BlueprintOwner[];
+  /** Its missions on the channels in view; null = not known. */
+  earn: BlueprintEarn[] | null;
+  ownedAny: boolean;
 }
 
 /** Earliest acquired time over the owners in view. */
@@ -483,7 +504,20 @@ function sortRows<E extends Sortable>(list: E[], p: FinderPrefs, searching: bool
   return [...list].sort((a, b) => (searching ? b.score - a.score : 0) || f(a, b));
 }
 
-function groupRows(list: Sortable[], p: FinderPrefs, ctx: ViewCtx): Group[] | null {
+/** The mission groups of a row: its missions, or the one "none" / "not known" group. */
+function missionGroups(data: Pick<BlueprintFinder, 'missions'>, earn: BlueprintEarn[] | null): { id: string; label: string }[] {
+  if (earn === null) return [{ id: MISSION_UNKNOWN, label: 'Missions not known' }];
+  const out = new Map<string, string>();
+  for (const e of earn) {
+    const mi = missionOf(data, e);
+    if (mi) out.set(missionGroupId(mi), missionTitle(mi));
+  }
+  if (!out.size) return [{ id: NO_MISSION, label: 'Not from missions' }];
+  return [...out].map(([id, label]) => ({ id, label }));
+}
+
+/** `all`: the rows that pass every filter but the owned toggle (mission have / need counts). */
+function groupRows(list: Sortable[], p: FinderPrefs, ctx: ViewCtx, data: Pick<BlueprintFinder, 'missions'>, all: Sortable[]): Group[] | null {
   if (p.group === 'none') return null;
   const m = new Map<string, Group>();
   const add = (id: string, label: string, r: BlueprintRow) => {
@@ -491,6 +525,20 @@ function groupRows(list: Sortable[], p: FinderPrefs, ctx: ViewCtx): Group[] | nu
     if (!g) m.set(id, (g = { id, label, rows: [] }));
     g.rows.push(r);
   };
+  if (p.group === 'mission') {
+    for (const e of list) for (const g of missionGroups(data, e.earn)) add(g.id, g.label, e.r);
+    for (const g of m.values()) [g.have, g.need] = [0, 0];
+    for (const e of all) {
+      for (const { id } of missionGroups(data, e.earn)) {
+        const g = m.get(id);
+        if (!g) continue;
+        if (e.ownedAny) g.have = (g.have ?? 0) + 1;
+        else g.need = (g.need ?? 0) + 1;
+      }
+    }
+    const last = (g: Group) => (g.id === MISSION_UNKNOWN ? 2 : g.id === NO_MISSION ? 1 : 0);
+    return [...m.values()].sort((a, b) => last(a) - last(b) || cmp(a.label, b.label) || cmp(a.id, b.id));
+  }
   for (const e of list) {
     if (p.group === 'kind') add(e.r.kind, kindLabel(e.r.kind), e.r);
     else if (p.group === 'manufacturer') add(makerId(e.r), makerLabel(e.r), e.r);
@@ -517,6 +565,9 @@ export interface ShownRow {
   /** The group is collapsed (headers only). */
   collapsed: boolean;
   row: BlueprintRow | null;
+  /** Mission group headers: blueprints of the mission owned / still needed. */
+  have?: number;
+  need?: number;
 }
 
 /**
@@ -538,7 +589,7 @@ export function pageRows(v: Pick<FinderView, 'rows' | 'groups'>, limit: number, 
       cut ||= !shut && g.rows.length > 0;
       continue;
     }
-    lines.push({ group: g.id, label: g.label, count: g.rows.length, collapsed: shut, row: null });
+    lines.push({ group: g.id, label: g.label, count: g.rows.length, collapsed: shut, row: null, ...(g.have === undefined ? {} : { have: g.have, need: g.need ?? 0 }) });
     if (shut) continue;
     for (const r of g.rows) {
       if (n >= limit) {

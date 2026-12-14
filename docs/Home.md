@@ -30,6 +30,9 @@ updated: 2026-11-29
 - [[plans/specs/live-telemetry|Live telemetry (experimental): the game's local gRPC service in the app]] ([plain](plans/specs/live-telemetry.md))
 - [[plans/specs/patch-repos|Patch repos: patches from git repositories, without an app update]] ([plain](plans/specs/patch-repos.md))
 - [[plans/specs/mcp-standalone|Standalone MCP: game data from the published dumps, UEX and the wikis, no install needed]] ([plain](plans/specs/mcp-standalone.md))
+- [[plans/specs/flight-model-blocks|Flight model blocks: boost from the block the game uses]] ([plain](plans/specs/flight-model-blocks.md))
+- [[plans/specs/crafting-data|Crafting data: recipes, quality and blueprint sources in the MCP server]] ([plain](plans/specs/crafting-data.md))
+- [[plans/specs/wikelo-trades|Wikelo trades: what he wants, what he gives, what changed]] ([plain](plans/specs/wikelo-trades.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)
