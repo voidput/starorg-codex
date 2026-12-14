@@ -492,6 +492,9 @@
                       <ChevronRight class={cn('text-muted-foreground size-3.5 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
                       <span>{s.label}</span>
                       <span class="text-muted-foreground mono font-normal">{s.count}</span>
+                      {#if s.have !== undefined}
+                        <span class="text-muted-foreground font-normal">{s.have} owned, {s.need ?? 0} needed</span>
+                      {/if}
                       {#if !open}<span class="sr-only">(collapsed)</span>{/if}
                     </button>
                   </th>

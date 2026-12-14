@@ -235,6 +235,10 @@ type and are written on the next apply.
   weights); **Chance** is everything else. With Developer mode on, **Find in Explorer** searches
   the Explorer for the contract's record. The **Missions** filter keeps guaranteed, from a
   guaranteed pool, by chance, not from missions or not known; **Reputation** keeps one faction's.
+  **Group by Mission** turns the list around: one group per mission with the blueprints it can
+  award (a blueprint sits under each of its missions), and each header says how many of them
+  you own and how many you still need. With **Missing** it lists the missions worth running;
+  with **Owned**, the ones you have blueprints from.
   In All channels every build's missions are listed, each with its channel when not every build
   has it, and the Channel filter narrows them too. Contracts come only from a local read of the
   game data: until a build has been read that way its blueprints say their missions are *not
