@@ -68,4 +68,7 @@ pub mod validate;
 /// on N contracts, labelled by the kind that split a line).
 /// 12 = SPAWNS in mission descriptions: the ships a contract spawns (salvage targets,
 /// hostiles, ships to protect), from its spawn groups and the vehicles their tags match.
-pub const OUTPUT_VERSION: u32 = 12;
+/// 13 = MISSION DETAILS: reputation needed as a number next to the standing (`Requires:`)
+/// and the crime-stat range a contract is offered in (`CrimeStat:`); intro contracts get
+/// the same blocks, and their item rewards count for WHERE TO GET `Reward:`.
+pub const OUTPUT_VERSION: u32 = 13;
