@@ -26,6 +26,8 @@ pub mod tail;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_port;
 
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -72,6 +74,26 @@ pub enum EventKind {
     Respawned,
 }
 
+/// Typed fields of some [`LogEvent`]s beside the detail text (sc-telemetry's event fields), for
+/// rules that match on what happened instead of the wording. Class names and counts only:
+/// never an entity id, an address or a handle.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum EventData {
+    /// A quantum arrival: the ship's class, and whether it is yours.
+    QtArrived { class: String, own: bool },
+    /// New ships nearby: how many, the class when it is one ship, the classes (first ten).
+    NearbyShip {
+        count: u32,
+        class: Option<String>,
+        classes: Vec<String>,
+    },
+    /// A zone notice: `armistice`, `monitored`, `ungoverned`, `jurisdiction` or `other`.
+    Zone { kind: String },
+    /// A corpse's item list: how many items.
+    CorpseItems { count: u32 },
+}
+
 /// One line of the Events panel. Never carries an entity id, an address or a handle.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LogEvent {
@@ -81,6 +103,8 @@ pub struct LogEvent {
     /// Log time, Unix ms (`None` for a line without a time stamp).
     pub t_ms: Option<i64>,
     pub detail: String,
+    /// Typed fields for some kinds ([`EventData`]); `None` for the others.
+    pub data: Option<EventData>,
 }
 
 /// What the Events and People panels show.
@@ -94,6 +118,9 @@ pub struct GameLogView {
     pub rotations: u32,
     /// Log time of the last time-stamped line, Unix ms.
     pub last_line_ms: Option<i64>,
+    /// When Game.log was last written (its modification time, Unix ms; `None` for the mock or
+    /// no file): the log's age says whether the game is still writing.
+    pub log_written_ms: Option<i64>,
     pub session: SessionView,
     pub signals: SignalsView,
     /// Oldest first, at most [`EVENTS_CAP`].
@@ -107,8 +134,57 @@ pub struct GameLogView {
     pub sessions_rev: u64,
 }
 
-/// An event before it gets its number.
-pub(crate) type Ev = (EventKind, Option<i64>, String);
+/// An event before it gets its number (what the session and signal folds return).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ev {
+    pub kind: EventKind,
+    pub t: Option<i64>,
+    pub detail: String,
+    pub data: Option<EventData>,
+}
+
+pub(crate) fn ev(kind: EventKind, t: Option<i64>, detail: impl Into<String>) -> Ev {
+    Ev {
+        kind,
+        t,
+        detail: detail.into(),
+        data: None,
+    }
+}
+
+impl Ev {
+    pub(crate) fn with(mut self, data: EventData) -> Self {
+        self.data = Some(data);
+        self
+    }
+}
+
+/// Whether an entity is a ship you flew this Game.log (a seat release, the telemetry
+/// vehicle, a route line adopted for it). The ids stay inside the reader: a [`LineHook`] can
+/// ask, never list them.
+pub struct OwnShipTest<'a>(&'a signals::SignalsState);
+
+impl OwnShipTest<'_> {
+    /// `entity`: `CLASS_<id>` as Game.log writes it, or the bare id.
+    pub fn is_own(&self, entity: &str) -> bool {
+        let id = split_entity(entity).map_or(entity, |(_, id)| id);
+        self.0.is_own_id(id)
+    }
+}
+
+/// A second fold over the same Game.log (a later missions port): it sees every line that is
+/// not a session line (signal lines included, before the signals fold them), the events of
+/// every session line, and every reset of the log. Return `true` when its own state changed
+/// (the view is sent again).
+pub trait LineHook: Send + std::fmt::Debug {
+    /// A non-session line: its body (time stamp cut off), its log time, the own-ship test.
+    fn line(&mut self, body: &str, t_ms: Option<i64>, own: &OwnShipTest<'_>) -> bool;
+    /// The events of one session line (numbered, as the Events panel gets them); a session line
+    /// without an event is not passed on.
+    fn session(&mut self, events: &[LogEvent]) -> bool;
+    /// A new Game.log (rotation, truncation, file gone): start over.
+    fn reset(&mut self);
+}
 
 /// Everything read from one Game.log: folds lines, keeps the bounded event list.
 #[derive(Debug)]
@@ -121,8 +197,11 @@ pub struct GameLog {
     seq: u64,
     version: u64,
     last_t: Option<i64>,
+    /// Game.log's modification time, Unix ms (from the tail).
+    written_ms: Option<i64>,
     /// A line that spans two reads.
     partial: Vec<u8>,
+    hook: Option<Box<dyn LineHook>>,
 }
 
 /// A line longer than this is not a log line we know: it is dropped.
@@ -140,7 +219,9 @@ impl GameLog {
             seq: 0,
             version: 0,
             last_t: None,
+            written_ms: None,
             partial: Vec::new(),
+            hook: None,
         }
     }
 
@@ -149,14 +230,38 @@ impl GameLog {
         self.version
     }
 
+    /// Install a second fold ([`LineHook`]); it starts from the next line.
+    pub fn set_hook(&mut self, hook: Box<dyn LineHook>) {
+        self.hook = Some(hook);
+    }
+
+    /// The telemetry frame's own vehicle (`vehicle.state.name` / `class_name`), called per
+    /// frame: a no-op unless it changed; both empty (on foot) keeps the last ship. The newer of
+    /// this and Game.log's last seat release is your ship. True when it changed.
+    pub fn set_telemetry_vehicle(&mut self, name: Option<&str>, class_name: Option<&str>) -> bool {
+        let changed = self.signals.set_telemetry_vehicle(name, class_name);
+        if changed {
+            self.version += 1;
+        }
+        changed
+    }
+
+    /// Game.log's modification time (Unix ms), from the tail.
+    pub fn set_written(&mut self, ms: Option<i64>) {
+        self.written_ms = ms;
+    }
+
     /// A new Game.log (rotation, truncation, file gone): everything starts over.
     pub fn reset(&mut self) {
         // The old file ended: a stint still open on it ends with it.
         self.stints.end_log();
         self.session = session::SessionState::default();
-        self.signals = signals::SignalsState::default();
+        self.signals.reset_log();
         if let Some(p) = &mut self.people {
             p.reset();
+        }
+        if let Some(h) = &mut self.hook {
+            h.reset();
         }
         self.events.clear();
         self.last_t = None;
@@ -181,20 +286,26 @@ impl GameLog {
             .unwrap_or_default()
     }
 
-    fn push(&mut self, evs: Vec<Ev>) {
-        for (kind, t_ms, detail) in evs {
+    /// Number and keep `evs`; returns them as kept.
+    fn push(&mut self, evs: Vec<Ev>) -> Vec<LogEvent> {
+        let mut out = Vec::with_capacity(evs.len());
+        for e in evs {
             self.seq += 1;
-            self.events.push_back(LogEvent {
+            let le = LogEvent {
                 seq: self.seq,
-                kind,
-                t_ms,
-                detail,
-            });
+                kind: e.kind,
+                t_ms: e.t,
+                detail: e.detail,
+                data: e.data,
+            };
+            out.push(le.clone());
+            self.events.push_back(le);
             while self.events.len() > EVENTS_CAP {
                 self.events.pop_front();
             }
             self.version += 1;
         }
+        out
     }
 
     /// Raw bytes as read from the file: complete lines are folded, a partial last line waits
@@ -238,16 +349,16 @@ impl GameLog {
         self.stints.saw(t);
         if let Some(evs) = self.session.apply(body, t) {
             self.stints.observe(&evs, &self.session, t);
-            let started = evs.iter().any(|e| e.0 == EventKind::LogStarted);
+            let started = evs.iter().any(|e| e.kind == EventKind::LogStarted);
             if started {
                 // A new launch: identity, people and signals of the old one are history.
                 if let Some(p) = &mut self.people {
                     p.reset();
                 }
-                self.signals = signals::SignalsState::default();
+                self.signals.reset_log();
             } else if evs.iter().any(|e| {
                 matches!(
-                    e.0,
+                    e.kind,
                     EventKind::SessionJoin
                         | EventKind::SessionShardChange
                         | EventKind::SessionLeave
@@ -259,8 +370,16 @@ impl GameLog {
                 }
             }
             self.version += 1;
-            self.push(evs);
+            let kept = self.push(evs);
+            if !kept.is_empty()
+                && let Some(h) = &mut self.hook
+            {
+                h.session(&kept);
+            }
             return;
+        }
+        if let Some(h) = &mut self.hook {
+            changed |= h.line(body, t, &OwnShipTest(&self.signals));
         }
         if let Some(evs) = self.signals.apply(body, t) {
             self.version += 1;
@@ -290,6 +409,7 @@ impl GameLog {
             found,
             rotations,
             last_line_ms: self.last_t,
+            log_written_ms: self.written_ms,
             session: self.session.view(),
             signals: self.signals.view(self.last_t),
             events: self.events.iter().cloned().collect(),

@@ -202,6 +202,8 @@ fn nearby_ships_burst_into_one_event_and_own_ships_are_excluded() {
 #[test]
 fn quantum_route_arrival_and_location() {
     let mut log = GameLog::new(false);
+    // Telemetry names the ship by class only (newer builds); the route line names its entity.
+    log.set_telemetry_vehicle(Some("Mock Gladius"), Some("AEGS_Gladius"));
     let pipe = "[ItemNavigation][CL][1] | NOT AUTH | AEGS_Gladius_000000000001[000000000001]";
     log.fold_line(&at(T0, &format!("[Notice] <Player Selected Quantum Target - Local> {pipe}|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point Mock_Dest_1 as their destination, routing locally [Team_X]")));
     log.fold_line(&at(T0, &format!("[Notice] <Player Selected Quantum Target - Local> {pipe}|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point Mock_Dest_1 as their destination, routing locally [Team_X]")));

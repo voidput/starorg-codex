@@ -53,6 +53,20 @@ fn script(people: bool) -> Vec<(i64, String)> {
                 .into(),
         ),
         (
+            890,
+            "[Notice] <CHubClient> connected - status[0] [Team_GameServices][Login]".into(),
+        ),
+        (
+            885,
+            "[Notice] <CHubClient> [LegacyLoginQueue] {READY} LoginQueue[0] [Team_GameServices][Login]"
+                .into(),
+        ),
+        (
+            882,
+            "[Notice] <CLoginSession> [CompleteAuthentication] {success} Fully authenticated : handle[TestPilot_Self] hub[1] in 3.25s [Team_GameServices][Login]"
+                .into(),
+        ),
+        (
             880,
             "[Notice] <Legacy login response> [CIG-net] User Login Success - Handle[TestPilot_Self] - Time[1] [Team_GameServices][Login]"
                 .into(),
@@ -64,6 +78,13 @@ fn script(people: bool) -> Vec<(i64, String)> {
         ),
         (840, "Loading screen for Stanton : Mock closed after 12.0 seconds".into()),
         (830, "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into()),
+        // Into the seat and out again at the pad: Game.log's own-ship source (route lines are
+        // only a hint for the telemetry vehicle).
+        (
+            820,
+            "[Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [1] releasing control token for 'AEGS_Gladius_000000000001' [1] [Team_CoreGameplayFeatures][Vehicle]"
+                .into(),
+        ),
         (800, hud("Entered Monitored Space")),
         (790, hud("Entering Armistice Zone - Combat Prohibited")),
         (700, nav("DRAK_Cutlass_Black_000000000011")),

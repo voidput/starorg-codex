@@ -169,7 +169,7 @@ impl Tracker {
 
     /// The events of one session line, with the session state after it.
     pub fn observe(&mut self, evs: &[Ev], s: &SessionState, t: Option<i64>) {
-        for (kind, _, detail) in evs {
+        for Ev { kind, detail, .. } in evs {
             match kind {
                 EventKind::LogStarted => {
                     self.close(LeftReason::LogEnd, self.last_t);

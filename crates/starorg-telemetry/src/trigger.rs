@@ -23,7 +23,9 @@ pub const DEBOUNCE: Duration = Duration::from_secs(1);
 
 /// Irreversible or ship-losing actions: refused unless the press is confirmed (server.py
 /// `DANGEROUS`). `v_power_toggle` powers the whole ship off when it is on; the thruster-off
-/// pair kills flight control in flight.
+/// pair kills flight control in flight; jettisoning volatile cargo loses it for good. Kept
+/// apart from the action-state map's `stateless` list ([`crate::controls`]): the two overlap
+/// but mean different things.
 pub const DANGEROUS: &[&str] = &[
     "v_self_destruct",
     "v_eject",
@@ -33,6 +35,7 @@ pub const DANGEROUS: &[&str] = &[
     "v_power_set_thrusters_off",
     "v_power_toggle_thrusters",
     "v_toggle_qdrive_engagement",
+    "v_jettison_volatile_cargo",
 ];
 
 pub fn is_dangerous(name: &str) -> bool {
@@ -259,6 +262,27 @@ impl TriggerGate {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn dangerous_list_matches_the_source() {
+        // sc-telemetry server.py `DANGEROUS` (9 entries)
+        let mut d = DANGEROUS.to_vec();
+        d.sort_unstable();
+        assert_eq!(
+            d,
+            [
+                "v_eject",
+                "v_emergency_exit",
+                "v_jettison_volatile_cargo",
+                "v_power_set_off",
+                "v_power_set_thrusters_off",
+                "v_power_toggle",
+                "v_power_toggle_thrusters",
+                "v_self_destruct",
+                "v_toggle_qdrive_engagement",
+            ]
+        );
+    }
 
     #[test]
     fn normalise_like_server_py() {
