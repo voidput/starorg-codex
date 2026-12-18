@@ -71,4 +71,8 @@ pub mod validate;
 /// 13 = MISSION DETAILS: reputation needed as a number next to the standing (`Requires:`)
 /// and the crime-stat range a contract is offered in (`CrimeStat:`); intro contracts get
 /// the same blocks, and their item rewards count for WHERE TO GET `Reward:`.
-pub const OUTPUT_VERSION: u32 = 13;
+/// 14 = `Self-repair:` line in component and ship weapon stat blocks: the seconds one
+/// self-repair takes (`repair_time`, off by default and on in Everything; lines
+/// `components.repair` and `ship_weapons.repair`), and the optional `repair` element of the
+/// component name tag.
+pub const OUTPUT_VERSION: u32 = 14;

@@ -16,6 +16,9 @@ pub enum Element {
     /// `Infrared`, `Electromagnetic`, `CrossSection`.
     Tracking(String),
     Bomb,
+    /// Whole seconds one self-repair of a component takes. In no preset's element list:
+    /// it shows only when a profile adds `repair` to `tags.components.elements`.
+    Repair(i64),
 }
 
 impl Element {
@@ -26,6 +29,7 @@ impl Element {
             Self::Grade(_) => "grade",
             Self::Damage(_) => "damage",
             Self::Tracking(_) | Self::Bomb => "tracking",
+            Self::Repair(_) => "repair",
         }
     }
 
@@ -90,6 +94,13 @@ impl Element {
                 if long { l } else { s }.into()
             }
             Self::Bomb => if long { "Bomb" } else { "B" }.into(),
+            Self::Repair(s) => {
+                if long {
+                    format!("Repair {s}s")
+                } else {
+                    format!("{s}s")
+                }
+            }
         })
     }
 }
@@ -204,6 +215,19 @@ mod tests {
         assert_eq!(place(&s, "T"), (String::new(), " T".into()));
         s.enabled = false;
         assert_eq!(build(&s, &c), None);
+    }
+
+    #[test]
+    fn repair_element_only_when_the_profile_lists_it() {
+        let c = [Element::Size(2), Element::Grade(3), Element::Repair(91)];
+        let mut s = Tags::default().components;
+        assert_eq!(build(&s, &c).as_deref(), Some("[S2-C]"));
+        s.elements.push("repair".into());
+        assert_eq!(build(&s, &c).as_deref(), Some("[S2-C-91s]"));
+        s.styles.insert("repair".into(), "long".into());
+        assert_eq!(build(&s, &c).as_deref(), Some("[S2-C-Repair 91s]"));
+        // Listed, but the component has no self-repair time: the element is dropped.
+        assert_eq!(build(&s, &c[..2]).as_deref(), Some("[S2-C]"));
     }
 
     #[test]
