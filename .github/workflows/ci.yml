@@ -82,9 +82,9 @@ jobs:
       - name: cargo tree
         run: |
           tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none)
-          if echo "$tree" | grep -Eiq '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '; then
+          if echo "$tree" | grep -Eiq '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|tungstenite|tokio-tungstenite) '; then
             echo "forbidden dependency in the CLI tree:"
-            echo "$tree" | grep -Ei '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '
+            echo "$tree" | grep -Ei '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|tungstenite|tokio-tungstenite) '
             exit 1
           fi
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through
