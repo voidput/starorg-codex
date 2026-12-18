@@ -13,6 +13,8 @@ updated: 2026-11-29
 - [[privacy|Privacy policy]] ([plain](privacy.md))
 - [[updates|Updates: check, install, signing]] ([plain](updates.md))
 - [[mcp|Local MCP server (experimental)]] ([plain](mcp.md))
+- [[telemetry-alerts|Live telemetry alerts: rules, when they fire, what differs from sc-telemetry]] ([plain](telemetry-alerts.md))
+- [[telemetry-controls|Live telemetry control states: the action-state map, what a button shows, ship capabilities]] ([plain](telemetry-controls.md))
 - [[uninstall|Uninstall: back to stock, remove, delete data]] ([plain](uninstall.md))
 
 ## Maintainers
@@ -32,6 +34,8 @@ updated: 2026-11-29
 - [[plans/specs/flight-model-blocks|Flight model blocks: boost from the block the game uses]] ([plain](plans/specs/flight-model-blocks.md))
 - [[plans/specs/crafting-data|Crafting data: recipes, quality and blueprint sources in the MCP server]] ([plain](plans/specs/crafting-data.md))
 - [[plans/specs/wikelo-trades|Wikelo trades: what he wants, what he gives, what changed]] ([plain](plans/specs/wikelo-trades.md))
+- [[plans/specs/sc-telemetry-port|Port sc-telemetry and its local bridge into the app]] ([plain](plans/specs/sc-telemetry-port.md))
+- [[plans/specs/telemetry-relay|Telemetry relay: share chosen live data with a team's own relay]] ([plain](plans/specs/telemetry-relay.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)

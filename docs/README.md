@@ -14,6 +14,8 @@ updated: 2026-11-29
 - [Privacy policy](privacy.md)
 - [Updates: check, install, signing](updates.md)
 - [Local MCP server (experimental)](mcp.md)
+- [Live telemetry alerts: rules, when they fire, what differs from sc-telemetry](telemetry-alerts.md)
+- [Live telemetry control states: the action-state map, what a button shows, ship capabilities](telemetry-controls.md)
 - [Uninstall: back to stock, remove, delete data](uninstall.md)
 
 ## Maintainers
@@ -35,6 +37,8 @@ updated: 2026-11-29
 - [Flight model blocks: boost from the block the game uses](plans/specs/flight-model-blocks.md)
 - [Crafting data: recipes, quality and blueprint sources in the MCP server](plans/specs/crafting-data.md)
 - [Wikelo trades: what he wants, what he gives, what changed](plans/specs/wikelo-trades.md)
+- [Port sc-telemetry and its local bridge into the app](plans/specs/sc-telemetry-port.md)
+- [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

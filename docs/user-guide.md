@@ -545,33 +545,41 @@ The last five sit under **More from Live telemetry** and **Notifications** once 
 3. **Launcher setup**: the game also reads two environment variables from the RSI Launcher,
    `GRPC_CLIENT_SERVER_ENABLED=1` and `GRPC_CLIENT_SERVER_PORT=<port>`. The app never changes
    your environment or registry; Settings shows the steps for your system (Windows: `setx`,
-   then quit the launcher from the tray and start it again; Linux: the LUG Helper or Wine
-   script, Lutris, or Steam launch options) with **Copy steps**. Never set
+   then quit the launcher from the tray and start it again; Linux: the LUG Helper's
+   `sc-launch.sh` or another Wine script, Lutris, or Steam launch options, and how to check
+   them in `Game.log`) with **Copy steps**. Never set
    `GRPC_CLIENT_SERVER_EXTERNAL`: it opens the game's service, which has no password, to your
    whole network.
 
 Then **Live telemetry** appears in the sidebar under Game (marked Exp). Opening it starts
-reading; leaving it stops. It shows the connection (Connecting, Connected, Game not running:
-it retries by itself every few seconds), then once you have spawned, top to bottom:
+reading; leaving it stops. A strip on top shows the connection (Connecting, Connected, Game
+not running: it retries by itself every few seconds), the channel, the frame number and
+**Start** / **Stop**, with the note that nothing leaves this PC under it. Then, top to bottom:
 
-- key readouts (speed, vertical speed, G, master mode, gear),
-- **Pilot**: health, oxygen, heart rate, body temperature, gravity,
-- **Ship**: hull, hydrogen and quantum fuel, boost,
-- **Shields**: the level and each face (labelled F1, F2... while the order is not confirmed
-  for every ship),
-- **Systems** (engines, shield generators, lights, gear, landed, quantum spool, boost) and
-  **Annunciators** (low health, oxygen, hull or fuel, shields off, high G),
+- the **Cockpit**, always there. Before the first frame it says what it waits for, with
+  three steps: the **USER.cfg line** (with **Open Settings** when it is missing), **Game
+  running** and **Spawned**. On foot it shows a warning band, health and oxygen large, heart
+  rate, body temperature and gravity, and where you are (with Game.log events on). In a ship:
+  the ship's name and class, master mode, the warning band (low health, oxygen, hull or fuel,
+  shields off, high G; the worst first, *All clear.* when none), speed, vertical speed, G,
+  mode and gear; **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own
+  colour, with a **LOW** tag and outline under its threshold; boost and each shield face
+  (labelled F1, F2... while the order is not confirmed for every ship); the pilot's health
+  and oxygen; and the systems (engines, shield generators, lights, gear, landed, quantum
+  spool, boost) as ON / OFF pills,
 - **Alerts** and **Actions** (both below),
 - **History**: small line graphs of speed, G, hydrogen and quantum fuel, hull, shields,
   health and oxygen over the last 1, 5 or 10 minutes (one sample a second, kept in memory
   while the app runs; a gap in the data breaks the line),
-- **Events**, **People** and **Sessions** from Game.log (below); with Read Game.log events
-  off, one card says so, with a **Settings** button,
+- **Events** and **People**, then **Sessions**, from Game.log (below),
 - **Recordings** (below) and **Raw frame**: everything the game sent, as JSON, once a second
-  while it is open, with Pause and Copy JSON.
+  while it is open, with Pause and Copy JSON,
+- **Not active**: one short row for each of these panels that has nothing to show yet (its
+  switch is off, or no frame came), with a **Settings** button where a switch turns it on,
+- the game's local address (and *synthetic frames (mock)* with the test backend).
 
-Every panel below the live readouts folds to its title (click it); the app remembers which
-are folded. A panel whose switch is off says how to turn it on.
+Every panel below the Cockpit folds to its title (click it); the app remembers which are
+folded. Side by side pairs stack when the screen is narrow.
 
 The screen updates at most 10 times a second; the graphs once a second. The first time a build is read, the app reads
 the layout of the game's service from that channel's `Bin64/StarCitizen.exe` (a few seconds)
@@ -581,8 +589,8 @@ the game is shipped with the app.
 **Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a second line,
 `server.game.telemetry.trigger.actions.enabled = 1`, and lets the Actions panel press inputs
 in the game for you: only the ones the game itself lists as triggerable (lights, landing
-gear, shield power, ping...), with **Hold** for the holdable ones. The first press of each app
-session asks first; self destruct, eject, emergency exit and power off ask every time. The app
+gear, shield power, ping...), with **Hold** for the holdable ones. A press is sent at
+once; self destruct, eject, emergency exit and power off ask every time. The app
 also refuses a second press of the same action within a second. With **Metrics** only, the list is
 shown but every button is disabled, and the second line is taken out of every channel's
 `USER.cfg`.
@@ -749,7 +757,20 @@ sent: [privacy](privacy.md#network).
 
 ## Settings worth knowing
 
-- **Appearance:** dark (default) or light theme, accent colour and palette.
+- **Appearance:** dark (default) or light theme, accent colour and palette, and
+  [Interface size](#interface-size-and-narrow-windows).
+- **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
+  window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
+  showing its window). While one is on, the app has an icon in the system tray: click it to
+  show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
+  Codex* or *Quit*. Starting the app with `--minimized` (for example from an autostart entry)
+  starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
+  (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
+  `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on
+  GNOME that is the AppIndicator extension. Without them Settings says "No system tray found
+  on this desktop", close quits, minimize uses the taskbar and *Start minimized* starts
+  minimized to the taskbar, so the window is never out of reach. On Wayland a desktop may not
+  report minimizing, and then *Minimize to tray* leaves the window in the taskbar.
 - **Network:** every switch is off by default: *Check for updates* ([updates](updates.md)),
   *Connect StarOrg Tools*, *Download UEX market data*. With them and *Game data -> Download
   prebuilt game data* off the app makes no network request.
@@ -778,6 +799,31 @@ sent: [privacy](privacy.md#network).
   Read Game.log events, People, Shard history and Notifications are more choices there, each
   off.
 - **Diagnostics** (Activity): a report with user names and home paths replaced, for bug reports.
+
+## Interface size and narrow windows
+
+**Settings -> Appearance -> Interface size** makes the whole window larger or smaller: 80%,
+90%, 100% (default), 110%, 125%, 150%, 175% or 200%. It changes at once, no restart, and is
+remembered (`ui_scale` under `appearance` in `app.json`; an older file without it means 100%).
+From anywhere: **Ctrl+=** larger, **Ctrl+-** smaller, **Ctrl+0** back to 100%,
+or type "interface" in the command palette (Ctrl+K). It zooms the app's own web view, so
+everything scales together; a larger size leaves less room, and the narrow layouts below take
+over sooner.
+
+The window can be as small as 520 x 480, for a portrait monitor or a column beside the game:
+
+- **Narrow window** (under 768 px at the current size): the sidebar becomes a row of icons
+  (each says its name on hover and to screen readers). The expand button opens it over the page
+  until you pick a screen, press Escape or click beside it; your sidebar width for wide windows
+  stays as you set it. The header drops the page description and wraps its buttons; the footer
+  keeps the link icons and the build.
+- **Live telemetry on a tall window** (portrait): the cockpit stacks into one column with larger
+  numbers, and the waiting screen uses more of the height.
+- **Live telemetry on a very wide page** (1500 px of content and up, at the current size): the
+  flight and pilot columns get more room, the four ship gauges sit in one row, and Actions takes
+  the wider half of its row.
+- Some Developer mode screens (Datasets, Diff, Explorer, Files) are side-by-side panes made for
+  a wide window; give them a wider window or a smaller interface size.
 
 ## Developer mode
 
