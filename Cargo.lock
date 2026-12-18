@@ -4881,6 +4881,7 @@ dependencies = [
 name = "starorg-codex-app"
 version = "1.5.0"
 dependencies = [
+ "dbus",
  "keyring",
  "open",
  "semver",

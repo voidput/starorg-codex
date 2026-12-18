@@ -1485,6 +1485,45 @@ fn game_log_import_off_reads_no_log() {
     assert_eq!(chars.characters[0].name, "Test_Pilot");
 }
 
+#[test]
+fn ui_scale_is_saved_in_app_json_and_older_files_read_as_100() {
+    let f = Fake::new();
+    let app_json = f.dirs.config.join("app.json");
+    // An app.json from before Interface size: the appearance without the key.
+    std::fs::create_dir_all(&f.dirs.config).unwrap();
+    std::fs::write(
+        &app_json,
+        r#"{"appearance":{"theme":"light","accent":"rose","palette":"black","reduce_effects":true}}"#,
+    )
+    .unwrap();
+    let mut s = f.backend.get_settings().unwrap();
+    assert_eq!(s.appearance.theme, Theme::Light);
+    assert_eq!(s.appearance.ui_scale, 100);
+    s.appearance.ui_scale = 150;
+    assert_eq!(
+        f.backend
+            .save_settings(s.clone())
+            .unwrap()
+            .appearance
+            .ui_scale,
+        150
+    );
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&app_json).unwrap()).unwrap();
+    assert_eq!(v["appearance"]["ui_scale"], serde_json::json!(150));
+    s.appearance.ui_scale = 130;
+    assert!(f.backend.save_settings(s).is_err());
+    assert_eq!(f.backend.get_settings().unwrap().appearance.ui_scale, 150);
+    // A hand-edited value off the steps reads as 100.
+    let edited = std::fs::read_to_string(&app_json)
+        .unwrap()
+        .replace("\"ui_scale\": 150", "\"ui_scale\": 333")
+        .replace("\"ui_scale\":150", "\"ui_scale\":333");
+    assert!(edited.contains("333"), "{edited}");
+    std::fs::write(&app_json, edited).unwrap();
+    assert_eq!(f.backend.get_settings().unwrap().appearance.ui_scale, 100);
+}
+
 fn walk(d: &std::path::Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Ok(rd) = std::fs::read_dir(d) {

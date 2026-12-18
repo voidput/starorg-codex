@@ -121,6 +121,10 @@ pub struct MockBackend {
     mcp: crate::mcp::McpHost,
     /// The saved memory limit, GB (`None` = the default).
     memory_gb: Mutex<Option<f64>>,
+    /// Settings -> Window, in memory.
+    window: Mutex<starorg_core::config::WindowPrefs>,
+    /// The tray icon when the mock runs the window (feature `mock-backend`).
+    tray: crate::tray::TraySlot,
     /// Live telemetry: the synthetic stream (mock_telemetry.rs).
     pub(crate) telemetry: crate::telemetry::TelemetryHost,
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
@@ -344,6 +348,7 @@ impl MockBackend {
                     palette: Palette::Void,
                     // Fixed, not per OS: the mock feeds samples.gen.json, which must match on every runner.
                     reduce_effects: true,
+                    ui_scale: DEFAULT_UI_SCALE,
                 },
                 network: NetworkSettings {
                     check_updates: false,
@@ -412,6 +417,8 @@ impl MockBackend {
             assets: Mutex::new(Default::default()),
             mcp: crate::mcp::McpHost::default(),
             memory_gb: Mutex::new(None),
+            window: Mutex::new(Default::default()),
+            tray: crate::tray::TraySlot::default(),
             telemetry: super::mock_telemetry::mock_host(),
             telemetry_cfg: Mutex::new(Default::default()),
         };
@@ -2403,6 +2410,12 @@ impl Backend for MockBackend {
     }
 
     fn save_settings(&self, req: Settings) -> CmdResult<Settings> {
+        if !UI_SCALES.contains(&req.appearance.ui_scale) {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "Pick one of the interface sizes.",
+            ));
+        }
         let mut s = self.lock();
         // Tokens are per environment: switching signs out (the UI asks first).
         let env_changed = s.settings.starorg.environment != req.starorg.environment;
@@ -3222,6 +3235,24 @@ impl Backend for MockBackend {
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus> {
         super::assets::AssetBackend::asset_cache_clear(self)?;
         Ok(self.storage_view())
+    }
+
+    fn window_settings(&self) -> CmdResult<WindowSettings> {
+        let p = *self.window.lock().unwrap_or_else(|p| p.into_inner());
+        Ok(WindowSettings::of(p, self.tray.available()))
+    }
+
+    fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
+        let p = req.prefs();
+        *self.window.lock().unwrap_or_else(|p| p.into_inner()) = p;
+        Ok(WindowSettings::of(p, self.tray.apply(p)))
+    }
+}
+
+impl MockBackend {
+    /// Where the app puts its tray icon host when the mock runs the window.
+    pub fn tray_slot(&self) -> crate::tray::TraySlot {
+        self.tray.clone()
     }
 }
 

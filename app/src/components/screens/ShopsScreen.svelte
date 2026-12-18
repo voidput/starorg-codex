@@ -233,7 +233,8 @@
     }
   }
 
-  const ROW = 'grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_6rem] items-baseline gap-3';
+  // Narrow window: the Updated column is left out, so the item name keeps room.
+  const ROW = 'grid grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_6rem] items-baseline gap-3 max-md:grid-cols-[minmax(0,1fr)_6rem_6rem] max-md:[&>:nth-child(4)]:hidden';
   const OFFER_ROW = 'grid grid-cols-[minmax(0,1fr)_7.5rem_6rem] items-baseline gap-3';
 </script>
 

@@ -244,6 +244,11 @@ pub trait Backend:
     fn storage_measure(&self) -> CmdResult<StorageStatus>;
     /// "Clear asset cache": `busy` while an asset export or preview is running.
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus>;
+
+    // Settings > Window: tray switches (`config.toml` `[window]`; crate::tray).
+    fn window_settings(&self) -> CmdResult<WindowSettings>;
+    /// Save the switches; the tray icon is added or removed at once.
+    fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings>;
 }
 
 /// Managed state: the selected backend.
@@ -332,7 +337,6 @@ commands! {
     delete_user_patch(req: PatchRef) -> Vec<PatchView>;
     activity(limit: u32) -> Vec<LogEntry>;
     get_settings() -> Settings;
-    save_settings(req: Settings) -> Settings;
     list_characters(req: ChannelRef) -> CharactersView;
     set_active_character(req: SetActiveCharacter) -> CharactersView;
     owned_blueprints(req: CharacterRequest) -> Vec<OwnedBlueprint>;
@@ -374,6 +378,21 @@ commands! {
     storage_status() -> StorageStatus;
     storage_measure() -> StorageStatus;
     storage_clear_assets() -> StorageStatus;
+    window_settings() -> WindowSettings;
+    set_window_settings(req: WindowSettingsRequest) -> WindowSettings;
+}
+
+/// Saves the settings, then zooms the window's webview to the saved interface size
+/// (Settings -> Appearance; [`crate::uiscale`]). Not in `commands!`: it needs the app handle.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn save_settings<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, BackendState>,
+    req: Settings,
+) -> CmdResult<Settings> {
+    let saved = run(&state, move |b| b.save_settings(req)).await?;
+    crate::uiscale::apply(&app, saved.appearance.ui_scale);
+    Ok(saved)
 }
 
 /// Apply streams [`JOB_EVENT`] events while it runs.
@@ -542,6 +561,8 @@ macro_rules! contract_handler {
             $crate::contract::storage_status,
             $crate::contract::storage_measure,
             $crate::contract::storage_clear_assets,
+            $crate::contract::window_settings,
+            $crate::contract::set_window_settings,
             $crate::contract::telemetry::telemetry_status,
             $crate::contract::telemetry::telemetry_configure,
             $crate::contract::telemetry::telemetry_start,
@@ -561,6 +582,7 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_people_clear,
             $crate::contract::telemetry::telemetry_sessions,
             $crate::contract::telemetry::telemetry_sessions_clear,
+            $crate::contract::telemetry::telemetry_control_states,
         ]
     };
 }
@@ -712,6 +734,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "storage_status",
     "storage_measure",
     "storage_clear_assets",
+    "window_settings",
+    "set_window_settings",
     "telemetry_status",
     "telemetry_configure",
     "telemetry_start",
@@ -731,6 +755,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_people_clear",
     "telemetry_sessions",
     "telemetry_sessions_clear",
+    "telemetry_control_states",
 ];
 
 #[cfg(test)]

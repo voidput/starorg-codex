@@ -14,6 +14,8 @@ cargo test -p starorg-codex-app        # gpu, contract and IPC tests (mock runti
 ```
 
 - `--safe-gpu` forces `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `WEBKIT_DISABLE_COMPOSITING_MODE=1`.
+- `--minimized` starts without showing the window, once (in the tray, or minimized to the taskbar
+  when there is no tray; Settings -> Window, `src/tray.rs`).
 - The NVIDIA/WebKitGTK workaround (spec 10.4) lives in `src-tauri/src/gpu.rs`; programs the app
   starts must use `gpu::clean_command` so they get the user's original environment.
 - A release `cargo build --workspace` needs `app/dist` (run `npm run build` first); debug builds

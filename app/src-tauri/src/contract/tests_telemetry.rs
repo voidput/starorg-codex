@@ -199,6 +199,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         }),
         alerts: Vec::new(),
         gamelog: None,
+        context: None,
     };
     let mut frame = crate::telemetry::mock_frame(
         &schema,
@@ -211,9 +212,20 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         1,
         starorg_telemetry::live::LiveEvent::Status(starorg_telemetry::live::LinkStatus::Connected),
     );
-    let frame_ev = TelemetryEvent::of(
+    let mut frame_ev = TelemetryEvent::of(
         1,
         starorg_telemetry::live::LiveEvent::Frame(Box::new(frame)),
+    );
+    let mut context = starorg_telemetry::context::ContextTracker::default();
+    frame_ev.context = Some(
+        context
+            .update(
+                frame_ev.frame.as_ref().map(|f| &f.raw),
+                true,
+                &[],
+                1_795_123_456.789,
+            )
+            .context,
     );
     let alerts_off = b.telemetry_alerts().unwrap();
     let mut chosen = TelemetryAlertSettings {
@@ -245,7 +257,23 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
     let fresh = MockBackend::default();
     let sessions = fresh.telemetry_sessions().unwrap();
     let sessions_cleared = fresh.telemetry_sessions_clear().unwrap();
+    let control_states = {
+        // the mock ship, 0.4 s after its frame; game data says it cannot mine
+        let caps = starorg_telemetry::shipcaps::ShipCaps {
+            guns: true,
+            scan: true,
+            quantum: true,
+            ..Default::default()
+        };
+        let raw = frame_ev.frame.as_ref().map(|f| f.raw.clone()).unwrap();
+        starorg_telemetry::controls::view(
+            starorg_telemetry::controls::embedded(),
+            Some((&raw, 0.4)),
+            Some(&caps),
+        )
+    };
     vec![
+        ("telemetry_control_states", json!(control_states)),
         ("telemetry_sessions", json!(sessions)),
         ("telemetry_sessions_clear", json!(sessions_cleared)),
         ("telemetry_event", json!(TELEMETRY_EVENT)),
@@ -281,7 +309,9 @@ fn notifications_are_off_by_default_and_their_own_choice() {
     let a = b.telemetry_alerts().unwrap();
     assert_eq!(a.settings.notifications, TelemetryNotifications::Off);
     assert!(!a.settings.speech && a.settings.overrides.is_empty());
-    assert!(a.rules.len() >= 15 && a.rules.iter().all(|r| r.enabled));
+    // Every rule on by default except sc-telemetry's own off one (a corpse nearby).
+    assert!(a.rules.len() >= 15 && a.rules.iter().all(|r| r.enabled == (r.id != "corpse")));
+    assert!(a.active.is_empty());
     // Metrics + actions on: notifications stay off.
     configure(&b, ptu(), on(true));
     assert_eq!(
@@ -769,6 +799,20 @@ fn ts_mirror_lists_every_variant_and_command() {
         ts_union(&ts, "AlertScope"),
         names(&[P::Any, P::Vehicle, P::Pilot, P::OnFoot])
     );
+    use starorg_telemetry::context::Mode as M;
+    assert_eq!(
+        ts_union(&ts, "ContextMode"),
+        names(&[
+            M::Offline,
+            M::Loading,
+            M::Menu,
+            M::Onfoot,
+            M::Eva,
+            M::Pilot,
+            M::Gunner,
+            M::Crew,
+        ])
+    );
     use starorg_telemetry::gamelog::EventKind as K;
     assert_eq!(
         ts_union(&ts, "GameLogEventKind"),
@@ -1000,4 +1044,60 @@ fn the_game_log_reader_stops_with_the_stream_and_a_new_stream_starts_its_own() {
     while rx.try_recv().is_ok() {}
     std::thread::sleep(Duration::from_millis(700));
     assert!(rx.try_recv().is_err(), "no Game.log view after the stop");
+}
+
+#[test]
+fn control_states_follow_the_latest_frame_and_read_no_data_without_one() {
+    let b = MockBackend::default();
+    let none = b.telemetry_control_states().unwrap();
+    assert!(none.stale && none.frame_age_s.is_none() && !none.caps_known);
+    assert_eq!(none.controls.len(), 100);
+    assert!(
+        none.controls
+            .iter()
+            .all(|c| c.reason.as_deref() == Some("no data"))
+    );
+    assert_eq!(none.groups.len(), 35);
+    configure(&b, ptu(), on(true));
+    let (s, rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    next_frame(&rx);
+    let v = b.telemetry_control_states().unwrap();
+    assert!(!v.stale, "a fresh frame");
+    assert!(v.frame_age_s.is_some_and(|a| a <= 3.0));
+    let lights = v
+        .controls
+        .iter()
+        .find(|c| c.action_name == "v_lights")
+        .unwrap();
+    assert!(lights.available && lights.verified && lights.text == "ON");
+    // the mock knows no game data: nothing is gated
+    let mining = v
+        .controls
+        .iter()
+        .find(|c| c.action_name == "v_set_mining_mode")
+        .unwrap();
+    assert!(mining.available);
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn control_state_unions_list_every_variant() {
+    use starorg_telemetry::controls::{Kind as K, Tone as T};
+    let ts = std::fs::read_to_string(app_src().join("telemetry.ts")).unwrap();
+    assert_eq!(
+        ts_union(&ts, "TelemetryControlTone"),
+        names(&[T::Lit, T::Muted, T::Na, T::Warn, T::Crit, T::Caution])
+    );
+    assert_eq!(
+        ts_union(&ts, "TelemetryControlKind"),
+        names(&[
+            K::Bool,
+            K::Enum,
+            K::Availability,
+            K::Annunciator,
+            K::Value,
+            K::AnyBool
+        ])
+    );
 }

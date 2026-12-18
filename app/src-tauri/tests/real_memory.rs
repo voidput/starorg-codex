@@ -123,6 +123,57 @@ fn the_limit_is_saved_in_config_toml_and_clamped() {
     assert!(!text.contains("memory_limit_gb"), "{text}");
 }
 
+/// A desktop without a tray: the host records what it was asked.
+#[derive(Clone, Default)]
+struct NoTray(Arc<std::sync::Mutex<Vec<starorg_core::config::WindowPrefs>>>);
+impl starorg_codex_app::tray::TrayHost for NoTray {
+    fn apply(&self, p: starorg_core::config::WindowPrefs) -> bool {
+        self.0.lock().unwrap().push(p);
+        false
+    }
+    fn available(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn window_switches_are_saved_in_config_toml_and_reach_the_tray() {
+    let f = fake();
+    let s = f.backend.window_settings().unwrap();
+    assert!(!s.close_to_tray && !s.minimize_to_tray && !s.start_minimized);
+    assert!(s.tray_available, "no host yet: nothing known against it");
+    let host = NoTray::default();
+    f.backend.tray_slot().set(host.clone());
+    assert!(!f.backend.window_settings().unwrap().tray_available);
+    let s = f
+        .backend
+        .set_window_settings(WindowSettingsRequest {
+            close_to_tray: true,
+            minimize_to_tray: true,
+            start_minimized: false,
+        })
+        .unwrap();
+    assert!(s.close_to_tray && s.minimize_to_tray && !s.tray_available);
+    assert_eq!(host.0.lock().unwrap().len(), 1);
+    let text = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    assert!(
+        text.contains("[window]")
+            && text.contains("close_to_tray = true")
+            && text.contains("minimize_to_tray = true")
+            && !text.contains("start_minimized"),
+        "{text}"
+    );
+    let off = WindowSettingsRequest {
+        close_to_tray: false,
+        minimize_to_tray: false,
+        start_minimized: false,
+    };
+    let s = f.backend.set_window_settings(off).unwrap();
+    assert!(!s.close_to_tray && !s.minimize_to_tray);
+    let text = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    assert!(!text.contains("[window]"), "{text}");
+}
+
 #[test]
 fn the_explorer_opens_under_the_default_limit() {
     let f = fake();

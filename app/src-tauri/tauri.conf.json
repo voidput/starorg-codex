@@ -17,8 +17,8 @@
         "title": "StarOrg Codex",
         "width": 1200,
         "height": 780,
-        "minWidth": 960,
-        "minHeight": 620,
+        "minWidth": 520,
+        "minHeight": 480,
         "decorations": true,
         "center": true
       }
@@ -75,7 +75,8 @@
     "linux": {
       "deb": {
         "recommends": [
-          "gstreamer1.0-plugins-good"
+          "gstreamer1.0-plugins-good",
+          "libayatana-appindicator3-1"
         ],
         "files": {
           "/usr/share/applications/starorg-codex-app.desktop": "linux/starorg-codex-app.desktop"
@@ -84,7 +85,9 @@
       "rpm": {
         "recommends": [
           "gstreamer1-plugins-good",
-          "gstreamer-plugins-good"
+          "gstreamer-plugins-good",
+          "libayatana-appindicator-gtk3",
+          "libayatana-appindicator3-1"
         ],
         "files": {
           "/usr/share/applications/starorg-codex-app.desktop": "linux/starorg-codex-app.desktop"

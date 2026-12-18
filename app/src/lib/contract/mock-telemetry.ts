@@ -29,6 +29,8 @@ export interface TelemetryMockData {
   gamelog?: L.GameLogView | null;
   /** The Rust mock's seeded join history. */
   sessions?: L.TelemetrySessions;
+  /** The Rust resolver's control states on the mock frame (shown while the mock streams). */
+  controlStates?: L.TelemetryControlStates;
 }
 
 export interface TelemetryMockCtx {
@@ -59,6 +61,7 @@ export interface TelemetryHandlers {
   telemetry_people_clear: H<Record<string, never>, L.GameLogView | null>;
   telemetry_sessions: H<Record<string, never>, L.TelemetrySessions>;
   telemetry_sessions_clear: H<Record<string, never>, L.TelemetrySessions>;
+  telemetry_control_states: H<Record<string, never>, L.TelemetryControlStates>;
 }
 
 const SERIES_KEYS: readonly L.TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen'];
@@ -363,7 +366,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     const show = (pos: number) => {
       const f = frameAt(pos);
       history.push(f.received_ms, f.snapshot);
-      emit({ session: me, status: null, frame: f, replay: clone(state), alerts: [], gamelog: null });
+      emit({ session: me, status: null, frame: f, replay: clone(state), alerts: [], gamelog: null, context: null });
     };
     const timer = every(100, () => {
       if (me !== session || !state.playing) return;
@@ -393,7 +396,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     r.state.ended = false;
     const f = mockFrame(template, 1, pos / 1000, { lights: true, gear: false, shields: true }, start + pos);
     history.push(f.received_ms, f.snapshot);
-    emit({ session, status: null, frame: f, replay: clone(r.state), alerts: [], gamelog: null });
+    emit({ session, status: null, frame: f, replay: clone(r.state), alerts: [], gamelog: null, context: null });
   }
 
   const triggersOn = () => settings.enabled && settings.triggers;
@@ -409,7 +412,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   }
   const sendGamelog = () => {
     const g = gamelogView();
-    if (g) emit({ session, status: null, frame: null, replay: null, alerts: [], gamelog: g });
+    if (g) emit({ session, status: null, frame: null, replay: null, alerts: [], gamelog: g, context: null });
   };
 
   let alertSettings: L.TelemetryAlertSettings = clone(data.alerts.settings);
@@ -434,6 +437,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     recent: clone(recent),
     recent_max: data.alerts.recent_max,
     evaluating: !!streaming && alertSettings.notifications !== 'off',
+    active: [],
     warnings: [],
   });
 
@@ -496,9 +500,9 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         if (me !== session) return;
         if (!started) {
           started = true;
-          emit({ session: me, status: { state: 'connecting' }, frame: null, replay: null, alerts: [], gamelog: null });
+          emit({ session: me, status: { state: 'connecting' }, frame: null, replay: null, alerts: [], gamelog: null, context: null });
           link = { state: 'connected' };
-          emit({ session: me, status: { state: 'connected' }, frame: null, replay: null, alerts: [], gamelog: null });
+          emit({ session: me, status: { state: 'connected' }, frame: null, replay: null, alerts: [], gamelog: null, context: null });
           sendGamelog();
           return;
         }
@@ -506,7 +510,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         const t = (Date.now() - t0) / 1000;
         const f = mockFrame(template, seq, t, st);
         took(me, f, req.channel);
-        emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null });
+        emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context: clone(data.frame.context ?? null) });
       });
       return status();
     },
@@ -567,7 +571,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         if (req.playing && r.state.ended) seek(r, 0);
         r.state.playing = req.playing;
       }
-      emit({ session, status: null, frame: null, replay: clone(r.state), alerts: [], gamelog: null });
+      emit({ session, status: null, frame: null, replay: clone(r.state), alerts: [], gamelog: null, context: null });
       return status();
     },
     telemetry_alerts: () => alertView(),
@@ -600,6 +604,17 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (!gamelogView()) return null;
       peopleCleared = true;
       return gamelogView();
+    },
+    telemetry_control_states: () => {
+      const base = data.controlStates;
+      if (!base) return { controls: [], groups: [], frame_age_s: null, stale: true, caps_known: false };
+      // A replay's frame never goes stale while it runs (paused or ended too): age 0, as the host.
+      if (replay !== null) return { ...clone(base), frame_age_s: 0, stale: false };
+      if (streaming !== null) return { ...clone(base), frame_age_s: 0.4, stale: false };
+      const noData = (c: L.TelemetryControlState): L.TelemetryControlState => ({
+        ...c, text: 'NO DATA', tone: 'na', on: null, lit: false, caution: false, available: false, reason: 'no data',
+      });
+      return { ...clone(base), controls: base.controls.map(noData), frame_age_s: null, stale: true, caps_known: false };
     },
   };
 

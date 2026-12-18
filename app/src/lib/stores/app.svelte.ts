@@ -10,6 +10,7 @@ import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
 import { applyAppearance } from '@/lib/theme';
+import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
 import { findNav, isScreen, type ScreenId } from '@/lib/nav';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
@@ -67,6 +68,8 @@ class AppState {
   /** An Enhancements tab (e.g. 'blueprints') the Enhancements screen opens on its next open. */
   enhancementsTab = $state<string | null>(null);
   pending = $state.raw<Pending | null>(null);
+  /** The last Interface size change, for the shell's polite live region. */
+  scaleNote = $state('');
 
   install = $derived(this.overview?.installs.find((i) => i.id === this.installId) ?? this.overview?.installs[0] ?? null);
   channels = $derived(this.install?.channels ?? []);
@@ -108,7 +111,10 @@ class AppState {
 
   async loadSettings(): Promise<void> {
     try {
-      this.settings = await api.getSettings();
+      const s = await api.getSettings();
+      // Settings from before Interface size have no value: 100%.
+      s.appearance.ui_scale = normalizeUiScale(s.appearance.ui_scale);
+      this.settings = s;
       applyAppearance(this.settings.appearance);
     } catch (e) {
       toast('error', 'Could not read settings', toContractError(e).message);
@@ -130,6 +136,23 @@ class AppState {
       return false;
     }
   }
+
+  /**
+   * Interface size (Settings → Appearance, Ctrl+= / Ctrl+- / Ctrl+0, the palette): saved at
+   * once; Rust zooms the window when the save lands. Says the new size for screen readers.
+   */
+  setUiScale(p: UiScale | ((current: number) => UiScale)): Promise<void> {
+    // One save at a time, each from the last saved size: quick key repeats step in order.
+    this.scaleQueue = this.scaleQueue.then(async () => {
+      const s = this.settings;
+      if (!s) return;
+      const next = typeof p === 'function' ? p(s.appearance.ui_scale) : p;
+      if (s.appearance.ui_scale === next) return;
+      if (await this.saveSettings({ ...s, appearance: { ...s.appearance, ui_scale: next } })) this.scaleNote = `Interface size ${uiScaleLabel(next)}`;
+    });
+    return this.scaleQueue;
+  }
+  private scaleQueue: Promise<void> = Promise.resolve();
 
   /** Run `proceed` now, or after the unsaved-changes dialog when a screen holds a draft. */
   private guarded(kind: Pending['kind'], what: string, proceed: () => void): void {

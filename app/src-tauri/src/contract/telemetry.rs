@@ -35,11 +35,16 @@
 use super::types::*;
 use super::{BackendState, run};
 use serde::{Deserialize, Serialize};
+pub use starorg_telemetry::controls::{
+    ControlState as TelemetryControlState, ControlStatesView as TelemetryControlStates,
+    GroupInfo as TelemetryControlGroup,
+};
 use starorg_telemetry::frames::Frame;
 pub use starorg_telemetry::gamelog::{GameLogView, LeftReason, Stint as TelemetryStint};
 pub use starorg_telemetry::history::{HistoryView as TelemetryHistory, Series as TelemetrySeries};
 use starorg_telemetry::live::{LinkStatus, LiveEvent};
 pub use starorg_telemetry::record::RecordingInfo as TelemetryRecording;
+pub use starorg_telemetry::shipcaps::ShipCaps as TelemetryShipCaps;
 use starorg_telemetry::trigger::{Refusal, TriggerOutcome, TriggerableAction};
 use tauri::Emitter;
 
@@ -447,7 +452,14 @@ pub struct TelemetryEvent {
     pub alerts: Vec<TelemetryAlert>,
     /// The Game.log reader's whole view, sent when it changed (at most twice a second).
     pub gamelog: Option<Box<GameLogView>>,
+    /// The debounced game context of a live stream (`starorg_telemetry::context`), on its
+    /// frames and status changes, and while it has no recent frame; none in a replay.
+    pub context: Option<TelemetryContext>,
 }
+
+/// What the player is doing (`offline`, `loading`, `menu`, `onfoot`, `eva`, `pilot`,
+/// `gunner`, `crew`), the vehicle type, ship class and master mode, and since when (Unix s).
+pub type TelemetryContext = starorg_telemetry::context::ContextView;
 
 impl TelemetryEvent {
     pub fn of(session: u64, ev: LiveEvent) -> Self {
@@ -459,6 +471,7 @@ impl TelemetryEvent {
                 replay: None,
                 alerts: Vec::new(),
                 gamelog: None,
+                context: None,
             },
             LiveEvent::Frame(f) => Self {
                 session,
@@ -467,6 +480,7 @@ impl TelemetryEvent {
                 replay: None,
                 alerts: Vec::new(),
                 gamelog: None,
+                context: None,
             },
         }
     }
@@ -479,6 +493,7 @@ impl TelemetryEvent {
             replay: None,
             alerts: Vec::new(),
             gamelog: Some(Box::new(view)),
+            context: None,
         }
     }
 }
@@ -501,7 +516,7 @@ pub use starorg_telemetry::alerts::{
 pub struct TelemetryAlertRule {
     pub id: String,
     pub description: String,
-    /// `threshold`, `transition`, `edge` or `composite`.
+    /// `threshold`, `transition`, `edge`, `composite` or `event` (a Game.log or game event).
     pub kind: String,
     pub severity: AlertSeverity,
     pub scope: AlertScope,
@@ -539,6 +554,9 @@ pub struct TelemetryAlerts {
     pub recent_max: u32,
     /// A stream runs and notifications are on: frames are being checked.
     pub evaluating: bool,
+    /// Rules whose condition holds in the latest frame, fired or not (empty while nothing is
+    /// evaluated).
+    pub active: Vec<String>,
     /// Saved overrides that no longer fit a rule (skipped).
     pub warnings: Vec<String>,
 }
@@ -615,6 +633,18 @@ pub trait TelemetryBackend {
     }
     /// After a Clear: Settings > Storage measures again, Activity notes it (real backend).
     fn telemetry_sessions_cleared(&self) {}
+    /// Every mapped action's state on the latest frame (the Actions panel polls it about once
+    /// a second while visible; it never rides on the frame event, being several times its
+    /// size). Reading only: nothing is sent to the game.
+    fn telemetry_control_states(&self) -> CmdResult<TelemetryControlStates> {
+        Ok(self
+            .telemetry_host()
+            .control_states(|class| self.telemetry_ship_caps(class)))
+    }
+    /// What game data says a ship class can do (`None`: unknown, so nothing is gated).
+    fn telemetry_ship_caps(&self, _class_name: &str) -> Option<TelemetryShipCaps> {
+        None
+    }
     /// The stream host of this backend.
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
 }
@@ -651,6 +681,7 @@ telemetry_commands! {
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
     telemetry_sessions_clear() -> TelemetrySessions;
+    telemetry_control_states() -> TelemetryControlStates;
 }
 
 /// The stream's events go to the window as [`TELEMETRY_EVENT`].
@@ -706,4 +737,5 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_people_clear",
     "telemetry_sessions",
     "telemetry_sessions_clear",
+    "telemetry_control_states",
 ];

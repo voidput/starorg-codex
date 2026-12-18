@@ -11,7 +11,8 @@
  * States for renders (channel names): `&running=LIVE` (game running), `&interrupted=LIVE`,
  * `&foreign=LIVE` (another tool's file in place), `&builderr=LIVE`, `&channels=5`,
  * `&installs=0` (nothing found), `&fail=overview`, `&log=empty`, `&nobackups=LIVE`,
- * `&accent=<accent>`, `&palette=black`. Slow and failing calls: `&slow=<cmd>:<ms>,...`,
+ * `&accent=<accent>`, `&palette=black`, `&scale=<percent>` (the Interface size value only: no
+ * webview to zoom in a browser). Slow and failing calls: `&slow=<cmd>:<ms>,...`,
  * `&failonce=<cmd>,...` (fails the first call, then works: Retry; plan_setup answers as the real
  * backend does, Ok with a game-data warning and zero counts), `&busy=<n>` (n plan_setup calls
  * find another process reading), `&preview=nodata` (no game data
@@ -38,6 +39,7 @@ import type { Args, Command, Result, Transport } from './client';
 import { ContractError } from './client';
 import samples from './samples.gen.json';
 import { serial } from '../loadstate';
+import { isUiScale, normalizeUiScale } from '../uiscale';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
 import { mockFinder, seedOwned } from './mock-finder';
@@ -74,6 +76,7 @@ const SAMPLES = samples as unknown as {
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
+  window_settings: T.WindowSettings;
   obtain_status: T.ObtainStatus;
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
@@ -104,6 +107,8 @@ const SAMPLES = samples as unknown as {
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_gamelog: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
+  /** Absent from samples written before the control-states command. */
+  telemetry_control_states?: T.TelemetryControlStates;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -232,6 +237,7 @@ function presetProfile(p: T.Preset): T.Profile {
     obtain_shops: all,
     obtain_prices: all,
     missing_names: true,
+    repair_time: all,
     lines_off: [],
     stats_above: false,
     header: '--- STATS ---',
@@ -561,6 +567,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   }
   const defaultSync = (): T.StarOrgSettings => ({ environment: 'production', import_game_log: true, push_blueprints: false, pull_blueprints: false, pull_fleet: false, auto_sync: false });
   let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync() };
+  // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
+  settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
   const signedOut = { connected: false, user: null, guild: null, guild_id: null, guilds: [] as T.StarOrgGuild[], expires: null, token_store: null };
   const starorg: T.StarOrgStatus = { ...clone(SAMPLES.starorg_status), ...signedOut, expired: false, sync_characters: [] };
   const signIn = () =>
@@ -572,6 +580,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   if (params.get('hooks') === 'nolug') hooks = { ...hooks, scripts: hooks.scripts.map((x) => ({ ...x, path: null, is_link: false, status: { state: 'missing' } })) };
   let mcp: T.McpStatus = clone(params.get('mcp') === 'on' ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status);
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
+  // `?tray=none`: a desktop without a system tray (Settings > Window says so).
+  let windowSettings: T.WindowSettings = { ...SAMPLES.window_settings, tray_available: params.get('tray') !== 'none' };
   let memory: T.MemoryStatus = memoryView(SAMPLES.memory_status, Number(params.get('memory')) || null);
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
@@ -854,7 +864,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions },
+    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, controlStates: SAMPLES.telemetry_control_states },
     { fail: (c, m) => fail(c, m), log: (m, ch) => addLog('info', null, ch, m) },
   );
   const teleParam = params.get('telemetry');
@@ -1336,6 +1346,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     activity: ({ limit }) => clone(log.slice(-limit).reverse()),
     get_settings: () => clone(settings),
     save_settings: ({ req }) => {
+      if (!isUiScale(req.appearance.ui_scale)) fail('invalid', 'Pick one of the interface sizes.');
       // Tokens are per environment: switching signs out (the UI asks first).
       const envChanged = settings.starorg.environment !== req.starorg.environment;
       settings = clone(req);
@@ -1637,6 +1648,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(mcp);
     },
     memory_status: () => clone(memory),
+    window_settings: () => clone(windowSettings),
+    set_window_settings: ({ req }) => {
+      windowSettings = { ...req, tray_available: windowSettings.tray_available };
+      return clone(windowSettings);
+    },
     storage_status: () => storageView(),
     storage_measure: () => storageView(),
     storage_clear_assets: () => {

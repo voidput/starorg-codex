@@ -299,6 +299,13 @@ export type GameLogEventKind =
   | 'spawned'
   | 'respawned';
 
+/** Mirrors `starorg_telemetry::gamelog::EventData`: typed fields of some events (class names and counts only). */
+export type GameLogEventData =
+  | { type: 'qt_arrived'; class: string; own: boolean }
+  | { type: 'nearby_ship'; count: number; class: string | null; classes: string[] }
+  | { type: 'zone'; kind: string }
+  | { type: 'corpse_items'; count: number };
+
 /** One line of the Events panel; never carries an entity id, an address or a handle. */
 export interface GameLogEvent {
   seq: number;
@@ -306,6 +313,8 @@ export interface GameLogEvent {
   /** Log time, Unix ms. */
   t_ms: number | null;
   detail: string;
+  /** Typed fields for some kinds; null for the others. */
+  data: GameLogEventData | null;
 }
 
 export interface GameLogSession {
@@ -318,13 +327,28 @@ export interface GameLogSession {
   system: string | null;
   joined_ms: number | null;
   log_started: string | null;
+  /** `legacy` for the 5.0 login queue; cleared on join. */
+  queue_name: string | null;
   queue_position: number | null;
   queue_eta_s: number | null;
+  /** Log time of the last queue line, Unix ms. */
+  queue_at_ms: number | null;
   /** up | down */
   hub: string | null;
+  /** The hub line's status / initiate code. */
+  hub_status: number | null;
+  hub_at_ms: number | null;
   disconnects: number;
   last_disconnect_reason: string | null;
+  /** The disconnect line's cause code. */
+  last_disconnect_cause: number | null;
+  last_disconnect_at_ms: number | null;
+  last_disconnect_uptime_s: number | null;
   last_disconnect_expected: boolean | null;
+  /** Seconds the last loading screen stayed up. */
+  last_load_s: number | null;
+  /** Seconds the last login handshake took. */
+  login_s: number | null;
 }
 
 export interface GameLogZone {
@@ -358,7 +382,8 @@ export interface GameLogSignals {
   jurisdiction: string | null;
   location: string | null;
   qt: GameLogQt;
-  own_ship: { class: string; display: string } | null;
+  /** source: telemetry (the frame's vehicle) | game_log (the last seat release); the newer wins. */
+  own_ship: { class: string; display: string; source: string } | null;
   nearby: GameLogNearby[];
   nearby_count: number;
   nearby_classes: number;
@@ -397,6 +422,8 @@ export interface GameLogView {
   found: boolean;
   rotations: number;
   last_line_ms: number | null;
+  /** When Game.log was last written (Unix ms); null for the mock or without a file. */
+  log_written_ms: number | null;
   session: GameLogSession;
   signals: GameLogSignals;
   /** Oldest first, at most 200. */
@@ -453,6 +480,23 @@ export interface TelemetryEvent {
   alerts: TelemetryAlert[];
   /** The Game.log reader's view, when it changed (at most twice a second). */
   gamelog: GameLogView | null;
+  /** The debounced game context of a live stream, on its frames and status changes; null in a replay. */
+  context: TelemetryContext | null;
+}
+
+/** What the player is doing (held 1.5 s before it changes, going offline 5 s). */
+export type ContextMode = 'offline' | 'loading' | 'menu' | 'onfoot' | 'eva' | 'pilot' | 'gunner' | 'crew';
+
+export interface TelemetryContext {
+  mode: ContextMode;
+  /** ship | ground | gravlev | boat */
+  vehicle_type: string | null;
+  /** Ship class (never an entity id). */
+  ship: string | null;
+  /** nav | scm | stealth */
+  master: string | null;
+  /** Unix seconds it was committed; null before the first frame. */
+  since: number | null;
 }
 
 /** Their own choice, off by default; Metrics never turns them on. */
@@ -493,7 +537,7 @@ export interface TelemetryAlertSettings {
 export interface TelemetryAlertRule {
   id: string;
   description: string;
-  /** threshold | transition | edge | composite */
+  /** threshold | transition | edge | composite | event */
   kind: string;
   severity: AlertSeverity;
   scope: AlertScope;
@@ -523,12 +567,61 @@ export interface TelemetryAlerts {
   recent_max: number;
   /** A stream runs and notifications are on. */
   evaluating: boolean;
+  /** Rule ids whose condition holds in the latest frame, fired or not. */
+  active: string[];
   /** Saved overrides that no longer fit (skipped). */
   warnings: string[];
 }
 
 export interface TelemetryAlertTestRequest {
   rule: string;
+}
+
+/** Colour class of an action button; the text is always there too (crates/starorg-telemetry controls.rs). */
+export type TelemetryControlTone = 'lit' | 'muted' | 'na' | 'warn' | 'crit' | 'caution';
+
+/** One mapped action's state on the latest frame (the bridge's `/api/control-states` entry). */
+export interface TelemetryControlState {
+  action_name: string;
+  group: string;
+  /** At most 24 characters: `DOWN`, `NAV · SPOOLING`, `NO DATA`, `NO SHIP`, `NO MINING`, `N/A`. */
+  text: string;
+  tone: TelemetryControlTone;
+  /** Two-state groups: on or off; null for values, cycles and unknown states. */
+  on: boolean | null;
+  /** The action matches the current state. */
+  lit: boolean;
+  /** A state the pilot normally does not want (gear down in flight, doors open, shields off). */
+  caution: boolean;
+  /** The field was seen changing in a recording (false: shown with a `?`). */
+  verified: boolean;
+  available: boolean;
+  /** `no data` | `no ship` | `no <capability>` | `absent`; null when available. */
+  reason: string | null;
+}
+
+/** How a map group reads its field. */
+export type TelemetryControlKind = 'bool' | 'enum' | 'availability' | 'annunciator' | 'value' | 'any_bool';
+
+/** What the panel shows about a group besides its state. */
+export interface TelemetryControlGroup {
+  id: string;
+  kind: TelemetryControlKind;
+  verified: boolean;
+  note: string | null;
+  known_issue: string | null;
+}
+
+/** `telemetry_control_states`: every mapped action resolved against the latest frame. */
+export interface TelemetryControlStates {
+  controls: TelemetryControlState[];
+  groups: TelemetryControlGroup[];
+  /** Seconds since the latest frame; null before the first. */
+  frame_age_s: number | null;
+  /** No frame for over 3 s: every state reads NO DATA. */
+  stale: boolean;
+  /** Game data knew the ship class (needed for NO MINING and the like). */
+  caps_known: boolean;
 }
 
 export interface TelemetryCommandMap {
@@ -551,6 +644,7 @@ export interface TelemetryCommandMap {
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
   telemetry_sessions_clear: [Record<string, never>, TelemetrySessions];
+  telemetry_control_states: [Record<string, never>, TelemetryControlStates];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -574,6 +668,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_control_states',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -607,4 +702,6 @@ export const telemetryApi = {
   /** The server and shard join history, newest first. */
   sessions: () => call('telemetry_sessions', none),
   clearSessions: () => call('telemetry_sessions_clear', none),
+  /** Every mapped action's state on the latest frame (poll while the Actions panel shows). */
+  controlStates: () => call('telemetry_control_states', none),
 };

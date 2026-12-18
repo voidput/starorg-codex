@@ -254,7 +254,7 @@
           />
         </div>
         {#if st.settings.triggers}
-          <p class="text-muted-foreground text-[12px]">Each session asks before the first press; self destruct, eject and power off ask every time.</p>
+          <p class="text-muted-foreground text-[12px]">Presses are sent at once; self destruct, eject, emergency exit and power off ask every time.</p>
           <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> A press acts in your game at once, as if you pressed the key. Use it only while you can see the game.</p>
         {/if}
         <div class="grid gap-1.5">

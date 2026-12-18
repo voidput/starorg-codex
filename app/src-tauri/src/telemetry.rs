@@ -46,8 +46,10 @@ use crate::contract::telemetry::{
     TelemetryRefusal, TelemetryReplayState, TelemetrySchemaInfo, TelemetryTriggerResult,
 };
 use crate::contract::types::ChannelRef;
+use starorg_telemetry::alerts::EventInput;
 use starorg_telemetry::alerts::{self, Alert, AlertEngine, AlertSettings, Notifications, Trigger};
-use starorg_telemetry::client::{LoopbackAddr, TelemetryClient};
+use starorg_telemetry::client::{LoopbackAddr, Passphrase, TelemetryClient};
+use starorg_telemetry::context::{ContextTracker, FrameEvents};
 use starorg_telemetry::frames::{Frame, Snapshot, UI_INTERVAL};
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
 use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
@@ -76,6 +78,8 @@ enum Source {
     Game {
         schema: Arc<Schema>,
         addr: LoopbackAddr,
+        /// The game's passphrase (5.0.203+), read when the stream was started.
+        pass: Option<Passphrase>,
     },
     /// The synthetic generator; trigger presses flip its state.
     Mock {
@@ -202,7 +206,21 @@ struct Running {
     /// Where the stream's events go (the Game.log reader sends there too).
     sink: Option<Sink>,
     gamelog: Option<GameLogTask>,
+    context: LiveContext,
 }
+
+/// The live stream's game context ([`starorg_telemetry::context`]) and the frames' own game
+/// events (which also go through the event rules).
+#[derive(Default)]
+struct LiveContext {
+    tracker: ContextTracker,
+    events: FrameEvents,
+    /// When the stream's latest frame came (`None` before its first).
+    last_frame: Option<Instant>,
+}
+
+/// How often a live stream is checked for going stale (no frame of its own says so).
+const STALE_CHECK: Duration = Duration::from_millis(500);
 
 /// The alert engine of the running stream and how alerts are delivered.
 struct AlertHub {
@@ -284,6 +302,91 @@ impl AlertHub {
         self.recent.truncate(RECENT_MAX);
         fired
     }
+
+    /// The alerts of one Game.log or game event at `now` (Unix seconds); none while
+    /// notifications are off.
+    fn event(&mut self, ev: &EventInput, now: f64, at_ms: u64) -> Vec<Alert> {
+        if self.notifications == Notifications::Off {
+            return Vec::new();
+        }
+        let fired: Vec<Alert> = self
+            .engine
+            .evaluate_event(ev, now, at_ms)
+            .into_iter()
+            .map(|a| deliver(a, self.notifications, self.speech))
+            .collect();
+        for a in &fired {
+            self.recent.push_front(a.clone());
+        }
+        self.recent.truncate(RECENT_MAX);
+        fired
+    }
+}
+
+/// The context after `ev` of the live stream, and the alerts the frame's own game events fire.
+/// Only `Connected` is live; a frame reads the game state it carries.
+fn live_context(
+    r: &mut Running,
+    ev: &LiveEvent,
+) -> (crate::contract::telemetry::TelemetryContext, Vec<Alert>) {
+    match ev {
+        LiveEvent::Frame(f) => {
+            let now = f.received_ms as f64 / 1000.0;
+            r.context.last_frame = Some(Instant::now());
+            let new = r.context.events.push(&f.raw, now);
+            let c = &mut r.context;
+            let view = c
+                .tracker
+                .update(Some(&f.raw), true, c.events.events(), now)
+                .context;
+            let alerts = new
+                .iter()
+                .flat_map(|e| {
+                    r.alerts
+                        .event(&EventInput::frame(&e.kind), now, f.received_ms)
+                })
+                .collect();
+            (view, alerts)
+        }
+        LiveEvent::Status(s) => {
+            let live = matches!(s, LinkStatus::Connected);
+            if !live {
+                r.alerts.engine.clear_active();
+            }
+            let now = now_ms() as f64 / 1000.0;
+            let c = &mut r.context;
+            let view = c.tracker.update(None, live, c.events.events(), now).context;
+            (view, Vec::new())
+        }
+    }
+}
+
+/// A live stream with no frame for over [`starorg_telemetry::controls::STALE_S`] (or not
+/// connected): nothing holds any more (`active_now` empties) and the context tracker is
+/// advanced to `now` (Unix s) without a frame, so it goes offline after its hold, as
+/// sc-telemetry's `context_view()` / `evaluate_frame(stale=True)` do on every read. Returns
+/// the context then, `None` while frames are fresh or with no live stream (a replay has none).
+fn stale_context(
+    r: &mut Running,
+    now: f64,
+) -> Option<crate::contract::telemetry::TelemetryContext> {
+    if r.target.is_none() || r.replay.is_some() {
+        return None;
+    }
+    let fresh = matches!(r.link, LinkStatus::Connected)
+        && r.context
+            .last_frame
+            .is_some_and(|t| t.elapsed().as_secs_f64() <= starorg_telemetry::controls::STALE_S);
+    if fresh {
+        return None;
+    }
+    r.alerts.engine.clear_active();
+    let c = &mut r.context;
+    Some(
+        c.tracker
+            .update(None, false, c.events.events(), now)
+            .context,
+    )
 }
 
 impl Default for Running {
@@ -301,6 +404,7 @@ impl Default for Running {
             alerts: AlertHub::default(),
             sink: None,
             gamelog: None,
+            context: LiveContext::default(),
         }
     }
 }
@@ -365,6 +469,15 @@ impl RecSlot {
     }
 }
 
+/// The latest frame kept for the control states.
+#[derive(Clone)]
+struct Kept {
+    at: Instant,
+    raw: serde_json::Value,
+    /// The replay session it came from; `None`: a live stream.
+    replay: Option<u64>,
+}
+
 /// The running stream, if any, the trigger gate, the graphs' history and the recorder.
 /// Cheap to clone (shared state).
 #[derive(Clone)]
@@ -374,6 +487,9 @@ pub struct TelemetryHost {
     rec: Arc<Mutex<RecSlot>>,
     /// The server and shard join history (a file in the data folder; memory on the mock).
     sessions: Arc<Mutex<Store>>,
+    /// The latest frame (live or replay), when it came and the replay session it came from
+    /// (`None`: live), for the control states.
+    latest: Arc<Mutex<Option<Kept>>>,
 }
 
 impl Default for TelemetryHost {
@@ -505,7 +621,7 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
                 Trigger::Transition { path, .. } | Trigger::Edge { path, .. } => {
                     (Some(path.clone()), None)
                 }
-                Trigger::Composite { .. } => (None, None),
+                Trigger::Composite { .. } | Trigger::Event { .. } => (None, None),
             };
             TelemetryAlertRule {
                 id: r.id.clone(),
@@ -531,13 +647,22 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
             }
         })
         .collect();
-    let r = lock(&host.state);
+    let mut r = lock(&host.state);
+    if r.source.is_some() {
+        // A stale stream holds nothing (the watcher sends the context it brings).
+        stale_context(&mut r, now_ms() as f64 / 1000.0);
+    }
     TelemetryAlerts {
         settings: a.clone(),
         rules: view,
         recent: r.alerts.recent.iter().cloned().collect(),
         recent_max: RECENT_MAX as u32,
         evaluating: r.source.is_some() && r.alerts.notifications != Notifications::Off,
+        active: if r.source.is_some() && r.alerts.notifications != Notifications::Off {
+            r.alerts.engine.active_now().to_vec()
+        } else {
+            Vec::new()
+        },
         warnings,
     }
 }
@@ -562,7 +687,52 @@ impl TelemetryHost {
             history: Arc::default(),
             rec: Arc::new(Mutex::new(RecSlot::new(recordings))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
+            latest: Arc::default(),
         }
+    }
+
+    /// Keep a frame for [`Self::control_states`]; `replay`: the replay session it is from.
+    fn keep_latest(&self, f: &Frame, replay: Option<u64>) {
+        *lock(&self.latest) = Some(Kept {
+            at: Instant::now(),
+            raw: f.raw.clone(),
+            replay,
+        });
+    }
+
+    /// Every mapped action resolved against the latest frame (`NO DATA` once a live one is
+    /// older than [`starorg_telemetry::controls::STALE_S`]), with the ship's capabilities
+    /// from game data when `caps` knows its class. Pure reading: no action is sent. The frame
+    /// of the replay still running never goes stale (paused, ended or in a long recorded gap,
+    /// it is still what the replay shows; its age reads 0); once the replay stops the age
+    /// rule applies to it.
+    pub fn control_states(
+        &self,
+        caps: impl FnOnce(&str) -> Option<starorg_telemetry::shipcaps::ShipCaps>,
+    ) -> starorg_telemetry::controls::ControlStatesView {
+        use starorg_telemetry::controls;
+        let latest = lock(&self.latest).clone();
+        let playing = latest.as_ref().and_then(|k| k.replay).is_some_and(|s| {
+            let r = lock(&self.state);
+            r.session == s && r.replay.is_some()
+        });
+        let latest = latest.map(|k| {
+            let age = if playing {
+                0.0
+            } else {
+                k.at.elapsed().as_secs_f64()
+            };
+            (k.raw, age)
+        });
+        let ship = latest
+            .as_ref()
+            .and_then(|(raw, _)| controls::class_name(raw))
+            .and_then(caps);
+        controls::view(
+            controls::embedded(),
+            latest.as_ref().map(|(raw, age)| (raw, *age)),
+            ship.as_ref().map(|c| c as &dyn controls::CapLookup),
+        )
     }
 
     /// Replace the recordings' bounds (tests).
@@ -627,6 +797,7 @@ impl TelemetryHost {
         lock(&self.rec).close(r.session);
         // A new stream starts with a baseline, never with what the last one saw.
         r.alerts.engine.reset();
+        r.context = LiveContext::default();
         if let Some(g) = r.gamelog.take() {
             g.stop();
         }
@@ -653,30 +824,43 @@ impl TelemetryHost {
     /// frame of a live stream also goes into the history, with "Record sessions" on the
     /// recording, and through the alerts (none while Notifications is Off).
     fn forward(&self, sink: &Sink, session: u64, ev: LiveEvent) -> bool {
-        let (meta, alerts) = {
+        let (meta, alerts, context) = {
             let mut r = lock(&self.state);
             if r.session != session {
                 return false;
             }
-            let alerts = match &ev {
+            let mut alerts = match &ev {
                 LiveEvent::Status(s) => {
                     r.link = s.clone();
                     Vec::new()
                 }
                 LiveEvent::Frame(f) => r.alerts.frame(f),
             };
+            let (context, more) = live_context(&mut r, &ev);
+            alerts.extend(more);
+            // The frame's vehicle is an own-ship source for the Game.log reader (a no-op unless
+            // it changed; its name stays inside the reader).
+            if let LiveEvent::Frame(f) = &ev
+                && let (Some(g), Some(ship)) = (&r.gamelog, &f.snapshot.ship)
+            {
+                lock(&g.shared)
+                    .log
+                    .set_telemetry_vehicle(ship.name.as_deref(), ship.class_name.as_deref());
+            }
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
-            ((channel, key), alerts)
+            ((channel, key), alerts, context)
         };
         if let LiveEvent::Frame(f) = &ev {
             lock(&self.history).push(f.received_ms, &f.snapshot);
+            self.keep_latest(f, None);
             if let (Some(channel), Some(key)) = meta {
                 self.record_frame(session, &channel, &key, f);
             }
         }
         let mut e = TelemetryEvent::of(session, ev);
         e.alerts = alerts;
+        e.context = Some(context);
         sink(e);
         true
     }
@@ -939,6 +1123,7 @@ impl TelemetryHost {
         target: ChannelRef,
         schema: Arc<Schema>,
         addr: LoopbackAddr,
+        pass: Option<Passphrase>,
         sink: Sink,
     ) {
         let mut r = lock(&self.state);
@@ -947,13 +1132,63 @@ impl TelemetryHost {
         r.source = Some(Source::Game {
             schema: schema.clone(),
             addr,
+            pass: pass.clone(),
         });
         r.link = LinkStatus::Connecting;
         let host = self.clone();
-        let fut = live::run(schema, addr, LiveOptions::default(), move |ev| {
+        let opts = LiveOptions {
+            passphrase: pass,
+            ..LiveOptions::default()
+        };
+        let watch_sink = sink.clone();
+        let fut = live::run(schema, addr, opts, move |ev| {
             host.forward(&sink, session, ev)
         });
         r.task = Some(Task::Live(tauri::async_runtime::spawn(fut)));
+        drop(r);
+        self.watch_stale(session, watch_sink);
+    }
+
+    /// While stream `session` runs: every [`STALE_CHECK`], a stream with no recent frame
+    /// empties `active_now` and advances the context without a frame ([`stale_context`]),
+    /// sending the context when it differs from the last one sent from here. Ends with the
+    /// session.
+    fn watch_stale(&self, session: u64, sink: Sink) {
+        let state = self.state.clone();
+        // Without the thread, reads (`alerts_view`) still empty `active_now`.
+        let _ = std::thread::Builder::new()
+            .name("starorg-telemetry-stale".into())
+            .spawn(move || {
+                let mut sent = None;
+                loop {
+                    std::thread::sleep(STALE_CHECK);
+                    let ctx = {
+                        let mut r = lock(&state);
+                        if r.session != session {
+                            return;
+                        }
+                        stale_context(&mut r, now_ms() as f64 / 1000.0)
+                    };
+                    let Some(ctx) = ctx else {
+                        // Fresh frames carry the context; after them it is sent again.
+                        sent = None;
+                        continue;
+                    };
+                    if sent.as_ref() == Some(&ctx) {
+                        continue;
+                    }
+                    sent = Some(ctx.clone());
+                    sink(TelemetryEvent {
+                        session,
+                        status: None,
+                        frame: None,
+                        replay: None,
+                        alerts: Vec::new(),
+                        gamelog: None,
+                        context: Some(ctx),
+                    });
+                }
+            });
     }
 
     /// Stream the synthetic generator: about 20 frames a second like the game, throttled to
@@ -1032,6 +1267,7 @@ impl TelemetryHost {
         r.actions_error = None;
         r.gate.clear_actions();
         r.alerts.engine.reset();
+        r.context = LiveContext::default();
     }
 
     /// Play recording `name` into `sink` in place of a stream (from the start, playing, at
@@ -1173,6 +1409,7 @@ impl TelemetryHost {
             replay: Some(state),
             alerts: Vec::new(),
             gamelog: None,
+            context: None,
         });
         true
     }
@@ -1209,6 +1446,7 @@ impl TelemetryHost {
                 };
                 if let Some(f) = &f {
                     lock(&self.history).push(f.received_ms, &f.snapshot);
+                    self.keep_latest(f, Some(session));
                 }
                 if !self.emit_replay(sink, session, f, state) {
                     return;
@@ -1258,6 +1496,7 @@ impl TelemetryHost {
             };
             if let Some(f) = &f {
                 lock(&self.history).push(f.received_ms, &f.snapshot);
+                self.keep_latest(f, Some(session));
             }
             let due = last_emit.is_none_or(|l| l.elapsed() >= UI_INTERVAL) || i + 1 == n;
             if due && f.is_some() {
@@ -1376,6 +1615,8 @@ impl TelemetryHost {
             g.found = true;
         }
         let mut sent: Option<(u64, u64)> = None;
+        // The newest event seen by the event rules.
+        let mut last_seq = 0u64;
         let mut last_emit: Option<Instant> = None;
         let mut last_mock = Instant::now();
         let mut mock_i = 0u64;
@@ -1428,12 +1669,35 @@ impl TelemetryHost {
                 (due && sent != Some(v)).then(|| (v, g.view(rev)))
             };
             if let Some((v, view)) = view {
-                if stop.load(Ordering::Relaxed) || lock(state).session != session {
-                    return;
-                }
+                // New events through the event rules (an old one, of a log read from its
+                // start, fires nothing; nothing at all while Notifications is Off).
+                let newest = view.events.last().map_or(0, |e| e.seq);
+                let fresh: Vec<EventInput> = if newest < last_seq {
+                    Vec::new()
+                } else {
+                    view.events
+                        .iter()
+                        .filter(|e| e.seq > last_seq)
+                        .map(EventInput::from_log)
+                        .collect()
+                };
+                last_seq = newest;
+                let alerts: Vec<Alert> = {
+                    let mut r = lock(state);
+                    if stop.load(Ordering::Relaxed) || r.session != session {
+                        return;
+                    }
+                    let at = now_ms();
+                    fresh
+                        .iter()
+                        .flat_map(|e| r.alerts.event(e, at as f64 / 1000.0, at))
+                        .collect()
+                };
                 sent = Some(v);
                 last_emit = Some(Instant::now());
-                sink(TelemetryEvent::gamelog(session, view));
+                let mut e = TelemetryEvent::gamelog(session, view);
+                e.alerts = alerts;
+                sink(e);
             }
             // A big log is caught up in steps (4 MiB each, 200 ms apart, so a long Game.log at
             // the screen's open never holds a core while the game runs); otherwise one poll
@@ -1482,12 +1746,14 @@ impl TelemetryHost {
     fn with_client<T>(
         schema: Arc<Schema>,
         addr: LoopbackAddr,
+        pass: Option<Passphrase>,
         f: impl AsyncFnOnce(&mut TelemetryClient) -> Result<T, starorg_telemetry::client::ClientError>,
     ) -> Result<T, String> {
         tauri::async_runtime::block_on(async move {
             let mut c = TelemetryClient::connect(schema, addr)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.to_string())?
+                .with_passphrase(pass.as_ref());
             f(&mut c).await.map_err(|e| e.to_string())
         })
     }
@@ -1499,8 +1765,10 @@ impl TelemetryHost {
         let (fresh, error, from) = match &source {
             None => (Vec::new(), None, "none"),
             Some(Source::Mock { game, .. }) => (lock(game).actions().to_vec(), None, "mock"),
-            Some(Source::Game { schema, addr }) => {
-                match Self::with_client(schema.clone(), *addr, async |c| c.list_actions().await) {
+            Some(Source::Game { schema, addr, pass }) => {
+                match Self::with_client(schema.clone(), *addr, pass.clone(), async |c| {
+                    c.list_actions().await
+                }) {
                     Ok(a) => (a, None, "game"),
                     Err(e) => (Vec::new(), Some(e), "game"),
                 }
@@ -1574,9 +1842,11 @@ impl TelemetryHost {
             Some(Source::Mock { game, .. }) => {
                 Ok(lock(&game).trigger(action, hold_ms, Instant::now()))
             }
-            Some(Source::Game { schema, addr }) => {
+            Some(Source::Game { schema, addr, pass }) => {
                 let name = action.to_owned();
-                Self::with_client(schema, addr, async move |c| c.trigger(&name, hold_ms).await)
+                Self::with_client(schema, addr, pass, async move |c| {
+                    c.trigger(&name, hold_ms).await
+                })
             }
         };
         match sent {
@@ -1594,6 +1864,7 @@ impl TelemetryHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use starorg_telemetry::context::{Mode, OFFLINE_HOLD_S};
 
     fn target(ch: &str) -> ChannelRef {
         ChannelRef {
@@ -1776,12 +2047,103 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_or_ended_replay_keeps_its_control_states() {
+        let host = TelemetryHost::default();
+        host.set_caps(fast_caps());
+        host.set_record(true);
+        host.start_mock(target("PTU"), quiet());
+        until("frames recorded", || {
+            host.recordings().first().and_then(|r| r.duration_ms) >= Some(300)
+        });
+        host.stop();
+        let name = host.recordings()[0].name.clone();
+        let (sink, rx) = channel();
+        host.start_replay(&name, sink).unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        host.replay_control(Some(false), None, None).unwrap();
+        until("paused", || {
+            rx.try_iter()
+                .any(|e| e.replay.is_some_and(|r| !r.playing) && e.frame.is_none())
+        });
+        // Long after its frame, the paused replay still shows it.
+        let backdate = |h: &TelemetryHost| {
+            let mut k = lock(&h.latest);
+            let k = k.as_mut().expect("a replay frame kept");
+            k.at = Instant::now().checked_sub(Duration::from_secs(10)).unwrap();
+        };
+        backdate(&host);
+        let v = host.control_states(|_| None);
+        assert!(
+            !v.stale && v.frame_age_s == Some(0.0),
+            "{:?}",
+            v.frame_age_s
+        );
+        assert!(v.controls.iter().any(|c| c.text != "NO DATA"));
+        // Played to the end: the last frame stays.
+        host.replay_control(Some(true), None, Some(replay::MAX_SPEED))
+            .unwrap();
+        until("ended", || host.replay_state().is_some_and(|r| r.ended));
+        backdate(&host);
+        assert!(!host.control_states(|_| None).stale, "ended");
+        // Stopped: the age rule is back.
+        host.stop();
+        let v = host.control_states(|_| None);
+        assert!(v.stale && v.controls.iter().all(|c| c.text == "NO DATA"));
+        host.delete_recording(&name).unwrap();
+    }
+
+    #[test]
+    fn a_stream_without_frames_goes_offline_and_holds_nothing() {
+        let mut r = Running {
+            target: Some(target("PTU")),
+            link: LinkStatus::Connected,
+            alerts: hub(Notifications::InApp, false),
+            ..Running::default()
+        };
+        // 3 s of low boost: boost_low holds.
+        let mut ctx = None;
+        for i in 0..30u64 {
+            let mut f = boost(0.2, i);
+            f.received_ms = 1_000_000 + i * 100;
+            r.alerts.frame_at(&f, i as f64 * 0.1);
+            ctx = Some(live_context(&mut r, &LiveEvent::Frame(Box::new(f))).0);
+        }
+        let ctx = ctx.unwrap();
+        assert_ne!(ctx.mode, Mode::Offline);
+        assert!(!r.alerts.engine.active_now().is_empty());
+        let t = 1_003.0;
+        // Fresh frames: nothing to do.
+        assert!(stale_context(&mut r, t).is_none());
+        assert!(!r.alerts.engine.active_now().is_empty());
+        // Connected but no frame for 10 s: nothing holds; offline after its hold.
+        r.context.last_frame = Instant::now().checked_sub(Duration::from_secs(10));
+        let c = stale_context(&mut r, t + 1.0).unwrap();
+        assert!(r.alerts.engine.active_now().is_empty());
+        assert_eq!(c.mode, ctx.mode, "a short gap does not bounce the context");
+        let c = stale_context(&mut r, t + 1.0 + OFFLINE_HOLD_S).unwrap();
+        assert_eq!(c.mode, Mode::Offline);
+        // A replay has no live context.
+        r.replay = Some(Arc::new(Mutex::new(ReplayCtl {
+            name: "x".into(),
+            start_ms: 0,
+            duration_ms: 0,
+            position_ms: 0,
+            playing: false,
+            speed: 1.0,
+            ended: false,
+            seek: None,
+        })));
+        assert!(stale_context(&mut r, t + 20.0).is_none());
+    }
+
+    #[test]
     fn triggers_off_refuses_before_any_request() {
         let host = TelemetryHost::default();
         // A game source on a closed loopback port: any request would come back as an error.
         lock(&host.state).source = Some(Source::Game {
             schema: Arc::new(mock::schema()),
             addr: LoopbackAddr::localhost(1).unwrap(),
+            pass: None,
         });
         let r = host.trigger("v_toggle_lights", None, true, false);
         assert!(r.refused.is_some(), "{:?}", r.error);
@@ -1842,6 +2204,53 @@ mod tests {
         let mut h = hub(Notifications::InAppSound, true);
         let a = crossing(&mut h);
         assert_eq!(a[0].speech.as_deref(), Some("Boost twenty percent"));
+    }
+
+    #[test]
+    fn game_events_alert_only_with_notifications_on_and_frames_carry_the_context() {
+        // A frame's own death event goes through the event rules, once although it repeats.
+        let dead = |seq: u64| {
+            let mut f = boost(0.9, seq);
+            f.raw["events"] =
+                serde_json::json!({"events": [{"type": "GAME_EVENT_TYPE_ACTOR_DEAD"}]});
+            f
+        };
+        let mut r = Running::default();
+        let mut fired = Vec::new();
+        for i in 1..4 {
+            fired.extend(live_context(&mut r, &LiveEvent::Frame(Box::new(dead(i)))).1);
+        }
+        assert!(fired.is_empty(), "Notifications off: nothing");
+        let mut r = Running {
+            alerts: hub(Notifications::InApp, false),
+            ..Running::default()
+        };
+        let mut fired = Vec::new();
+        let mut ctx = None;
+        for i in 1..4 {
+            let (c, a) = live_context(&mut r, &LiveEvent::Frame(Box::new(dead(i))));
+            fired.extend(a);
+            ctx = Some(c);
+        }
+        assert_eq!(
+            fired.iter().map(|a| a.rule.as_str()).collect::<Vec<_>>(),
+            ["you_died"]
+        );
+        assert_eq!(r.alerts.recent.len(), 1);
+        // The first frame of a stream applies at once (offline -> anything).
+        assert!(ctx.is_some_and(|c| c.since.is_some()));
+        // A Game.log event: old ones (a log read from its start) fire nothing.
+        let mut h = hub(Notifications::InApp, false);
+        let ev = EventInput {
+            kind: "session_dropped".into(),
+            t_s: Some(1000.0),
+            fields: serde_json::json!({"detail": "test"})
+                .as_object()
+                .cloned()
+                .unwrap(),
+        };
+        assert!(h.event(&ev, 2000.0, 0).is_empty());
+        assert_eq!(h.event(&ev, 1001.0, 0)[0].text, "Disconnected: test");
     }
 
     #[test]

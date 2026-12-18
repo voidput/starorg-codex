@@ -7,13 +7,16 @@ import { readFileSync } from 'node:fs';
 import {
   LEFT_REASON,
   Latest,
+  CONTROL_GROUP_LABEL,
   SERIES,
-  actionState,
   annunciators,
   at,
   barWidth,
   clock,
   clockText,
+  contextWord,
+  controlChip,
+  controlIndex,
   durationText,
   eventLabel,
   eventTone,
@@ -47,9 +50,19 @@ import {
   windowStats,
   GAMELOG_LOCAL,
   TELEMETRY_LOCAL,
+  isLow,
+  pagePhase,
+  sectionPlan,
+  shipLabel,
+  sortWarnings,
+  statusHero,
+  type Annunciator,
+  type PagePhase,
+  pressWord,
 } from '../src/lib/telemetry.ts';
+import type { TelemetryControlGroup, TelemetryControlState } from '../src/lib/contract/telemetry.ts';
 import { createTelemetryMock, mockFrame, stamp, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
-import type { GameLogView, TelemetryActions, TelemetrySessions, TelemetryEvent, TelemetryHistory, TelemetryRecordings, TelemetryStatus, TelemetryTriggerResult } from '../src/lib/contract/telemetry.ts';
+import type { CvarState, LinkStatus, GameLogView, TelemetryActions, TelemetrySessions, TelemetryEvent, TelemetryHistory, TelemetryRecordings, TelemetryStatus, TelemetryTriggerResult } from '../src/lib/contract/telemetry.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const frameEv = samples.telemetry_event_frame as TelemetryEvent;
@@ -112,23 +125,74 @@ test('systems and annunciators come from the frame', () => {
   assert.deepEqual(ids, ['oxygen', 'fuel', 'shields-off']);
 });
 
-test('actions group by category and show the state they change', () => {
+test('actions group by category', () => {
   const a = samples.telemetry_actions as TelemetryActions;
   const g = groupActions(a.actions);
   assert.deepEqual(
     g.map((x) => x.category),
     [...new Set(a.actions.map((x) => x.category))].sort(),
   );
-  assert.equal(actionState(frame.raw, 'v_lights_off'), 'ON');
-  assert.equal(actionState(frame.raw, 'v_deploy_landing_system'), 'UP');
-  assert.equal(actionState(frame.raw, 'v_power_toggle_shields'), 'ON');
-  assert.equal(actionState(frame.raw, 'v_invoke_ping'), null);
 });
 
-test('the first press of a session and every dangerous one ask first', () => {
+// Control states come resolved from Rust (telemetry_control_states); the panel only words them.
+const cstate = (over: Partial<TelemetryControlState>): TelemetryControlState => ({
+  action_name: 'v_toggle_landing_system', group: 'gear', text: 'DOWN', tone: 'caution', on: true, lit: false,
+  caution: true, verified: true, available: true, reason: null, ...over,
+});
+const cgroup = (over: Partial<TelemetryControlGroup>): TelemetryControlGroup => ({
+  id: 'gear', kind: 'enum', verified: true, note: null, known_issue: null, ...over,
+});
+
+test('a control chip reads "Group · STATE" and keeps the caution tone', () => {
+  const c = controlChip(cstate({}), cgroup({}));
+  assert.deepEqual(c, { text: 'Gear · DOWN', tone: 'caution', unverified: false, gated: false, note: null });
+  assert.equal(controlChip(undefined, undefined), null, 'stateless or unmapped: no chip');
+  const lit = controlChip(cstate({ action_name: 'v_lights', group: 'lights', text: 'ON', tone: 'lit', caution: false, lit: true }), undefined);
+  assert.equal(lit?.text, 'Lights · ON');
+  assert.equal(lit?.tone, 'lit');
+});
+
+test('unknown state is N/A in a neutral tone, unverified groups carry the marker', () => {
+  const na = controlChip(cstate({ action_name: 'v_vtol_on', group: 'vtol', text: 'N/A', tone: 'na', on: null, caution: false, verified: false, available: false, reason: 'absent' }), cgroup({ id: 'vtol', verified: false }));
+  assert.equal(na?.text, 'VTOL · N/A');
+  assert.equal(na?.tone, 'na');
+  assert.equal(na?.unverified, true);
+  assert.equal(na?.gated, false);
+});
+
+test('a missing capability is labelled, not locked, and notes carry known issues', () => {
+  const m = controlChip(cstate({ action_name: 'v_set_mining_mode', group: 'operator', text: 'NO MINING', tone: 'na', on: null, caution: false, available: false, reason: 'no mining' }), cgroup({ id: 'operator', note: 'Seen live.' }));
+  assert.equal(m?.text, 'Operator · NO MINING');
+  assert.equal(m?.gated, true);
+  assert.match(m?.note ?? '', /no mining on this ship; the button still sends/);
+  assert.match(m?.note ?? '', /Seen live\./);
+  const noData = controlChip(cstate({ text: 'NO DATA', tone: 'na', available: false, reason: 'no data' }), undefined);
+  assert.equal(noData?.gated, false);
+  const doors = cgroup({ id: 'doors', known_issue: 'Remote trigger returns FAILED.' });
+  const parked = controlChip(cstate({ action_name: 'v_open_all_doors', group: 'doors', text: 'OPEN' }), doors, true);
+  assert.equal(parked?.text, 'Doors · N/A');
+  assert.equal(parked?.tone, 'na');
+  assert.match(parked?.note ?? '', /until Refresh.*Remote trigger returns FAILED/);
+  assert.equal(Object.keys(CONTROL_GROUP_LABEL).length, 35);
+});
+
+test('press feedback words, FAILED on a known issue reads UNSUPPORTED', () => {
+  const r = (status: string | null, extra: { refused?: unknown; error?: string | null } = {}) => ({ outcome: status ? { status } : null, refused: extra.refused ?? null, error: extra.error ?? null });
+  assert.deepEqual(pressWord(r('OK'), false), { text: 'SENT', ok: true });
+  assert.deepEqual(pressWord(r('FAILED'), true), { text: 'UNSUPPORTED', ok: false });
+  assert.deepEqual(pressWord(r('FAILED'), false), { text: 'FAILED', ok: false });
+  assert.deepEqual(pressWord(r('RATE_LIMITED'), false), { text: 'TOO SOON', ok: false });
+  assert.deepEqual(pressWord(r('MAP_INACTIVE'), false), { text: 'MAP INACTIVE', ok: false });
+  assert.deepEqual(pressWord(r(null, { refused: { reason: 'disabled' } }), false), { text: 'REFUSED', ok: false });
+  assert.deepEqual(pressWord(r(null, { error: 'x' }), false), { text: 'NO ANSWER', ok: false });
+  assert.deepEqual(controlIndex(null).byAction.size, 0);
+});
+
+test('only a dangerous press asks first, every time', () => {
   const d = ['v_self_destruct'];
-  assert.equal(needsConfirm('v_lights', d, false), true);
+  assert.equal(needsConfirm('v_lights', d, false), false);
   assert.equal(needsConfirm('v_lights', d, true), false);
+  assert.equal(needsConfirm('v_self_destruct', d, false), true);
   assert.equal(needsConfirm('v_self_destruct', d, true), true);
   assert.equal(triggerText(samples.telemetry_trigger as TelemetryTriggerResult).ok, true);
   const refused = triggerText(samples.telemetry_trigger_refused as TelemetryTriggerResult);
@@ -155,7 +219,7 @@ test('the inspector cuts long frames and follows at most once a second', () => {
 function mock() {
   const ticks: (() => void)[] = [];
   const logs: string[] = [];
-  const data: TelemetryMockData = { status: samples.telemetry_status, actions: samples.telemetry_actions, frame: frameEv, recordings: samples.telemetry_recordings, alerts: samples.telemetry_alerts, gamelog: samples.telemetry_gamelog, sessions: samples.telemetry_sessions };
+  const data: TelemetryMockData = { status: samples.telemetry_status, actions: samples.telemetry_actions, frame: frameEv, recordings: samples.telemetry_recordings, alerts: samples.telemetry_alerts, gamelog: samples.telemetry_gamelog, sessions: samples.telemetry_sessions, controlStates: samples.telemetry_control_states };
   const m = createTelemetryMock(data, {
     fail: (c, msg) => {
       throw new Fail(c, msg);
@@ -413,11 +477,16 @@ test('the TS mock: Record sessions is its own switch, and a recording replays wi
   assert.equal(after.t_ms.length, 61, 'the minute that led there, and the frame');
   tick(5);
   assert.equal((await h.telemetry_status({})).replay?.position_ms, 60_000, 'paused');
+  // A paused replay's frame is still what it shows: the control states do not go NO DATA.
+  let cs = await h.telemetry_control_states({});
+  assert.ok(!cs.stale && cs.frame_age_s === 0, 'paused replay: not stale');
   await h.telemetry_replay_control({ req: { playing: true, seek_ms: null, speed: null } });
   tick(200);
   st = (await h.telemetry_status({})) as TelemetryStatus;
   assert.equal(st.replay?.ended, true);
   assert.equal(st.replay?.position_ms, seeded.duration_ms);
+  cs = await h.telemetry_control_states({});
+  assert.ok(!cs.stale, 'ended replay: not stale');
   await assert.rejects(async () => h.telemetry_recording_delete({ req: { name: seeded.name } }), (e: Fail) => e.code === 'busy');
   await h.telemetry_stop({});
   await assert.rejects(async () => h.telemetry_replay_control({ req: { playing: true, seek_ms: null, speed: null } }), (e: Fail) => e.code === 'invalid');
@@ -520,4 +589,203 @@ test('the privacy lines say where the data comes from, and the docs say the same
     assert.ok(flat(doc).includes(TELEMETRY_LOCAL), doc);
     assert.ok(flat(doc).includes(GAMELOG_LOCAL), doc);
   }
+});
+
+// ---- Page layout helpers (the cockpit hero, the warning band, the "Not active" list) ----------
+
+const LINKS: LinkStatus[] = [
+  { state: 'disabled' },
+  { state: 'connecting' },
+  { state: 'connected' },
+  { state: 'game_not_running' },
+  { state: 'unreachable', reason: 'Port closed' },
+  { state: 'no_schema', reason: 'Unknown build' },
+];
+const BY_LINK: Record<LinkStatus['state'], PagePhase> = {
+  disabled: 'stopped',
+  connecting: 'connecting',
+  connected: 'no_frames',
+  game_not_running: 'waiting',
+  unreachable: 'unreachable',
+  no_schema: 'no_schema',
+};
+
+test('pagePhase: a live frame first, then replay, then a first start, then the link', () => {
+  for (const link of LINKS) {
+    for (const running of [false, true]) {
+      for (const starting of [false, true]) {
+        for (const replay of [false, true]) {
+          for (const hasFrame of [false, true]) {
+            for (const inShip of [false, true]) {
+              const got = pagePhase({ link, running, starting, replay, hasFrame, inShip });
+              const live = hasFrame && (replay || link.state === 'connected');
+              const want: PagePhase = live ? (inShip ? 'in_ship' : 'on_foot') : replay ? 'replay_loading' : starting && !running ? 'starting' : BY_LINK[link.state];
+              assert.equal(got, want, JSON.stringify({ link, running, starting, replay, hasFrame, inShip }));
+            }
+          }
+        }
+      }
+    }
+  }
+  // The link dropped mid-session: the last frame is stale, the link's hero shows instead.
+  const kept = { running: true, starting: false, replay: false, hasFrame: true, inShip: true };
+  assert.equal(pagePhase({ ...kept, link: { state: 'game_not_running' } }), 'waiting');
+  assert.equal(pagePhase({ ...kept, link: { state: 'unreachable', reason: 'Port closed' } }), 'unreachable');
+  assert.equal(pagePhase({ ...kept, link: { state: 'connected' } }), 'in_ship');
+  // A replay's frame is shown whatever the link says.
+  assert.equal(pagePhase({ ...kept, replay: true, inShip: false, link: { state: 'game_not_running' } }), 'on_foot');
+  // inShip alone means nothing without a frame.
+  assert.equal(pagePhase({ link: { state: 'connected' }, running: true, starting: false, replay: false, hasFrame: false, inShip: true }), 'no_frames');
+});
+
+test('statusHero: title, button and steps per phase and USER.cfg line state', () => {
+  const states = (h: ReturnType<typeof statusHero>) => h!.steps.map((s) => s.state).join(',');
+  assert.equal(statusHero('on_foot', 'set'), null);
+  assert.equal(statusHero('in_ship', null), null);
+
+  const replay = statusHero('replay_loading', 'missing')!;
+  assert.equal(replay.title, 'Loading the recording');
+  assert.equal(replay.detail, '');
+  assert.equal(replay.action, null);
+  assert.deepEqual(replay.steps, []);
+
+  const starting = statusHero('starting', 'set')!;
+  assert.equal(starting.title, "Reading the game's schema");
+  assert.equal(starting.action, null);
+  assert.equal(states(starting), 'done,todo,todo');
+
+  const stopped = statusHero('stopped', 'set')!;
+  assert.equal(stopped.title, 'Stopped');
+  assert.equal(stopped.detail, 'Not reading the game.');
+  assert.equal(stopped.action, 'start');
+
+  const waiting = statusHero('waiting', 'set')!;
+  assert.equal(waiting.title, 'Waiting for the game');
+  assert.equal(waiting.action, null);
+  assert.equal(states(waiting), 'done,now,todo');
+  assert.deepEqual(waiting.steps.map((s) => s.id), ['line', 'game', 'spawn']);
+
+  for (const line of ['missing', 'no-file', 'other'] as CvarState[]) {
+    const h = statusHero('waiting', line)!;
+    assert.equal(h.title, 'One line is missing in USER.cfg', line);
+    assert.equal(h.action, 'settings', line);
+    assert.equal(h.tone, 'warning', line);
+    assert.equal(h.steps[0]!.state, 'problem', line);
+    assert.equal(h.steps[0]!.text, 'missing', line);
+    assert.equal(states(h), 'problem,todo,todo', line);
+  }
+
+  const unknown = statusHero('waiting', null)!;
+  assert.equal(unknown.title, 'Waiting for the game');
+  assert.equal(unknown.steps[0]!.state, 'todo');
+
+  const connecting = statusHero('connecting', 'set')!;
+  assert.equal(connecting.title, 'Looking for the game');
+  assert.equal(states(connecting), 'done,now,todo');
+
+  const unreachable = statusHero('unreachable', 'set', 'Port closed')!;
+  assert.equal(unreachable.title, 'Cannot reach the game');
+  assert.equal(unreachable.detail, 'Port closed. Retrying.');
+  assert.equal(unreachable.action, null);
+
+  const noSchema = statusHero('no_schema', 'set', 'Unknown build')!;
+  assert.equal(noSchema.title, 'Cannot read this build');
+  assert.equal(noSchema.detail, 'Unknown build');
+  assert.equal(noSchema.action, 'start');
+  assert.equal(noSchema.tone, 'destructive');
+
+  const connected = statusHero('no_frames', 'set')!;
+  assert.equal(connected.title, 'Connected');
+  assert.equal(connected.detail, 'Frames start once you have spawned.');
+  assert.equal(connected.action, null);
+  assert.equal(states(connected), 'done,done,now');
+  // A mock backend with the line "missing" still reads: connected proves the line works.
+  for (const line of ['missing', 'no-file', 'other', null] as (CvarState | null)[]) assert.equal(states(statusHero('no_frames', line)), 'done,done,now', String(line));
+  // Only the waiting phase sends to Settings.
+  for (const p of ['starting', 'stopped', 'connecting', 'unreachable', 'no_schema', 'no_frames'] as PagePhase[]) assert.notEqual(statusHero(p, 'missing')!.action, 'settings', p);
+});
+
+test('sortWarnings puts destructive first and keeps the order otherwise', () => {
+  const list: Annunciator[] = [
+    { id: 'fuel', label: 'Hydrogen low', tone: 'warning' },
+    { id: 'health', label: 'Health low', tone: 'destructive' },
+    { id: 'g', label: 'High G', tone: 'warning' },
+    { id: 'hull', label: 'Hull critical', tone: 'destructive' },
+  ];
+  assert.deepEqual(sortWarnings(list).map((a) => a.id), ['health', 'hull', 'fuel', 'g']);
+  assert.deepEqual(list.map((a) => a.id), ['fuel', 'health', 'g', 'hull'], 'input untouched');
+  assert.deepEqual(sortWarnings([]), []);
+});
+
+test('isLow: below the threshold only, never without a value', () => {
+  assert.equal(isLow(0.29, 0.3), true);
+  assert.equal(isLow(0.3, 0.3), false);
+  assert.equal(isLow(0.31, 0.3), false);
+  assert.equal(isLow(null, 0.3), false);
+  assert.equal(isLow(undefined, 0.3), false);
+  assert.equal(isLow(0, 0.1), true);
+});
+
+test('shipLabel drops the trailing entity id only', () => {
+  assert.equal(shipLabel('ANVL_Arrow_9876543210'), 'ANVL_Arrow');
+  assert.equal(shipLabel('AEGS_Gladius_123456'), 'AEGS_Gladius');
+  assert.equal(shipLabel('MISC_Hull_C_12345'), 'MISC_Hull_C_12345');
+  assert.equal(shipLabel('Drake Cutlass Black'), 'Drake Cutlass Black');
+  assert.equal(shipLabel('_1234567'), '_1234567');
+  assert.equal(shipLabel(null), null);
+});
+
+test('sectionPlan: every section is a card or a row, in screen order', () => {
+  const off = { alertsOn: false, alertCount: 0, connected: false, replay: false, hasFrame: false, historySamples: 0, gamelogOn: false, recordOn: false, recordingCount: 0, recordingNow: false, recordError: false };
+  const all = ['alerts', 'actions', 'history', 'gamelog', 'recordings', 'raw'];
+  const check = (p: ReturnType<typeof sectionPlan>) => {
+    const ids = [...p.cards, ...p.rows.map((r) => r.id)];
+    assert.deepEqual([...ids].sort(), [...all].sort());
+    assert.deepEqual(p.cards, all.filter((id) => p.cards.includes(id as never)));
+    assert.deepEqual(p.rows.map((r) => r.id), all.filter((id) => !p.cards.includes(id as never)));
+  };
+
+  // Game off, every switch off: six rows, no cards.
+  const cold = sectionPlan(off);
+  check(cold);
+  assert.deepEqual(cold.cards, []);
+  assert.equal(cold.rows.length, 6);
+  assert.deepEqual(cold.rows.map((r) => [r.id, r.settings]), [['alerts', true], ['actions', false], ['history', false], ['gamelog', true], ['recordings', true], ['raw', false]]);
+  assert.equal(cold.rows[0]!.text, 'Notifications are off.');
+  assert.equal(cold.rows[3]!.label, 'Game.log events');
+
+  // Saved recordings with the game off: recordings is a card.
+  const saved = sectionPlan({ ...off, recordingCount: 2 });
+  check(saved);
+  assert.deepEqual(saved.cards, ['recordings']);
+
+  // Connected, no frame yet: actions is a card; history waits.
+  const connected = sectionPlan({ ...off, connected: true, alertsOn: true });
+  check(connected);
+  assert.deepEqual(connected.cards, ['alerts', 'actions']);
+
+  // Flying with everything on.
+  const flying = sectionPlan({ ...off, alertsOn: true, connected: true, hasFrame: true, historySamples: 40, gamelogOn: true, recordOn: true, recordingNow: true });
+  check(flying);
+  assert.deepEqual(flying.cards, all);
+  assert.deepEqual(flying.rows, []);
+
+  // Replay before its first frame: recordings and actions are cards.
+  const replay = sectionPlan({ ...off, replay: true });
+  check(replay);
+  assert.deepEqual(replay.cards, ['actions', 'recordings']);
+
+  // Old alerts listed with notifications off, kept history, a record error.
+  const leftovers = sectionPlan({ ...off, alertCount: 1, historySamples: 3, recordError: true });
+  check(leftovers);
+  assert.deepEqual(leftovers.cards, ['alerts', 'history', 'recordings']);
+});
+
+test('contextWord: one short word for the strip, only while connected', () => {
+  const c = { mode: 'pilot' as const, vehicle_type: 'ship', ship: 'TEST_Ship', master: 'scm', since: 100 };
+  assert.deepEqual(contextWord(c, true), { word: 'Pilot', hint: 'Pilot: TEST_Ship, SCM' });
+  assert.equal(contextWord(c, false), null);
+  assert.equal(contextWord(null, true), null);
+  assert.deepEqual(contextWord({ mode: 'onfoot', vehicle_type: null, ship: null, master: null, since: null }, true), { word: 'On foot', hint: 'On foot' });
+  assert.equal(contextWord({ ...c, mode: 'eva', ship: null, master: null }, true)?.word, 'EVA');
 });

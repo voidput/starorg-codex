@@ -109,6 +109,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   storage_status: [Record<string, never>, T.StorageStatus];
   storage_measure: [Record<string, never>, T.StorageStatus];
   storage_clear_assets: [Record<string, never>, T.StorageStatus];
+  window_settings: [Record<string, never>, T.WindowSettings];
+  set_window_settings: [{ req: T.WindowSettingsRequest }, T.WindowSettings];
 }
 
 export type Command = keyof CommandMap;
@@ -261,6 +263,8 @@ export const COMMANDS = [
   'storage_status',
   'storage_measure',
   'storage_clear_assets',
+  'window_settings',
+  'set_window_settings',
   'telemetry_status',
   'telemetry_configure',
   'telemetry_start',
@@ -280,6 +284,7 @@ export const COMMANDS = [
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_control_states',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -503,6 +508,9 @@ export const api = {
   storageMeasure: () => call('storage_measure', none),
   /** "Clear asset cache"; `busy` while an asset job runs. */
   storageClearAssets: () => call('storage_clear_assets', none),
+  /** Settings > Window: the tray switches and whether this desktop has a tray. */
+  windowSettings: () => call('window_settings', none),
+  setWindowSettings: (req: T.WindowSettingsRequest) => call('set_window_settings', { req }),
   onJob: async (cb: (p: T.JobProgress) => void) => (await getTransport()).onJob(cb),
   /** Live telemetry events of the running stream (Settings > Experimental). */
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),

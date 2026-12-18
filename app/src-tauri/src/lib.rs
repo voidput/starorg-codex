@@ -6,6 +6,8 @@ pub mod gpu;
 pub mod mcp;
 pub mod telemetry;
 pub mod tokens;
+pub mod tray;
+pub mod uiscale;
 pub mod update;
 
 #[cfg(test)]
@@ -30,15 +32,26 @@ pub fn builder<R: tauri::Runtime>(
 }
 
 /// The backend the app runs with: the real one over starorg-core, or the in-memory mock with
-/// the non-default `mock-backend` feature. The other values receive the native dialogs and
-/// the update opener/installer once the app exists.
-fn backend() -> (BackendState, contract::real::DialogSlot, update::HostSlot) {
+/// the non-default `mock-backend` feature. The other values receive the native dialogs, the
+/// update opener/installer and the tray icon once the app exists.
+fn backend() -> (
+    BackendState,
+    contract::real::DialogSlot,
+    update::HostSlot,
+    tray::TraySlot,
+) {
     let slot = contract::real::DialogSlot::default();
     #[cfg(feature = "mock-backend")]
     {
         // Slow enough to see progress in the window, fast enough not to annoy.
         let b = contract::mock::MockBackend::new(std::time::Duration::from_millis(250));
-        (BackendState::new(b), slot, update::HostSlot::default())
+        let tray = b.tray_slot();
+        (
+            BackendState::new(b),
+            slot,
+            update::HostSlot::default(),
+            tray,
+        )
     }
     #[cfg(not(feature = "mock-backend"))]
     {
@@ -56,6 +69,7 @@ fn backend() -> (BackendState, contract::real::DialogSlot, update::HostSlot) {
             .name("starorg-storage".into())
             .spawn(move || house.storage_housekeeping());
         let host = b.update_host();
+        let tray = b.tray_slot();
         // "Sync automatically after game exit" (Settings -> StarOrg Tools): a cheap check
         // every 20 s that does nothing unless that switch, the network switch and a sign-in
         // are all on.
@@ -69,15 +83,19 @@ fn backend() -> (BackendState, contract::real::DialogSlot, update::HostSlot) {
                 }
             })
             .expect("cannot start the StarOrg sync watcher");
-        (BackendState(b), slot, host)
+        (BackendState(b), slot, host, tray)
     }
 }
 
 /// Start the GUI. [`gpu::apply`] must already have run (see `main.rs`).
 pub fn run() {
-    let (state, dialogs, update_host) = backend();
+    let (state, dialogs, update_host, tray_slot) = backend();
+    // `--minimized`: start without showing the window this once (Settings -> Window).
+    let minimized = tray::minimized_flag(&std::env::args_os().collect::<Vec<_>>());
     let app = builder(tauri::Builder::default(), DiscoveryConfig::default(), state)
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        // Close and minimize to the tray, only while a switch is on and the icon is there.
+        .on_window_event(tray::on_window_event);
     // Used from Rust only (update::host); the webview has no updater permission. The key
     // comes from updater-public-key.txt, not from tauri.conf.json. Not in the Store
     // flavour: the Store updates that build, and nothing there may replace the app.
@@ -90,6 +108,26 @@ pub fn run() {
     app.setup(move |app| {
         dialogs.set(contract::real::TauriDialogs(app.handle().clone()));
         update_host.set(update::host::TauriUpdateHost(app.handle().clone()));
+        // Settings -> Window: the tray icon (only while a switch is on) and how the window
+        // starts. A read error counts as all off: the window shows as always.
+        use tauri::Manager;
+        let prefs = app
+            .state::<BackendState>()
+            .0
+            .window_settings()
+            .map(|w| w.prefs())
+            .unwrap_or_default();
+        // Settings -> Appearance -> Interface size, before the page has loaded: no visible
+        // jump at start-up. A read error counts as 100%.
+        let scale = app
+            .state::<BackendState>()
+            .0
+            .get_settings()
+            .map(|s| s.appearance.ui_scale)
+            .unwrap_or(contract::types::DEFAULT_UI_SCALE);
+        uiscale::apply(app.handle(), scale);
+        let st = tray::init(app.handle(), prefs, minimized);
+        tray_slot.set(tray::TauriTray::new(app.handle().clone(), st));
         Ok(())
     })
     .build(tauri::generate_context!())

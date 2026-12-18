@@ -2,7 +2,8 @@
   import { jumpToSection } from '@/lib/scroll';
   /**
    * App frame (spec 9.3): sidebar, header with channel switcher / status / Apply, footer bar,
-   * toasts, command palette (Ctrl/Cmd+K), Alt+0..9 screen shortcuts, skip link. The setup wizard
+   * toasts, command palette (Ctrl/Cmd+K), Alt+0..9 screen shortcuts, Ctrl+= / Ctrl+- / Ctrl+0
+   * interface size, skip link. The setup wizard
    * takes the full window on first run.
    */
   import { onMount, tick } from 'svelte';
@@ -40,6 +41,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
+  import { zoomKey, zoomTarget } from '@/lib/uiscale';
 
   const params = new URLSearchParams(window.location.search);
   let palette = $state(false);
@@ -79,6 +81,13 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    // Interface size: Ctrl+= / Ctrl+- step, Ctrl+0 resets (Settings → Appearance).
+    const zk = zoomKey(e);
+    if (zk) {
+      e.preventDefault();
+      void app.setUiScale((cur) => zoomTarget(cur, zk));
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       if (app.wizard) return;
       e.preventDefault();
@@ -110,11 +119,11 @@
 <Tooltip.Provider>
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
-    <div class="flex min-h-0 flex-1">
+    <div class="relative flex min-h-0 flex-1">
       <Sidebar bind:current={() => screen, (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
-        <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-6 py-5 outline-none">
+        <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
           <UpdateBanner />
           {#if needsSetup && app.channel}
             <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>
@@ -168,4 +177,5 @@
   <UnsavedDialog />
   <ReplaceDialog />
   <Toaster />
+  <span class="sr-only" aria-live="polite">{app.scaleNote}</span>
 </Tooltip.Provider>

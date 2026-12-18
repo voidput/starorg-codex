@@ -212,6 +212,8 @@ interface Samples {
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
   storage_clear_assets: T.StorageStatus;
+  window_settings: T.WindowSettings;
+  set_window_settings: T.WindowSettings;
   open_link: null;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;
@@ -238,6 +240,7 @@ interface Samples {
   telemetry_people_clear: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
   telemetry_sessions_clear: T.TelemetrySessions;
+  telemetry_control_states: T.TelemetryControlStates;
   telemetry_event_gamelog: T.TelemetryEvent;
 }
 

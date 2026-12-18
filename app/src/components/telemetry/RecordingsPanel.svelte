@@ -56,7 +56,7 @@
           {@const busy = r.name === list?.recording || r.name === writing}
           {@const playing = r.name === telemetry.replay?.name}
           <li class="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 text-[12px]">
-            <span class="min-w-0 flex-1 truncate" title={r.name}>{recordingText(r)}</span>
+            <span class="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]" title={r.name}>{recordingText(r)}</span>
             <span class="mono text-muted-foreground">{sizeText(r.bytes)}</span>
             {#if playing}
               <ToneBadge tone="info" label="Playing" />

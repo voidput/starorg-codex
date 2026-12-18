@@ -27,7 +27,7 @@ use starorg_core::config::Config;
 use starorg_core::discovery::Channel;
 use starorg_core::telemetry::{self as gate, Settings};
 use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_TRIGGERS};
-use starorg_telemetry::client::LoopbackAddr;
+use starorg_telemetry::client::{LoopbackAddr, Passphrase};
 use starorg_telemetry::schema::{self, CacheKey};
 use std::sync::Arc;
 
@@ -199,6 +199,26 @@ impl RealBackend {
 impl TelemetryBackend for RealBackend {
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
+    }
+
+    /// From the streamed channel's game data, only when it is already loaded or cached (never
+    /// an extraction); its role text from the stock strings. No file of its own, no download.
+    fn telemetry_ship_caps(&self, class_name: &str) -> Option<TelemetryShipCaps> {
+        use starorg_telemetry::shipcaps::{CapTable, class_of};
+        let target = self.telemetry.target()?;
+        let (f, ch) = self.telemetry_target(&target).ok()?;
+        let d = self.loaded(&f, &ch, false).ok()?;
+        let role = |s: &starorg_core::model::Ship| {
+            let key = starorg_core::model::loc_key(s.loc.role.as_deref()?)?;
+            d.stock.value(key)
+        };
+        let ships = d
+            .game_data
+            .ships
+            .iter()
+            .filter(|s| class_of(&s.record_name) == Some(class_name))
+            .map(|s| (s, role(s)));
+        CapTable::build(ships).get(class_name).copied()
     }
 
     fn telemetry_sessions_cleared(&self) {
@@ -373,7 +393,11 @@ impl TelemetryBackend for RealBackend {
                         schema.key()
                     ),
                 );
-                self.telemetry.start_game(req, Arc::new(schema), addr, sink);
+                // The game's own passphrase (5.0.203+): read now, sent only to the loopback
+                // service, never logged.
+                let pass = gate::passphrase(&ch).and_then(|p| Passphrase::new(&p));
+                self.telemetry
+                    .start_game(req, Arc::new(schema), addr, pass, sink);
             }
             Err(reason) => {
                 self.log(

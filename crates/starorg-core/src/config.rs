@@ -254,6 +254,70 @@ pub fn set_prebuilt_dumps(cfg: &mut Config, on: bool) {
     }
 }
 
+/// `[window]` in `config.toml`: Settings -> Window in the app (the command-line tool never
+/// reads it). Every switch is off unless set to true; off is stored as no key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WindowPrefs {
+    /// `close_to_tray`: closing the window hides it to the tray instead of quitting.
+    pub close_to_tray: bool,
+    /// `minimize_to_tray`: minimizing the window hides it to the tray.
+    pub minimize_to_tray: bool,
+    /// `start_minimized`: the app starts without showing its window.
+    pub start_minimized: bool,
+}
+
+impl WindowPrefs {
+    /// Any switch on: the app keeps a tray icon.
+    pub fn any(&self) -> bool {
+        self.close_to_tray || self.minimize_to_tray || self.start_minimized
+    }
+
+    fn keys(&self) -> [(&'static str, bool); 3] {
+        [
+            ("close_to_tray", self.close_to_tray),
+            ("minimize_to_tray", self.minimize_to_tray),
+            ("start_minimized", self.start_minimized),
+        ]
+    }
+}
+
+/// The `[window]` switches (a missing or non-boolean key is off).
+pub fn window_prefs(cfg: &Config) -> WindowPrefs {
+    let t = cfg.extra.get("window").and_then(|t| t.as_table());
+    let on = |k: &str| {
+        t.and_then(|t| t.get(k))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false)
+    };
+    WindowPrefs {
+        close_to_tray: on("close_to_tray"),
+        minimize_to_tray: on("minimize_to_tray"),
+        start_minimized: on("start_minimized"),
+    }
+}
+
+/// Set the `[window]` switches; other keys in the table stay.
+pub fn set_window_prefs(cfg: &mut Config, p: WindowPrefs) {
+    let t = cfg
+        .extra
+        .entry("window")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    for (k, on) in p.keys() {
+        if on {
+            t.insert(k.into(), toml::Value::Boolean(true));
+        } else {
+            t.remove(k);
+        }
+    }
+    if t.is_empty() {
+        cfg.extra.remove("window");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,6 +335,38 @@ mod tests {
         );
         set_prebuilt_dumps(&mut c, true);
         assert!(prebuilt_dumps(&c) && c.extra.is_empty());
+    }
+
+    #[test]
+    fn window_prefs_are_off_unless_turned_on() {
+        let mut c = Config::default();
+        assert_eq!(window_prefs(&c), WindowPrefs::default());
+        assert!(!window_prefs(&c).any());
+        let on = WindowPrefs {
+            close_to_tray: true,
+            minimize_to_tray: false,
+            start_minimized: true,
+        };
+        set_window_prefs(&mut c, on);
+        assert_eq!(window_prefs(&c), on);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[window]")
+                && text.contains("close_to_tray = true")
+                && text.contains("start_minimized = true")
+                && !text.contains("minimize_to_tray"),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(window_prefs(&back), on);
+        set_window_prefs(&mut c, WindowPrefs::default());
+        assert!(c.extra.is_empty());
+        // Hand edits: a non-boolean is off, a key the app does not know stays.
+        let mut hand: Config =
+            toml::from_str("[window]\nclose_to_tray = \"yes\"\nfuture = 1\n").unwrap();
+        assert!(!window_prefs(&hand).any());
+        set_window_prefs(&mut hand, WindowPrefs::default());
+        assert!(toml::to_string(&hand).unwrap().contains("future = 1"));
     }
 
     #[test]

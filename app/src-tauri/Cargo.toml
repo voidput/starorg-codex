@@ -26,7 +26,10 @@ starorg-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tauri = { version = "2", features = [] }
+# tray-icon: Settings -> Window (close/minimize to tray, start minimized; src/tray.rs). On
+# Linux the icon needs libayatana-appindicator3 (or libappindicator3) at run time, loaded with
+# dlopen; without it the app has no tray and the window behaves as without the switches.
+tauri = { version = "2", features = ["tray-icon"] }
 starorg-data.workspace = true
 toml.workspace = true
 # Experimental local MCP server (Settings -> Experimental; docs/mcp.md): the loopback
@@ -55,6 +58,11 @@ open = { version = "5", features = ["shellexecute-on-windows"] }
 # Service on Linux (over the dbus crate tao already links); an owner-only file when neither
 # is there (app/src-tauri/src/tokens.rs).
 keyring = { version = "=3.6.3", features = ["windows-native", "sync-secret-service", "crypto-openssl"] }
+
+# Linux: is a StatusNotifierWatcher on the session bus (a panel that shows tray icons)? The
+# same crate keyring's Secret Service backend already links.
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = "0.9"
 
 [features]
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.

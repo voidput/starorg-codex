@@ -413,6 +413,8 @@ pub struct RealBackend {
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
+    /// The tray icon (Settings -> Window), once the app's window exists.
+    tray: crate::tray::TraySlot,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -536,6 +538,7 @@ impl RealBackend {
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
+            tray: crate::tray::TraySlot::default(),
         }
     }
 
@@ -561,6 +564,11 @@ impl RealBackend {
     /// Where the app puts the opener and installer once its window exists.
     pub fn update_host(&self) -> crate::update::HostSlot {
         self.update.host()
+    }
+
+    /// Where the app puts its tray icon host once its window exists.
+    pub fn tray_slot(&self) -> crate::tray::TraySlot {
+        self.tray.clone()
     }
 
     fn updates_on(&self) -> bool {
@@ -1403,12 +1411,19 @@ impl RealBackend {
     fn settings(&self) -> Settings {
         let a = self.app_file();
         Settings {
-            appearance: a.appearance.unwrap_or(Appearance {
-                theme: Theme::Dark,
-                accent: Accent::Cyan,
-                palette: Palette::Void,
-                reduce_effects: false,
-            }),
+            appearance: a
+                .appearance
+                .map(|mut ap| {
+                    ap.ui_scale = ui_scale_or_default(ap.ui_scale);
+                    ap
+                })
+                .unwrap_or(Appearance {
+                    theme: Theme::Dark,
+                    accent: Accent::Cyan,
+                    palette: Palette::Void,
+                    reduce_effects: false,
+                    ui_scale: DEFAULT_UI_SCALE,
+                }),
             // published_dumps: Developer mode's Diff may download published LIVE builds
             // (addendum §1). An older app.json could only store it off.
             network: NetworkSettings {
@@ -3145,6 +3160,9 @@ impl Backend for RealBackend {
     }
 
     fn save_settings(&self, req: Settings) -> CmdResult<Settings> {
+        if !UI_SCALES.contains(&req.appearance.ui_scale) {
+            return Err(err(ErrorCode::Invalid, "Pick one of the interface sizes."));
+        }
         let mut a = self.app_file();
         a.appearance = Some(req.appearance.clone());
         // Every network switch is stored as given (check_updates: crate::update;
@@ -3882,6 +3900,25 @@ impl Backend for RealBackend {
 
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus> {
         self.storage_clear_asset_cache()
+    }
+
+    fn window_settings(&self) -> CmdResult<WindowSettings> {
+        let cfg = Config::load(self.dirs()).unwrap_or_default();
+        Ok(WindowSettings::of(
+            config::window_prefs(&cfg),
+            self.tray.available(),
+        ))
+    }
+
+    fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
+        let prefs = req.prefs();
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        if config::window_prefs(&cfg) != prefs {
+            config::set_window_prefs(&mut cfg, prefs);
+            cfg.save(self.dirs()).map_err(io)?;
+        }
+        let available = self.tray.apply(prefs);
+        Ok(WindowSettings::of(prefs, available))
     }
 }
 
