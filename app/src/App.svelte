@@ -28,6 +28,7 @@
   import SetupWizard from '@/components/wizard/SetupWizard.svelte';
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
+  import RelayJoinDialog from '@/components/settings/RelayJoinDialog.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
@@ -41,6 +42,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
+  import { relay } from '@/lib/stores/relay.svelte';
   import { zoomKey, zoomTarget } from '@/lib/uiscale';
 
   const params = new URLSearchParams(window.location.search);
@@ -102,6 +104,10 @@
       }
     }
   }
+
+  // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
+  // dialog; nothing is saved before the user confirms.
+  onMount(() => relay.startJoinLinks());
 
   onMount(() => {
     void app.init().then(() => {
@@ -176,6 +182,7 @@
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />
   <ReplaceDialog />
+  <RelayJoinDialog />
   <Toaster />
   <span class="sr-only" aria-live="polite">{app.scaleNote}</span>
 </Tooltip.Provider>

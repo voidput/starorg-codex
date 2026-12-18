@@ -21,6 +21,7 @@ mod diag;
 pub mod dialogs;
 mod loot;
 mod memory;
+mod relay;
 mod starorg;
 mod storage;
 mod table;
@@ -415,6 +416,8 @@ pub struct RealBackend {
     uex: uex::UexDeps,
     /// The tray icon (Settings -> Window), once the app's window exists.
     tray: crate::tray::TraySlot,
+    /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
+    relay: crate::relay::RelayHost,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -524,6 +527,11 @@ impl RealBackend {
             )),
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
         );
+        let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
+            cfg.ctx.dirs.clone(),
+            cfg.ctx.dirs.config.join("starorg-tokens"),
+        ));
+        telemetry.set_relay_tap(relay.tap());
         Self {
             cfg,
             mem: Mutex::new(Mem::default()),
@@ -539,7 +547,16 @@ impl RealBackend {
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
             tray: crate::tray::TraySlot::default(),
+            relay,
         }
+    }
+
+    /// Swap the relay's config store, keyring, publisher, sign-in and browser (tests: no
+    /// network). The live telemetry stream feeds the new host.
+    pub fn with_relay(mut self, deps: crate::relay::RelayDeps) -> Self {
+        self.relay = crate::relay::RelayHost::new(deps);
+        self.telemetry.set_relay_tap(self.relay.tap());
+        self
     }
 
     /// Swap how UEX market data is downloaded (tests: a fake transport).
@@ -3151,6 +3168,7 @@ impl Backend for RealBackend {
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
+        self.relay_to_log();
         let m = self.mem();
         Ok(m.log.iter().rev().take(limit as usize).cloned().collect())
     }
@@ -3926,6 +3944,12 @@ impl RealBackend {
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
+        }
+    }
+
+    fn relay_to_log(&self) {
+        for (level, msg) in self.relay.take_log() {
+            self.log(level, None, None, &msg);
         }
     }
 }

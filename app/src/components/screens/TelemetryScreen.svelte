@@ -45,6 +45,7 @@
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
+  import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
   import type { TelemetryChannel } from '@/lib/contract/telemetry';
   import { contextWord, linkView, pagePhase, sectionPlan, statusHero, telemetryTarget, whereText, TELEMETRY_LOCAL, type SectionId } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -172,6 +173,7 @@
       {:else if target}
         <span class="font-medium">{target.channel}</span>
       {/if}
+      <RelayIndicator />
       <span class="flex-1"></span>
       {#if gameContext}<span class="text-[12px] font-medium" title={gameContext.hint} aria-label={`In game: ${gameContext.hint}`}>{gameContext.word}</span>{/if}
       {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}

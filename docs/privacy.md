@@ -28,6 +28,12 @@ no crash upload and no account of its own.**
   (gzip-compressed; 5 per channel plus the newest of each of the last 3 game builds). The cache folder is capped (1 GB by default).
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
+- The relay's join link (`starorg-codex://`): the installers register it. An AppImage, portable or
+  self-built copy registers it when it starts, unless an installed copy handles it already: on
+  Linux the file `~/.local/share/applications/starorg-codex-app-handler.desktop` and one line in
+  `~/.config/mimeapps.list`, on Windows the key `HKEY_CURRENT_USER\Software\Classes\starorg-codex`.
+  Removing the app's folders does not remove these; delete them by hand
+  ([Linux](linux.md#the-join-link-starorg-codex)). The link itself sends nothing.
 - Developer mode (Settings -> Advanced, off by default) only reads: `Data.p4k` (read only, as
   for extraction) and the JSON folders you pick. Record and type exports go only to a file you
   choose in a save dialog. It makes no network request; the folder list is kept in `app.json`.
@@ -56,6 +62,7 @@ for updates and Connect StarOrg Tools, with both off unless you switch them on):
 | Check for updates (not in the Microsoft Store version) | One request to `api.github.com` for the list of releases, at most once a day plus when you press Check now. It sends only the app name and version as its user agent: no account, token or install id. Installing an update downloads the release files from `github.com`. |
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market data | Nothing until you press **Fetch now** (Settings -> Network, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space`. **Remove** deletes it. |
+| Share live telemetry with a relay (Settings -> Live telemetry, off by default) | Nothing until you turn it on, type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets screen asks `api.github.com` for the release list of `voidput/sc-gamedata-dumps`, and **Download** fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only. It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -197,6 +204,71 @@ PC. Nothing leaves this PC."
   closing too), are never written to a file, never go into Activity, and every handle held is
   replaced with `<handle>` in a diagnostics report. There is no online lookup of handles or
   orgs.
+
+## Telemetry relay (off by default)
+
+A team can host its own relay (a small server, for example sc-tel-relay) so its members see
+each other's ship and vitals. Sharing with one is the only way live telemetry leaves the PC,
+and it needs every one of these, each set by you:
+
+1. Live telemetry is on and is streaming the game itself. The practice stream of the mock and a
+   replay of a recording are never sent.
+2. The relay switch is on (stored as `[relay] enabled` in `config.toml`; off by default).
+3. A relay address you typed (empty by default; the app suggests no host). `wss://` or
+   `https://` only; `ws://` and `http://` only for an address on this computer.
+4. A room, with its password or the invite from a join link.
+5. A sign-in to that relay: its Discord sign-in in your browser (others in the room see your
+   Discord user id and the name the relay shows), or a client token you paste from the
+   relay's page.
+6. At least one data group switched on. Every group is off by default.
+
+Miss any one and the app opens no data connection. Turning one off closes the connection at once;
+so do the game stream ending (after about 15 seconds without the game's service) and closing
+the app.
+
+**Signing in** contacts the relay only when you click **Sign in** (this works with the switch
+off): your browser opens `<relay>/auth/login` with a one-time port, state and challenge, and the
+app sends one HTTPS request to that relay to exchange the code the browser hands back for a
+token. While sharing, about 5 minutes before the token expires, the app sends one more request
+to that relay to renew it; that request carries the token. Nothing else goes to the relay
+outside the data connection. Pasting a token instead sends nothing until sharing starts.
+
+**What is sent**: only the fields of the groups you switched on, copied from each live frame
+one by one (Settings lists them next to each switch and shows the next message as it would
+leave the PC):
+
+| Group | Fields |
+|---|---|
+| Ship | ship class, hull, shield level, shield generators and power plants on, hydrogen and quantum fuel, the ship's display name from Game.log |
+| Pilot | health, oxygen, heart rate, crew role, operator mode, breathable atmosphere |
+| Flight (with Ship only) | speed, boost, master mode, landed, gear |
+| Location (needs Game.log events) | the zone text and armistice from Game.log, the star system |
+| Crime, Contract | nothing yet: the relay's page reads neither, so they send nothing even when on |
+
+With each message go the relay protocol's own parts: the room name, the name you show in the
+room (your sign-in's name unless you set one), the list of groups shared and your token (sent
+to that relay only, to sign in).
+
+**Never sent, whatever is on**: other players' handles (People, the names nearby), your wallet
+balance, entity ids, the server address, shard and session ids, the raw frame, game actions.
+
+**Where the secrets are**: the relay's token and the room password or invite live in the OS
+keyring (or, when there is none, files only your user can read in the app's config folder),
+each tied to the relay (and room) it was given for, so a changed address never receives them.
+They are never in `config.toml`, the Activity log, an error, a diagnostics report or the
+window. **Sign out** deletes the token, and so does turning the relay switch off. A join link
+(`starorg-codex://relay/join?...`) only fills in the address, room and invite after you
+confirm; it never turns on Live telemetry, the relay or a group and never carries a token.
+When sharing is on and the link names another relay or room, accepting it turns sharing off:
+nothing goes to the new room until you turn sharing on again.
+
+**Activity** notes when sharing starts and stops (with the relay's host and the groups, never
+the room, password or token), the sign-in and sign-out, connects, refusals and renewals. Each of
+these lines names the relay's host; none names your Discord account or the name in the room.
+A diagnostics report copies the last Activity lines, so it can show the relay's host.
+
+Like any connection, the relay sees your IP address; what it keeps is up to whoever runs it.
+The command-line tool and the MCP server never connect to a relay.
 
 ## Things outside the app
 

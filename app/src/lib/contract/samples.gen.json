@@ -21171,6 +21171,1123 @@
     }
   },
   "read_string_groups": "exact",
+  "relay_accept_join": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "signed_out"
+    ],
+    "door": "invite",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": null,
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
+  "relay_cancel_sign_in": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_dismiss_link": null,
+  "relay_event": "relay",
+  "relay_event_connected": {
+    "frames_sent": 1200,
+    "publisher": {
+      "member": "Test Pilot",
+      "members": null,
+      "room": "alpha",
+      "state": "connected"
+    }
+  },
+  "relay_event_unreachable": {
+    "frames_sent": 0,
+    "publisher": {
+      "reason": "the relay did not answer",
+      "retry_in_s": 8,
+      "state": "unreachable"
+    }
+  },
+  "relay_link_event": "relay-link",
+  "relay_parse_link": {
+    "join": {
+      "has_invite": true,
+      "host": "relay.example.org",
+      "relay": "https://relay.example.org",
+      "replaces": null,
+      "room": "alpha",
+      "sends": [],
+      "signed_in": false,
+      "turns_sharing_off": false
+    },
+    "refused": null
+  },
+  "relay_parse_link_refused": {
+    "join": null,
+    "refused": {
+      "message": "this is not a Star Org Codex relay join link",
+      "reason": "not_a_join_link"
+    }
+  },
+  "relay_paste_token": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "no_door"
+    ],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_pending_link": {
+    "check": {
+      "join": {
+        "has_invite": true,
+        "host": "relay.example.org",
+        "relay": "https://relay.example.org",
+        "replaces": null,
+        "room": "alpha",
+        "sends": [],
+        "signed_in": false,
+        "turns_sharing_off": false
+      },
+      "refused": null
+    },
+    "link": "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef"
+  },
+  "relay_pending_link_none": null,
+  "relay_retry": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_sign_in": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_sign_out": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "no_door",
+      "signed_out"
+    ],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
+  "relay_status": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_address",
+      "no_room",
+      "no_groups"
+    ],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": null,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": null,
+      "room": ""
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
+  "relay_status_sharing": {
+    "address_error": null,
+    "blocked_by": [],
+    "door": "password",
+    "frames_sent": 1,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": true,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": {
+      "frame": {
+        "shared": [
+          "ship",
+          "location"
+        ],
+        "vehicle": {
+          "state": {
+            "class_name": "MOCK_Gladius",
+            "flight": {
+              "instruments": {
+                "hydrogen_fuel": 0.9583333,
+                "quantum_fuel": 0.82
+              }
+            },
+            "health": 0.9177013,
+            "power": {
+              "powerplants": true,
+              "shield_generators": true
+            },
+            "shields": {
+              "level": 0.9357516
+            }
+          }
+        }
+      },
+      "session": {
+        "system": "Stanton"
+      },
+      "signals": {
+        "armistice": true,
+        "own_ship": {
+          "display": "RSI Perseus"
+        },
+        "zone": {
+          "text": "Area18"
+        }
+      }
+    },
+    "publisher": {
+      "member": "Test Pilot",
+      "members": null,
+      "room": "alpha",
+      "state": "connected"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": true
+  },
   "remove_changes": {
     "backup": null,
     "backup_dir": null,
@@ -21764,6 +22881,133 @@
     },
     "message": "Every <EMn> tag needs its closing </EMn>.",
     "rule": "added-em-unbalanced"
+  },
+  "set_relay_settings": {
+    "address_error": null,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "signed_out"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
   },
   "set_starorg_guild": {
     "connected": true,

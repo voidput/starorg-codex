@@ -169,6 +169,11 @@ fn version_of(b: &Build) -> Option<starorg_core::build::GameVersion> {
 }
 
 impl MockBackend {
+    /// Live telemetry's switch (the relay counts only while it is on).
+    pub(crate) fn telemetry_settings_enabled(&self) -> bool {
+        self.tele().settings.enabled
+    }
+
     fn tele(&self) -> MutexGuard<'_, TelemetryMock> {
         self.telemetry_cfg.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -339,6 +344,10 @@ impl TelemetryBackend for MockBackend {
         } else {
             self.telemetry.stop();
             self.telemetry.set_record(false);
+        }
+        {
+            use crate::contract::relay::RelayBackend;
+            self.relay_host().set_telemetry_on(s.enabled);
         }
         self.log(
             LogLevel::Info,

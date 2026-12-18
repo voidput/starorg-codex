@@ -242,6 +242,24 @@ interface Samples {
   telemetry_sessions_clear: T.TelemetrySessions;
   telemetry_control_states: T.TelemetryControlStates;
   telemetry_event_gamelog: T.TelemetryEvent;
+  relay_event: string;
+  relay_status: T.RelayStatus;
+  relay_status_sharing: T.RelayStatus;
+  set_relay_settings: T.RelayStatus;
+  relay_sign_in: T.RelayStatus;
+  relay_cancel_sign_in: T.RelayStatus;
+  relay_paste_token: T.RelayStatus;
+  relay_sign_out: T.RelayStatus;
+  relay_retry: T.RelayStatus;
+  relay_parse_link: T.RelayLinkCheck;
+  relay_parse_link_refused: T.RelayLinkCheck;
+  relay_accept_join: T.RelayStatus;
+  relay_event_connected: T.RelayEvent;
+  relay_event_unreachable: T.RelayEvent;
+  relay_link_event: string;
+  relay_pending_link: T.RelayPendingLink | null;
+  relay_pending_link_none: T.RelayPendingLink | null;
+  relay_dismiss_link: null;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

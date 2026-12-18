@@ -1,13 +1,15 @@
 ---
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-18
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
 
-Draft, 2026-12-18. Nothing is built. Asked for by the owner: a way to give the app a relay
+Active, 2026-12-18. Built so far: the publisher core (`crates/starorg-relay`) and the app's
+backend host and contract, and the `starorg-codex://` link handler (see "Build status" below).
+Not built yet: the Settings UI. Originally drafted 2026-12-18. Asked for by the owner: a way to give the app a relay
 address so a team that hosts its own relay can see each other, with a choice of what is sent
 and nothing chosen by default.
 
@@ -155,6 +157,68 @@ must be checked before anything ships, because the relay already emits this name
   its open list).
 - `THIRD_PARTY_NOTICES.md` and `deny.toml` for the WebSocket and keyring dependencies.
 - The Microsoft Store listing's data statement.
+
+## Build status (backend host and contract, 2026-12-18)
+
+- Settings in `config.toml` `[relay]` (`enabled`, `address`, `room`, `member_name`,
+  `[relay.groups]`), not `[experimental] telemetry_relay`: an absent section is all off, only
+  true and non-empty keys are written, no secret ever.
+- The token and the room door (password or invite) in the keyring (`crate::tokens`
+  `Slot::RelayToken`, `Slot::RelayDoor`), each a JSON record bound to the relay origin (and
+  room). Turning the switch off deletes the token; the door is kept.
+- `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
+  on, a live game stream is connected, the switch is on, the address is valid, a room and its
+  door are kept, a token for that relay is kept and a sending group is on. The room door was
+  added as a condition: the relay refuses every hello without a password or invite. A lost link
+  keeps sharing for 15 s; a stopped stream, a replay or the mock stops it at once (the mock and
+  replays never reach the host). One renewal on `needs_sign_in` or 5 min before expiry.
+- Contract: `relay_status`, `set_relay_settings`, `relay_sign_in`, `relay_cancel_sign_in`,
+  `relay_paste_token`, `relay_sign_out`, `relay_retry`, `relay_parse_link`,
+  `relay_accept_join`, event `relay` (`app/src-tauri/src/contract/relay.rs`,
+  `app/src/lib/contract/relay.ts`).
+- Not mapped from codex data: the short shard (the filter never sends it); crime and contract
+  (the relay's page reads neither). The stream runs only while the Live telemetry screen is
+  open, so sharing does too until a background stream exists.
+
+## Build status (link handler, 2026-12-18)
+
+- `tauri-plugin-single-instance` (feature `deep-link`, registered first) and
+  `tauri-plugin-deep-link`, scheme `starorg-codex` in `tauri.conf.json`; Rust only, no webview
+  permission. On Linux single-instance adds zbus 5 next to keyring's zbus 4 (same advisory IDs,
+  already ignored in `deny.toml`); a dev build uses its own bus name.
+- `app/src-tauri/src/deeplink.rs`: cold start (`get_current()` in `setup`), a second launch (the
+  single-instance callback) and the plugin's open-url event. Only `[exe, link]` is a link; a link
+  next to other arguments is refused, and the worker subcommands never see one. A link is
+  checked with `parse_join_link` only and held as the pending join (latest wins, 10 minutes,
+  cleared when fetched or dismissed); the window comes forward (also out of the tray) and the
+  event `relay-link` tells the UI. Anything else: one Activity line with its length and reason.
+  Second-instance processes exit before the app's background work starts.
+- Contract: `relay_pending_link` (the link and its dialog view, cleared) and
+  `relay_dismiss_link`; event `relay-link` (no payload).
+- Registration: deb and rpm through the `.desktop` files (the bundler's menu entry and
+  `linux/starorg-codex-app.desktop`), NSIS through the bundler, the Store package through
+  `uap3:Protocol Name="starorg-codex" Parameters="&quot;%1&quot;"` in `app/scripts/msix.ts`
+  (a hyphen is allowed by every schema version). Dev, AppImage and portable runs register at
+  start-up, never over another handler, never from `/usr` or `/opt`, Flatpak, Snap or the
+  Store build.
+- Not tested on a real desktop here: Windows (compiled for `x86_64-pc-windows-gnu` only), the
+  Store package's argument form, single-instance inside the MSIX container, and the handler
+  on a real Linux desktop.
+
+## Review fixes (app wiring, 2026-12-18)
+
+- The UI now takes the link: `relay.startJoinLinks()` (App.svelte, once) fetches
+  `relay_pending_link` on start (cold start: the event fired before the page loaded) and on
+  each `relay-link`, and opens the confirm dialog (`watchJoinLinks` in `app/src/lib/relay.ts`).
+- Accepting a link while sharing is on, for another relay or another room (also on the same
+  relay), turns the switch off (`RelayJoinView.turns_sharing_off`; the dialog and the toast say
+  so). Without that, a signed-in user would have been moved into the link's room at once.
+- `relay_status` no longer opens the keyring on every once-a-second poll: `RelayHost` keeps the
+  two relay entries as last read or written (every write goes through it); Retry reads again.
+- The store drops a `relay_status` answer asked before a save finished (`StatusGate`), so an
+  old poll can no longer put a group the user just turned off back on.
+- The sign-in Activity line names the relay's host only, not the Discord name.
+- docs/privacy.md lists the sign-in's own requests (login page, code exchange, renewal).
 
 ## Open questions
 

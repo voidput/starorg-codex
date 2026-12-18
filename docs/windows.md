@@ -184,6 +184,11 @@ the Store app, use the in-app steps above.
   Store app is removed. Use **Remove** (or `starorg-codex remove --all` from the zip) first.
 - Writes to the game folder go to the real folder (it is not part of the package), so the
   launcher's "Verify files" or a game patch behave as with the direct download.
+- The relay's join link (`starorg-codex://relay/join?...`,
+  [user guide](user-guide.md#share-with-a-relay)) is registered by the package manifest
+  (`app/scripts/msix.ts`). The Store version never writes the link to the registry itself. The
+  installer (NSIS) registers it for your user. A portable or dev copy registers it when it
+  starts, but never over a copy that is installed.
 
 ## Troubleshooting
 

@@ -50,6 +50,7 @@ import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { createTelemetryMock } from './mock-telemetry';
+import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 
 const clone = <X>(x: X): X => structuredClone(x);
@@ -109,6 +110,8 @@ const SAMPLES = samples as unknown as {
   telemetry_sessions: T.TelemetrySessions;
   /** Absent from samples written before the control-states command. */
   telemetry_control_states?: T.TelemetryControlStates;
+  relay_status: T.RelayStatus;
+  relay_status_sharing?: T.RelayStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -874,10 +877,23 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog }, replace_other: false } });
   }
 
+  // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
+  // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
+  // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
+  const relay = createRelayMock(
+    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, demo: params.get('relay'), pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    {
+      fail: (c, m) => fail(c, m),
+      log: (m) => addLog('info', null, null, m),
+      telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
+    },
+  );
+
   const h: Handlers = {
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
+    ...relay.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -1825,6 +1841,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onTelemetry(cb) {
       return telemetry.onTelemetry(cb);
+    },
+    async onRelay(cb) {
+      return relay.onRelay(cb);
+    },
+    async onRelayLink(cb) {
+      return relay.onRelayLink(cb);
     },
   };
 }

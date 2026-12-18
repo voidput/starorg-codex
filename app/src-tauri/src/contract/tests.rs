@@ -298,6 +298,7 @@ fn samples() -> Value {
     for (k, x) in commodity_samples()
         .into_iter()
         .chain(super::tests_loot::loot_samples())
+        .chain(super::tests_relay::relay_samples())
     {
         v[k] = x;
     }
@@ -1387,7 +1388,8 @@ fn ts_client_lists_every_command() {
             src.contains(&format!("$crate::contract::{name},"))
                 || src.contains(&format!("$crate::contract::dev::{name},"))
                 || src.contains(&format!("$crate::contract::assets::{name},"))
-                || src.contains(&format!("$crate::contract::telemetry::{name},")),
+                || src.contains(&format!("$crate::contract::telemetry::{name},"))
+                || src.contains(&format!("$crate::contract::relay::{name},")),
             "{name} missing from contract_handler!"
         );
     }

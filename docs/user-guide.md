@@ -667,6 +667,58 @@ in ship kills around you). You are shown once as *You*. **Clear** forgets everyo
 handles stay in memory for the current Game.log only; nothing is looked up online
 ([privacy](privacy.md#live-telemetry-experimental-off-by-default)).
 
+### Share with a relay
+
+**Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
+of your live data you choose, so the team sees each other on the relay's page. It sends
+nothing until all of these are true:
+
+- Live telemetry is on and streaming the game (never the practice stream or a replay);
+- the relay switch is on;
+- a relay address is entered (`wss://relay.example.org`; the field is empty and suggests
+  nothing);
+- a room is set, with its password, or an invite from a join link;
+- you are signed in to that relay (**Sign in** opens the relay's Discord sign-in in your
+  browser; or paste a client token from the relay's page);
+- at least one data group is on.
+
+The section says which of these is missing. The groups, all off at first, each list the exact
+fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
+oxygen, heart rate, role), **Flight** (speed, boost, mode, gear; only together with Ship),
+**Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
+**Contract** (they send nothing yet). A preview shows the next message as it would leave the
+PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
+shard, and game actions are never sent.
+
+The token and the room password stay in your system's keyring, tied to that relay and room.
+**Sign out**, or turning the relay switch off, forgets the token. A short loss of the game's
+service keeps the connection for about 15 seconds; longer, or closing the stream or the app,
+ends it.
+
+A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog with the
+relay's host and room; **Use this relay** saves the address, room and invite. It never turns on
+Live telemetry, the relay or a group, and never signs you in: you still do each yourself. If
+sharing is on and the link names another relay or room, accepting it turns sharing off (the
+dialog says so first): turn it on again to share in the new room.
+([privacy](privacy.md#telemetry-relay-off-by-default))
+
+How a join link reaches the app:
+
+- Discord does not open `starorg-codex://` links. Your org shares the relay's own page link
+  (`https://<relay>/#room=...&invite=...`); that page has an **Open in Star Org Codex** button.
+- The link starts the app, or goes to the copy that is open already (also from the tray). The
+  window comes to the front with the dialog. Nothing else happens until you click **Use this
+  relay**.
+- The link only fills in the dialog. It carries no sign-in, and nothing is sent because of it:
+  sharing to a new room always waits until you turn sharing on for it.
+- The dialog waits 10 minutes. After that, open the link again.
+- A link that is not a valid join link is ignored. Activity notes it, with its length and the
+  reason only.
+- The installers register the link: deb, rpm, the Windows installer and the Microsoft Store
+  version. The AppImage and a copy you unpacked yourself register it the first time they start,
+  unless an installed copy handles it already. To set it up by hand on Linux, see
+  [Linux](linux.md#the-join-link-starorg-codex).
+
 ## Backups and restore
 
 Before the first write into a channel, and whenever the game file was replaced by someone else,

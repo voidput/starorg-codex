@@ -328,6 +328,11 @@ impl TelemetryBackend for RealBackend {
         if s.enabled {
             self.telemetry_gamelog_sync(&s);
         }
+        // The telemetry relay counts only while Live telemetry is on.
+        {
+            use crate::contract::relay::RelayBackend;
+            self.relay_host().set_telemetry_on(s.enabled);
+        }
         let channel = req.target.as_ref().map(|t| t.channel.as_str());
         self.log(
             LogLevel::Info,

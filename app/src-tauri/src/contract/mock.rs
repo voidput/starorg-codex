@@ -128,6 +128,8 @@ pub struct MockBackend {
     /// Live telemetry: the synthetic stream (mock_telemetry.rs).
     pub(crate) telemetry: crate::telemetry::TelemetryHost,
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
+    /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
+    pub(crate) relay: crate::relay::RelayHost,
 }
 
 /// When the mock's "Fetch now" wrote the UEX files (fixed, for the samples).
@@ -408,6 +410,12 @@ impl MockBackend {
             uex_fetched: None,
             shop_read: BTreeSet::new(),
         };
+        let relay = crate::relay::RelayHost::new(crate::relay::fake::deps(
+            &crate::relay::fake::FakeRelay::default(),
+            std::sync::Arc::new(crate::relay::fake::FakeAuth::default()),
+        ));
+        let telemetry = super::mock_telemetry::mock_host();
+        telemetry.set_relay_tap(relay.tap());
         let me = Self {
             state: Mutex::new(state),
             strings: OnceLock::new(),
@@ -419,8 +427,9 @@ impl MockBackend {
             memory_gb: Mutex::new(None),
             window: Mutex::new(Default::default()),
             tray: crate::tray::TraySlot::default(),
-            telemetry: super::mock_telemetry::mock_host(),
+            telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
+            relay,
         };
         me.log(
             LogLevel::Info,
@@ -2401,6 +2410,7 @@ impl Backend for MockBackend {
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
+        self.relay_to_log();
         let s = self.lock();
         Ok(s.log.iter().rev().take(limit as usize).cloned().collect())
     }
@@ -3385,6 +3395,12 @@ impl MockBackend {
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
+        }
+    }
+
+    fn relay_to_log(&self) {
+        for (level, msg) in self.relay.take_log() {
+            self.log(level, None, None, &msg);
         }
     }
 

@@ -28,10 +28,13 @@ pub mod mock_finder;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_relay;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
 pub mod real;
+pub mod relay;
 pub mod schema;
 pub mod strings_query;
 pub mod telemetry;
@@ -48,9 +51,15 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// threads; long jobs report through `progress`.
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
-/// [`telemetry::TelemetryBackend`] half.
+/// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half.
 pub trait Backend:
-    dev::DevBackend + assets::AssetBackend + telemetry::TelemetryBackend + Send + Sync + 'static
+    dev::DevBackend
+    + assets::AssetBackend
+    + telemetry::TelemetryBackend
+    + relay::RelayBackend
+    + Send
+    + Sync
+    + 'static
 {
     fn overview(&self) -> CmdResult<Overview>;
     fn discover_installs(&self, deep: bool) -> CmdResult<Vec<InstallSummary>>;
@@ -583,6 +592,17 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_sessions,
             $crate::contract::telemetry::telemetry_sessions_clear,
             $crate::contract::telemetry::telemetry_control_states,
+            $crate::contract::relay::relay_status,
+            $crate::contract::relay::set_relay_settings,
+            $crate::contract::relay::relay_sign_in,
+            $crate::contract::relay::relay_cancel_sign_in,
+            $crate::contract::relay::relay_paste_token,
+            $crate::contract::relay::relay_sign_out,
+            $crate::contract::relay::relay_retry,
+            $crate::contract::relay::relay_parse_link,
+            $crate::contract::relay::relay_accept_join,
+            $crate::contract::relay::relay_pending_link,
+            $crate::contract::relay::relay_dismiss_link,
         ]
     };
 }
@@ -756,6 +776,17 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_sessions",
     "telemetry_sessions_clear",
     "telemetry_control_states",
+    "relay_status",
+    "set_relay_settings",
+    "relay_sign_in",
+    "relay_cancel_sign_in",
+    "relay_paste_token",
+    "relay_sign_out",
+    "relay_retry",
+    "relay_parse_link",
+    "relay_accept_join",
+    "relay_pending_link",
+    "relay_dismiss_link",
 ];
 
 #[cfg(test)]
@@ -766,5 +797,7 @@ mod tests_assets;
 mod tests_dev;
 #[cfg(test)]
 mod tests_loot;
+#[cfg(test)]
+mod tests_relay;
 #[cfg(test)]
 mod tests_telemetry;

@@ -96,6 +96,13 @@
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "starorg-codex"
+        ]
+      }
+    },
     "updater": {
       "pubkey": "REPLACE-WITH-THE-PUBLIC-KEY-FROM-npx-tauri-signer-generate",
       "endpoints": []

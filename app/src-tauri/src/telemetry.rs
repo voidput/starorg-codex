@@ -40,6 +40,10 @@
 //! "People" on as well, the handles Game.log names are kept in memory for the People panel;
 //! they are never logged, and [`TelemetryHost::gamelog_handles`] feeds the diagnostics
 //! redaction. The mock backend feeds synthetic lines instead of a file.
+//!
+//! The telemetry relay (crate::relay) gets its input through a [`RelayTap`]: the link state,
+//! the raw frames and the Game.log values of a live stream of the game only. The mock
+//! generator, its synthetic Game.log and a replay never reach the tap.
 
 use crate::contract::telemetry::{
     TelemetryActions, TelemetryAlertRule, TelemetryAlerts, TelemetryEvent, TelemetryRecording,
@@ -71,6 +75,23 @@ pub const RECENT_MAX: usize = 50;
 
 /// Where the events of a stream go (the command emits them to the window).
 pub type Sink = Arc<dyn Fn(TelemetryEvent) + Send + Sync>;
+
+/// What a live stream of the game hands to the telemetry relay (crate::relay). Never from the
+/// mock generator, its synthetic Game.log or a replay.
+#[derive(Clone)]
+pub enum RelayFeed {
+    /// The game's service is connected (`true`) or not any more (`false`).
+    Link(bool),
+    /// The stream ended (stopped, or replaced by another stream or a replay).
+    Ended,
+    /// A live frame's raw JSON (unfiltered; the relay's allowlist runs before sending).
+    Frame(Arc<serde_json::Value>),
+    /// The Game.log values the relay's filter reads: `(signals, session)`.
+    GameLog(serde_json::Value, serde_json::Value),
+}
+
+/// Where [`RelayFeed`]s go.
+pub type RelayTap = Arc<dyn Fn(RelayFeed) + Send + Sync>;
 
 /// What the stream reads from.
 #[derive(Clone)]
@@ -490,6 +511,8 @@ pub struct TelemetryHost {
     /// The latest frame (live or replay), when it came and the replay session it came from
     /// (`None`: live), for the control states.
     latest: Arc<Mutex<Option<Kept>>>,
+    /// The telemetry relay's input (live game streams only).
+    relay: Arc<Mutex<Option<RelayTap>>>,
 }
 
 impl Default for TelemetryHost {
@@ -688,6 +711,20 @@ impl TelemetryHost {
             rec: Arc::new(Mutex::new(RecSlot::new(recordings))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
             latest: Arc::default(),
+            relay: Arc::default(),
+        }
+    }
+
+    /// Where a live game stream's link state, frames and Game.log values go for the
+    /// telemetry relay (crate::relay).
+    pub fn set_relay_tap(&self, tap: RelayTap) {
+        *lock(&self.relay) = Some(tap);
+    }
+
+    fn relay_feed(&self, feed: RelayFeed) {
+        let tap = lock(&self.relay).clone();
+        if let Some(tap) = tap {
+            tap(feed);
         }
     }
 
@@ -794,6 +831,7 @@ impl TelemetryHost {
         if let Some(t) = r.task.take() {
             t.stop();
         }
+        self.relay_feed(RelayFeed::Ended);
         lock(&self.rec).close(r.session);
         // A new stream starts with a baseline, never with what the last one saw.
         r.alerts.engine.reset();
@@ -824,11 +862,13 @@ impl TelemetryHost {
     /// frame of a live stream also goes into the history, with "Record sessions" on the
     /// recording, and through the alerts (none while Notifications is Off).
     fn forward(&self, sink: &Sink, session: u64, ev: LiveEvent) -> bool {
-        let (meta, alerts, context) = {
+        let (meta, alerts, context, live_game) = {
             let mut r = lock(&self.state);
             if r.session != session {
                 return false;
             }
+            // The game itself, not the mock generator (a replay never comes through here).
+            let live_game = matches!(r.source, Some(Source::Game { .. }));
             let mut alerts = match &ev {
                 LiveEvent::Status(s) => {
                     r.link = s.clone();
@@ -849,8 +889,14 @@ impl TelemetryHost {
             }
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
-            ((channel, key), alerts, context)
+            ((channel, key), alerts, context, live_game)
         };
+        if live_game {
+            self.relay_feed(match &ev {
+                LiveEvent::Status(s) => RelayFeed::Link(matches!(s, LinkStatus::Connected)),
+                LiveEvent::Frame(f) => RelayFeed::Frame(Arc::new(f.raw.clone())),
+            });
+        }
         if let LiveEvent::Frame(f) = &ev {
             lock(&self.history).push(f.received_ms, &f.snapshot);
             self.keep_latest(f, None);
@@ -1242,6 +1288,28 @@ impl TelemetryHost {
         }
     }
 
+    /// Tests: a session of the game's own stream without a socket; its events go in through
+    /// [`Self::test_forward`].
+    #[cfg(test)]
+    pub(crate) fn test_live_game(&self, target: ChannelRef, sink: &Sink) -> u64 {
+        let mut r = lock(&self.state);
+        let key = Self::live_key(&target);
+        let session = self.begin(&mut r, Some(target), key, sink);
+        r.source = Some(Source::Game {
+            schema: Arc::new(mock::schema()),
+            addr: LoopbackAddr::new("127.0.0.1", 50051).expect("loopback"),
+            pass: None,
+        });
+        r.link = LinkStatus::Connecting;
+        session
+    }
+
+    /// Tests: one event of stream `session`, as the live task hands it on.
+    #[cfg(test)]
+    pub(crate) fn test_forward(&self, sink: &Sink, session: u64, ev: LiveEvent) -> bool {
+        self.forward(sink, session, ev)
+    }
+
     /// Stop the stream or replay (if any). The gate keeps its switch; its action list goes.
     /// The history stays for the same channel; a replay's goes.
     pub fn stop(&self) {
@@ -1249,6 +1317,7 @@ impl TelemetryHost {
         if let Some(t) = r.task.take() {
             t.stop();
         }
+        self.relay_feed(RelayFeed::Ended);
         lock(&self.rec).close(r.session);
         if let Some(g) = r.gamelog.take() {
             g.stop();
@@ -1559,12 +1628,13 @@ impl TelemetryHost {
         let session = r.session;
         let state = self.state.clone();
         let store = self.sessions.clone();
+        let relay = self.relay.clone();
         let (sh, st, src) = (shared.clone(), stop.clone(), source.clone());
         let started = std::thread::Builder::new()
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
-                    &state, &sh, &st, session, &sink, src, people, sessions, &store,
+                    &state, &sh, &st, session, &sink, src, people, sessions, &store, &relay,
                 )
             });
         if started.is_ok() {
@@ -1594,6 +1664,7 @@ impl TelemetryHost {
         people: bool,
         sessions: bool,
         store: &Mutex<Store>,
+        relay: &Mutex<Option<RelayTap>>,
     ) {
         let now = || now_ms() as i64;
         let mut tail = match &source {
@@ -1682,22 +1753,39 @@ impl TelemetryHost {
                         .collect()
                 };
                 last_seq = newest;
-                let alerts: Vec<Alert> = {
+                let (alerts, live_game): (Vec<Alert>, bool) = {
                     let mut r = lock(state);
                     if stop.load(Ordering::Relaxed) || r.session != session {
                         return;
                     }
                     let at = now_ms();
-                    fresh
-                        .iter()
-                        .flat_map(|e| r.alerts.event(e, at as f64 / 1000.0, at))
-                        .collect()
+                    (
+                        fresh
+                            .iter()
+                            .flat_map(|e| r.alerts.event(e, at as f64 / 1000.0, at))
+                            .collect(),
+                        // The channel's own Game.log beside a stream of the game: never the
+                        // synthetic lines, never a session without the game's stream.
+                        matches!(source, GameLogSource::Channel(_))
+                            && matches!(r.source, Some(Source::Game { .. })),
+                    )
                 };
+                // The relay gets only the few values its filter reads, built here.
+                let feed = live_game.then(|| {
+                    let (signals, session) = crate::relay::gamelog_feed(&view);
+                    RelayFeed::GameLog(signals, session)
+                });
                 sent = Some(v);
                 last_emit = Some(Instant::now());
                 let mut e = TelemetryEvent::gamelog(session, view);
                 e.alerts = alerts;
                 sink(e);
+                if let Some(feed) = feed {
+                    let tap = lock(relay).clone();
+                    if let Some(tap) = tap {
+                        tap(feed);
+                    }
+                }
             }
             // A big log is caught up in steps (4 MiB each, 200 ms apart, so a long Game.log at
             // the screen's open never holds a core while the game runs); otherwise one poll

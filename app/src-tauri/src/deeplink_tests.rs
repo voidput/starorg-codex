@@ -1,0 +1,431 @@
+//! The link handler (crate::deeplink): the pending-link store, the command line, the
+//! start-up registration rules, and that a link turns nothing on. Synthetic links and paths
+//! only; no window, no registry, no xdg-mime.
+
+use super::*;
+use crate::contract::mock::MockBackend;
+use crate::contract::relay::{RelayBackend, RelayGroups, RelaySettings};
+use crate::contract::telemetry::TelemetryBackend;
+use std::path::Path;
+
+const LINK: &str = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef";
+const LINK_B: &str = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.net&room=bravo&invite=fedcba9876543210fedcba9876543210";
+const INVITE: &str = "0123456789abcdef0123456789abcdef";
+
+fn args(a: &[&str]) -> Vec<OsString> {
+    a.iter().map(OsString::from).collect()
+}
+
+// ---------------------------------------------------------------------------------------
+// The pending link
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn the_latest_link_wins() {
+    let p = PendingLinks::default();
+    let t = Instant::now();
+    assert_eq!(p.offer_at(LINK.into(), t), Offer::New);
+    assert_eq!(
+        p.offer_at(LINK_B.into(), t + Duration::from_secs(1)),
+        Offer::New
+    );
+    assert_eq!(
+        p.take_at(t + Duration::from_secs(2)).as_deref(),
+        Some(LINK_B)
+    );
+}
+
+#[test]
+fn the_same_link_twice_is_one_arrival() {
+    // The single-instance callback and the plugin's open-url event see one launch.
+    let p = PendingLinks::default();
+    let t = Instant::now();
+    assert_eq!(p.offer_at(LINK.into(), t), Offer::New);
+    assert_eq!(p.offer_at(LINK.into(), t), Offer::Same);
+    // Once fetched, the same link clicked again is a new arrival.
+    assert!(p.take_at(t).is_some());
+    assert_eq!(p.offer_at(LINK.into(), t), Offer::New);
+}
+
+#[test]
+fn a_pending_link_expires_after_ten_minutes() {
+    let p = PendingLinks::default();
+    let t = Instant::now();
+    p.offer_at(LINK.into(), t);
+    assert!(p.is_pending_at(t + PENDING_TTL - Duration::from_secs(1)));
+    assert!(!p.is_pending_at(t + PENDING_TTL));
+    assert_eq!(p.take_at(t + PENDING_TTL), None);
+    // An expired link offered again is new.
+    p.offer_at(LINK.into(), t);
+    assert_eq!(p.offer_at(LINK.into(), t + PENDING_TTL), Offer::New);
+}
+
+#[test]
+fn fetching_or_dismissing_clears_it() {
+    let p = PendingLinks::default();
+    let t = Instant::now();
+    p.offer_at(LINK.into(), t);
+    assert_eq!(p.take_at(t).as_deref(), Some(LINK));
+    assert_eq!(p.take_at(t), None, "cleared when fetched");
+    p.offer_at(LINK.into(), t);
+    p.dismiss();
+    assert!(!p.is_pending_at(t));
+    assert_eq!(p.take_at(t), None, "cleared when dismissed");
+}
+
+// ---------------------------------------------------------------------------------------
+// Checking a link
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn only_a_valid_join_link_is_held() {
+    assert_eq!(check_link(LINK).as_deref(), Ok(LINK));
+    assert_eq!(check_link(&format!("  {LINK}\n")).as_deref(), Ok(LINK));
+    // The URL parser's form: the same link from argv and from the plugin compare equal.
+    assert_eq!(
+        check_link(&LINK.replacen("starorg-codex", "STARORG-CODEX", 1)).as_deref(),
+        Ok(LINK)
+    );
+    for bad in [
+        "",
+        "https://relay.example.org/#room=alpha",
+        "starorg-codex://relay/join?v=2&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef",
+        "starorg-codex://relay/join?v=1&relay=http%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef",
+        "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=nothex",
+        "starorg-codex://relay/joinx?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef",
+    ] {
+        assert!(check_link(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn oversize_input_is_refused_before_parsing() {
+    let huge = format!("{LINK}&pad={}", "x".repeat(MAX_LINK));
+    assert_eq!(check_link(&huge), Err(Dropped::TooLong));
+    assert_eq!(check_link(&"x".repeat(1 << 20)), Err(Dropped::TooLong));
+}
+
+#[test]
+fn the_activity_line_gives_length_and_reason_only() {
+    let host = MockBackend::default().relay_host().clone();
+    let bad = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Fsecret-host.example.org&room=secret-room&invite=nothex";
+    assert!(!receive_at(&host, bad, Instant::now()));
+    let huge = format!("{LINK}&pad={}", "y".repeat(4000));
+    assert!(!receive_at(&host, &huge, Instant::now()));
+    let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
+    assert_eq!(lines.len(), 2, "one line per dropped link: {lines:?}");
+    assert!(lines[0].contains(&format!("({} characters)", bad.len())));
+    assert!(lines[1].contains(&format!("({} characters)", huge.len())));
+    assert!(lines[1].contains("too long"));
+    for l in &lines {
+        for part in [
+            "secret-host",
+            "secret-room",
+            "nothex",
+            "starorg-codex://",
+            "yyyy",
+        ] {
+            assert!(!l.contains(part), "{part} in {l}");
+        }
+    }
+    assert!(!host.links().is_pending_at(Instant::now()));
+    // A valid link: held, one line, without the link.
+    assert!(receive_at(&host, LINK, Instant::now()));
+    assert!(
+        !receive_at(&host, LINK, Instant::now()),
+        "the same link again"
+    );
+    let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
+    assert_eq!(lines.len(), 1);
+    assert!(!lines[0].contains(INVITE) && !lines[0].contains("alpha"));
+}
+
+// ---------------------------------------------------------------------------------------
+// A link turns nothing on
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn a_link_enables_nothing_and_needs_the_users_confirmation() {
+    let b = MockBackend::default();
+    let host = b.relay_host().clone();
+    assert!(receive_at(&host, LINK, Instant::now()));
+    // Held only: settings, door, sign-in and Live telemetry as before.
+    let s = b.relay_status().unwrap();
+    assert_eq!(s.settings, RelaySettings::default());
+    assert_eq!(s.door, None);
+    assert!(!s.sign_in.signed_in && !s.telemetry_on);
+    assert!(!b.telemetry_status().unwrap().settings.enabled);
+
+    // The UI fetches it for the dialog: the view never has the invite code.
+    let p = b.relay_pending_link().unwrap().expect("pending");
+    assert_eq!(p.link, LINK);
+    let join = p.check.join.expect("a join view");
+    assert_eq!(join.host, "relay.example.org");
+    assert!(!serde_json::to_string(&join).unwrap().contains(INVITE));
+    assert!(b.relay_pending_link().unwrap().is_none(), "cleared");
+    // Fetching changed nothing either.
+    let s = b.relay_status().unwrap();
+    assert_eq!(s.settings, RelaySettings::default());
+    assert!(!s.settings.enabled);
+    assert_eq!(s.settings.groups, RelayGroups::none());
+
+    // Dismissed: gone, nothing saved.
+    assert!(receive_at(&host, LINK_B, Instant::now()));
+    b.relay_dismiss_link().unwrap();
+    assert!(b.relay_pending_link().unwrap().is_none());
+    assert_eq!(b.relay_status().unwrap().settings, RelaySettings::default());
+}
+
+// ---------------------------------------------------------------------------------------
+// The command line
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn worker_calls_are_workers_and_never_links() {
+    for w in WORKER_SUBCOMMANDS {
+        assert_eq!(classify(&args(&["app", w, "--p4k", "/x"])), Launch::Worker);
+        // A link after a worker name is the worker's (unknown) argument, never a link.
+        assert_eq!(classify(&args(&["app", w, LINK])), Launch::Worker);
+    }
+    // The worker names are exactly the ones worker_main runs.
+    assert!(WORKER_SUBCOMMANDS.contains(&"extract-worker"));
+    assert!(WORKER_SUBCOMMANDS.contains(&starorg_mcp::worker::WORKER_ARG));
+    // worker_main leaves a link launch to the window, and refuses a link as a worker argument
+    // without running anything.
+    assert_eq!(crate::worker_main(&args(&["app", LINK])), None);
+    assert_eq!(crate::worker_main(&args(&["app"])), None);
+    assert_eq!(
+        crate::worker_main(&args(&["app", "extract-worker", LINK])),
+        Some(2)
+    );
+}
+
+#[test]
+fn minimized_and_plain_starts() {
+    assert_eq!(
+        classify(&args(&["app"])),
+        Launch::Window {
+            minimized: false,
+            link: LinkArg::None
+        }
+    );
+    assert_eq!(
+        classify(&args(&["app", "--minimized"])),
+        Launch::Window {
+            minimized: true,
+            link: LinkArg::None
+        }
+    );
+}
+
+#[test]
+fn a_link_alone_is_a_link() {
+    assert_eq!(
+        classify(&args(&["app", LINK])),
+        Launch::Window {
+            minimized: false,
+            link: LinkArg::Link(LINK.into())
+        }
+    );
+    // Any case of the scheme; validity is check_link's job.
+    assert_eq!(
+        classify(&args(&["app", "Starorg-Codex:whatever"])),
+        Launch::Window {
+            minimized: false,
+            link: LinkArg::Link("Starorg-Codex:whatever".into())
+        }
+    );
+}
+
+#[test]
+fn a_link_with_other_arguments_is_refused() {
+    for a in [
+        args(&["app", "--minimized", LINK]),
+        args(&["app", LINK, "--minimized"]),
+        args(&["app", LINK, "junk"]),
+        args(&["app", LINK, LINK_B]),
+    ] {
+        let Launch::Window { link, .. } = classify(&a) else {
+            panic!("{a:?}");
+        };
+        assert!(matches!(link, LinkArg::WithOthers(_)), "{a:?}");
+    }
+    let Launch::Window { minimized, link } = classify(&args(&["app", "--minimized", LINK])) else {
+        panic!()
+    };
+    assert!(minimized);
+    assert_eq!(link, LinkArg::WithOthers(LINK.len()));
+    // Other arguments that are not links: no link.
+    assert_eq!(
+        classify(&args(&["app", "--safe-gpu", "https://relay.example.org"])),
+        Launch::Window {
+            minimized: false,
+            link: LinkArg::None
+        }
+    );
+}
+
+#[test]
+fn the_plugin_takes_well_formed_links_and_the_callback_the_rest() {
+    assert!(plugin_takes(LINK));
+    assert!(plugin_takes("starorg-codex://relay/join?v=1"));
+    assert!(plugin_takes("STARORG-CODEX://relay/join?v=1"));
+    assert!(!plugin_takes("starorg-codexx://relay/join"));
+    assert!(!plugin_takes("starorg-codex"));
+    assert!(!plugin_takes("https://relay.example.org"));
+}
+
+// ---------------------------------------------------------------------------------------
+// Registration rules
+// ---------------------------------------------------------------------------------------
+
+const OWN: &str = "starorg-codex-app-handler.desktop";
+
+#[test]
+fn linux_registers_dev_and_portable_runs_only() {
+    let dev = Path::new("/home/someone/src/target/debug/starorg-codex-app");
+    assert_eq!(
+        linux_decision(dev, false, false, Some("\n"), OWN),
+        Registration::Register
+    );
+    // Ours already: refreshed (the program may have moved).
+    assert_eq!(
+        linux_decision(dev, false, false, Some(&format!("{OWN}\n")), OWN),
+        Registration::Register
+    );
+    // An installed copy's handler is never taken over.
+    assert!(matches!(
+        linux_decision(dev, false, false, Some("StarOrg Codex.desktop\n"), OWN),
+        Registration::Skip(_)
+    ));
+    // Packaged installs register through their .desktop file.
+    assert!(matches!(
+        linux_decision(
+            Path::new("/usr/bin/starorg-codex-app"),
+            false,
+            false,
+            Some(""),
+            OWN
+        ),
+        Registration::Skip(_)
+    ));
+    assert!(matches!(
+        linux_decision(
+            Path::new("/opt/sc/starorg-codex-app"),
+            false,
+            false,
+            Some(""),
+            OWN
+        ),
+        Registration::Skip(_)
+    ));
+    // An AppImage registers wherever its mount is.
+    assert_eq!(
+        linux_decision(
+            Path::new("/usr/bin/starorg-codex-app"),
+            true,
+            false,
+            Some(""),
+            OWN
+        ),
+        Registration::Register
+    );
+    // Flatpak, Snap, or no xdg-mime: nothing.
+    assert!(matches!(
+        linux_decision(dev, false, true, Some(""), OWN),
+        Registration::Skip(_)
+    ));
+    assert!(matches!(
+        linux_decision(dev, false, false, None, OWN),
+        Registration::Skip(_)
+    ));
+}
+
+#[test]
+fn windows_never_takes_over_an_installed_handler() {
+    let portable = r"D:\Tools\StarOrg\starorg-codex-app.exe";
+    let installed = r"C:\Users\someone\AppData\Local\StarOrg Codex\starorg-codex-app.exe";
+    let yes = |_: &str| true;
+    let no = |_: &str| false;
+    assert_eq!(
+        windows_decision(false, portable, None, yes),
+        Registration::Register
+    );
+    assert!(matches!(
+        windows_decision(false, portable, Some(installed), yes),
+        Registration::Skip(_)
+    ));
+    // The handler names a program that is gone: taken over.
+    assert_eq!(
+        windows_decision(false, portable, Some(installed), no),
+        Registration::Register
+    );
+    assert!(matches!(
+        windows_decision(false, portable, Some(&portable.to_uppercase()), yes),
+        Registration::Skip("already registered")
+    ));
+    // The Store build and anything inside a package: never.
+    assert!(matches!(
+        windows_decision(true, portable, None, yes),
+        Registration::Skip(_)
+    ));
+    assert!(matches!(
+        windows_decision(
+            false,
+            r"C:\Program Files\WindowsApps\Example.StarOrgCodex_1.3.1.0_x64__abc\starorg-codex-app.exe",
+            None,
+            yes
+        ),
+        Registration::Skip(_)
+    ));
+}
+
+#[test]
+fn the_program_in_a_shell_open_command() {
+    assert_eq!(
+        command_program(r#""C:\a b\starorg-codex-app.exe" "%1""#),
+        Some(r"C:\a b\starorg-codex-app.exe")
+    );
+    assert_eq!(
+        command_program(r#"C:\x\app.exe "%1""#),
+        Some(r"C:\x\app.exe")
+    );
+    assert_eq!(command_program(r#""""#), None);
+    assert_eq!(command_program(""), None);
+}
+
+// ---------------------------------------------------------------------------------------
+// The scheme in every place
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn the_scheme_is_the_same_everywhere() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let conf: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("tauri.conf.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        conf["plugins"]["deep-link"]["desktop"]["schemes"],
+        serde_json::json!([SCHEME])
+    );
+    let desktop = std::fs::read_to_string(root.join("linux/starorg-codex-app.desktop")).unwrap();
+    assert!(desktop.contains(&format!("MimeType=x-scheme-handler/{SCHEME};")));
+    assert!(desktop.contains("Exec=starorg-codex-app %u"));
+    let msix = std::fs::read_to_string(root.join("../scripts/msix.ts")).unwrap();
+    assert!(msix.contains(&format!("URL_SCHEME = '{SCHEME}'")));
+    // The strictest Store schema rule: [a-z][-a-z0-9.+]{1,38}.
+    assert!(SCHEME.len() >= 2 && SCHEME.len() <= 39);
+    assert!(SCHEME.starts_with(|c: char| c.is_ascii_lowercase()));
+    assert!(
+        SCHEME
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-.+".contains(c))
+    );
+}
+
+#[test]
+fn no_webview_permission_for_the_link_plugins() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let caps = std::fs::read_to_string(root.join("capabilities/default.json")).unwrap();
+    assert!(!caps.contains("deep-link") && !caps.contains("single-instance"));
+}

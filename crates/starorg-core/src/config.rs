@@ -318,9 +318,189 @@ pub fn set_window_prefs(cfg: &mut Config, p: WindowPrefs) {
     }
 }
 
+/// The data groups of `[relay.groups]`, every one off unless set to true. Plain switches: what
+/// each group sends is decided by the app (the CLI and the MCP server never read `[relay]`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RelayGroupPrefs {
+    pub ship: bool,
+    pub pilot: bool,
+    pub flight: bool,
+    pub location: bool,
+    pub crime: bool,
+    pub contract: bool,
+}
+
+impl RelayGroupPrefs {
+    fn keys(&self) -> [(&'static str, bool); 6] {
+        [
+            ("ship", self.ship),
+            ("pilot", self.pilot),
+            ("flight", self.flight),
+            ("location", self.location),
+            ("crime", self.crime),
+            ("contract", self.contract),
+        ]
+    }
+}
+
+/// `[relay]` in `config.toml`: Settings -> Live telemetry -> "Share with a relay" in the app
+/// (docs/plans/specs/telemetry-relay.md). An absent section is everything off: the switch off,
+/// no address, no room, every group off. No secret is ever stored here: the relay token and
+/// the room password or invite live in the OS keyring (the app's `tokens.rs`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RelayPrefs {
+    /// `enabled`: the user's own switch for sharing (off unless set to true).
+    pub enabled: bool,
+    /// `address`: the relay origin the user typed (validated by the app); empty: none.
+    pub address: String,
+    /// `room`: the room name; empty: none.
+    pub room: String,
+    /// `member_name`: the name shown in the room; `None`: the name in the sign-in.
+    pub member_name: Option<String>,
+    /// `[relay.groups]`.
+    pub groups: RelayGroupPrefs,
+}
+
+/// The `[relay]` settings (a missing or mistyped key is off or empty).
+pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
+    let t = cfg.extra.get("relay").and_then(|t| t.as_table());
+    let get = |k: &str| t.and_then(|t| t.get(k));
+    let text = |k: &str| {
+        get(k)
+            .and_then(toml::Value::as_str)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    };
+    let g = get("groups").and_then(|g| g.as_table());
+    let on = |k: &str| {
+        g.and_then(|g| g.get(k))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false)
+    };
+    let member = text("member_name");
+    RelayPrefs {
+        enabled: get("enabled")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        address: text("address"),
+        room: text("room"),
+        member_name: (!member.is_empty()).then_some(member),
+        groups: RelayGroupPrefs {
+            ship: on("ship"),
+            pilot: on("pilot"),
+            flight: on("flight"),
+            location: on("location"),
+            crime: on("crime"),
+            contract: on("contract"),
+        },
+    }
+}
+
+/// Set the `[relay]` settings. Off and empty values are stored as no key; keys the app does
+/// not know stay; a section left empty is removed.
+pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
+    let t = cfg
+        .extra
+        .entry("relay")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    let mut put_text = |k: &str, v: &str| {
+        if v.trim().is_empty() {
+            t.remove(k);
+        } else {
+            t.insert(k.into(), toml::Value::String(v.trim().to_string()));
+        }
+    };
+    put_text("address", &p.address);
+    put_text("room", &p.room);
+    put_text("member_name", p.member_name.as_deref().unwrap_or(""));
+    if p.enabled {
+        t.insert("enabled".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("enabled");
+    }
+    let g = t
+        .entry("groups")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !g.is_table() {
+        *g = toml::Value::Table(toml::Table::new());
+    }
+    let gt = g.as_table_mut().expect("table");
+    for (k, on) in p.groups.keys() {
+        if on {
+            gt.insert(k.into(), toml::Value::Boolean(true));
+        } else {
+            gt.remove(k);
+        }
+    }
+    if gt.is_empty() {
+        t.remove("groups");
+    }
+    if t.is_empty() {
+        cfg.extra.remove("relay");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relay_prefs_are_off_and_empty_unless_set() {
+        let mut c = Config::default();
+        assert_eq!(relay_prefs(&c), RelayPrefs::default());
+        let p = RelayPrefs {
+            enabled: true,
+            address: "https://relay.example.org".into(),
+            room: "alpha".into(),
+            member_name: Some("Test Pilot".into()),
+            groups: RelayGroupPrefs {
+                ship: true,
+                location: true,
+                ..RelayGroupPrefs::default()
+            },
+        };
+        set_relay_prefs(&mut c, &p);
+        assert_eq!(relay_prefs(&c), p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[relay]")
+                && text.contains("enabled = true")
+                && text.contains("address = \"https://relay.example.org\"")
+                && text.contains("[relay.groups]")
+                && text.contains("ship = true")
+                && !text.contains("pilot"),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(relay_prefs(&back), p);
+        // Everything off and empty: no section at all.
+        set_relay_prefs(&mut c, &RelayPrefs::default());
+        assert!(c.extra.is_empty(), "{:?}", c.extra);
+        // Hand edits: a mistyped key is off or empty, an unknown key stays.
+        let mut hand: Config = toml::from_str(
+            "[relay]\nenabled = \"yes\"\naddress = 5\nmember_name = \"  \"\nfuture = 1\n[relay.groups]\nship = 1\npilot = true\n",
+        )
+        .unwrap();
+        let p = relay_prefs(&hand);
+        assert!(!p.enabled && p.address.is_empty() && p.member_name.is_none());
+        assert_eq!(
+            p.groups,
+            RelayGroupPrefs {
+                pilot: true,
+                ..RelayGroupPrefs::default()
+            }
+        );
+        set_relay_prefs(&mut hand, &RelayPrefs::default());
+        let text = toml::to_string(&hand).unwrap();
+        assert!(
+            text.contains("future = 1") && !text.contains("pilot"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn prebuilt_dumps_is_on_unless_turned_off() {

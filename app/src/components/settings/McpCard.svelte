@@ -2,7 +2,7 @@
   /**
    * Settings -> Experimental (docs/mcp.md): the local MCP server switch. Off at every start;
    * when on, shows the loopback URL, this run's token and ready-to-paste client configs. Below
-   * it, Live telemetry (TelemetrySection).
+   * it, Live telemetry (TelemetrySection) and, while that is on, the relay (RelaySection).
    */
   import Copy from '@lucide/svelte/icons/copy';
   import Eye from '@lucide/svelte/icons/eye';
@@ -21,6 +21,8 @@
   import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
+  import RelaySection from '@/components/settings/RelaySection.svelte';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
 
   /** Turning the server on asks first: its extraction workers can use several GB (7.18). */
   let warning = $state(false);
@@ -122,5 +124,6 @@
       </div>
     {/if}
     <TelemetrySection />
+    {#if telemetry.enabled}<RelaySection />{/if}
   </Card.Content>
 </Card.Root>
