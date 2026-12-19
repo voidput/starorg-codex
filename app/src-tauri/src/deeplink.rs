@@ -35,7 +35,8 @@
 //! `.desktop` file, NSIS through the bundler, the Store package through `app/scripts/msix.ts`).
 //! Dev and portable runs register at start-up ([`register_scheme`]), but never over a handler
 //! an installed copy set, never inside a package (Store, Flatpak, Snap) and never from
-//! `/usr` or `/opt` (a packaged install).
+//! `/usr` or `/opt` (a packaged install). A build without the relay
+//! ([`crate::relay::RELAY_AVAILABLE`] false) skips that start-up registration.
 
 use crate::contract::relay::{RelayLinkRefusal, RelayPendingLink};
 use crate::contract::types::LogLevel;

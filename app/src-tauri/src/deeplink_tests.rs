@@ -458,3 +458,23 @@ fn without_the_relay_a_link_is_ignored_with_one_line() {
             .is_err()
     );
 }
+
+// ---------------------------------------------------------------------------------------
+// The docs follow the release switch
+// ---------------------------------------------------------------------------------------
+
+/// Every page that describes the relay or its join link says "Not in this version" exactly
+/// when the relay is out of this build, so the pages never promise a link or a control the
+/// build does not have (and the note goes when `relay` returns to `default`).
+#[test]
+fn docs_say_not_in_this_version_exactly_when_the_switch_is_off() {
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
+    for page in ["user-guide.md", "privacy.md", "linux.md", "windows.md"] {
+        let text = std::fs::read_to_string(docs.join(page)).expect(page);
+        assert_eq!(
+            text.contains("**Not in this version:**"),
+            !crate::relay::RELAY_AVAILABLE,
+            "docs/{page} and the relay switch disagree"
+        );
+    }
+}

@@ -102,7 +102,8 @@ store = []
 # no relay or sign-in request, never reads the relay keyring entries and refuses the
 # starorg-codex://relay/join link; the window hides every relay control. The code and its
 # tests still build and run either way (tests build hosts with availability set explicitly).
-# Bring it back in a release by adding `relay` to `default` above.
+# Bring it back in a release by adding `relay` to `default` above and dropping the "Not in this
+# version" sentences from docs/user-guide.md, docs/privacy.md, docs/linux.md and docs/windows.md.
 relay = []
 
 [dev-dependencies]
