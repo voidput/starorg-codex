@@ -41,6 +41,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// A reconcile reads everything again at most this often when its inputs keep changing,
+/// then stops sharing instead of acting on a view that may be old.
+const RECONCILE_TRIES: u32 = 64;
+
 /// Why sharing stopped at [`RelayHost::shutdown`].
 const CLOSING: &str = "the app is closing";
 
@@ -942,7 +946,9 @@ impl RelayHost {
         // Asked for after a change: a reconcile in flight reads again.
         self.state().inputs += 1;
         let _one = lock(&self.inner.reconciling);
+        let mut tries = 0;
         let event = loop {
+            tries += 1;
             let (inputs, telemetry_on, live) = {
                 let mut s = self.state();
                 if s.closed {
@@ -960,8 +966,20 @@ impl RelayHost {
                     .stop_locked(&mut s, CLOSING)
                     .then_some((Status::Off, 0));
             }
-            if s.inputs != inputs {
+            // Changed meanwhile, or the link's grace time ran out since it was read.
+            let old = s.inputs != inputs || (live && !s.live_ok());
+            if old && tries < RECONCILE_TRIES {
                 continue;
+            }
+            if old {
+                s.note(
+                    LogLevel::Warn,
+                    "Telemetry relay: the settings kept changing; sharing stopped until the next change"
+                        .into(),
+                );
+                break self
+                    .stop_locked(&mut s, "the settings kept changing")
+                    .then_some((Status::Off, 0));
             }
             break match eval.plan {
                 None => {

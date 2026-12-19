@@ -402,6 +402,55 @@ fn nothing_of_an_ended_stream_reaches_the_next_one() {
     assert!(relay.seen().frames.is_empty() && relay.seen().signals.is_empty());
 }
 
+/// A [`MemoryConfig`] that, while `churn` is set, changes an input of `host` at every read:
+/// a reconcile never sees a settled view.
+#[derive(Default)]
+struct ChurningConfig {
+    inner: MemoryConfig,
+    churn: AtomicBool,
+    host: std::sync::OnceLock<RelayHost>,
+}
+
+impl RelayConfigStore for ChurningConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        if self.churn.load(Ordering::Relaxed)
+            && let Some(h) = self.host.get()
+        {
+            h.state().inputs += 1;
+        }
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        self.inner.save(prefs)
+    }
+}
+
+#[test]
+fn a_reconcile_whose_inputs_never_settle_ends_and_stops() {
+    let relay = FakeRelay::default();
+    let config = Arc::new(ChurningConfig::default());
+    let h = RelayHost::new(RelayDeps {
+        config: config.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    assert!(config.host.set(h.clone()).is_ok());
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    h.take_log();
+    config.churn.store(true, Ordering::Relaxed);
+    h.reconcile();
+    assert!(!h.is_running(), "acted on a view that was never current");
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("kept changing"))
+    );
+    config.churn.store(false, Ordering::Relaxed);
+    h.reconcile();
+    assert!(h.is_running(), "the next settled reconcile shares again");
+}
+
 #[test]
 fn nothing_starts_unless_every_condition_holds_from_the_start() {
     // The same table, but the missing condition was never there: no publisher at all.
