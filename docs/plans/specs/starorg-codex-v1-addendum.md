@@ -135,9 +135,13 @@ tracked **per character**, never merged.
   while a file has no `STATE_CURRENT` line yet, a blueprint goes to the character of its
   other character lines when exactly one distinct geid appeared so far (latest line
   `STATE_UNSPECIFIED`); two or more stay unattributed, a `STATE_CURRENT` line wins from its
-  line on. The same anchored-line check applies to every state. A store scanned under the
-  older rule (`scan.json` without `rule`) reads every log again once; that re-read only adds
-  (resets still hold) and moves the matching unattributed entries to the character.
+  line on, and a `STATE_CURRENT` line of another character later in the same read leaves the
+  lines before it unattributed. The same anchored-line check applies to every state. A store
+  scanned under the older rule (`scan.json` without `rule`) is backed up and reads every log
+  again once (a deadline leaves the rest marked for the next scan). Up to the old offset that
+  re-read only moves the matching unattributed entries to the one UNSPECIFIED character: it
+  records no other character again (a forgotten one stays forgotten), and a line a reset
+  refuses stays unattributed and is not counted as credited.
 - Storage: one owned set per character (`blueprints/<geid>.json`), plus scan state per log
   file (path, size, mtime, last offset) so rescans are incremental and idempotent.
 - Which set drives `[Owned]` tags on apply: setting "active character" — default **auto** =
