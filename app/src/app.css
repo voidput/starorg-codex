@@ -37,6 +37,8 @@
   --success: #3ddc97;
   --warning: #ffd166;
   --info: #c084fc;
+  /* "Guaranteed" (a mission always awards the blueprint): not green, which means owned. 7.5:1 on card. */
+  --guaranteed: #8aa4ff;
   --accent-2: #ffb547;
   /* The game's <EM4> highlight blue, for the in-game preview (not an accent; fixed per theme). */
   --em4: #62b6ff;
@@ -72,6 +74,7 @@
   --success: #15763a;
   --warning: #a84d08;
   --info: #7c3aed;
+  --guaranteed: #3046c8;
   --accent-2: #925a06;
   --em4: #0a62ad;
   --border: rgb(15 23 42 / 0.12);
@@ -153,6 +156,7 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  --color-guaranteed: var(--guaranteed);
   --color-accent-2: var(--accent-2);
   --color-em4: var(--em4);
   --color-border: var(--border);
