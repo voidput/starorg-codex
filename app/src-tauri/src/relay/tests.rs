@@ -258,6 +258,92 @@ fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
     }
 }
 
+/// Every condition of a share but the live stream.
+fn ready_but_the_stream(h: &RelayHost) {
+    h.note_telemetry_on(true);
+    save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_link_fed_after_its_stream_stopped_never_restarts_sharing() {
+    // The stream's thread passed its session check with the game connected, then the stream
+    // was stopped before its `Link(true)` reached the relay (the tap runs outside the
+    // telemetry lock). That late link must not mark the stream live or start a publisher.
+    let (h, relay, _) = host();
+    ready_but_the_stream(&h);
+    let tele = TelemetryHost::default();
+    let (entered_tx, entered) = std::sync::mpsc::channel::<()>();
+    let (release, release_rx) = std::sync::mpsc::channel::<()>();
+    let gate = Mutex::new(Some((entered_tx, release_rx)));
+    let tap = h.tap();
+    tele.set_relay_tap(Arc::new(move |stream, f| {
+        if matches!(f, RelayFeed::Link(true)) {
+            let armed = lock(&gate).take();
+            if let Some((entered, release)) = armed {
+                entered.send(()).unwrap();
+                release.recv().unwrap();
+            }
+        }
+        tap(stream, f)
+    }));
+    let sink = quiet();
+    let session = tele.test_live_game(target(), &sink);
+    let (t, sk) = (tele.clone(), sink.clone());
+    let stream = std::thread::spawn(move || {
+        t.test_forward(&sk, session, LiveEvent::Status(LinkStatus::Connected))
+    });
+    entered.recv().unwrap();
+    // The stream stops (its task aborted, `Ended` fed) while its link is on the way.
+    tele.stop();
+    release.send(()).unwrap();
+    assert!(stream.join().unwrap(), "the session check had passed");
+    h.join_starts();
+    assert!(!h.is_running(), "a late link restarted sharing");
+    assert!(!h.status().live);
+    assert_eq!(relay.seen().spawned, 0);
+}
+
+#[test]
+fn nothing_of_an_ended_stream_reaches_the_next_one() {
+    let (h, relay, _) = host();
+    ready_but_the_stream(&h);
+    let tap = h.tap();
+    tap(1, RelayFeed::Link(true));
+    h.join_starts();
+    assert!(h.is_running());
+    tap(1, RelayFeed::Ended);
+    assert!(!h.is_running());
+    // Late inputs of stream 1 (and older): dropped, never kept for a later publisher.
+    let frame = serde_json::json!({"vehicle": {"state": {"class_name": "RSI_Perseus"}}});
+    for n in [0, 1] {
+        tap(n, RelayFeed::Link(true));
+        tap(n, RelayFeed::Link(false));
+        tap(n, RelayFeed::Frame(Arc::new(frame.clone())));
+        tap(
+            n,
+            RelayFeed::GameLog(
+                serde_json::json!({"zone": {"text": "Area18"}}),
+                serde_json::json!({"system": "Stanton"}),
+            ),
+        );
+    }
+    h.join_starts();
+    assert!(!h.is_running());
+    let s = h.status();
+    assert!(!s.live && s.preview.is_none());
+    assert_eq!(relay.seen().spawned, 1);
+    // The next stream shares again, without anything of the old one.
+    tap(2, RelayFeed::Link(true));
+    h.join_starts();
+    assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 2);
+    assert!(relay.seen().frames.is_empty() && relay.seen().signals.is_empty());
+}
+
 #[test]
 fn nothing_starts_unless_every_condition_holds_from_the_start() {
     // The same table, but the missing condition was never there: no publisher at all.

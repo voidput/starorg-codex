@@ -389,6 +389,9 @@ struct State {
     /// `config.toml` or the keyring). A reconcile whose view is older than this when it would
     /// act reads again, so a stop that lands meanwhile is never undone.
     inputs: u64,
+    /// The highest stream session known to have ended ([`RelayFeed::Ended`]): a link state,
+    /// frame or Game.log value of it or an older one is dropped ([`RelayTap`]).
+    ended: u64,
 }
 
 impl State {
@@ -490,6 +493,7 @@ impl RelayHost {
                     refresh_tried: false,
                     log: Vec::new(),
                     inputs: 0,
+                    ended: 0,
                 }),
                 emit: Mutex::new(None),
                 reconciling: Mutex::new(()),
@@ -512,7 +516,7 @@ impl RelayHost {
     /// What `crate::telemetry` hands over (set with `TelemetryHost::set_relay_tap`).
     pub fn tap(&self) -> RelayTap {
         let me = self.clone();
-        Arc::new(move |f: RelayFeed| me.feed(f))
+        Arc::new(move |stream: u64, f: RelayFeed| me.feed_at(Some(stream), f))
     }
 
     /// Where [`RelayEvent`]s go (the app's window).
@@ -563,12 +567,28 @@ impl RelayHost {
         self.state().run.is_some()
     }
 
-    /// Input from a live game stream. Only `crate::telemetry` calls this, for the game's own
-    /// stream: never the mock generator or a replay.
+    /// Tests: input of a stream without a session number (never dropped as ended).
+    #[cfg(test)]
     pub fn feed(&self, f: RelayFeed) {
+        self.feed_at(None, f);
+    }
+
+    /// Input from a live game stream: stream session `stream` (`None`: tests). Only
+    /// `crate::telemetry` calls this, for the game's own stream: never the mock generator or
+    /// a replay.
+    ///
+    /// Whether the stream has ended is decided under the state lock, together with what the
+    /// input changes: an input of a session up to [`State::ended`] is dropped, so a stream
+    /// thread that passed its own session check just before [`RelayFeed::Ended`] can never
+    /// mark the stream live again, restart sharing or leave its values for the next stream.
+    fn feed_at(&self, stream: Option<u64>, f: RelayFeed) {
+        let stale = |s: &State| stream.is_some_and(|n| n <= s.ended);
         match f {
             RelayFeed::Frame(frame) => {
                 let mut s = self.state();
+                if stale(&s) {
+                    return;
+                }
                 if let Some(r) = &s.run {
                     r.port.set_frame((*frame).clone());
                 }
@@ -576,6 +596,9 @@ impl RelayHost {
             }
             RelayFeed::GameLog(signals, session) => {
                 let mut s = self.state();
+                if stale(&s) {
+                    return;
+                }
                 let (new_sig, new_ses) = (
                     s.signals.as_ref() != Some(&signals),
                     s.session.as_ref() != Some(&session),
@@ -594,6 +617,9 @@ impl RelayHost {
             RelayFeed::Link(true) => {
                 let start = {
                     let mut s = self.state();
+                    if stale(&s) {
+                        return;
+                    }
                     let was = s.live;
                     s.live = true;
                     s.lost_at = None;
@@ -616,6 +642,9 @@ impl RelayHost {
             }
             RelayFeed::Link(false) => {
                 let mut s = self.state();
+                if stale(&s) {
+                    return;
+                }
                 if s.live {
                     s.live = false;
                     s.lost_at = Some(Instant::now());
@@ -625,6 +654,9 @@ impl RelayHost {
             RelayFeed::Ended => {
                 let stopped = {
                     let mut s = self.state();
+                    if let Some(n) = stream {
+                        s.ended = s.ended.max(n);
+                    }
                     s.live = false;
                     s.lost_at = None;
                     s.frame = None;
