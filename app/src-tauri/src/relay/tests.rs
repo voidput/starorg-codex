@@ -647,6 +647,65 @@ fn a_join_link_for_another_room_on_the_same_relay_never_sends_there() {
     assert!(!j.join.unwrap().turns_sharing_off);
 }
 
+/// A [`MemoryConfig`] whose saves fail while `fail` is set.
+#[derive(Default)]
+struct FlakyConfig {
+    inner: MemoryConfig,
+    fail: AtomicBool,
+}
+
+impl RelayConfigStore for FlakyConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        if self.fail.load(Ordering::Relaxed) {
+            return Err("disk full".into());
+        }
+        self.inner.save(prefs)
+    }
+}
+
+#[test]
+fn a_failed_save_still_leaves_the_publisher_matching_the_keyring() {
+    let flaky_host = || {
+        let relay = FakeRelay::default();
+        let config = Arc::new(FlakyConfig::default());
+        let h = RelayHost::new(RelayDeps {
+            config: config.clone(),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        });
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running());
+        config.fail.store(true, Ordering::Relaxed);
+        (h, relay)
+    };
+    // The password is removed, then config.toml cannot be saved: sharing stops anyway.
+    let (h, relay) = flaky_host();
+    let e = h
+        .set_settings(RelaySettingsRequest {
+            settings: settings(true, RELAY, "alpha", ship()),
+            password: Some(String::new()),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!h.is_running(), "still sharing without the room password");
+    assert!(h.status().blocked_by.contains(&RelayBlock::NoDoor));
+    assert_eq!(relay.seen().spawned, 1);
+
+    // A join link for the same room replaces the password with its invite, then the save
+    // fails: the publisher does not stay on the old password.
+    let (h, relay) = flaky_host();
+    assert!(
+        h.accept_join(&join_link("https://relay.example.org", "alpha"))
+            .is_err()
+    );
+    assert_eq!(h.status().door, Some(RelayDoorKind::Invite));
+    assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 2, "the old password stayed in use");
+}
+
 /// A [`TokenStore`] that counts reads.
 #[derive(Default)]
 struct CountingStore {

@@ -1348,27 +1348,35 @@ impl RelayHost {
             .prefs()
             .groups,
         };
-        match password.as_deref() {
-            Some("") => {
-                self.delete_slot(Slot::RelayDoor).map_err(|_| {
-                    err(
-                        ErrorCode::Internal,
-                        "the room password could not be removed",
-                    )
-                })?;
+        let saved = (|| {
+            match password.as_deref() {
+                Some("") => {
+                    self.delete_slot(Slot::RelayDoor).map_err(|_| {
+                        err(
+                            ErrorCode::Internal,
+                            "the room password could not be removed",
+                        )
+                    })?;
+                }
+                Some(p) => {
+                    let (Some(r), Some(room)) = (&relay, &room) else {
+                        unreachable!("refused above");
+                    };
+                    self.store_door(r, room, &Door::Password(Secret::new(p)))?;
+                }
+                None => {}
             }
-            Some(p) => {
-                let (Some(r), Some(room)) = (&relay, &room) else {
-                    unreachable!("refused above");
-                };
-                self.store_door(r, room, &Door::Password(Secret::new(p)))?;
-            }
-            None => {}
+            self.deps()
+                .config
+                .save(&prefs)
+                .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))
+        })();
+        if let Err(e) = saved {
+            // The keyring may have changed before the failure: the publisher follows it
+            // (a removed password stops it).
+            self.reconcile();
+            return Err(e);
         }
-        self.deps()
-            .config
-            .save(&prefs)
-            .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))?;
         let mut lines = Vec::new();
         if before.enabled && !prefs.enabled {
             // Stopping keeps the sign-in (sharing is started and stopped often; only Sign out
@@ -1608,16 +1616,23 @@ impl RelayHost {
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
         let mut prefs = self.load_prefs();
         let paused = turns_sharing_off(&prefs, &j);
-        self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))?;
         prefs.address = j.relay.origin().to_string();
         prefs.room = j.room.clone();
         if paused {
             prefs.enabled = false;
         }
-        self.deps()
-            .config
-            .save(&prefs)
-            .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))?;
+        let saved =
+            self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))
+                .and_then(|()| {
+                    self.deps().config.save(&prefs).map_err(|e| {
+                        err(ErrorCode::Internal, format!("config.toml not saved: {e}"))
+                    })
+                });
+        if let Err(e) = saved {
+            // The invite may be kept already: the publisher follows the keyring.
+            self.reconcile();
+            return Err(e);
+        }
         self.state().note(
             LogLevel::Info,
             if paused {
