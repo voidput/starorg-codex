@@ -138,7 +138,7 @@
       <span class="bg-border h-px flex-1" aria-hidden="true"></span>
     </h3>
     {#if list === null}
-      <p class="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-[12.5px]">{r.record === null ? 'Not known: this name is not one blueprint of the build.' : "Not known yet: this build's contracts have not been read (only a local read of the game data has them). Apply, or a dry run, reads them."}</p>
+      <p class="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-[12.5px]">{r.record === null ? 'Not known: this name is not one blueprint of the build.' : "Not known yet: this build's contracts have not been read (only a local read of the game data has them). Apply, or Preview changes, reads them."}</p>
     {:else if !list.length}
       <p class="text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-[12.5px]"><span class="text-foreground mb-0.5 block font-semibold">No mission awards this blueprint{ctx.scopeAll ? '' : ` on ${ctx.channel}`}</span>It comes from somewhere else: a shop, a starter set or an event, for example.</p>
     {:else}
