@@ -221,7 +221,10 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
                 let _ = stream.set_nonblocking(false);
                 if shared.open.load(Ordering::SeqCst) >= shared.config.max_connections {
                     let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
-                    let _ = (&stream).write_all(&busy().encode());
+                    // Through `finish`, not a bare write: the client's request is still
+                    // unread, and closing over it resets the connection on Windows before
+                    // the client has read the 503. `finish` waits at most a moment.
+                    finish(&stream, &busy());
                     continue;
                 }
                 shared.open.fetch_add(1, Ordering::SeqCst);
