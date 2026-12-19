@@ -54,6 +54,9 @@ fn save(h: &RelayHost, s: RelaySettings, password: Option<&str>) -> RelayStatus 
 fn ready(h: &RelayHost) {
     h.note_telemetry_on(true);
     h.feed(RelayFeed::Link(true));
+    // Its start thread is done before anything else happens (it reads every condition and
+    // may start a publisher: a test that changes them next must not race it).
+    h.join_starts();
     save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
     h.paste_token(RelayTokenRequest {
         token: TOKEN.into(),
@@ -228,11 +231,13 @@ fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
         assert!(h.is_running(), "{name}: ready");
         assert_eq!(relay.seen().spawned, 1, "{name}");
         // No publisher, every condition still holds: a reconcile now starts one.
-        h.shutdown();
+        h.drop_publisher();
         let (entered, release) = config.arm();
         let me = h.clone();
         let in_flight = std::thread::spawn(move || me.reconcile());
         entered.recv().unwrap();
+        // Nothing else can start one meanwhile (the start thread of `ready` is joined).
+        let before = relay.seen().spawned;
         // The reconcile has seen the stream live and telemetry on; now the stop lands.
         if let Some(stop) = stop {
             stop(&h);
@@ -245,7 +250,11 @@ fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
             continue;
         }
         assert!(!h.is_running(), "{name}: started after the stop");
-        assert_eq!(relay.seen().spawned, 1, "{name}: no start after the stop");
+        assert_eq!(
+            relay.seen().spawned,
+            before,
+            "{name}: no start after the stop"
+        );
     }
 }
 

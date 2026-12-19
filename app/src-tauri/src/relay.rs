@@ -412,6 +412,9 @@ struct Inner {
     links: crate::deeplink::PendingLinks,
     /// The relay keyring entries, read once ([`SecretCache`]).
     secrets: Mutex<SecretCache>,
+    /// Tests: the `starorg-relay-start` threads, joined by [`RelayHost::join_starts`].
+    #[cfg(test)]
+    starts: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
 
 /// The telemetry relay of one backend. Cheap to clone (shared state).
@@ -492,6 +495,8 @@ impl RelayHost {
                 reconciling: Mutex::new(()),
                 links: crate::deeplink::PendingLinks::default(),
                 secrets: Mutex::new(SecretCache::default()),
+                #[cfg(test)]
+                starts: Mutex::default(),
             }),
         }
     }
@@ -598,9 +603,15 @@ impl RelayHost {
                 // Off the stream's own thread: a start reads config.toml and the keyring.
                 if start {
                     let me = self.clone();
-                    let _ = std::thread::Builder::new()
+                    let started = std::thread::Builder::new()
                         .name("starorg-relay-start".into())
                         .spawn(move || me.reconcile());
+                    #[cfg(test)]
+                    if let Ok(t) = started {
+                        lock(&self.inner.starts).push(t);
+                    }
+                    #[cfg(not(test))]
+                    drop(started);
                 }
             }
             RelayFeed::Link(false) => {
@@ -645,6 +656,22 @@ impl RelayHost {
         s.status = Status::Off;
         s.frames_sent = 0;
         true
+    }
+
+    /// Tests: wait for the start threads of [`RelayFeed::Link`] so far.
+    #[cfg(test)]
+    pub(crate) fn join_starts(&self) {
+        let starts = std::mem::take(&mut *lock(&self.inner.starts));
+        for t in starts {
+            t.join().expect("the start thread");
+        }
+    }
+
+    /// Tests: drop the publisher, every condition left as it is.
+    #[cfg(test)]
+    fn drop_publisher(&self) {
+        let mut s = self.state();
+        self.stop_locked(&mut s, "dropped by the test");
     }
 
     /// App exit: close the connection.
