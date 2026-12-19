@@ -2,7 +2,7 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
@@ -165,13 +165,17 @@ must be checked before anything ships, because the relay already emits this name
   true and non-empty keys are written, no secret ever.
 - The token and the room door (password or invite) in the keyring (`crate::tokens`
   `Slot::RelayToken`, `Slot::RelayDoor`), each a JSON record bound to the relay origin (and
-  room). Stopping sharing keeps the token and the door; Sign out deletes the token.
+  room). Stopping sharing keeps the token and the door; Sign out deletes the token (a renewal
+  or sign-in exchange in flight is kept only if the token slot did not change meanwhile).
 - `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
   on, a live game stream is connected, the switch is on, the address is valid, a room and its
   door are kept, a token for that relay is kept and a sending group is on. The room door was
   added as a condition: the relay refuses every hello without a password or invite. A lost link
   keeps sharing for 15 s; a stopped stream, a replay or the mock stops it at once (the mock and
   replays never reach the host). One renewal on `needs_sign_in` or 5 min before expiry.
+  Every stream feed carries its telemetry session; anything of a session already ended is
+  dropped under the host's lock. Shutdown at app exit is terminal, and a publisher stopped
+  while connecting never sends its hello.
 - Contract: `relay_status`, `set_relay_settings`, `relay_sign_in`, `relay_cancel_sign_in`,
   `relay_paste_token`, `relay_sign_out`, `relay_retry`, `relay_parse_link`,
   `relay_accept_join`, event `relay` (`app/src-tauri/src/contract/relay.rs`,
