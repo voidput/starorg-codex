@@ -172,7 +172,13 @@ impl Publisher {
         let (tx, rx) = watch::channel(Inputs::new(token, selection));
         let (status_tx, status) = watch::channel(Status::Off);
         let sent = Arc::new(AtomicU64::new(0));
-        let task = rt.spawn(run(config, rx, status_tx, sent.clone()));
+        let task = rt.spawn(run(
+            config,
+            rx,
+            status_tx,
+            sent.clone(),
+            |relay| async move { connect(&relay).await },
+        ));
         Self {
             tx,
             status,
@@ -377,12 +383,35 @@ fn clean_reason(reason: &str, fallback: &str) -> String {
     }
 }
 
-async fn run(
+/// Resolves once the publisher is stopped: [`Publisher::stop`], or the handle dropped.
+async fn stopped(mut rx: watch::Receiver<Inputs>) {
+    loop {
+        if rx.borrow_and_update().stop {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Whether the publisher is stopped now (without waiting).
+fn is_stopped(rx: &watch::Receiver<Inputs>) -> bool {
+    rx.has_changed().is_err() || rx.borrow().stop
+}
+
+/// The publisher task. `open` connects (the WebSocket; channels in tests).
+async fn run<L, F, Fut>(
     cfg: PublisherConfig,
     mut rx: watch::Receiver<Inputs>,
     status: watch::Sender<Status>,
     sent: Arc<AtomicU64>,
-) {
+    mut open: F,
+) where
+    L: Link,
+    F: FnMut(RelayAddress) -> Fut,
+    Fut: Future<Output = Result<L, String>>,
+{
     let mut backoff = BACKOFF_MIN;
     // Set after a close the user has to act on: (token_gen, retry_gen) at that moment.
     let mut blocked: Option<(u64, u64)> = None;
@@ -425,8 +454,16 @@ async fn run(
         }
 
         status.send_replace(Status::Connecting);
-        let outcome = match connect(&cfg.relay).await {
-            Ok(mut link) => {
+        // A publisher stopped or dropped while it connects never finishes the connection (the
+        // socket or TLS handshake is dropped half way) and never sends the hello.
+        let connected = tokio::select! {
+            biased;
+            () = stopped(rx.clone()) => None,
+            c = open(cfg.relay.clone()) => Some(c),
+        };
+        let outcome = match connected {
+            None => Outcome::Stopped,
+            Some(Ok(mut link)) => {
                 session(
                     &mut link,
                     &cfg,
@@ -437,7 +474,7 @@ async fn run(
                 )
                 .await
             }
-            Err(reason) => Outcome::Lost {
+            Some(Err(reason)) => Outcome::Lost {
                 reason,
                 welcomed: false,
             },
@@ -578,6 +615,14 @@ async fn session<L: Link>(
     status: &watch::Sender<Status>,
     sent: &AtomicU64,
 ) -> Outcome {
+    // Stopped, a new token or nothing to send any more while connecting: no hello (it carries
+    // the token, the room and its password or invite, and the member name).
+    if is_stopped(rx) {
+        return Outcome::Stopped;
+    }
+    if let Some(o) = interrupt(rx, token_gen) {
+        return o;
+    }
     let hello = protocol::hello_json(token, &cfg.room, &cfg.door, cfg.member_name.as_deref());
     if let Err(reason) = link.send(Out::Text(hello)).await {
         return Outcome::Lost {
@@ -1229,6 +1274,69 @@ mod tests {
             drop(r.tx);
             assert_eq!(r.task.await.unwrap(), Outcome::Stopped);
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_stopped_before_its_hello_sends_nothing() {
+        // The handle is dropped (or a new token or no group came in) after the socket opened,
+        // before the hello: it never goes out.
+        let mut r = session_rig();
+        drop(r.tx);
+        assert_eq!((&mut r.task).await.unwrap(), Outcome::Stopped);
+        assert!(r.out.try_recv().is_err(), "something was sent");
+
+        let mut r = session_rig();
+        r.tx.send_modify(|i| i.selection = Selection::none());
+        assert_eq!((&mut r.task).await.unwrap(), Outcome::Idle);
+        assert!(r.out.try_recv().is_err(), "something was sent");
+    }
+
+    #[tokio::test]
+    async fn a_publisher_dropped_while_connecting_never_says_hello() {
+        use tokio::sync::oneshot;
+        let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000))
+            .unwrap()
+            .for_relay(&relay);
+        let cfg = PublisherConfig {
+            relay,
+            room: "alpha".into(),
+            door: Door::Password(crate::Secret::new("pw")),
+            member_name: Some("Zed".into()),
+        };
+        let (tx, rx) = watch::channel(Inputs::new(token, Selection::none().with(Group::Pilot)));
+        let (status_tx, mut status) = watch::channel(Status::Off);
+        let (out_tx, mut out) = mpsc::unbounded_channel();
+        let (inp, inp_rx) = mpsc::unbounded_channel();
+        let (entered_tx, entered) = oneshot::channel::<()>();
+        let (release, release_rx) = oneshot::channel::<()>();
+        // The one connection: it reports the attempt, then completes only when released.
+        let mut pending = Some((
+            entered_tx,
+            release_rx,
+            ChanLink {
+                out: out_tx,
+                inp: inp_rx,
+            },
+        ));
+        let task = tokio::spawn(run(cfg, rx, status_tx, Arc::default(), move |_| {
+            let p = pending.take();
+            async move {
+                let (entered, release, link) = p.ok_or("one connection only")?;
+                entered.send(()).map_err(|_| "test gone")?;
+                let _ = release.await;
+                Ok(link)
+            }
+        }));
+        entered.await.unwrap();
+        assert_eq!(*status.borrow_and_update(), Status::Connecting);
+        // The app drops the publisher (sharing stopped); then the connection completes.
+        drop(tx);
+        let _ = release.send(());
+        task.await.unwrap();
+        assert_eq!(*status.borrow(), Status::Off);
+        assert!(out.try_recv().is_err(), "the hello went out after the stop");
+        drop(inp);
     }
 
     #[tokio::test(start_paused = true)]
