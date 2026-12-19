@@ -5,11 +5,12 @@
 //! `ListTriggerableActions` returns (and returns empty until triggers are enabled in the game
 //! and the player has spawned). On top of that a [`TriggerGate`] refuses every press until
 //! the user switches triggers on (separately from reading telemetry), any action the game did
-//! not list, a hold on an action that is not holdable, a repeat inside [`DEBOUNCE`], and a
-//! [`DANGEROUS`] action without an explicit confirmation.
+//! not list, a hold on an action that is not holdable, a [`DANGEROUS`] action without an
+//! explicit confirmation, a press of an action whose previous press still waits for the game
+//! (from any client), and a repeat inside [`DEBOUNCE`] counted from the game's last answer.
 
 use serde::{Serialize, Serializer};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 /// Prefix of the game's `TriggerGameActionStatus` value names.
@@ -23,7 +24,9 @@ pub const DEBOUNCE: Duration = Duration::from_secs(1);
 
 /// Irreversible or ship-losing actions: refused unless the press is confirmed (server.py
 /// `DANGEROUS`). `v_power_toggle` powers the whole ship off when it is on; the thruster-off
-/// pair kills flight control in flight.
+/// pair kills flight control in flight; jettisoning volatile cargo loses it for good. Kept
+/// apart from the action-state map's `stateless` list ([`crate::controls`]): the two overlap
+/// but mean different things.
 pub const DANGEROUS: &[&str] = &[
     "v_self_destruct",
     "v_eject",
@@ -33,6 +36,7 @@ pub const DANGEROUS: &[&str] = &[
     "v_power_set_thrusters_off",
     "v_power_toggle_thrusters",
     "v_toggle_qdrive_engagement",
+    "v_jettison_volatile_cargo",
 ];
 
 pub fn is_dangerous(name: &str) -> bool {
@@ -151,6 +155,8 @@ pub enum Refusal {
     HoldNotAllowed,
     #[error("this action needs a confirmation")]
     NeedsConfirm,
+    #[error("the last press of this action is still waiting for the game")]
+    InFlight,
     #[error("pressed too soon after the last press")]
     Debounced,
 }
@@ -175,12 +181,18 @@ pub fn validate(name: &str, hold_ms: Option<u32>) -> Result<(), Refusal> {
 }
 
 /// The app-side guard in front of `TriggerGameAction`. Starts off; holds the last action list
-/// from the game and the time of each action's last accepted press.
+/// from the game, the presses still waiting for the game's answer, and when each action's last
+/// press was answered (sc-telemetry server.py: the debounce counts from the reply).
+///
+/// Every accepted [`TriggerGate::check`] must be followed by [`TriggerGate::finish`] once the
+/// press is answered or failed; until then the same action is refused as
+/// [`Refusal::InFlight`], whichever client asks.
 #[derive(Debug, Clone, Default)]
 pub struct TriggerGate {
     enabled: bool,
     actions: HashMap<String, TriggerableAction>,
     last: HashMap<String, Instant>,
+    in_flight: HashSet<String>,
 }
 
 impl TriggerGate {
@@ -224,7 +236,8 @@ impl TriggerGate {
         v
     }
 
-    /// Check one press; on success it counts as pressed at `now` (for the debounce).
+    /// Check one press; on success it is in flight until [`TriggerGate::finish`], and counts
+    /// as pressed at `now` meanwhile.
     pub fn check(
         &mut self,
         name: &str,
@@ -243,6 +256,9 @@ impl TriggerGate {
         if is_dangerous(name) && !confirmed {
             return Err(Refusal::NeedsConfirm);
         }
+        if self.in_flight.contains(name) {
+            return Err(Refusal::InFlight);
+        }
         if self
             .last
             .get(name)
@@ -251,7 +267,16 @@ impl TriggerGate {
             return Err(Refusal::Debounced);
         }
         self.last.insert(name.to_owned(), now);
+        self.in_flight.insert(name.to_owned());
         Ok(())
+    }
+
+    /// The press of `name` that [`TriggerGate::check`] let through was answered (or failed)
+    /// at `now`: it is no longer in flight, and the debounce counts from here.
+    pub fn finish(&mut self, name: &str, now: Instant) {
+        if self.in_flight.remove(name) {
+            self.last.insert(name.to_owned(), now);
+        }
     }
 }
 
@@ -259,6 +284,27 @@ impl TriggerGate {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn dangerous_list_matches_the_source() {
+        // sc-telemetry server.py `DANGEROUS` (9 entries)
+        let mut d = DANGEROUS.to_vec();
+        d.sort_unstable();
+        assert_eq!(
+            d,
+            [
+                "v_eject",
+                "v_emergency_exit",
+                "v_jettison_volatile_cargo",
+                "v_power_set_off",
+                "v_power_set_thrusters_off",
+                "v_power_toggle",
+                "v_power_toggle_thrusters",
+                "v_self_destruct",
+                "v_toggle_qdrive_engagement",
+            ]
+        );
+    }
 
     #[test]
     fn normalise_like_server_py() {
@@ -304,6 +350,35 @@ mod tests {
     }
 
     #[test]
+    fn in_flight_per_action_and_debounce_from_the_answer() {
+        let mut g = TriggerGate::new();
+        g.set_enabled(true);
+        g.set_actions(&crate::mock::actions());
+        let t = Instant::now();
+        assert_eq!(g.check("v_lights", None, false, t), Ok(()));
+        // Another action is not held up by this one.
+        assert_eq!(g.check("v_invoke_ping", None, false, t), Ok(()));
+        // The game takes 3 s to answer: still in flight, however long it waits.
+        let later = t + DEBOUNCE * 3;
+        assert_eq!(
+            g.check("v_lights", None, false, later),
+            Err(Refusal::InFlight)
+        );
+        g.finish("v_lights", later);
+        // The debounce counts from the answer, not from the press.
+        assert_eq!(
+            g.check("v_lights", None, false, later + DEBOUNCE / 2),
+            Err(Refusal::Debounced)
+        );
+        assert_eq!(g.check("v_lights", None, false, later + DEBOUNCE), Ok(()));
+        // A finish without a press changes nothing.
+        g.finish("v_lights_off", later);
+        assert_eq!(g.check("v_lights_off", None, false, later), Ok(()));
+        let r = serde_json::to_value(Refusal::InFlight).unwrap();
+        assert_eq!(r["reason"], "in_flight");
+    }
+
+    #[test]
     fn gate_refuses_until_enabled_and_listed() {
         let mut g = TriggerGate::new();
         let t = Instant::now();
@@ -313,8 +388,11 @@ mod tests {
         g.set_actions(&crate::mock::actions());
         g.set_actions(&[]);
         assert_eq!(g.check("v_lights", None, false, t), Ok(()));
+        assert_eq!(g.check("v_lights", None, false, t), Err(Refusal::InFlight));
+        g.finish("v_lights", t);
         assert_eq!(g.check("v_lights", None, false, t), Err(Refusal::Debounced));
         assert_eq!(g.check("v_lights", None, false, t + DEBOUNCE), Ok(()));
+        g.finish("v_lights", t + DEBOUNCE);
         assert_eq!(
             g.check("v_lights_on", Some(100), false, t),
             Err(Refusal::HoldNotAllowed)

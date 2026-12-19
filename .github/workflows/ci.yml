@@ -86,16 +86,20 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Without the `online` feature (`mcp --online`) the CLI holds no HTTP client and no GUI
       # library; with it (the default, release builds) the only client is ureq, the one
-      # starorg-net uses for the app, and still no GUI library.
+      # starorg-net uses for the app, and still no GUI library. The CLI and the MCP server (its
+      # HTTP transport included) never carry the app's telemetry, relay or bridge code.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc) '
-          tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none --no-default-features)
-          if echo "$tree" | grep -Eiq "$bad"; then
-            echo "forbidden dependency in the CLI tree without online:"
-            echo "$tree" | grep -Ei "$bad"
-            exit 1
-          fi
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
+            # shellcheck disable=SC2086 # the spec is a package plus its flags
+            tree=$(cargo tree -p $spec --locked -e normal --prefix none)
+            if echo "$tree" | grep -Eiq "$bad"; then
+              echo "forbidden dependency in the $spec tree:"
+              echo "$tree" | grep -Ei "$bad"
+              exit 1
+            fi
+          done
           tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none)
           other=$(echo "$tree" | grep -Ei "$bad" | grep -Eiv '^ureq ' || true)
           if [ -n "$other" ]; then

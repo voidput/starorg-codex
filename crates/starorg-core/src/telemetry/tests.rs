@@ -22,6 +22,7 @@ fn settings_default_off_and_round_trip() {
     assert_eq!(settings(&cfg), Settings::default());
     assert!(!settings(&cfg).enabled && !settings(&cfg).triggers && !settings(&cfg).record);
     assert!(!settings(&cfg).gamelog && !settings(&cfg).people && !settings(&cfg).sessions);
+    assert!(!settings(&cfg).missions);
     assert_eq!(settings(&cfg).port, DEFAULT_PORT);
 
     cfg.extra = toml::from_str("[experimental]\nother = \"kept\"\n").unwrap();
@@ -33,6 +34,7 @@ fn settings_default_off_and_round_trip() {
         gamelog: true,
         people: true,
         sessions: true,
+        missions: true,
     };
     set_settings(&mut cfg, &s).unwrap();
     let text = toml::to_string(&cfg).unwrap();
@@ -49,6 +51,15 @@ fn settings_default_off_and_round_trip() {
     );
     assert!(s.record_active());
     assert!(s.sessions_active());
+    assert!(s.missions_active());
+    assert!(
+        !Settings {
+            gamelog: false,
+            ..s
+        }
+        .missions_active(),
+        "missions ride on Game.log events"
+    );
     // The shard history rides on Game.log events, never on Metrics alone.
     assert!(
         !Settings {
@@ -156,6 +167,11 @@ fn env_help_per_os() {
     );
     assert!(l.contains("    export GRPC_CLIENT_SERVER_PORT=50123\n"));
     assert!(l.contains("Lutris") && l.contains("%command%"));
+    assert!(l.contains("sc-launch.sh") && l.contains("ENVIRONMENT VARIABLES"));
+    assert!(
+        l.contains("    [Env Var] GRPC_CLIENT_SERVER_PORT=50123\n"),
+        "{l}"
+    );
     for h in [&w, &l] {
         assert!(h.contains("Never set GRPC_CLIENT_SERVER_EXTERNAL"));
     }
@@ -428,4 +444,57 @@ fn configure_user_cfg_refuses_when_elevated() {
     let e = r.unwrap_err().to_string();
     assert!(e.contains(crate::fsutil::ELEVATED_REFUSAL), "{e}");
     assert_eq!(cfg_text(&ch.join("USER.cfg")), "r_width = 1\n");
+}
+
+#[test]
+fn passphrase_from_profile_then_user_cfg() {
+    let xml = r#"<Attributes Version="2">
+ <Attr name="GameTelemetryEnabled" value="1"/>
+ <Attr name="GameTelemetryPassphrase" value=" a&amp;b c "/>
+</Attributes>"#;
+    assert_eq!(passphrase_attr(xml).as_deref(), Some("a&b c"));
+    assert_eq!(
+        passphrase_attr(r#"<Attr name="GameTelemetryPassphrase" value=""/>"#),
+        None
+    );
+    assert_eq!(
+        passphrase_attr(r#"<Attr name="PassTime" value="x"/>"#),
+        None
+    );
+
+    let cfg = "r_x = 1\n  Server.Game.Telemetry.Passphrase =  open sesame \n";
+    assert_eq!(passphrase_cfg(cfg).as_deref(), Some("open sesame"));
+    assert_eq!(passphrase_cfg("server.game.telemetry.passphrase =\n"), None);
+    assert_eq!(
+        passphrase_cfg("server.game.telemetry.passphrase.x = 1\n"),
+        None
+    );
+    assert_eq!(
+        passphrase_cfg(";server.game.telemetry.passphrase = 1"),
+        None
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    let ch = Channel {
+        name: "PTU".into(),
+        dir: tmp.path().to_path_buf(),
+        p4k: tmp.path().join("Data.p4k"),
+        build: None,
+        build_error: None,
+    };
+    assert_eq!(passphrase(&ch), None);
+    std::fs::write(
+        tmp.path().join("USER.cfg"),
+        "server.game.telemetry.passphrase = fromcfg\n",
+    )
+    .unwrap();
+    assert_eq!(passphrase(&ch).as_deref(), Some("fromcfg"));
+    let prof = tmp.path().join("user/client/0/Profiles/default");
+    std::fs::create_dir_all(&prof).unwrap();
+    std::fs::write(
+        prof.join("attributes.xml"),
+        r#"<Attr name="GameTelemetryPassphrase" value="fromprofile"/>"#,
+    )
+    .unwrap();
+    assert_eq!(passphrase(&ch).as_deref(), Some("fromprofile"));
 }

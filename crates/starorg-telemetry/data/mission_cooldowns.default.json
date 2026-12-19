@@ -1,0 +1,7 @@
+{
+  "_note": "Minutes from a contract's end until it is back on the board, for contracts game data gives no timer for or a wrong one. cooldown_min: earliest (shortest gap seen in play; an estimate). latest_min: latest (personal cooldown plus contract respawn). Ported from sc-telemetry 9d74f91 (data/mission_cooldowns.default.json). Users add or override contracts under [mission_cooldowns] in config.toml, same fields.",
+  "contracts": {
+    "GillysPilotSchool_Mission06": {"cooldown_min": 6, "latest_min": 17},
+    "GillysPilotSchool_Mission07": {"cooldown_min": 61, "latest_min": 72}
+  }
+}

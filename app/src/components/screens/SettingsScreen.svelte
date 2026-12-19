@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings (spec 9.4): Game, Appearance, Network (all off by default, spec 11), StarOrg Tools,
+   * Settings (spec 9.4): Game, Appearance, Window (tray, all off by default), Network (all off by default, spec 11), StarOrg Tools,
    * Launch hooks (Linux), Diagnostics, Game data (prebuilt datasets, on by default), Storage, Advanced (Developer mode, addendum 7.8), Experimental
    * (local MCP server, live telemetry), Command line. A section index on top jumps by anchor.
    */
@@ -24,14 +24,17 @@
   import UexSection from '@/components/settings/UexSection.svelte';
   import PatchReposSection from '@/components/settings/PatchReposSection.svelte';
   import McpCard from '@/components/settings/McpCard.svelte';
+  import WindowCard from '@/components/settings/WindowCard.svelte';
   import AssetCacheRow from '@/components/settings/AssetCacheRow.svelte';
   import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
   import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
   import { statusView } from '@/lib/format';
+  import { DEFAULT_UI_SCALE, normalizeUiScale, UI_SCALES, uiScaleLabel } from '@/lib/uiscale';
 
   const sections = [
     { id: 'game', label: 'Game' },
     { id: 'appearance', label: 'Appearance' },
+    { id: 'window', label: 'Window' },
     { id: 'network', label: 'Network' },
     { id: 'starorg', label: 'StarOrg Tools' },
     { id: 'hooks', label: 'Launch hooks' },
@@ -168,9 +171,22 @@
             onchange={(v) => patch((x) => (x.appearance.palette = v))}
           />
         </div>
+        <div class="grid gap-1">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="w-24">Interface size</span>
+            <SelectField
+              ariaLabel="Interface size"
+              options={UI_SCALES.map((p) => ({ id: String(p), label: p === DEFAULT_UI_SCALE ? `${uiScaleLabel(p)} (default)` : uiScaleLabel(p) }))}
+              value={String(normalizeUiScale(s.appearance.ui_scale))}
+              onchange={(v) => void app.setUiScale(normalizeUiScale(Number(v)))}
+            />
+          </div>
+          <p class="text-muted-foreground text-[12px]">The whole window, at once. Ctrl+= and Ctrl+- step it, Ctrl+0 goes back to 100%.</p>
+        </div>
         <SwitchRow id="reduce-effects" label="Reduce effects" hint="Solid surfaces instead of see-through blur, for a smoother window. On by default on Linux (the Linux web view draws blur slowly on some graphics cards)." checked={s.appearance.reduce_effects} onchange={(v) => patch((x) => (x.appearance.reduce_effects = v))} />
       </Card.Content>
     </Card.Root>
+    <WindowCard />
     <Card.Root id="network">
       <Card.Header>
         <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Network</Card.Title>

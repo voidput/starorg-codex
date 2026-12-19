@@ -92,7 +92,7 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
         enumeration(
             "VehicleMasterModeKind",
             "VEHICLE_MASTER_MODE_",
-            &["UNSPECIFIED", "NAVIGATION", "SCM"],
+            &["UNSPECIFIED", "NAVIGATION", "SCM", "STEALTH"],
         ),
         enumeration(
             "VehicleComponentDeploymentState",
@@ -104,6 +104,44 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 "DEPLOYED",
                 "RETRACTING",
             ],
+        ),
+        enumeration(
+            "ActorOperatorMode",
+            "ACTOR_OPERATOR_MODE_",
+            &[
+                "UNSPECIFIED",
+                "INACTIVE",
+                "FLIGHT",
+                "COMBAT",
+                "SCANNING",
+                "MINING",
+                "QUANTUM_NAVIGATION",
+                "REFUEL",
+                "SALVAGE",
+            ],
+        ),
+        enumeration(
+            "AnnunciatorState",
+            "ANNUNCIATOR_STATE_",
+            &[
+                "UNSPECIFIED",
+                "OFF",
+                "NOMINAL",
+                "MINOR_ON",
+                "MINOR_FLASHING",
+                "MAJOR_ON",
+                "MAJOR_FLASHING",
+            ],
+        ),
+        enumeration(
+            "DoorOpenState",
+            "DOOR_OPEN_STATE_",
+            &["UNSPECIFIED", "OPENED", "CLOSED"],
+        ),
+        enumeration(
+            "DoorLockState",
+            "DOOR_LOCK_STATE_",
+            &["UNSPECIFIED", "LOCKED", "UNLOCKED"],
         ),
         enumeration(
             "TriggerGameActionStatus",
@@ -141,6 +179,7 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("locomotion", 1, Enum, "ActorLocomotionState"),
                 F("seat_name", 2, Str, ""),
                 F("uec_balance", 3, Int64, ""),
+                F("operator_mode", 4, Enum, "ActorOperatorMode"),
             ],
         ),
         msg(
@@ -188,6 +227,30 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             &[
                 F("is_landed", 1, Bool, ""),
                 F("gear", 2, Enum, "VehicleComponentDeploymentState"),
+                F("vtol", 3, Enum, "VehicleComponentDeploymentState"),
+                F("transformation", 4, Enum, "VehicleComponentDeploymentState"),
+            ],
+        ),
+        msg(
+            "Availability",
+            &[F("enabled", 1, Bool, ""), F("active", 2, Bool, "")],
+        ),
+        msg(
+            "VehicleFlightSettings",
+            &[
+                F("ifcs_g_safe", 1, Message, "Availability"),
+                F("ifcs_esp", 2, Message, "Availability"),
+                F("ifcs_coupled", 3, Message, "Availability"),
+                F("ifcs_proximity_assist", 4, Message, "Availability"),
+                F("ifcs_speed_limiter", 5, Message, "Availability"),
+                F("ifcs_gravity_compensation", 6, Message, "Availability"),
+                F("ifcs_stability", 7, Message, "Availability"),
+                F("ifcs_core", 8, Message, "Availability"),
+                F("ifcs_wind_compensation", 9, Message, "Availability"),
+                F("ifcs_command_behaviour", 10, Message, "Availability"),
+                F("flight_light_amplification", 11, Bool, ""),
+                F("advanced_hud_enabled_nav", 12, Bool, ""),
+                F("advanced_hud_enabled_scm", 13, Bool, ""),
             ],
         ),
         msg(
@@ -195,6 +258,7 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             &[
                 F("state", 1, Message, "VehicleFlightState"),
                 F("instruments", 2, Message, "VehicleFlightInstruments"),
+                F("settings", 3, Message, "VehicleFlightSettings"),
             ],
         ),
         msg(
@@ -202,6 +266,22 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             &[
                 F("engines", 1, Bool, ""),
                 F("shield_generators", 2, Bool, ""),
+                F("powerplants", 3, Bool, ""),
+                F("weapons", 4, Bool, ""),
+            ],
+        ),
+        msg(
+            "VehicleAnnunciators",
+            &[
+                F("qdrv", 1, Enum, "AnnunciatorState"),
+                F("radr", 2, Enum, "AnnunciatorState"),
+            ],
+        ),
+        msg(
+            "VehicleDoors",
+            &[
+                F("open_state", 1, Enum, "DoorOpenState"),
+                F("lock_state", 2, Enum, "DoorLockState"),
             ],
         ),
         msg(
@@ -215,9 +295,32 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("master_mode", 6, Message, "VehicleMasterMode"),
                 F("power", 7, Message, "VehiclePower"),
                 F("flight", 8, Message, "VehicleFlight"),
+                F("annunciators", 9, Message, "VehicleAnnunciators"),
+                F("doors", 10, Message, "VehicleDoors"),
             ],
         ),
         msg("Vehicle", &[F("state", 1, Message, "VehicleState")]),
+        msg(
+            "WeaponSettings",
+            &[
+                F("gimbals_locked", 1, Bool, ""),
+                F("magnified_ui", 2, Bool, ""),
+                F("staggered_fire", 3, Bool, ""),
+                F("use_fading_pips", 4, Bool, ""),
+                F("precision_lines", 5, Bool, ""),
+                F("use_lag_pips", 6, Bool, ""),
+                F("use_single_pips", 7, Bool, ""),
+            ],
+        ),
+        msg("Weapon", &[F("ready_to_fire", 1, Bool, "")]),
+        msg_rep(
+            "Weapons",
+            &[
+                F("settings", 1, Message, "WeaponSettings"),
+                F("weapons", 2, Message, "Weapon"),
+            ],
+            &["weapons"],
+        ),
         msg_rep(
             "TriggerableAction",
             &[
@@ -248,6 +351,7 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             &[
                 F("actor", 1, Message, "Actor"),
                 F("vehicle", 2, Message, "Vehicle"),
+                F("weapons", 3, Message, "Weapons"),
             ],
         ),
         msg("ListTriggerableActionsRequest", &[]),
@@ -332,12 +436,26 @@ pub fn set_path(msg: &mut DynamicMessage, path: &str, value: Value) {
     }
 }
 
-/// Vehicle state a mock trigger can flip (mock.py `STATE`).
+/// Vehicle state a mock trigger can flip (mock.py `STATE`, plus one field per kind of the
+/// action-state map so every kind shows in the preview).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MockState {
     pub lights_enabled: bool,
     pub gear_deployed: bool,
     pub shield_generators: bool,
+    pub vtol_deployed: bool,
+    pub doors_open: bool,
+    pub doors_locked: bool,
+    /// `ifcs_g_safe` enabled (and active while enabled).
+    pub gsafe: bool,
+    /// `ifcs_coupled` disabled.
+    pub decoupled: bool,
+    pub speed_limiter: bool,
+    pub weapons_power: bool,
+    pub gimbals_locked: bool,
+    pub lag_pips: bool,
+    /// `actor.state.operator_mode` without the `ACTOR_OPERATOR_MODE_` prefix.
+    pub operator_mode: &'static str,
 }
 
 impl Default for MockState {
@@ -346,6 +464,16 @@ impl Default for MockState {
             lights_enabled: true,
             gear_deployed: false,
             shield_generators: true,
+            vtol_deployed: false,
+            doors_open: false,
+            doors_locked: true,
+            gsafe: true,
+            decoupled: false,
+            speed_limiter: true,
+            weapons_power: true,
+            gimbals_locked: false,
+            lag_pips: false,
+            operator_mode: "FLIGHT",
         }
     }
 }
@@ -484,7 +612,110 @@ pub fn frame(schema: &Schema, t: f64, state: &MockState) -> DynamicMessage {
         f(50.0 * s(t / 6.0)),
     );
     set(&mut m, &format!("{ins}.heading"), f((t * 12.0) % 360.0));
+    controls(&mut m, t, state);
     m
+}
+
+const DEPLOY: &str = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_";
+
+/// The fields the action-state map reads beyond the snapshot (crate::controls): IFCS
+/// availability objects, a spooling flag after each master-mode switch, annunciator enums,
+/// doors, weapon settings and guns, the operator mode and the g-meter peak.
+fn controls(m: &mut DynamicMessage, t: f64, st: &MockState) {
+    let set = set_path;
+    let b = Value::Bool;
+    let e = |v: String| Value::String(v);
+    let vs = "vehicle.state";
+    // spooling for the first 3 s of each 15 s master-mode phase
+    set(m, &format!("{vs}.master_mode.spooled"), b(t % 15.0 >= 3.0));
+    let vtol = if st.vtol_deployed {
+        "DEPLOYED"
+    } else {
+        "RETRACTED"
+    };
+    set(
+        m,
+        &format!("{vs}.flight.state.vtol"),
+        e(format!("{DEPLOY}{vtol}")),
+    );
+    let fs = format!("{vs}.flight.settings");
+    let avail = |m: &mut DynamicMessage, name: &str, enabled: bool, active: bool| {
+        set(m, &format!("{fs}.{name}.enabled"), b(enabled));
+        set(m, &format!("{fs}.{name}.active"), b(active));
+    };
+    avail(m, "ifcs_g_safe", st.gsafe, st.gsafe);
+    avail(m, "ifcs_esp", true, true);
+    avail(m, "ifcs_coupled", !st.decoupled, !st.decoupled);
+    avail(m, "ifcs_proximity_assist", true, false);
+    avail(m, "ifcs_speed_limiter", st.speed_limiter, st.speed_limiter);
+    avail(m, "ifcs_gravity_compensation", true, true);
+    avail(m, "ifcs_stability", true, true);
+    avail(m, "ifcs_core", true, true);
+    avail(m, "ifcs_wind_compensation", false, false);
+    avail(m, "ifcs_command_behaviour", true, false);
+    set(m, &format!("{fs}.flight_light_amplification"), b(false));
+    set(m, &format!("{fs}.advanced_hud_enabled_nav"), b(true));
+    set(m, &format!("{fs}.advanced_hud_enabled_scm"), b(false));
+    set(m, &format!("{vs}.power.powerplants"), b(true));
+    set(m, &format!("{vs}.power.weapons"), b(st.weapons_power));
+    let qdrv = if (t / 20.0) as i64 % 3 == 2 {
+        "MINOR_FLASHING"
+    } else {
+        "NOMINAL"
+    };
+    set(
+        m,
+        &format!("{vs}.annunciators.qdrv"),
+        e(format!("ANNUNCIATOR_STATE_{qdrv}")),
+    );
+    set(
+        m,
+        &format!("{vs}.annunciators.radr"),
+        e("ANNUNCIATOR_STATE_NOMINAL".into()),
+    );
+    let open = if st.doors_open { "OPENED" } else { "CLOSED" };
+    set(
+        m,
+        &format!("{vs}.doors.open_state"),
+        e(format!("DOOR_OPEN_STATE_{open}")),
+    );
+    let lock = if st.doors_locked {
+        "LOCKED"
+    } else {
+        "UNLOCKED"
+    };
+    set(
+        m,
+        &format!("{vs}.doors.lock_state"),
+        e(format!("DOOR_LOCK_STATE_{lock}")),
+    );
+    set(
+        m,
+        "actor.state.operator_mode",
+        e(format!("ACTOR_OPERATOR_MODE_{}", st.operator_mode)),
+    );
+    set(m, "weapons.settings.gimbals_locked", b(st.gimbals_locked));
+    set(m, "weapons.settings.use_lag_pips", b(st.lag_pips));
+    set(m, "weapons.settings.magnified_ui", b(false));
+    set(m, "weapons.settings.staggered_fire", b(true));
+    set(m, "weapons.settings.use_fading_pips", b(true));
+    set(m, "weapons.settings.precision_lines", b(false));
+    set(m, "weapons.settings.use_single_pips", b(false));
+    let guns = st.operator_mode == "COMBAT";
+    if let Some(weapon) = m
+        .descriptor()
+        .parent_pool()
+        .get_message_by_name(&format!("{PKG}.Weapon"))
+    {
+        let list = (0..2)
+            .map(|_| {
+                let mut w = DynamicMessage::new(weapon.clone());
+                set(&mut w, "ready_to_fire", b(guns));
+                Value::Message(w)
+            })
+            .collect();
+        set(m, "weapons.weapons", Value::List(list));
+    }
 }
 
 /// The actions the mock lists (server.py `FAKE_FALLBACK`).
@@ -505,9 +736,43 @@ pub fn actions() -> Vec<TriggerableAction> {
         a("v_power_set_shields_on", "spaceship_power", false),
         a("v_power_set_shields_off", "spaceship_power", false),
         a("v_power_set_off", "spaceship_power", false),
+        a("v_power_toggle_weapons", "spaceship_power", false),
+        a("v_power_set_thrusters_off", "spaceship_power", false),
         a("v_self_destruct", "spaceship_general", false),
         a("v_invoke_ping", "spaceship_radar", true),
         a("toggle_flashlight", "player", false),
+        // one or more of every kind in the action-state map (crate::controls)
+        a("v_vtol_toggle", "spaceship_movement", false),
+        a("v_ifcs_toggle_gforce_safety", "spaceship_movement", false),
+        a("v_ifcs_toggle_esp", "spaceship_movement", false),
+        a(
+            "v_ifcs_vector_decoupling_toggle",
+            "spaceship_movement",
+            false,
+        ),
+        a("v_ifcs_speed_limiter_toggle", "spaceship_movement", false),
+        a(
+            "v_ifcs_proximity_assist_toggle",
+            "spaceship_movement",
+            false,
+        ),
+        a("v_ifcs_reset_gmeter_max", "spaceship_movement", false),
+        a("v_master_mode_cycle", "spaceship_general", false),
+        a("v_master_mode_set_nav", "spaceship_general", false),
+        a("v_master_mode_set_scm", "spaceship_general", false),
+        a("v_flight_advanced_hud_toggle", "spaceship_hud", false),
+        a("v_toggle_all_doors", "spaceship_general", false),
+        a("v_toggle_all_doorlocks", "spaceship_general", false),
+        a("v_toggle_qdrive_engagement", "spaceship_quantum", false),
+        a("v_weapon_gimbals_state_toggle", "spaceship_weapons", false),
+        a("v_weapon_pip_toggle_lead_lag", "spaceship_weapons", false),
+        a("v_set_flight_mode", "spaceship_operator_modes", false),
+        a("v_set_guns_mode", "spaceship_operator_modes", false),
+        a("v_set_scan_mode", "spaceship_operator_modes", false),
+        a("v_set_mining_mode", "spaceship_operator_modes", false),
+        a("v_set_salvage_mode", "spaceship_operator_modes", false),
+        a("v_jettison_volatile_cargo", "spaceship_general", false),
+        a("emote_wave", "player", false),
     ]
 }
 
@@ -558,7 +823,19 @@ impl MockGame {
         }
         self.last.insert(name.to_owned(), now);
         let st = &mut self.state;
-        let toggles: [(&mut bool, [&str; 3]); 3] = [
+        let mode = match name {
+            "v_set_flight_mode" => Some("FLIGHT"),
+            "v_set_guns_mode" => Some("COMBAT"),
+            "v_set_scan_mode" => Some("SCANNING"),
+            "v_set_mining_mode" => Some("MINING"),
+            "v_set_salvage_mode" => Some("SALVAGE"),
+            _ => None,
+        };
+        if let Some(mode) = mode {
+            // like the game: OK even for a mode the ship lacks
+            st.operator_mode = mode;
+        }
+        let toggles: [(&mut bool, [&str; 3]); 11] = [
             (
                 &mut st.lights_enabled,
                 ["v_lights", "v_lights_on", "v_lights_off"],
@@ -579,7 +856,75 @@ impl MockGame {
                     "v_power_set_shields_off",
                 ],
             ),
+            (
+                &mut st.vtol_deployed,
+                ["v_vtol_toggle", "v_vtol_on", "v_vtol_off"],
+            ),
+            (
+                &mut st.doors_open,
+                [
+                    "v_toggle_all_doors",
+                    "v_open_all_doors",
+                    "v_close_all_doors",
+                ],
+            ),
+            (
+                &mut st.doors_locked,
+                [
+                    "v_toggle_all_doorlocks",
+                    "v_lock_all_doors",
+                    "v_unlock_all_doors",
+                ],
+            ),
+            (
+                &mut st.gsafe,
+                [
+                    "v_ifcs_toggle_gforce_safety",
+                    "v_ifcs_gsafe_on",
+                    "v_ifcs_gsafe_off",
+                ],
+            ),
+            (
+                &mut st.decoupled,
+                [
+                    "v_ifcs_vector_decoupling_toggle",
+                    "v_ifcs_vector_decoupling_on",
+                    "v_ifcs_vector_decoupling_off",
+                ],
+            ),
+            (
+                &mut st.speed_limiter,
+                [
+                    "v_ifcs_speed_limiter_toggle",
+                    "v_ifcs_speed_limiter_on",
+                    "v_ifcs_speed_limiter_off",
+                ],
+            ),
+            (
+                &mut st.weapons_power,
+                [
+                    "v_power_toggle_weapons",
+                    "v_power_set_weapons_on",
+                    "v_power_set_weapons_off",
+                ],
+            ),
+            (
+                &mut st.gimbals_locked,
+                [
+                    "v_weapon_gimbals_state_toggle",
+                    "v_weapon_gimbals_state_set_locked",
+                    "v_weapon_gimbals_state_set_unlocked",
+                ],
+            ),
         ];
+        if let Some(lag) = match name {
+            "v_weapon_pip_toggle_lead_lag" => Some(!st.lag_pips),
+            "v_weapon_pip_set_lag" => Some(true),
+            "v_weapon_pip_set_lead" => Some(false),
+            _ => None,
+        } {
+            st.lag_pips = lag;
+        }
         for (flag, [toggle, on, off]) in toggles {
             if name == toggle {
                 *flag = !*flag;
@@ -604,6 +949,95 @@ mod tests {
         assert_eq!(s.service().methods().len(), 3);
         let f = frame(&s, 3.0, &MockState::default());
         assert!(f.get_field_by_name("vehicle").is_some());
+    }
+
+    #[test]
+    fn mock_frame_shows_every_kind_of_the_action_state_map() {
+        use crate::controls::{self, Alert, Kind};
+        let s = schema();
+        let idx = controls::embedded();
+        let mut state = MockState::default();
+        let mut kinds = std::collections::BTreeSet::new();
+        for (t, mode) in [(5.0, "COMBAT"), (16.0, "SCANNING"), (41.0, "FLIGHT")] {
+            state.operator_mode = mode;
+            let raw = crate::json::to_json(&frame(&s, t, &state));
+            for a in actions() {
+                let Some((g, _)) = idx.get(&a.action_name) else {
+                    continue;
+                };
+                let v = controls::action_state(idx, &a.action_name, Some(&raw), None, Alert::Auto)
+                    .expect("a mapped action has a view");
+                assert!(
+                    v.reason.is_none(),
+                    "{} at t={t}: {:?}",
+                    a.action_name,
+                    v.reason
+                );
+                kinds.insert(format!("{:?}", g.kind));
+            }
+        }
+        for k in [
+            Kind::Bool,
+            Kind::Enum,
+            Kind::Availability,
+            Kind::Annunciator,
+            Kind::Value,
+            Kind::AnyBool,
+        ] {
+            assert!(kinds.contains(&format!("{k:?}")), "{k:?}");
+        }
+        // mode switches flip the operator group and the guns fan-out
+        let raw = crate::json::to_json(&frame(&s, 5.0, &MockState::default()));
+        let v =
+            controls::action_state(idx, "v_set_guns_mode", Some(&raw), None, Alert::Auto).unwrap();
+        assert_eq!((v.text.as_str(), v.lit), ("NOT GUNS", false));
+        let v = controls::action_state(idx, "v_master_mode_cycle", Some(&raw), None, Alert::Auto)
+            .unwrap();
+        assert_eq!(v.text, "NAV");
+        let raw = crate::json::to_json(&frame(&s, 1.0, &MockState::default()));
+        let v = controls::action_state(idx, "v_master_mode_cycle", Some(&raw), None, Alert::Auto)
+            .unwrap();
+        assert_eq!(v.text, "NAV · SPOOLING");
+    }
+
+    #[test]
+    fn mock_game_flips_control_states() {
+        let mut g = MockGame::default();
+        let t0 = Instant::now();
+        for n in [
+            "v_toggle_all_doors",
+            "v_set_guns_mode",
+            "v_weapon_pip_toggle_lead_lag",
+            "v_ifcs_toggle_gforce_safety",
+        ] {
+            assert_eq!(g.trigger(n, None, t0).status, TriggerStatus::Ok, "{n}");
+        }
+        assert!(g.state.doors_open && g.state.lag_pips && !g.state.gsafe);
+        assert_eq!(g.state.operator_mode, "COMBAT");
+        let raw = crate::json::to_json(&frame(&schema(), 5.0, &g.state));
+        let idx = crate::controls::embedded();
+        let v = crate::controls::action_state(
+            idx,
+            "v_set_guns_mode",
+            Some(&raw),
+            None,
+            Default::default(),
+        )
+        .unwrap();
+        assert_eq!((v.text.as_str(), v.lit), ("GUNS", true));
+        let v = crate::controls::action_state(
+            idx,
+            "v_toggle_all_doors",
+            Some(&raw),
+            None,
+            Default::default(),
+        )
+        .unwrap();
+        assert_eq!((v.text.as_str(), v.caution), ("OPEN", true));
+        // every name the mock lists is unique
+        let names: std::collections::BTreeSet<_> =
+            actions().into_iter().map(|a| a.action_name).collect();
+        assert_eq!(names.len(), actions().len());
     }
 
     #[test]

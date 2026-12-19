@@ -111,6 +111,7 @@ fn on(port: u16, triggers: bool) -> TelemetrySettings {
         gamelog: false,
         people: false,
         sessions: false,
+        missions: false,
     }
 }
 
@@ -675,4 +676,240 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     let v = f.backend.telemetry_sessions().unwrap();
     assert!(v.items.is_empty(), "cleared rows came back: {v:?}");
     f.backend.telemetry_stop().unwrap();
+}
+
+#[test]
+fn mission_runs_from_game_log_and_its_backups_go_to_the_run_history_once_and_a_clear_holds() {
+    let f = fake();
+    let ch = f.lib.join("PTU");
+    let header = "Log started on Mon Nov 23 09:00:00 2026\r\n";
+    let join = |ts: &str| {
+        format!(
+            "<{ts}> [Notice] <Join PU> address[203.0.113.9] port[64000] shard[ptu_use1b_1_020] locationId[1]\r\n"
+        )
+    };
+    // Synthetic lines and fake mission ids only.
+    let run = |ts_a: &str, ts_e: &str, mid: &str, title: &str, ct: &str| {
+        format!(
+            "<{ts_a}> [Notice] <SHUDEvent_OnNotification> Added notification \"Contract Accepted:  {title}: \" [3] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [] [Team_X][Missions]\r\n\
+             <{ts_a}> [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [{mid}], generator name [Test_Generator], contract [Test_Bounty_Easy_0], contractDefinitionId[x], objectiveId [y]\r\n\
+             <{ts_e}> [Notice] <EndMission> Ending mission for player. MissionId[{mid}] Player[TestPilot_Self] PlayerId[1] CompletionType[{ct}] Reason[Mission Ended] [Team_X]\r\n"
+        )
+    };
+    std::fs::create_dir_all(ch.join("logbackups")).unwrap();
+    std::fs::write(
+        ch.join("logbackups")
+            .join("Game Build(1) 23 Nov 26 (09 00 00).log"),
+        format!(
+            "{header}{}{}",
+            join("2026-11-23T09:00:05.000Z"),
+            run(
+                "2026-11-23T09:01:00.000Z",
+                "2026-11-23T09:11:00.000Z",
+                "11111111-aaaa-4bbb-8ccc-000000000001",
+                // A title naming a (synthetic) player: never written.
+                "Bounty on TestPilot_Target",
+                "Complete"
+            )
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        ch.join("Game.log"),
+        format!(
+            "{}{}{}",
+            header.replace("09:00:00", "10:00:00"),
+            join("2026-11-23T10:00:05.000Z"),
+            run(
+                "2026-11-23T10:01:00.000Z",
+                "2026-11-23T10:05:00.000Z",
+                "22222222-aaaa-4bbb-8ccc-000000000002",
+                "Test Delivery",
+                "Abandon"
+            )
+        ),
+    )
+    .unwrap();
+    let dir = starorg_core::storage::telemetry_missions_dir(&f.dirs);
+    // Game.log events alone: no mission history written, no backup read for it.
+    let mut s = on(50051, false);
+    s.gamelog = true;
+    f.configure(Some("PTU"), s).unwrap();
+    let (s0, rx0) = sink();
+    f.backend.telemetry_start(f.r("PTU"), s0).unwrap();
+    let _ = gamelog_until(&rx0, |g| g.found);
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(f.backend.telemetry_missions().unwrap(), None);
+    assert!(!dir.join("runs.json").exists());
+    f.backend.telemetry_stop().unwrap();
+    // "Missions" on: the live run and the backup's run, once each.
+    s.missions = true;
+    f.configure(Some("PTU"), s).unwrap();
+    let (s1, _rx1) = sink();
+    f.backend.telemetry_start(f.r("PTU"), s1).unwrap();
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    let v = loop {
+        let m = f.backend.telemetry_missions().unwrap();
+        let h = f.backend.telemetry_mission_history().unwrap();
+        if h.items.len() >= 2 && m.as_ref().is_some_and(|m| m.backfill_pending == 0) {
+            assert_eq!(m.unwrap().history_rev, h.revision);
+            break h;
+        }
+        assert!(std::time::Instant::now() < end, "{h:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(v.items.len(), 2);
+    assert_eq!(
+        (v.items[0].result, v.items[1].result),
+        (MissionResult::Abandon, MissionResult::Complete),
+        "newest end first"
+    );
+    // No title is kept (it can name a player); no game data is read here to fill one in.
+    assert!(v.items.iter().all(|r| r.title.is_none()), "{v:?}");
+    assert_eq!(v.items[0].contract.as_deref(), Some("Test_Bounty_Easy"));
+    let text = std::fs::read_to_string(dir.join("runs.json")).unwrap();
+    for bad in [
+        "203.0.113",
+        "TestPilot",
+        "11111111-aaaa",
+        "22222222-aaaa",
+        "ptu_use1b",
+    ] {
+        assert!(!text.contains(bad), "{bad} in {text}");
+    }
+    // Read again: nothing new (the backup is marked read, the keys are known).
+    f.backend.telemetry_stop().unwrap();
+    let (s2, _rx2) = sink();
+    f.backend.telemetry_start(f.r("PTU"), s2).unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    assert_eq!(
+        f.backend.telemetry_mission_history().unwrap().items.len(),
+        2
+    );
+    // Clear holds: the same logs read again, the backup under another name too.
+    assert!(
+        f.backend
+            .telemetry_mission_history_clear()
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    f.backend.telemetry_stop().unwrap();
+    std::fs::copy(
+        ch.join("Game.log"),
+        ch.join("logbackups")
+            .join("Game Build(1) 23 Nov 26 (10 00 00).log"),
+    )
+    .unwrap();
+    let (s3, rx3) = sink();
+    f.backend.telemetry_start(f.r("PTU"), s3).unwrap();
+    let _ = gamelog_until(&rx3, |g| g.found);
+    let t = std::time::Instant::now();
+    while f
+        .backend
+        .telemetry_missions()
+        .unwrap()
+        .is_none_or(|m| m.backfill_pending > 0)
+        || t.elapsed() < Duration::from_millis(1500)
+    {
+        assert!(t.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let h = f.backend.telemetry_mission_history().unwrap();
+    assert!(h.items.is_empty(), "cleared runs came back: {h:?}");
+    f.backend.telemetry_stop().unwrap();
+}
+
+#[test]
+fn the_bridge_switch_and_port_are_saved_in_config_and_off_by_default() {
+    let f = fake();
+    let st = f.backend.telemetry_bridge_status().unwrap();
+    assert_eq!(st.state, TelemetryBridgeState::Off);
+    assert_eq!(st.settings.port, 8765);
+    let e = f
+        .backend
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: 50051,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid, "Live telemetry's own port");
+    assert!(!f.dirs.config_toml().exists(), "nothing saved");
+    let st = f
+        .backend
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: 8766,
+        })
+        .unwrap();
+    assert_eq!(
+        st.state,
+        TelemetryBridgeState::Waiting,
+        "Live telemetry is off"
+    );
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    assert!(
+        toml.contains("[bridge]")
+            && toml.contains("enabled = true")
+            && toml.contains("port = 8766"),
+        "{toml}"
+    );
+    f.backend
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: false,
+            port: 8765,
+        })
+        .unwrap();
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    assert!(!toml.contains("[bridge]"), "defaults are no key: {toml}");
+    // Nothing listened, so Activity has no bridge line.
+    let activity = f.backend.activity(500).unwrap();
+    assert!(
+        activity
+            .iter()
+            .all(|e| !e.message.starts_with("Telemetry bridge")),
+        "{activity:?}"
+    );
+}
+
+#[test]
+fn bridge_key_presses_and_approvals_are_saved_in_config_and_noted() {
+    let f = fake();
+    let st = f.backend.telemetry_bridge_status().unwrap();
+    assert!(!st.triggers.allow_triggers && st.triggers.approved.is_empty());
+    let st = f
+        .backend
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_self_destruct".into(), "v_eject".into()],
+        })
+        .unwrap();
+    assert_eq!(st.triggers.approved, ["v_eject", "v_self_destruct"]);
+    assert!(!st.settings.enabled, "the bridge's own switch stays off");
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    assert!(
+        toml.contains("allow_triggers = true")
+            && toml.contains("approved = [")
+            && toml.contains("\"v_eject\"")
+            && toml.find("\"v_eject\"") < toml.find("\"v_self_destruct\""),
+        "{toml}"
+    );
+    let lines: Vec<String> = f
+        .backend
+        .activity(500)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.starts_with("Telemetry bridge"))
+        .collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    // Off again: no key left.
+    f.backend
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: false,
+            approved: Vec::new(),
+        })
+        .unwrap();
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    assert!(!toml.contains("[bridge]"), "defaults are no key: {toml}");
 }

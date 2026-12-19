@@ -42,7 +42,7 @@
   }
 </script>
 
-<Card.Root class="lg:col-span-2">
+<Card.Root>
   <Card.Header>
     <Card.Title>
       <button type="button" class="flex items-center gap-1.5 text-left" aria-expanded={open} aria-controls="tele-raw" onclick={() => (open = !open)}>

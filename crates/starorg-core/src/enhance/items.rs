@@ -121,6 +121,30 @@ fn stat(c: &Component, k: &str) -> Option<f64> {
     nz(c.stats.get(k).copied())
 }
 
+/// `Self-repair: 91s`: the seconds one self-repair takes
+/// (`ItemResourceComponentParams.selfRepair`), and nothing else. Left out without a time,
+/// and when the record gives a count of zero.
+fn self_repair(c: &Component, p: &Profile) -> Option<String> {
+    repair_line(self_repair_seconds(c), p)
+}
+
+/// The line itself, for components and ship weapons alike; none with the setting off.
+fn repair_line(seconds: Option<f64>, p: &Profile) -> Option<String> {
+    if !p.repair_time {
+        return None;
+    }
+    pos(seconds).map(|s| format!("Self-repair: {}s", d1(s)))
+}
+
+/// Seconds one self-repair takes; none without a time or with a count of zero.
+fn self_repair_seconds(c: &Component) -> Option<f64> {
+    let seconds = pos(c.stats.get("selfRepairTime").copied())?;
+    if c.stats.get("selfRepairCount").is_some_and(|n| *n <= 0.0) {
+        return None;
+    }
+    Some(seconds)
+}
+
 /// Stat lines of a ship component, `None` when it gets no block.
 pub fn component_lines(c: &Component, p: &Profile) -> Option<Vec<String>> {
     let mut l = Lines::new(p, "components");
@@ -233,15 +257,23 @@ pub fn component_lines(c: &Component, p: &Profile) -> Option<Vec<String>> {
                 n.and_then(|n| by_size([(stat(c, "missileSize"), n)]))
                     .map(|s| format!("Slots: {s}")),
             );
+            if !l.out.is_empty() {
+                l.push("repair", self_repair(c, p));
+            }
             return (!l.out.is_empty()).then_some(l.out);
         }
         cat if COMMON_ONLY.contains(&cat) => {
             let n = common(&mut l, c.power, c.em, c.ir, c.health, c.distortion_max);
+            // The repair line does not count toward the two a block needs.
+            if n >= 2 {
+                l.push("repair", self_repair(c, p));
+            }
             return (n >= 2).then_some(l.out);
         }
         _ => return None,
     }
     common(&mut l, c.power, c.em, c.ir, c.health, c.distortion_max);
+    l.push("repair", self_repair(c, p));
     (!l.out.is_empty()).then_some(l.out)
 }
 
@@ -259,6 +291,8 @@ pub fn component_tag(c: &Component, class: Option<String>) -> Option<Vec<Element
     }
     v.extend(c.item.size.map(Element::Size));
     v.extend(c.item.grade.map(Element::Grade));
+    // Drawn only when the profile lists `repair` among the tag's elements.
+    v.extend(self_repair_seconds(c).map(|s| Element::Repair(s.round() as i64)));
     Some(v)
 }
 
@@ -354,6 +388,7 @@ pub fn weapon_lines(w: &Weapon, p: &Profile) -> Option<Vec<String>> {
             );
         }
         common(&mut l, w.power, w.em, w.ir, w.health, None);
+        l.push("repair", repair_line(w.self_repair_time, p));
         return (!l.out.is_empty()).then_some(l.out);
     }
     let Some(head) = head else {
@@ -362,7 +397,11 @@ pub fn weapon_lines(w: &Weapon, p: &Profile) -> Option<Vec<String>> {
             return None;
         }
         common(&mut l, w.power, w.em, w.ir, w.health, None);
-        return (l.out.len() >= 2).then_some(l.out);
+        if l.out.len() < 2 {
+            return None;
+        }
+        l.push("repair", repair_line(w.self_repair_time, p));
+        return Some(l.out);
     };
     let ammo = w.ammo.as_ref();
     if head.kind == FireKind::Beam {
@@ -438,6 +477,7 @@ pub fn weapon_lines(w: &Weapon, p: &Profile) -> Option<Vec<String>> {
                 ),
             }
             common(&mut l, w.power, w.em, w.ir, w.health, None);
+            l.push("repair", repair_line(w.self_repair_time, p));
         }
         WeaponClass::Fps => {
             let falloff = ammo.and_then(|a| {
@@ -587,5 +627,105 @@ mod tests {
         assert!(!all.contains("-1"), "{all}");
         assert!(!all.contains("Lock range"), "{all}");
         assert!(!all.contains("Speed"), "{all}");
+    }
+
+    fn plant(stats: &[(&str, f64)]) -> Component {
+        Component {
+            category: "powerPlants".into(),
+            health: Some(540.0),
+            stats: stats.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn self_repair_line_after_the_common_lines() {
+        // Synthetic numbers in the shape of a size 2 power plant.
+        let c = plant(&[
+            ("powerOutput", 20.0),
+            ("selfRepairTime", 91.0),
+            ("selfRepairCount", 1.0),
+            ("selfRepairHealthRatio", 0.2),
+        ]);
+        // Off by default.
+        assert_eq!(
+            component_lines(&c, &Profile::default()).unwrap(),
+            ["Output: 20 PU/s", "Component HP: 540"]
+        );
+        let mut p = on();
+        assert_eq!(
+            component_lines(&c, &p).unwrap(),
+            ["Output: 20 PU/s", "Component HP: 540", "Self-repair: 91s"]
+        );
+        assert!(Profile::everything().repair_time && !Profile::minimal().repair_time);
+        // On, it is still switched off like any other line.
+        p.lines_off.insert("components.repair".into());
+        assert_eq!(
+            component_lines(&c, &p).unwrap(),
+            ["Output: 20 PU/s", "Component HP: 540"]
+        );
+    }
+
+    #[test]
+    fn self_repair_on_ship_weapons_and_missile_racks_not_fps() {
+        let gun = |class| Weapon {
+            class,
+            health: Some(900.0),
+            power: Some(2.0),
+            self_repair_time: Some(12.5),
+            ..Default::default()
+        };
+        let ship = weapon_lines(&gun(WeaponClass::Ship), &on()).unwrap_or_default();
+        assert_eq!(ship.last().map(String::as_str), Some("Self-repair: 12.5s"));
+        let off = weapon_lines(&gun(WeaponClass::Ship), &Profile::default()).unwrap_or_default();
+        assert!(!off.join("\n").contains("Self-repair"), "{off:?}");
+        let fps = weapon_lines(&gun(WeaponClass::Fps), &on()).unwrap_or_default();
+        assert!(!fps.join("\n").contains("Self-repair"), "{fps:?}");
+        let rack = Component {
+            category: "missileRacks".into(),
+            stats: [
+                ("missileCount".to_string(), 4.0),
+                ("missileSize".to_string(), 2.0),
+                ("selfRepairTime".to_string(), 120.0),
+            ]
+            .into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            component_lines(&rack, &on()).unwrap(),
+            ["Slots: 4× S2", "Self-repair: 120s"]
+        );
+    }
+
+    fn on() -> Profile {
+        Profile {
+            repair_time: true,
+            ..Profile::default()
+        }
+    }
+
+    #[test]
+    fn self_repair_left_out_without_a_time_or_with_no_repairs() {
+        let none = plant(&[("powerOutput", 20.0)]);
+        let zero_time = plant(&[("selfRepairTime", 0.0), ("selfRepairCount", 1.0)]);
+        let zero_count = plant(&[("selfRepairTime", 91.0), ("selfRepairCount", 0.0)]);
+        for c in [&none, &zero_time, &zero_count] {
+            let all = component_lines(c, &on()).unwrap_or_default().join("\n");
+            assert!(!all.contains("Self-repair"), "{all}");
+        }
+        // A time without a count still shows the time.
+        let no_count = plant(&[("selfRepairTime", 120.0)]);
+        assert_eq!(
+            self_repair(&no_count, &on()).as_deref(),
+            Some("Self-repair: 120s")
+        );
+        // A common-only category gets it only when it has a block at all.
+        let thruster = Component {
+            category: "thrusters".into(),
+            health: Some(12250.0),
+            stats: [("selfRepairTime".to_string(), 120.0)].into(),
+            ..Default::default()
+        };
+        assert_eq!(component_lines(&thruster, &on()), None);
     }
 }

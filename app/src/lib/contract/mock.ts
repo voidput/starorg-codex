@@ -11,7 +11,8 @@
  * States for renders (channel names): `&running=LIVE` (game running), `&interrupted=LIVE`,
  * `&foreign=LIVE` (another tool's file in place), `&builderr=LIVE`, `&channels=5`,
  * `&installs=0` (nothing found), `&fail=overview`, `&log=empty`, `&nobackups=LIVE`,
- * `&accent=<accent>`, `&palette=black`. Slow and failing calls: `&slow=<cmd>:<ms>,...`,
+ * `&accent=<accent>`, `&palette=black`, `&scale=<percent>` (the Interface size value only: no
+ * webview to zoom in a browser). Slow and failing calls: `&slow=<cmd>:<ms>,...`,
  * `&failonce=<cmd>,...` (fails the first call, then works: Retry; plan_setup answers as the real
  * backend does, Ok with a game-data warning and zero counts), `&busy=<n>` (n plan_setup calls
  * find another process reading), `&preview=nodata` (no game data
@@ -27,8 +28,9 @@
  * `&bpnotice=1` (two characters share a name: the notice).
  * Memory limit: `&memory=1.5` (that limit in GB instead of the default).
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
- * (game actions allowed too), `&telemetry=gamelog` (Game.log events and People on too); the
- * stream is the synthetic generator (mock-telemetry.ts).
+ * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
+ * People, Shard history and Missions on too; `&missions=empty|busy|bad` picks a Missions panel
+ * state); the stream is the synthetic generator (mock-telemetry.ts).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  */
 import { clampGb, memoryView } from '../memory';
@@ -39,6 +41,7 @@ import type { Args, Command, Result, Transport } from './client';
 import { ContractError } from './client';
 import samples from './samples.gen.json';
 import { serial } from '../loadstate';
+import { isUiScale, normalizeUiScale } from '../uiscale';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
 import { mockFinder, seedOwned } from './mock-finder';
@@ -48,7 +51,8 @@ import { createAssetMock, type AssetMockData } from './mock-assets';
 import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
-import { createTelemetryMock } from './mock-telemetry';
+import { createTelemetryMock, MISSIONS_DEMO_STATES, type MissionsDemo } from './mock-telemetry';
+import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -58,6 +62,8 @@ const builtinRows = (): T.PatchView[] =>
   SAMPLES.list_patches
     .filter((x) => x.origin === 'built-in' || x.replaces_builtin)
     .map((x) => (x.replaces_builtin ? { ...clone(x), origin: 'built-in' as const, repo: null, replaces_builtin: false } : clone(x)));
+/** `?missions=<state>`: one of MISSIONS_DEMO_STATES, else none. */
+const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as MissionsDemo) : null;
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   wikelo_list_missing: T.WikeloList;
@@ -85,6 +91,7 @@ const SAMPLES = samples as unknown as {
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
+  window_settings: T.WindowSettings;
   obtain_status: T.ObtainStatus;
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
@@ -115,6 +122,16 @@ const SAMPLES = samples as unknown as {
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_gamelog: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
+  /** Absent from samples written before the missions command. */
+  telemetry_missions?: T.MissionsView | null;
+  /** The same with a tracked contract and game data joined (absent before that step). */
+  telemetry_missions_joined?: T.MissionsView | null;
+  /** Absent from samples written before the mission cooldowns command. */
+  telemetry_mission_cooldowns?: T.MissionCooldowns | null;
+  /** Absent from samples written before the control-states command. */
+  telemetry_control_states?: T.TelemetryControlStates;
+  relay_status: T.RelayStatus;
+  relay_status_sharing?: T.RelayStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -243,6 +260,7 @@ function presetProfile(p: T.Preset): T.Profile {
     obtain_shops: all,
     obtain_prices: all,
     missing_names: true,
+    repair_time: all,
     lines_off: [],
     stats_above: false,
     header: '--- STATS ---',
@@ -573,6 +591,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   }
   const defaultSync = (): T.StarOrgSettings => ({ environment: 'production', import_game_log: true, push_blueprints: false, pull_blueprints: false, pull_fleet: false, auto_sync: false });
   let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
+  // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
+  settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
   const repoMock = createRepoMock(params);
   const reposView = () => repoMock.view(settings.patch_repos.download);
   /** A channel's Patches list, as the Rust mock's `channel_patches`: built-in and own rows (the official copy of REPLACED in its built-in's row while the official repo is on), then repo patches. */
@@ -595,6 +615,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   if (params.get('hooks') === 'nolug') hooks = { ...hooks, scripts: hooks.scripts.map((x) => ({ ...x, path: null, is_link: false, status: { state: 'missing' } })) };
   let mcp: T.McpStatus = clone(params.get('mcp') === 'on' ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status);
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
+  // `?tray=none`: a desktop without a system tray (Settings > Window says so).
+  let windowSettings: T.WindowSettings = { ...SAMPLES.window_settings, tray_available: params.get('tray') !== 'none' };
   let memory: T.MemoryStatus = memoryView(SAMPLES.memory_status, Number(params.get('memory')) || null);
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
@@ -877,20 +899,35 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions },
+    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')) },
     { fail: (c, m) => fail(c, m), log: (m, ch) => addLog('info', null, ch, m) },
   );
+  // `&telemetry=missions` (or `gamelog`) also turns on Game.log events and Missions;
+  // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES).
   const teleParam = params.get('telemetry');
-  if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog') {
+  if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
-    const gamelog = teleParam === 'gamelog';
-    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog }, replace_other: false } });
+    const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
+    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
   }
+
+  // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
+  // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
+  // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
+  const relay = createRelayMock(
+    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, demo: params.get('relay'), pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    {
+      fail: (c, m) => fail(c, m),
+      log: (m) => addLog('info', null, null, m),
+      telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
+    },
+  );
 
   const h: Handlers = {
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
+    ...relay.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -1439,6 +1476,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     activity: ({ limit }) => clone(log.slice(-limit).reverse()),
     get_settings: () => clone(settings),
     save_settings: ({ req }) => {
+      if (!isUiScale(req.appearance.ui_scale)) fail('invalid', 'Pick one of the interface sizes.');
       // Tokens are per environment: switching signs out (the UI asks first).
       const envChanged = settings.starorg.environment !== req.starorg.environment;
       settings = clone(req);
@@ -1750,6 +1788,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(mcp);
     },
     memory_status: () => clone(memory),
+    window_settings: () => clone(windowSettings),
+    set_window_settings: ({ req }) => {
+      windowSettings = { ...req, tray_available: windowSettings.tray_available };
+      return clone(windowSettings);
+    },
     storage_status: () => storageView(),
     storage_measure: () => storageView(),
     storage_clear_assets: () => {
@@ -1922,6 +1965,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onTelemetry(cb) {
       return telemetry.onTelemetry(cb);
+    },
+    async onRelay(cb) {
+      return relay.onRelay(cb);
+    },
+    async onRelayLink(cb) {
+      return relay.onRelayLink(cb);
     },
   };
 }

@@ -14,6 +14,8 @@ cargo test -p starorg-codex-app        # gpu, contract and IPC tests (mock runti
 ```
 
 - `--safe-gpu` forces `WEBKIT_DISABLE_DMABUF_RENDERER=1` and `WEBKIT_DISABLE_COMPOSITING_MODE=1`.
+- `--minimized` starts without showing the window, once (in the tray, or minimized to the taskbar
+  when there is no tray; Settings -> Window, `src/tray.rs`).
 - The NVIDIA/WebKitGTK workaround (spec 10.4) lives in `src-tauri/src/gpu.rs`; programs the app
   starts must use `gpu::clean_command` so they get the user's original environment.
 - A release `cargo build --workspace` needs `app/dist` (run `npm run build` first); debug builds
@@ -63,7 +65,9 @@ cargo test -p starorg-codex-app        # gpu, contract and IPC tests (mock runti
   `?theme=dark|light`, `?delay=<ms>` per mock job step,
   `?screen=<home|enhancements|strings|patches|blueprints|ships|backups|activity|settings>` (the dev
   screens `explorer|datasets|diff|files` need `&dev=1`; `&dev=open` also loads the Explorer types),
-  `?update=available|failed|skipped|store` (update banner / Settings states, `&notes=1` opens the notes). States for
+  `?update=available|failed|skipped|store` (update banner / Settings states, `&notes=1` opens the notes),
+  `?screen=telemetry&telemetry=missions` (Live telemetry with Game.log events and Missions on;
+  `&missions=empty|busy|bad` for the Missions panel's states). States for
   renders take channel names: `&running=LIVE`, `&interrupted=LIVE`, `&foreign=LIVE`,
   `&builderr=LIVE`, `&nobackups=LIVE`; also `&channels=5`, `&installs=0`, `&fail=overview`,
   `&log=empty`, `&accent=amber&palette=black`.

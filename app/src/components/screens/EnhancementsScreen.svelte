@@ -367,8 +367,8 @@
       <Button size="sm" disabled={saving || !!app.blocked || !app.channel?.set_up || !!headerError} title={app.blocked ?? undefined} onclick={() => save(true)}><Check aria-hidden="true" /> Save &amp; apply</Button>
     </div>
 
-    <div class="grid grid-cols-[164px_minmax(0,1fr)] gap-4 @min-[880px]:grid-cols-[164px_minmax(0,1fr)_minmax(260px,330px)] @min-[1280px]:grid-cols-[164px_minmax(0,1fr)_minmax(340px,480px)] @min-[1700px]:grid-cols-[164px_minmax(0,1fr)_minmax(420px,620px)]">
-      <div role="tablist" aria-orientation="vertical" aria-label="Categories" class="flex flex-col gap-0.5 self-start">
+    <div class="grid grid-cols-1 gap-4 @min-[600px]:grid-cols-[164px_minmax(0,1fr)] @min-[880px]:grid-cols-[164px_minmax(0,1fr)_minmax(260px,330px)] @min-[1280px]:grid-cols-[164px_minmax(0,1fr)_minmax(340px,480px)] @min-[1700px]:grid-cols-[164px_minmax(0,1fr)_minmax(420px,620px)]">
+      <div role="tablist" aria-orientation="vertical" aria-label="Categories" class="grid grid-cols-2 gap-0.5 self-start @min-[600px]:flex @min-[600px]:flex-col">
         {#each tabs as t, i (t.id)}
           <button
             type="button"
@@ -445,6 +445,13 @@
                 hint="Some items show a code such as @item_Name_… or @item_Desc_… instead of a name or description, because the game's text file lacks it. This adds a name (a sibling variant's, or one made from the code) and a sibling variant's description without its colour line. No existing text changes."
                 checked={d.missing_names}
                 onchange={(v) => edit((p) => (p.missing_names = v))}
+              />
+              <SwitchRow
+                id="repair-time"
+                label="Add self-repair time to ship components and weapons"
+                hint="Off by default, on in Everything. One line in the stats of power plants, coolers, shields, quantum drives, radars, ship weapons and most other components, e.g. Self-repair: 91s: the seconds one self-repair takes."
+                checked={d.repair_time}
+                onchange={(v) => edit((p) => (p.repair_time = v))}
               />
               <SwitchRow id="branding" label="Add a small StarOrg Codex stamp" hint="One line at the end of the main menu version text. Off by default." checked={d.branding} onchange={(v) => edit((p) => (p.branding = v))} />
             </Card.Content>

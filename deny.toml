@@ -17,6 +17,13 @@ allow-git = ["https://github.com/voidput/StarBreaker"]
 allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "Unicode-3.0", "Zlib", "MPL-2.0", "ISC"]
 confidence-threshold = 0.8
 
+# CC0-1.0 (public domain dedication): tiny-keccak only, a compile-time hash in const-random's
+# proc macro, via tauri-plugin-deep-link -> rust-ini -> ordered-multimap -> dlv-list (Linux;
+# the starorg-codex:// link handler reads .desktop files with it).
+[[licenses.exceptions]]
+crate = "tiny-keccak"
+allow = ["CC0-1.0"]
+
 # StarBreaker's crates carry no `license` field; the MIT LICENSE lives only at the repo root
 # (verified at the pinned rev 041e5592). Re-check these whenever the pin moves.
 [[licenses.clarify]]
@@ -103,10 +110,12 @@ ignore = [
   { id = "RUSTSEC-2026-0192", reason = "ttf-parser 0.15 unmaintained; transitive via starbreaker-ui -> rusttype" },
   # glib 0.18 (unsound VariantStrIter, fixed in 0.20) via tauri -> gtk 0.18 on Linux; not called.
   { id = "RUSTSEC-2024-0429", reason = "glib 0.18 via tauri -> gtk 0.18; no fix until Tauri leaves gtk-rs 0.18" },
-  # zbus 4 family (unmaintained) via keyring 3 -> secret-service 4 (Linux token storage).
-  { id = "RUSTSEC-2026-0370", reason = "zvariant 4 via keyring 3 -> secret-service 4 -> zbus 4" },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names 3 via keyring 3 -> secret-service 4 -> zbus 4" },
-  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 4 via keyring 3 -> secret-service 4 -> zbus 4" },
+  # zbus 4 family (unmaintained) via keyring 3 -> secret-service 4 (Linux token storage), and
+  # the zbus 5 family (the same advisories: every version, merged into zbus 6) via
+  # tauri-plugin-single-instance (Linux, the starorg-codex:// link). No zbus 6 path in either.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant 4 via keyring 3 -> secret-service 4 -> zbus 4; zvariant 5 via tauri-plugin-single-instance -> zbus 5" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names 3 via keyring 3 -> secret-service 4 -> zbus 4; zbus_names 4 via tauri-plugin-single-instance -> zbus 5" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 4 via keyring 3 -> secret-service 4 -> zbus 4; zvariant_derive 5 via tauri-plugin-single-instance -> zbus 5" },
   # chrono 0.4.45 (unmaintained): an optional dependency of serde_with (Tauri stack); it is in
   # Cargo.lock but not compiled (`cargo tree -i chrono` is empty), so it cannot be removed here.
   { id = "RUSTSEC-2026-0543", reason = "chrono 0.4.45 unmaintained; optional dep of serde_with (Tauri stack), in Cargo.lock only, not compiled" },

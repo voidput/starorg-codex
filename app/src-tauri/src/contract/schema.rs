@@ -37,6 +37,7 @@ pub fn preset_profile(p: Preset) -> Profile {
         obtain_shops: all,
         obtain_prices: all,
         missing_names: true,
+        repair_time: all,
         lines_off: Vec::new(),
         stats_above: false,
         header: "--- STATS ---".into(),

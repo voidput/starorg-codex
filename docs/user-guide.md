@@ -367,8 +367,9 @@ type and are written on the next apply.
 
 ## Ships
 
-Import your fleet (RSI+ "Export fleet", FleetYards, FleetView, hangar.link, or a plain list,
-one ship per line), match the rows the app could not place, then put your ships in the order
+Import your fleet from the RSI+ export (Hangar, ships, **Export fleet**, HangarXPLOR JSON):
+that file is the supported one. FleetYards, FleetView and hangar.link files in the same format,
+a CSV, or a plain list (one ship per line) are read too but are not tested. Then match the rows the app could not place, then put your ships in the order
 you want them in game lists and give them names. *Write ship names into the game* adds this to
 the next apply. A new import adds new ships to the end of My ships but never takes any away;
 to start fresh, tick **Remove all ships first** in the import dialog: My ships then keeps only
@@ -701,9 +702,10 @@ the game's own log file on this PC. Nothing leaves this PC."
 | **Read Game.log events** | the Events panel and the shard you are on (memory only) |
 | **People** (under it) | the People panel (handles in memory only) |
 | **Shard history** (under it) | the Sessions panel: a saved history of the shards you join |
+| **Missions** (under it) | the Missions panel (open contracts, cooldowns, earnings, server health) and Mission stats; the ended contracts are saved to a mission history |
 | **Notifications**: Off / In app / In app + sound | toasts, tones and spoken callouts |
 
-The last five sit under **More from Live telemetry** and **Notifications** once Metrics is on.
+The last six sit under **More from Live telemetry** and **Notifications** once Metrics is on.
 
 **Turning it on** (Settings -> Experimental -> Live telemetry):
 
@@ -717,33 +719,41 @@ The last five sit under **More from Live telemetry** and **Notifications** once 
 3. **Launcher setup**: the game also reads two environment variables from the RSI Launcher,
    `GRPC_CLIENT_SERVER_ENABLED=1` and `GRPC_CLIENT_SERVER_PORT=<port>`. The app never changes
    your environment or registry; Settings shows the steps for your system (Windows: `setx`,
-   then quit the launcher from the tray and start it again; Linux: the LUG Helper or Wine
-   script, Lutris, or Steam launch options) with **Copy steps**. Never set
+   then quit the launcher from the tray and start it again; Linux: the LUG Helper's
+   `sc-launch.sh` or another Wine script, Lutris, or Steam launch options, and how to check
+   them in `Game.log`) with **Copy steps**. Never set
    `GRPC_CLIENT_SERVER_EXTERNAL`: it opens the game's service, which has no password, to your
    whole network.
 
 Then **Live telemetry** appears in the sidebar under Game (marked Exp). Opening it starts
-reading; leaving it stops. It shows the connection (Connecting, Connected, Game not running:
-it retries by itself every few seconds), then once you have spawned, top to bottom:
+reading; leaving it stops. A strip on top shows the connection (Connecting, Connected, Game
+not running: it retries by itself every few seconds), the channel, the frame number and
+**Start** / **Stop**, with the note that nothing leaves this PC under it. Then, top to bottom:
 
-- key readouts (speed, vertical speed, G, master mode, gear),
-- **Pilot**: health, oxygen, heart rate, body temperature, gravity,
-- **Ship**: hull, hydrogen and quantum fuel, boost,
-- **Shields**: the level and each face (labelled F1, F2... while the order is not confirmed
-  for every ship),
-- **Systems** (engines, shield generators, lights, gear, landed, quantum spool, boost) and
-  **Annunciators** (low health, oxygen, hull or fuel, shields off, high G),
+- the **Cockpit**, always there. Before the first frame it says what it waits for, with
+  three steps: the **USER.cfg line** (with **Open Settings** when it is missing), **Game
+  running** and **Spawned**. On foot it shows a warning band, health and oxygen large, heart
+  rate, body temperature and gravity, and where you are (with Game.log events on). In a ship:
+  the ship's name and class, master mode, the warning band (low health, oxygen, hull or fuel,
+  shields off, high G; the worst first, *All clear.* when none), speed, vertical speed, G,
+  mode and gear; **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own
+  colour, with a **LOW** tag and outline under its threshold; boost and each shield face
+  (labelled F1, F2... while the order is not confirmed for every ship); the pilot's health
+  and oxygen; and the systems (engines, shield generators, lights, gear, landed, quantum
+  spool, boost) as ON / OFF pills,
 - **Alerts** and **Actions** (both below),
 - **History**: small line graphs of speed, G, hydrogen and quantum fuel, hull, shields,
   health and oxygen over the last 1, 5 or 10 minutes (one sample a second, kept in memory
   while the app runs; a gap in the data breaks the line),
-- **Events**, **People** and **Sessions** from Game.log (below); with Read Game.log events
-  off, one card says so, with a **Settings** button,
+- **Events** and **People**, then **Sessions**, from Game.log (below),
 - **Recordings** (below) and **Raw frame**: everything the game sent, as JSON, once a second
-  while it is open, with Pause and Copy JSON.
+  while it is open, with Pause and Copy JSON,
+- **Not active**: one short row for each of these panels that has nothing to show yet (its
+  switch is off, or no frame came), with a **Settings** button where a switch turns it on,
+- the game's local address (and *synthetic frames (mock)* with the test backend).
 
-Every panel below the live readouts folds to its title (click it); the app remembers which
-are folded. A panel whose switch is off says how to turn it on.
+Every panel below the Cockpit folds to its title (click it); the app remembers which are
+folded. Side by side pairs stack when the screen is narrow.
 
 The screen updates at most 10 times a second; the graphs once a second. The first time a build is read, the app reads
 the layout of the game's service from that channel's `Bin64/StarCitizen.exe` (a few seconds)
@@ -753,8 +763,8 @@ the game is shipped with the app.
 **Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a second line,
 `server.game.telemetry.trigger.actions.enabled = 1`, and lets the Actions panel press inputs
 in the game for you: only the ones the game itself lists as triggerable (lights, landing
-gear, shield power, ping...), with **Hold** for the holdable ones. The first press of each app
-session asks first; self destruct, eject, emergency exit and power off ask every time. The app
+gear, shield power, ping...), with **Hold** for the holdable ones. A press is sent at
+once; self destruct, eject, emergency exit and power off ask every time. The app
 also refuses a second press of the same action within a second. With **Metrics** only, the list is
 shown but every button is disabled, and the second line is taken out of every channel's
 `USER.cfg`.
@@ -831,6 +841,236 @@ in ship kills around you). You are shown once as *You*. **Clear** forgets everyo
 handles stay in memory for the current Game.log only; nothing is looked up online
 ([privacy](privacy.md#live-telemetry-experimental-off-by-default)).
 
+**Missions** (under it, off by default) follows the contracts Game.log names: the ones open
+now, the ones you completed, failed, abandoned or that were withdrawn or ran out, and which
+were shared by someone else. Leaving the server (main menu, disconnect, an Arena Commander
+match) drops the open ones; a seamless shard move keeps them. The **Missions** panel shows
+them ([below](#the-missions-panel)). Game
+data has no contract time limits yet, so an open contract is dropped only by Game.log, by
+leaving the server or after 12 hours. Each contract that ends is saved as one row in a small
+file in the app's data folder (`telemetry/missions/runs.json`, *Live telemetry mission
+history* in Settings -> Storage): its contract name and type, times and result, 2000 rows and
+1 MB at most, the oldest go first. The same contract read again stays one row. **Clear
+mission history** in Settings -> Storage empties it for good: a contract that ended before
+the Clear never comes back, even when the same Game.log is read again. It holds no mission
+id, title, giver, shard or money: a contract's title is kept as the game wrote it and can name
+a player (a bounty target), so titles stay in memory for the panel only, and the history
+shows the in-game title from game data instead
+([privacy](privacy.md#live-telemetry-experimental-off-by-default)). When Game.log has been
+quiet for 5 minutes and no live frame comes, the game counts as closed (a crash leaves no
+leave line): the open contracts go.
+
+With Missions on, the app also works out when each contract you finished comes back on the
+board, from your own last run of it (a contract someone else shared with you gives you no
+wait; one that runs again, or a once-only contract you completed, is not listed), in the
+Missions panel's **Cooldowns**. Where the time comes from:
+
+| Basis | Meaning |
+|---|---|
+| game data | the contract's personal cooldown plus its respawn time, from the channel's game data |
+| config | the app's own list (two contracts), or your own entries in `config.toml` |
+| observed | no time known, but you ran it at least three times: the shortest gap you had |
+| none | nothing known: no time is shown |
+
+Each wait has two times: the *latest* is the firm one, the *earliest* only an estimate (the
+game rolls the wait inside a range, and it is not settled whether it can be shorter than the
+base time). Game data has no cooldown for abandoned contracts yet, so after an abandon the
+time is *observed* or *none*. To add or correct a contract, give minutes in `config.toml`
+(the name is the contract's debug name, without its trailing number):
+
+```toml
+[mission_cooldowns]
+Some_Contract_Name = { cooldown_min = 30, latest_min = 45 }
+```
+
+`cooldown_min` is the earliest, `latest_min` (optional) the latest. Your entries win over the
+game data and the app's list. Nothing about the times is saved or sent anywhere.
+
+The open contracts also carry two things worked out on each look, never saved:
+
+- **Tracked contract.** While live telemetry streams, the contract you track in the game is
+  marked, with the game's own objective, objective count and end time. The game sometimes
+  says only that something is tracked, not what: then no contract is marked and it reads *not
+  known*, rather than a guess. It is found by its title; when only the game's contract id
+  matches, the mark says that match is not verified yet. A tracked contract that Game.log has
+  not named is shown on its own row.
+- **Details and rewards.** From the channel's game data (once Apply or a dry run has read it):
+  the personal cooldown and respawn time, the CrimeStat range that may take it, the standing it
+  asks for, the reputation it pays, once-only, systems, and the blueprints it can award with
+  how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
+  contract time limits yet, so only the tracked contract has an end time.
+
+**Earnings.** While live telemetry streams with Missions on, the app also follows how your
+wallet changes during the current server connection: how much came in, how much went out, and
+the difference over time. A rise from 5 seconds before to 2 minutes after one of your own
+completed contracts ended counts as that contract's payout (the most recent such contract,
+each one once; a contract someone else shared with you is never paid this way). The sums are
+marked *partial* when the app started watching after the connection began. A payout is an
+estimate: a sale or refund in that window counts too, so the panel says *about*. Only the
+changes are used: your balance itself is never shown, saved or sent anywhere, and the changes
+and payouts are kept in memory only, never saved (they go when the app closes or Missions is
+turned off)
+([privacy](privacy.md#live-telemetry-experimental-off-by-default)).
+
+### The Missions panel
+
+With Read Game.log events and Missions on, the Live telemetry page has a **Missions** card:
+
+- **Server and session:** where you are (a Persistent Universe server, an Arena Commander or
+  Star Marine match, or the main menu), and a health badge: **Server OK**, **Server
+  degraded**, **Server bad** or **Not on a PU server** (and nothing dropped), with a score from 0 to 100 and up to
+  three reasons. It is worked out from Game.log only: the share of inventory requests that
+  failed in the last 5 minutes (once there are at least 8), connections dropped in the last
+  hour (more when one is in the last 10 minutes), and the backend hub link being down. It
+  describes now and predicts nothing. Below it, this session's counts: accepted, complete,
+  failed, abandoned, withdrawn, expired, dropped.
+- **Open contracts:** title, type, giver, since when, objectives, the tracked mark, and the
+  details and blueprint rewards from game data. Game data has no time limits, so only the
+  tracked contract shows an end time.
+- **Cooldowns:** each contract you finished, with *Maybe in ... (estimate)* for the earliest
+  and *back ... at the latest* for the firm time, then *Back on the board* once the latest has
+  passed, and the basis (game data, your config, observed, none).
+- **Earnings this session:** net, income, spent and from contracts (an estimate), with a line
+  of the net over time; *partial* when the stream started late. The balance is never shown.
+- **Recent runs:** the last ten contracts that ended, their time taken and payout (*about*:
+  an estimate).
+
+It is read every 2 seconds while it is on screen and the window is shown.
+
+**Older logs.** With Missions on, the app also reads the channel's older logs in
+`logbackups` (the newest 40, one at a time, at most 128 MB of each) into the mission history,
+once each: the panel says how many are left. A log read is noted by its name and size only.
+**Clear mission history** holds for them too: no contract that ended before the Clear comes
+back from an older log.
+
+**Mission stats** (beside Sessions while Missions is on, or while the history has rows) is
+worked out in the window from the two history files on this computer, no database: time on
+shards, stays and shards, connections dropped (and per 10 hours played), contracts and how
+many completed, the longest and median stay, the last 14 days (play time and runs per local
+day), your contracts (runs, completed, failed, abandoned, median time), regions, and how stays
+ended. Arena Commander matches and seat time are not counted yet.
+
+**Stream Deck.** With the telemetry bridge on, `/api/missions` serves the server health only
+(level and score, for the OpenDeck server key); nothing else of the missions
+([bridge](telemetry-bridge.md)).
+
+### Share with a relay
+
+**Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
+of your live data you choose, so the team sees each other on the relay's page. It sends
+nothing until all of these are true:
+
+- Live telemetry is on and streaming the game (never the practice stream or a replay);
+- the relay switch is on;
+- a relay address is entered (`wss://relay.example.org`; the field is empty and suggests
+  nothing);
+- a room is set, with its password, or an invite from a join link;
+- you are signed in to that relay (**Sign in** opens the relay's Discord sign-in in your
+  browser; or paste a client token from the relay's page);
+- at least one data group is on.
+
+**Set up relay sharing** walks you through it in five steps. Find it at the top of the Relay
+section (Settings → Experimental, with Live telemetry on), and on the Live telemetry page's
+status strip while sharing is off. Once an address and room are saved it reads **Change relay
+setup**.
+
+1. **Relay**: type the address, or paste a join link and click **Check link**. The link's
+   relay host is shown large with its room; only **Use this relay** fills them in.
+2. **Room**: the room name and its password (not asked when the join link had an invite), and
+   your name in the room if you want another one than your sign-in's.
+3. **Sign in**: **Sign in with Discord** opens your browser (**Cancel** while it waits), or
+   **Paste a token instead**. Skipped when you are signed in to this relay already.
+4. **What to send**: one switch per group, all off at first, each with its exact field list,
+   and what is never sent. You need at least one group that sends.
+5. **Review**: the relay, room, sign-in and groups, each with **Change**, and who can read
+   what you send. **Turn on sharing** is the only button that turns sharing on; **Save without
+   turning on** keeps everything off.
+
+Each step is saved when you click **Next**, which stays greyed out with a sentence saying what
+is missing. **Back** keeps what you typed. Closing the wizard part way keeps what you saved and
+turns nothing on. After the last step it shows the live status (connecting, sharing, or what
+still stops it). Everything stays editable in the section itself.
+
+The section says which of these is missing. The groups, all off at first, each list the exact
+fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
+oxygen, heart rate, role), **Flight** (speed, boost, mode, gear; only together with Ship),
+**Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
+**Contract** (they send nothing yet). A preview shows the next message as it would leave the
+PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
+shard, and game actions are never sent.
+
+The token and the room password stay in your system's keyring, tied to that relay and room.
+**Sign out**, or turning the relay switch off, forgets the token. A short loss of the game's
+service keeps the connection for about 15 seconds; longer, or closing the stream or the app,
+ends it.
+
+A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog with the
+relay's host and room; **Use this relay** saves the address, room and invite. It never turns on
+Live telemetry, the relay or a group, and never signs you in: you still do each yourself. If
+sharing is on and the link names another relay or room, accepting it turns sharing off (the
+dialog says so first): turn it on again to share in the new room.
+([privacy](privacy.md#telemetry-relay-off-by-default))
+
+How a join link reaches the app:
+
+- Discord does not open `starorg-codex://` links. Your org shares the relay's own page link
+  (`https://<relay>/#room=...&invite=...`); that page has an **Open in Star Org Codex** button.
+- The link starts the app, or goes to the copy that is open already (also from the tray). The
+  window comes to the front with the dialog. Nothing else happens until you click **Use this
+  relay**.
+- The link only fills in the dialog. It carries no sign-in, and nothing is sent because of it:
+  sharing to a new room always waits until you turn sharing on for it.
+- The dialog waits 10 minutes. After that, open the link again.
+- A link that is not a valid join link is ignored. Activity notes it, with its length and the
+  reason only.
+- The installers register the link: deb, rpm, the Windows installer and the Microsoft Store
+  version. The AppImage and a copy you unpacked yourself register it the first time they start,
+  unless an installed copy handles it already. To set it up by hand on Linux, see
+  [Linux](linux.md#the-join-link-starorg-codex).
+
+### Telemetry bridge
+
+**Off by default.** The telemetry bridge lets other programs on this PC read your live
+telemetry, for example Stream Deck keys (the OpenDeck plugin for sc-telemetry) or the Edge
+Dash plugin. It does what sc-telemetry's own bridge does for those plugins, so the two should not
+run on the same port.
+
+Turn it on under Settings → Experimental → **Telemetry bridge** with **Serve telemetry to
+programs on this PC**. Your choice and the port are kept for the next start. It works only
+while Live telemetry is on, for the channel set up for it; the Live telemetry screen does not
+need to be open.
+
+- **Port**: 8765, the port both plugins look for. If you choose another one (1024 to 65535,
+  not Live telemetry's own port), set the same port in each plugin.
+- **Status**: **Listening** (with how many programs are reading the live stream), **Waiting
+  for telemetry** (Live telemetry is off, or no channel is set up for it yet), **Port in use**
+  (another program, often sc-telemetry's own bridge, holds the port: close it, or choose
+  another port; the app never picks another port by itself) or **Off**.
+- While it is on, **any program on this PC can read your live telemetry, without a
+  password**. Other computers cannot reach it. Your wallet balance and your player name are
+  never served, nor the People list. Everything else the game sends is, as it sends it: that
+  includes the mission you track (its text can name another player), your ship's name and
+  the shard. The OpenDeck **BALANCE** key shows `N/A` with this bridge, because the balance
+  is not served.
+- **Allow key presses from the bridge** (off by default, its own switch): lets those programs
+  press the game keys the game lists, like the buttons on the Live telemetry screen. It works
+  only while **Allow game actions** in Live telemetry is on too. While it is on, **any program
+  on this PC can press these keys in the game, without a password**; Settings says so under
+  the switch.
+- **Dangerous actions programs may press** (shown with that switch on, none ticked by
+  default): self destruct, eject, emergency exit, power off, thrusters off, quantum drive and
+  jettison cargo. A program is refused each of them unless you tick it here, and must still
+  confirm each press itself. The Live telemetry screen keeps asking you before these, whatever
+  is ticked.
+
+Activity notes when the bridge starts, stops or cannot start, and each key press a program
+asks for (the action, and whether it was done or refused); never a read. After one refused
+key press, the next refused ones for 10 seconds are counted into a single line. While the
+bridge is on, the game stream keeps running with the Live telemetry screen closed, so relay
+sharing, alerts and shard history keep running too when their own switches are on. The routes
+it serves, and the sc-telemetry ones it does not, are listed in [Telemetry
+bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-default))
+
 ## Backups and restore
 
 Before the first write into a channel, and whenever the game file was replaced by someone else,
@@ -858,6 +1098,7 @@ Settings -> Storage shows how much the app keeps and where:
 | Live telemetry schemas (experimental) | `~/.cache/starorg-codex/telemetry/` | the last 3 game builds, a few hundred KB each |
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
 | Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear session history** |
+| Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
 | Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/` | see [Backups](#backups-and-restore) |
 
 **The cache folder's cap** (1 GB by default; `[storage] cache_max_mb` in `config.toml`):
@@ -921,7 +1162,20 @@ sent: [privacy](privacy.md#network).
 
 ## Settings worth knowing
 
-- **Appearance:** dark (default) or light theme, accent colour and palette.
+- **Appearance:** dark (default) or light theme, accent colour and palette, and
+  [Interface size](#interface-size-and-narrow-windows).
+- **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
+  window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
+  showing its window). While one is on, the app has an icon in the system tray: click it to
+  show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
+  Codex* or *Quit*. Starting the app with `--minimized` (for example from an autostart entry)
+  starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
+  (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
+  `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on
+  GNOME that is the AppIndicator extension. Without them Settings says "No system tray found
+  on this desktop", close quits, minimize uses the taskbar and *Start minimized* starts
+  minimized to the taskbar, so the window is never out of reach. On Wayland a desktop may not
+  report minimizing, and then *Minimize to tray* leaves the window in the taskbar.
 - **Network:** every switch is off by default: *Check for updates* ([updates](updates.md)),
   *Connect StarOrg Tools*, *Download UEX market data*. With them and *Game data -> Download
   prebuilt game data* off the app makes no network request.
@@ -952,6 +1206,31 @@ sent: [privacy](privacy.md#network).
   Read Game.log events, People, Shard history and Notifications are more choices there, each
   off.
 - **Diagnostics** (Activity): a report with user names and home paths replaced, for bug reports.
+
+## Interface size and narrow windows
+
+**Settings -> Appearance -> Interface size** makes the whole window larger or smaller: 80%,
+90%, 100% (default), 110%, 125%, 150%, 175% or 200%. It changes at once, no restart, and is
+remembered (`ui_scale` under `appearance` in `app.json`; an older file without it means 100%).
+From anywhere: **Ctrl+=** larger, **Ctrl+-** smaller, **Ctrl+0** back to 100%,
+or type "interface" in the command palette (Ctrl+K). It zooms the app's own web view, so
+everything scales together; a larger size leaves less room, and the narrow layouts below take
+over sooner.
+
+The window can be as small as 520 x 480, for a portrait monitor or a column beside the game:
+
+- **Narrow window** (under 768 px at the current size): the sidebar becomes a row of icons
+  (each says its name on hover and to screen readers). The expand button opens it over the page
+  until you pick a screen, press Escape or click beside it; your sidebar width for wide windows
+  stays as you set it. The header drops the page description and wraps its buttons; the footer
+  keeps the link icons and the build.
+- **Live telemetry on a tall window** (portrait): the cockpit stacks into one column with larger
+  numbers, and the waiting screen uses more of the height.
+- **Live telemetry on a very wide page** (1500 px of content and up, at the current size): the
+  flight and pilot columns get more room, the four ship gauges sit in one row, and Actions takes
+  the wider half of its row.
+- Some Developer mode screens (Datasets, Diff, Explorer, Files) are side-by-side panes made for
+  a wide window; give them a wider window or a smaller interface size.
 
 ## Developer mode
 

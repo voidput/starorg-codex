@@ -50,8 +50,9 @@ owner, MIT, Python) into StarOrg Codex as an opt-in experimental feature. User g
 - **Write path, guarded twice.** `TriggerGameAction` only for actions the game lists in
   `ListTriggerableActions`, only while "Metrics + actions" is chosen, through
   `TriggerGate` (name and hold checks, allowlist, 1 s debounce per action, `confirmed` for the
-  dangerous ones from sc-telemetry's `DANGEROUS`). The UI asks before the first press of each
-  app session and before every dangerous press.
+  dangerous ones from sc-telemetry's `DANGEROUS`). The UI asks before every dangerous
+  press only (the first press of a session asked too until 2026-12-18; dropped at the user's
+  request).
 - **Stream lifetime.** One stream at a time, on Tauri's Tokio runtime. It starts when the Live
   telemetry screen opens and stops when it closes, when the switch goes off and when the app
   exits (`RunEvent::Exit`). It reconnects by itself with backoff (1 s doubling to 10 s; the
@@ -84,12 +85,14 @@ endpoint, schema origin), key readouts (speed, vertical speed, G, master mode, g
 boost), Shields (level and faces, labelled by count as in `shield_faces.json`), Systems
 (engines, shield generators, lights, gear, landed, spool, boost) and Annunciators (low health,
 oxygen, hull, fuel, shields off or down, high G), Actions (by category, Press and Hold, the
-current state for lights, gear and shield power from `action_state_map.json`'s verified
-groups), Raw frame.
+state each action changes from all 35 groups of `action_state_map.json`, the 20 not yet seen
+changing in game marked `?`; see [telemetry-controls.md](../../telemetry-controls.md)), Raw
+frame.
 
 **Mock.** The mock backend and the in-browser mock stream the synthetic generator (about the
 game's rate, throttled like a real stream) for the mock's PTU, which runs 5.0; presses flip its
-lights, gear and shields. `?telemetry=on` (or `=triggers`) starts the browser mock with the
+lights, gear, shields and one or more actions of every map kind (doors, VTOL, IFCS switches,
+operator modes, weapon settings). `?telemetry=on` (or `=triggers`) starts the browser mock with the
 feature on.
 
 ## Tests
@@ -182,10 +185,10 @@ Still open (sc-telemetry has them, not ported):
   disconnects, quantum arrival, death), on top of the Game.log reader.
 - A stream that keeps running in the background (for alerts and the join history) instead
   of only while the screen is open.
-- **Ship capabilities** from the channel's game data (sc-telemetry `shipcaps.py`): which
-  systems a hull has, to grey out what it lacks.
-- **Full action/state map**: port `data/action_state_map.json` (VTOL, doors, weapons,
-  countermeasures) once more links are verified in game.
+- Verify more action-to-field links of `action_state_map.json` in game (only `v_lights` is
+  confirmed; the map and ship capabilities are ported, see
+  [telemetry-controls.md](../../telemetry-controls.md); capability gating labels, it does not
+  grey out).
 - **Shield face layout** per ship class (`shield_faces.json` `overrides_by_class`) once face
   order is confirmed.
 - Game.log: the telemetry vehicle as an own-ship source, multi-line HUD toasts for crime,

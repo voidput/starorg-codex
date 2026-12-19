@@ -5,8 +5,12 @@
 //!   The class of a ship whose navigation starts in your client (your streaming bubble): no
 //!   owner, position or hostility, and parked ships count too. De-duplicated per entity id
 //!   here; only class names leave. One `nearby_ship` event a second at most.
-//! - **Own ship**: every entity in a seat release (`ClearDriver ... releasing control token
-//!   for '<CLASS>_<id>'`) or a quantum target selection is yours: never "nearby".
+//! - **Own ship**, two sources, the newer change wins (ties: telemetry): the telemetry frame's
+//!   vehicle ([`SignalsState::set_telemetry_vehicle`]) and Game.log's last seat release
+//!   (`ClearDriver ... releasing control token for '<CLASS>_<id>'`). Every entity you flew
+//!   is never "nearby". A quantum target line (`Player Selected` / `Player Requested Fuel to
+//!   Quantum Target - Local`) is only a hint: when telemetry names your ship's class without an
+//!   entity id (newer builds) and the line's class is that class, its entity is yours.
 //! - **Quantum**: `Player Selected Quantum Target - Local` (route), `Calculate Route` (fuel
 //!   estimate, the projected start location: the best "where am I" the log has), `Quantum
 //!   Drive Arrived` (your arrival ends the route; another ship's counts as a sighting).
@@ -20,7 +24,7 @@
 //!
 //! Entity ids are used inside this state only (de-duplication, own-ship exclusion).
 
-use super::{Ev, EventKind, between, display_class, split_entity};
+use super::{Ev, EventData, EventKind, between, display_class, ev, split_entity};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -60,6 +64,8 @@ pub struct NearbyClass {
 pub struct OwnShip {
     pub class: String,
     pub display: String,
+    /// `telemetry` (the frame's vehicle) or `game_log` (the last seat release).
+    pub source: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -114,8 +120,27 @@ struct Route {
     since: Option<i64>,
 }
 
+/// The telemetry vehicle: kept across shard and log resets (the frame says what it is).
+#[derive(Debug, Default, Clone)]
+struct Tele {
+    /// (name, class name) as last given, for the no-op test.
+    raw: Option<(String, String)>,
+    /// (class, entity id): the id only when the name carries one (or a route line gave it).
+    own: Option<(Option<String>, Option<String>)>,
+    /// Change counter value of the last change.
+    stamp: u64,
+}
+
 #[derive(Debug, Default)]
 pub struct SignalsState {
+    tele: Tele,
+    /// Change counter of the two own-ship sources.
+    stamp: u64,
+    /// (class, entity id) of the last seat release, and its counter value.
+    own_log: Option<(String, String)>,
+    log_stamp: u64,
+    /// (class, entity id) of the last quantum target line (an own-ship hint).
+    route_hint: Option<(String, String)>,
     ships: HashMap<String, Ship>,
     /// Entity ids in first-seen order (for the cap).
     order: VecDeque<String>,
@@ -125,7 +150,6 @@ pub struct SignalsState {
     location: Option<String>,
     route: Option<Route>,
     last_arrival: Option<String>,
-    own: Option<String>,
     own_seen: HashSet<String>,
     /// New sightings not announced yet: (log time, class, entity id).
     pending: Vec<(Option<i64>, String, String)>,
@@ -209,14 +233,93 @@ impl SignalsState {
     /// Deaths and respawns are counted for the whole Game.log.
     pub fn reset_shard(&mut self) {
         let (deaths, respawns, destroyed) = (self.deaths, self.respawns, self.destroyed);
-        *self = Self::default();
+        self.reset_log();
         self.deaths = deaths;
         self.respawns = respawns;
         self.destroyed = destroyed;
     }
 
+    /// A new launch or a new Game.log: everything but the telemetry vehicle starts over.
+    pub fn reset_log(&mut self) {
+        let (tele, stamp) = (std::mem::take(&mut self.tele), self.stamp);
+        *self = Self::default();
+        self.tele = tele;
+        self.stamp = stamp;
+    }
+
+    /// An entity id you flew (seat release, telemetry vehicle, adopted route line).
+    pub(crate) fn is_own_id(&self, eid: &str) -> bool {
+        self.own_ids(eid)
+    }
+
     fn own_ids(&self, eid: &str) -> bool {
         self.own_seen.contains(eid)
+            || self.own_log.as_ref().is_some_and(|o| o.1 == eid)
+            || self
+                .tele
+                .own
+                .as_ref()
+                .and_then(|o| o.1.as_deref())
+                .is_some_and(|e| e == eid)
+    }
+
+    /// Your ship now: the newer of the seat release and the telemetry vehicle (ties:
+    /// telemetry) -> (class, source).
+    fn own(&self) -> Option<(Option<&str>, &'static str)> {
+        match (&self.own_log, &self.tele.own) {
+            (Some(l), t) if t.is_none() || self.log_stamp > self.tele.stamp => {
+                Some((Some(l.0.as_str()), "game_log"))
+            }
+            (_, Some(t)) => Some((t.0.as_deref(), "telemetry")),
+            _ => None,
+        }
+    }
+
+    /// The telemetry frame's vehicle (`vehicle.state.name`, `class_name`): a no-op unless it
+    /// changed, both empty (on foot) keeps the last ship. A name with an entity id
+    /// (`RSI_Perseus_000000000001`) names the entity; a display name gives the class only, and a
+    /// route line of that class can name the entity. True when it changed.
+    pub fn set_telemetry_vehicle(&mut self, name: Option<&str>, class_name: Option<&str>) -> bool {
+        let raw = (
+            name.unwrap_or("").trim().to_owned(),
+            class_name.unwrap_or("").trim().to_owned(),
+        );
+        if (raw.0.is_empty() && raw.1.is_empty()) || self.tele.raw.as_ref() == Some(&raw) {
+            return false;
+        }
+        let sp = split_entity(&raw.0).map(|(c, e)| (c.to_owned(), e.to_owned()));
+        self.stamp += 1;
+        self.tele.stamp = self.stamp;
+        match sp {
+            Some((cls, eid)) => {
+                // Stays yours after telemetry moves on to another ship.
+                self.own_seen.insert(eid.clone());
+                self.forget(&eid);
+                self.tele.own = Some((Some(cls), Some(eid)));
+            }
+            None => {
+                self.tele.own = Some(((!raw.1.is_empty()).then(|| raw.1.clone()), None));
+                self.adopt_route_hint();
+            }
+        }
+        self.tele.raw = Some(raw);
+        true
+    }
+
+    /// Telemetry knows the class but not the entity: the last route line's entity is yours when
+    /// its class is the telemetry class (another ship of that class is not routed by you).
+    fn adopt_route_hint(&mut self) {
+        let Some((hcls, heid)) = self.route_hint.clone() else {
+            return;
+        };
+        if let Some((Some(cls), eid)) = &mut self.tele.own
+            && eid.is_none()
+            && *cls == hcls
+        {
+            *eid = Some(heid.clone());
+            self.own_seen.insert(heid.clone());
+            self.forget(&heid);
+        }
     }
 
     fn forget(&mut self, eid: &str) {
@@ -226,10 +329,19 @@ impl SignalsState {
         self.pending.retain(|p| p.2 != eid);
     }
 
-    fn mark_own(&mut self, cls: &str, eid: &str) {
-        self.own = Some(cls.to_owned());
+    /// A seat release: this entity is yours (Game.log's own-ship source).
+    fn seat_release(&mut self, cls: &str, eid: &str) {
+        self.own_log = Some((cls.to_owned(), eid.to_owned()));
+        self.stamp += 1;
+        self.log_stamp = self.stamp;
         self.own_seen.insert(eid.to_owned());
         self.forget(eid);
+    }
+
+    /// A quantum target line of yours: only a hint at your ship's entity.
+    fn route_line(&mut self, cls: &str, eid: &str) {
+        self.route_hint = Some((cls.to_owned(), eid.to_owned()));
+        self.adopt_route_hint();
     }
 
     fn sight(&mut self, cls: &str, eid: &str, t: Option<i64>) {
@@ -263,14 +375,17 @@ impl SignalsState {
         let c = self.corpse.take()?;
         self.last_corpse = Some((c.last, c.count));
         let n = c.count;
-        Some((
-            EventKind::CorpseItems,
-            c.last,
-            format!(
-                "Corpse nearby: {n} item{} (owner unknown)",
-                if n == 1 { "" } else { "s" }
-            ),
-        ))
+        Some(
+            ev(
+                EventKind::CorpseItems,
+                c.last,
+                format!(
+                    "Corpse nearby: {n} item{} (owner unknown)",
+                    if n == 1 { "" } else { "s" }
+                ),
+            )
+            .with(EventData::CorpseItems { count: n }),
+        )
     }
 
     /// A signal line -> its immediate events (`Some`, maybe empty), else `None`.
@@ -289,6 +404,10 @@ impl SignalsState {
             let (cls, eid) = nav_entity(body)?;
             let own = self.own_ids(eid);
             let disp = display_class(cls);
+            let data = EventData::QtArrived {
+                class: cls.to_owned(),
+                own,
+            };
             if own {
                 let dest = self.route.take().map(|r| r.dest);
                 self.last_arrival = dest.clone().or(self.last_arrival.take());
@@ -296,28 +415,36 @@ impl SignalsState {
                     Some(d) => format!("You ({disp}) arrived at {d}"),
                     None => format!("You ({disp}) arrived from quantum"),
                 };
-                out.push((EventKind::QtArrived, t, d));
+                out.push(ev(EventKind::QtArrived, t, d).with(data));
             } else {
                 self.sight(cls, eid, t);
-                out.push((
-                    EventKind::QtArrived,
-                    t,
-                    format!("{disp} arrived from quantum"),
-                ));
+                out.push(
+                    ev(
+                        EventKind::QtArrived,
+                        t,
+                        format!("{disp} arrived from quantum"),
+                    )
+                    .with(data),
+                );
             }
+            return Some(out);
+        }
+        if body.contains("<Player Requested Fuel to Quantum Target - Local>") {
+            let (cls, eid) = nav_entity(body)?;
+            self.route_line(cls, eid);
             return Some(out);
         }
         if body.contains("<Player Selected Quantum Target - Local>") {
             let (cls, eid) = nav_entity(body)?;
+            self.route_line(cls, eid);
             let dest = between(body, "Player has selected point ", " ").and_then(word)?;
-            self.mark_own(cls, eid);
             if self.route.as_ref().map(|r| r.dest.as_str()) != Some(dest) {
                 self.route = Some(Route {
                     dest: dest.to_owned(),
                     fuel: None,
                     since: t,
                 });
-                out.push((
+                out.push(ev(
                     EventKind::QtRoute,
                     t,
                     format!("Quantum route to {dest} ({})", display_class(cls)),
@@ -372,15 +499,15 @@ impl SignalsState {
                     text: text.clone(),
                     since_ms: t,
                 });
-                out.push((EventKind::Zone, t, text));
+                out.push(ev(EventKind::Zone, t, text).with(EventData::Zone { kind: kind.into() }));
             }
             return Some(out);
         }
         if body.contains("<Vehicle Control Flow> CVehicleMovementBase::ClearDriver:") {
             let ent = between(body, "releasing control token for '", "'")?;
             let (cls, eid) = split_entity(ent)?;
-            self.mark_own(cls, eid);
-            out.push((
+            self.seat_release(cls, eid);
+            out.push(ev(
                 EventKind::VehicleReleased,
                 t,
                 format!("Left the pilot seat of {}", display_class(cls)),
@@ -401,7 +528,7 @@ impl SignalsState {
             } else {
                 format!("{} nearby", display_class(cls))
             };
-            out.push((
+            out.push(ev(
                 EventKind::VehicleDestroyed,
                 t,
                 format!("{who} was {what} ({reason})"),
@@ -438,7 +565,7 @@ impl SignalsState {
             self.spawns += 1;
             if self.spawns == 1 {
                 self.last_corpse = None;
-                out.push((EventKind::Spawned, t, "Spawned".into()));
+                out.push(ev(EventKind::Spawned, t, "Spawned"));
                 return Some(out);
             }
             self.respawns += 1;
@@ -456,7 +583,7 @@ impl SignalsState {
                 }
                 None => "Respawned".into(),
             };
-            out.push((EventKind::Respawned, t, d));
+            out.push(ev(EventKind::Respawned, t, d));
             return Some(out);
         }
         None
@@ -495,7 +622,11 @@ impl SignalsState {
                     if classes.len() > 3 { "…" } else { "" }
                 )
             };
-            out.push((EventKind::NearbyShip, t, d));
+            out.push(ev(EventKind::NearbyShip, t, d).with(EventData::NearbyShip {
+                count: n as u32,
+                class: (n == 1).then(|| classes[0].to_owned()),
+                classes: classes.iter().take(10).map(|c| (*c).to_owned()).collect(),
+            }));
         }
         out
     }
@@ -542,9 +673,12 @@ impl SignalsState {
                 since_ms: route.and_then(|r| r.since),
                 last_arrival: self.last_arrival.clone(),
             },
-            own_ship: self.own.as_ref().map(|c| OwnShip {
-                class: c.clone(),
-                display: display_class(c),
+            own_ship: self.own().and_then(|(c, source)| {
+                c.map(|c| OwnShip {
+                    class: c.to_owned(),
+                    display: display_class(c),
+                    source: source.into(),
+                })
             }),
             nearby,
             nearby_count: self.ships.len() as u32,

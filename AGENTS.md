@@ -17,6 +17,7 @@ Tauri 2 + Svelte 5 app. `unsafe_code` is forbidden workspace-wide.
 | `crates/starorg-mcp` | Experimental local MCP server, read-only ([docs/mcp.md](docs/mcp.md)) |
 | `crates/starorg-net` | HTTPS transport for the opt-in network features |
 | `crates/starorg-telemetry` | Experimental live telemetry: the game's local gRPC service on loopback, schema read at run time from the user's `StarCitizen.exe` (nothing CIG-derived in the repo; tests use `mock`) |
+| `crates/starorg-bridge` | Telemetry bridge transport for the app only: loopback HTTP + server-sent events on `std::net`, Host/Origin guard, caps, ETag. Off by default, opt-in. The CLI and MCP crates must never depend on it (`no_http.rs`, CI `cli-deps`) |
 | `crates/starorg-cli` | The `starorg-codex` binary. Must not pull in GTK or an HTTP client (CI `cli-deps` job) |
 | `app/src-tauri` | Crate `starorg-codex-app`: the Tauri shell. Command contract in `src/contract/` (`types.rs`, `mod.rs`, real backend in `real/`, `mock.rs`) |
 | `app/src` | Svelte 5 UI. `lib/contract/samples.gen.json` is generated from the Rust mock and type-checked against the TS types |

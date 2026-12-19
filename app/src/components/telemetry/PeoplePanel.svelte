@@ -38,13 +38,13 @@
       {#each groups as g (g.relation)}
         <div class="grid gap-1">
           <h3 class="eyebrow text-muted-foreground">{g.title} <span class="font-normal">({g.people.length})</span></h3>
-          <ul class="grid gap-1 sm:grid-cols-2">
+          <ul class="grid gap-1 @min-[860px]/tele:grid-cols-2">
             {#each g.people as p (p.name)}
-              <li class="flex items-baseline gap-2 rounded-md border px-2 py-1">
-                <span class="mono min-w-0 truncate" title={p.name}>{p.name}</span>
+              <li class="flex flex-wrap items-baseline gap-x-2 rounded-md border px-2 py-1">
+                <span class="mono min-w-0 [overflow-wrap:anywhere]" title={p.name}>{p.name}</span>
                 {#if p.leader}<span class="text-muted-foreground">leader</span>{/if}
                 {#if p.left}<span class="text-muted-foreground">left</span>{/if}
-                {#if p.ship}<span class="text-muted-foreground min-w-0 truncate">{p.ship}</span>{/if}
+                {#if p.ship}<span class="text-muted-foreground min-w-0 [overflow-wrap:anywhere]">{p.ship}</span>{/if}
                 <span class="flex-1"></span>
                 <span class="mono text-muted-foreground">{clock(p.last_ms)}</span>
               </li>

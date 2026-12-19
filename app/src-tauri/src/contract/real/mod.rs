@@ -23,6 +23,7 @@ pub mod jobfeed;
 mod loot;
 mod memory;
 mod patch_repos;
+mod relay;
 mod starorg;
 mod storage;
 mod table;
@@ -318,6 +319,10 @@ struct LoadedData {
     groups: Arc<starorg_core::groups::GroupIndex>,
     /// Key owners of this build, built on the first Strings table (about 55 ms on LIVE).
     owners: std::sync::OnceLock<Arc<starorg_core::groups::owners::OwnerIndex>>,
+    /// Mission details and blueprint rewards per contract (Live telemetry "Missions"), built
+    /// on the first missions view of this build.
+    missions:
+        std::sync::OnceLock<Arc<starorg_telemetry::gamelog::missions::details::MissionsIndex>>,
     /// Group state and manufacturer names for the Strings query, made once.
     meta: strings_query::GroupMeta,
 }
@@ -333,8 +338,22 @@ impl LoadedData {
             game_data: Arc::new(l.game_data),
             groups: Arc::new(groups),
             owners: std::sync::OnceLock::new(),
+            missions: std::sync::OnceLock::new(),
             meta,
         }
+    }
+
+    fn missions_index(&self) -> Arc<starorg_telemetry::gamelog::missions::details::MissionsIndex> {
+        self.missions
+            .get_or_init(|| {
+                Arc::new(
+                    starorg_telemetry::gamelog::missions::details::MissionsIndex::build(
+                        &self.game_data,
+                        Some(&self.stock),
+                    ),
+                )
+            })
+            .clone()
     }
 
     fn owners(&self) -> &Arc<starorg_core::groups::owners::OwnerIndex> {
@@ -398,6 +417,13 @@ struct Mem {
     table_stamps: HashMap<(String, String), caches::TableStamp>,
     /// Strings queries (sorted rows and facets) per table, so paging only slices.
     strings: caches::StringsCache,
+    /// The owned blueprints the missions view joins (channel data folder, when read, the
+    /// selection): reused for `telemetry::MISSION_OWNED_TTL`.
+    mission_owned: Option<(
+        PathBuf,
+        std::time::Instant,
+        Option<starorg_core::blueprints::Selection>,
+    )>,
     /// The last install discovery, reused for a few seconds.
     installs: Option<caches::InstallsCache<Found>>,
     /// The channel `list_characters` last scanned (install id, channel) and when: the
@@ -435,6 +461,10 @@ pub struct RealBackend {
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
     official_repo_id: Option<u64>,
+    /// The tray icon (Settings -> Window), once the app's window exists.
+    tray: crate::tray::TraySlot,
+    /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
+    relay: crate::relay::RelayHost,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -599,7 +629,13 @@ impl RealBackend {
                 &cfg.ctx.dirs,
             )),
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
+            Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
+        let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
+            cfg.ctx.dirs.clone(),
+            cfg.ctx.dirs.config.join("starorg-tokens"),
+        ));
+        telemetry.set_relay_tap(relay.tap());
         Self {
             cfg,
             mem: Mutex::new(Mem::default()),
@@ -617,6 +653,8 @@ impl RealBackend {
             feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
+            tray: crate::tray::TraySlot::default(),
+            relay,
         }
     }
 
@@ -631,6 +669,14 @@ impl RealBackend {
     /// app that does not know the official repo yet).
     pub fn with_official_repo_id(mut self, id: Option<u64>) -> Self {
         self.official_repo_id = id;
+        self
+    }
+
+    /// Swap the relay's config store, keyring, publisher, sign-in and browser (tests: no
+    /// network). The live telemetry stream feeds the new host.
+    pub fn with_relay(mut self, deps: crate::relay::RelayDeps) -> Self {
+        self.relay = crate::relay::RelayHost::new(deps);
+        self.telemetry.set_relay_tap(self.relay.tap());
         self
     }
 
@@ -661,6 +707,11 @@ impl RealBackend {
 
     pub fn update_host(&self) -> crate::update::HostSlot {
         self.update.host()
+    }
+
+    /// Where the app puts its tray icon host once its window exists.
+    pub fn tray_slot(&self) -> crate::tray::TraySlot {
+        self.tray.clone()
     }
 
     fn updates_on(&self) -> bool {
@@ -1528,12 +1579,19 @@ impl RealBackend {
     fn settings(&self) -> Settings {
         let a = self.app_file();
         Settings {
-            appearance: a.appearance.unwrap_or(Appearance {
-                theme: Theme::Dark,
-                accent: Accent::Cyan,
-                palette: Palette::Void,
-                reduce_effects: false,
-            }),
+            appearance: a
+                .appearance
+                .map(|mut ap| {
+                    ap.ui_scale = ui_scale_or_default(ap.ui_scale);
+                    ap
+                })
+                .unwrap_or(Appearance {
+                    theme: Theme::Dark,
+                    accent: Accent::Cyan,
+                    palette: Palette::Void,
+                    reduce_effects: false,
+                    ui_scale: DEFAULT_UI_SCALE,
+                }),
             // published_dumps: Developer mode's Diff may download published LIVE builds
             // (addendum §1). An older app.json could only store it off.
             network: NetworkSettings {
@@ -3352,6 +3410,7 @@ impl Backend for RealBackend {
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
+        self.relay_to_log();
         let m = self.mem();
         Ok(m.log.iter().rev().take(limit as usize).cloned().collect())
     }
@@ -3361,6 +3420,9 @@ impl Backend for RealBackend {
     }
 
     fn save_settings(&self, req: Settings) -> CmdResult<Settings> {
+        if !UI_SCALES.contains(&req.appearance.ui_scale) {
+            return Err(err(ErrorCode::Invalid, "Pick one of the interface sizes."));
+        }
         let mut a = self.app_file();
         a.appearance = Some(req.appearance.clone());
         // Every network switch is stored as given (check_updates: crate::update;
@@ -4166,12 +4228,37 @@ impl Backend for RealBackend {
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus> {
         self.storage_clear_asset_cache()
     }
+
+    fn window_settings(&self) -> CmdResult<WindowSettings> {
+        let cfg = Config::load(self.dirs()).unwrap_or_default();
+        Ok(WindowSettings::of(
+            config::window_prefs(&cfg),
+            self.tray.available(),
+        ))
+    }
+
+    fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
+        let prefs = req.prefs();
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        if config::window_prefs(&cfg) != prefs {
+            config::set_window_prefs(&mut cfg, prefs);
+            cfg.save(self.dirs()).map_err(io)?;
+        }
+        let available = self.tray.apply(prefs);
+        Ok(WindowSettings::of(prefs, available))
+    }
 }
 
 impl RealBackend {
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
+        }
+    }
+
+    fn relay_to_log(&self) {
+        for (level, msg) in self.relay.take_log() {
+            self.log(level, None, None, &msg);
         }
     }
 }

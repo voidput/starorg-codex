@@ -29,6 +29,8 @@
 pub mod alerts;
 pub mod client;
 pub mod codec;
+pub mod context;
+pub mod controls;
 pub mod frames;
 pub mod gamelog;
 pub mod history;
@@ -38,6 +40,7 @@ pub mod mock;
 pub mod record;
 pub mod replay;
 pub mod schema;
+pub mod shipcaps;
 pub mod trigger;
 
 use starorg_core::build::GameVersion;

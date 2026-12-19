@@ -1,0 +1,842 @@
+//! The relay host over stand-ins: no socket, no browser, no keyring, no network.
+
+use super::fake::{self, EXPIRED, FakeAuth, FakeRelay, TOKEN};
+use super::*;
+use crate::contract::types::{ChannelRef, TokenStoreKind};
+use crate::telemetry::{Sink, TelemetryHost};
+use starorg_telemetry::live::{LinkStatus, LiveEvent};
+
+const RELAY: &str = "wss://relay.example.org";
+const ORIGIN: &str = "https://relay.example.org";
+const PASSWORD: &str = "synthetic-room-pass-4711";
+const INVITE: &str = "0123456789abcdef0123456789abcdef";
+
+fn join_link(relay: &str, room: &str) -> String {
+    format!(
+        "starorg-codex://relay/join?v=1&relay={}&room={room}&invite={INVITE}",
+        relay.replace(':', "%3A").replace('/', "%2F")
+    )
+}
+
+fn host() -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
+    let relay = FakeRelay::default();
+    let auth = Arc::new(FakeAuth::default());
+    (
+        RelayHost::new(fake::deps(&relay, auth.clone())),
+        relay,
+        auth,
+    )
+}
+
+fn ship() -> Selection {
+    Selection::none().with(Group::Ship)
+}
+
+fn settings(enabled: bool, address: &str, room: &str, groups: Selection) -> RelaySettings {
+    RelaySettings {
+        enabled,
+        address: address.into(),
+        room: room.into(),
+        member_name: None,
+        groups,
+    }
+}
+
+fn save(h: &RelayHost, s: RelaySettings, password: Option<&str>) -> RelayStatus {
+    h.set_settings(RelaySettingsRequest {
+        settings: s,
+        password: password.map(str::to_string),
+    })
+    .unwrap()
+}
+
+/// Every condition of a share, then the given step undone.
+fn ready(h: &RelayHost) {
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+}
+
+fn settle() {
+    std::thread::sleep(Duration::from_millis(80));
+}
+
+fn until(what: &str, mut f: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(5);
+    while !f() {
+        assert!(Instant::now() < end, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn everything_off_by_default() {
+    let (h, relay, _) = host();
+    let s = h.status();
+    assert_eq!(s.settings, RelaySettings::default());
+    assert!(!s.settings.enabled && s.settings.address.is_empty());
+    assert_eq!(s.settings.groups, Selection::none());
+    assert_eq!(s.publisher, Status::Off);
+    assert!(!s.sign_in.signed_in && s.door.is_none() && s.preview.is_none());
+    assert_eq!(
+        s.blocked_by,
+        [
+            RelayBlock::TelemetryOff,
+            RelayBlock::NotLive,
+            RelayBlock::RelayOff,
+            RelayBlock::NoAddress,
+            RelayBlock::NoRoom,
+            RelayBlock::NoGroups,
+        ]
+    );
+    assert_eq!(s.groups.len(), 6);
+    assert!(s.groups.iter().all(|g| !g.on && !g.sends));
+    h.reconcile();
+    assert!(!h.is_running());
+    assert_eq!(relay.seen().spawned, 0);
+}
+
+#[test]
+fn all_conditions_start_and_each_missing_one_stops() {
+    let (h, relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running(), "{:?}", h.status().blocked_by);
+    assert_eq!(relay.seen().spawned, 1);
+    assert!(h.status().blocked_by.is_empty());
+    until("connected", || {
+        matches!(h.status().publisher, Status::Connected { .. })
+    });
+
+    // The truth table: each condition missing on its own means no publisher.
+    type Undo = fn(&RelayHost);
+    let cases: Vec<(&str, RelayBlock, Undo)> = vec![
+        ("telemetry off", RelayBlock::TelemetryOff, |h| {
+            h.set_telemetry_on(false)
+        }),
+        ("stream ended", RelayBlock::NotLive, |h| {
+            h.feed(RelayFeed::Ended)
+        }),
+        ("relay off", RelayBlock::RelayOff, |h| {
+            save(h, settings(false, RELAY, "alpha", ship()), None);
+        }),
+        ("no address", RelayBlock::NoAddress, |h| {
+            save(h, settings(true, "", "alpha", ship()), None);
+        }),
+        ("no room", RelayBlock::NoRoom, |h| {
+            save(h, settings(true, RELAY, "", ship()), None);
+        }),
+        ("no password", RelayBlock::NoDoor, |h| {
+            save(h, settings(true, RELAY, "alpha", ship()), Some(""));
+        }),
+        ("signed out", RelayBlock::SignedOut, |h| {
+            h.sign_out().unwrap();
+        }),
+        ("no groups", RelayBlock::NoGroups, |h| {
+            save(h, settings(true, RELAY, "alpha", Selection::none()), None);
+        }),
+        ("only groups that send nothing", RelayBlock::NoGroups, |h| {
+            let g = Selection::none()
+                .with(Group::Crime)
+                .with(Group::Contract)
+                .with(Group::Flight);
+            save(h, settings(true, RELAY, "alpha", g), None);
+        }),
+    ];
+    for (name, block, undo) in cases {
+        let (h, relay, _) = host();
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        undo(&h);
+        h.reconcile();
+        settle();
+        assert!(!h.is_running(), "{name}: still running");
+        assert!(
+            h.status().blocked_by.contains(&block),
+            "{name}: {:?}",
+            h.status().blocked_by
+        );
+        assert_eq!(h.status().publisher, Status::Off, "{name}");
+        // And from scratch, with only that condition missing, nothing ever starts.
+        let (h2, relay2, _) = host();
+        ready(&h2);
+        undo(&h2);
+        h2.reconcile();
+        settle();
+        assert!(!h2.is_running(), "{name}: started without it");
+        assert_eq!(relay2.seen().spawned, 1, "{name}: only before the undo");
+        drop(relay);
+    }
+}
+
+#[test]
+fn nothing_starts_unless_every_condition_holds_from_the_start() {
+    // The same table, but the missing condition was never there: no publisher at all.
+    type Build = fn(&RelayHost);
+    let builds: Vec<(&str, Build)> = vec![
+        ("telemetry off", |h| {
+            h.feed(RelayFeed::Link(true));
+            save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+            h.paste_token(RelayTokenRequest {
+                token: TOKEN.into(),
+            })
+            .unwrap();
+        }),
+        ("not live", |h| {
+            h.note_telemetry_on(true);
+            save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+            h.paste_token(RelayTokenRequest {
+                token: TOKEN.into(),
+            })
+            .unwrap();
+        }),
+        ("relay off", |h| {
+            h.note_telemetry_on(true);
+            h.feed(RelayFeed::Link(true));
+            save(h, settings(false, RELAY, "alpha", ship()), Some(PASSWORD));
+            h.paste_token(RelayTokenRequest {
+                token: TOKEN.into(),
+            })
+            .unwrap();
+        }),
+        ("no token", |h| {
+            h.note_telemetry_on(true);
+            h.feed(RelayFeed::Link(true));
+            save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+        }),
+        ("no door", |h| {
+            h.note_telemetry_on(true);
+            h.feed(RelayFeed::Link(true));
+            save(h, settings(true, RELAY, "alpha", ship()), None);
+            h.paste_token(RelayTokenRequest {
+                token: TOKEN.into(),
+            })
+            .unwrap();
+        }),
+        ("token of another relay", |h| {
+            h.note_telemetry_on(true);
+            h.feed(RelayFeed::Link(true));
+            save(
+                h,
+                settings(false, "wss://other.example.org", "alpha", ship()),
+                None,
+            );
+            h.paste_token(RelayTokenRequest {
+                token: TOKEN.into(),
+            })
+            .unwrap();
+            save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+        }),
+        ("no group", |h| {
+            h.note_telemetry_on(true);
+            h.feed(RelayFeed::Link(true));
+            save(
+                h,
+                settings(true, RELAY, "alpha", Selection::none()),
+                Some(PASSWORD),
+            );
+            h.paste_token(RelayTokenRequest {
+                token: TOKEN.into(),
+            })
+            .unwrap();
+        }),
+    ];
+    for (name, build) in builds {
+        let (h, relay, _) = host();
+        build(&h);
+        h.reconcile();
+        settle();
+        assert!(!h.is_running(), "{name}");
+        assert_eq!(relay.seen().spawned, 0, "{name}");
+    }
+}
+
+#[test]
+fn a_short_link_loss_keeps_sharing_and_changes_go_to_the_running_publisher() {
+    let (h, relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    h.feed(RelayFeed::Link(false));
+    h.reconcile();
+    assert!(h.is_running(), "within the grace time");
+    h.feed(RelayFeed::Link(true));
+    // A group switched on goes to the same publisher; no new connection.
+    save(
+        &h,
+        settings(true, RELAY, "alpha", ship().with(Group::Pilot)),
+        None,
+    );
+    assert_eq!(relay.seen().spawned, 1);
+    assert!(relay.seen().selections.contains(&ship().with(Group::Pilot)));
+    // Another room is another connection.
+    save(&h, settings(true, RELAY, "bravo", ship()), Some(PASSWORD));
+    assert_eq!(relay.seen().spawned, 2);
+    h.shutdown();
+    assert!(!h.is_running());
+}
+
+#[test]
+fn live_frames_reach_the_publisher_and_the_preview_is_filtered() {
+    let (h, relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    let frame = serde_json::json!({
+        "player": {"handle": "Secret_Handle_X"},
+        "actor": {"state": {"uec_balance": "15001986"}},
+        "vehicle": {"id": 111222333444u64, "state": {"class_name": "RSI_Perseus_877605340580", "health": 0.75}}
+    });
+    h.feed(RelayFeed::Frame(Arc::new(frame.clone())));
+    h.feed(RelayFeed::GameLog(
+        serde_json::json!({"own_ship": {"display": "RSI Perseus"}, "zone": {"text": "Area18"}, "armistice": true}),
+        serde_json::json!({"system": "Stanton"}),
+    ));
+    assert_eq!(relay.seen().frames, vec![frame]);
+    let p = h.status().preview.unwrap();
+    assert_eq!(
+        p.frame.unwrap(),
+        serde_json::json!({"shared": ["ship"], "vehicle": {"state": {"class_name": "RSI_Perseus", "health": 0.75}}})
+    );
+    assert_eq!(
+        p.signals.unwrap(),
+        serde_json::json!({"own_ship": {"display": "RSI Perseus"}})
+    );
+    assert_eq!(p.session, None, "location is off");
+    // The stream ends: the preview has nothing, the publisher is gone.
+    h.feed(RelayFeed::Ended);
+    assert!(!h.is_running());
+    assert!(h.status().preview.is_none());
+}
+
+#[test]
+fn accept_join_turns_nothing_on_and_keeps_the_invite_only_in_the_keyring() {
+    let (h, relay, _) = host();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    let link = join_link("https://relay.example.org", "alpha");
+    let check = h.parse_link(&link);
+    let j = check.join.unwrap();
+    assert_eq!(
+        (j.relay.as_str(), j.host.as_str(), j.room.as_str()),
+        (ORIGIN, "relay.example.org", "alpha")
+    );
+    assert!(j.has_invite && j.sends.is_empty() && !j.signed_in && j.replaces.is_none());
+    assert!(!format!("{j:?}").contains(INVITE));
+    // Parsing changed nothing.
+    assert_eq!(h.status().settings, RelaySettings::default());
+
+    let s = h.accept_join(&link).unwrap();
+    assert!(!s.settings.enabled, "the switch stays off");
+    assert_eq!(s.settings.groups, Selection::none(), "no group is chosen");
+    assert_eq!(s.settings.address, ORIGIN);
+    assert_eq!(s.settings.room, "alpha");
+    assert_eq!(s.door, Some(RelayDoorKind::Invite));
+    assert!(!s.sign_in.signed_in, "a link never signs in");
+    assert!(s.blocked_by.contains(&RelayBlock::RelayOff));
+    assert!(s.blocked_by.contains(&RelayBlock::NoGroups));
+    let text = serde_json::to_string(&s).unwrap() + &format!("{s:?}");
+    assert!(!text.contains(INVITE), "{text}");
+    assert!(
+        !h.take_log()
+            .iter()
+            .any(|(_, l)| l.contains(INVITE) || l.contains("alpha"))
+    );
+    settle();
+    assert_eq!(relay.seen().spawned, 0);
+
+    // With sharing already on and signed in, a link for another relay still sends nothing
+    // there: the token stays with the relay it belongs to, the groups as they were.
+    let (h, relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert_eq!(relay.seen().spawned, 1);
+    let other = join_link("https://other.example.org", "bravo");
+    let j = h.parse_link(&other).join.unwrap();
+    assert_eq!(j.replaces.as_deref(), Some(ORIGIN));
+    assert_eq!(j.sends, vec![Group::Ship]);
+    assert!(j.turns_sharing_off);
+    let s = h.accept_join(&other).unwrap();
+    assert_eq!(s.settings.groups, ship());
+    assert!(!s.settings.enabled, "another relay: sharing is turned off");
+    assert!(!h.is_running());
+    assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert_eq!(s.sign_in.token_relay.as_deref(), Some(ORIGIN));
+    assert_eq!(relay.seen().spawned, 1);
+
+    // A bad link changes nothing and says why.
+    let r = h.parse_link("starorg-codex://relay/join?v=1&relay=http%3A%2F%2Fevil.example.org&room=a&invite=0123456789abcdef0123456789abcdef");
+    assert_eq!(r.refused.unwrap().reason, "bad_relay");
+    assert!(h.accept_join("https://relay.example.org/#room=a").is_err());
+}
+
+#[test]
+fn a_join_link_for_another_room_on_the_same_relay_never_sends_there() {
+    // Sharing on, signed in to this relay: a link for another room of it would otherwise
+    // restart the publisher into that room at once. It turns sharing off instead.
+    let (h, relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 1);
+    let other_room = join_link("https://relay.example.org", "bravo");
+    let j = h.parse_link(&other_room).join.unwrap();
+    assert!(j.replaces.is_none(), "same relay");
+    assert!(j.turns_sharing_off, "the dialog says sharing turns off");
+    let s = h.accept_join(&other_room).unwrap();
+    assert!(!s.settings.enabled);
+    assert_eq!(s.settings.room, "bravo");
+    assert_eq!(s.settings.groups, ship(), "the groups stay");
+    assert!(s.sign_in.signed_in, "the sign-in stays");
+    assert_eq!(s.door, Some(RelayDoorKind::Invite));
+    assert_eq!(s.blocked_by, vec![RelayBlock::RelayOff]);
+    assert!(!h.is_running());
+    settle();
+    assert_eq!(relay.seen().spawned, 1, "no publisher for the new room");
+    let log: Vec<String> = h.take_log().into_iter().map(|(_, l)| l).collect();
+    assert!(
+        log.iter()
+            .any(|l| l.contains("sharing was turned off until you turn it on")),
+        "{log:?}"
+    );
+    // The user turns it on for the new room: only then is it shared there.
+    save(&h, settings(true, RELAY, "bravo", ship()), None);
+    assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 2);
+
+    // The same relay and room again (a fresh invite): sharing stays as it is.
+    let same = join_link("https://relay.example.org", "bravo");
+    assert!(!h.parse_link(&same).join.unwrap().turns_sharing_off);
+    assert!(h.accept_join(&same).unwrap().settings.enabled);
+
+    // With sharing off, a link never turns anything off or on.
+    save(&h, settings(false, RELAY, "bravo", ship()), None);
+    let j = h.parse_link(&join_link("https://relay.example.org", "charlie"));
+    assert!(!j.join.unwrap().turns_sharing_off);
+}
+
+/// A [`TokenStore`] that counts reads.
+#[derive(Default)]
+struct CountingStore {
+    inner: crate::tokens::MemoryStore,
+    gets: Mutex<u32>,
+}
+
+impl TokenStore for CountingStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        *lock(&self.gets) += 1;
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        self.inner.delete(slot)
+    }
+}
+
+#[test]
+fn the_status_poll_reads_the_keyring_once_not_every_second() {
+    let relay = FakeRelay::default();
+    let store = Arc::new(CountingStore::default());
+    let h = RelayHost::new(RelayDeps {
+        tokens: store.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let before = *lock(&store.gets);
+    for _ in 0..10 {
+        let s = h.status();
+        assert!(s.sign_in.signed_in);
+        assert_eq!(s.door, Some(RelayDoorKind::Password));
+    }
+    assert_eq!(
+        *lock(&store.gets),
+        before,
+        "the poll never opens the keyring"
+    );
+    // Writes go through the host, so the copy follows them without a read.
+    assert!(!h.sign_out().unwrap().sign_in.signed_in);
+    assert!(!h.status().sign_in.signed_in);
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert!(h.status().sign_in.signed_in);
+    assert_eq!(*lock(&store.gets), before);
+    // Retry reads it again, once per entry.
+    h.retry();
+    let after_retry = *lock(&store.gets);
+    assert!(
+        after_retry > before && after_retry <= before + 2,
+        "{after_retry}"
+    );
+    h.status();
+    assert_eq!(*lock(&store.gets), after_retry);
+}
+
+#[test]
+fn secrets_stay_out_of_status_debug_log_and_config() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = starorg_core::appdirs::AppDirs::under(t.path());
+    std::fs::create_dir_all(&dirs.config).unwrap();
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = RelayHost::new(RelayDeps {
+        config: Arc::new(TomlConfig(dirs.clone())),
+        tokens: tokens.clone(),
+        spawn: relay.spawn(),
+        auth: Arc::new(FakeAuth::default()),
+        browser: Arc::new(|_| Ok(())),
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    h.accept_join(&join_link("https://relay.example.org", "alpha"))
+        .unwrap();
+    let s = h.status();
+    assert!(s.sign_in.signed_in);
+    assert_eq!(s.sign_in.name.as_deref(), Some("Test Pilot"));
+    assert_eq!(s.sign_in.expires, Some(4_102_444_800));
+    let config = std::fs::read_to_string(dirs.config_toml()).unwrap();
+    let mut texts = vec![
+        serde_json::to_string(&s).unwrap(),
+        format!("{s:?}"),
+        format!("{:#?}", s.sign_in),
+        config.clone(),
+    ];
+    texts.extend(h.take_log().into_iter().map(|(_, l)| l));
+    let payload = TOKEN.split('.').nth(1).unwrap();
+    for text in &texts {
+        for secret in [TOKEN, payload, PASSWORD, INVITE] {
+            assert!(!text.contains(secret), "{secret} in {text}");
+        }
+    }
+    assert!(
+        config.contains("[relay]") && config.contains(ORIGIN),
+        "{config}"
+    );
+    // The keyring has them, each with its relay.
+    let (t, _) = tokens.get(Slot::RelayToken).unwrap().unwrap();
+    assert!(t.contains(TOKEN) && t.contains(ORIGIN));
+    let (d, _) = tokens.get(Slot::RelayDoor).unwrap().unwrap();
+    assert!(d.contains(INVITE) && d.contains("alpha"));
+    // Switching off forgets the token.
+    save(&h, settings(false, RELAY, "alpha", ship()), None);
+    assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
+    assert!(!h.status().sign_in.signed_in);
+}
+
+#[test]
+fn settings_are_checked_before_anything_is_saved() {
+    let (h, _, _) = host();
+    for (s, pw) in [
+        (settings(true, "ws://relay.example.org", "a", ship()), None),
+        (
+            settings(true, "wss://relay.example.org/ws", "a", ship()),
+            None,
+        ),
+        (settings(true, "relay.example.org", "a", ship()), None),
+        (settings(true, RELAY, "a\u{202e}b", ship()), None),
+        (settings(true, RELAY, &"a".repeat(33), ship()), None),
+        (settings(true, "", "", ship()), Some(PASSWORD)),
+    ] {
+        let e = h
+            .set_settings(RelaySettingsRequest {
+                settings: s,
+                password: pw.map(str::to_string),
+            })
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid, "{}", e.message);
+        assert!(!e.message.contains(PASSWORD));
+    }
+    assert_eq!(h.status().settings, RelaySettings::default());
+    // Spellings of one origin are saved as the origin.
+    let s = save(
+        &h,
+        settings(false, " https://Relay.Example.org:443/ ", " alpha ", ship()),
+        None,
+    );
+    assert_eq!(s.settings.address, ORIGIN);
+    assert_eq!(s.settings.room, "alpha");
+    assert_eq!(s.host.as_deref(), Some("relay.example.org"));
+    // A member name follows the label rule.
+    let mut x = settings(false, RELAY, "alpha", ship());
+    x.member_name = Some("  ".into());
+    assert_eq!(save(&h, x, None).settings.member_name, None);
+}
+
+#[test]
+fn pasted_tokens_are_checked_and_bound_to_the_relay_in_settings() {
+    let (h, _, _) = host();
+    assert_eq!(
+        h.paste_token(RelayTokenRequest {
+            token: TOKEN.into()
+        })
+        .unwrap_err()
+        .code,
+        ErrorCode::Invalid,
+        "no address yet"
+    );
+    save(&h, settings(false, RELAY, "alpha", ship()), None);
+    for bad in ["", "abc", EXPIRED] {
+        let e = h
+            .paste_token(RelayTokenRequest { token: bad.into() })
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid);
+        assert!(!e.message.contains(EXPIRED));
+    }
+    let s = h
+        .paste_token(RelayTokenRequest {
+            token: format!("  Bearer {TOKEN}\n"),
+        })
+        .unwrap();
+    assert!(s.sign_in.signed_in);
+    assert_eq!(s.sign_in.token_relay.as_deref(), Some(ORIGIN));
+    // Another address: the token is not for it.
+    let s = save(
+        &h,
+        settings(false, "wss://other.example.org", "alpha", ship()),
+        None,
+    );
+    assert!(!s.sign_in.signed_in);
+    assert_eq!(s.sign_in.token_relay.as_deref(), Some(ORIGIN));
+}
+
+#[test]
+fn browser_sign_in_opens_only_the_relays_login_page() {
+    let relay = FakeRelay::default();
+    let opened = Arc::new(Mutex::new(Vec::<String>::new()));
+    let o = opened.clone();
+    let h = RelayHost::new(RelayDeps {
+        browser: Arc::new(move |u| {
+            lock(&o).push(u.to_string());
+            Ok(())
+        }),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    assert_eq!(h.sign_in().unwrap_err().code, ErrorCode::Invalid);
+    save(&h, settings(false, RELAY, "alpha", ship()), None);
+    let s = h.sign_in().unwrap();
+    assert!(s.sign_in.signed_in && !s.sign_in.in_progress);
+    let urls = lock(&opened).clone();
+    assert_eq!(urls.len(), 1);
+    assert!(urls[0].starts_with("https://relay.example.org/auth/login?"));
+    let log = h.take_log();
+    assert!(
+        log.iter()
+            .any(|(_, l)| l.contains("signed in to relay.example.org"))
+    );
+    assert!(!log.iter().any(|(_, l)| l.contains(TOKEN)));
+    // The Discord name stays out of Activity (diagnostics copy its last lines).
+    assert!(
+        !log.iter().any(|(_, l)| l.contains("Test Pilot")),
+        "{log:?}"
+    );
+    // Sign out forgets it.
+    assert!(!h.sign_out().unwrap().sign_in.signed_in);
+}
+
+#[test]
+fn needs_sign_in_tries_one_renewal_then_asks() {
+    // Renewal works: the new token goes to the running publisher.
+    let (h, relay, auth) = host();
+    ready(&h);
+    h.reconcile();
+    until("connected", || {
+        matches!(h.status().publisher, Status::Connected { .. })
+    });
+    relay.set_status(Status::NeedsSignIn);
+    until("renewal", || *lock(&auth.refreshed) == 1);
+    until("token passed on", || relay.seen().tokens == 1);
+    until("renewal logged", || {
+        h.status();
+        h.take_log().iter().any(|(_, l)| l.contains("renewed"))
+    });
+
+    // Renewal fails: one try, then the user is asked.
+    let relay = FakeRelay::default();
+    let auth = Arc::new(FakeAuth {
+        refresh_ok: false,
+        ..FakeAuth::default()
+    });
+    let h = RelayHost::new(fake::deps(&relay, auth.clone()));
+    ready(&h);
+    h.reconcile();
+    until("connected", || {
+        matches!(h.status().publisher, Status::Connected { .. })
+    });
+    relay.set_status(Status::NeedsSignIn);
+    until("renewal", || *lock(&auth.refreshed) == 1);
+    relay.set_status(Status::NeedsSignIn);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(*lock(&auth.refreshed), 1, "one try only");
+    assert_eq!(h.status().publisher, Status::NeedsSignIn);
+    assert!(h.status().sign_in.error.is_some());
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(_, l)| l.contains("sign in again"))
+    );
+}
+
+#[test]
+fn events_carry_the_publisher_status() {
+    let (h, relay, _) = host();
+    let got = Arc::new(Mutex::new(Vec::<RelayEvent>::new()));
+    let g = got.clone();
+    h.set_emitter(Arc::new(move |e| lock(&g).push(e)));
+    ready(&h);
+    h.reconcile();
+    until("connected event", || {
+        lock(&got)
+            .iter()
+            .any(|e| matches!(e.publisher, Status::Connected { .. }))
+    });
+    relay.set_status(Status::Refused {
+        reason: "wrong room or password".into(),
+    });
+    until("refused event", || {
+        lock(&got)
+            .iter()
+            .any(|e| matches!(e.publisher, Status::Refused { .. }))
+    });
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("refused"))
+    );
+    h.feed(RelayFeed::Ended);
+    assert!(
+        lock(&got)
+            .iter()
+            .any(|e| matches!(e.publisher, Status::Off))
+    );
+}
+
+// -- the telemetry side: only the game's own live stream reaches the relay ----------------
+
+fn quiet() -> Sink {
+    Arc::new(|_| {})
+}
+
+fn target() -> ChannelRef {
+    ChannelRef {
+        install: "inst-test".into(),
+        channel: "PTU".into(),
+    }
+}
+
+#[test]
+fn the_mock_stream_and_a_replay_are_never_published() {
+    let (h, relay, _) = host();
+    let tele = crate::contract::mock_telemetry::mock_host();
+    tele.set_relay_tap(h.tap());
+    // Everything but the live stream is ready.
+    h.note_telemetry_on(true);
+    save(
+        &h,
+        settings(true, RELAY, "alpha", ship().with(Group::Location)),
+        Some(PASSWORD),
+    );
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+
+    tele.start_mock(target(), quiet());
+    tele.set_gamelog(
+        Some(crate::telemetry::GameLogSource::Mock),
+        false,
+        false,
+        false,
+    );
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(!h.is_running(), "the mock is not the game");
+    assert!(h.status().preview.is_none());
+    let name = tele.recordings()[0].name.clone();
+    tele.start_replay(&name, quiet()).unwrap();
+    std::thread::sleep(Duration::from_millis(400));
+    tele.stop();
+    let seen = relay.seen();
+    assert_eq!(seen.spawned, 0);
+    assert!(seen.frames.is_empty() && seen.signals.is_empty() && seen.sessions.is_empty());
+}
+
+#[test]
+fn the_games_own_stream_is_published_and_a_replay_ends_it() {
+    let (h, relay, _) = host();
+    let tele = TelemetryHost::default();
+    tele.set_relay_tap(h.tap());
+    h.note_telemetry_on(true);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+
+    let sink = quiet();
+    let session = tele.test_live_game(target(), &sink);
+    assert!(tele.test_forward(&sink, session, LiveEvent::Status(LinkStatus::Connected)));
+    until("started on the live link", || h.is_running());
+    let schema = starorg_telemetry::mock::schema();
+    let st = starorg_telemetry::mock::MockGame::default().state;
+    let f = crate::telemetry::mock_frame(&schema, 2, 0.5, &st);
+    assert!(tele.test_forward(&sink, session, LiveEvent::Frame(Box::new(f))));
+    assert_eq!(relay.seen().frames.len(), 1);
+    assert!(h.status().preview.unwrap().frame.is_some());
+
+    // A replay replaces the stream: sharing stops at once and nothing of it is fed.
+    let rec = crate::contract::mock_telemetry::mock_host();
+    rec.set_relay_tap(h.tap());
+    let name = rec.recordings()[0].name.clone();
+    rec.start_replay(&name, quiet()).unwrap();
+    tele.stop();
+    assert!(!h.is_running());
+    std::thread::sleep(Duration::from_millis(300));
+    rec.stop();
+    assert_eq!(relay.seen().frames.len(), 1);
+}
+
+#[test]
+fn gamelog_feed_carries_only_what_the_filter_reads() {
+    let mut log = starorg_telemetry::gamelog::GameLog::new(true);
+    for l in starorg_telemetry::gamelog::mock::session_lines(1_700_000_000_000, true) {
+        log.fold_line(&l);
+    }
+    log.end_poll(1_700_000_000_000);
+    let view = log.view("game_log", true, 0);
+    let (signals, session) = gamelog_feed(&view);
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    for k in keys(&signals) {
+        assert!(
+            ["own_ship", "zone", "armistice"].contains(&k.as_str()),
+            "{k}"
+        );
+    }
+    assert!(keys(&session).iter().all(|k| k == "system"));
+    if let Some(o) = signals.get("own_ship") {
+        assert_eq!(keys(o), ["display"]);
+    }
+    // No handle of anyone the log names.
+    let text = serde_json::to_string(&(signals, session)).unwrap();
+    for p in view
+        .people
+        .iter()
+        .flat_map(|p| serde_json::to_value(p).ok())
+    {
+        if let Some(list) = p.get("items").and_then(Value::as_array) {
+            for person in list {
+                if let Some(h) = person.get("handle").and_then(Value::as_str) {
+                    assert!(!text.contains(h), "{h}");
+                }
+            }
+        }
+    }
+}

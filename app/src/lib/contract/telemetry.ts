@@ -24,6 +24,8 @@ export interface TelemetrySettings {
   people: boolean;
   /** "Shard history": keep the shards joined in the data folder, read logbackups in; counts only with `gamelog` on. */
   sessions: boolean;
+  /** "Missions": follow the contracts Game.log names (`telemetry_missions`); the ended ones go to the mission history file (`telemetry_mission_history`). Counts only with `gamelog` on. */
+  missions: boolean;
 }
 
 export type CvarState = 'no-file' | 'missing' | 'set' | 'other';
@@ -210,7 +212,8 @@ export interface TelemetryTriggerRequest {
   confirmed: boolean;
 }
 
-export type RefusalReason = 'disabled' | 'invalid_name' | 'invalid_hold' | 'not_listed' | 'hold_not_allowed' | 'needs_confirm' | 'debounced';
+/** `in_flight`: the last press of this action (from this screen or a bridge client) still waits for the game. */
+export type RefusalReason = 'disabled' | 'invalid_name' | 'invalid_hold' | 'not_listed' | 'hold_not_allowed' | 'needs_confirm' | 'in_flight' | 'debounced';
 
 export interface TelemetryRefusal {
   reason: RefusalReason;
@@ -299,6 +302,13 @@ export type GameLogEventKind =
   | 'spawned'
   | 'respawned';
 
+/** Mirrors `starorg_telemetry::gamelog::EventData`: typed fields of some events (class names and counts only). */
+export type GameLogEventData =
+  | { type: 'qt_arrived'; class: string; own: boolean }
+  | { type: 'nearby_ship'; count: number; class: string | null; classes: string[] }
+  | { type: 'zone'; kind: string }
+  | { type: 'corpse_items'; count: number };
+
 /** One line of the Events panel; never carries an entity id, an address or a handle. */
 export interface GameLogEvent {
   seq: number;
@@ -306,6 +316,8 @@ export interface GameLogEvent {
   /** Log time, Unix ms. */
   t_ms: number | null;
   detail: string;
+  /** Typed fields for some kinds; null for the others. */
+  data: GameLogEventData | null;
 }
 
 export interface GameLogSession {
@@ -318,13 +330,28 @@ export interface GameLogSession {
   system: string | null;
   joined_ms: number | null;
   log_started: string | null;
+  /** `legacy` for the 5.0 login queue; cleared on join. */
+  queue_name: string | null;
   queue_position: number | null;
   queue_eta_s: number | null;
+  /** Log time of the last queue line, Unix ms. */
+  queue_at_ms: number | null;
   /** up | down */
   hub: string | null;
+  /** The hub line's status / initiate code. */
+  hub_status: number | null;
+  hub_at_ms: number | null;
   disconnects: number;
   last_disconnect_reason: string | null;
+  /** The disconnect line's cause code. */
+  last_disconnect_cause: number | null;
+  last_disconnect_at_ms: number | null;
+  last_disconnect_uptime_s: number | null;
   last_disconnect_expected: boolean | null;
+  /** Seconds the last loading screen stayed up. */
+  last_load_s: number | null;
+  /** Seconds the last login handshake took. */
+  login_s: number | null;
 }
 
 export interface GameLogZone {
@@ -358,7 +385,8 @@ export interface GameLogSignals {
   jurisdiction: string | null;
   location: string | null;
   qt: GameLogQt;
-  own_ship: { class: string; display: string } | null;
+  /** source: telemetry (the frame's vehicle) | game_log (the last seat release); the newer wins. */
+  own_ship: { class: string; display: string; source: string } | null;
   nearby: GameLogNearby[];
   nearby_count: number;
   nearby_classes: number;
@@ -397,6 +425,8 @@ export interface GameLogView {
   found: boolean;
   rotations: number;
   last_line_ms: number | null;
+  /** When Game.log was last written (Unix ms); null for the mock or without a file. */
+  log_written_ms: number | null;
   session: GameLogSession;
   signals: GameLogSignals;
   /** Oldest first, at most 200. */
@@ -443,6 +473,222 @@ export interface TelemetrySessions {
   error: string | null;
 }
 
+/** How a contract ended. */
+export type MissionResult = 'complete' | 'fail' | 'abandon' | 'withdrawn' | 'expired';
+/** `pu`: on a Persistent Universe shard; `arena`: an Arena Commander or Star Marine match. */
+export type MissionPlace = 'menu' | 'pu' | 'arena';
+/** Where an open contract's expiry comes from: `game` = the game's own end time for the tracked contract (a live frame); `none` = no time limit known (game data has none yet). */
+export type MissionLimitBasis = 'gamedata' | 'game' | 'none';
+/** How the tracked row was found: by title; only by the frame's contract id (`id_unverified`: that it is Game.log's mission id is not verified); or made from the frame (`synthesised`, key `tracked`). */
+export type TrackedMatch = 'title' | 'id_unverified' | 'synthesised';
+
+/** The tracked contract of the latest live frame. */
+export interface TrackedContract {
+  /** The frame carries a tracked contract at all. */
+  present: boolean;
+  /** ...with details (often only a revision number comes). */
+  has_details: boolean;
+  title: string | null;
+  objective: string | null;
+  objectives_completed: number | null;
+  objectives_total: number | null;
+  /** When the game ends it, Unix ms. */
+  ends_at_ms: number | null;
+  /** Null: no row is marked. */
+  matched: TrackedMatch | null;
+}
+
+/** A wait in minutes: `max` is the firm bound, `min` an estimate. */
+export interface MinutesRange {
+  min: number;
+  max: number;
+}
+
+/** Planning details of a contract from game data. */
+export interface ContractDetails {
+  cooldown_min: MinutesRange | null;
+  respawn_min: MinutesRange | null;
+  crime_stat: { min: number; max: number } | null;
+  min_standing: { name: string; label: string | null; min_reputation: number | null } | null;
+  /** At most 3, largest first. */
+  reputation: { faction: string; label: string; amount: number }[];
+  once_only: boolean;
+  systems: string[];
+  item_rewards: number;
+}
+
+/** The blueprints a contract can award and how many you own. */
+export interface ContractRewards {
+  total: number;
+  owned: number;
+  /** Only a display name another blueprint shares matched. */
+  unsure: number;
+  /** At most 6 names. */
+  missing: string[];
+  /** False: no owned blueprints are known for this channel, so `owned` says nothing. */
+  owned_known: boolean;
+}
+
+export interface MissionCounts {
+  accepted: number;
+  complete: number;
+  fail: number;
+  abandon: number;
+  withdrawn: number;
+  expired: number;
+  /** Connections lost (not your own quit or exit to menu). */
+  dropped: number;
+  inventory_ok: number;
+  inventory_failed: number;
+}
+
+/** An open contract. `key` is a short code made from the mission, never the game's id. */
+export interface ActiveMission {
+  key: string;
+  title: string;
+  contract: string | null;
+  mission_type: string | null;
+  giver: string | null;
+  accepted_ms: number | null;
+  /** Someone else's contract you joined. */
+  shared: boolean;
+  /** The title carried a [BP] tag. */
+  blueprint: boolean;
+  objective: string | null;
+  objectives_done: number | null;
+  objectives_total: number | null;
+  /** Null without a known time limit (`expires_basis: 'none'`). */
+  expires_ms: number | null;
+  expires_basis: MissionLimitBasis;
+  /** The contract the game tracks: false with no frame or another one tracked; null when the game tracks one but says too little to match. */
+  tracked: boolean | null;
+  /** From game data; absent without it or none for this contract. */
+  details?: ContractDetails;
+  /** Absent when it awards no blueprint or game data is not read. */
+  rewards?: ContractRewards;
+}
+
+/** A finished contract. */
+export interface MissionRun {
+  key: string;
+  contract: string | null;
+  /** In the live view: the game's own title (it can name a player; memory only). In the
+   * history: never saved; the contract's in-game title from game data, when loaded, else null. */
+  title: string | null;
+  mission_type: string | null;
+  accepted_ms: number | null;
+  ended_ms: number | null;
+  dur_s: number | null;
+  result: MissionResult;
+  shared: boolean;
+}
+
+/** The current session: one server connection, or the menu before it. */
+export interface MissionSession {
+  start_ms: number | null;
+  game_start_ms: number | null;
+  counts: MissionCounts;
+}
+
+/** The session's wallet changes from live frames and contract payouts (memory only). Never the balance itself. */
+export interface MissionWallet {
+  /** Income minus spent; null: no wallet sample in this session yet. */
+  net: number | null;
+  income: number | null;
+  spent: number | null;
+  /** The sums miss part of the session (no sample yet, or the first one came late). */
+  partial: boolean;
+  /** [Unix ms, net], at most 120 points, starting at 0. */
+  series: [number, number][];
+  /** Payouts of the runs that ended in this session; null: none measured. */
+  mission_income: number | null;
+  /** Payout per run key, for the `recent` runs that have one. */
+  payouts: Record<string, number>;
+}
+
+/** How the server looks from what the client logged: `unknown` = not on a server and no drop in the last hour. */
+export type HealthLevel = 'ok' | 'degraded' | 'bad' | 'unknown';
+
+/** Server health from Game.log only: inventory request results (5 min), unexpected disconnects (1 h), the backend hub link. No shard, address, disconnect code or reason text. */
+export interface ServerHealth {
+  level: HealthLevel;
+  /** 0 to 100. */
+  score: number;
+  /** Why the score is lower, at most 3 short lines. */
+  reasons: string[];
+  /** Failed inventory requests of the last 5 minutes, percent. */
+  inventory_fail_pct: number;
+  inventory_requests: number;
+  /** Unexpected disconnects of the last hour. */
+  disconnects_1h: number;
+  hub_down: boolean;
+}
+
+/** `telemetry_missions`: the contracts Game.log names (the view is memory only; no mission id, handle or wallet balance). */
+export interface MissionsView {
+  version: number;
+  place: MissionPlace;
+  session: MissionSession;
+  /** Newest accept first. */
+  active: ActiveMission[];
+  /** Newest first, at most 20. */
+  recent: MissionRun[];
+  /** Finished runs held in memory (at most 500). */
+  runs_held: number;
+  /** The tracked contract of the latest live frame. */
+  tracked_contract: TrackedContract;
+  /** The rows were joined with the streamed channel's game data. */
+  game_data: boolean;
+  /** Wallet changes of this session and payouts (needs a live stream). */
+  wallet: MissionWallet;
+  /** Server health from Game.log (also what the bridge's `/api/missions` serves). */
+  health: ServerHealth;
+  /** The run history file's revision: read `telemetry_mission_history` again when it moves. */
+  history_rev: number;
+  /** `logbackups/` files still to read into the run history. */
+  backfill_pending: number;
+}
+
+/** `telemetry_mission_history`: the runs that ended, kept in a file in the data folder ("Missions"), newest end first. No mission id, handle, giver, shard or amount. */
+export interface TelemetryMissionHistory {
+  items: MissionRun[];
+  max_items: number;
+  /** The history file (null on the mock: memory only). */
+  path: string | null;
+  revision: number;
+  /** The last Clear (Unix ms): no run that ended before it comes back. */
+  cleared_ms: number | null;
+  error: string | null;
+}
+
+/** Where a cooldown's times come from: game data (cooldown + respawn), `config` (packaged or `[mission_cooldowns]` in config.toml), `observed` (shortest of at least 3 gaps between your runs), or `none` (no time known). */
+export type CooldownBasis = 'gamedata' | 'config' | 'observed' | 'none';
+
+/** One contract you finished, until it is back on the board. `key` is a short code made from the mission, never the game's id. */
+export interface MissionCooldown {
+  key: string;
+  contract: string;
+  title: string;
+  last_end_ms: number;
+  result: MissionResult;
+  /** The earliest it can be back: an estimate, never shown as "available". */
+  earliest_ms: number | null;
+  /** The latest it is back: the firm bound (null for `observed` and `none`). */
+  latest_ms: number | null;
+  basis: CooldownBasis;
+}
+
+/** `telemetry_mission_cooldowns`: soonest first, at most 8 (computed on each call; nothing stored). */
+export interface MissionCooldowns {
+  items: MissionCooldown[];
+  /** Contracts with a timer from the streamed channel's game data (0: none loaded). */
+  gamedata_timers: number;
+  /** Contracts with a timer from the packaged list or config.toml. */
+  config_timers: number;
+  /** Gaps an `observed` time needs. */
+  observed_min_samples: number;
+}
+
 export interface TelemetryEvent {
   session: number;
   status: LinkStatus | null;
@@ -453,6 +699,23 @@ export interface TelemetryEvent {
   alerts: TelemetryAlert[];
   /** The Game.log reader's view, when it changed (at most twice a second). */
   gamelog: GameLogView | null;
+  /** The debounced game context of a live stream, on its frames and status changes; null in a replay. */
+  context: TelemetryContext | null;
+}
+
+/** What the player is doing (held 1.5 s before it changes, going offline 5 s). */
+export type ContextMode = 'offline' | 'loading' | 'menu' | 'onfoot' | 'eva' | 'pilot' | 'gunner' | 'crew';
+
+export interface TelemetryContext {
+  mode: ContextMode;
+  /** ship | ground | gravlev | boat */
+  vehicle_type: string | null;
+  /** Ship class (never an entity id). */
+  ship: string | null;
+  /** nav | scm | stealth */
+  master: string | null;
+  /** Unix seconds it was committed; null before the first frame. */
+  since: number | null;
 }
 
 /** Their own choice, off by default; Metrics never turns them on. */
@@ -493,7 +756,7 @@ export interface TelemetryAlertSettings {
 export interface TelemetryAlertRule {
   id: string;
   description: string;
-  /** threshold | transition | edge | composite */
+  /** threshold | transition | edge | composite | event */
   kind: string;
   severity: AlertSeverity;
   scope: AlertScope;
@@ -523,12 +786,103 @@ export interface TelemetryAlerts {
   recent_max: number;
   /** A stream runs and notifications are on. */
   evaluating: boolean;
+  /** Rule ids whose condition holds in the latest frame, fired or not. */
+  active: string[];
   /** Saved overrides that no longer fit (skipped). */
   warnings: string[];
 }
 
 export interface TelemetryAlertTestRequest {
   rule: string;
+}
+
+/** Colour class of an action button; the text is always there too (crates/starorg-telemetry controls.rs). */
+export type TelemetryControlTone = 'lit' | 'muted' | 'na' | 'warn' | 'crit' | 'caution';
+
+/** One mapped action's state on the latest frame (the bridge's `/api/control-states` entry). */
+export interface TelemetryControlState {
+  action_name: string;
+  group: string;
+  /** At most 24 characters: `DOWN`, `NAV · SPOOLING`, `NO DATA`, `NO SHIP`, `NO MINING`, `N/A`. */
+  text: string;
+  tone: TelemetryControlTone;
+  /** Two-state groups: on or off; null for values, cycles and unknown states. */
+  on: boolean | null;
+  /** The action matches the current state. */
+  lit: boolean;
+  /** A state the pilot normally does not want (gear down in flight, doors open, shields off). */
+  caution: boolean;
+  /** The field was seen changing in a recording (false: shown with a `?`). */
+  verified: boolean;
+  available: boolean;
+  /** `no data` | `no ship` | `no <capability>` | `absent`; null when available. */
+  reason: string | null;
+}
+
+/** How a map group reads its field. */
+export type TelemetryControlKind = 'bool' | 'enum' | 'availability' | 'annunciator' | 'value' | 'any_bool';
+
+/** What the panel shows about a group besides its state. */
+export interface TelemetryControlGroup {
+  id: string;
+  kind: TelemetryControlKind;
+  verified: boolean;
+  note: string | null;
+  known_issue: string | null;
+}
+
+/** `telemetry_control_states`: every mapped action resolved against the latest frame. */
+export interface TelemetryControlStates {
+  controls: TelemetryControlState[];
+  groups: TelemetryControlGroup[];
+  /** Seconds since the latest frame; null before the first. */
+  frame_age_s: number | null;
+  /** No frame for over 3 s: every state reads NO DATA. */
+  stale: boolean;
+  /** Game data knew the ship class (needed for NO MINING and the like). */
+  caps_known: boolean;
+}
+
+/** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */
+export interface TelemetryBridgeSettings {
+  /** Serve the telemetry to programs on this PC (off by default). */
+  enabled: boolean;
+  /** Loopback port, 1024 to 65535, not Live telemetry's own port. */
+  port: number;
+}
+
+/**
+ * `telemetry_bridge_triggers`: key presses from programs using the bridge (saved; off and empty
+ * by default; count only with "Allow game actions" on as well).
+ */
+export interface TelemetryBridgeTriggers {
+  /** "Allow key presses from the bridge". */
+  allow_triggers: boolean;
+  /** Dangerous actions a bridge client may press (with its own confirmation), sorted. */
+  approved: string[];
+}
+
+/** Where the telemetry bridge stands. */
+export type TelemetryBridgeState = 'off' | 'waiting' | 'listening' | 'port_in_use' | 'failed';
+
+/** `telemetry_bridge_status`: the telemetry bridge for Settings -> Experimental. */
+export interface TelemetryBridgeStatus {
+  settings: TelemetryBridgeSettings;
+  /** The port the bridge uses unless set otherwise. */
+  default_port: number;
+  state: TelemetryBridgeState;
+  /** Listening on this port (`state` is `listening`). */
+  listening_port: number | null;
+  /** Why it waits or failed, in plain words. */
+  detail: string | null;
+  /** Programs reading the live event stream now. */
+  streams: number;
+  /** Key presses from the bridge (saved). */
+  triggers: TelemetryBridgeTriggers;
+  /** "Allow game actions" in Live telemetry (key presses from the bridge need it too). */
+  game_actions_on: boolean;
+  /** The dangerous actions, sorted (the ones that can be approved). */
+  dangerous: string[];
 }
 
 export interface TelemetryCommandMap {
@@ -551,6 +905,14 @@ export interface TelemetryCommandMap {
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
   telemetry_sessions_clear: [Record<string, never>, TelemetrySessions];
+  telemetry_missions: [Record<string, never>, MissionsView | null];
+  telemetry_mission_history: [Record<string, never>, TelemetryMissionHistory];
+  telemetry_mission_history_clear: [Record<string, never>, TelemetryMissionHistory];
+  telemetry_mission_cooldowns: [Record<string, never>, MissionCooldowns | null];
+  telemetry_control_states: [Record<string, never>, TelemetryControlStates];
+  telemetry_bridge_status: [Record<string, never>, TelemetryBridgeStatus];
+  telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
+  telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -574,6 +936,14 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_missions',
+  'telemetry_mission_history',
+  'telemetry_mission_history_clear',
+  'telemetry_mission_cooldowns',
+  'telemetry_control_states',
+  'telemetry_bridge_status',
+  'telemetry_bridge_configure',
+  'telemetry_bridge_triggers',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -607,4 +977,20 @@ export const telemetryApi = {
   /** The server and shard join history, newest first. */
   sessions: () => call('telemetry_sessions', none),
   clearSessions: () => call('telemetry_sessions_clear', none),
+  /** The contracts Game.log names (null while the reader does not run or "Missions" is off). */
+  missions: () => call('telemetry_missions', none),
+  /** The runs that ended, kept in the data folder, newest end first (works with the reader off). */
+  missionHistory: () => call('telemetry_mission_history', none),
+  /** Forget the whole mission history for good (a log read again brings none of it back). */
+  clearMissionHistory: () => call('telemetry_mission_history_clear', none),
+  /** When the contracts you finished come back (null while the reader does not run or "Missions" is off). */
+  missionCooldowns: () => call('telemetry_mission_cooldowns', none),
+  /** Every mapped action's state on the latest frame (poll while the Actions panel shows). */
+  controlStates: () => call('telemetry_control_states', none),
+  /** The telemetry bridge's switch, port and state (poll while its card shows). */
+  bridgeStatus: () => call('telemetry_bridge_status', none),
+  /** Save the bridge's switch and port; the server starts, moves or stops to match. */
+  configureBridge: (req: TelemetryBridgeSettings) => call('telemetry_bridge_configure', { req }),
+  /** Save key presses from the bridge and the approved dangerous actions. */
+  bridgeTriggers: (req: TelemetryBridgeTriggers) => call('telemetry_bridge_triggers', { req }),
 };
