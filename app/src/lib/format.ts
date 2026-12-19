@@ -1,5 +1,5 @@
 import type { ApplyState, BackupReason, Build, JobKind, PatchState, StringSource } from './contract/types';
-import { staleWords } from './messages';
+import { staleWords } from './messages.ts';
 
 /** Short build label: "4.10.0 · 13165946". */
 export function buildLabel(b: Build): string {
