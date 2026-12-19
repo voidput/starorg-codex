@@ -21893,6 +21893,7 @@
   "read_string_groups": "exact",
   "relay_accept_join": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live",
@@ -22023,6 +22024,7 @@
   },
   "relay_cancel_sign_in": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live"
@@ -22190,6 +22192,7 @@
   },
   "relay_paste_token": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live",
@@ -22337,6 +22340,7 @@
   "relay_pending_link_none": null,
   "relay_retry": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live"
@@ -22464,6 +22468,7 @@
   },
   "relay_sign_in": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live"
@@ -22591,6 +22596,7 @@
   },
   "relay_sign_out": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live",
@@ -22722,6 +22728,7 @@
   },
   "relay_status": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live",
@@ -22853,6 +22860,7 @@
   },
   "relay_status_sharing": {
     "address_error": null,
+    "available": true,
     "blocked_by": [],
     "door": "password",
     "frames_sent": 1,
@@ -23015,6 +23023,46 @@
       "token_relay": "https://relay.example.org"
     },
     "telemetry_on": true
+  },
+  "relay_status_unavailable": {
+    "address_error": null,
+    "available": false,
+    "blocked_by": [],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [],
+    "host": null,
+    "live": false,
+    "never_sent": [],
+    "origin": null,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": null,
+      "room": ""
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
   },
   "remove_changes": {
     "backup": null,
@@ -23729,6 +23777,7 @@
   },
   "set_relay_settings": {
     "address_error": null,
+    "available": true,
     "blocked_by": [
       "telemetry_off",
       "not_live",

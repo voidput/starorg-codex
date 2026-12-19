@@ -7,7 +7,7 @@ use super::Backend;
 use super::mock::MockBackend;
 use super::relay::*;
 use super::telemetry::TelemetryBackend;
-use super::tests::{app_src, ipc, names, ts_union};
+use super::tests::{app_src, names, ts_union};
 use super::types::*;
 use crate::relay::RelayHost;
 use crate::relay::fake::{self, FakeAuth, FakeRelay, TOKEN};
@@ -47,7 +47,7 @@ fn save(b: &MockBackend, s: RelaySettings, password: Option<&str>) -> RelayStatu
 /// A relay host sharing a live stream (stand-ins), for the "sharing" sample.
 fn sharing() -> RelayStatus {
     let relay = FakeRelay::default();
-    let h = RelayHost::new(fake::deps(&relay, Arc::new(FakeAuth::default())));
+    let h = RelayHost::with_availability(fake::deps(&relay, Arc::new(FakeAuth::default())), true);
     h.note_telemetry_on(true);
     h.feed(RelayFeed::Link(true));
     h.set_settings(RelaySettingsRequest {
@@ -81,11 +81,11 @@ fn sharing() -> RelayStatus {
 
 /// The relay's samples, merged into samples.gen.json by `tests::samples`.
 pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
-    let b = MockBackend::default();
+    let b = MockBackend::default().with_relay_available(true);
     let off = b.relay_status().unwrap();
     let saved = save(&b, settings(true, ship_location()), Some(PASSWORD));
     let signed = b.relay_sign_in().unwrap();
-    let c = MockBackend::default();
+    let c = MockBackend::default().with_relay_available(true);
     save(&c, settings(false, RelayGroups::none()), None);
     let pasted = c
         .relay_paste_token(RelayTokenRequest {
@@ -93,7 +93,7 @@ pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
         })
         .unwrap();
     let out = c.relay_sign_out().unwrap();
-    let d = MockBackend::default();
+    let d = MockBackend::default().with_relay_available(true);
     let link = d
         .relay_parse_link(RelayLinkRequest { link: LINK.into() })
         .unwrap();
@@ -106,7 +106,7 @@ pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
         .relay_accept_join(RelayLinkRequest { link: LINK.into() })
         .unwrap();
     // A join link that opened the app (crate::deeplink), fetched by the UI.
-    let e = MockBackend::default();
+    let e = MockBackend::default().with_relay_available(true);
     crate::deeplink::receive_at(e.relay_host(), LINK, std::time::Instant::now());
     let pending = e.relay_pending_link().unwrap();
     let pending_none = e.relay_pending_link().unwrap();
@@ -122,6 +122,15 @@ pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
         ("relay_event", json!(RELAY_EVENT)),
         ("relay_status", json!(off)),
         ("relay_status_sharing", json!(sharing())),
+        (
+            "relay_status_unavailable",
+            json!(
+                MockBackend::default()
+                    .with_relay_available(false)
+                    .relay_status()
+                    .unwrap()
+            ),
+        ),
         ("set_relay_settings", json!(saved)),
         ("relay_sign_in", json!(signed)),
         (
@@ -187,7 +196,10 @@ fn no_secret_in_any_sample_or_debug_dump() {
 
 #[test]
 fn off_and_empty_by_default_on_the_mock() {
-    let s = MockBackend::default().relay_status().unwrap();
+    let s = MockBackend::default()
+        .with_relay_available(true)
+        .relay_status()
+        .unwrap();
     assert!(!s.settings.enabled);
     assert!(s.settings.address.is_empty() && s.settings.room.is_empty());
     assert_eq!(s.settings.groups, RelayGroups::none());
@@ -199,7 +211,7 @@ fn off_and_empty_by_default_on_the_mock() {
 
 #[test]
 fn a_join_link_turns_nothing_on_on_the_mock() {
-    let b = MockBackend::default();
+    let b = MockBackend::default().with_relay_available(true);
     let check = b
         .relay_parse_link(RelayLinkRequest { link: LINK.into() })
         .unwrap();
@@ -218,7 +230,7 @@ fn a_join_link_turns_nothing_on_on_the_mock() {
 
 #[test]
 fn the_mock_stream_is_never_shared() {
-    let b = MockBackend::default();
+    let b = MockBackend::default().with_relay_available(true);
     let ptu = b
         .telemetry_status()
         .unwrap()
@@ -273,18 +285,33 @@ fn the_mock_stream_is_never_shared() {
     }
 }
 
+/// [`ipc`] on a mock with the relay available.
+fn relay_ipc(cmd: &str, body: Value) -> Result<Value, Value> {
+    super::tests::ipc_on(MockBackend::default().with_relay_available(true), cmd, body)
+}
+
+#[test]
+fn relay_over_ipc_without_the_relay() {
+    let b = MockBackend::default().with_relay_available(false);
+    let v = super::tests::ipc_on(b, "relay_status", json!({})).unwrap();
+    assert_eq!(v["available"], json!(false));
+    let b = MockBackend::default().with_relay_available(false);
+    let e = super::tests::ipc_on(b, "relay_sign_in", json!({})).unwrap_err();
+    assert_eq!(e["code"], json!("not-implemented"));
+}
+
 #[test]
 fn relay_over_ipc_takes_a_req() {
-    let v = ipc("relay_status", json!({})).unwrap();
+    let v = relay_ipc("relay_status", json!({})).unwrap();
     assert_eq!(v["settings"]["enabled"], json!(false));
     assert_eq!(v["publisher"]["state"], json!("off"));
-    let e = ipc("relay_paste_token", json!({"req": {"token": TOKEN}})).unwrap_err();
+    let e = relay_ipc("relay_paste_token", json!({"req": {"token": TOKEN}})).unwrap_err();
     assert_eq!(e["code"], json!("invalid"), "no address yet");
     assert!(!e.to_string().contains(TOKEN));
-    let v = ipc("relay_parse_link", json!({"req": {"link": LINK}})).unwrap();
+    let v = relay_ipc("relay_parse_link", json!({"req": {"link": LINK}})).unwrap();
     assert_eq!(v["join"]["host"], json!("relay.example.org"));
     assert!(!v.to_string().contains(INVITE));
-    let v = ipc(
+    let v = relay_ipc(
         "set_relay_settings",
         json!({"req": {"settings": {"enabled": false, "address": RELAY, "room": "alpha", "member_name": null, "groups": {"ship": true}}, "password": null}}),
     )
@@ -334,6 +361,7 @@ fn ts_mirror_lists_every_variant_and_command() {
         "bad_relay",
         "bad_room",
         "bad_invite",
+        "not_available",
     ] {
         assert!(
             ts_union(&ts, "RelayLinkRefusalReason").contains(&reason.to_string()),
@@ -373,7 +401,7 @@ fn nothing_relay_related_in_the_cli_or_mcp_server() {
 fn a_relay_command_never_writes_the_live_telemetry_switch() {
     // The telemetry settings command is the only writer: a relay command (the status poll
     // above all) that read the switch before it went off must not turn it back on.
-    let b = MockBackend::default();
+    let b = MockBackend::default().with_relay_available(true);
     let ptu = b
         .telemetry_status()
         .unwrap()
@@ -406,4 +434,41 @@ fn a_relay_command_never_writes_the_live_telemetry_switch() {
     let s = b.relay_status().unwrap();
     assert!(!s.telemetry_on);
     assert!(s.blocked_by.contains(&RelayBlock::TelemetryOff));
+}
+
+#[test]
+fn the_mock_without_the_relay_says_so_and_changes_nothing() {
+    let b = MockBackend::default().with_relay_available(false);
+    let s = b.relay_status().unwrap();
+    assert_eq!(s, RelayStatus::unavailable());
+    assert!(!s.available);
+    for r in [
+        b.set_relay_settings(RelaySettingsRequest {
+            settings: settings(true, ship_location()),
+            password: Some(PASSWORD.into()),
+        }),
+        b.relay_sign_in(),
+        b.relay_paste_token(RelayTokenRequest {
+            token: TOKEN.into(),
+        }),
+        b.relay_sign_out(),
+        b.relay_accept_join(RelayLinkRequest { link: LINK.into() }),
+    ] {
+        assert_eq!(r.err().unwrap().code, ErrorCode::NotImplemented);
+    }
+    assert!(!b.relay_retry().unwrap().available);
+    assert!(b.relay_pending_link().unwrap().is_none());
+    let check = b
+        .relay_parse_link(RelayLinkRequest { link: LINK.into() })
+        .unwrap();
+    assert_eq!(check.refused.unwrap().reason, "not_available");
+    assert_eq!(b.relay_status().unwrap(), RelayStatus::unavailable());
+}
+
+#[test]
+fn the_mock_follows_the_build_switch() {
+    assert_eq!(
+        MockBackend::default().relay_status().unwrap().available,
+        crate::relay::RELAY_AVAILABLE
+    );
 }

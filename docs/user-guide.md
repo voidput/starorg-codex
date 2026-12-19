@@ -1075,6 +1075,8 @@ ended. Arena Commander matches and seat time are not counted yet.
 
 ### Share with a relay
 
+**Not in this version:** release builds of this version leave sharing with a relay out (no relay control, nothing sent to a relay, `starorg-codex://relay/join` links ignored; settings or a sign-in kept by a test build stay unused); the rest of this section is for when it returns.
+
 **Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
 of your live data you choose, so the team sees each other on the relay's page. It sends
 nothing until all of these are true:

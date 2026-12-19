@@ -58,6 +58,15 @@ jobs:
         run: |
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
+      # The telemetry relay (app/src-tauri/src/relay.rs): left out of release builds for now
+      # (the `relay` feature is not in `default`). The tests above build relay hosts with it on
+      # and off explicitly; this keeps the build that turns it back on clean and its tests green.
+      - name: Relay feature
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        working-directory: app/src-tauri
+        run: |
+          cargo clippy --all-targets --locked --features relay -- -D warnings
+          cargo test --locked --features relay --lib relay
       # Microsoft Store flavour (docs/windows.md): no release check, no updater, "Updates come
       # from the Microsoft Store". Built by release.yml's store job for the .msix.
       - name: Store flavour

@@ -55,6 +55,7 @@
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { sharingNote } from '@/lib/relay';
   import { telemetryApi, type TelemetryChannel } from '@/lib/contract/telemetry';
   import {
     TELEMETRY_LOCAL,
@@ -143,8 +144,8 @@
       .then((h) => (savedRuns = Array.isArray(h.items) ? h.items.length : 0))
       .catch(() => {});
   });
-  /** At least one relay data group that sends something is on. */
-  const relayGroupsOn = $derived(Array.isArray(relay.status?.groups) && relay.status.groups.some((g) => g.sends));
+  /** What the privacy note says about the relay (always `local` in a build without it). */
+  const note = $derived(sharingNote(relay.status));
   const openSettings = () => ((app.settingsSection = 'experimental'), app.go('settings'));
 
   // Start for the chosen channel when the screen opens or the channel changes; keyed on
@@ -307,12 +308,10 @@
       {/if}
     </div>
     <p class="max-w-[90ch] text-[12px]" role="note">
-      {#if relay.status?.settings.enabled}
-        {#if relayGroupsOn}
-          Live data comes from your own game on this PC. Relay sharing is on: the kinds of data you chose under Relay settings go to {relay.status.host ?? 'your relay'}, and nothing else leaves this PC.
-        {:else}
-          Live data comes from your own game on this PC. Relay sharing is on, but no kind of data is chosen yet, so nothing leaves this PC.
-        {/if}
+      {#if note === 'sharing'}
+        Live data comes from your own game on this PC. Relay sharing is on: the kinds of data you chose under Relay settings go to {relay.status?.host ?? 'your relay'}, and nothing else leaves this PC.
+      {:else if note === 'nothing_chosen'}
+        Live data comes from your own game on this PC. Relay sharing is on, but no kind of data is chosen yet, so nothing leaves this PC.
       {:else}
         {TELEMETRY_LOCAL}
       {/if}
@@ -378,5 +377,7 @@
       {/if}
     </div>
   </div>
-  <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve />
+  {#if relay.available}
+    <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve />
+  {/if}
 {/if}

@@ -18,14 +18,15 @@ fn join_link(relay: &str, room: &str) -> String {
     )
 }
 
+/// A host with the relay available, whatever the build (the `relay` feature).
+fn on(deps: RelayDeps) -> RelayHost {
+    RelayHost::with_availability(deps, true)
+}
+
 fn host() -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
     let relay = FakeRelay::default();
     let auth = Arc::new(FakeAuth::default());
-    (
-        RelayHost::new(fake::deps(&relay, auth.clone())),
-        relay,
-        auth,
-    )
+    (on(fake::deps(&relay, auth.clone())), relay, auth)
 }
 
 fn ship() -> Selection {
@@ -238,7 +239,7 @@ fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
     for (name, stop) in stops {
         let relay = FakeRelay::default();
         let config = Arc::new(GatedConfig::default());
-        let h = RelayHost::new(RelayDeps {
+        let h = on(RelayDeps {
             config: config.clone(),
             ..fake::deps(&relay, Arc::new(FakeAuth::default()))
         });
@@ -429,7 +430,7 @@ impl RelayConfigStore for ChurningConfig {
 fn a_reconcile_whose_inputs_never_settle_ends_and_stops() {
     let relay = FakeRelay::default();
     let config = Arc::new(ChurningConfig::default());
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         config: config.clone(),
         ..fake::deps(&relay, Arc::new(FakeAuth::default()))
     });
@@ -720,7 +721,7 @@ fn a_failed_save_still_leaves_the_publisher_matching_the_keyring() {
     let flaky_host = || {
         let relay = FakeRelay::default();
         let config = Arc::new(FlakyConfig::default());
-        let h = RelayHost::new(RelayDeps {
+        let h = on(RelayDeps {
             config: config.clone(),
             ..fake::deps(&relay, Arc::new(FakeAuth::default()))
         });
@@ -840,7 +841,7 @@ fn gated_host() -> (
     let bad = Arc::new(AtomicBool::new(false));
     let spawn = relay.spawn();
     let (t, c, b) = (tokens.clone(), config.clone(), bad.clone());
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         tokens: tokens.clone(),
         config: config.clone(),
         spawn: Arc::new(move |cfg, token, sel| {
@@ -1176,7 +1177,7 @@ impl TokenStore for HalfDeleteStore {
 #[test]
 fn a_sign_out_that_fails_half_way_still_stops_on_the_token_gone() {
     let relay = FakeRelay::default();
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         tokens: Arc::new(HalfDeleteStore::default()),
         ..fake::deps(&relay, Arc::new(FakeAuth::default()))
     });
@@ -1233,7 +1234,7 @@ fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
     let tokens = Arc::new(KeepingStore::default());
     let marks = Arc::new(MemorySignedOut::default());
     let start = || {
-        RelayHost::new(RelayDeps {
+        on(RelayDeps {
             config: config.clone(),
             tokens: tokens.clone(),
             signed_out: marks.clone(),
@@ -1322,7 +1323,7 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
     }
     let relay = FakeRelay::default();
     let tokens = Arc::new(crate::tokens::MemoryStore::default());
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         tokens: tokens.clone(),
         signed_out: Arc::new(Broken),
         ..fake::deps(&relay, Arc::new(FakeAuth::default()))
@@ -1344,7 +1345,7 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
 fn the_status_poll_reads_the_keyring_once_not_every_second() {
     let relay = FakeRelay::default();
     let store = Arc::new(CountingStore::default());
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         tokens: store.clone(),
         ..fake::deps(&relay, Arc::new(FakeAuth::default()))
     });
@@ -1389,7 +1390,7 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
     std::fs::create_dir_all(&dirs.config).unwrap();
     let relay = FakeRelay::default();
     let tokens = Arc::new(crate::tokens::MemoryStore::default());
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         config: Arc::new(TomlConfig(dirs.clone())),
         tokens: tokens.clone(),
         signed_out: Arc::new(MemorySignedOut::default()),
@@ -1521,7 +1522,7 @@ fn browser_sign_in_opens_only_the_relays_login_page() {
     let relay = FakeRelay::default();
     let opened = Arc::new(Mutex::new(Vec::<String>::new()));
     let o = opened.clone();
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         browser: Arc::new(move |u| {
             lock(&o).push(u.to_string());
             Ok(())
@@ -1586,7 +1587,7 @@ fn gated_auth_host() -> (
     let relay = FakeRelay::default();
     let auth = Arc::new(GatedAuth::default());
     let tokens = Arc::new(crate::tokens::MemoryStore::default());
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         tokens: tokens.clone(),
         auth: auth.clone(),
         ..fake::deps(&relay, Arc::new(FakeAuth::default()))
@@ -1676,7 +1677,7 @@ fn needs_sign_in_tries_one_renewal_then_asks() {
         refresh_ok: false,
         ..FakeAuth::default()
     });
-    let h = RelayHost::new(fake::deps(&relay, auth.clone()));
+    let h = on(fake::deps(&relay, auth.clone()));
     ready(&h);
     h.reconcile();
     until("connected", || {
@@ -1730,7 +1731,7 @@ impl RelayAuth for WatchingAuth {
 fn the_end_of_the_grace_time_stops_before_a_renewal_runs() {
     let relay = FakeRelay::default();
     let auth = Arc::new(WatchingAuth::default());
-    let h = RelayHost::new(RelayDeps {
+    let h = on(RelayDeps {
         auth: auth.clone(),
         ..fake::deps(&relay, Arc::new(FakeAuth::default()))
     });

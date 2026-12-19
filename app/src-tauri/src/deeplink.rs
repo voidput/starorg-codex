@@ -35,7 +35,8 @@
 //! `.desktop` file, NSIS through the bundler, the Store package through `app/scripts/msix.ts`).
 //! Dev and portable runs register at start-up ([`register_scheme`]), but never over a handler
 //! an installed copy set, never inside a package (Store, Flatpak, Snap) and never from
-//! `/usr` or `/opt` (a packaged install).
+//! `/usr` or `/opt` (a packaged install). A build without the relay
+//! ([`crate::relay::RELAY_AVAILABLE`] false) skips that start-up registration.
 
 use crate::contract::relay::{RelayLinkRefusal, RelayPendingLink};
 use crate::contract::types::LogLevel;
@@ -127,6 +128,8 @@ pub enum Dropped {
     ExtraArguments,
     /// [`starorg_relay::parse_join_link`] refused it.
     Refused(starorg_relay::LinkError),
+    /// This build has no relay ([`crate::relay::RELAY_AVAILABLE`]): every link is ignored.
+    NotAvailable,
 }
 
 impl Dropped {
@@ -136,6 +139,7 @@ impl Dropped {
             Dropped::TooLong => "it is too long".into(),
             Dropped::ExtraArguments => "it came with other command-line arguments".into(),
             Dropped::Refused(e) => RelayLinkRefusal::of(e).message,
+            Dropped::NotAvailable => "sharing with a relay is not available in this version".into(),
         }
     }
 }
@@ -167,7 +171,17 @@ pub fn dropped_line(len: usize, why: &Dropped) -> String {
 
 /// Check `raw` and hold it as the pending join (at `now`). Writes one Activity line either
 /// way. Returns whether the window should come forward and the UI be told.
+///
+/// A host without the relay ([`RelayHost::available`]) holds nothing: the link is not even
+/// parsed, the window stays where it is, and the Activity line says why.
 pub fn receive_at(host: &RelayHost, raw: &str, now: Instant) -> bool {
+    if !host.available() {
+        host.log_line(
+            LogLevel::Info,
+            dropped_line(raw.len(), &Dropped::NotAvailable),
+        );
+        return false;
+    }
     match check_link(raw) {
         Ok(link) => match host.links().offer_at(link, now) {
             Offer::New => {
@@ -190,6 +204,9 @@ pub fn receive_at(host: &RelayHost, raw: &str, now: Instant) -> bool {
 
 /// `relay_pending_link`: the pending link with the dialog's view of it, cleared.
 pub fn take_pending(host: &RelayHost) -> Option<RelayPendingLink> {
+    if !host.available() {
+        return None;
+    }
     let link = host.links().take_at(Instant::now())?;
     let check = host.parse_link(&link);
     Some(RelayPendingLink { link, check })
@@ -462,7 +479,13 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             deliver(&handle, u.as_str());
         }
     });
-    register_scheme(app);
+    // A build without the relay registers nothing for dev and portable runs (an installer's
+    // own registration stays: such a link reaches `deliver` and is ignored there).
+    if crate::relay::RELAY_AVAILABLE {
+        register_scheme(app);
+    } else {
+        eprintln!("{SCHEME}:// link not registered here: the relay is not in this build");
+    }
 }
 
 /// The single-instance callback: another launch of the app, in this (the first) process.

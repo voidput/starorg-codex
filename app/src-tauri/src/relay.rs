@@ -27,6 +27,14 @@
 //! While the publisher runs, a watcher thread forwards its status ([`Publisher::watch_status`])
 //! to the window as a [`RELAY_EVENT`], writes Activity lines for connects and refusals, and
 //! renews the token: ahead of its expiry, and once after the relay asks for a new sign-in.
+//!
+//! **Availability** ([`RELAY_AVAILABLE`], the `relay` cargo feature, off in release builds):
+//! a host built without it is closed for good. It never spawns a publisher or its watcher,
+//! never calls the sign-in or renewal (no network request), never reads, writes or deletes
+//! the relay keyring entries, never reads or writes `[relay]` in `config.toml` (saved settings
+//! and a kept sign-in from another build stay as they are, unused), drops every stream input
+//! and refuses join links. Its status says `available: false`, so the window shows no relay
+//! control at all.
 
 use crate::contract::relay::*;
 use crate::contract::types::{AppError, CmdResult, ErrorCode, LogLevel};
@@ -47,6 +55,18 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// A reconcile reads everything again at most this often when its inputs keep changing,
 /// then stops sharing instead of acting on a view that may be old.
 const RECONCILE_TRIES: u32 = 64;
+
+/// Sharing with a relay is part of this build (the `relay` cargo feature). Off: every relay
+/// host of the app is built unavailable ([`RelayHost::new`]). The one switch that brings the
+/// relay back: add `relay` to `default` in this crate's Cargo.toml.
+pub const RELAY_AVAILABLE: bool = cfg!(feature = "relay");
+
+/// What a relay command answers in a build without the relay.
+pub const NOT_AVAILABLE: &str = "Sharing with a relay is not available in this version.";
+
+fn not_available() -> AppError {
+    err(ErrorCode::NotImplemented, NOT_AVAILABLE)
+}
 
 /// Why sharing stopped at [`RelayHost::shutdown`].
 const CLOSING: &str = "the app is closing";
@@ -488,6 +508,8 @@ impl State {
 }
 
 struct Inner {
+    /// [`RELAY_AVAILABLE`] for the app; fixed for the host's life.
+    available: bool,
     deps: RelayDeps,
     state: Mutex<State>,
     emit: Mutex<Option<RelayEmit>>,
@@ -507,6 +529,9 @@ struct Inner {
     /// Tests: the commands waiting for the reconciling lock in [`RelayHost::change`].
     #[cfg(test)]
     waiting: std::sync::atomic::AtomicU32,
+    /// Tests: the `starorg-relay-renew` threads started by [`RelayHost::watch_once`].
+    #[cfg(test)]
+    renews: std::sync::atomic::AtomicU32,
 }
 
 /// The telemetry relay of one backend. Cheap to clone (shared state).
@@ -593,9 +618,18 @@ fn names(groups: &[Group]) -> String {
 }
 
 impl RelayHost {
+    /// A host as this build ships it: available only with the `relay` feature
+    /// ([`RELAY_AVAILABLE`]).
     pub fn new(deps: RelayDeps) -> Self {
+        Self::with_availability(deps, RELAY_AVAILABLE)
+    }
+
+    /// A host with the relay available or not, whatever the build (tests: both kinds in any
+    /// build). Unavailable: see the module's "Availability".
+    pub fn with_availability(deps: RelayDeps, available: bool) -> Self {
         Self {
             inner: Arc::new(Inner {
+                available,
                 deps,
                 state: Mutex::new(State {
                     telemetry_on: false,
@@ -628,12 +662,19 @@ impl RelayHost {
                 after_eval: Mutex::default(),
                 #[cfg(test)]
                 waiting: Default::default(),
+                #[cfg(test)]
+                renews: Default::default(),
             }),
         }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         lock(&self.inner.state)
+    }
+
+    /// Sharing with a relay is part of this host ([`Self::with_availability`]).
+    pub fn available(&self) -> bool {
+        self.inner.available
     }
 
     fn deps(&self) -> &RelayDeps {
@@ -729,6 +770,10 @@ impl RelayHost {
     /// thread that passed its own session check just before [`RelayFeed::Ended`] can never
     /// mark the stream live again, restart sharing or leave its values for the next stream.
     fn feed_at(&self, stream: Option<u64>, f: RelayFeed) {
+        // Without the relay nothing is kept, and no start thread runs.
+        if !self.available() {
+            return;
+        }
         let stale = |s: &State| stream.is_some_and(|n| n <= s.ended);
         match f {
             RelayFeed::Frame(frame) => {
@@ -878,6 +923,10 @@ impl RelayHost {
     /// ([`SignedOutStore`]) is not there: a keyring that did not answer Sign out's delete and
     /// holds it again is never a sign-in. Its removal is tried again at each read of the store.
     fn read_slot_locked(&self, c: &mut SecretCache, slot: Slot) -> Option<Secret> {
+        // Without the relay the keyring is never opened for it (no unlock prompt).
+        if !self.available() {
+            return None;
+        }
         if let Some(v) = c.slot(slot).clone() {
             return v.filter(|raw| slot != Slot::RelayToken || !self.signed_out_of(c, raw));
         }
@@ -903,6 +952,10 @@ impl RelayHost {
     /// The signed-out marks; when they cannot be read, every relay counts as signed out (a
     /// new sign-in writes them again).
     fn signed_out_marks(&self, c: &mut SecretCache) -> Vec<String> {
+        // Without the relay the marks file is never opened: every relay counts as signed out.
+        if !self.available() {
+            return vec![ANY_RELAY.to_string()];
+        }
         if let Some(v) = &c.signed_out {
             return v.clone();
         }
@@ -928,6 +981,9 @@ impl RelayHost {
     /// the token is removed from every place it may be. Marked in memory even when the marks
     /// cannot be saved. An error names what failed, never a secret.
     fn forget_token(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        if !self.available() {
+            return Err(NOT_AVAILABLE.into());
+        }
         let mut c = lock(&self.inner.secrets);
         c.token_writes += 1;
         let mut marks = self.signed_out_marks(&mut c);
@@ -963,6 +1019,9 @@ impl RelayHost {
     /// of. With the cache's lock held, right after the write. When the marks cannot be saved
     /// they stay as they are (the new token is ignored until a sign-in that can save them).
     fn unmark_locked(&self, c: &mut SecretCache, relay: &RelayAddress) -> Result<(), String> {
+        if !self.available() {
+            return Err(NOT_AVAILABLE.into());
+        }
         let marks = self.signed_out_marks(c);
         let left: Vec<String> = marks
             .iter()
@@ -983,6 +1042,9 @@ impl RelayHost {
     }
 
     fn write_slot_locked(&self, c: &mut SecretCache, slot: Slot, text: &str) -> Result<(), String> {
+        if !self.available() {
+            return Err(NOT_AVAILABLE.into());
+        }
         if slot == Slot::RelayToken {
             c.token_writes += 1;
         }
@@ -992,6 +1054,10 @@ impl RelayHost {
     }
 
     fn delete_slot(&self, slot: Slot) -> Result<(), String> {
+        // A sign-in kept by a build with the relay stays as it is.
+        if !self.available() {
+            return Err(NOT_AVAILABLE.into());
+        }
         let mut c = lock(&self.inner.secrets);
         if slot == Slot::RelayToken {
             c.token_writes += 1;
@@ -1249,6 +1315,12 @@ impl RelayHost {
             tries += 1;
             let (inputs, telemetry_on, live) = {
                 let mut s = self.state();
+                // Without the relay: nothing is read (config.toml, keyring) and nothing starts.
+                if !self.available() {
+                    break self
+                        .stop_locked(&mut s, NOT_AVAILABLE)
+                        .then_some((Status::Off, 0));
+                }
                 if s.closed {
                     break self
                         .stop_locked(&mut s, CLOSING)
@@ -1310,7 +1382,7 @@ impl RelayHost {
     }
 
     fn apply_locked(&self, s: &mut State, p: Plan) -> Option<(Status, u64)> {
-        if s.closed {
+        if s.closed || !self.available() {
             return None;
         }
         let key = RunKey {
@@ -1376,6 +1448,9 @@ impl RelayHost {
     /// The watcher of publisher `epoch`: status events and Activity lines, the token renewal,
     /// the end of the link's grace time. Ends with the publisher.
     fn watch(&self, epoch: u64) {
+        if !self.available() {
+            return;
+        }
         let me = self.clone();
         let _ = std::thread::Builder::new()
             .name("starorg-relay-watch".into())
@@ -1392,6 +1467,10 @@ impl RelayHost {
 
     /// One look at publisher `epoch`; `false` once it is gone.
     fn watch_once(&self, epoch: u64, last_count: &mut Instant) -> bool {
+        // Without the relay there is nothing to watch, renew or stop.
+        if !self.available() {
+            return false;
+        }
         let mut events = Vec::new();
         let mut refresh = None;
         let grace_over;
@@ -1478,6 +1557,8 @@ impl RelayHost {
             && self.state().run.as_ref().is_some_and(|r| r.epoch == epoch)
         {
             let me = self.clone();
+            #[cfg(test)]
+            self.inner.renews.fetch_add(1, Ordering::SeqCst);
             let _ = std::thread::Builder::new()
                 .name("starorg-relay-renew".into())
                 .spawn(move || me.renew(epoch, &relay, &token));
@@ -1489,6 +1570,9 @@ impl RelayHost {
     /// only while the keyring still holds `token`: a Sign out (or another token) that landed
     /// while the renewal was on its way is never undone.
     fn renew(&self, epoch: u64, relay: &RelayAddress, token: &ClientToken) {
+        if !self.available() {
+            return;
+        }
         match self.deps().auth.refresh(relay, token) {
             Ok(grant) => {
                 let stored = self.store_token_if(&grant.token, relay, false, |_, kept| {
@@ -1540,6 +1624,9 @@ impl RelayHost {
 
     /// The status for Settings.
     pub fn status(&self) -> RelayStatus {
+        if !self.available() {
+            return RelayStatus::unavailable();
+        }
         let prefs = self.load_prefs();
         let (
             telemetry_on,
@@ -1628,6 +1715,7 @@ impl RelayHost {
                     .and_then(|v| starorg_relay::session_data(v, &selection)),
             });
         RelayStatus {
+            available: true,
             settings: RelaySettings::of(&prefs),
             address_error: match &parsed {
                 Err(starorg_relay::AddressError::Empty) | Ok(_) => None,
@@ -1661,6 +1749,9 @@ impl RelayHost {
     /// Save Settings. The address, room and member name are checked first; nothing is saved
     /// when one is refused.
     pub fn set_settings(&self, req: RelaySettingsRequest) -> CmdResult<RelayStatus> {
+        if !self.available() {
+            return Err(not_available());
+        }
         let s = req.settings;
         let address = s.address.trim();
         let relay = if address.is_empty() {
@@ -1810,6 +1901,9 @@ impl RelayHost {
     /// The browser sign-in to the relay in Settings. Blocks until the browser comes back,
     /// the time runs out or [`Self::cancel_sign_in`].
     pub fn sign_in(&self) -> CmdResult<RelayStatus> {
+        if !self.available() {
+            return Err(not_available());
+        }
         let prefs = self.load_prefs();
         let relay = RelayAddress::parse_setting(&prefs.address).map_err(|_| {
             err(
@@ -1908,12 +2002,18 @@ impl RelayHost {
 
     /// Stop a waiting sign-in (it then fails with `cancelled`).
     pub fn cancel_sign_in(&self) -> RelayStatus {
+        if !self.available() {
+            return self.status();
+        }
         self.state().cancel.store(true, Ordering::Relaxed);
         self.status()
     }
 
     /// A client token pasted from the relay's page, kept for the relay in Settings.
     pub fn paste_token(&self, req: RelayTokenRequest) -> CmdResult<RelayStatus> {
+        if !self.available() {
+            return Err(not_available());
+        }
         let prefs = self.load_prefs();
         let relay = RelayAddress::parse_setting(&prefs.address).map_err(|_| {
             err(
@@ -1951,6 +2051,9 @@ impl RelayHost {
     /// answer the delete ([`SignedOutStore`]): that is reported, and the token, if it is still
     /// there, is ignored and removed again later.
     pub fn sign_out(&self) -> CmdResult<RelayStatus> {
+        if !self.available() {
+            return Err(not_available());
+        }
         self.state().cancel.store(true, Ordering::Relaxed);
         self.change_stopping(RelayBlock::SignedOut.describe(), || {
             let prefs = self.load_prefs();
@@ -1986,6 +2089,9 @@ impl RelayHost {
 
     /// Connect again now. Reads the keyring again too (a locked keyring unlocked since).
     pub fn retry(&self) -> RelayStatus {
+        if !self.available() {
+            return self.status();
+        }
         self.change(|| {
             {
                 let mut c = lock(&self.inner.secrets);
@@ -2002,6 +2108,12 @@ impl RelayHost {
 
     /// A join link for the confirm dialog. Changes nothing.
     pub fn parse_link(&self, link: &str) -> RelayLinkCheck {
+        if !self.available() {
+            return RelayLinkCheck {
+                join: None,
+                refused: Some(RelayLinkRefusal::not_available()),
+            };
+        }
         let j = match starorg_relay::parse_join_link(link) {
             Ok(j) => j,
             Err(e) => {
@@ -2038,6 +2150,9 @@ impl RelayHost {
     /// it is turned off ([`turns_sharing_off`]): data never goes to a room the user has not
     /// switched sharing on for.
     pub fn accept_join(&self, link: &str) -> CmdResult<RelayStatus> {
+        if !self.available() {
+            return Err(not_available());
+        }
         let j = starorg_relay::parse_join_link(link)
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
         // The settings are read, changed and saved in one step ([`Self::change`]): a Stop
@@ -2281,3 +2396,5 @@ pub mod fake {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_off;

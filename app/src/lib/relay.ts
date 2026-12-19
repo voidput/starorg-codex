@@ -6,6 +6,15 @@
 import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkCheck, RelayPendingLink, RelayPreview, RelayPublisher, RelayStatus } from './contract/relay';
 import type { StatusTone } from './format';
 
+/**
+ * Sharing with a relay is part of this build (`RelayStatus.available`; off in release builds for
+ * now). Fails closed: no status yet, or one without the field, counts as not available, so no
+ * relay control or relay sentence shows until the backend said it may.
+ */
+export function relayAvailable(s: Pick<RelayStatus, 'available'> | null | undefined): boolean {
+  return s?.available === true;
+}
+
 /** The Settings card's anchor (Settings → Advanced → Experimental → Share with a relay). */
 export const RELAY_SECTION = 'telemetry-relay';
 
@@ -140,9 +149,19 @@ export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' |
  * The relay host live data goes to while sharing is on with at least one kind of data chosen,
  * else null (nothing leaves the PC through the relay). For Settings' privacy lines.
  */
-export function relaySendsTo(s: Pick<RelayStatus, 'settings' | 'groups' | 'host'> | null | undefined): string | null {
-  if (!s?.settings.enabled || !Array.isArray(s.groups) || !s.groups.some((g) => g.sends)) return null;
+export function relaySendsTo(s: Pick<RelayStatus, 'available' | 'settings' | 'groups' | 'host'> | null | undefined): string | null {
+  if (!relayAvailable(s) || !s?.settings.enabled || !Array.isArray(s.groups) || !s.groups.some((g) => g.sends)) return null;
   return s.host || 'your relay';
+}
+
+/**
+ * Which privacy note the Live telemetry page shows: `local` (nothing leaves this PC; also every
+ * build without the relay), `sharing` (the chosen data goes to the relay) or `nothing_chosen`
+ * (sharing is on but no kind of data is chosen).
+ */
+export function sharingNote(s: Pick<RelayStatus, 'available' | 'settings' | 'groups'> | null | undefined): 'local' | 'sharing' | 'nothing_chosen' {
+  if (!relayAvailable(s) || !s?.settings.enabled) return 'local';
+  return Array.isArray(s.groups) && s.groups.some((g) => g.sends) ? 'sharing' : 'nothing_chosen';
 }
 
 /** Docked beside the page from this width of the screen's area (px), else over it with a dimmed page. */
@@ -154,9 +173,9 @@ export function drawerMode(areaWidth: number): 'dock' | 'overlay' {
   return areaWidth >= DRAWER_DOCK_MIN ? 'dock' : 'overlay';
 }
 
-/** The Live telemetry strip's indicator: only while the relay is on. */
-export function indicatorView(s: Pick<RelayStatus, 'publisher' | 'blocked_by' | 'settings'> | null): { tone: StatusTone; label: string; hint: string } | null {
-  if (!s || !s.settings.enabled) return null;
+/** The Live telemetry strip's indicator: only while the relay is on (and in this build). */
+export function indicatorView(s: Pick<RelayStatus, 'available' | 'publisher' | 'blocked_by' | 'settings'> | null): { tone: StatusTone; label: string; hint: string } | null {
+  if (!s || !relayAvailable(s) || !s.settings.enabled) return null;
   const { view, blocked } = statusSentence(s);
   if (s.publisher.state === 'off') return { tone: blocked.length ? 'warning' : 'muted', label: 'Relay: not sharing', hint: view.sentence };
   if (s.publisher.state === 'connected') return { tone: 'success', label: `Sharing to ${s.publisher.room}`, hint: view.sentence };

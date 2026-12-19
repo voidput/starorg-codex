@@ -18,6 +18,10 @@
 //!   `relay_accept_join` (called only after the user confirmed) parses the link again, saves
 //!   the address and room and keeps the invite in the keyring. It never turns on telemetry,
 //!   the relay or a data group, and never carries or sets a token.
+//! - Not in every build: without the app's `relay` feature (`crate::relay::RELAY_AVAILABLE`,
+//!   off in release builds) `relay_status` says `available: false` and nothing else, every
+//!   command that would change something fails with `not-implemented`, and a join link is
+//!   refused (`not_available`). The window then shows no relay control.
 
 use super::types::*;
 use super::{BackendState, run};
@@ -208,6 +212,9 @@ pub struct RelayPreview {
 /// Settings -> Live telemetry -> "Share with a relay".
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RelayStatus {
+    /// Sharing with a relay is part of this build. `false`: every other field is empty and
+    /// the window shows no relay control (`crate::relay::RELAY_AVAILABLE`).
+    pub available: bool,
     pub settings: RelaySettings,
     /// Why the saved address cannot be used (`null` when it can, or when it is empty).
     pub address_error: Option<String>,
@@ -234,6 +241,29 @@ pub struct RelayStatus {
     pub preview: Option<RelayPreview>,
     /// What is never sent, whatever is switched on.
     pub never_sent: Vec<String>,
+}
+
+impl RelayStatus {
+    /// The status of a build without the relay: nothing read, everything off and empty.
+    pub fn unavailable() -> Self {
+        Self {
+            available: false,
+            settings: RelaySettings::default(),
+            address_error: None,
+            origin: None,
+            host: None,
+            door: None,
+            sign_in: RelaySignIn::default(),
+            telemetry_on: false,
+            live: false,
+            publisher: RelayPublisher::Off,
+            frames_sent: 0,
+            blocked_by: Vec::new(),
+            groups: Vec::new(),
+            preview: None,
+            never_sent: Vec::new(),
+        }
+    }
 }
 
 /// Payload of [`RELAY_EVENT`]: the connection changed, or frames went out (at most once a
@@ -280,12 +310,20 @@ pub struct RelayJoinView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RelayLinkRefusal {
     /// `not_a_join_link`, `unsupported_version`, `missing`, `duplicate`, `bad_relay`,
-    /// `bad_room` or `bad_invite`.
+    /// `bad_room`, `bad_invite` or `not_available` (a build without the relay).
     pub reason: String,
     pub message: String,
 }
 
 impl RelayLinkRefusal {
+    /// Every link, in a build without the relay.
+    pub fn not_available() -> Self {
+        Self {
+            reason: "not_available".into(),
+            message: crate::relay::NOT_AVAILABLE.into(),
+        }
+    }
+
     pub fn of(e: &starorg_relay::LinkError) -> Self {
         use starorg_relay::LinkError as E;
         let reason = match e {
