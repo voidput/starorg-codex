@@ -6,8 +6,8 @@
 //! |---|---|
 //! | `characters.json` | Characters seen in this channel's logs, keyed by `geid`; merged ids (`aliases`) and the store repair version |
 //! | `<geid>.json` | That character's owned set |
-//! | `unattributed.json` | Blueprints seen before any login line in their log file |
-//! | `scan.json` | Per log file: size, mtime, head hash, offset, character at the offset |
+//! | `unattributed.json` | Blueprints no character line of their log file names (see [`logscan`]) |
+//! | `scan.json` | Attribution rule version; per log file: size, mtime, head hash, offset, character at the offset, other character lines seen |
 //! | `import.json` | The last Smart Citizen export imported (path), for a re-import |
 //! | `backups/<time>-<reason>/` | Copies of the JSON files above, taken before a merge, the one-time repair or a re-scan; never removed automatically |
 //!
@@ -330,7 +330,7 @@ pub struct Character {
     pub account_id: Option<String>,
     /// Latest name seen.
     pub name: String,
-    /// Time of the newest `STATE_CURRENT` line (log time, RFC 3339).
+    /// Time of the newest character line that counted for it (log time, RFC 3339).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<String>,
 }

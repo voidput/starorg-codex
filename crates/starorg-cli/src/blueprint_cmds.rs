@@ -278,6 +278,15 @@ pub(crate) fn print_scan(g: &GlobalOpts, ch: &str, store: &Store, r: &ScanReport
     if r.out_of_time {
         line.push_str(" (out of time; the rest next run)");
     }
+    if r.reread {
+        line.push_str("; every log read again once (new character-line rule)");
+    }
+    if r.claimed > 0 {
+        line.push_str(&format!(
+            "; {} unattributed blueprints credited to a character",
+            r.claimed
+        ));
+    }
     println!("{line}");
     for (who, name) in &r.new_blueprints {
         println!(

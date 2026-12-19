@@ -404,7 +404,15 @@ each layer comes from.
   with the chance per run when the game data gives it. Each mission shows its in-game title
   (or its contract record when it has none), the faction it pays reputation with, the star
   system when the game data names one, the type (Chain, Once only), the standing it requires,
-  and the in-game MISSION DETAILS odds with the pool size. **Also awards** lists the mission's
+  and the in-game MISSION DETAILS odds with the pool size. A pool mission also says how many of
+  the blueprints the mission awards are still new to you (*3 of the 5 blueprints this mission
+  awards are still new to you*; maybe owned counts as new). That count covers the whole mission,
+  every pool and award of it, so it can be larger than the pool on the card. It is the same
+  count as **N missing** in the Plan's Missions list with no filter and no search; with one on,
+  the Missions list counts only the blueprints they keep and can show fewer. A blueprint you
+  already own has nothing to win, so its detail says **Where it comes from** instead: no best
+  bet and no chance, each mission saying what is left for you there (*Nothing new for you
+  here: you own all 5*), with the pool facts for reference. **Also awards** lists the mission's
   other blueprints: click one to show it. With Developer mode on, **Find in Explorer**
   searches the Explorer for the contract's record. A blueprint no mission awards says so;
   until a build's contracts have been read (a local read of the game data) its missions are
@@ -416,7 +424,9 @@ each layer comes from.
 - **Where ownership comes from:**
   - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. Only the game's own
     notification line counts, not the same words inside another line (such as a channel name
-    another player chose). The app reads new lines when you open Blueprints; on Linux the
+    another player chose). It goes to the character the log's login line names; when a log
+    only names one character without marking it current (seen on game build 5.0), that
+    character gets it, and when it names several none does (shown as unattributed). The app reads new lines when you open Blueprints; on Linux the
     post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
     On Windows, a scheduled task can scan and re-apply for you
     ([windows](windows.md#after-playing-blueprints-and-re-apply)).

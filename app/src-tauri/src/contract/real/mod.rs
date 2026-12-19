@@ -1709,6 +1709,18 @@ impl RealBackend {
         if r.disabled {
             return;
         }
+        if r.claimed > 0 {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &format!(
+                    "Credited {} unattributed blueprint{} to a character (logs read again once)",
+                    r.claimed,
+                    if r.claimed == 1 { "" } else { "s" }
+                ),
+            );
+        }
         if !r.new_blueprints.is_empty() {
             self.log(
                 LogLevel::Info,

@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_PREFS, missionTitle, query, type FinderPrefs } from '../src/lib/bpfinder.ts';
-import { missionKeys, missionList, missionSummary, missionWhere } from '../src/lib/bpmissions.ts';
+import { leftText, missionKeys, missionLeft, missionList, missionSummary, missionWhere, tally } from '../src/lib/bpmissions.ts';
+import { missionIndex } from '../src/lib/bpdetail.ts';
 import type { BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintOwner, BlueprintRow } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -97,4 +98,109 @@ test('search: a mission by its own words lists everything it awards; a blueprint
   assert.deepEqual(by('alpha'), [['Loud Job', ['Alpha Rifle']], ['Quiet Job', ['Alpha Rifle']]]);
   assert.deepEqual(by('quiet plate'), [['Quiet Job', ['Bravo Plate']]]);
   assert.deepEqual(by('zz'), []);
+});
+
+// What a mission still holds for you: the detail's mission cards.
+
+test('tally: maybe counts as missing and is told apart', () => {
+  assert.deepEqual(tally(['owned', 'maybe', 'none', 'owned']), { total: 4, owned: 2, missing: 2, maybe: 1 });
+  assert.deepEqual(tally([]), { total: 0, owned: 0, missing: 0, maybe: 0 });
+});
+
+test('leftText: nothing new, or K of N the mission awards still new (no pool claim)', () => {
+  assert.equal(leftText({ total: 5, owned: 5, missing: 0, maybe: 0 }), 'Nothing new for you here: you own all 5');
+  assert.equal(leftText({ total: 1, owned: 1, missing: 0, maybe: 0 }), 'Nothing new for you here: you own it');
+  assert.equal(leftText({ total: 5, owned: 2, missing: 3, maybe: 1 }), '3 of the 5 blueprints this mission awards are still new to you');
+  assert.equal(leftText({ total: 2, owned: 1, missing: 1, maybe: 0 }), '1 of the 2 blueprints this mission awards is still new to you');
+  assert.equal(leftText({ total: 1, owned: 0, missing: 1, maybe: 0 }), 'The one blueprint this mission awards is still new to you');
+});
+
+test('missionLeft: every blueprint the mission awards on the channels, the shown one included', () => {
+  const data = synth(
+    [
+      mk('Alpha Rifle', { owners: [owner('p')], earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      mk('Bravo Rifle', { maybe: [owner('p')], earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      mk('Charlie Rifle', { owners: [owner('p')], earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      mk('Delta Rifle', { earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      // Another build only: not counted on LIVE.
+      mk('Echo Rifle', { channels: ['PTU'], earn: [earn(0, { channels: ['PTU'] })], earn_read: ['PTU'] }),
+      mk('Foxtrot Rifle', { owners: [owner('p')], earn: [earn(1, { award: 'guaranteed', odds: 'Guaranteed', pool: '1' })] }),
+    ],
+    [mission('Pool Job'), mission('Sure Job')],
+  );
+  const idx = missionIndex(data);
+  const byKey = new Map(data.rows.map((r) => [r.key, r]));
+  const rowOf = (k: string) => byKey.get(k);
+  const left = missionLeft(data, idx, 0, LIVE, rowOf, ANY);
+  assert.deepEqual(left, { total: 4, owned: 2, missing: 2, maybe: 1 });
+  assert.equal(leftText(left), '2 of the 4 blueprints this mission awards are still new to you');
+  const sure = missionLeft(data, idx, 1, LIVE, rowOf, ANY);
+  assert.equal(leftText(sure), 'Nothing new for you here: you own it');
+  // Another character picked: nothing of p's counts.
+  assert.deepEqual(missionLeft(data, idx, 0, LIVE, rowOf, { ownerChans: LIVE, chars: ['q'] }), { total: 4, owned: 0, missing: 4, maybe: 0 });
+  // The Plan's Missions list says the same numbers for the same mission.
+  const plan = missionList(data, data.rows, ANY, LIVE, '', 'all').find((m) => m.mission.title === 'Pool Job')!;
+  assert.deepEqual({ total: plan.total, owned: plan.owned, missing: plan.missing, maybe: plan.maybe }, left);
+});
+
+test('the detail and the Plan agree on every mission of the samples', () => {
+  const idx = missionIndex(sample);
+  const byKey = new Map(sample.rows.map((r) => [r.key, r]));
+  const list = missionList(sample, base(sample), ANY, LIVE, '', 'all');
+  assert.ok(list.length > 0);
+  for (const m of list) {
+    const i = sample.missions.indexOf(m.mission);
+    const l = missionLeft(sample, idx, i, LIVE, (k) => byKey.get(k), ANY);
+    assert.deepEqual({ total: m.total, owned: m.owned, missing: m.missing, maybe: m.maybe }, l, missionTitle(m.mission));
+  }
+});
+
+test('missionLeft counts the whole mission, not the pool on the card: one title with two pools', () => {
+  const pool = (n: string) => earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: n });
+  const data = synth(
+    [
+      // A pool of 3 and a pool of 2 under one mission.
+      mk('Alpha Rifle', { owners: [owner('p')], earn: [pool('3')] }),
+      mk('Bravo Rifle', { earn: [pool('3')] }),
+      mk('Charlie Rifle', { earn: [pool('3')] }),
+      mk('Delta Plate', { earn: [pool('2')] }),
+      mk('Echo Plate', { earn: [pool('2')] }),
+    ],
+    [mission('Two Pool Job')],
+  );
+  const byKey = new Map(data.rows.map((r) => [r.key, r]));
+  const left = missionLeft(data, missionIndex(data), 0, LIVE, (k) => byKey.get(k), ANY);
+  assert.deepEqual(left, { total: 5, owned: 1, missing: 4, maybe: 0 });
+  const text = leftText(left);
+  assert.equal(text, '4 of the 5 blueprints this mission awards are still new to you');
+  assert.ok(!/pool/.test(text), 'a count over both pools names no pool');
+});
+
+test('missionLeft groups like the Plan: one title interned twice is one mission', () => {
+  // The same mission twice in the payload (its facts differ between LIVE and PTU).
+  const data = synth(
+    [
+      mk('Alpha Rifle', { channels: ['LIVE', 'PTU'], owners: [owner('p')], earn: [earn(0), earn(1, { channels: ['PTU'] })], earn_read: ['LIVE', 'PTU'] }),
+      mk('Bravo Rifle', { channels: ['LIVE', 'PTU'], earn: [earn(0)], earn_read: ['LIVE', 'PTU'] }),
+      mk('Charlie Rifle', { channels: ['PTU'], earn: [earn(1, { channels: ['PTU'] })], earn_read: ['PTU'] }),
+    ],
+    [mission('Twice Job', { systems: ['Nyx'] }), mission('Twice Job', { systems: ['Nyx', 'Pyro'] })],
+  );
+  const both = new Set(['LIVE', 'PTU']);
+  const ctx = { ownerChans: both, chars: [] as string[] };
+  const byKey = new Map(data.rows.map((r) => [r.key, r]));
+  const idx = missionIndex(data);
+  const plan = missionList(data, data.rows, ctx, both, '', 'all');
+  assert.equal(plan.length, 1);
+  const want = { total: plan[0]!.total, owned: plan[0]!.owned, missing: plan[0]!.missing, maybe: plan[0]!.maybe };
+  assert.deepEqual(want, { total: 3, owned: 1, missing: 2, maybe: 0 });
+  for (const i of [0, 1]) assert.deepEqual(missionLeft(data, idx, i, both, (k) => byKey.get(k), ctx), want, `index ${i}`);
+});
+
+test('with a filter on, the Plan counts what the filter keeps; the detail the whole mission', () => {
+  const data = synth([mk('Alpha Rifle', { earn: [earn(0)] }), mk('Bravo Plate', { kind: 'armor', earn: [earn(0)] })], [mission('Mixed Job')]);
+  const byKey = new Map(data.rows.map((r) => [r.key, r]));
+  const [plan] = missionList(data, data.rows.filter((r) => r.kind === 'fps-weapon'), ANY, LIVE, '', 'all');
+  assert.equal(plan!.total, 1);
+  assert.equal(missionLeft(data, missionIndex(data), 0, LIVE, (k) => byKey.get(k), ANY).total, 2);
 });

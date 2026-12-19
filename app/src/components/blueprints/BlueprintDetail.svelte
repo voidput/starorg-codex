@@ -3,8 +3,11 @@
    * The one detail of a blueprint, the same in every view (Table: the expanded row; Collection:
    * the slide-over; Plan: the right pane). "How to get it": every mission that awards it, surest
    * first, the first one the best bet, each with its faction, system, odds and what else it
-   * awards (click to show that one); then who owns it (first in Owned mode). Not aria-live: a
-   * selection change is announced by the page's short status line.
+   * awards (click to show that one); then who owns it (first in Owned mode). A blueprint the
+   * counted characters already own has nothing to win: "Where it comes from" lists the same
+   * missions without a best bet or odds, each saying what is still new to you there (whether
+   * the game leaves owned blueprints out of a draw is not known, so no new chance is claimed).
+   * Not aria-live: a selection change is announced by the page's short status line.
    */
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import ChannelBadge from '@/components/common/ChannelBadge.svelte';
@@ -12,6 +15,7 @@
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
   import { AWARD_TEXT, missionFacts, oddsText, routes, siblings, type Route } from '@/lib/bpdetail';
+  import { leftText, missionLeft } from '@/lib/bpmissions';
   import { missionTitle, sourceText } from '@/lib/bpfinder';
   import { awardTag, chanceText, ownState, ownersOf, type FinderCtx } from '@/lib/bpviews';
   import type { BlueprintRow } from '@/lib/contract/types';
@@ -27,6 +31,8 @@
   const sure = $derived(owners.filter((o) => !o.maybe));
   const maybes = $derived(owners.filter((o) => o.maybe));
   const own = $derived(ownState(r, ctx));
+  /** Owned: nothing to win, so no best bet and no odds. */
+  const had = $derived(own === 'owned');
   const whose = $derived(ctx.chars.length ? ctx.chars.map(ctx.charName).join(', ') : 'any of your characters');
   const SIB_MAX = 8;
   let moreSibs = $state<Record<string, boolean>>({});
@@ -38,7 +44,7 @@
   const uid = $props.id();
 
   const findMission = (generator: string) => dev.findRecord(generator, () => app.go('explorer'));
-  const summary = (rs: Route[]) => `${rs.length} mission${rs.length === 1 ? '' : 's'}${rs.length > 1 ? ', surest first' : ''}`;
+  const summary = (rs: Route[]) => `${rs.length} mission${rs.length === 1 ? '' : 's'}${rs.length > 1 && !had ? ', surest first' : ''}`;
 </script>
 
 {#snippet facts(x: Route)}
@@ -76,6 +82,18 @@
         <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => (moreSibs = { ...moreSibs, [sk]: true })}>+{sibs.length - SIB_MAX} more</button>
       {/if}
     </div>
+  {/if}
+{/snippet}
+
+{#snippet left(x: Route)}
+  {#if x.mission}
+    {@const l = missionLeft(ctx.data, ctx.missionsBy, x.earn.mission, ctx.earnChans, ctx.rowOf, ctx)}
+    {#if had || (x.earn.award !== 'guaranteed' && l.total > 1)}
+      <p class={cn('flex flex-wrap items-center gap-1.5 text-[12.5px]', had && !l.missing ? 'text-muted-foreground' : 'text-foreground/90')}>
+        <span class={cn(l.missing && 'font-semibold')}>{leftText(l)}</span>
+        {#if l.maybe}<span class="text-muted-foreground inline-flex items-center gap-1">· {l.maybe}<OwnMark state="maybe" class="h-4 px-1 text-[10px]" /></span>{/if}
+      </p>
+    {/if}
   {/if}
 {/snippet}
 
@@ -133,7 +151,7 @@
 
   <section class="grid gap-2" aria-labelledby="{uid}-how">
     <h3 id="{uid}-how" class="text-muted-foreground flex items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.12em] uppercase">
-      {own === 'owned' && ctx.mode === 'owned' ? 'How to get it again' : 'How to get it'}
+      {had ? 'Where it comes from' : 'How to get it'}
       {#if list && list.length}<span class="font-sans text-[11.5px] font-normal tracking-normal normal-case">{summary(list)}</span>{/if}
       <span class="bg-border h-px flex-1" aria-hidden="true"></span>
     </h3>
@@ -145,17 +163,18 @@
       <ol class={cn('grid items-start gap-2', wide && '2xl:grid-cols-2')}>
         {#each list as x, i (`${x.earn.mission}/${x.earn.award}/${i}`)}
           {@const tag = awardTag(x)}
-          {@const odds = chanceText(x.chance)}
+          {@const odds = had ? null : chanceText(x.chance)}
+          {@const best = i === 0 && !had}
           {@const title = x.mission ? missionTitle(x.mission) : 'A mission this list does not have (reload the page)'}
           <li
-            class={cn('relative grid gap-1.5 rounded-[10px] border py-3 pr-4 pl-14', i === 0 ? 'border-[color-mix(in_srgb,var(--c)_50%,transparent)] bg-[color-mix(in_srgb,var(--c)_7%,var(--card))]' : 'bg-background/30', i === 0 && wide && '2xl:col-span-2')}
+            class={cn('relative grid gap-1.5 rounded-[10px] border py-3 pr-4 pl-14', best ? 'border-[color-mix(in_srgb,var(--c)_50%,transparent)] bg-[color-mix(in_srgb,var(--c)_7%,var(--card))]' : 'bg-background/30', best && wide && '2xl:col-span-2')}
             style="--c: {TONE_VAR[tag.tone]}"
           >
             <span
-              class={cn('absolute top-3 left-3.5 grid place-items-center rounded-full font-mono font-bold', i === 0 ? 'text-primary-foreground size-8 bg-(--c) text-[14px]' : 'size-7 border-[1.5px] border-(--c) text-(--c) text-[12px]')}
+              class={cn('absolute top-3 left-3.5 grid place-items-center rounded-full font-mono font-bold', best ? 'text-primary-foreground size-8 bg-(--c) text-[14px]' : 'size-7 border-[1.5px] border-(--c) text-(--c) text-[12px]')}
               aria-hidden="true">{i + 1}</span
             >
-            {#if i === 0}
+            {#if best}
               <div class="flex flex-wrap items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.12em] text-(--c) uppercase">Best bet <AwardBadge tone={tag.tone} label={tag.label} hint={tag.hint} class="font-sans tracking-normal normal-case" />{@render extras(x)}</div>
               <h4 class={cn('text-[15.5px] leading-snug font-bold', !x.mission?.title && 'font-mono text-[13px]')} title={x.mission?.record}><Hl text={title} q={ctx.search} /></h4>
             {:else}
@@ -164,8 +183,9 @@
                 <span class="flex flex-wrap items-center gap-2">{@render extras(x)}<AwardBadge tone={tag.tone} label={tag.label} hint={tag.hint} />{#if odds}<span class="text-muted-foreground font-mono text-[11px]">{odds} per run</span>{/if}</span>
               </div>
             {/if}
+            {@render left(x)}
             {@render facts(x)}
-            {#if i === 0 && odds}
+            {#if best && odds}
               <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span class="min-w-10 font-mono text-[12px] font-semibold text-(--c)">{odds}</span>
                 <span class="bg-secondary h-1.5 max-w-56 min-w-24 flex-1 overflow-hidden rounded-full" aria-hidden="true"><span class="block h-full rounded-full bg-(--c)" style="width: {Math.max(3, (x.chance ?? 0) * 100)}%"></span></span>
@@ -177,7 +197,7 @@
           </li>
         {/each}
       </ol>
-      {#if list[0]!.earn.award === 'chance'}
+      {#if !had && list[0]!.earn.award === 'chance'}
         {@const p = list[0]!.chance}
         <p class="text-muted-foreground text-[12px]">No guaranteed mission.{p ? ` At ${chanceText(p)} per completion, expect about ${Math.max(1, Math.round(1 / p))} runs of the best bet.` : ''}</p>
       {/if}
