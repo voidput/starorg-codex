@@ -1807,7 +1807,7 @@ fn setup_writes_the_wizards_component_tag_placement() {
     assert_eq!(core.tags.components.placement, "suffix");
     assert_eq!(core.tags.ship_weapons.placement, "prefix");
 
-    // The default stays prefix: the plain preset.
+    // Prefix (also what a request without the field means): the plain preset.
     f.backend.setup(req("PTU", TagPlacement::Prefix)).unwrap();
     let ptu = f
         .backend
@@ -1818,6 +1818,48 @@ fn setup_writes_the_wizards_component_tag_placement() {
         .unwrap();
     assert_eq!(ptu.tags.components.placement, TagPlacement::Prefix);
     assert_eq!(ptu.preset, Some(Preset::Recommended));
+}
+
+/// The wizard's default (tags after the name) with "Fix known text bugs" off: both changes
+/// land in the one profile setup writes.
+#[test]
+fn setup_with_suffix_and_fixes_off_writes_both() {
+    let f = Fake::new();
+    let req = |channel: &str, fix_known_bugs, placement| SetupRequest {
+        install: f.install_id(),
+        channels: vec![ChannelConsent {
+            channel: channel.into(),
+            consent: true,
+            switch_language: false,
+        }],
+        preset: Preset::Minimal,
+        fix_known_bugs,
+        component_tag_placement: placement,
+    };
+    f.backend
+        .setup(req("LIVE", false, TagPlacement::Suffix))
+        .unwrap();
+    // PTU: the plain preset as setup writes it, to compare with.
+    f.backend
+        .setup(req("PTU", true, TagPlacement::Prefix))
+        .unwrap();
+    let plain = f
+        .backend
+        .get_profile(ChannelRef {
+            install: f.install_id(),
+            channel: "PTU".into(),
+        })
+        .unwrap();
+    assert_eq!(plain.preset, Some(Preset::Minimal));
+    let p = f.backend.get_profile(f.live()).unwrap();
+    assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
+    assert!(!p.patches_disabled.is_empty(), "{p:?}");
+    assert!(!p.ships, "still the Minimal preset otherwise");
+    let mut back = p.clone();
+    back.tags.components.placement = TagPlacement::Prefix;
+    back.patches_disabled.clear();
+    back.preset = Some(Preset::Minimal);
+    assert_eq!(back, plain);
 }
 
 #[test]

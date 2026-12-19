@@ -90,33 +90,35 @@ test('Review says what the update check sends', () => {
   assert.equal(noRepos.find((r) => r.label === 'Patch repositories')!.value, 'Off (no request)');
 });
 
-test('component name tags go before the name unless the user picks after, and setup gets the choice', () => {
+test('the wizard starts with component name tags after the name, and setup gets the choice', () => {
   const d = emptyDraft();
-  assert.equal(d.component_tag_placement, 'prefix');
+  assert.equal(d.component_tag_placement, 'suffix', 'the wizard default (presets and older callers stay prefix)');
   const install = samples.overview_first_run.installs[0];
-  assert.equal(request(d, install).component_tag_placement, 'prefix');
-  d.component_tag_placement = 'suffix';
+  assert.equal(request(d, install).component_tag_placement, 'suffix', 'sent explicitly, never left to the Rust default');
+  d.component_tag_placement = 'prefix';
   const req = request(d, install);
-  assert.equal(req.component_tag_placement, 'suffix');
+  assert.equal(req.component_tag_placement, 'prefix');
   assert.equal(req.preset, d.preset, 'the preset is sent as before');
-  assert.deepEqual(TAG_PLACEMENTS.map((t) => t.id), ['prefix', 'suffix']);
+  assert.deepEqual(TAG_PLACEMENTS.map((t) => t.id), ['suffix', 'prefix'], 'the default is listed first');
   assert.equal(placementSummary('prefix'), 'Before the name ([M-S2-C] Bracer)');
   assert.equal(placementSummary('suffix'), 'After the name (Bracer [M-S2-C])');
 });
 
-test('a draft saved before the tag placement was asked resumes with tags before the name', () => {
+test('a draft saved before the tag placement was asked resumes with the wizard default (after the name)', () => {
   const store = new Map<string, string>();
   const g = globalThis as { localStorage?: unknown };
   const before = g.localStorage;
   g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
   try {
+    // Nothing was chosen yet, so the new default applies.
     const { component_tag_placement: _, ...old } = emptyDraft();
     store.set('starorg:setup-draft', JSON.stringify({ ...old, preset: 'minimal', reached: 2 }));
     const d = loadDraft()!;
-    assert.equal(d.component_tag_placement, 'prefix');
+    assert.equal(d.component_tag_placement, 'suffix');
     assert.equal(d.preset, 'minimal');
-    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), component_tag_placement: 'suffix' }));
-    assert.equal(loadDraft()!.component_tag_placement, 'suffix');
+    // A saved choice is kept.
+    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), component_tag_placement: 'prefix' }));
+    assert.equal(loadDraft()!.component_tag_placement, 'prefix');
   } finally {
     g.localStorage = before;
   }

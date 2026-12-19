@@ -95,7 +95,7 @@
     <fieldset class="grid gap-2" aria-describedby="tag-placement-hint">
       <legend class="mb-1 font-semibold">Component name tags</legend>
       <p id="tag-placement-hint" class="text-muted-foreground -mt-1 text-[12.5px]">
-        Component names get a short tag with their class, size and grade. Choose where it goes.
+        Component names get a short tag with their class, size and grade. After the name is the default.
       </p>
       <div class="grid gap-2 sm:grid-cols-2">
         {#each TAG_PLACEMENTS as t (t.id)}

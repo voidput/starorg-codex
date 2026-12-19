@@ -28,8 +28,10 @@ export interface Draft {
   channels: Record<string, ChannelChoice>;
   preset: Preset;
   fix_known_bugs: boolean;
-  /** Component name tag before or after the item name (Enhancements step). A draft saved
-   *  before this was asked has none: loadDraft fills in the default (before). */
+  /** Component name tag before or after the item name (Enhancements step). The wizard
+   *  starts with after (suffix); a draft saved before this was asked has none, and loadDraft
+   *  fills in that default too (nothing was chosen yet). A SetupRequest without the field
+   *  still means prefix in Rust, so older callers are unchanged. */
   component_tag_placement: TagPlacement;
   /** App settings asked in setup; null until seeded from the saved Settings (or the defaults). */
   prefs: Prefs | null;
@@ -45,7 +47,7 @@ const KEY = 'starorg:setup-draft';
 const LEGACY_SOURCE_STEP = 2;
 
 export function emptyDraft(): Draft {
-  return { install: null, channels: {}, preset: 'recommended', fix_known_bugs: true, component_tag_placement: 'prefix', prefs: null, reached: 0, replace_ack: null };
+  return { install: null, channels: {}, preset: 'recommended', fix_known_bugs: true, component_tag_placement: 'suffix', prefs: null, reached: 0, replace_ack: null };
 }
 
 export function loadDraft(): Draft | null {
@@ -170,10 +172,11 @@ export function request(d: Draft, install: InstallSummary): SetupRequest {
   };
 }
 
-/** The Enhancements step's tag placement choice, with a sample name for each. */
+/** The Enhancements step's tag placement choice, with a sample name for each; the first is
+ *  the wizard's default. */
 export const TAG_PLACEMENTS: { id: TagPlacement; title: string; example: string }[] = [
-  { id: 'prefix', title: 'Before the name', example: '[M-S2-C] Bracer' },
   { id: 'suffix', title: 'After the name', example: 'Bracer [M-S2-C]' },
+  { id: 'prefix', title: 'Before the name', example: '[M-S2-C] Bracer' },
 ];
 
 /** Review text for the tag placement. */
