@@ -28,6 +28,12 @@
       busy = false;
     }
   }
+  const summary = $derived.by(() => {
+    const all = report?.sections.flatMap((x) => x.checks) ?? [];
+    const warn = all.filter((c) => c.level === 'warn').length;
+    const err = all.filter((c) => c.level === 'error').length;
+    return `${all.length} checks${err ? `, ${err} ${err === 1 ? 'problem' : 'problems'}` : ''}${warn ? `, ${warn} ${warn === 1 ? 'warning' : 'warnings'}` : ''}${!err && !warn ? ', all fine' : ''}.`;
+  });
   const lv: Record<CheckLevel, { icon: typeof Info; label: string; cls: string }> = {
     ok: { icon: CircleCheck, label: 'OK', cls: 'text-success' },
     info: { icon: Info, label: 'Info', cls: 'text-muted-foreground' },
@@ -38,16 +44,17 @@
 
 <Card.Root id="diagnostics">
   <Card.Header>
-    <Card.Title tabindex={-1}>Diagnostics</Card.Title>
-    <Card.Description>Checks installs, paths, other tools' traces and the graphics session. Changes nothing. Shown here as is; the export replaces personal values.</Card.Description>
+    <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Diagnostics</Card.Title>
+    <Card.Description>Checks installs, paths, other tools' traces and the graphics session. Changes nothing.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     <div class="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" disabled={busy} onclick={run}><Stethoscope aria-hidden="true" /> {report ? 'Run again' : 'Run doctor'}</Button>
       <Button variant="outline" size="sm" onclick={() => (diag = true)}><FileDown aria-hidden="true" /> Export diagnostics</Button>
+      <span class="text-muted-foreground text-xs" role="status">{report ? summary : 'The export replaces personal values; the doctor shows them here as they are.'}</span>
     </div>
     {#if report}
-      <div class="grid gap-3" aria-live="polite">
+      <div class="grid gap-3">
         {#each report.sections as s (s.title)}
           <section aria-label={s.title}>
             <h3 class="eyebrow text-muted-foreground mb-1">{s.title}</h3>

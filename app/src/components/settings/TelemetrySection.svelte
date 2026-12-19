@@ -38,6 +38,11 @@
   import Radio from '@lucide/svelte/icons/radio';
   import { relay } from '@/lib/stores/relay.svelte';
   import { cn } from '@/lib/utils';
+  import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
+  import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
+
+  let introMore = $state(false);
+  let stepsOpen = $state(false);
 
   $effect(() => {
     if (!telemetry.status) void telemetry.load();
@@ -155,17 +160,15 @@
         <span class="text-[13px] font-medium">Live telemetry</span>
         <Segmented ariaLabel="Live telemetry" size="sm" options={MODES} value={mode} disabled={telemetry.busy || (mode === 'off' && !target)} onchange={setMode} />
       </div>
-      <p class="text-[12px]" role="note">{TELEMETRY_LOCAL}</p>
-      <p class="text-muted-foreground text-[12px]">
-        Shows your health, ship, fuel and shields while you play, read from Star Citizen's own local service on this computer (127.0.0.1). For game builds 5.0 and newer only (PTU today, LIVE once it reaches 5.0).
-      </p>
-      <p class="text-muted-foreground text-[12px]">
-        Each part is its own choice and off by default; turning one on never turns on another: <strong class="font-medium">Metrics</strong> or <strong class="font-medium">Metrics + actions</strong> here, then <strong class="font-medium">Record sessions</strong>, <strong class="font-medium">Read Game.log events</strong> (with People and Shard history) and <strong class="font-medium">Notifications</strong> below.
-      </p>
+      <p class="text-muted-foreground text-xs">Health, ship, fuel and shields while you play, read from the game on this PC. Nothing leaves this PC. <DetailsToggle controls="tele-intro-more" bind:open={introMore} /></p>
+      <DetailsPanel id="tele-intro-more" open={introMore}>
+        <p>{TELEMETRY_LOCAL} It reads Star Citizen's own local service on 127.0.0.1, and only while this is on. For game builds 5.0 and newer only.</p>
+        <p>Each part is its own choice and off by default; turning one on never turns on another: Metrics or Metrics + actions here, then Record sessions, Read Game.log events (with People, Shard history and Missions) and Notifications below.</p>
+      </DetailsPanel>
     </div>
     <div class="grid gap-2 pl-0">
       <ul
-        class={cn('grid items-center gap-x-3 gap-y-1 text-[12px]', multi ? 'grid-cols-[4rem_minmax(0,10rem)_4rem_max-content_minmax(0,1fr)]' : 'grid-cols-[4rem_4rem_max-content_minmax(0,1fr)]')}
+        class={cn('grid items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-[12px]', multi ? 'grid-cols-[4rem_minmax(0,10rem)_4rem_max-content_minmax(0,1fr)]' : 'grid-cols-[4rem_4rem_max-content_minmax(0,1fr)]')}
         aria-label="Channels for live telemetry"
       >
         {#each st.channels as c (key(c))}
@@ -230,61 +233,75 @@
         <div class="grid gap-1.5 rounded-md border px-3 py-2" role="group" aria-labelledby="tele-extras">
           <div class="grid gap-0.5">
             <span id="tele-extras" class="text-[12.5px] font-medium">More from Live telemetry</span>
-            <span class="text-muted-foreground text-[12px]">Each off until you turn it on. All of it stays on this computer.</span>
+            <span class="text-muted-foreground text-[12px]">Each off until you turn it on.</span>
           </div>
           <SwitchRow
             id="tele-record"
             size="sm"
             label="Record sessions"
-            hint="Saves each live stream (4 frames a second) to the app's data folder so you can replay it on the Live telemetry screen. 20 recordings and 256 MB at most, the oldest go first; Settings → Storage shows them. Never sent anywhere."
+            hint="Saves each live stream so you can replay it on the Live telemetry screen."
             checked={st.settings.record}
             disabled={telemetry.busy}
             onchange={(v) => void setRecord(v)}
-          />
+          >
+            {#snippet details()}<p>4 frames a second, in the app's data folder. 20 recordings and 256 MB at most; the oldest go first. Storage and help shows them. Never sent anywhere.</p>{/snippet}
+          </SwitchRow>
           <SwitchRow
             id="tele-gamelog"
             size="sm"
             label="Read Game.log events"
-            hint={`While the Live telemetry screen is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. ${GAMELOG_LOCAL}`}
+            hint="Adds where you are, your shard, quantum travel and deaths to Live telemetry."
             checked={st.settings.gamelog}
             disabled={telemetry.busy}
             onchange={(v) => void save({ gamelog: v, people: v ? st.settings.people : false, sessions: v ? st.settings.sessions : false, missions: v ? st.settings.missions : false })}
-          />
+          >
+            {#snippet details()}<p>While the Live telemetry screen is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. {GAMELOG_LOCAL}</p>{/snippet}
+          </SwitchRow>
           <SwitchRow
             id="tele-people"
             size="sm"
-            class="pl-6"
+            class="pl-[34px]"
             label="People"
-            hint={`Also lists the player handles Game.log names (crew, party, players in ship kills near you). Kept in memory only, never written to a file, the Activity log or a diagnostics report, and never looked up online. ${GAMELOG_LOCAL}`}
+            hint="Also lists the player names Game.log mentions, in memory only."
             checked={st.settings.gamelog && st.settings.people}
             disabled={telemetry.busy || !st.settings.gamelog}
             onchange={(v) => void save({ people: v })}
-          />
+          >
+            {#snippet details()}<p>Crew, party, and players in ship kills near you. Kept in memory only, never written to a file, the Activity log or a diagnostics report, and never looked up online. {GAMELOG_LOCAL}</p>{/snippet}
+          </SwitchRow>
           <SwitchRow
             id="tele-sessions"
             size="sm"
-            class="pl-6"
+            class="pl-[34px]"
             label="Shard history"
-            hint={`Keeps a list of the shards you join (region, times, why you left; never a server address, session id or player name) in the app's data folder, and reads in the older logs in this channel's logbackups folder (the newest 40). 2000 rows at most; Settings → Storage shows it and Clear empties it. ${GAMELOG_LOCAL}`}
+            hint="Keeps a list of the shards you join, on this PC."
             checked={st.settings.gamelog && st.settings.sessions}
             disabled={telemetry.busy || !st.settings.gamelog}
             onchange={(v) => void save({ sessions: v })}
-          />
+          >
+            {#snippet details()}<p>Region, times and why you left; never a server address, session id or player name. Kept in the app's data folder, with the older logs in this channel's logbackups folder read in (the newest 40). 2000 rows at most; Storage and help shows it and can clear it. {GAMELOG_LOCAL}</p>{/snippet}
+          </SwitchRow>
           <SwitchRow
             id="tele-missions"
             size="sm"
-            class="pl-6"
+            class="pl-[34px]"
             label="Missions"
-            hint={`Also follows the contracts Game.log names: accepted, shared by someone else, completed, failed, abandoned or withdrawn. The Missions panel shows the open ones, cooldowns, this session's earnings and server health; Mission stats sums up the history. Each contract that ends is saved as one row in a small file on this computer, and older logs in logbackups are read in once (Settings -> Storage counts it and can clear it); the game's mission ids, contract titles (a title can name a player) and money are never saved; titles and wallet changes stay in memory for this session only. Game data has no time limits for contracts yet, so an open contract ends only when Game.log ends it, when you leave the server, or after 12 hours. ${GAMELOG_LOCAL}`}
+            hint="Follows the contracts you accept, finish or lose, for the Missions panels."
             checked={st.settings.gamelog && st.settings.missions}
             disabled={telemetry.busy || !st.settings.gamelog}
             onchange={(v) => void save({ missions: v })}
-          />
+          >
+            {#snippet details()}
+              <p>Accepted, shared by someone else, completed, failed, abandoned or withdrawn. The Missions panel shows the open ones, cooldowns, this session's earnings and server health; Mission stats sums up the history.</p>
+              <p>Each contract that ends is saved as one row in a small file on this PC, and older logs in logbackups are read in once (Storage and help counts it and can clear it). The game's mission ids, contract titles (a title can name a player) and money are never saved; titles and wallet changes stay in memory for this session only.</p>
+              <p>Game data has no time limits for contracts yet, so an open contract ends only when Game.log ends it, when you leave the server, or after 12 hours. {GAMELOG_LOCAL}</p>
+            {/snippet}
+          </SwitchRow>
         </div>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-relay" data-setting-row>
           <div class="grid min-w-48 flex-1 gap-0.5">
             <span class="text-[12.5px] font-medium">Share with your team's relay</span>
-            <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page (the Relay settings button at the top), so you can change room, sign-in and what is sent while you play.</span>
+            <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page, so you can change them while you play.</span>
           </div>
           <Button size="sm" variant="outline" onclick={openRelay}><Radio aria-hidden="true" /> Open relay settings</Button>
         </div>
@@ -296,13 +313,15 @@
           <div class="flex flex-wrap items-center gap-2 text-[12px]">
             <span class="font-medium">Launcher setup ({st.help_os === 'windows' ? 'Windows' : 'Linux'})</span>
             <span class="text-muted-foreground">The game also needs two settings from the RSI Launcher, which the app does not change for you.</span>
+            <DetailsToggle controls="tele-steps" label="Show steps" bind:open={stepsOpen} />
             <Button variant="ghost" size="xs" onclick={() => copy(st.env_help)}><Copy aria-hidden="true" /> Copy steps</Button>
           </div>
-          <pre class="mono bg-background/60 max-h-72 overflow-auto rounded-md border p-3 text-[12px] leading-relaxed whitespace-pre-wrap">{st.env_help}</pre>
+          <DetailsPanel id="tele-steps" open={stepsOpen} class="border-l-0 bg-transparent p-0">
+            <pre class="mono bg-background/60 text-foreground max-h-72 overflow-auto rounded-md border p-3 text-[12px] leading-relaxed whitespace-pre-wrap">{st.env_help}</pre>
+          </DetailsPanel>
         </div>
       {/if}
       {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
-      <p class="text-muted-foreground text-[12px]">Reads only the game's local service, and only while this is on. StarOrg Codex still collects nothing and sends nothing anywhere.</p>
     </div>
     {#if offered.length > 0}<TelemetryAlertsSection enabled={st.settings.enabled} />{/if}
   {/if}

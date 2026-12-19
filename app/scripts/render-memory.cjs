@@ -9,22 +9,28 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4317/';
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 require('fs').mkdirSync(OUT, { recursive: true });
 
+// Settings shows one category at a time; these rows live under Advanced.
+const advanced = (p) => p.locator('[data-cat="advanced"]').click();
 const center = (p, sel) => p.evaluate((s) => document.querySelector(s).scrollIntoView({ block: 'center' }), sel);
 // [name, screen, extra query, prep]
 const shots = [
   ['warning-dev', 'settings', '', async (p) => {
+    await advanced(p);
     await p.locator('#dev-mode').click();
     await p.getByRole('dialog').getByText(/This computer:/).waitFor();
   }],
   ['warning-mcp', 'settings', '&dev=1', async (p) => {
+    await advanced(p);
     await p.getByRole('switch', { name: /Local MCP server/ }).click();
     await p.getByRole('dialog').getByText(/This computer:/).waitFor();
   }],
   ['settings-limit', 'settings', '&dev=1', async (p) => {
+    await advanced(p);
     await p.locator('[data-memory-limit]').getByText('Memory limit').waitFor();
     await center(p, '[data-memory-limit]');
   }],
   ['settings-limit-small', 'settings', '&dev=1&memory=1.5', async (p) => {
+    await advanced(p);
     await p.locator('[data-memory-limit] [data-fits="false"]').first().waitFor();
     await center(p, '[data-memory-limit]');
   }],

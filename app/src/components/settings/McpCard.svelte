@@ -11,7 +11,7 @@
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
-  import SwitchRow, { SWITCH_INDENT } from '@/components/common/SwitchRow.svelte';
+  import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { McpStatus } from '@/lib/contract/types';
@@ -24,7 +24,10 @@
   import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
-  import { cn } from '@/lib/utils';
+  import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
+  import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
+
+  let connMore = $state(false);
 
   /** Turning the server on asks first: its extraction workers can use several GB (7.18). */
   let warning = $state(false);
@@ -81,13 +84,23 @@
       <SwitchRow
         id="mcp-server"
         label="Local MCP server"
-        hint="Lets an AI assistant on this computer (Claude Code, Claude Desktop) ask read-only questions about your game data: items, where to get them, missions, strings, changes between channels. Listens on 127.0.0.1 only, needs a token made fresh at each start, and stops when you switch it off or close the app. Your owned blueprints and character names go only to that local client; nothing is sent anywhere."
+        hint="Lets an AI assistant on this PC ask read-only questions about your game data."
         checked={st.running || warning}
         disabled={busy}
         onchange={(on) => (on ? (warning = true) : void toggle(false))}
-      />
+      >
+        {#snippet details()}
+          <p>For Claude Code or Claude Desktop: items, where to get them, missions, strings, changes between channels. Listens on 127.0.0.1 only, needs a token made fresh at each start, and stops when you switch it off or close the app.</p>
+          <p data-memory-reminder>Your owned blueprints and character names go only to that local client; nothing is sent anywhere. Reading a dataset the first time: {reminderText(memory.status)}</p>
+          <p>Without the app, over stdio (no token): <span class="mono text-foreground">{st?.stdio}</span></p>
+          <div class="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onclick={() => copy(st!.stdio, 'the command')}><Copy aria-hidden="true" /> Copy command</Button>
+            {#if st?.stdio_prompt}<Button variant="outline" size="sm" title="A prompt to paste into Claude Code: it sets up the command line server once (no token)" onclick={() => copy(st!.stdio_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude Code</Button>{/if}
+            {#if st?.chat_prompt}<Button variant="outline" size="sm" title="A prompt to paste into the Claude chat app (Claude Desktop): it walks you through adding the command line server to the app's config file" onclick={() => copy(st!.chat_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude chat</Button>{/if}
+          </div>
+        {/snippet}
+      </SwitchRow>
       <MemoryWarningDialog bind:open={warning} what="mcp" onconfirm={() => toggle(true)} />
-      <p class={cn('text-muted-foreground -mt-1 text-[12px]', SWITCH_INDENT)} data-memory-reminder>Reading a dataset the first time: {reminderText(memory.status)}</p>
       {#if st.error && !st.running}
         <p class="text-destructive text-[12px]">Not started: {st.error}</p>
       {/if}
@@ -116,21 +129,14 @@
             {#if st.setup_prompt}<Button size="sm" variant="outline" title="A prompt to paste into Claude Code: it connects itself to this server and checks that it worked" onclick={() => copy(st!.setup_prompt ?? null, 'the Claude Code setup prompt')}><Copy aria-hidden="true" /> Copy setup prompt</Button>{/if}
           </div>
           <p class="text-muted-foreground text-[12px]">
-            Channels: {st.channels.length ? st.channels.join(', ') : 'none found'}. The token changes every time the server starts; copy the config again after a restart. Claude Code reads the token from <span class="mono">STARORG_MCP_CLIENT_TOKEN</span>: set it to the token in the terminal you start Claude Code from, so the token stays out of the command and the setup prompt (in Windows cmd.exe use double quotes around the header; PowerShell and Git Bash take the line as it is). Claude Desktop reaches the server through the <span class="mono">mcp-remote</span> bridge, a pinned release its <span class="mono">npx</span> downloads. The first question about a build reads the game files once (seconds to a minute). Requests show in Activity.
+            Channels: {st.channels.length ? st.channels.join(', ') : 'none found'}. The token changes every time the server starts; copy the config again after a restart.
+            <DetailsToggle controls="mcp-conn-more" bind:open={connMore} />
           </p>
+          <DetailsPanel id="mcp-conn-more" open={connMore}>
+            <p>Claude Code reads the token from <span class="mono">STARORG_MCP_CLIENT_TOKEN</span>: set it to the token in the terminal you start Claude Code from, so the token stays out of the command and the setup prompt (in Windows cmd.exe use double quotes around the header; PowerShell and Git Bash take the line as it is). Claude Desktop reaches the server through the <span class="mono">mcp-remote</span> bridge, a pinned release its <span class="mono">npx</span> downloads. The first question about a build reads the game files once (seconds to a minute). Requests show in Activity.</p>
+          </DetailsPanel>
         </div>
       {/if}
-      <div class="grid gap-1.5 text-[12px]">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-muted-foreground">Without the app, over stdio (no token):</span>
-          <span class="mono">{st.stdio}</span>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onclick={() => copy(st!.stdio, 'the command')}><Copy aria-hidden="true" /> Copy command</Button>
-          {#if st.stdio_prompt}<Button variant="outline" size="sm" title="A prompt to paste into Claude Code: it sets up the command line server once (no token)" onclick={() => copy(st!.stdio_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude Code</Button>{/if}
-          {#if st.chat_prompt}<Button variant="outline" size="sm" title="A prompt to paste into the Claude chat app (Claude Desktop): it walks you through adding the command line server to the app's config file" onclick={() => copy(st!.chat_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude chat</Button>{/if}
-        </div>
-      </div>
     {/if}
     <TelemetrySection />
     <BridgeSection />

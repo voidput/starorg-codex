@@ -25,6 +25,8 @@
   import { fmtDate, fmtDateTime } from '@/lib/format';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
+  import { revealSetting } from '@/lib/settingsNav.svelte';
+  import DevBadge from '@/components/settings/DevBadge.svelte';
 
   const HOSTS: Record<StarOrgEnv, string> = { production: 'starorg.tools', dev: 'dev.starorg.tools' };
 
@@ -38,6 +40,11 @@
   const enabled = $derived(app.settings?.network.starorg ?? false);
   const so = $derived(app.settings?.starorg ?? null);
   const env = $derived<StarOrgEnv>(so?.environment ?? 'production');
+  const dev = $derived(app.settings?.advanced.developer_mode ?? false);
+
+  async function turnOn() {
+    if (await patch((x) => (x.network.starorg = true))) void revealSetting('online', 'net-starorg');
+  }
 
   $effect(() => {
     const c = channel;
@@ -143,27 +150,29 @@
   }
 
   const anyNetwork = $derived(!!so && (so.push_blueprints || so.pull_blueprints || so.pull_fleet));
-  const syncBlocked = $derived(!enabled ? 'Turn on “Connect StarOrg Tools” first.' : !st?.connected ? 'Sign in first.' : !anyNetwork ? 'Turn on a Push or Pull switch above to sync.' : null);
+  const syncBlocked = $derived(!enabled ? 'Turn on Connect StarOrg Tools and sign in first.' : !st?.connected ? 'Sign in first.' : !anyNetwork ? 'Turn on a Push or Pull switch above to sync.' : null);
 </script>
 
 <Card.Root id="starorg">
   <Card.Header>
-    <Card.Title tabindex={-1}>StarOrg Tools</Card.Title>
-    <Card.Description>Link your StarOrg Tools account to pull and push owned blueprints and read your hangar. Sign-in happens in your browser; the token is kept on this computer only (where is shown below once you are signed in).</Card.Description>
+    <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">StarOrg Tools</Card.Title>
+    <Card.Description>Pull and push owned blueprints and read your hangar.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     {#if !st || !so}
       <Skeleton class="h-16 w-full" />
     {:else}
       {#if !enabled}
-        <div class="bg-muted/40 flex items-start gap-2 rounded-md border p-3" role="status">
-          <CloudOff class="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <p>Off. Turn on “Connect StarOrg Tools” under Network above to sign in. With it off, nothing is sent to or read from {HOSTS[env]}.</p>
+        <div class="bg-muted/40 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border p-3">
+          <CloudOff class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+          <p class="min-w-0 flex-[1_1_14rem]">Off. Nothing is sent to or read from {HOSTS[env]}.</p>
+          <Button variant="outline" size="sm" onclick={() => void turnOn()}>Turn on Connect StarOrg Tools</Button>
         </div>
       {/if}
 
-      <div class="flex flex-wrap items-center gap-3">
-        <span class="w-24">Environment</span>
+      {#if dev || env === 'dev'}
+      <div class="flex flex-wrap items-center gap-3" id="starorg-env">
+        <span class="flex w-32 items-center gap-2">Environment</span>
         <Segmented
           ariaLabel="StarOrg Tools environment"
           disabled={busy || waiting}
@@ -175,13 +184,16 @@
           onchange={pickEnv}
         />
         <span class="text-muted-foreground mono text-[12px]">{st.host}</span>
+        <DevBadge />
       </div>
+      {/if}
 
-      <div class="flex flex-wrap items-center gap-2" aria-live="polite">
+      {#if enabled || st.connected}
+      <div class="flex flex-wrap items-center gap-2">
         {#if st.connected}
           <ToneBadge tone="success" label="Signed in" />
           <span>{st.user}</span>
-          <span class="text-muted-foreground text-[12px]">until {fmtDate(st.expires)} · {st.token_store === 'file' ? 'token in a private file' : 'token in the system keyring'}</span>
+          <span class="text-muted-foreground text-[12px]">until {fmtDate(st.expires)}{' · '}{st.token_store === 'file' ? 'token in a private file' : 'token in the system keyring'}</span>
           <span class="flex-1"></span>
           <Button variant="outline" size="sm" disabled={busy} onclick={() => run(() => api.starorgLogout(channel), `Signed out of ${st?.host}`)}><LogOut aria-hidden="true" /> Sign out</Button>
         {:else if waiting}
@@ -195,28 +207,35 @@
           <Button size="sm" disabled={!enabled || busy} onclick={signIn}><LogIn aria-hidden="true" /> Sign in with Discord</Button>
         {/if}
       </div>
+      {/if}
 
       <fieldset class="grid gap-0.5 rounded-md border p-3">
-        <legend class="px-1 font-medium">What to sync</legend>
-        <SwitchRow id="sync-gamelog" label="Import blueprints from Game.log" hint="Reads new “Received Blueprint” lines from the game's logs on this computer (here, in the CLI and in the post-exit hook). Off: the logs are not read at all. Nothing is sent." checked={so.import_game_log} onchange={(v) => setSync('import_game_log', v)} />
-        <SwitchRow id="sync-push" label="Push owned blueprints to StarOrg Tools" hint="Sends blueprint ids, and when each was received, of the ticked characters to {st.host}. Never character names or ids; never removals." checked={so.push_blueprints} disabled={!enabled} onchange={(v) => setSync('push_blueprints', v)} />
-        <SwitchRow id="sync-pull" label="Pull owned blueprints from StarOrg Tools" hint="Reads your owned list from {st.host} into one character here (adds only)." checked={so.pull_blueprints} disabled={!enabled} onchange={(v) => setSync('pull_blueprints', v)} />
-        <SwitchRow id="sync-fleet" label="Pull fleet/hangar" hint="Reads your hangar from {st.host} into Ships (adds to the fleet)." checked={so.pull_fleet} disabled={!enabled} onchange={(v) => setSync('pull_fleet', v)} />
-        <SwitchRow id="sync-auto" label="Sync automatically after game exit" hint="Runs the switches above when the game closes (while the app runs, or after the post-exit hook). Off: only when you press Sync now." checked={so.auto_sync} disabled={!enabled || !anyNetwork} onchange={(v) => setSync('auto_sync', v)} />
+        <legend class="eyebrow text-muted-foreground px-1">What to sync</legend>
+        <SwitchRow id="sync-gamelog" label="Import blueprints from Game.log" hint="Reads new “Received Blueprint” lines from your game logs. Nothing is sent." checked={so.import_game_log} onchange={(v) => setSync('import_game_log', v)}>
+          {#snippet details()}<p>Here, in the command line and in the after-exit hook. Off: the logs are not read at all.</p>{/snippet}
+        </SwitchRow>
+        <SwitchRow id="sync-push" label="Push owned blueprints" hint="Sends which blueprints your ticked characters own to {st.host}." checked={so.push_blueprints} disabled={!enabled} onchange={(v) => setSync('push_blueprints', v)}>
+          {#snippet details()}<p>Sends blueprint ids and when each was received. Never character names or ids; never removals.</p>{/snippet}
+        </SwitchRow>
+        <SwitchRow id="sync-pull" label="Pull owned blueprints" hint="Adds your owned list from {st.host} to one character here." checked={so.pull_blueprints} disabled={!enabled} onchange={(v) => setSync('pull_blueprints', v)} />
+        <SwitchRow id="sync-fleet" label="Pull fleet and hangar" hint="Adds your hangar from {st.host} to Ships." checked={so.pull_fleet} disabled={!enabled} onchange={(v) => setSync('pull_fleet', v)} />
+        <SwitchRow id="sync-auto" label="Sync automatically after the game closes" hint="Runs the switches above when you quit the game." checked={so.auto_sync} disabled={!enabled || !anyNetwork} onchange={(v) => setSync('auto_sync', v)}>
+          {#snippet details()}<p>While the app runs, or from the after-exit hook. Off: only when you press Sync now.</p>{/snippet}
+        </SwitchRow>
       </fieldset>
 
-      <fieldset class="grid gap-1.5 rounded-md border p-3" disabled={!enabled || !so.push_blueprints}>
-        <legend class="px-1 font-medium">Characters to push</legend>
-        <p class="text-muted-foreground text-[12px]">StarOrg keeps one owned list per account. Push sends the blueprints owned by any ticked character; un-ticking one never removes anything on StarOrg.</p>
+      <fieldset class="grid gap-1.5 rounded-md border p-3" id="sync-chars" disabled={!enabled || !so.push_blueprints}>
+        <legend class="eyebrow text-muted-foreground px-1">Characters to push</legend>
+        <p class="text-muted-foreground text-[12px]">Push sends what any ticked character owns; un-ticking never removes anything on StarOrg.</p>
         <ul class="grid gap-1 sm:grid-cols-3">
           {#each st.sync_characters as c (c.id)}
             <li class="flex items-center gap-2">
               <Checkbox id="sync-{c.id}" checked={c.ticked} disabled={!enabled || !so.push_blueprints} onCheckedChange={(v) => tick(c.id, v === true)} />
-              <Label for="sync-{c.id}" class="font-normal">{c.name} <span class="text-muted-foreground mono text-[11.5px]">{c.owned}</span></Label>
+              <Label for="sync-{c.id}" class="font-normal">{c.name}{' '}<span class="text-muted-foreground text-[11.5px]">{c.owned} owned</span></Label>
             </li>
           {/each}
         </ul>
-        <p class="text-[12px]" aria-live="polite">A push on {channel} sends <span class="mono font-semibold">{st.push_count}</span> blueprints.</p>
+        <p class="text-[12px]">A push on {channel} sends <span class="mono font-semibold">{st.push_count}</span> blueprints.</p>
       </fieldset>
 
       <div class="flex flex-wrap items-center gap-2">
