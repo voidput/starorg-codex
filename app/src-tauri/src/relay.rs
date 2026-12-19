@@ -1522,12 +1522,12 @@ impl RelayHost {
         } else if !before.enabled && prefs.enabled {
             lines.push(format!(
                 "Telemetry relay: sharing on (groups: {})",
-                names(&selection_of(&prefs).sending())
+                names(&selection_of(prefs).sending())
             ));
         } else if before.groups != prefs.groups {
             lines.push(format!(
                 "Telemetry relay: groups now {}",
-                match names(&selection_of(&prefs).sending()) {
+                match names(&selection_of(prefs).sending()) {
                     n if n.is_empty() => "none".to_string(),
                     n => n,
                 }
