@@ -2093,6 +2093,84 @@ fn gamelog_feed_carries_only_what_the_filter_reads() {
 // Sign out's marks, its messages, and the renewal thread
 // ---------------------------------------------------------------------------------------
 
+const OTHER: &str = "https://other.example.org";
+
+/// The keyring record of [`TOKEN`] for the relay at `address`.
+fn token_record_for(address: &str) -> String {
+    let r = RelayAddress::parse_setting(address).unwrap();
+    serde_json::to_string(&TokenRecord {
+        origin: r.origin().to_string(),
+        token: TOKEN.into(),
+    })
+    .unwrap()
+}
+
+/// A locked keyring as [`crate::tokens::KeyringOrFile`] sees it while `locked`: a read is
+/// refused and reads as nothing, a delete is refused and keeps the entry.
+#[derive(Default)]
+struct LockedStore {
+    inner: crate::tokens::MemoryStore,
+    locked: AtomicBool,
+}
+
+impl TokenStore for LockedStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        if self.locked.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        if self.locked.load(Ordering::SeqCst) {
+            return Err("keyring: the item is locked (synthetic)".into());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+#[test]
+fn a_sign_out_over_a_token_whose_relay_was_never_read_is_never_undone() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(LockedStore::default());
+    let marks = Arc::new(MemorySignedOut::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The keyring holds a token for another relay; Settings name this one; the keyring is
+    // locked, so the status reads nothing.
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    tokens.locked.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in);
+    let e = h.sign_out().unwrap_err();
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    // Unlocked, Retry, Settings now name the other relay, every condition there.
+    tokens.locked.store(false, Ordering::SeqCst);
+    h.retry();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
+    assert!(!s.sign_in.signed_in, "Sign out undone for the other relay");
+    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.is_running(), "sharing on a token signed out of");
+    assert_eq!(relay.seen().spawned, 0);
+    assert!(
+        tokens.inner.get(Slot::RelayToken).unwrap().is_none(),
+        "not removed once the keyring answered"
+    );
+}
+
 /// Signed-out marks that can be read but never saved (a read-only data folder).
 #[derive(Default)]
 struct ReadOnlyMarks(MemorySignedOut);

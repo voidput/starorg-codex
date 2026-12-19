@@ -1041,8 +1041,9 @@ impl RelayHost {
 
     /// Sign out's write: the relays signed out of are marked first (the token kept now, as
     /// last read, and the relay in Settings; every relay when the token was never read), then
-    /// the token is removed from every place it may be. Marked in memory even when the marks
-    /// cannot be saved. Never names a secret.
+    /// the token is removed from every place it may be. A token the removal leaves whose relay
+    /// was not read (a refused read is read as nothing) marks every relay. Marked in memory
+    /// even when the marks cannot be saved. Never names a secret.
     fn forget_token(&self, prefs: &RelayPrefs) -> Result<Forgot, String> {
         if !self.available() {
             return Err(NOT_AVAILABLE.into());
@@ -1064,8 +1065,14 @@ impl RelayHost {
         if let Ok(r) = RelayAddress::parse_setting(&prefs.address) {
             mark_out(&mut marks, r.origin());
         }
-        let saved = self.deps().signed_out.save(&marks);
+        let mut saved = self.deps().signed_out.save(&marks);
         let deleted = self.deps().tokens.delete(Slot::RelayToken);
+        if deleted.is_err() && origin.is_none() && !marks.iter().any(|m| m == ANY_RELAY) {
+            // Kept, and which relay it is for was not read (a keyring that refused the read
+            // reads as nothing): it may be for any relay.
+            mark_out(&mut marks, ANY_RELAY);
+            saved = saved.and(self.deps().signed_out.save(&marks));
+        }
         c.signed_out = Some(marks);
         c.token = deleted.is_ok().then_some(None);
         Ok(match (deleted, saved) {
