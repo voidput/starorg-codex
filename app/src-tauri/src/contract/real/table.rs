@@ -289,6 +289,39 @@ pub fn build(i: &Inputs<'_>) -> Table {
             source,
         });
     }
+    // Keys only a patch `add` entry writes (no generator offered them).
+    for (key, result) in merged.edits.added() {
+        let folded = starorg_core::ini::fold_key(key);
+        if generated.added.contains_key(&folded) {
+            continue;
+        }
+        let source = merged.added_provenance.get(&folded).cloned();
+        let src = match source {
+            Some(Source::Override) => StringSource::Edited,
+            _ => StringSource::Patched,
+        };
+        index.insert(key.to_ascii_lowercase(), rows.len());
+        let g = i.groups.group(usize::MAX);
+        rows.push(StringRow {
+            key: key.to_string(),
+            original: String::new(),
+            result: result.to_string(),
+            source: src,
+            category: guess_category(key).to_string(),
+            group: g.id.to_string(),
+            group_label: g.label.to_string(),
+            manufacturer: None,
+            size: None,
+            owner: None,
+            owners: 0,
+            other_owners: None,
+        });
+        also.push(Vec::new());
+        info.push(RowInfo {
+            generated: None,
+            source,
+        });
+    }
     Table {
         rows,
         info,
