@@ -237,19 +237,32 @@ function subsequence(needle: string, hay: string): boolean {
   return i === needle.length;
 }
 
+// Rows are replaced whole on every load, so the folded text of one row object never goes stale.
+const ownCache = new WeakMap<BlueprintRow, { hay: string; compact: string }>();
+/** A row's own search text (name, record, type, maker), folded and padded: ` words `. */
+export function ownText(r: BlueprintRow): { hay: string; compact: string } {
+  let t = ownCache.get(r);
+  if (!t) ownCache.set(r, (t = { hay: ` ${fold([r.name, r.record ?? '', r.type_label ?? '', r.manufacturer_name ?? '', r.manufacturer ?? ''].join(' '))} `, compact: fold(r.name).replace(/ /g, '') }));
+  return t;
+}
+
 /**
- * 2 = every word found as text (name, record, type, maker), 1 = fuzzy (a word of 4+ letters
- * found in order in the name, gaps allowed: `scnn` finds "Synthetic Cannon"), 0 = no match.
- * `query` keeps fuzzy hits only when no row matches as text.
+ * 3 = every word found in the blueprint's own text (name, record, type, maker); 2 = every word
+ * found as text, some only in `extra` (the titles of the missions that award it, so a mission's
+ * name finds its blueprints); 1 = fuzzy (a word of 4+ letters found in order in the name, gaps
+ * allowed: `scnn` finds "Synthetic Cannon"); 0 = no match. While searching, higher scores list
+ * first, so the blueprint typed comes before the ones only its mission's title names. `query`
+ * keeps fuzzy hits only when no row matches as text.
  */
-export function matchScore(r: BlueprintRow, words: string[]): number {
-  if (!words.length) return 2;
-  const hay = ` ${fold([r.name, r.record ?? '', r.type_label ?? '', r.manufacturer_name ?? '', r.manufacturer ?? ''].join(' '))} `;
-  const compact = fold(r.name).replace(/ /g, '');
-  let score = 2;
+export function matchScore(r: BlueprintRow, words: string[], extra = ''): number {
+  if (!words.length) return 3;
+  const { hay, compact } = ownText(r);
+  const more = extra ? ` ${fold(extra)} ` : '';
+  let score = 3;
   for (const w of words) {
     if (hay.includes(w)) continue;
-    if (w.length >= 4 && subsequence(w, compact)) score = 1;
+    if (more.includes(w)) score = Math.min(score, 2);
+    else if (w.length >= 4 && subsequence(w, compact)) score = 1;
     else return 0;
   }
   return score;
@@ -279,6 +292,8 @@ export interface Group {
 /** Group ids of the rows no mission awards, and of those whose missions are not known. */
 export const NO_MISSION = 'none';
 export const MISSION_UNKNOWN = 'unknown';
+/** Character group of the maybe-owned rows (not a character id: those never start with `?`). */
+export const MAYBE_GROUP = '?maybe';
 /** Group id of a mission: by what it is, not its index (collapsed groups outlive a build). */
 export const missionGroupId = (m: BlueprintMission) => `m:${m.title ?? ''}|${m.record}|${m.generator}`;
 
@@ -299,7 +314,20 @@ export interface ViewCtx {
   /** Channels in view (the current one, or all). */
   channels: string[];
   characterName: (id: string) => string;
+  /**
+   * The owned toggle's "Owned" keeps "maybe owned" rows too (an ambiguous owned name could be
+   * this blueprint), and counts them. Missing is unchanged: it still lists them, flagged.
+   */
+  maybeOwned?: boolean;
 }
+
+/** Titles of the missions of these earn entries, as one search text. */
+export const missionText = (data: Pick<BlueprintFinder, 'missions'>, earn: BlueprintEarn[] | null): string =>
+  (earn ?? [])
+    .map((e) => missionOf(data, e))
+    .filter((m): m is BlueprintMission => m !== null)
+    .map((m) => missionTitle(m))
+    .join(' ');
 
 /** Owners on the channels in view and (when set) the picked channels. */
 function scoped(r: BlueprintRow, chans: Set<string>): BlueprintOwner[] {
@@ -317,10 +345,11 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
   const factionsOf = (list: BlueprintEarn[] | null) => new Set((list ?? []).flatMap((e) => factionIds(missionOf(data, e))));
   const rows = (Array.isArray(data.rows) ? data.rows : []).filter((r) => r.channels.some((c) => inView.has(c)) || r.owners.some((o) => inView.has(o.channel)));
 
-  type Eval = { r: BlueprintRow; score: number; own: BlueprintOwner[]; owners: Set<string>; earn: BlueprintEarn[] | null; factions: Set<string>; byChars: BlueprintOwner[]; pass: Record<FacetId, boolean>; ownedOk: boolean; ownedAny: boolean; maybe: boolean };
+  type Eval = { r: BlueprintRow; score: number; own: BlueprintOwner[]; owners: Set<string>; earn: BlueprintEarn[] | null; factions: Set<string>; byChars: BlueprintOwner[]; pass: Record<FacetId, boolean>; ownedOk: boolean; ownedAny: boolean; maybe: boolean; maybeBy: string[] };
   let evals: Eval[] = [];
   for (const r of rows) {
-    const score = matchScore(r, words);
+    const earn = earnFor(r, chans);
+    const score = matchScore(r, words, words.length ? missionText(data, earn) : '');
     if (!score) continue;
     const own = scoped(r, chans);
     const byChars = chars.size ? own.filter((o) => chars.has(o.character)) : own;
@@ -328,7 +357,6 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
     const srcs = new Set(byChars.flatMap((o) => o.sources.map(sourceId)));
     const inChan = r.channels.some((c) => chans.has(c)) || own.length > 0;
     const owners = new Set(own.map((o) => o.character));
-    const earn = earnFor(r, chans);
     const factions = factionsOf(earn);
     const pass: Record<FacetId, boolean> = {
       kind: !p.kind.length || p.kind.includes(r.kind),
@@ -344,13 +372,17 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
       earn: !p.earn.length || p.earn.includes(earnId(earn)),
       faction: !p.faction.length || [...factions].some((g) => p.faction.includes(g)),
     };
-    const ownedOk = p.owned === 'all' || (p.owned === 'owned' ? ownedAny : !ownedAny);
-    const maybe = !ownedAny && r.maybe.some((o) => chans.has(o.channel) && (!chars.size || chars.has(o.character)));
-    evals.push({ r, score, own, owners, earn, factions, byChars, pass, ownedOk, ownedAny, maybe });
+    const maybeBy = ownedAny ? [] : [...new Set(r.maybe.filter((o) => chans.has(o.channel) && (!chars.size || chars.has(o.character))).map((o) => o.character))];
+    const maybe = maybeBy.length > 0;
+    const ownedOk = p.owned === 'all' || (p.owned === 'owned' ? ownedAny || (!!ctx.maybeOwned && maybe) : !ownedAny);
+    evals.push({ r, score, own, owners, earn, factions, byChars, pass, ownedOk, ownedAny, maybe, maybeBy });
   }
   // Letters-in-order matches only when nothing matches as text.
-  if (evals.some((e) => e.score === 2)) evals = evals.filter((e) => e.score === 2);
+  if (evals.some((e) => e.score >= 2)) evals = evals.filter((e) => e.score >= 2);
   const passAll = (e: Eval, except?: FacetId) => FACETS.every((f) => f === except || e.pass[f]);
+  // "Owned" with maybe-owned rows: a character's / channel's number counts the rows it maybe
+  // owns too, as the list does (not with a source filter: a maybe has no source).
+  const maybeToo = p.owned === 'owned' && !!ctx.maybeOwned && !p.source.length;
 
   // Facet counts: every other filter applies (the owned toggle too).
   const counts: Record<FacetId, Map<string, number>> = Object.fromEntries(FACETS.map((f) => [f, new Map()])) as Record<FacetId, Map<string, number>>;
@@ -364,7 +396,8 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
         if (!FACETS.every((x) => x === 'character' || x === 'source' || e.pass[x])) continue;
         for (const c of data.characters) {
           const mine = e.own.filter((o) => o.character === c.id && (!p.source.length || o.sources.some((s) => p.source.includes(sourceId(s)))));
-          if (p.owned === 'missing' ? !mine.length : mine.length > 0) bump(f, c.id);
+          const maybeMine = maybeToo && !mine.length && r.maybe.some((o) => o.character === c.id && chans.has(o.channel));
+          if (p.owned === 'missing' ? !mine.length : mine.length > 0 || maybeMine) bump(f, c.id);
         }
         continue;
       }
@@ -375,7 +408,8 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
         for (const c of inView) {
           const mine = r.owners.filter((o) => o.channel === c && (!chars.size || chars.has(o.character)) && (!p.source.length || o.sources.some((s) => p.source.includes(sourceId(s)))));
           const inBuild = r.channels.includes(c);
-          if (p.owned === 'owned' ? mine.length > 0 : p.owned === 'missing' ? inBuild && !mine.length : inBuild || mine.length > 0) bump(f, c);
+          const maybeHere = maybeToo && !mine.length && r.maybe.some((o) => o.channel === c && (!chars.size || chars.has(o.character)));
+          if (p.owned === 'owned' ? mine.length > 0 || maybeHere : p.owned === 'missing' ? inBuild && !mine.length : inBuild || mine.length > 0) bump(f, c);
         }
         continue;
       }
@@ -402,7 +436,10 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
     if (!passAll(e)) continue;
     owned.all++;
     if (e.ownedAny) owned.owned++;
-    else owned.missing++;
+    else {
+      owned.missing++;
+      if (ctx.maybeOwned && e.maybe) owned.owned++;
+    }
     if (e.maybe) maybeN++;
   }
 
@@ -463,6 +500,8 @@ interface Sortable {
   /** Its missions on the channels in view; null = not known. */
   earn: BlueprintEarn[] | null;
   ownedAny: boolean;
+  /** Not owned: the characters (picked, on the channels in view) who maybe own it. */
+  maybeBy: string[];
 }
 
 /** Earliest acquired time over the owners in view. */
@@ -500,7 +539,7 @@ function sortRows<E extends Sortable>(list: E[], p: FinderPrefs, searching: bool
     owners: (a, b) => dir * (ownerCount(a.byChars) - ownerCount(b.byChars)) || name(a, b),
   };
   const f = by[p.sort];
-  // While searching, word hits come before fuzzy ones.
+  // While searching, the blueprint's own text first, then mission-title hits, then fuzzy ones.
   return [...list].sort((a, b) => (searching ? b.score - a.score : 0) || f(a, b));
 }
 
@@ -544,13 +583,18 @@ function groupRows(list: Sortable[], p: FinderPrefs, ctx: ViewCtx, data: Pick<Bl
     else if (p.group === 'manufacturer') add(makerId(e.r), makerLabel(e.r), e.r);
     else {
       const who = [...new Set(e.byChars.map((o) => o.character))];
-      if (!who.length) add('', 'Not owned', e.r);
+      // Maybe owned rows (listed under Owned) get their own group, not "Not owned".
+      if (!who.length && ctx.maybeOwned && e.maybeBy.length) add(MAYBE_GROUP, 'Maybe owned', e.r);
+      else if (!who.length) add('', 'Not owned', e.r);
       for (const c of who) add(c, ctx.characterName(c), e.r);
     }
   }
   const groups = [...m.values()];
   if (p.group === 'kind') groups.sort((a, b) => (KIND_RANK.get(a.id as BlueprintKind) ?? 99) - (KIND_RANK.get(b.id as BlueprintKind) ?? 99));
-  else groups.sort((a, b) => (a.id === '' || a.id === 'none' ? 1 : 0) - (b.id === '' || b.id === 'none' ? 1 : 0) || cmp(a.label, b.label));
+  else {
+    const last = (g: Group) => (g.id === '' || g.id === 'none' ? 2 : g.id === MAYBE_GROUP ? 1 : 0);
+    groups.sort((a, b) => last(a) - last(b) || cmp(a.label, b.label));
+  }
   return groups;
 }
 

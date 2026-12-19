@@ -118,7 +118,7 @@ test('search: words over name, record, type and maker; fuzzy letters in order', 
   assert.equal(view(P({ owned: 'all', search: 'scn' })).rows.length, 0);
   // Word hits rank before fuzzy ones.
   const row = sample.rows.find((r) => r.name === 'Synthetic Cannon S3')!;
-  assert.equal(matchScore(row, [fold('cannon')]), 2);
+  assert.equal(matchScore(row, [fold('cannon')]), 3);
   assert.equal(matchScore(row, [fold('scnn')]), 1);
   assert.equal(matchScore(row, [fold('zz')]), 0);
 });
