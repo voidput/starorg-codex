@@ -58,6 +58,18 @@
       busy = false;
     }
   }
+  async function clearMissions() {
+    busy = true;
+    try {
+      await telemetryApi.clearMissionHistory();
+      s = await api.storageMeasure();
+      toast('success', 'Mission history cleared', null);
+    } catch (e) {
+      toast('error', 'Clearing the mission history failed', toContractError(e).message);
+    } finally {
+      busy = false;
+    }
+  }
   onMount(() => void load());
   const assets = $derived(s?.areas.find((a) => a.id === 'asset-exports') ?? null);
   const pct = $derived(s ? capPercent(s) : 0);
@@ -90,6 +102,9 @@
             {#if a.id === 'backups'}<p class="text-muted-foreground text-[11.5px]">{backupRule(s)}</p>{/if}
             {#if a.id === 'telemetry-sessions' && a.bytes > 0}
               <div><ConfirmButton disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearSessions()}><Trash aria-hidden="true" /> Clear session history</ConfirmButton></div>
+            {/if}
+            {#if a.id === 'telemetry-missions' && a.bytes > 0}
+              <div><ConfirmButton disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearMissions()}><Trash aria-hidden="true" /> Clear mission history</ConfirmButton></div>
             {/if}
           </li>
         {/each}

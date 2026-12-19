@@ -29,9 +29,16 @@ x86_64 only. The summary for all platforms is in the
 | Flavour | Needs |
 |---|---|
 | AppImage | glibc 2.35+ and a `fusermount3` or `fusermount` program: `fuse3` on Arch, Debian, Ubuntu, Fedora and openSUSE (most desktops have it). The AppImage runtime has FUSE built in, so libfuse2 is **not** needed. No FUSE at all: `--appimage-extract-and-run` |
-| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good` |
-| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good` (Fedora) or `gstreamer-plugins-good` (openSUSE) |
+| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good` and `libayatana-appindicator3-1` |
+| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good` and `libayatana-appindicator-gtk3` (Fedora) or `gstreamer-plugins-good` and `libayatana-appindicator3-1` (openSUSE) |
 | CLI tarball | Nothing: a static binary |
+
+For Settings -> Window (close or minimize to tray, start minimized) only: the tray icon needs
+`libayatana-appindicator3` (or the older `libappindicator3`): Arch/CachyOS
+`libayatana-appindicator`, Debian/Ubuntu `libayatana-appindicator3-1`, Fedora
+`libayatana-appindicator-gtk3`, openSUSE `libayatana-appindicator3-1`. The panel must show tray
+(StatusNotifierItem) icons: KDE, Xfce, Cinnamon and most others do; GNOME needs the
+AppIndicator extension. Without either the switches change nothing and Settings says so.
 
 For Developer mode only:
 
@@ -302,6 +309,40 @@ job (`hook background`, never started before launch): one at a time, lowest prio
 it starts. It extracts what is missing, applies, and logs to
 `~/.cache/starorg-codex/hook-background.log`; the next hook then finds everything up to date.
 `--json` says `"background_job": true` when one was started.
+
+## The join link (starorg-codex)
+
+The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
+only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+
+- **deb and rpm** register the link with their menu entry.
+- **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
+  `~/.local/share/applications/starorg-codex-app-handler.desktop` and makes it the handler with
+  `xdg-mime`. It does not do this when an installed copy already handles the link.
+- **Flatpak or Snap:** the app does not register anything.
+
+To register an unpacked build by hand (change the path to yours):
+
+```sh
+mkdir -p ~/.local/share/applications
+cat > ~/.local/share/applications/starorg-codex-app-handler.desktop <<'END'
+[Desktop Entry]
+Type=Application
+Name=StarOrg Codex
+Exec="/home/you/starorg-codex/starorg-codex-app" %u
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/starorg-codex;
+END
+update-desktop-database ~/.local/share/applications   # optional, if installed
+xdg-mime default starorg-codex-app-handler.desktop x-scheme-handler/starorg-codex
+xdg-mime query default x-scheme-handler/starorg-codex  # prints the file name above
+```
+
+To test it, run `xdg-open 'starorg-codex://relay/join?v=1'`. The app starts if it is not
+running, and Activity says the link was ignored (this test link has no relay address). A valid
+link from the relay's page brings the window to the front with the dialog. To undo it, delete the
+file, then remove the `x-scheme-handler/starorg-codex` line from `~/.config/mimeapps.list`.
 
 ## Build from source
 

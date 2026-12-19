@@ -21,15 +21,15 @@ reason = "ttf-parser 0.15 unmaintained; via starbreaker-ui -> rusttype, as above
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0370"
-reason = "zvariant 4 unmaintained; via keyring 3 -> secret-service 4 -> zbus 4 (Linux token storage); keyring 3 has no zbus 5 path"
+reason = "zvariant 4 and 5 unmaintained (merged into zbus 6); via keyring 3 -> secret-service 4 -> zbus 4 (Linux token storage) and tauri-plugin-single-instance -> zbus 5 (Linux, the starorg-codex:// link); no zbus 6 path in either"
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
-reason = "zbus_names 3 unmaintained; via keyring 3 -> secret-service 4 -> zbus 4, as above"
+reason = "zbus_names 3 and 4 unmaintained; via zbus 4 and zbus 5, as above"
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
-reason = "zvariant_derive 4 unmaintained; via keyring 3 -> secret-service 4 -> zbus 4, as above"
+reason = "zvariant_derive 4 and 5 unmaintained; via zbus 4 and zbus 5, as above"
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"

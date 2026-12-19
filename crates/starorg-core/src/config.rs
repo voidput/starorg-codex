@@ -358,9 +358,438 @@ pub fn set_prebuilt_dumps(cfg: &mut Config, on: bool) {
     }
 }
 
+/// `[window]` in `config.toml`: Settings -> Window in the app (the command-line tool never
+/// reads it). Every switch is off unless set to true; off is stored as no key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WindowPrefs {
+    /// `close_to_tray`: closing the window hides it to the tray instead of quitting.
+    pub close_to_tray: bool,
+    /// `minimize_to_tray`: minimizing the window hides it to the tray.
+    pub minimize_to_tray: bool,
+    /// `start_minimized`: the app starts without showing its window.
+    pub start_minimized: bool,
+}
+
+impl WindowPrefs {
+    /// Any switch on: the app keeps a tray icon.
+    pub fn any(&self) -> bool {
+        self.close_to_tray || self.minimize_to_tray || self.start_minimized
+    }
+
+    fn keys(&self) -> [(&'static str, bool); 3] {
+        [
+            ("close_to_tray", self.close_to_tray),
+            ("minimize_to_tray", self.minimize_to_tray),
+            ("start_minimized", self.start_minimized),
+        ]
+    }
+}
+
+/// The `[window]` switches (a missing or non-boolean key is off).
+pub fn window_prefs(cfg: &Config) -> WindowPrefs {
+    let t = cfg.extra.get("window").and_then(|t| t.as_table());
+    let on = |k: &str| {
+        t.and_then(|t| t.get(k))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false)
+    };
+    WindowPrefs {
+        close_to_tray: on("close_to_tray"),
+        minimize_to_tray: on("minimize_to_tray"),
+        start_minimized: on("start_minimized"),
+    }
+}
+
+/// Set the `[window]` switches; other keys in the table stay.
+pub fn set_window_prefs(cfg: &mut Config, p: WindowPrefs) {
+    let t = cfg
+        .extra
+        .entry("window")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    for (k, on) in p.keys() {
+        if on {
+            t.insert(k.into(), toml::Value::Boolean(true));
+        } else {
+            t.remove(k);
+        }
+    }
+    if t.is_empty() {
+        cfg.extra.remove("window");
+    }
+}
+
+/// The data groups of `[relay.groups]`, every one off unless set to true. Plain switches: what
+/// each group sends is decided by the app (the CLI and the MCP server never read `[relay]`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RelayGroupPrefs {
+    pub ship: bool,
+    pub pilot: bool,
+    pub flight: bool,
+    pub location: bool,
+    pub crime: bool,
+    pub contract: bool,
+}
+
+impl RelayGroupPrefs {
+    fn keys(&self) -> [(&'static str, bool); 6] {
+        [
+            ("ship", self.ship),
+            ("pilot", self.pilot),
+            ("flight", self.flight),
+            ("location", self.location),
+            ("crime", self.crime),
+            ("contract", self.contract),
+        ]
+    }
+}
+
+/// `[relay]` in `config.toml`: Settings -> Live telemetry -> "Share with a relay" in the app
+/// (docs/plans/specs/telemetry-relay.md). An absent section is everything off: the switch off,
+/// no address, no room, every group off. No secret is ever stored here: the relay token and
+/// the room password or invite live in the OS keyring (the app's `tokens.rs`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RelayPrefs {
+    /// `enabled`: the user's own switch for sharing (off unless set to true).
+    pub enabled: bool,
+    /// `address`: the relay origin the user typed (validated by the app); empty: none.
+    pub address: String,
+    /// `room`: the room name; empty: none.
+    pub room: String,
+    /// `member_name`: the name shown in the room; `None`: the name in the sign-in.
+    pub member_name: Option<String>,
+    /// `[relay.groups]`.
+    pub groups: RelayGroupPrefs,
+}
+
+/// The `[relay]` settings (a missing or mistyped key is off or empty).
+pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
+    let t = cfg.extra.get("relay").and_then(|t| t.as_table());
+    let get = |k: &str| t.and_then(|t| t.get(k));
+    let text = |k: &str| {
+        get(k)
+            .and_then(toml::Value::as_str)
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default()
+    };
+    let g = get("groups").and_then(|g| g.as_table());
+    let on = |k: &str| {
+        g.and_then(|g| g.get(k))
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false)
+    };
+    let member = text("member_name");
+    RelayPrefs {
+        enabled: get("enabled")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        address: text("address"),
+        room: text("room"),
+        member_name: (!member.is_empty()).then_some(member),
+        groups: RelayGroupPrefs {
+            ship: on("ship"),
+            pilot: on("pilot"),
+            flight: on("flight"),
+            location: on("location"),
+            crime: on("crime"),
+            contract: on("contract"),
+        },
+    }
+}
+
+/// Set the `[relay]` settings. Off and empty values are stored as no key; keys the app does
+/// not know stay; a section left empty is removed.
+pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
+    let t = cfg
+        .extra
+        .entry("relay")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    let mut put_text = |k: &str, v: &str| {
+        if v.trim().is_empty() {
+            t.remove(k);
+        } else {
+            t.insert(k.into(), toml::Value::String(v.trim().to_string()));
+        }
+    };
+    put_text("address", &p.address);
+    put_text("room", &p.room);
+    put_text("member_name", p.member_name.as_deref().unwrap_or(""));
+    if p.enabled {
+        t.insert("enabled".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("enabled");
+    }
+    let g = t
+        .entry("groups")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !g.is_table() {
+        *g = toml::Value::Table(toml::Table::new());
+    }
+    let gt = g.as_table_mut().expect("table");
+    for (k, on) in p.groups.keys() {
+        if on {
+            gt.insert(k.into(), toml::Value::Boolean(true));
+        } else {
+            gt.remove(k);
+        }
+    }
+    if gt.is_empty() {
+        t.remove("groups");
+    }
+    if t.is_empty() {
+        cfg.extra.remove("relay");
+    }
+}
+
+/// The port the telemetry bridge listens on unless `[bridge] port` says otherwise (the one the
+/// sc-telemetry bridge and its two consumers use).
+pub const BRIDGE_PORT: u16 = 8765;
+
+/// `[bridge]` in `config.toml`: Settings -> Experimental -> "Telemetry bridge" in the app
+/// (docs/plans/specs/sc-telemetry-port.md, track D). The app reads it; the command-line tool
+/// and the MCP server never do. An absent section is the bridge off on [`BRIDGE_PORT`] with
+/// key presses refused. Defaults are stored as no key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePrefs {
+    /// `enabled`: the user's own switch (off unless set to true). Saved once turned on.
+    pub enabled: bool,
+    /// `port`: the loopback port (1-65535; a missing, zero or mistyped value is
+    /// [`BRIDGE_PORT`]).
+    pub port: u16,
+    /// `allow_triggers`: key presses from bridge clients (off unless set to true; the game
+    /// actions switch must be on as well).
+    pub allow_triggers: bool,
+    /// `approved`: the dangerous actions the user lets bridge clients press (each still sent
+    /// with the client's own confirmation). Empty unless set; sorted, no repeats, only names
+    /// of 1-64 characters of a-z, 0-9 and _ (the app keeps only its dangerous ones).
+    pub approved: Vec<String>,
+}
+
+impl Default for BridgePrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: BRIDGE_PORT,
+            allow_triggers: false,
+            approved: Vec::new(),
+        }
+    }
+}
+
+/// A game action name as the game spells them (`^[a-z0-9_]{1,64}$`).
+fn action_name_ok(n: &str) -> bool {
+    (1..=64).contains(&n.len())
+        && n.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Sorted, without repeats or names that are not action names.
+fn clean_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut v: Vec<String> = names
+        .into_iter()
+        .filter(|n| action_name_ok(n))
+        .map(str::to_owned)
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The `[bridge]` settings (a missing or mistyped key is its default).
+pub fn bridge_prefs(cfg: &Config) -> BridgePrefs {
+    let t = cfg.extra.get("bridge").and_then(|t| t.as_table());
+    let get = |k: &str| t.and_then(|t| t.get(k));
+    let on = |k: &str| get(k).and_then(toml::Value::as_bool).unwrap_or(false);
+    BridgePrefs {
+        enabled: on("enabled"),
+        port: get("port")
+            .and_then(toml::Value::as_integer)
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|p| *p != 0)
+            .unwrap_or(BRIDGE_PORT),
+        allow_triggers: on("allow_triggers"),
+        approved: clean_names(
+            get("approved")
+                .and_then(toml::Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(toml::Value::as_str),
+        ),
+    }
+}
+
+/// Set the `[bridge]` settings. Defaults are stored as no key (a port of 0 is the default);
+/// keys the app does not know stay; a section left empty is removed.
+pub fn set_bridge_prefs(cfg: &mut Config, p: &BridgePrefs) {
+    let t = cfg
+        .extra
+        .entry("bridge")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    for (k, on) in [("enabled", p.enabled), ("allow_triggers", p.allow_triggers)] {
+        if on {
+            t.insert(k.into(), toml::Value::Boolean(true));
+        } else {
+            t.remove(k);
+        }
+    }
+    let approved = clean_names(p.approved.iter().map(String::as_str));
+    if approved.is_empty() {
+        t.remove("approved");
+    } else {
+        t.insert(
+            "approved".into(),
+            toml::Value::Array(approved.into_iter().map(toml::Value::String).collect()),
+        );
+    }
+    if p.port == BRIDGE_PORT || p.port == 0 {
+        t.remove("port");
+    } else {
+        t.insert("port".into(), toml::Value::Integer(i64::from(p.port)));
+    }
+    if t.is_empty() {
+        cfg.extra.remove("bridge");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bridge_prefs_are_off_on_8765_unless_set() {
+        let mut c = Config::default();
+        let d = bridge_prefs(&c);
+        assert_eq!(d, BridgePrefs::default());
+        assert!(!d.enabled && !d.allow_triggers && d.port == 8765);
+        let p = BridgePrefs {
+            enabled: true,
+            port: 8766,
+            allow_triggers: false,
+            approved: Vec::new(),
+        };
+        set_bridge_prefs(&mut c, &p);
+        assert_eq!(bridge_prefs(&c), p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[bridge]")
+                && text.contains("enabled = true")
+                && text.contains("port = 8766")
+                && !text.contains("allow_triggers"),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(bridge_prefs(&back), p);
+        let all = BridgePrefs {
+            allow_triggers: true,
+            approved: vec!["v_eject".into(), "v_self_destruct".into()],
+            ..p.clone()
+        };
+        set_bridge_prefs(&mut c, &all);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains(r#"approved = ["v_eject", "v_self_destruct"]"#),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(bridge_prefs(&back), all);
+        // Approvals are cleaned on the way in and out: sorted, no repeats, no odd names.
+        let hand: Config = toml::from_str(
+            "[bridge]\napproved = [\"v_self_destruct\", \"V-Eject\", 5, \"v_eject\", \"v_eject\"]\n",
+        )
+        .unwrap();
+        assert_eq!(bridge_prefs(&hand).approved, ["v_eject", "v_self_destruct"]);
+        let hand: Config = toml::from_str("[bridge]\napproved = \"v_eject\"\n").unwrap();
+        assert!(bridge_prefs(&hand).approved.is_empty());
+        // Defaults: no section at all (the default port is no key).
+        set_bridge_prefs(&mut c, &BridgePrefs::default());
+        assert!(c.extra.is_empty(), "{:?}", c.extra);
+        set_bridge_prefs(
+            &mut c,
+            &BridgePrefs {
+                port: 0,
+                ..BridgePrefs::default()
+            },
+        );
+        assert!(c.extra.is_empty(), "port 0 is the default");
+        // Hand edits: a mistyped or out-of-range value is its default, an unknown key stays.
+        for bad in ["port = 0", "port = 70000", "port = -1", "port = \"8770\""] {
+            let hand: Config =
+                toml::from_str(&format!("[bridge]\nenabled = \"yes\"\n{bad}\n")).unwrap();
+            assert_eq!(bridge_prefs(&hand), BridgePrefs::default(), "{bad}");
+        }
+        let mut hand: Config =
+            toml::from_str("[bridge]\nenabled = true\nport = 9000\nfuture = 1\n").unwrap();
+        assert_eq!(bridge_prefs(&hand).port, 9000);
+        set_bridge_prefs(&mut hand, &BridgePrefs::default());
+        let t = hand.extra["bridge"].as_table().unwrap();
+        assert_eq!(t.keys().collect::<Vec<_>>(), ["future"], "{t:?}");
+    }
+
+    #[test]
+    fn relay_prefs_are_off_and_empty_unless_set() {
+        let mut c = Config::default();
+        assert_eq!(relay_prefs(&c), RelayPrefs::default());
+        let p = RelayPrefs {
+            enabled: true,
+            address: "https://relay.example.org".into(),
+            room: "alpha".into(),
+            member_name: Some("Test Pilot".into()),
+            groups: RelayGroupPrefs {
+                ship: true,
+                location: true,
+                ..RelayGroupPrefs::default()
+            },
+        };
+        set_relay_prefs(&mut c, &p);
+        assert_eq!(relay_prefs(&c), p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[relay]")
+                && text.contains("enabled = true")
+                && text.contains("address = \"https://relay.example.org\"")
+                && text.contains("[relay.groups]")
+                && text.contains("ship = true")
+                && !text.contains("pilot"),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(relay_prefs(&back), p);
+        // Everything off and empty: no section at all.
+        set_relay_prefs(&mut c, &RelayPrefs::default());
+        assert!(c.extra.is_empty(), "{:?}", c.extra);
+        // Hand edits: a mistyped key is off or empty, an unknown key stays.
+        let mut hand: Config = toml::from_str(
+            "[relay]\nenabled = \"yes\"\naddress = 5\nmember_name = \"  \"\nfuture = 1\n[relay.groups]\nship = 1\npilot = true\n",
+        )
+        .unwrap();
+        let p = relay_prefs(&hand);
+        assert!(!p.enabled && p.address.is_empty() && p.member_name.is_none());
+        assert_eq!(
+            p.groups,
+            RelayGroupPrefs {
+                pilot: true,
+                ..RelayGroupPrefs::default()
+            }
+        );
+        set_relay_prefs(&mut hand, &RelayPrefs::default());
+        let text = toml::to_string(&hand).unwrap();
+        assert!(
+            text.contains("future = 1") && !text.contains("pilot"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn prebuilt_dumps_is_on_unless_turned_off() {
@@ -472,6 +901,38 @@ mod tests {
         }
         let (ok, bad) = many.added();
         assert_eq!((ok.len(), bad.len()), (20, 5));
+    }
+
+    #[test]
+    fn window_prefs_are_off_unless_turned_on() {
+        let mut c = Config::default();
+        assert_eq!(window_prefs(&c), WindowPrefs::default());
+        assert!(!window_prefs(&c).any());
+        let on = WindowPrefs {
+            close_to_tray: true,
+            minimize_to_tray: false,
+            start_minimized: true,
+        };
+        set_window_prefs(&mut c, on);
+        assert_eq!(window_prefs(&c), on);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[window]")
+                && text.contains("close_to_tray = true")
+                && text.contains("start_minimized = true")
+                && !text.contains("minimize_to_tray"),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(window_prefs(&back), on);
+        set_window_prefs(&mut c, WindowPrefs::default());
+        assert!(c.extra.is_empty());
+        // Hand edits: a non-boolean is off, a key the app does not know stays.
+        let mut hand: Config =
+            toml::from_str("[window]\nclose_to_tray = \"yes\"\nfuture = 1\n").unwrap();
+        assert!(!window_prefs(&hand).any());
+        set_window_prefs(&mut hand, WindowPrefs::default());
+        assert!(toml::to_string(&hand).unwrap().contains("future = 1"));
     }
 
     #[test]

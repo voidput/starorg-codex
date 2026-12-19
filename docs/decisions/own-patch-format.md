@@ -1,14 +1,15 @@
 ---
 title: Our own patch format for CIG data bugs
 tags: [docs, decisions]
-updated: 2026-11-30
+updated: 2026-12-18
 ---
 
 # Our own patch format for CIG data bugs
 
 Status: accepted (2026-11-14), revised the same day after review; extended 2026-11-22
 (curated `fill_name` names), 2026-11-29 (patch repos: `revision`, an order between tiers,
-`overridden`) and 2026-11-30 (schema 2: options, `min_app`, `.patch2.toml`)
+`overridden`), 2026-11-30 (schema 2: options, `min_app`, `.patch2.toml`) and 2026-12-18
+(`add`: a key stock lacks)
 
 ## Context
 
@@ -33,7 +34,7 @@ A patch is a TOML file (`<id>.patch.toml`, `schema = 1`) with two kinds of entry
   `GameData` model, e.g. `desc_key`. Applied as an in-memory overlay before generators run.
   Nothing on disk is changed.
 - **Loc patch**: change one output string after generators run (`set`, `append`, `prepend`,
-  `replace`, `append_from`). Used when the game still follows the bugged pointer, so the
+  `replace`, `append_from`, `add`). Used when the game still follows the bugged pointer, so the
   player-visible text needs the correction.
   - `append_from` takes a named part of the other key. The default is `generated`: only the
     text our generators added, not CIG's prose.
@@ -65,6 +66,34 @@ The engine reports one state per entry and never fails the build:
 - `target-changed`: it is something else, so the entry is skipped with a warning;
 - `nothing-to-add`, `missing`, `out-of-range`, `conflict`;
 - `overridden`: a patch later in the order writes the same key and takes it. Not a warning.
+
+**Added text** (2026-12-18). Some strings CIG references were never written: stock has
+`notification_party_launch_declined_Title` and `_Prompt` but no `_Desc`, so the game shows
+the raw `@notification_party_launch_declined_Desc`. A loc entry `op = "add"` with `value`
+writes such a key. The guard is the absence itself, checked against stock with the usual
+folding (case, a leading `@` and a flag suffix do not matter, so a stock line `key,P=...`
+counts as the key): while stock lacks the key the entry `applies` and the key is added after
+the stock lines; once stock has it, with any value or none, the entry is `not-needed`
+("CIG added it"), stock wins and nothing warns. So `add` takes no `expect_sha256` (no stock
+value to hash), `find`, `from`, `optional` (absence is the point), `fill_name` or `requires`:
+each is refused when the file is read, as are an empty value and a key that is not a plain
+identifier (letters, digits, `_`, `-`, `.`; no flag suffix). The value follows the rules for
+every key we add (`enhance::check::check_added`: one line, the length limit, no variables,
+format specifiers, unbalanced EM tags, raw `@key` or placeholder); a value they refuse is
+dropped with a warning and nothing is added. This does not change the rule above: a `set` or
+any other op on a key stock lacks is still `missing`, so a typo never adds a key; only the
+explicit op does. Precedence is the existing one: an `add` sits in the loc-patch layer, above
+generators (on a key *Fix missing item names* added, it replaces that value, like a
+`fill_name` entry) and below overrides (an override on the added key wins). Two writers of
+one key follow the order between tiers: two `add` entries in one tier conflict, a later tier
+takes the key. A `fill_name` entry and an `add` on one key are two writers like any other;
+the one the order drops is also left out of `curated_names`, so generators never use it.
+`add` values never feed the generators. One exception to "not-needed takes the key": an `add`
+that is `not-needed` because stock has the key passes it down, so an older patch that edits
+the stock text CIG now ships still applies. `add` is text only, so repository patches may use
+it (`check_repo_patch` refuses only game data and `fill_name`). Apps before `add` refuse it
+as an unknown op, so a repository file that uses it is a `.patch2.toml` with `schema = 2` and
+a `min_app` of the first release that reads it.
 
 **Order between tiers** (2026-11-29, [patch repos](../plans/specs/patch-repos.md)). Patches
 also come from git repositories, so there is now an order for who writes a key, lowest

@@ -85,12 +85,36 @@ fn defaults_are_valid() {
             _ => RuleOverride::default(),
         };
         assert_eq!(apply_override(r, &o).as_ref(), Ok(r), "{}", r.id);
-        if let Trigger::Composite { all, any } = &r.trigger {
-            assert!(!all.is_empty() || !any.is_empty(), "{}", r.id);
+        match &r.trigger {
+            Trigger::Composite { all, any, not } => {
+                assert!(
+                    !all.is_empty() || !any.is_empty() || not.is_some(),
+                    "{}",
+                    r.id
+                );
+            }
+            Trigger::Event { event, .. } => {
+                assert!(!event.is_empty(), "{}", r.id);
+                // Event rules fire on events only: no frame scope, no debounce.
+                assert!(r.scope == Scope::Any && r.debounce_s == 0.0, "{}", r.id);
+            }
+            Trigger::Threshold { .. } => assert!(r.unit.is_some(), "{}", r.id),
+            _ => {}
         }
+        // Short and speakable.
+        assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
-    // Off by default only where sc-telemetry has it off; none here.
-    assert!(rules.iter().all(|r| r.enabled));
+    // sc-telemetry's 46 rules (36 on frames, 10 on events), every kind used.
+    assert_eq!(rules.len(), 46);
+    let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
+    assert_eq!(kinds.len(), 5);
+    // Off by default only where sc-telemetry has it off: the corpse rule.
+    let off: Vec<&str> = rules
+        .iter()
+        .filter(|r| !r.enabled)
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(off, vec!["corpse"]);
 }
 
 #[test]
@@ -363,4 +387,692 @@ fn set_rules_rebaselines_and_keeps_cooldowns() {
     let fired = run(&mut e, &ticks(5.0, 130, |_| boost(0.2)));
     assert_eq!(fired.len(), 1, "{fired:?}");
     assert!((fired[0].0 - 17.0).abs() < 0.05, "{fired:?}");
+}
+
+// ---- sc-telemetry tests/test_alerts.py, ported ------------------------------------------------
+//
+// The source runs its default-rule cases with settle 0 s; here the settle window is fixed
+// (SETTLE_S), so each case first feeds its opening frame for 2 s and counts frames from there.
+
+/// The default rules `ids` with cooldown and debounce 0 (sc-telemetry `_default_engine`).
+fn only0(ids: &[&str]) -> AlertEngine {
+    let rules: Vec<Rule> = defaults()
+        .into_iter()
+        .filter(|r| ids.contains(&r.id.as_str()))
+        .map(|mut r| {
+            r.cooldown_s = 0.0;
+            r.debounce_s = 0.0;
+            r
+        })
+        .collect();
+    assert_eq!(rules.len(), ids.len());
+    AlertEngine::new(rules)
+}
+
+/// `frames[0]` for 2 s, then each frame 0.1 s apart: (index into `frames`, rule) per alert.
+fn steps(e: &mut AlertEngine, frames: &[Value]) -> Vec<(usize, String)> {
+    let mut f = ticks(0.0, 20, |_| frames[0].clone());
+    f.extend(
+        frames
+            .iter()
+            .enumerate()
+            .map(|(i, x)| (2.0 + i as f64 * 0.1, x.clone())),
+    );
+    run(e, &f)
+        .into_iter()
+        .map(|(t, id)| (((t - 2.0) * 10.0).round() as usize, id))
+        .collect()
+}
+
+fn fired(v: &[(usize, &str)]) -> Vec<(usize, String)> {
+    v.iter().map(|(i, s)| (*i, (*s).to_owned())).collect()
+}
+
+fn rule(v: Value) -> Rule {
+    serde_json::from_value(v).expect("a valid rule")
+}
+
+/// sc-telemetry's `frame()`: a ship, engines and shields powered, the player its pilot.
+fn pilot(boost: f64, name: &str) -> Value {
+    json!({
+        "vehicle": {"state": {
+            "name": name,
+            "power": {"engines": true, "shield_generators": true, "shield_emitters": true},
+            "flight": {"instruments": {"boost": {"reserves": boost}}}
+        }},
+        "actor": {"state": {"crew_role": "ACTOR_CREW_ROLE_PILOT"}}
+    })
+}
+
+fn vitals(temp: f64, rad: f64, health: f64) -> Value {
+    let mut f = pilot(1.0, "SHIP_A_1");
+    f["actor"]["vitals"] = json!({"health": {"current": health, "max": 100.0},
+        "body_temperature": {"current": temp, "max": 100.0}});
+    f["actor"]["environment"] = json!({"ambient_radiation_rate": rad});
+    f
+}
+
+/// Countermeasures (`None`: the type is not listed), seat role and game state.
+fn cm(decoys: Option<f64>, noise: Option<f64>, role: &str, game: Option<&str>) -> Value {
+    let mut f = pilot(1.0, "SHIP_A_1");
+    f["actor"]["state"]["crew_role"] = json!(role);
+    if decoys.is_some() || noise.is_some() {
+        let list: Vec<Value> = [("DECOY", decoys), ("NOISE", noise)]
+            .iter()
+            .filter_map(|(t, n)| {
+                n.map(|n| json!({"type": format!("COUNTERMEASURE_TYPE_{t}"), "amount": n}))
+            })
+            .collect();
+        f["weapons"] = json!({"countermeasures": list});
+    }
+    if let Some(g) = game {
+        f["game"] = json!({"state": g, "menu_open": false});
+    }
+    f
+}
+
+const PILOT: &str = "ACTOR_CREW_ROLE_PILOT";
+const IN_GAME: Option<&str> = Some("GAME_STATE_IN_GAME");
+
+fn cm2(d: f64, n: f64) -> Value {
+    cm(Some(d), Some(n), PILOT, IN_GAME)
+}
+
+#[test]
+fn derived_countermeasures_by_type_and_food_drink() {
+    let mut e = AlertEngine::default();
+    let d = e.derive(&cm2(7.0, 0.0));
+    assert_eq!((d.decoys, d.noise), (Some(7.0), Some(0.0)));
+    let d = e.derive(&cm(None, Some(3.0), PILOT, IN_GAME));
+    assert_eq!((d.decoys, d.noise), (None, Some(3.0))); // a type not listed has no count
+    let d = e.derive(&pilot(1.0, "SHIP_A_1"));
+    assert_eq!((d.decoys, d.noise), (None, None));
+    let mut odd = pilot(1.0, "SHIP_A_1");
+    odd["weapons"] = json!({"countermeasures": [null, {"type": 5, "amount": 1},
+        {"type": "COUNTERMEASURE_TYPE_DECOY"}]});
+    assert_eq!(e.derive(&odd).decoys, None);
+    let food = |cur: f64, mx: f64| {
+        json!({"actor": {"vitals": {"hunger": {"current": cur, "max": mx},
+            "thirst": {"current": cur * 2.0, "max": mx}}}})
+    };
+    let d = e.derive(&food(25.0, 100.0));
+    assert_eq!((d.hunger, d.thirst), (Some(0.25), Some(0.5)));
+    let d = e.derive(&food(80.0, 50.0)); // clamped to full
+    assert_eq!((d.hunger, d.thirst), (Some(1.0), Some(1.0)));
+    let d = e.derive(&food(0.0, 0.0)); // not sent: no value
+    assert_eq!((d.hunger, d.thirst), (None, None));
+}
+
+#[test]
+fn composite_not_at_the_top() {
+    let r = rule(
+        json!({"id": "eng_off", "kind": "composite", "severity": "warn", "scope": "vehicle",
+        "message": "Engines off at speed",
+        "all": [{"path": "vehicle.state.flight.instruments.speed", "op": ">", "value": 50}],
+        "not": {"path": "vehicle.state.power.engines", "op": "==", "value": true}}),
+    );
+    let f = |speed: f64, engines: bool| {
+        json!({"vehicle": {"state": {"name": "X", "power": {"engines": engines},
+            "flight": {"instruments": {"speed": speed}}}}})
+    };
+    let mut e = AlertEngine::new(vec![r]);
+    let got = steps(
+        &mut e,
+        &[
+            f(100.0, true),
+            f(100.0, false),
+            f(10.0, false),
+            f(100.0, true),
+            f(100.0, false),
+        ],
+    );
+    assert_eq!(got, fired(&[(1, "eng_off"), (4, "eng_off")]));
+    // A missing engines field: unknown, never fires.
+    let mut e = AlertEngine::new(e.rules().to_vec());
+    let bare =
+        json!({"vehicle": {"state": {"name": "X", "flight": {"instruments": {"speed": 100.0}}}}});
+    assert!(steps(&mut e, &[f(10.0, true), bare.clone(), bare]).is_empty());
+}
+
+#[test]
+fn default_radiation_needs_a_real_dose_and_escalates() {
+    let mut e = only0(&["radiation", "radiation_critical"]);
+    let f: Vec<Value> = [0.0, 0.05, 0.29, 0.3, 0.5, 0.7, 0.25, 0.1, 0.4]
+        .iter()
+        .map(|r| vitals(36.5, *r, 100.0))
+        .collect();
+    // A trace is silent; 0.7 is the critical rule alone; the warning re-arms below 0.2.
+    assert_eq!(
+        steps(&mut e, &f),
+        fired(&[
+            (3, "radiation"),
+            (5, "radiation_critical"),
+            (8, "radiation")
+        ])
+    );
+}
+
+#[test]
+fn default_body_temperature_bands_use_current_not_max() {
+    let ids = [
+        "body_cold",
+        "body_cold_critical",
+        "body_hot",
+        "body_hot_critical",
+    ];
+    let temps = |t: &[f64]| -> Vec<Value> { t.iter().map(|x| vitals(*x, 0.0, 100.0)).collect() };
+    assert!(steps(&mut only0(&ids), &temps(&[36.5, 35.4, 37.9, 38.9])).is_empty());
+    assert_eq!(
+        steps(&mut only0(&ids), &temps(&[36.5, 35.0, 34.0])),
+        fired(&[(1, "body_cold"), (2, "body_cold_critical")])
+    );
+    assert_eq!(
+        steps(&mut only0(&ids), &temps(&[36.5, 39.0, 40.2])),
+        fired(&[(1, "body_hot"), (2, "body_hot_critical")])
+    );
+    // A corpse cooling is silent.
+    let dead = [vitals(36.5, 0.0, 100.0), vitals(20.0, 0.0, 0.0)];
+    assert!(steps(&mut only0(&ids), &dead).is_empty());
+}
+
+#[test]
+fn default_countermeasures_empty_in_the_pilot_seat_only() {
+    let ids = ["decoys_empty", "noise_empty"];
+    let f: Vec<Value> = [
+        (48.0, 20.0),
+        (2.0, 20.0),
+        (0.0, 20.0),
+        (0.0, 0.0),
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (0.0, 0.0),
+    ]
+    .iter()
+    .map(|(d, n)| cm2(*d, *n))
+    .collect();
+    // Re-armed at 1.
+    assert_eq!(
+        steps(&mut only0(&ids), &f),
+        fired(&[(2, "decoys_empty"), (3, "noise_empty"), (6, "decoys_empty")])
+    );
+    // Gunner and crew seats always read 0: never "empty".
+    let seats = [
+        cm2(48.0, 20.0),
+        cm(Some(0.0), Some(0.0), "ACTOR_CREW_ROLE_GUNNER", IN_GAME),
+        cm(Some(0.0), Some(0.0), "ACTOR_CREW_ROLE_CREW", IN_GAME),
+    ];
+    assert!(steps(&mut only0(&ids), &seats).is_empty());
+    // No countermeasures list, or the type missing from it: no value, no alert.
+    let none = [
+        cm(None, None, PILOT, IN_GAME),
+        cm(None, None, PILOT, IN_GAME),
+        cm(None, Some(20.0), PILOT, IN_GAME),
+        cm(None, Some(20.0), PILOT, IN_GAME),
+    ];
+    assert!(steps(&mut only0(&ids), &none).is_empty());
+}
+
+#[test]
+fn default_countermeasures_ignore_the_seat_entry_fill() {
+    let mut e = only(&["decoys_empty", "noise_empty"]);
+    // The game fills countermeasures over about 0.5 s after taking the seat (0 -> 10 -> 48).
+    let mut seq = vec![(0.0, 0.0); 3];
+    seq.extend([(10.0, 4.0); 2]);
+    seq.extend([(48.0, 20.0); 30]);
+    let f: Vec<(f64, Value)> = seq
+        .iter()
+        .enumerate()
+        .map(|(i, (d, n))| (i as f64 * 0.1, cm2(*d, *n)))
+        .collect();
+    assert!(run(&mut e, &f).is_empty());
+    // A one-frame 0 is held back by the 1 s debounce.
+    let f: Vec<(f64, Value)> = (0..30)
+        .map(|i| {
+            let d = if i == 0 { 0.0 } else { 48.0 };
+            (4.0 + i as f64 * 0.1, cm2(d, 20.0))
+        })
+        .collect();
+    assert!(run(&mut e, &f).is_empty());
+}
+
+#[test]
+fn default_crimestat_raised_then_high() {
+    let cs = |n: Option<f64>, game: Option<&str>| {
+        let mut f = cm(Some(48.0), Some(20.0), PILOT, game);
+        if let Some(n) = n {
+            f["actor"]["state"]["crime_stat"] = json!(n);
+        }
+        f
+    };
+    let ids = ["crimestat_raised", "crimestat_high"];
+    let f: Vec<Value> = [0.0, 1.0, 2.0, 3.0, 4.0, 2.0, 0.0, 3.0]
+        .iter()
+        .map(|n| cs(Some(*n), IN_GAME))
+        .collect();
+    // 0 -> 3: the critical rule alone.
+    assert_eq!(
+        steps(&mut only0(&ids), &f),
+        fired(&[
+            (1, "crimestat_raised"),
+            (3, "crimestat_high"),
+            (7, "crimestat_high")
+        ])
+    );
+    let mut e = only0(&ids);
+    run(&mut e, &ticks(0.0, 20, |_| cs(Some(0.0), IN_GAME)));
+    let a = e.evaluate(&cs(Some(1.0), IN_GAME), 2.0, 0);
+    assert_eq!(
+        (a[0].text.as_str(), a[0].severity),
+        ("CrimeStat 1", Severity::Warn)
+    );
+    // The field absent (older schema), no game block, or a CrimeStat you had when it loaded.
+    assert!(steps(&mut only0(&ids), &[cs(None, IN_GAME), cs(None, IN_GAME)]).is_empty());
+    assert!(
+        steps(
+            &mut only0(&ids),
+            &[cs(Some(0.0), None), cs(Some(3.0), None)]
+        )
+        .is_empty()
+    );
+    let loading = Some("GAME_STATE_LOADING");
+    let f = [
+        cs(Some(0.0), loading),
+        cs(Some(3.0), loading),
+        cs(Some(3.0), IN_GAME),
+        cs(Some(3.0), IN_GAME),
+    ];
+    assert!(steps(&mut only0(&ids), &f).is_empty());
+}
+
+/// Game.debug block (unverified: no real frame has carried it yet).
+fn dbg(sfps: f64, ping: f64, loss: f64, game: &str) -> Value {
+    let mut f = cm2(48.0, 20.0);
+    f["game"] = json!({"state": game, "menu_open": false, "debug": {"fps": 60.0,
+        "network": {"ping_ms": ping, "packet_loss_percent": loss},
+        "server": {"fps": sfps, "hitch_count": 0}}});
+    f
+}
+
+#[test]
+fn default_server_debug_rules() {
+    let ids = ["server_fps_low", "ping_high", "packet_loss"];
+    let g = "GAME_STATE_IN_GAME";
+    let f: Vec<Value> = [30.0, 8.0, 12.0, 16.0, 9.0]
+        .iter()
+        .map(|s| dbg(*s, 40.0, 0.0, g))
+        .collect();
+    // Re-arms above 15.
+    assert_eq!(
+        steps(&mut only0(&ids), &f),
+        fired(&[(1, "server_fps_low"), (4, "server_fps_low")])
+    );
+    let f: Vec<Value> = [
+        (40.0, 0.0),
+        (250.0, 3.0),
+        (180.0, 1.5),
+        (140.0, 0.5),
+        (210.0, 2.0),
+    ]
+    .iter()
+    .map(|(p, l)| dbg(30.0, *p, *l, g))
+    .collect();
+    assert_eq!(
+        steps(&mut only0(&ids), &f),
+        fired(&[
+            (1, "ping_high"),
+            (1, "packet_loss"),
+            (4, "ping_high"),
+            (4, "packet_loss")
+        ])
+    );
+    // 0 server fps = not reported; no debug block (the cvar is off); not in game: all silent.
+    let f = [
+        dbg(30.0, 40.0, 0.0, g),
+        dbg(0.0, 40.0, 0.0, g),
+        dbg(0.0, 40.0, 0.0, g),
+    ];
+    assert!(steps(&mut only0(&ids), &f).is_empty());
+    let f = [
+        cm2(48.0, 20.0),
+        cm2(48.0, 20.0),
+        cm(Some(48.0), Some(20.0), PILOT, None),
+    ];
+    assert!(steps(&mut only0(&ids), &f).is_empty());
+    let l = "GAME_STATE_LOADING";
+    let f = [dbg(30.0, 40.0, 0.0, l), dbg(2.0, 900.0, 50.0, l)];
+    assert!(steps(&mut only0(&ids), &f).is_empty());
+    // The 5 s debounce: a short spike stays silent.
+    let mut e = only(&ids);
+    let pings: Vec<f64> = [
+        vec![40.0; 20],
+        vec![400.0; 40],
+        vec![40.0; 5],
+        vec![400.0; 60],
+    ]
+    .concat();
+    let f: Vec<(f64, Value)> = pings
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (i as f64 * 0.1, dbg(30.0, *p, 0.0, g)))
+        .collect();
+    let got = run(&mut e, &f);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        (got[0].0 - 11.5).abs() < 1e-6 && got[0].1 == "ping_high",
+        "{got:?}"
+    );
+}
+
+#[test]
+fn default_values_where_the_two_repos_differed() {
+    let rules = defaults();
+    let find = |id: &str| rules.iter().find(|r| r.id == id).unwrap();
+    // Decision 11 of the port: sc-telemetry's newer values win.
+    assert!(matches!(find("quantum_low").trigger,
+        Trigger::Threshold { value, rearm: Some(x), .. } if value == 0.2 && x == 0.25));
+    assert!(matches!(find("radiation").trigger,
+        Trigger::Threshold { op: Op::Ge, value, rearm: Some(x), .. } if value == 0.3 && x == 0.2));
+    assert_eq!(
+        find("health_low").supersedes,
+        vec!["health_half".to_owned()]
+    );
+}
+
+#[test]
+fn quantum_seen_is_per_vehicle() {
+    let r = rule(
+        json!({"id": "q", "kind": "threshold", "severity": "warn", "scope": "vehicle",
+        "message": "m", "path": "vehicle.state.flight.instruments.quantum_fuel", "op": "<=",
+        "value": 0.15, "rearm": 0.2, "when": {"path": "$quantum_seen", "op": "==", "value": true}}),
+    );
+    let fr = |q: f64, name: &str| {
+        let mut f = pilot(1.0, name);
+        f["vehicle"]["state"]["flight"]["instruments"]["quantum_fuel"] = json!(q);
+        f
+    };
+    let mut e = AlertEngine::new(vec![r]);
+    // Ships whose quantum fuel always reads 0 never alert.
+    assert!(run(&mut e, &ticks(0.0, 25, |_| fr(0.0, "SHIP_A_1"))).is_empty());
+    let got = run(
+        &mut e,
+        &[(3.0, fr(0.5, "SHIP_A_1")), (3.1, fr(0.1, "SHIP_A_1"))],
+    );
+    assert_eq!(got.len(), 1, "{got:?}");
+    // A new vehicle: seen starts over.
+    assert!(run(&mut e, &ticks(4.0, 30, |_| fr(0.0, "SHIP_B_2"))).is_empty());
+}
+
+#[test]
+fn a_vehicle_rule_is_a_baseline_again_after_stepping_out() {
+    let mut e = only0(&["boost_low"]);
+    let onfoot = json!({"actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT"}}});
+    // Back in the seat already low: a baseline, not a crossing.
+    let f = [
+        pilot(1.0, "SHIP_A_1"),
+        onfoot.clone(),
+        onfoot,
+        pilot(0.1, "SHIP_A_1"),
+        pilot(0.1, "SHIP_A_1"),
+    ];
+    assert!(steps(&mut e, &f).is_empty());
+}
+
+#[test]
+fn food_drink_and_health_tiers() {
+    let mut e = AlertEngine::default();
+    let f = |health: f64, hunger: f64, thirst: f64, mx: f64| {
+        json!({"actor": {"vitals": {"health": {"current": health, "max": 100.0},
+            "hunger": {"current": hunger, "max": mx}, "thirst": {"current": thirst, "max": mx}}}})
+    };
+    // 60 frames 0.5 s apart: past settle and debounce.
+    let go = |e: &mut AlertEngine, fr: Value, t0: f64| -> Vec<String> {
+        let f: Vec<(f64, Value)> = (0..60).map(|i| (t0 + i as f64 * 0.5, fr.clone())).collect();
+        run(e, &f).into_iter().map(|(_, id)| id).collect()
+    };
+    assert!(go(&mut e, f(100.0, 80.0, 80.0, 100.0), 0.0).is_empty());
+    assert_eq!(
+        go(&mut e, f(100.0, 24.0, 80.0, 100.0), 30.0),
+        vec!["hunger_low"]
+    );
+    // The critical tier supersedes the warning.
+    assert_eq!(
+        go(&mut e, f(100.0, 24.0, 9.0, 100.0), 60.0),
+        vec!["thirst_critical"]
+    );
+    assert_eq!(
+        go(&mut e, f(48.0, 24.0, 9.0, 100.0), 90.0),
+        vec!["health_half"]
+    );
+    // Dead: no food or drink callout.
+    assert!(go(&mut e, f(0.0, 0.0, 0.0, 100.0), 120.0).is_empty());
+    // Gauges not sent (max 0): no value.
+    let mut e = AlertEngine::default();
+    assert!(go(&mut e, f(100.0, 0.0, 0.0, 0.0), 0.0).is_empty());
+}
+
+#[test]
+fn speech_matches_toast_and_no_health_low_at_death() {
+    let mut e = AlertEngine::default();
+    let ship = |b: f64| {
+        json!({"vehicle": {"state": {"name": "S_1", "power": {"engines": true},
+            "flight": {"instruments": {"boost": {"reserves": b}}}}}})
+    };
+    run(&mut e, &ticks(0.0, 20, |_| ship(1.0)));
+    let a = e.evaluate(&ship(0.2), 2.0, 0);
+    assert_eq!(a.len(), 1);
+    assert_eq!(
+        (a[0].rule.as_str(), a[0].text.as_str()),
+        ("boost_low", "Boost 20%")
+    );
+    assert_eq!(a[0].speech.as_deref(), Some("Boost twenty percent"));
+    assert_eq!(
+        e.test_alert("corpse", 1).unwrap().text,
+        "TEST: Corpse nearby: 3 items"
+    );
+    assert_eq!(
+        e.test_alert("session_join", 1).unwrap().text,
+        "TEST: Shard: example"
+    );
+    let me = |h: f64| json!({"actor": {"vitals": {"health": {"current": h}}}});
+    let mut f = ticks(10.0, 20, |_| me(95.9));
+    f.extend(
+        [95.9, 0.0, 0.0, 100.0, 100.0, 25.0]
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (12.0 + i as f64 * 0.1, me(*h))),
+    );
+    let got: Vec<String> = run(&mut e, &f).into_iter().map(|(_, id)| id).collect();
+    // Death (95.9 -> 0) is silent; real low health while alive fires.
+    assert_eq!(got, vec!["health_low"]);
+}
+
+#[test]
+fn active_now_lists_conditions_that_still_hold() {
+    let mut e = AlertEngine::default();
+    let f = |h: f64| json!({"actor": {"vitals": {"health": {"current": h, "max": 100.0}}}});
+    for i in 0..10 {
+        e.evaluate(&f(100.0), i as f64 * 0.5, 0);
+    }
+    assert!(e.active_now().is_empty());
+    let mut fired = Vec::new();
+    for i in 10..16 {
+        fired.extend(
+            e.evaluate(&f(20.0), i as f64 * 0.5, 0)
+                .into_iter()
+                .map(|a| a.rule),
+        );
+    }
+    assert_eq!(fired, vec!["health_low"]);
+    // Still low: keep showing both tiers.
+    assert_eq!(e.active_now(), ["health_half", "health_low"]);
+    e.evaluate(&f(90.0), 9.0, 0);
+    assert!(e.active_now().is_empty()); // recovered
+    e.evaluate(&f(20.0), 9.5, 0);
+    assert!(!e.active_now().is_empty());
+    e.evaluate(&json!(null), 10.0, 0);
+    assert!(e.active_now().is_empty()); // no frame: nothing holds
+    e.evaluate(&f(20.0), 10.5, 0);
+    e.clear_active();
+    assert!(e.active_now().is_empty()); // the stream went stale
+}
+
+fn event(kind: &str, t: f64, fields: Value) -> EventInput {
+    EventInput {
+        kind: kind.into(),
+        t_s: Some(t),
+        fields: fields.as_object().cloned().unwrap_or_default(),
+    }
+}
+
+#[test]
+fn event_rules_match_age_and_cooldown() {
+    let rules = vec![
+        rule(
+            json!({"id": "arm", "kind": "event", "event": ["zone"], "match": {"armistice": false},
+            "severity": "info", "message": "{detail}", "cooldown_s": 10}),
+        ),
+        rule(
+            json!({"id": "qt", "kind": "event", "event": ["qt_arrived"], "match": {"own": true},
+            "severity": "info", "message": "arrived {class}"}),
+        ),
+        rule(
+            json!({"id": "sess", "kind": "event", "event": ["session_join", "session_shard_change"],
+            "severity": "info", "message": "{detail}", "speech": null, "sound": null}),
+        ),
+    ];
+    let mut e = AlertEngine::new(rules);
+    let leave = |t: f64| {
+        event(
+            "zone",
+            t,
+            json!({"detail": "Leaving Armistice Zone - Caution", "armistice": false}),
+        )
+    };
+    let texts = |a: Vec<Alert>| a.into_iter().map(|a| a.text).collect::<Vec<_>>();
+    assert_eq!(
+        texts(e.evaluate_event(&leave(100.0), 100.0, 0)),
+        vec!["Leaving Armistice Zone - Caution"]
+    );
+    assert!(e.evaluate_event(&leave(105.0), 105.0, 0).is_empty()); // cooldown
+    let enter = event(
+        "zone",
+        120.0,
+        json!({"detail": "Entering Armistice Zone", "armistice": true}),
+    );
+    assert!(e.evaluate_event(&enter, 120.0, 0).is_empty());
+    let other = event("qt_arrived", 100.0, json!({"own": false, "class": "X"}));
+    assert!(e.evaluate_event(&other, 100.0, 0).is_empty());
+    let mine = event(
+        "qt_arrived",
+        100.0,
+        json!({"own": true, "class": "TEST_Ship"}),
+    );
+    assert_eq!(
+        texts(e.evaluate_event(&mine, 100.0, 0)),
+        vec!["arrived TEST_Ship"]
+    );
+    // A field the event lacks never matches.
+    assert!(
+        e.evaluate_event(&event("qt_arrived", 100.0, json!({})), 100.0, 0)
+            .is_empty()
+    );
+    // Older than 30 s: a backlog.
+    let old = event("session_join", 10.0, json!({"detail": "old"}));
+    assert!(e.evaluate_event(&old, 100.0, 0).is_empty());
+    let a = e.evaluate_event(
+        &event("session_shard_change", 100.0, json!({"detail": "x 020"})),
+        100.0,
+        7,
+    );
+    assert_eq!(a.len(), 1);
+    assert_eq!(
+        (a[0].speech.clone(), a[0].sound.clone(), a[0].at_ms),
+        (None, None, 7)
+    );
+    // Unknown kinds, and event rules never fire on frames.
+    assert!(
+        e.evaluate_event(&event("alert", 100.0, json!({})), 100.0, 0)
+            .is_empty()
+    );
+    assert!(run(&mut e, &ticks(0.0, 30, |_| json!({"actor": {}}))).is_empty());
+    assert!(e.active_now().is_empty());
+    // A disabled rule is skipped.
+    let mut r = e.rules().to_vec();
+    r.iter_mut().for_each(|r| r.enabled = false);
+    e.set_rules(r);
+    assert!(e.evaluate_event(&mine, 200.0, 0).is_empty());
+}
+
+#[test]
+fn corpse_burst_is_not_your_death_and_telemetry_death_events_are() {
+    // sc-telemetry 2026-11-21 regression: a kill nearby streamed the victim's corpse items while
+    // the player sat in their ship; the old corpse rule announced "You died".
+    let mut e = AlertEngine::default();
+    let corpse = e.rules().iter().find(|r| r.id == "corpse").unwrap();
+    assert!(!corpse.enabled && !corpse.message.to_lowercase().contains("died"));
+    let burst = event(
+        "corpse_items",
+        100.0,
+        json!({"count": 39, "detail": "Corpse nearby: 39 items"}),
+    );
+    assert!(e.evaluate_event(&burst, 100.0, 0).is_empty());
+    let died = e.evaluate_event(&EventInput::frame("GAME_EVENT_TYPE_ACTOR_DEAD"), 200.0, 0);
+    assert_eq!(died.len(), 1);
+    assert_eq!(
+        (died[0].rule.as_str(), died[0].severity),
+        ("you_died", Severity::Critical)
+    );
+    let down = e.evaluate_event(&EventInput::frame("ACTOR_DOWNED"), 300.0, 0);
+    assert_eq!(
+        down.iter().map(|a| a.rule.as_str()).collect::<Vec<_>>(),
+        ["you_down"]
+    );
+    // Turned on, the corpse rule reads the count.
+    let mut r = e.rules().to_vec();
+    r.iter_mut()
+        .filter(|r| r.id == "corpse")
+        .for_each(|r| r.enabled = true);
+    e.set_rules(r);
+    let a = e.evaluate_event(&burst, 100.0, 0);
+    assert_eq!(a[0].text, "Corpse nearby: 39 items");
+}
+
+#[test]
+fn game_log_events_become_event_inputs() {
+    use crate::gamelog::GameLog;
+    use crate::gamelog::mock::iso;
+    let t0: i64 = 1_795_000_000_000;
+    let hud = |t: &str| {
+        format!(
+            "<{}> [Notice] <SHUDEvent_OnNotification> Added notification \"{t}: \" [3] to queue. New queue size: 1",
+            iso(t0)
+        )
+    };
+    let mut log = GameLog::new(false);
+    log.fold_line(&hud("Entering Armistice Zone - Combat Prohibited"));
+    log.fold_line(&hud("Leaving Armistice Zone - Caution Advised"));
+    let v = log.view("game_log", true, 0);
+    let evs: Vec<EventInput> = v.events.iter().map(EventInput::from_log).collect();
+    assert_eq!(evs.len(), 2, "{evs:?}");
+    assert_eq!(evs[0].kind, "zone");
+    assert_eq!(evs[0].fields.get("armistice"), Some(&json!(true)));
+    assert_eq!(evs[1].fields.get("armistice"), Some(&json!(false)));
+    assert_eq!(evs[1].t_s, Some(t0 as f64 / 1000.0));
+    assert!(!evs[1].fields.contains_key("seq") && !evs[1].fields.contains_key("t_ms"));
+    assert_eq!(
+        evs[1].fields.get("text"),
+        evs[1].fields.get("detail"),
+        "{evs:?}"
+    );
+    // The default rule fires on the leaving one only, while it is fresh.
+    let mut e = AlertEngine::default();
+    let now = t0 as f64 / 1000.0 + 1.0;
+    assert!(e.evaluate_event(&evs[0], now, 0).is_empty());
+    let a = e.evaluate_event(&evs[1], now, 0);
+    assert_eq!(
+        a.iter().map(|a| a.rule.as_str()).collect::<Vec<_>>(),
+        ["leaving_armistice"]
+    );
+    let mut e = AlertEngine::default();
+    assert!(e.evaluate_event(&evs[1], now + 60.0, 0).is_empty());
 }

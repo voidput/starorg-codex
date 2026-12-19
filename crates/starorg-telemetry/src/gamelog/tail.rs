@@ -35,6 +35,8 @@ pub struct Read1 {
     pub data: Vec<u8>,
     /// More is waiting (the read hit [`READ_MAX_PER_POLL`]).
     pub more: bool,
+    /// The file's modification time, Unix ms (`None` without a file).
+    pub mtime_ms: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -49,6 +51,8 @@ pub struct Tail {
     seen: bool,
     pub found: bool,
     pub rotations: u32,
+    /// The file's modification time at the last poll, Unix ms: "is the game still writing?".
+    pub mtime_ms: Option<i64>,
 }
 
 impl Tail {
@@ -73,6 +77,7 @@ impl Tail {
             seen: false,
             found: false,
             rotations: 0,
+            mtime_ms: None,
         }
     }
 
@@ -100,6 +105,7 @@ impl Tail {
         let was = self.found;
         self.found = false;
         self.seen = false;
+        self.mtime_ms = None;
         self.restart();
         #[cfg(unix)]
         {
@@ -134,6 +140,11 @@ impl Tail {
     fn read_open(&mut self, f: &mut File) -> std::io::Result<Read1> {
         let meta = f.metadata()?;
         let size = meta.len();
+        self.mtime_ms = meta
+            .modified()
+            .ok()
+            .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|d| i64::try_from(d.as_millis()).ok());
         let mut head = Vec::with_capacity(HEAD_BYTES);
         f.by_ref().take(HEAD_BYTES as u64).read_to_end(&mut head)?;
         #[cfg(unix)]
@@ -166,9 +177,16 @@ impl Tail {
         self.pos += data.len() as u64;
         out.more = data.len() as u64 >= READ_MAX_PER_POLL && self.pos < size;
         out.data = data;
+        out.mtime_ms = self.mtime_ms;
         self.seen = true;
         self.found = true;
         Ok(out)
+    }
+
+    /// Seconds since Game.log was last written (`None` without a file or a time).
+    pub fn log_age_s(&self, now_ms: i64) -> Option<f64> {
+        let m = self.mtime_ms.filter(|_| self.found)?;
+        Some((now_ms - m).max(0) as f64 / 1000.0)
     }
 
     /// Poll once and fold what was read into `log`; true when something was read or reset.
@@ -183,6 +201,10 @@ impl Tail {
 pub fn apply(r: &Read1, log: &mut GameLog, now_ms: i64) {
     if r.reset {
         log.reset();
+    }
+    // A poll that could not stat the file (a passing error) keeps the last time.
+    if r.reset || r.mtime_ms.is_some() {
+        log.set_written(r.mtime_ms);
     }
     if !r.data.is_empty() {
         log.feed_bytes(&r.data);

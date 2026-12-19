@@ -1,5 +1,6 @@
 //! Merge: `stock < generated < loc patches < user overrides`, with per-value validation
-//! (spec 4.3, 7.3).
+//! (spec 4.3, 7.3). Keys stock lacks (a generator's or a loc `add` entry's) go after the stock
+//! lines, under the same order.
 //!
 //! A value that fails a per-value rule is dropped, the next lower layer is tried
 //! (override -> loc patch -> generated -> stock), and a warning names the key and the rule.
@@ -254,6 +255,8 @@ pub fn merge(
     let mut loc_values: BTreeMap<usize, (String, String)> = BTreeMap::new();
     // Added keys a loc patch names: folded key -> (value, patch).
     let mut loc_added: BTreeMap<String, (String, String)> = BTreeMap::new();
+    // Keys only an `add` entry writes: folded key -> (key, value, patch).
+    let mut loc_new: BTreeMap<String, (String, String, String)> = BTreeMap::new();
     for e in loc_edits {
         let line = match e.target {
             LocTarget::Line(line) => line,
@@ -269,6 +272,21 @@ pub fn merge(
                         m.counts.dropped += 1;
                         m.warnings
                             .push(drop_warning(key, &format!("patch {}", e.patch), &rule));
+                    }
+                }
+                continue;
+            }
+            LocTarget::New(key) => {
+                // A key nobody else writes: the added-key rules, and nothing below it to fall
+                // back to when they refuse it.
+                match crate::enhance::check::check_added(&e.value) {
+                    Ok(()) => {
+                        loc_new.insert(crate::ini::fold_key(&key), (key, e.value, e.patch));
+                    }
+                    Err(rule) => {
+                        m.counts.dropped += 1;
+                        m.warnings
+                            .push(drop_warning(&key, &format!("patch {}", e.patch), &rule));
                     }
                 }
                 continue;
@@ -295,7 +313,10 @@ pub fn merge(
     for o in overrides {
         let line = match stock.find(&o.key) {
             Ok(l) => l,
-            Err(_) if added.contains_key(&crate::ini::fold_key(&o.key)) => {
+            Err(_)
+                if added.contains_key(&crate::ini::fold_key(&o.key))
+                    || loc_new.contains_key(&crate::ini::fold_key(&o.key)) =>
+            {
                 match validate::check_value("", &o.value, Op::Override, &[]) {
                     Ok(()) => {
                         ovr_added.insert(crate::ini::fold_key(&o.key), o.value.clone());
@@ -379,6 +400,19 @@ pub fn merge(
             (value, Source::Generated { generator })
         };
         // Checked above: a new, plain key and a value without line breaks.
+        if m.edits.add(stock, &key, value).is_ok() {
+            m.added_provenance.insert(folded, source);
+        }
+    }
+    for (folded, (key, value, patch)) in loc_new {
+        let (value, source) = if let Some(v) = ovr_added.remove(&folded) {
+            m.counts.overrides += 1;
+            (v, Source::Override)
+        } else {
+            m.counts.loc_patches += 1;
+            (value, Source::LocPatch { patch })
+        };
+        // `eval_add` checked that stock lacks the key; `parse_patch`, that it is plain.
         if m.edits.add(stock, &key, value).is_ok() {
             m.added_provenance.insert(folded, source);
         }
@@ -594,6 +628,69 @@ mod tests {
                 .map(|o| o.state)
         };
         assert_eq!(state("loc:3"), Some(patch::EntryState::NotNeeded));
+    }
+
+    /// A loc `add` writes its key once, after the stock lines; an override on that key
+    /// wins; a value the added-key rules refuse is dropped with nothing in its place; once
+    /// stock has the key, stock wins.
+    #[test]
+    fn add_entries_write_new_keys_below_an_override() {
+        let s = stock();
+        let text = "schema = 1\nid = \"missing\"\ntitle = \"t\"\n\
+            [[loc]]\nid = \"one\"\nkey = \"note_Desc\"\nop = \"add\"\nvalue = \"Party launch was declined.\"\n\
+            [[loc]]\nid = \"two\"\nkey = \"mine_Desc\"\nop = \"add\"\nvalue = \"Theirs\"\n\
+            [[loc]]\nid = \"bad\"\nkey = \"bad_Desc\"\nop = \"add\"\nvalue = \"@item_Name_x_1\"\n\
+            [[loc]]\nid = \"stock\"\nkey = \"B\"\nop = \"add\"\nvalue = \"Not Beta\"\n";
+        let set = PatchSet {
+            patches: vec![LoadedPatch::local(
+                parse_patch("missing", text).unwrap(),
+                PatchOrigin::Builtin,
+                String::new(),
+                true,
+            )],
+            errors: vec![],
+        };
+        let overrides = vec![Override {
+            line: 1,
+            key: "MINE_DESC".into(),
+            value: "Mine".into(),
+        }];
+        let m = merge(&s, &GameData::default(), None, &[], &set, &overrides);
+        let out = s.render(&m.edits);
+        assert_eq!(
+            validate::check_file_with(&s, &out, m.edits.added_len()),
+            Ok(())
+        );
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.ends_with(
+                "f=%i dmg\r\nmine_Desc=Mine\r\nnote_Desc=Party launch was declined.\r\n"
+            ),
+            "{text:?}"
+        );
+        assert_eq!(text.matches("note_Desc=").count(), 1);
+        assert!(text.contains("b,P=Beta ~mission(Location)\r\n"));
+        assert!(!text.contains("bad_Desc"));
+        assert_eq!(
+            m.added_provenance["note_desc"],
+            Source::LocPatch {
+                patch: "missing".into()
+            }
+        );
+        assert_eq!(m.added_provenance["mine_desc"], Source::Override);
+        assert_eq!(
+            (m.counts.loc_patches, m.counts.overrides, m.counts.dropped),
+            (1, 1, 1)
+        );
+        assert!(!m.warnings.iter().any(|w| w.kind == "override-ignored"));
+        let state = |k: &str| {
+            m.patch_outcomes
+                .iter()
+                .find(|o| o.entry == k)
+                .map(|o| o.state)
+        };
+        assert_eq!(state("loc:one"), Some(patch::EntryState::Applies));
+        assert_eq!(state("loc:stock"), Some(patch::EntryState::NotNeeded));
     }
 
     #[test]

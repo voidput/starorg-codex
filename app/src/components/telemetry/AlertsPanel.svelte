@@ -37,10 +37,10 @@
     {#if list.length}
       <ul class="grid max-h-64 gap-1 overflow-auto text-[12px]" aria-label="Recent alerts" aria-live="polite">
         {#each list as a, i (`${a.at_ms}-${a.rule}-${i}`)}
-          <li class="flex items-center gap-2 rounded-md border px-2 py-1">
+          <li class="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1">
             <span class="mono text-muted-foreground w-16 shrink-0">{clockText(a.at_ms)}</span>
             <ToneBadge tone={severityTone(a.severity)} label={severityLabel(a.severity)} />
-            <span class="min-w-0 flex-1 truncate" title={a.rule}>{a.text}</span>
+            <span class="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]" title={a.rule}>{a.text}</span>
           </li>
         {/each}
       </ul>

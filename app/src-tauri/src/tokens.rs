@@ -1,5 +1,6 @@
 //! Where the app's secrets live: the StarOrg Tools sign-in token (addendum §5, one per
-//! environment) and the user's UEX API token. The OS keyring (Windows Credential Manager,
+//! environment), the user's UEX API token, and the telemetry relay's client token and room
+//! password or invite (crate::relay). The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
@@ -18,6 +19,11 @@ pub enum Slot {
     StarOrg(StarOrgEnv),
     /// The UEX API token (Settings -> Network -> "Download UEX market data").
     Uex,
+    /// The telemetry relay's client token, with the relay it belongs to (crate::relay).
+    RelayToken,
+    /// The way into the relay room: its password or an invite code, with the relay and room
+    /// it belongs to (crate::relay).
+    RelayDoor,
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -33,6 +39,8 @@ impl Slot {
             Self::StarOrg(StarOrgEnv::Production) => "production",
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
+            Self::RelayToken => "relay",
+            Self::RelayDoor => "relay-room",
         }
     }
 
@@ -40,6 +48,8 @@ impl Slot {
         match self {
             Self::StarOrg(_) => format!("starorg-tools-{}", self.name()),
             Self::Uex => "uex".into(),
+            Self::RelayToken => "relay-token".into(),
+            Self::RelayDoor => "relay-room".into(),
         }
     }
 }
@@ -261,5 +271,29 @@ mod tests {
         s.delete(Slot::Uex).unwrap();
         assert_eq!(s.get(Slot::Uex).unwrap(), None);
         assert_eq!(s.get(PROD).unwrap().unwrap().0, "p");
+    }
+
+    #[test]
+    fn the_relay_secrets_have_their_own_files_and_keyring_entries() {
+        let t = tempfile::tempdir().unwrap();
+        let s = FileStore::new(t.path().join("starorg-tokens"));
+        assert_eq!(
+            s.path(Slot::RelayToken),
+            t.path().join("starorg-tokens").join("relay.token")
+        );
+        assert_eq!(Slot::RelayToken.keyring_user(), "relay-token");
+        assert_eq!(Slot::RelayDoor.keyring_user(), "relay-room");
+        s.set(Slot::RelayToken, "t").unwrap();
+        s.set(Slot::RelayDoor, "d").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&s.path(Slot::RelayToken)), 0o600);
+            assert_eq!(mode(&s.path(Slot::RelayDoor)), 0o600);
+        }
+        s.delete(Slot::RelayToken).unwrap();
+        assert_eq!(s.get(Slot::RelayToken).unwrap(), None);
+        assert_eq!(s.get(Slot::RelayDoor).unwrap().unwrap().0, "d");
     }
 }

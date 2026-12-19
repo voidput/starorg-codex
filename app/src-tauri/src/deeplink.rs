@@ -1,0 +1,501 @@
+//! The `starorg-codex://relay/join?...` link (docs/plans/specs/telemetry-relay.md, "Join link"):
+//! how it reaches the app and what the app does with it.
+//!
+//! A link reaches the app three ways, all on Linux and Windows:
+//!
+//! 1. **Cold start**: the OS starts `starorg-codex-app "<link>"`. The deep-link plugin reads
+//!    that argument while it starts; [`at_setup`] picks it up with `get_current()`. The page
+//!    may not be loaded yet, so the link is only held here until the UI asks for it
+//!    (`relay_pending_link`).
+//! 2. **Second instance**: the app already runs. The single-instance plugin (registered
+//!    first) finds it, hands it the new process's arguments and ends the new process;
+//!    [`on_second_instance`] runs in the running app.
+//! 3. **The plugin's open-url event**: with its `deep-link` feature, single-instance first
+//!    passes those arguments to the deep-link plugin, which fires `on_open_url`.
+//!
+//! Paths 2 and 3 see the same launch: a link the plugin takes ([`plugin_takes`]) is handled
+//! by its open-url event only, anything else with the scheme by the callback (and refused).
+//! [`PendingLinks`] also treats a link it holds already as one arrival.
+//!
+//! What the app does with a link: it checks it with [`starorg_relay::parse_join_link`] and
+//! nothing else, keeps it as the pending join (the latest wins, it expires after
+//! [`PENDING_TTL`], it is cleared when the UI fetches or dismisses it), brings the main window
+//! to the front (also out of the tray) and emits [`RELAY_LINK_EVENT`] so the UI opens its
+//! confirm dialog. The link never turns on Live telemetry, the relay or a data group and never
+//! carries a token: only `relay_accept_join`, after the user clicked Join, saves its address,
+//! room and invite. Anything that is not a valid join link is dropped with one Activity line
+//! that gives its length and the reason, never the link itself.
+//!
+//! Only `[exe, link]` is a link launch: that is how the OS starts a handler, and the only form
+//! the deep-link plugin accepts. A link next to other arguments is refused, and a link is never
+//! a worker argument: `main.rs` runs the worker subcommands (`worker_main`) before any of this,
+//! and they match their own names only.
+//!
+//! Registration: the installers register the scheme (deb and rpm through the generated
+//! `.desktop` file, NSIS through the bundler, the Store package through `app/scripts/msix.ts`).
+//! Dev and portable runs register at start-up ([`register_scheme`]), but never over a handler
+//! an installed copy set, never inside a package (Store, Flatpak, Snap) and never from
+//! `/usr` or `/opt` (a packaged install).
+
+use crate::contract::relay::{RelayLinkRefusal, RelayPendingLink};
+use crate::contract::types::LogLevel;
+use crate::relay::RelayHost;
+use std::ffi::OsString;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+pub use crate::contract::relay::RELAY_LINK_EVENT;
+
+/// The scheme, without `://` (also in `tauri.conf.json` and `app/scripts/msix.ts`; tests keep
+/// the three in step).
+pub const SCHEME: &str = starorg_relay::link::SCHEME;
+
+/// A pending link nobody fetched is forgotten after this.
+pub const PENDING_TTL: Duration = Duration::from_secs(10 * 60);
+
+/// Longest link looked at (the same bound as the relay crate's parser).
+pub const MAX_LINK: usize = 2048;
+
+// ---------------------------------------------------------------------------------------
+// The pending link
+// ---------------------------------------------------------------------------------------
+
+struct Pending {
+    link: String,
+    at: Instant,
+}
+
+/// The one join link waiting for the user's confirm dialog. Holds a link that
+/// [`check_link`] accepted; acts on nothing.
+#[derive(Default)]
+pub struct PendingLinks(Mutex<Option<Pending>>);
+
+/// What [`PendingLinks::offer_at`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offer {
+    /// Kept (replacing an older link): show the window and tell the UI.
+    New,
+    /// The same link is pending already (one launch seen by two paths): nothing to do.
+    Same,
+}
+
+impl PendingLinks {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Pending>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keep `link` as the pending join; the latest wins.
+    pub fn offer_at(&self, link: String, now: Instant) -> Offer {
+        let mut p = self.lock();
+        if let Some(old) = p.as_ref()
+            && old.link == link
+            && now.saturating_duration_since(old.at) < PENDING_TTL
+        {
+            return Offer::Same;
+        }
+        *p = Some(Pending { link, at: now });
+        Offer::New
+    }
+
+    /// The pending link, cleared; `None` when there is none or it expired.
+    pub fn take_at(&self, now: Instant) -> Option<String> {
+        self.lock()
+            .take()
+            .filter(|p| now.saturating_duration_since(p.at) < PENDING_TTL)
+            .map(|p| p.link)
+    }
+
+    /// Forget the pending link (the user closed the dialog).
+    pub fn dismiss(&self) {
+        *self.lock() = None;
+    }
+
+    /// A link is pending and not expired.
+    pub fn is_pending_at(&self, now: Instant) -> bool {
+        self.lock()
+            .as_ref()
+            .is_some_and(|p| now.saturating_duration_since(p.at) < PENDING_TTL)
+    }
+}
+
+/// Why a link was dropped, for the Activity line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Dropped {
+    /// Longer than [`MAX_LINK`].
+    TooLong,
+    /// The link came with other command-line arguments.
+    ExtraArguments,
+    /// [`starorg_relay::parse_join_link`] refused it.
+    Refused(starorg_relay::LinkError),
+}
+
+impl Dropped {
+    /// Short reason; never a part of the link.
+    pub fn reason(&self) -> String {
+        match self {
+            Dropped::TooLong => "it is too long".into(),
+            Dropped::ExtraArguments => "it came with other command-line arguments".into(),
+            Dropped::Refused(e) => RelayLinkRefusal::of(e).message,
+        }
+    }
+}
+
+/// The check a link gets before it is held: its length, then the relay crate's parser.
+/// Returns the link in the URL parser's form, so the same link read from the command line
+/// and from the plugin's event compares equal.
+pub fn check_link(raw: &str) -> Result<String, Dropped> {
+    if raw.len() > MAX_LINK {
+        return Err(Dropped::TooLong);
+    }
+    let link = raw.trim();
+    starorg_relay::parse_join_link(link).map_err(Dropped::Refused)?;
+    let link = tauri::Url::parse(link)
+        .map(String::from)
+        .unwrap_or_else(|_| link.to_string());
+    // The parser's form is the same link; checked again all the same.
+    starorg_relay::parse_join_link(&link).map_err(Dropped::Refused)?;
+    Ok(link)
+}
+
+/// The Activity line for a dropped link: its length and the reason only.
+pub fn dropped_line(len: usize, why: &Dropped) -> String {
+    format!(
+        "Telemetry relay: a link was ignored ({len} characters): {}",
+        why.reason()
+    )
+}
+
+/// Check `raw` and hold it as the pending join (at `now`). Writes one Activity line either
+/// way. Returns whether the window should come forward and the UI be told.
+pub fn receive_at(host: &RelayHost, raw: &str, now: Instant) -> bool {
+    match check_link(raw) {
+        Ok(link) => match host.links().offer_at(link, now) {
+            Offer::New => {
+                host.log_line(
+                    LogLevel::Info,
+                    "Telemetry relay: a join link is waiting for you to confirm it \
+                     (nothing was turned on)"
+                        .into(),
+                );
+                true
+            }
+            Offer::Same => false,
+        },
+        Err(why) => {
+            host.log_line(LogLevel::Warn, dropped_line(raw.len(), &why));
+            false
+        }
+    }
+}
+
+/// `relay_pending_link`: the pending link with the dialog's view of it, cleared.
+pub fn take_pending(host: &RelayHost) -> Option<RelayPendingLink> {
+    let link = host.links().take_at(Instant::now())?;
+    let check = host.parse_link(&link);
+    Some(RelayPendingLink { link, check })
+}
+
+// ---------------------------------------------------------------------------------------
+// The command line
+// ---------------------------------------------------------------------------------------
+
+/// The worker subcommands `worker_main` (lib.rs) runs before any window.
+pub const WORKER_SUBCOMMANDS: &[&str] = &[
+    "extract-worker",
+    "dev-worker",
+    "asset-worker",
+    starorg_mcp::worker::WORKER_ARG,
+];
+
+/// What a command line asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launch {
+    /// A worker subcommand (handled in `main.rs`, never a link).
+    Worker,
+    /// The window.
+    Window {
+        /// `--minimized` (Settings -> Window).
+        minimized: bool,
+        link: LinkArg,
+    },
+}
+
+/// A link on the command line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkArg {
+    None,
+    /// Exactly `[exe, link]`.
+    Link(String),
+    /// A `starorg-codex:` argument next to other arguments (its length, for the Activity line).
+    WithOthers(usize),
+}
+
+fn is_link_arg(a: &str) -> bool {
+    a.get(..SCHEME.len() + 1)
+        .is_some_and(|p| p.eq_ignore_ascii_case(&format!("{SCHEME}:")))
+}
+
+/// Classify a command line (`args[0]` is the program).
+pub fn classify(args: &[OsString]) -> Launch {
+    if args
+        .get(1)
+        .and_then(|a| a.to_str())
+        .is_some_and(|a| WORKER_SUBCOMMANDS.contains(&a))
+    {
+        return Launch::Worker;
+    }
+    let minimized = crate::tray::minimized_flag(args);
+    let found = args
+        .iter()
+        .skip(1)
+        .filter_map(|a| a.to_str())
+        .find(|a| is_link_arg(a));
+    let link = match found {
+        None => LinkArg::None,
+        Some(l) if args.len() == 2 => LinkArg::Link(l.to_string()),
+        Some(l) => LinkArg::WithOthers(l.len()),
+    };
+    Launch::Window { minimized, link }
+}
+
+// ---------------------------------------------------------------------------------------
+// Start-up registration for dev and portable runs
+// ---------------------------------------------------------------------------------------
+
+/// What [`register_scheme`] decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Registration {
+    Register,
+    Skip(&'static str),
+}
+
+/// Linux: register this program as the link's handler? `default` is what
+/// `xdg-mime query default x-scheme-handler/starorg-codex` printed (`None` when it failed),
+/// `own` the handler file the deep-link plugin writes (`<binary>-handler.desktop`).
+pub fn linux_decision(
+    exe: &std::path::Path,
+    appimage: bool,
+    sandboxed: bool,
+    default: Option<&str>,
+    own: &str,
+) -> Registration {
+    if sandboxed {
+        return Registration::Skip("running in a Flatpak or Snap");
+    }
+    if !appimage && (exe.starts_with("/usr") || exe.starts_with("/opt")) {
+        return Registration::Skip("installed from a package, which registers the link");
+    }
+    let Some(default) = default else {
+        return Registration::Skip("xdg-mime is not available");
+    };
+    let default = default.trim();
+    if !default.is_empty() && default != own {
+        return Registration::Skip("another program handles the link");
+    }
+    Registration::Register
+}
+
+/// Windows: register this program as the link's handler? `existing` is the program the
+/// link's `shell\open\command` names now (`None`: no handler), `exists` whether a file is
+/// there.
+pub fn windows_decision(
+    store: bool,
+    exe: &str,
+    existing: Option<&str>,
+    exists: impl Fn(&str) -> bool,
+) -> Registration {
+    if store || exe.to_ascii_lowercase().contains("\\windowsapps\\") {
+        return Registration::Skip("the Store package registers the link");
+    }
+    match existing {
+        None => Registration::Register,
+        Some(e) if e.eq_ignore_ascii_case(exe) => Registration::Skip("already registered"),
+        Some(e) if exists(e) => Registration::Skip("another copy of the app handles the link"),
+        // The program it names is gone (a moved portable copy): take it over.
+        Some(_) => Registration::Register,
+    }
+}
+
+/// The program in a `shell\open\command` value: `"C:\path\app.exe" "%1"` -> `C:\path\app.exe`.
+pub fn command_program(cmd: &str) -> Option<&str> {
+    let cmd = cmd.trim();
+    if let Some(rest) = cmd.strip_prefix('"') {
+        rest.split('"').next().filter(|s| !s.is_empty())
+    } else {
+        cmd.split_whitespace().next()
+    }
+}
+
+/// Register the scheme for this program when it is a dev or portable run, off the start-up
+/// path. Logs one line to stderr with what it did; never fails the app.
+pub fn register_scheme<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("starorg-link-register".into())
+        .spawn(move || {
+            let decision = decide(&app);
+            if decision == Registration::Register {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                match app.deep_link().register(SCHEME) {
+                    Ok(()) => eprintln!("{SCHEME}:// link registered for this program"),
+                    Err(e) => eprintln!("{SCHEME}:// link not registered: {e}"),
+                }
+            } else if let Registration::Skip(why) = decision {
+                eprintln!("{SCHEME}:// link not registered here: {why}");
+            }
+        });
+}
+
+#[cfg(target_os = "linux")]
+fn decide<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Registration {
+    let Ok(exe) = tauri::utils::platform::current_exe() else {
+        return Registration::Skip("the program's path is unknown");
+    };
+    let own = format!(
+        "{}-handler.desktop",
+        exe.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let sandboxed = std::env::var_os("FLATPAK_ID").is_some() || std::env::var_os("SNAP").is_some();
+    let default = std::process::Command::new("xdg-mime")
+        .args(["query", "default", &format!("x-scheme-handler/{SCHEME}")])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    linux_decision(
+        &exe,
+        tauri::Manager::env(app).appimage.is_some(),
+        sandboxed,
+        default.as_deref(),
+        &own,
+    )
+}
+
+#[cfg(windows)]
+fn decide<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Registration {
+    let Ok(exe) = tauri::utils::platform::current_exe() else {
+        return Registration::Skip("the program's path is unknown");
+    };
+    let exe = exe.display().to_string();
+    let exe = exe.strip_prefix(r"\\?\").unwrap_or(&exe).to_string();
+    // HKEY_CLASSES_ROOT: the per-user handler (NSIS, a portable run) over a per-machine one.
+    let existing = windows_registry::CLASSES_ROOT
+        .open(format!(r"{SCHEME}\shell\open\command"))
+        .and_then(|k| k.get_string(""))
+        .ok();
+    let program = existing.as_deref().and_then(command_program);
+    windows_decision(cfg!(feature = "store"), &exe, program, |p| {
+        std::path::Path::new(p).is_file()
+    })
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn decide<R: tauri::Runtime>(_app: &tauri::AppHandle<R>) -> Registration {
+    Registration::Skip("not supported on this system")
+}
+
+// ---------------------------------------------------------------------------------------
+// The app shell
+// ---------------------------------------------------------------------------------------
+
+fn host<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<RelayHost> {
+    use crate::contract::relay::RelayBackend;
+    use tauri::Manager;
+    let b = app.try_state::<crate::contract::BackendState>()?;
+    Some(RelayBackend::relay_host(b.0.as_ref()).clone())
+}
+
+/// Hold `raw` if it is a valid join link; then bring the window forward and tell the UI.
+fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
+    let Some(host) = host(app) else {
+        return;
+    };
+    if receive_at(&host, raw, Instant::now()) {
+        use tauri::Emitter;
+        crate::tray::show_main(app);
+        let _ = app.emit(RELAY_LINK_EVENT, ());
+    }
+}
+
+/// Whether the deep-link plugin takes `arg` from an `[exe, arg]` command line itself (its
+/// rule: a URL whose scheme is the configured one) and hands it over by `get_current()` or
+/// the open-url event. Anything else with the scheme's prefix is ours to refuse.
+pub fn plugin_takes(arg: &str) -> bool {
+    tauri::Url::parse(arg).is_ok_and(|u| u.scheme() == SCHEME)
+}
+
+fn log_dropped<R: tauri::Runtime>(app: &tauri::AppHandle<R>, len: usize, why: Dropped) {
+    if let Some(h) = host(app) {
+        h.log_line(LogLevel::Warn, dropped_line(len, &why));
+    }
+}
+
+/// In the `setup` hook, after the tray (which may have hidden the window): the link this
+/// process was started with, the open-url listener and the start-up registration.
+pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri_plugin_deep_link::DeepLinkExt;
+    let dl = app.deep_link();
+    match classify(&std::env::args_os().collect::<Vec<_>>()) {
+        Launch::Window {
+            link: LinkArg::Link(raw),
+            ..
+        } => match dl.get_current() {
+            // Exactly `[exe, link]`: the plugin read it while it started.
+            Ok(Some(urls)) if !urls.is_empty() => {
+                for u in urls {
+                    deliver(app, u.as_str());
+                }
+            }
+            // Not a URL the plugin takes: refused here, with its Activity line.
+            _ => deliver(app, &raw),
+        },
+        Launch::Window {
+            link: LinkArg::WithOthers(len),
+            ..
+        } => log_dropped(app, len, Dropped::ExtraArguments),
+        _ => {}
+    }
+    let handle = app.clone();
+    dl.on_open_url(move |event| {
+        for u in event.urls() {
+            deliver(&handle, u.as_str());
+        }
+    });
+    register_scheme(app);
+}
+
+/// The single-instance callback: another launch of the app, in this (the first) process.
+/// A link the plugin takes arrives by the open-url event (fired just before this); any other
+/// link is refused here. A link never brings the window forward unless it is held. A plain
+/// launch shows the window; `--minimized` (an autostart) changes nothing.
+pub fn on_second_instance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: Vec<String>) {
+    let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
+    match classify(&args) {
+        Launch::Worker => {}
+        Launch::Window {
+            link: LinkArg::Link(l),
+            ..
+        } => {
+            if !plugin_takes(&l) {
+                deliver(app, &l);
+            }
+        }
+        Launch::Window {
+            link: LinkArg::WithOthers(len),
+            ..
+        } => log_dropped(app, len, Dropped::ExtraArguments),
+        Launch::Window {
+            minimized: true,
+            link: LinkArg::None,
+        } => {}
+        Launch::Window {
+            link: LinkArg::None,
+            ..
+        } => crate::tray::show_main(app),
+    }
+}
+
+#[cfg(test)]
+#[path = "deeplink_tests.rs"]
+mod tests;

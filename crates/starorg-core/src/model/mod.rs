@@ -55,7 +55,9 @@ use std::collections::BTreeMap;
 ///   handler's `introContracts` (`Contract::intro`).
 /// - 9: how long a contract stays away after it is completed (`Contract::cooldown`) and
 ///   until its offer is generated again (`Contract::respawn`).
-pub const GAMEDATA_SCHEMA: u32 = 9;
+/// - 10: self-repair of every component in its `stats` (`selfRepairTime` in seconds,
+///   `selfRepairCount`, `selfRepairHealthRatio`), from `ItemResourceComponentParams.selfRepair`.
+pub const GAMEDATA_SCHEMA: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

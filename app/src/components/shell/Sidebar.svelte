@@ -2,6 +2,9 @@
   /**
    * Sidebar (spec 9.3): grouped nav, collapses to icons, resizable 168-384 px by drag or arrow keys
    * on the handle. Arrow Up/Down move between items (roving focus); Alt+1..9 jump from anywhere (App).
+   * In a narrow window (under 768 CSS px: a portrait half, a column) it is an icon rail; the
+   * expand button opens it over the page until a screen is picked, Escape or a click outside.
+   * The saved width and collapsed state are the wide window's and stay untouched there.
    */
   import House from '@lucide/svelte/icons/house';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -59,6 +62,28 @@
     }
   });
 
+  /** Below this window width (CSS px, so it follows Interface size) the sidebar is a rail. */
+  const NARROW = 768;
+  let vw = $state(typeof window === 'undefined' ? 1200 : window.innerWidth);
+  const narrow = $derived(vw < NARROW);
+  /** Opened over the page in a narrow window; this session only. */
+  let peek = $state(false);
+  $effect(() => {
+    if (!narrow) peek = false;
+  });
+  const rail = $derived(narrow ? !peek : collapsed);
+  const overlay = $derived(narrow && peek);
+  let toggleBtn = $state<HTMLElement | null>(null);
+  function toggle() {
+    if (narrow) peek = !peek;
+    else collapsed = !collapsed;
+  }
+  function closePeek(focus: boolean) {
+    if (!peek) return;
+    peek = false;
+    if (focus) toggleBtn?.focus();
+  }
+
   let nav = $state<HTMLElement | null>(null);
   function onNavKey(e: KeyboardEvent) {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
@@ -86,22 +111,37 @@
   }
 </script>
 
+<svelte:window bind:innerWidth={vw} />
+
+{#if overlay}
+  <!-- The rail's place stays taken while the sidebar is open over the page; a click beside it closes it. -->
+  <div class="w-[52px] shrink-0" aria-hidden="true"></div>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="fixed inset-0 z-30" aria-hidden="true" onclick={() => closePeek(false)}></div>
+{/if}
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
-  class="bg-sidebar text-sidebar-foreground border-sidebar-border relative flex shrink-0 flex-col border-r"
-  style="width: {collapsed ? 52 : width}px"
+  class={cn('bg-sidebar text-sidebar-foreground border-sidebar-border relative flex shrink-0 flex-col border-r', overlay && 'absolute inset-y-0 left-0 z-40 shadow-xl')}
+  style="width: {rail ? 52 : overlay ? Math.min(width, vw - 24) : width}px"
   aria-label="Main"
+  onkeydown={(e) => {
+    if (overlay && e.key === 'Escape') {
+      e.preventDefault();
+      closePeek(true);
+    }
+  }}
 >
-  <div class={cn('flex h-12 items-center gap-2 px-3', collapsed && 'justify-center px-0')}>
-    {#if !collapsed}<span class="eyebrow text-primary flex-1 truncate">StarOrg Codex</span>{/if}
-    <Button variant="ghost" size="icon-sm" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} onclick={() => (collapsed = !collapsed)}>
-      {#if collapsed}<PanelLeftOpen aria-hidden="true" />{:else}<PanelLeftClose aria-hidden="true" />{/if}
+  <div class={cn('flex h-12 items-center gap-2 px-3', rail && 'justify-center px-0')}>
+    {#if !rail}<span class="eyebrow text-primary flex-1 truncate">StarOrg Codex</span>{/if}
+    <Button bind:ref={toggleBtn} variant="ghost" size="icon-sm" aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail} onclick={toggle}>
+      {#if rail}<PanelLeftOpen aria-hidden="true" />{:else}<PanelLeftClose aria-hidden="true" />{/if}
     </Button>
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <nav bind:this={nav} class="flex flex-1 flex-col gap-3 overflow-y-auto px-2 pb-3" aria-label="Screens" onkeydown={onNavKey}>
     {#each NAV as group, gi (gi)}
       <div class="flex flex-col gap-0.5">
-        {#if group.label && !collapsed}
+        {#if group.label && !rail}
           <div class="eyebrow text-muted-foreground px-2 pt-1 pb-1">{group.label}</div>
         {:else if group.label}
           <div class="bg-sidebar-border mx-2 my-1 h-px" aria-hidden="true"></div>
@@ -118,16 +158,19 @@
                 class={cn(
                   'hover:bg-sidebar-accent focus-visible:ring-ring/60 flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-2',
                   active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : 'text-sidebar-foreground/85',
-                  collapsed && 'justify-center px-0',
+                  rail && 'justify-center px-0',
                 )}
                 aria-current={active ? 'page' : undefined}
-                aria-label={collapsed ? (item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label) : undefined}
-                title={collapsed ? (item.key ? `${item.label} (Alt+${item.key})` : item.label) : undefined}
-                onclick={() => (current = item.id)}
+                aria-label={rail ? (item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label) : undefined}
+                title={rail ? (item.key ? `${item.label} (Alt+${item.key})` : item.label) : undefined}
+                onclick={() => {
+                  current = item.id;
+                  closePeek(false);
+                }}
               >
                 <Icon class="size-4 shrink-0" aria-hidden="true" />
-                {#if !collapsed}<span class="flex-1 truncate">{item.label}</span>{/if}
-                {#if !collapsed && item.badge}<span class="text-warning border-warning/40 shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium" title={item.badge}><span aria-hidden="true">{item.badge.slice(0, 3)}</span><span class="sr-only">({item.badge.toLowerCase()})</span></span>{/if}
+                {#if !rail}<span class="flex-1 truncate">{item.label}</span>{/if}
+                {#if !rail && item.badge}<span class="text-warning border-warning/40 shrink-0 rounded-full border px-1.5 text-[10px] leading-4 font-medium" title={item.badge}><span aria-hidden="true">{item.badge.slice(0, 3)}</span><span class="sr-only">({item.badge.toLowerCase()})</span></span>{/if}
               </button>
             </li>
           {/each}
@@ -135,16 +178,16 @@
       </div>
     {/each}
   </nav>
-  <div class={cn('border-sidebar-border flex items-center gap-2.5 border-t px-3 py-3', collapsed && 'justify-center px-0')}>
+  <div class={cn('border-sidebar-border flex items-center gap-2.5 border-t px-3 py-3', rail && 'justify-center px-0')}>
     <img src="/logo.png" alt="" class="size-7" width="28" height="28" />
-    {#if !collapsed}
+    {#if !rail}
       <div class="min-w-0">
         <div class="truncate text-[12px] font-semibold">StarOrg Codex</div>
         <div class="text-muted-foreground mono text-[11px]">{version ? `v${version}` : ''}</div>
       </div>
     {/if}
   </div>
-  {#if !collapsed}
+  {#if !rail && !narrow}
     <!-- A focusable separator is a widget (WAI-ARIA window splitter); Svelte does not know it. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div

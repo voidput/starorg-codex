@@ -30,10 +30,13 @@ pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_patch_repos;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_relay;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
 pub mod real;
+pub mod relay;
 pub mod schema;
 pub mod strings_query;
 pub mod telemetry;
@@ -50,9 +53,15 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// threads; long jobs report through `progress`.
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
-/// [`telemetry::TelemetryBackend`] half.
+/// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half.
 pub trait Backend:
-    dev::DevBackend + assets::AssetBackend + telemetry::TelemetryBackend + Send + Sync + 'static
+    dev::DevBackend
+    + assets::AssetBackend
+    + telemetry::TelemetryBackend
+    + relay::RelayBackend
+    + Send
+    + Sync
+    + 'static
 {
     fn overview(&self) -> CmdResult<Overview>;
     fn discover_installs(&self, deep: bool) -> CmdResult<Vec<InstallSummary>>;
@@ -282,6 +291,11 @@ pub trait Backend:
     fn storage_measure(&self) -> CmdResult<StorageStatus>;
     /// "Clear asset cache": `busy` while an asset export or preview is running.
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus>;
+
+    // Settings > Window: tray switches (`config.toml` `[window]`; crate::tray).
+    fn window_settings(&self) -> CmdResult<WindowSettings>;
+    /// Save the switches; the tray icon is added or removed at once.
+    fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings>;
 }
 
 /// Managed state: the selected backend.
@@ -382,7 +396,6 @@ commands! {
     copy_patch_to_own(req: PatchRef) -> PatchView;
     activity(limit: u32) -> Vec<LogEntry>;
     get_settings() -> Settings;
-    save_settings(req: Settings) -> Settings;
     list_characters(req: ChannelRef) -> CharactersView;
     set_active_character(req: SetActiveCharacter) -> CharactersView;
     owned_blueprints(req: CharacterRequest) -> Vec<OwnedBlueprint>;
@@ -425,6 +438,21 @@ commands! {
     storage_status() -> StorageStatus;
     storage_measure() -> StorageStatus;
     storage_clear_assets() -> StorageStatus;
+    window_settings() -> WindowSettings;
+    set_window_settings(req: WindowSettingsRequest) -> WindowSettings;
+}
+
+/// Saves the settings, then zooms the window's webview to the saved interface size
+/// (Settings -> Appearance; [`crate::uiscale`]). Not in `commands!`: it needs the app handle.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn save_settings<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, BackendState>,
+    req: Settings,
+) -> CmdResult<Settings> {
+    let saved = run(&state, move |b| b.save_settings(req)).await?;
+    crate::uiscale::apply(&app, saved.appearance.ui_scale);
+    Ok(saved)
 }
 
 /// Apply streams [`JOB_EVENT`] events while it runs.
@@ -606,6 +634,8 @@ macro_rules! contract_handler {
             $crate::contract::storage_status,
             $crate::contract::storage_measure,
             $crate::contract::storage_clear_assets,
+            $crate::contract::window_settings,
+            $crate::contract::set_window_settings,
             $crate::contract::telemetry::telemetry_status,
             $crate::contract::telemetry::telemetry_configure,
             $crate::contract::telemetry::telemetry_start,
@@ -625,6 +655,25 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_people_clear,
             $crate::contract::telemetry::telemetry_sessions,
             $crate::contract::telemetry::telemetry_sessions_clear,
+            $crate::contract::telemetry::telemetry_missions,
+            $crate::contract::telemetry::telemetry_mission_history,
+            $crate::contract::telemetry::telemetry_mission_history_clear,
+            $crate::contract::telemetry::telemetry_mission_cooldowns,
+            $crate::contract::telemetry::telemetry_control_states,
+            $crate::contract::telemetry::telemetry_bridge_status,
+            $crate::contract::telemetry::telemetry_bridge_configure,
+            $crate::contract::telemetry::telemetry_bridge_triggers,
+            $crate::contract::relay::relay_status,
+            $crate::contract::relay::set_relay_settings,
+            $crate::contract::relay::relay_sign_in,
+            $crate::contract::relay::relay_cancel_sign_in,
+            $crate::contract::relay::relay_paste_token,
+            $crate::contract::relay::relay_sign_out,
+            $crate::contract::relay::relay_retry,
+            $crate::contract::relay::relay_parse_link,
+            $crate::contract::relay::relay_accept_join,
+            $crate::contract::relay::relay_pending_link,
+            $crate::contract::relay::relay_dismiss_link,
         ]
     };
 }
@@ -789,6 +838,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "storage_status",
     "storage_measure",
     "storage_clear_assets",
+    "window_settings",
+    "set_window_settings",
     "telemetry_status",
     "telemetry_configure",
     "telemetry_start",
@@ -808,6 +859,25 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_people_clear",
     "telemetry_sessions",
     "telemetry_sessions_clear",
+    "telemetry_missions",
+    "telemetry_mission_history",
+    "telemetry_mission_history_clear",
+    "telemetry_mission_cooldowns",
+    "telemetry_control_states",
+    "telemetry_bridge_status",
+    "telemetry_bridge_configure",
+    "telemetry_bridge_triggers",
+    "relay_status",
+    "set_relay_settings",
+    "relay_sign_in",
+    "relay_cancel_sign_in",
+    "relay_paste_token",
+    "relay_sign_out",
+    "relay_retry",
+    "relay_parse_link",
+    "relay_accept_join",
+    "relay_pending_link",
+    "relay_dismiss_link",
 ];
 
 #[cfg(test)]
@@ -818,5 +888,7 @@ mod tests_assets;
 mod tests_dev;
 #[cfg(test)]
 mod tests_loot;
+#[cfg(test)]
+mod tests_relay;
 #[cfg(test)]
 mod tests_telemetry;

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FIRST_STORE_VERSION, LOGOS, identityProblem, msixVersion, pngSize, renderManifest, stage, storeVersionProblem } from '../scripts/msix.ts';
+import { FIRST_STORE_VERSION, LOGOS, URL_SCHEME, identityProblem, msixVersion, pngSize, renderManifest, stage, storeVersionProblem } from '../scripts/msix.ts';
 
 const ICONS = new URL('../src-tauri/icons/', import.meta.url);
 const GOLDEN = new URL('./fixtures/AppxManifest.golden.xml', import.meta.url);
@@ -21,6 +21,23 @@ test('manifest matches the golden file byte for byte', () => {
   assert.match(got, /EntryPoint="Windows\.FullTrustApplication"/);
   assert.match(got, /Example &amp; Co/, 'values are XML-escaped');
   assert.ok(!/[^\r]\n/.test(got), 'CRLF only');
+});
+
+test('the join link scheme is registered in the package, as in tauri.conf.json', () => {
+  const m = renderManifest({ ...ID, version: '1.3.1.0', executable: 'starorg-codex-app.exe' });
+  // The strictest schema rule for a protocol name (2010 v2 XSD); a hyphen is allowed.
+  assert.match(URL_SCHEME, /^[a-z][-a-z0-9.+]{1,38}$/);
+  const conf = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  assert.deepEqual(conf.plugins['deep-link'].desktop.schemes, [URL_SCHEME]);
+  // One protocol, the link as the only argument (the one form the app reads), inside the
+  // Application after VisualElements, with its namespace declared and ignorable.
+  const protocols = [...m.matchAll(/<uap3:Protocol Name="([^"]+)" Parameters="&quot;%1&quot;" \/>/g)].map((x) => x[1]);
+  assert.deepEqual(protocols, [URL_SCHEME]);
+  assert.match(m, /<uap3:Extension Category="windows\.protocol">/);
+  assert.ok(m.indexOf('</uap:VisualElements>') < m.indexOf('<Extensions>'));
+  assert.ok(m.indexOf('</Extensions>') < m.indexOf('</Application>'));
+  assert.match(m, /xmlns:uap3="http:\/\/schemas\.microsoft\.com\/appx\/manifest\/uap\/windows10\/3"/);
+  assert.match(m, /IgnorableNamespaces="uap uap3 rescap"/);
 });
 
 test('every logo the manifest names exists in app/src-tauri/icons at its size', () => {

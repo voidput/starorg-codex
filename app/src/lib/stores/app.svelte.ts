@@ -10,6 +10,7 @@ import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
 import { applyAppearance } from '@/lib/theme';
+import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
 import { findNav, isScreen, type ScreenId } from '@/lib/nav';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
@@ -67,6 +68,8 @@ class AppState {
   /** An Enhancements tab (e.g. 'blueprints') the Enhancements screen opens on its next open. */
   enhancementsTab = $state<string | null>(null);
   pending = $state.raw<Pending | null>(null);
+  /** The last Interface size change, for the shell's polite live region. */
+  scaleNote = $state('');
 
   install = $derived(this.overview?.installs.find((i) => i.id === this.installId) ?? this.overview?.installs[0] ?? null);
   channels = $derived(this.install?.channels ?? []);
@@ -106,9 +109,59 @@ class AppState {
     }
   }
 
+  /**
+   * Read the overview again without a spinner, and take it only when something changed (the
+   * game closed, the launcher patched the game, a new channel appeared). Screens reload only
+   * then. Skipped while a job or another refresh runs.
+   */
+  async refreshQuiet(): Promise<void> {
+    if (this.loading || this.busy || this.job || !this.overview) return;
+    try {
+      const o = await api.overview();
+      if (this.loading || this.busy || this.job) return;
+      if (JSON.stringify(o) === JSON.stringify(this.overview)) return;
+      this.overview = o;
+      this.error = null;
+      this.rev++;
+    } catch {
+      // The next full refresh reports it.
+    }
+  }
+
+  /**
+   * Keep the game status current: check when the window gets focus or becomes visible, every
+   * 10 s while a channel shows the game running (so Apply unlocks soon after it closes), and
+   * every 60 s otherwise (so a patch from the launcher shows as "Game updated"). Returns the stop.
+   */
+  watchStatus(): () => void {
+    let last = Date.now();
+    const check = () => {
+      last = Date.now();
+      void this.refreshQuiet();
+    };
+    const onShow = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const running = this.overview?.installs.some((i) => i.channels.some((c) => c.game_running)) ?? false;
+      if (Date.now() - last >= (running ? 10_000 : 60_000)) check();
+    }, 5_000);
+    window.addEventListener('focus', onShow);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onShow);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }
+
   async loadSettings(): Promise<void> {
     try {
-      this.settings = await api.getSettings();
+      const s = await api.getSettings();
+      // Settings from before Interface size have no value: 100%.
+      s.appearance.ui_scale = normalizeUiScale(s.appearance.ui_scale);
+      this.settings = s;
       applyAppearance(this.settings.appearance);
     } catch (e) {
       toast('error', 'Could not read settings', toContractError(e).message);
@@ -130,6 +183,23 @@ class AppState {
       return false;
     }
   }
+
+  /**
+   * Interface size (Settings → Appearance, Ctrl+= / Ctrl+- / Ctrl+0, the palette): saved at
+   * once; Rust zooms the window when the save lands. Says the new size for screen readers.
+   */
+  setUiScale(p: UiScale | ((current: number) => UiScale)): Promise<void> {
+    // One save at a time, each from the last saved size: quick key repeats step in order.
+    this.scaleQueue = this.scaleQueue.then(async () => {
+      const s = this.settings;
+      if (!s) return;
+      const next = typeof p === 'function' ? p(s.appearance.ui_scale) : p;
+      if (s.appearance.ui_scale === next) return;
+      if (await this.saveSettings({ ...s, appearance: { ...s.appearance, ui_scale: next } })) this.scaleNote = `Interface size ${uiScaleLabel(next)}`;
+    });
+    return this.scaleQueue;
+  }
+  private scaleQueue: Promise<void> = Promise.resolve();
 
   /** Run `proceed` now, or after the unsaved-changes dialog when a screen holds a draft. */
   private guarded(kind: Pending['kind'], what: string, proceed: () => void): void {

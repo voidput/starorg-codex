@@ -1,0 +1,267 @@
+/**
+ * Telemetry relay (experimental; docs/plans/specs/telemetry-relay.md): the Settings card's,
+ * the join dialog's and the Live telemetry indicator's logic, kept out of the components so node
+ * can test it. Plain sentences only; the backend (contract/relay.ts) decides what is sent.
+ */
+import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkCheck, RelayPendingLink, RelayPreview, RelayPublisher, RelayStatus } from './contract/relay';
+import type { StatusTone } from './format';
+
+/** The Settings card's anchor (Settings → Experimental → Share with a relay). */
+export const RELAY_SECTION = 'telemetry-relay';
+
+export const RELAY_GROUPS: RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract'];
+
+export const GROUP_LABEL: Record<RelayGroup, string> = {
+  ship: 'Ship',
+  pilot: 'Pilot',
+  flight: 'Flight',
+  location: 'Location',
+  crime: 'CrimeStat',
+  contract: 'Tracked contract',
+};
+
+export const GROUP_HINT: Record<RelayGroup, string> = {
+  ship: 'Your ship type and name, hull, shields, power and fuel.',
+  pilot: 'Your health, oxygen, heart rate and seat.',
+  flight: 'Speed, boost, master mode, landed and landing gear.',
+  location: 'The star system and the zone you are in. Needs "Read Game.log events" on.',
+  crime: 'Your CrimeStat.',
+  contract: 'The name of the contract you track.',
+};
+
+/** Sentence for a group that sends nothing in this version. */
+export const NOT_SENDING_YET = 'Nothing is sent for this yet.';
+
+/** Shown before the first enable (and kept short while on). */
+export const RELAY_WARNING = "The relay's operator can read everything you send, and everyone in the room sees your Discord user id and server nickname.";
+
+/** What a join link does, in the dialog. */
+export const JOIN_ONLY_FILLS = 'Accepting only fills in the address and room. It does not turn on sharing or choose any data.';
+
+/** Why nothing is sent, one sentence each. */
+export const BLOCK_TEXT: Record<RelayBlock, string> = {
+  telemetry_off: 'Live telemetry is off.',
+  not_live: 'The game is not streaming: open the Live telemetry screen while you play.',
+  relay_off: 'Sharing is off.',
+  no_address: 'Enter the relay address.',
+  no_room: 'Enter the room.',
+  no_groups: 'Choose at least one kind of data to send.',
+  no_door: 'Enter the room password, or join from an invite link.',
+  signed_out: 'Sign in to this relay.',
+};
+
+export interface PublisherView {
+  tone: StatusTone;
+  /** A few words, for a badge. */
+  label: string;
+  /** One plain sentence. */
+  sentence: string;
+  /** The state waits for the user: show Retry. */
+  retry: boolean;
+  /** The state needs a new sign-in. */
+  signIn: boolean;
+}
+
+/** The connection, as a badge and a sentence. */
+export function publisherView(p: RelayPublisher): PublisherView {
+  switch (p.state) {
+    case 'off':
+      return { tone: 'muted', label: 'Not sharing', sentence: 'Nothing is being sent.', retry: false, signIn: false };
+    case 'connecting':
+      return { tone: 'info', label: 'Connecting', sentence: 'Connecting to the relay.', retry: false, signIn: false };
+    case 'waiting':
+      return { tone: 'info', label: 'Waiting', sentence: "In the room's lobby: waiting for someone in the room to let you in.", retry: false, signIn: false };
+    case 'connected':
+      return { tone: 'success', label: `Sharing to ${p.room}`, sentence: `Sharing to the room ${p.room}${p.member ? ` as ${p.member}` : ''}.`, retry: false, signIn: false };
+    case 'needs_sign_in':
+      return { tone: 'warning', label: 'Sign in again', sentence: 'The relay needs you to sign in again. Nothing is sent until you do.', retry: false, signIn: true };
+    case 'replaced':
+      return { tone: 'warning', label: 'Replaced', sentence: 'Another connection with your account and name took over. Nothing is sent from here until you retry.', retry: true, signIn: false };
+    case 'refused':
+      return { tone: 'destructive', label: 'Refused', sentence: `The relay refused the connection: ${p.reason}. Check the room and its password, then retry.`, retry: true, signIn: false };
+    case 'unreachable':
+      return { tone: 'warning', label: 'Cannot reach the relay', sentence: `Cannot reach the relay: ${p.reason}. Trying again in ${p.retry_in_s} s.`, retry: true, signIn: false };
+  }
+}
+
+/**
+ * The card's status line: the connection when it runs, else why nothing is sent (the first
+ * thing to fix, in the backend's order). `blocked` is null while the relay is off.
+ */
+export function statusSentence(s: Pick<RelayStatus, 'publisher' | 'blocked_by' | 'settings'>): { view: PublisherView; blocked: RelayBlock[] } {
+  const view = publisherView(s.publisher);
+  const blocked = Array.isArray(s.blocked_by) ? s.blocked_by.filter((b) => b !== 'relay_off') : [];
+  if (s.publisher.state !== 'off' || !s.settings.enabled) return { view, blocked: s.publisher.state === 'off' ? blocked : [] };
+  return { view: { ...view, sentence: blocked.length ? `Nothing is sent yet. ${BLOCK_TEXT[blocked[0]!]}` : view.sentence }, blocked };
+}
+
+/** The Live telemetry strip's indicator: only while the relay is on. */
+export function indicatorView(s: Pick<RelayStatus, 'publisher' | 'blocked_by' | 'settings'> | null): { tone: StatusTone; label: string; hint: string } | null {
+  if (!s || !s.settings.enabled) return null;
+  const { view, blocked } = statusSentence(s);
+  if (s.publisher.state === 'off') return { tone: blocked.length ? 'warning' : 'muted', label: 'Relay: not sharing', hint: view.sentence };
+  if (s.publisher.state === 'connected') return { tone: 'success', label: `Sharing to ${s.publisher.room}`, hint: view.sentence };
+  return { tone: view.tone, label: `Relay: ${view.label.toLowerCase()}`, hint: view.sentence };
+}
+
+export interface GroupRow {
+  group: RelayGroup;
+  label: string;
+  hint: string;
+  on: boolean;
+  /** Sends nothing in this version: the switch is disabled. */
+  disabled: boolean;
+  /** Under the hint: the dependency or "nothing yet". */
+  note: string | null;
+  /** The note is a problem (on, but sends nothing because of the dependency). */
+  warn: boolean;
+  fields: string[];
+}
+
+/** One row per group, with the dependency spelled out (flight needs ship). */
+export function groupRows(groups: RelayGroupInfo[] | null | undefined, on: RelayGroups): GroupRow[] {
+  if (!Array.isArray(groups)) return [];
+  return groups.map((g) => {
+    const isOn = !!on[g.group];
+    let note: string | null = null;
+    let warn = false;
+    if (!g.sends_data) note = NOT_SENDING_YET;
+    else if (g.requires) {
+      const need = GROUP_LABEL[g.requires];
+      if (isOn && !on[g.requires]) {
+        note = `Sends nothing until ${need} is on too.`;
+        warn = true;
+      } else note = `Sends only together with ${need}.`;
+    }
+    return {
+      group: g.group,
+      label: GROUP_LABEL[g.group] ?? g.group,
+      hint: GROUP_HINT[g.group] ?? '',
+      on: isOn,
+      disabled: !g.sends_data,
+      note,
+      warn,
+      fields: Array.isArray(g.fields) ? g.fields : [],
+    };
+  });
+}
+
+/** A field as `<kind>:<path>` split for display. */
+export function fieldParts(f: string): { kind: string; path: string } {
+  const i = f.indexOf(':');
+  return i < 0 ? { kind: '', path: f } : { kind: f.slice(0, i), path: f.slice(i + 1) };
+}
+
+/** The "Next frame" block: each message that would go out, or the sentence why nothing would. */
+export function previewBlocks(preview: RelayPreview | null | undefined, anySends: boolean): { empty: string } | { blocks: { kind: string; json: string }[] } {
+  if (!anySends) return { empty: 'Nothing: no group is on.' };
+  const blocks = preview ? (['frame', 'signals', 'session'] as const).filter((k) => preview[k] !== null && preview[k] !== undefined).map((k) => ({ kind: k, json: JSON.stringify(preview[k], null, 2) })) : [];
+  if (!blocks.length) return { empty: 'Nothing yet: no live data from the game.' };
+  return { blocks };
+}
+
+/** "until 3 Jan 2027, 14:05" for a sign-in's expiry (unix seconds). */
+export function expiryText(expires: number | null | undefined, now = Date.now()): string | null {
+  if (!expires) return null;
+  const ms = expires * 1000;
+  if (ms <= now) return 'expired';
+  const d = new Date(ms);
+  return `until ${d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+}
+
+export type JoinModel =
+  | { kind: 'refused'; message: string }
+  | { kind: 'join'; host: string; relay: string; room: string; hasInvite: boolean; inviteText: string; replaces: string | null; replaceText: string | null; turnsSharingOff: boolean; pauseText: string | null; sendsText: string };
+
+/** In the dialog when sharing is on and the link names another relay or room. */
+export const JOIN_TURNS_OFF = 'Sharing is on now. Accepting turns it off, so nothing is sent to this room until you turn sharing on again.';
+
+/** The confirm dialog's content from `relay_parse_link`. A refused link shows the reason only. */
+export function joinModel(check: RelayLinkCheck): JoinModel {
+  if (!check.join) {
+    const m = check.refused?.message ?? 'this is not a Star Org Codex relay join link';
+    return { kind: 'refused', message: `This link cannot be used: ${m}.` };
+  }
+  const j = check.join;
+  const sends = Array.isArray(j.sends) ? j.sends : [];
+  return {
+    kind: 'join',
+    host: j.host,
+    relay: j.relay,
+    room: j.room,
+    hasInvite: j.has_invite,
+    inviteText: j.has_invite ? 'Includes an invite to the room, so no password is needed. It is kept on this computer.' : 'No invite: you will need the room password.',
+    replaces: j.replaces,
+    replaceText: j.replaces ? `This replaces the relay you have now (${j.replaces}).` : null,
+    turnsSharingOff: !!j.turns_sharing_off,
+    pauseText: j.turns_sharing_off ? JOIN_TURNS_OFF : null,
+    sendsText: sends.length ? `Once you turn sharing on, these are sent: ${sends.map((g) => GROUP_LABEL[g] ?? g).join(', ')}. The link changes none of them.` : 'No data is chosen. You pick what to send yourself.',
+  };
+}
+
+/** The text pasted in "Join from a link": trimmed; anything else the backend refuses with a reason. */
+export function cleanLink(text: string): string {
+  return text.trim();
+}
+
+/** Where join links that reached the app come from (`api.onRelayLink`, `relayApi.pendingLink`). */
+export interface JoinLinkSource {
+  pendingLink(): Promise<RelayPendingLink | null>;
+  onRelayLink(cb: () => void): Promise<() => void>;
+}
+
+/**
+ * Hand every join link that reaches the app to `open` (the confirm dialog): the one waiting
+ * already (a cold start, where the event fired before the page loaded) and each one after it
+ * (`relay-link`: a second start, or the OS opening the link while the app runs). Fetching
+ * clears the waiting link, so the same link clicked again arrives again. Returns the stop
+ * function. `open` only shows the dialog: nothing is saved before the user confirms.
+ */
+export function watchJoinLinks(src: JoinLinkSource, open: (p: RelayPendingLink) => void, fail: (e: unknown) => void = () => {}): () => void {
+  let stopped = false;
+  const fetch = async () => {
+    try {
+      const p = await src.pendingLink();
+      if (p && !stopped) open(p);
+    } catch (e) {
+      if (!stopped) fail(e);
+    }
+  };
+  const unlisten = src.onRelayLink(() => void fetch());
+  // Listen first, then look: a link arriving in between is fetched by one of the two.
+  void unlisten.then(() => fetch(), fail);
+  return () => {
+    stopped = true;
+    void unlisten.then((u) => u()).catch(() => {});
+  };
+}
+
+/**
+ * Keeps a `relay_status` poll that was asked before a change from putting old settings back:
+ * the store saves the whole `[relay]` table built from its last status, so a stale poll answer
+ * followed by a second switch would undo the first one. Take a `ticket()` before asking; apply
+ * the answer only if `fresh(ticket)`. Every change calls `begin()` before and `end()` after.
+ */
+export class StatusGate {
+  private changes = 0;
+  private running = 0;
+
+  begin(): void {
+    this.running++;
+    this.changes++;
+  }
+
+  end(): void {
+    this.running = Math.max(0, this.running - 1);
+    this.changes++;
+  }
+
+  ticket(): number {
+    return this.changes;
+  }
+
+  /** No change started or ended since `ticket`, and none runs now. */
+  fresh(ticket: number): boolean {
+    return this.running === 0 && ticket === this.changes;
+  }
+}

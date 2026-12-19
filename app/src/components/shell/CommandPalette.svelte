@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Ctrl/Cmd+K command palette (spec 9.3): go to a screen, switch channel, apply, re-run setup.
+   * Ctrl/Cmd+K command palette (spec 9.3): go to a screen, switch channel, apply, re-run setup,
+   * make the interface larger or smaller (Settings → Appearance → Interface size).
    * Apply is listed only when writing is allowed (not while the game runs or a job runs).
    * With Developer mode on (addendum 7.8): "Find record…" searches the explorer for the typed
    * text, "Open record by GUID" opens a pasted GUID. Any typed text also offers "Where to buy …":
@@ -16,6 +17,7 @@
   import { whereToBuyLabel } from '@/lib/shops';
   import { shopsState } from '@/lib/stores/shops.svelte';
   import { cn } from '@/lib/utils';
+  import { zoomTarget } from '@/lib/uiscale';
 
   let { open = $bindable(false), go }: { open: boolean; go: (s: ScreenId) => void } = $props();
   let q = $state('');
@@ -49,6 +51,13 @@
     ...app.channels.map((c) => ({ id: `ch-${c.channel}`, label: `Switch to ${c.channel}`, hint: 'Channel', run: () => app.selectChannel(c.channel) })),
     ...(app.channel?.set_up && !app.blocked ? [{ id: 'apply', label: `Apply to ${app.channel.channel}`, hint: 'Action', run: () => app.requestApply() }] : []),
     { id: 'setup', label: 'Run setup again', hint: 'Action', run: () => (app.wizard = true) },
+    ...(app.settings
+      ? [
+          { id: 'scale-up', label: 'Larger interface', hint: 'Ctrl+=', run: () => void app.setUiScale((cur) => zoomTarget(cur, 'in')) },
+          { id: 'scale-down', label: 'Smaller interface', hint: 'Ctrl+-', run: () => void app.setUiScale((cur) => zoomTarget(cur, 'out')) },
+          { id: 'scale-reset', label: 'Interface size 100%', hint: 'Ctrl+0', run: () => void app.setUiScale((cur) => zoomTarget(cur, 'reset')) },
+        ]
+      : []),
   ]);
   // The shop and dev commands take the typed text as their argument, so they always show.
   const shown = $derived([...cmds.filter((c) => c.label.toLowerCase().includes(q.trim().toLowerCase())), ...shopCmds, ...devCmds]);

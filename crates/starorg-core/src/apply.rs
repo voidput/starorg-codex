@@ -81,6 +81,10 @@ pub struct Ctx {
     pub p4k_settle: Duration,
     /// Use the extraction cache.
     pub use_cache: bool,
+    /// How long to wait for another run to let go of a channel before giving up. Zero (the
+    /// default, and what the launch hook uses) answers at once; the app waits a little, so a
+    /// background data refresh that is nearly done does not fail an Apply.
+    pub lock_wait: Duration,
     /// Test hook: sleep this long between the write and the record (to kill the process
     /// there).
     pub pause_after_write: Option<Duration>,
@@ -101,6 +105,7 @@ impl Ctx {
             min_stock_keys: cache::MIN_STOCK_KEYS,
             p4k_settle: Duration::from_millis(500),
             use_cache: true,
+            lock_wait: Duration::ZERO,
             pause_after_write: None,
             pause_before_cfg: None,
             pause_before_cfg_until: None,
@@ -802,14 +807,28 @@ fn run_guards(ctx: &Ctx, t: &Target<'_>, check_p4k: bool) -> Guard {
 
 fn take_channel_lock(ctx: &Ctx, t: &Target<'_>) -> Result<lock::Lock, (Outcome, u8, String)> {
     let p = ctx.dirs.channel_lock(t.id(), &t.channel.name);
-    lock::try_lock(&p).map_err(|e| match e {
-        LockError::Held(_) => (
-            Outcome::Skipped,
-            exit::SKIPPED,
-            format!("another StarOrg Codex run is working on {}", t.channel.name),
-        ),
-        other => (Outcome::Failed, exit::ERROR, other.to_string()),
-    })
+    let deadline = std::time::Instant::now() + ctx.lock_wait;
+    loop {
+        match lock::try_lock(&p) {
+            Ok(l) => return Ok(l),
+            Err(LockError::Held(_)) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            Err(LockError::Held(_)) => {
+                return Err((
+                    Outcome::Skipped,
+                    exit::SKIPPED,
+                    format!(
+                        "another StarOrg Codex run is working on {} (often the game-data \
+                         refresh that starts with the launcher; it ends by itself within a \
+                         few minutes). Try again shortly",
+                        t.channel.name
+                    ),
+                ));
+            }
+            Err(other) => return Err((Outcome::Failed, exit::ERROR, other.to_string())),
+        }
+    }
 }
 
 /// Create and delete a temp file in `dir` (or its deepest existing ancestor).

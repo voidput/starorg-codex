@@ -1,5 +1,10 @@
 <script lang="ts">
-  /** Footer bar (spec 9.3): 24 px mono — build, Data.p4k date, cache state, running job, Support, Coffee, Patreon, Privacy, About. */
+  /**
+   * Footer bar (spec 9.3): 24 px mono — build, Data.p4k date, cache state, running job, Support, Coffee, Patreon, Privacy, About.
+   * Narrow window: the Data.p4k date and cache state are dropped (Home has them), the links keep
+   * their icon (the name stays for screen readers and as the tooltip) and "No job running" is
+   * left out; a running job still shows.
+   */
   import { app } from '@/lib/stores/app.svelte';
   import { fmtDate } from '@/lib/format';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -18,17 +23,17 @@
   const cache = $derived(ch ? { fresh: 'cache ready', missing: 'no cache', stale: 'cache stale' }[ch.cache] : '');
 </script>
 
-<footer class="bg-sidebar text-muted-foreground mono flex h-6 shrink-0 items-center gap-4 overflow-hidden border-t px-3 text-[11px] whitespace-nowrap">
+<footer class="bg-sidebar text-muted-foreground mono flex h-6 shrink-0 items-center gap-4 overflow-hidden border-t px-3 text-[11px] whitespace-nowrap max-md:gap-3">
   {#if ch}
-    <span>{ch.channel} {ch.build.version ?? 'unknown build'}</span>
-    <span>Data.p4k {fmtDate(ch.p4k_time)}</span>
-    <span>{cache}</span>
+    <span class="min-w-0 truncate" title={`${ch.channel} ${ch.build.version ?? 'unknown build'}`}>{ch.channel} {ch.build.version ?? 'unknown build'}</span>
+    <span class="max-lg:hidden">Data.p4k {fmtDate(ch.p4k_time)}</span>
+    <span class="max-md:hidden">{cache}</span>
   {:else}
     <span>{app.overview ? `v${app.overview.app_version}` : 'StarOrg Codex'}</span>
   {/if}
   <span class="flex-1"></span>
-  <span role="status" aria-live="polite">
-    {#if app.job}{app.job.label} ({app.job.step}/{app.job.steps}){:else}No job running{/if}
+  <span role="status" aria-live="polite" class="min-w-0 truncate">
+    {#if app.job}{app.job.label} ({app.job.step}/{app.job.steps}){:else}<span class="max-md:sr-only">No job running</span>{/if}
   </span>
   <button
     type="button"
@@ -36,7 +41,7 @@
     title={LINKS.support.title}
     onclick={() => openLink('support')}
   >
-    <LifeBuoy class="size-3" aria-hidden="true" /> {LINKS.support.short}
+    <LifeBuoy class="size-3" aria-hidden="true" /> <span class="max-md:sr-only">{LINKS.support.short}</span>
   </button>
   <button
     type="button"
@@ -45,7 +50,7 @@
     aria-label={LINKS.donate.label}
     onclick={() => openLink('donate')}
   >
-    <Coffee class="size-3" aria-hidden="true" /> {LINKS.donate.short}
+    <Coffee class="size-3" aria-hidden="true" /> <span class="max-md:sr-only">{LINKS.donate.short}</span>
   </button>
   <button
     type="button"
@@ -54,21 +59,23 @@
     aria-label={LINKS.patreon.label}
     onclick={() => openLink('patreon')}
   >
-    <Heart class="size-3" aria-hidden="true" /> {LINKS.patreon.short}
+    <Heart class="size-3" aria-hidden="true" /> <span class="max-md:sr-only">{LINKS.patreon.short}</span>
   </button>
   <button
     type="button"
     class="hover:text-foreground focus-visible:ring-ring/60 flex items-center gap-1 rounded-sm outline-none focus-visible:ring-2"
+    title="Privacy"
     onclick={() => (privacy = true)}
   >
-    <ShieldCheck class="size-3" aria-hidden="true" /> Privacy
+    <ShieldCheck class="size-3" aria-hidden="true" /> <span class="max-md:sr-only">Privacy</span>
   </button>
   <button
     type="button"
     class="hover:text-foreground focus-visible:ring-ring/60 flex items-center gap-1 rounded-sm outline-none focus-visible:ring-2"
+    title="About"
     onclick={() => (about = true)}
   >
-    <Info class="size-3" aria-hidden="true" /> About
+    <Info class="size-3" aria-hidden="true" /> <span class="max-md:sr-only">About</span>
   </button>
 </footer>
 <PrivacyDialog bind:open={privacy} />

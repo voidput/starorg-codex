@@ -21,6 +21,10 @@
 //!   that line). The guard is that stock has no real name: once the game names it, the entry
 //!   retires as `not-needed` and stock wins. [`curated_names`] gives the same values to the
 //!   generators, so a curated base names its variants.
+//! - **Added text**: a loc `add` writes a key the stock file lacks (a string CIG references
+//!   but never wrote, so the game shows `@key`). Its guard is that absence: once stock has
+//!   the key (`key,P` counts), the entry is `not-needed`, stock wins, and the key passes to
+//!   any lower writer. Unlike `fill_name` it feeds no generator and is allowed in repo patches.
 
 use crate::appdirs::AppDirs;
 use crate::build::{BuildInfo, GameVersion};
@@ -109,6 +113,9 @@ pub enum LocOp {
     Prepend,
     Replace,
     AppendFrom,
+    /// Write a key the stock file lacks, with `value`. Guarded by the absence itself: takes
+    /// no `expect_sha256`, `find`, `optional`, `fill_name` or `requires`.
+    Add,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -509,6 +516,37 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
                     ));
                 }
             }
+            LocOp::Add => {
+                need("value", &l.value)?;
+                if l.value.as_deref() == Some("") {
+                    return Err(format!("{name}: add needs a value that is not empty"));
+                }
+                let key = l.key.strip_prefix('@').unwrap_or(&l.key);
+                if !crate::ini::is_addable_key(key) {
+                    return Err(format!(
+                        "{name}: add needs a plain key (letters, digits, _, - and ., no flag \
+                         suffix), not {:?}",
+                        l.key
+                    ));
+                }
+                let refused: Vec<&str> = [
+                    ("expect_sha256", l.expect_sha256.is_some()),
+                    ("find", l.find.is_some()),
+                    ("from", l.from.is_some()),
+                    ("optional", l.optional),
+                    ("fill_name", l.fill_name),
+                    ("requires", l.requires.is_some()),
+                ]
+                .into_iter()
+                .filter_map(|(f, set)| set.then_some(f))
+                .collect();
+                if !refused.is_empty() {
+                    return Err(format!(
+                        "{name}: add takes no {} (its guard is that stock lacks the key)",
+                        refused.join(", ")
+                    ));
+                }
+            }
         }
         if l.fill_name {
             if l.op != LocOp::Set {
@@ -535,7 +573,8 @@ pub fn parse_patch(name: &str, text: &str) -> Result<PatchFile, String> {
 /// no curated names (they feed the generators, so they reach further than one line), and
 /// loc entry ids that are unique and not numbers. An entry is named `loc:<id or index>`
 /// (outcomes, the review), so a repeated id, or an id like `3` beside an unnamed entry at
-/// place 3, would let the review fold one entry into another and hide it.
+/// place 3, would let the review fold one entry into another and hide it. An `add` entry is
+/// text only and is allowed: it writes one key stock lacks and retires once stock has it.
 pub fn check_repo_patch(p: &PatchFile) -> Result<(), String> {
     if !p.data.is_empty() {
         return Err("patches from a repository may change text only".into());
@@ -899,11 +938,13 @@ pub trait Snapshot {
     fn added_value(&self, key: &str) -> Option<String>;
 }
 
-/// What a loc edit writes: a stock line, or a key a generator added (by folded key).
+/// What a loc edit writes: a stock line, a key a generator added (by folded key), or a key
+/// neither stock nor a generator has (an `add` entry; the key as written, without `@`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LocTarget {
     Line(usize),
     Added(String),
+    New(String),
 }
 
 /// One loc edit the engine wants to make.
@@ -1141,6 +1182,9 @@ struct Written {
     edit: Planned,
     /// `no-data` from its `requires`: its own state, kept whatever the other writers do.
     fixed: bool,
+    /// An `add` whose key stock has: `not-needed`, but it has no say about stock's text,
+    /// so it does not take the key from a lower writer.
+    passes: bool,
 }
 
 /// Run every enabled patch. Data entries are evaluated against `GameData` (as an overlay; the
@@ -1149,7 +1193,8 @@ struct Written {
 /// Loc entries on one key: each is first evaluated alone. Then, from the highest rank down,
 /// a rank with two or more writers gets `conflict` and does not take the key; a single
 /// writer whose state is `applies` or `not-needed` takes it and every lower writer is
-/// `overridden`; a single writer in any other state keeps it and the key passes down.
+/// `overridden`; a single writer in any other state keeps it and the key passes down. An
+/// `add` that is `not-needed` because stock has the key passes it down too.
 pub fn run(
     set: &PatchSet,
     game_data: &GameData,
@@ -1226,6 +1271,7 @@ pub fn run(
                 continue;
             }
             let fixed = requires_no_data(l, &data_states);
+            let passes = l.op == LocOp::Add && in_stock(stock, &l.key);
             let (state, detail, edit) = eval_loc(l, stock, snap, &data_states);
             written.push(Written {
                 outcome: outcomes.len(),
@@ -1234,6 +1280,7 @@ pub fn run(
                 folded: fold_key(&l.key),
                 edit,
                 fixed,
+                passes,
             });
             outcomes.push(out(loc_name(i, l), state, detail));
         }
@@ -1267,10 +1314,12 @@ pub fn run(
                     let detail = format!("another enabled entry also writes {}", key(i).key);
                     verdicts.push((i, EntryState::Conflict, detail));
                 }
-            } else if matches!(
-                outcomes[written[tier[0]].outcome].state,
-                EntryState::Applies | EntryState::NotNeeded
-            ) {
+            } else if !written[tier[0]].passes
+                && matches!(
+                    outcomes[written[tier[0]].outcome].state,
+                    EntryState::Applies | EntryState::NotNeeded
+                )
+            {
                 taker = Some(set.patches[written[tier[0]].patch].qid.as_str());
             }
         }
@@ -1474,6 +1523,41 @@ fn requires_no_data(l: &LocEntry, data_states: &BTreeMap<&str, EntryState>) -> b
         .is_some_and(|r| data_states.get(r.as_str()) == Some(&EntryState::NoData))
 }
 
+/// Stock has a line for `key` (folded: case, `@` and a flag suffix such as `,P` do not
+/// matter; a key on two lines counts too).
+fn in_stock(stock: &StockIni, key: &str) -> bool {
+    !matches!(stock.find(key), Err(crate::ini::IniError::UnknownKey(_)))
+}
+
+/// An `add` entry: a key the stock file lacks.
+/// - stock has the key (any value, even empty): `not-needed`, stock wins;
+/// - a generator added the key: the entry replaces that value (loc patches sit above
+///   generators), `not-needed` when it is the same;
+/// - nobody has it: the key is added after the stock lines.
+fn eval_add(l: &LocEntry, stock: &StockIni, snap: &dyn Snapshot) -> (EntryState, String, Planned) {
+    if in_stock(stock, &l.key) {
+        return (
+            EntryState::NotNeeded,
+            format!("{} is in stock: the game has this text now", l.key),
+            None,
+        );
+    }
+    let value = l.value.clone().unwrap_or_default();
+    let key = l.key.strip_prefix('@').unwrap_or(&l.key);
+    let target = match snap.added_value(key) {
+        Some(current) if current == value => {
+            return (EntryState::NotNeeded, String::new(), None);
+        }
+        Some(_) => LocTarget::Added(fold_key(key)),
+        None => LocTarget::New(key.to_string()),
+    };
+    (
+        EntryState::Applies,
+        String::new(),
+        Some((target, value, Op::Set, Vec::new())),
+    )
+}
+
 /// One loc entry evaluated alone; [`run`] then applies the order between writers of a key.
 fn eval_loc(
     l: &LocEntry,
@@ -1484,6 +1568,9 @@ fn eval_loc(
     if requires_no_data(l, data_states) {
         let r = l.requires.as_deref().unwrap_or_default();
         return (EntryState::NoData, format!("{r} has no data"), None);
+    }
+    if l.op == LocOp::Add {
+        return eval_add(l, stock, snap);
     }
     if l.fill_name {
         return eval_fill(l, stock, snap, data_states);
@@ -1512,7 +1599,8 @@ fn eval_loc(
         }
         LocOp::Append => stock_value.ends_with(value.as_str()),
         LocOp::Prepend => stock_value.starts_with(value.as_str()),
-        LocOp::AppendFrom => false,
+        // Handled by `eval_add` above.
+        LocOp::AppendFrom | LocOp::Add => false,
     };
     if not_needed {
         return (EntryState::NotNeeded, String::new(), None);
@@ -1529,7 +1617,7 @@ fn eval_loc(
     }
     let base = snap.final_value(line);
     let planned = match l.op {
-        LocOp::Set => (value.clone(), Op::Set, Vec::new()),
+        LocOp::Set | LocOp::Add => (value.clone(), Op::Set, Vec::new()),
         LocOp::Append => (format!("{base}{value}"), Op::Append, vec![value]),
         LocOp::Prepend => (format!("{value}{base}"), Op::Prepend, vec![value]),
         LocOp::Replace => {
@@ -2052,7 +2140,7 @@ mod tests {
             if p.data.is_empty() {
                 for l in &p.loc {
                     assert!(
-                        l.expect_sha256.is_some() || l.fill_name,
+                        l.expect_sha256.is_some() || l.fill_name || l.op == LocOp::Add,
                         "{name}: {:?}",
                         l.id
                     );
@@ -2566,5 +2654,199 @@ mod tests {
             check_repo_patch(&fill).unwrap_err(),
             "fill_name is for built-in patches only"
         );
+    }
+
+    fn add_entry(id: &str, key: &str, value: &str) -> String {
+        format!("{HDR}id = \"{id}\"\n[[loc]]\nkey = \"{key}\"\nop = \"add\"\nvalue = \"{value}\"\n")
+    }
+
+    /// A stock file with a `_Title` and `_Prompt` but no `_Desc`, a flagged key and an empty
+    /// value.
+    fn add_snap() -> Snap {
+        Snap {
+            stock: StockIni::parse(
+                b"\xEF\xBB\xBFnote_Title=Declined\r\nnote_Prompt=Ok\r\nflag_Desc,P=Flagged\r\nempty_Desc=\r\n"
+                    .to_vec(),
+            ),
+            generated: BTreeMap::new(),
+            added: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn add_writes_a_key_stock_lacks_and_retires_once_stock_has_it() {
+        let s = add_snap();
+        let set = set_of(&[
+            // Stock lacks it: added (the `@` a reference carries does not matter).
+            &add_entry("a", "@note_Desc", "Party launch was declined."),
+            // Stock has it as `flag_Desc,P`: not needed, stock wins.
+            &add_entry("b", "FLAG_DESC", "Mine"),
+            // Stock has it with an empty value: still stock's.
+            &add_entry("c", "empty_Desc", "Mine"),
+            // Any other op on a key stock lacks is still `missing`.
+            &format!(
+                "{HDR}id = \"d\"\n[[loc]]\nkey = \"other_Desc\"\nop = \"set\"\nvalue = \"v\"\n"
+            ),
+        ]);
+        let (edits, outcomes, _) = run(&set, &GameData::default(), &s, None);
+        let st: Vec<_> = outcomes.iter().map(|o| o.state).collect();
+        assert_eq!(
+            st,
+            vec![
+                EntryState::Applies,
+                EntryState::NotNeeded,
+                EntryState::NotNeeded,
+                EntryState::Missing
+            ]
+        );
+        assert!(!st[1].warns() && !st[2].warns());
+        assert!(outcomes[1].detail.contains("in stock"), "{outcomes:?}");
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].target, LocTarget::New("note_Desc".into()));
+        assert_eq!(edits[0].value, "Party launch was declined.");
+        let sum = summarise(&set, &outcomes);
+        assert_eq!(sum[1].state, "retired");
+    }
+
+    #[test]
+    fn add_over_a_generated_key_replaces_it() {
+        let mut s = add_snap();
+        s.added
+            .insert(fold_key("gen_Desc"), "Generated".to_string());
+        s.added.insert(fold_key("same_Desc"), "Same".to_string());
+        let set = set_of(&[
+            &add_entry("a", "gen_Desc", "Ours"),
+            &add_entry("b", "same_Desc", "Same"),
+        ]);
+        let (edits, outcomes, _) = run(&set, &GameData::default(), &s, None);
+        assert_eq!(outcomes[0].state, EntryState::Applies);
+        assert_eq!(outcomes[1].state, EntryState::NotNeeded);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].target, LocTarget::Added(fold_key("gen_Desc")));
+    }
+
+    #[test]
+    fn add_takes_no_guard_and_a_plain_key_only() {
+        for (extra, why) in [
+            ("expect_sha256 = \"00\"\n", "no stock value to hash"),
+            ("optional = true\n", "absence is the guard"),
+            ("fill_name = true\n", "not a curated name"),
+            ("find = \"x\"\n", "nothing to find"),
+            ("from = \"k\"\n", "no source"),
+        ] {
+            let text = format!(
+                "{HDR}id = \"a\"\n[[loc]]\nkey = \"k\"\nop = \"add\"\nvalue = \"v\"\n{extra}"
+            );
+            let e = parse_patch("x", &text).unwrap_err();
+            assert!(e.contains("add takes no"), "{why}: {e}");
+        }
+        let requires = format!(
+            "{HDR}id = \"a\"\n[[data]]\nid = \"d\"\nrecord = \"r\"\nfield = \"desc_key\"\nexpect = \"\"\nset = \"\"\n[[loc]]\nkey = \"k\"\nop = \"add\"\nvalue = \"v\"\nrequires = \"d\"\n"
+        );
+        assert!(
+            parse_patch("x", &requires)
+                .unwrap_err()
+                .contains("requires")
+        );
+        for key in ["k,P", "a b", "", "k=v"] {
+            assert!(
+                parse_patch("x", &add_entry("a", key, "v")).is_err(),
+                "{key:?}"
+            );
+        }
+        assert!(
+            parse_patch("x", &add_entry("a", "k", "")).is_err(),
+            "empty value"
+        );
+        let no_value = format!("{HDR}id = \"a\"\n[[loc]]\nkey = \"k\"\nop = \"add\"\n");
+        assert!(parse_patch("x", &no_value).is_err(), "needs a value");
+    }
+
+    #[test]
+    fn repo_rules_allow_add() {
+        let p = parse_patch("x", &add_entry("a", "note_Desc", "v")).unwrap();
+        assert_eq!(check_repo_patch(&p), Ok(()));
+    }
+
+    /// Two tiers on one key: a later `add` takes a key stock lacks; once stock has it, the
+    /// `add` is `not-needed` and lets a lower patch edit stock's text.
+    #[test]
+    fn add_follows_the_order_and_passes_a_stock_key_down() {
+        let s = add_snap();
+        let set = PatchSet {
+            patches: vec![
+                ranked(&add_entry("x", "note_Desc", "Builtin"), RANK_BUILTIN, "x"),
+                ranked(
+                    &add_entry("x", "note_Desc", "Official"),
+                    RANK_OFFICIAL,
+                    "official/x",
+                ),
+            ],
+            errors: vec![],
+        };
+        let (edits, st) = states(&set, &s);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].value, "Official");
+        assert_eq!(st[0].1, EntryState::Overridden);
+        // Same tier: a conflict, nothing written.
+        let two = set_of(&[
+            &add_entry("a", "note_Desc", "A"),
+            &add_entry("b", "NOTE_DESC", "B"),
+        ]);
+        let (edits, st) = states(&two, &s);
+        assert!(edits.is_empty());
+        assert!(st.iter().all(|(_, s, _)| *s == EntryState::Conflict));
+        // Stock has the key: a lower `set` keeps it.
+        let sha = fsutil::sha256_hex(b"Declined");
+        let set = PatchSet {
+            patches: vec![
+                ranked(
+                    &format!(
+                        "{HDR}id = \"x\"\n[[loc]]\nkey = \"note_Title\"\nop = \"set\"\nvalue = \"Launch declined\"\nexpect_sha256 = \"{sha}\"\n"
+                    ),
+                    RANK_BUILTIN,
+                    "x",
+                ),
+                ranked(
+                    &add_entry("y", "note_Title", "Mine"),
+                    RANK_OFFICIAL,
+                    "official/y",
+                ),
+            ],
+            errors: vec![],
+        };
+        let (edits, st) = states(&set, &s);
+        assert_eq!(st[0].1, EntryState::Applies, "{st:?}");
+        assert_eq!(st[1].1, EntryState::NotNeeded, "{st:?}");
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].value, "Launch declined");
+    }
+
+    /// `fill_name` and `add` on one key are two writers: the order decides, and a name the
+    /// order drops never reaches the generators.
+    #[test]
+    fn fill_name_and_add_on_one_key_follow_the_order() {
+        let fill = format!(
+            "{HDR}id = \"n\"\n[[loc]]\nkey = \"item_Name_x\"\nop = \"set\"\nvalue = \"Curated\"\nfill_name = true\n"
+        );
+        let set = PatchSet {
+            patches: vec![
+                ranked(&fill, RANK_BUILTIN, "n"),
+                ranked(
+                    &add_entry("a", "item_Name_x", "Added"),
+                    RANK_OFFICIAL,
+                    "official/a",
+                ),
+            ],
+            errors: vec![],
+        };
+        assert!(curated_names(&set, &GameData::default(), None).is_empty());
+        let mut s = add_snap();
+        s.added
+            .insert(fold_key("item_Name_x"), "Readable".to_string());
+        let (edits, st) = states(&set, &s);
+        assert_eq!(st[0].1, EntryState::Overridden);
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].value, "Added");
     }
 }

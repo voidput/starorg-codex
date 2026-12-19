@@ -390,6 +390,8 @@ export interface Profile {
   obtain_prices: boolean;
   /** Names (and sibling descriptions) for items whose name (description) key stock lacks; only placeholder stock lines are replaced. */
   missing_names: boolean;
+  /** `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. Off by default, on in Everything. */
+  repair_time: boolean;
   /** `<category>.<line>` keys from ProfileSchema. */
   lines_off: string[];
   stats_above: boolean;
@@ -1582,6 +1584,8 @@ export interface Appearance {
   accent: Accent;
   palette: Palette;
   reduce_effects: boolean;
+  /** Interface size in percent: 80, 90, 100, 110, 125, 150, 175 or 200 (lib/uiscale.ts). */
+  ui_scale: number;
 }
 
 export interface NetworkSettings {
@@ -2239,6 +2243,7 @@ export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex';
 export type * from './dev';
 export type * from './assets';
 export type * from './telemetry';
+export type * from './relay';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
 /** One HTTP request the local MCP server answered. */
@@ -2314,7 +2319,7 @@ export interface MemoryLimitRequest {
   gb: number | null;
 }
 
-export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'backups';
+export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'backups';
 
 export interface StorageArea {
   id: StorageAreaId;
@@ -2325,6 +2330,19 @@ export interface StorageArea {
   files: number;
   /** Counted toward the cache folder's cap. */
   in_cache: boolean;
+}
+
+/** Settings > Window: the tray switches (`config.toml` `[window]`, all off by default). */
+export interface WindowSettingsRequest {
+  close_to_tray: boolean;
+  minimize_to_tray: boolean;
+  start_minimized: boolean;
+}
+
+/** Settings > Window: the saved switches and whether this desktop can show a tray icon. */
+export interface WindowSettings extends WindowSettingsRequest {
+  /** False: no tray here (close quits, minimize and "Start minimized" use the taskbar). */
+  tray_available: boolean;
 }
 
 /** Settings > Storage: what the app keeps on this PC and the cache folder's cap. */
