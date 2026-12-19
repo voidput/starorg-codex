@@ -1341,6 +1341,72 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
     assert!(!h.status().sign_in.signed_in);
 }
 
+/// A host over the real keyring-or-file store, its keyring a stand-in
+/// ([`crate::tokens::StandIn`]), with the relay ready and sharing.
+fn over_keyring(
+    there: bool,
+    refuse: bool,
+) -> (
+    RelayHost,
+    tempfile::TempDir,
+    Arc<crate::tokens::KeyringOrFile>,
+    Arc<MemorySignedOut>,
+) {
+    let t = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::tokens::KeyringOrFile::with_keyring(
+        t.path().join("starorg-tokens"),
+        crate::tokens::StandIn::new(there, refuse),
+    ));
+    let marks = Arc::new(MemorySignedOut::default());
+    let relay = FakeRelay::default();
+    let h = on(RelayDeps {
+        tokens: store.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    (h, t, store, marks)
+}
+
+#[test]
+fn sign_out_without_any_keyring_service_is_done_and_marked() {
+    let (h, _t, store, marks) = over_keyring(false, false);
+    assert!(
+        store.file_path(Slot::RelayToken).exists(),
+        "kept in the file"
+    );
+    let s = h
+        .sign_out()
+        .expect("no keyring service: the file copy was all there was");
+    assert!(!s.sign_in.signed_in);
+    assert!(!h.is_running());
+    assert!(!store.file_path(Slot::RelayToken).exists());
+    assert!(lock(&marks.0).iter().any(|m| m == ORIGIN), "not marked");
+}
+
+#[test]
+fn sign_out_over_a_refusing_keyring_is_an_error_removes_the_file_copy_and_is_marked() {
+    let (h, _t, store, marks) = over_keyring(true, true);
+    // A file copy from a run without a keyring, next to the keyring's.
+    let p = store.file_path(Slot::RelayToken);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, token_record()).unwrap();
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(e.message.contains("could not be removed"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.is_running());
+    assert!(!p.exists(), "the file copy was left behind");
+    assert!(lock(&marks.0).iter().any(|m| m == ORIGIN), "not marked");
+    // The keyring still holds it: never a sign-in.
+    assert!(store.get(Slot::RelayToken).unwrap().is_some());
+    h.retry();
+    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.is_running());
+}
+
 #[test]
 fn the_status_poll_reads_the_keyring_once_not_every_second() {
     let relay = FakeRelay::default();

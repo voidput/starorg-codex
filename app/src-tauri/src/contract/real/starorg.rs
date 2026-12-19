@@ -504,15 +504,21 @@ impl RealBackend {
                 (Ok(Some((t, _))), Ok(c)) => c.with_token(t).logout().is_ok(),
                 _ => false,
             };
-        self.starorg.tokens.delete(env.into()).map_err(|e| {
-            err(
-                ErrorCode::Internal,
-                format!("Cannot remove the sign-in token: {e}"),
-            )
-        })?;
+        // The token's removal may fail in part (a keyring that refuses the delete); the
+        // account card goes all the same, so the app counts as signed out and never uses a
+        // token left behind. The failure is reported after.
+        let removed = self.starorg.tokens.delete(env.into());
         let mut a = self.app_file();
         a.starorg.remove(env_key(env));
         self.save_app_file(&a)?;
+        if let Err(e) = removed {
+            let host = core_env(env).host();
+            let msg = format!(
+                "Signed out of {host} in the app, but the sign-in token could not be removed from the keyring ({e}); remove it there by hand"
+            );
+            self.log(LogLevel::Warn, Some(JobKind::Sync), None, &msg);
+            return Err(err(ErrorCode::Internal, msg));
+        }
         if acc.signed_in {
             let host = core_env(env).host();
             let msg = if revoked {
