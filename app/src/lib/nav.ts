@@ -29,7 +29,7 @@ export const NAV: NavGroup[] = [
     label: 'Customize',
     items: [
       { id: 'enhancements', label: 'Enhancements', description: 'Stats and tags added to item names and descriptions', key: '2' },
-      { id: 'strings', label: 'Strings', description: 'Every text key, its original and its result', key: '3' },
+      { id: 'strings', label: 'Strings', description: 'Every text in the game, what it says now and what it said before', key: '3' },
       { id: 'patches', label: 'Patches', description: 'Fixes for known text bugs', key: '4' },
       { id: 'blueprints', label: 'Blueprints', description: 'Every blueprint, who owns it per character and channel, imports and StarOrg sync', key: '5' },
       { id: 'ships', label: 'Ships', description: 'Your fleet: order and rename ships in game lists', key: '6' },
@@ -48,9 +48,9 @@ export const NAV: NavGroup[] = [
   {
     label: 'App',
     items: [
-      { id: 'backups', label: 'Backups', description: 'Restore or remove applied changes', key: '7' },
+      { id: 'backups', label: 'Backups', description: 'What changed the game text on this channel, with a backup to go back to', key: '7' },
       { id: 'activity', label: 'Activity', description: 'What the app did: applies, game launches and warnings', key: '8' },
-      { id: 'settings', label: 'Settings', description: 'Game, appearance, network, StarOrg Tools, hooks, diagnostics', key: '9' },
+      { id: 'settings', label: 'Settings', description: 'Your game, how the app looks, what goes online, storage and advanced options', key: '9' },
     ],
   },
 ];
