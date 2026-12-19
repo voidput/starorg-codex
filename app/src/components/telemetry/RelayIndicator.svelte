@@ -1,12 +1,14 @@
 <script lang="ts">
   /**
-   * The Live telemetry status strip's relay indicator: only while the relay switch is on.
-   * "Sharing to <room>" when connected, else the problem in a few words; a click opens
-   * Settings → Experimental → Relay. While the relay is off it is the wizard's entry instead
-   * ("Set up relay sharing", or "Change relay setup" once an address and room are saved).
+   * The Live telemetry status strip's relay part: the connection state as a pill while the
+   * relay switch is on ("Sharing to <room>", or the problem in a few words), and a labelled
+   * "Relay settings" button with a gear that opens and closes the page's Relay panel.
    */
   import { untrack } from 'svelte';
   import Radio from '@lucide/svelte/icons/radio';
+  import Settings from '@lucide/svelte/icons/settings';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import { Button } from '@/components/ui/button';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { indicatorView } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
@@ -35,26 +37,21 @@
   }
 </script>
 
-{#if view}
-  <button
-    type="button"
-    class={cn('focus-visible:ring-ring/60 inline-flex min-h-5 items-center gap-1 rounded-full border px-2 text-left text-[11.5px] font-medium outline-none hover:underline focus-visible:ring-2', cls[view.tone])}
-    title={view.hint}
-    aria-label={`${view.label}. ${view.hint} ${relay.panelOpen ? 'Close' : 'Open'} the relay settings.`}
-    aria-expanded={relay.panelOpen}
-    onclick={open}
-  >
-    <Radio class="size-3 shrink-0" aria-hidden="true" />
-    {view.label}
-  </button>
-{:else if relay.status}
-  <button
-    type="button"
-    class="focus-visible:ring-ring/60 border-border text-muted-foreground hover:text-foreground inline-flex min-h-5 items-center gap-1 rounded-full border border-dashed px-2 text-left text-[11.5px] font-medium outline-none hover:underline focus-visible:ring-2"
-    aria-expanded={relay.panelOpen}
-    onclick={open}
-  >
-    <Radio class="size-3 shrink-0" aria-hidden="true" />
-    Relay: off
-  </button>
-{/if}
+<span class="inline-flex flex-wrap items-center gap-1.5">
+  {#if view}
+    <span
+      class={cn('inline-flex min-h-5 items-center gap-1 rounded-full border px-2 text-[11.5px] font-medium', cls[view.tone])}
+      title={view.hint}
+    >
+      <Radio class="size-3 shrink-0" aria-hidden="true" />
+      {view.label}
+    </span>
+  {/if}
+  {#if relay.status}
+    <Button size="sm" variant={relay.panelOpen ? 'secondary' : 'outline'} aria-expanded={relay.panelOpen} onclick={open}>
+      <Settings aria-hidden="true" />
+      {view ? 'Relay settings' : 'Relay: off · settings'}
+      <ChevronDown class={cn('transition-transform', relay.panelOpen && 'rotate-180')} aria-hidden="true" />
+    </Button>
+  {/if}
+</span>

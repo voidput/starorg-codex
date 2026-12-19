@@ -978,8 +978,8 @@ nothing until all of these are true:
 - at least one data group is on.
 
 The relay's settings are on the **Live telemetry** page, not in Settings, because you change
-them while you play: click the **Relay** pill in the status strip (it reads *Relay: off*, or
-the connection state) to open or close the Relay panel. Settings → Experimental only has a
+them while you play: click **Relay settings** (the gear button in the status strip, next to the
+connection state) to open or close the Relay panel. Settings → Experimental only has a
 button that takes you there.
 
 **Set up relay sharing** at the top of that panel walks you through it in five steps. Once an

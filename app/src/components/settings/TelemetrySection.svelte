@@ -275,7 +275,7 @@
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2">
           <div class="grid min-w-48 flex-1 gap-0.5">
             <span class="text-[12.5px] font-medium">Share with your team's relay</span>
-            <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page (the Relay pill at the top), so you can change room, sign-in and what is sent while you play.</span>
+            <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page (the Relay settings button at the top), so you can change room, sign-in and what is sent while you play.</span>
           </div>
           <Button size="sm" variant="outline" onclick={openRelay}><Radio aria-hidden="true" /> Open relay settings</Button>
         </div>
