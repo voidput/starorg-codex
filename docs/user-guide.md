@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 # User guide

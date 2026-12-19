@@ -46,6 +46,7 @@
     earnSections,
     earnSummary,
     filterCount,
+    groupsOf,
     lineIndex,
     missionFacts,
     missionHit,
@@ -211,6 +212,19 @@
       picked: !prefs.character.length || prefs.character.includes(id),
     }));
   }
+  /** "Missing for" characters who maybe own it (an owned name of theirs could be this one). */
+  const maybeLacking = (r: BlueprintRow) => (prefs.missing.length ? owners(r, r.maybe).filter((o) => prefs.missing.includes(o.id)) : []);
+  /** The active sort's value for a row's second line (since, source, owners), when it is owned. */
+  function sortNote(r: BlueprintRow, mine: ReturnType<typeof owners>): string | null {
+    if (!mine.length) return null;
+    if (prefs.sort === 'acquired') {
+      const at = acquired(r.owners.filter((o) => ownerChans.has(o.channel) && (!prefs.character.length || prefs.character.includes(o.character))));
+      return at ? `since ${fmtDate(at)}` : null;
+    }
+    if (prefs.sort === 'source') return [...new Set(mine.flatMap((o) => o.sources).map(sourceText))].join(', ') || null;
+    if (prefs.sort === 'owners') return mine.map((o) => o.name).join(', ');
+    return null;
+  }
   /** Picked characters own it (sure), or only maybe. */
   const owns = (r: BlueprintRow) => ownedIn(r, ownerChans, prefs.character);
   const maybeOwns = (r: BlueprintRow) => !owns(r) && r.maybe.some((o) => ownerChans.has(o.channel) && (!prefs.character.length || prefs.character.includes(o.character)));
@@ -263,8 +277,13 @@
 
   // The list -------------------------------------------------------------------------------
   const lines = $derived(v ? treeLines(v, shut) : []);
-  /** What the list looks like (a primitive): a pick made under another list gives way. */
-  const listKey = $derived(`${tkey}|${scopeAll ? '*' : ''}|${JSON.stringify(prefs)}`);
+  /**
+   * Which blueprints the list holds (a primitive: mode, search, filters and channels, not the
+   * sort or group): a pick made under another list gives way, a re-sort keeps it.
+   */
+  const listKey = $derived(`${tkey}|${scopeAll ? '*' : ''}|${JSON.stringify({ ...prefs, sort: null, desc: null, group: null })}`);
+  /** How the list is ordered (a primitive): a change scrolls to the shown blueprint. */
+  const orderKey = $derived(`${prefs.sort}|${prefs.desc}|${prefs.group}`);
   let chosen = $state<{ key: string; at: string } | null>(null);
   const shown = $derived(v ? shownKey(v, chosen, listKey, (k) => byKey.has(k)) : null);
   const cur = $derived(shown ? (byKey.get(shown) ?? null) : null);
@@ -275,7 +294,32 @@
   let treeEl = $state<HTMLElement | null>(null);
   let typed = '';
   let typedAt = 0;
-  const tabId = $derived(lines.some((l) => l.id === focusId) ? focusId! : (lines[lineIndex(lines, shown)]?.id ?? lines[0]?.id ?? ''));
+  // The lines the windowed list draws: the tree's one tab stop must be one of them, or Tab
+  // would skip the tree once the focused or shown line has scrolled out of the window.
+  let drawn = $state({ first: 0, end: 0 });
+  const drawnHas = (i: number) => i >= drawn.first && i < drawn.end;
+  const tabId = $derived.by(() => {
+    const f = focusId === null ? -1 : lines.findIndex((l) => l.id === focusId);
+    if (f >= 0 && drawnHas(f)) return focusId!;
+    const s = lineIndex(lines, shown);
+    if (s >= 0 && drawnHas(s)) return lines[s]!.id;
+    return lines[drawn.end > drawn.first ? Math.min(drawn.first, lines.length - 1) : 0]?.id ?? '';
+  });
+  // A new sort or group keeps the pick (see `listKey`): bring its line into view.
+  let lastOrder = '';
+  $effect(() => {
+    const k = orderKey;
+    if (k === lastOrder) return;
+    const first = lastOrder === '';
+    lastOrder = k;
+    if (first) return;
+    untrack(() => {
+      const i = lineIndex(lines, shown);
+      if (i < 0) return;
+      revealAt = i;
+      revealSeq++;
+    });
+  });
 
   function choose(key: string) {
     chosen = { key, at: listKey };
@@ -299,9 +343,20 @@
     if (l.kind === 'group') toggleGroup(l.group ?? '', !l.expanded);
     else if (l.row) choose(l.row.key);
   }
+  /** Lines a page holds (PageUp / PageDown). */
+  const pageLines = () => Math.max(1, Math.floor((treeEl?.querySelector<HTMLElement>('[role="tree"]')?.parentElement?.clientHeight ?? LROW * 10) / LROW) - 1);
   function onTreeKey(e: KeyboardEvent) {
     if (e.altKey || e.metaKey) return;
     if (!lines.length) return;
+    if (e.key === 'PageDown' || e.key === 'PageUp') {
+      // Moved here, not scrolled natively: a native scroll would unmount the focused line.
+      const i = Math.max(0, lines.findIndex((l) => l.id === tabId));
+      const l = lines[Math.min(lines.length - 1, Math.max(0, i + (e.key === 'PageDown' ? 1 : -1) * pageLines()))]!;
+      e.preventDefault();
+      if (l.row) choose(l.row.key);
+      void focusLine(l.id);
+      return;
+    }
     let buf = '';
     if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey) {
       const now = Date.now();
@@ -336,30 +391,45 @@
     e.preventDefault();
   }
 
-  /** A mission's other blueprint: show it (the list scrolls to it when it is listed). */
-  function jump(key: string) {
+  /** Expand the collapsed groups that hold a blueprint; whether any was. */
+  function expandFor(key: string): boolean {
+    if (!v) return false;
+    const gs = groupsOf(v, key).filter((g) => shut.has(g));
+    if (gs.length) setCollapsed(collapsed.filter((id) => !gs.includes(id)));
+    return gs.length > 0;
+  }
+  /** A mission's other blueprint: show it (the list scrolls to it when it is listed, expanding its group). */
+  async function jump(key: string) {
     choose(key);
+    detailEl?.scrollIntoView({ block: 'nearest' });
+    if (expandFor(key)) await tick();
     const i = lineIndex(lines, key);
     if (i >= 0) {
       revealAt = i;
       revealSeq++;
       focusId = lines[i]!.id;
     }
-    detailEl?.scrollIntoView({ block: 'nearest' });
   }
-  /** The shown blueprint is not in the list (mode, search or a filter hides it): show every blueprint. */
-  function revealInList() {
+  /** The shown blueprint is not in the list: expand its group, or (mode, search or a filter hides it) show every blueprint. */
+  async function revealInList() {
     const key = shown;
-    prefs = { ...clearFacets(withMode(prefs, 'all')), search: '' };
-    if (key) {
-      void tick().then(() => {
-        chosen = { key, at: listKey };
-        const i = lineIndex(lines, key);
-        if (i >= 0) void focusLine(lines[i]!.id);
-      });
+    if (!key) return;
+    if (!listed.has(key)) {
+      prefs = { ...clearFacets(withMode(prefs, 'all')), search: '' };
+      await tick();
+      chosen = { key, at: listKey };
     }
+    if (expandFor(key)) await tick();
+    const i = lineIndex(lines, key);
+    if (i >= 0) void focusLine(lines[i]!.id);
   }
+  /** Keys of the blueprints the view holds (in a collapsed group or not). */
+  const listed = $derived(new Set(v?.rows.map((r) => r.key) ?? []));
   const inList = $derived(!!shown && lineIndex(lines, shown) >= 0);
+  /** Not drawn only because its group is collapsed. */
+  const inShutGroup = $derived(!!shown && !inList && listed.has(shown));
+  // Below `lg` the detail sits under the list: a click there scrolls it into view.
+  const stacked = () => typeof window !== 'undefined' && !window.matchMedia('(min-width: 64rem)').matches;
 
   // The detail -------------------------------------------------------------------------------
   let detailEl = $state<HTMLElement | null>(null);
@@ -427,7 +497,7 @@
       {#if mode === 'all'}
         <div class="flex items-center gap-1.5">
           <Checkbox id="bp-not-owned" checked={prefs.owned === 'missing'} onCheckedChange={(c) => set(withNotOwned(prefs, c === true))} />
-          <Label for="bp-not-owned" class="text-[12px] font-normal">Not owned only</Label>
+          <Label for="bp-not-owned" class="text-[12px] font-normal">Not owned only{v ? ` ${v.owned.missing}` : ''}</Label>
         </div>
       {/if}
       <div class="flex items-center gap-1.5">
@@ -524,6 +594,7 @@
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-2.5 py-1.5 text-[12px]" aria-live="polite">
           <h2 id="bp-list-title" class="sr-only">{mode === 'owned' ? 'Blueprints you own' : 'All blueprints'}</h2>
           {#if v}
+            {#if prefs.owned === 'missing' && v.maybe}<span class="text-muted-foreground order-last basis-full">{v.maybe} maybe owned (an owned name several blueprints have)</span>{/if}
             <span><span class="text-foreground font-medium">{v.rows.length}</span> <span class="text-muted-foreground">{mode === 'owned' ? `owned by ${whose}` : `of ${v.total}`}{catalogSize !== null && !scopeAll && mode === 'all' && !narrowed ? ` · ${target.channel}'s build has ${catalogSize}` : ''}</span></span>
             {#if v.groups && v.groups.length}
               <span class="ml-auto flex items-center">
@@ -580,6 +651,9 @@
               resetKey={listKey}
               reveal={revealAt}
               revealKey={revealSeq}
+              onrange={(first, end) => {
+                if (first !== drawn.first || end !== drawn.end) drawn = { first, end };
+              }}
               key={(l) => l.id}
               onkeydown={onTreeKey}
               class="h-[min(calc(100vh-17rem),26rem)] min-h-72 lg:h-[calc(100vh-17rem)]"
@@ -616,6 +690,9 @@
                   {@const sure = owns(r)}
                   {@const maybe = !sure && maybeOwns(r)}
                   {@const hit = missionHit(data!, r, prefs.search, earnChans)}
+                  {@const mine = sure ? owners(r).filter((o) => o.picked) : []}
+                  {@const note = sortNote(r, mine)}
+                  {@const lacking = maybeLacking(r)}
                   {@const how = EARN_SHORT[earnId(earnFor(r, earnChans))]!}
                   <!-- svelte-ignore a11y_click_events_have_key_events -->
                   <div
@@ -634,19 +711,26 @@
                     onclick={() => {
                       focusId = l.id;
                       choose(r.key);
+                      if (stacked()) detailEl?.scrollIntoView({ block: 'start', behavior: 'smooth' });
                     }}
                     onfocus={() => (focusId = l.id)}
                   >
                     <span class={cn('min-w-0 truncate text-[13px]', on && 'font-medium')} title={r.name}>{r.name}</span>
                     <span class="flex shrink-0 items-center justify-end gap-1 text-[11px]">
+                      {#if lacking.length}
+                        <span class="text-info inline-flex" title={`Maybe owned by ${lacking.map((o) => o.name).join(', ')}: an owned name of theirs could be this blueprint or another one`}
+                          ><CircleHelp class="size-3.5" aria-hidden="true" /><span class="sr-only">Maybe owned by {lacking.map((o) => o.name).join(', ')}</span></span
+                        >
+                      {/if}
                       {#if sure}
-                        <CircleCheck class="text-success size-3.5" aria-hidden="true" /><span class="sr-only">Owned</span>
+                        {#if scopeAll}{#each [...new Set(mine.flatMap((o) => o.channels))] as c (c)}<ChannelBadge channel={c} variant="dot" title={`Owned on ${c}`} />{/each}{/if}
+                        <CircleCheck class="text-success size-3.5" aria-hidden="true" /><span class="sr-only">Owned{scopeAll ? ` on ${[...new Set(mine.flatMap((o) => o.channels))].join(', ')}` : ''}</span>
                       {:else if maybe}
                         <CircleHelp class="text-info size-3.5" aria-hidden="true" /><span class="text-info">Maybe</span>
                       {/if}
                     </span>
-                    <span class="text-muted-foreground min-w-0 truncate text-[11px]" title={hit ? `Awarded by ${hit}` : rowMeta(r)}>
-                      {#if hit}<span class="text-foreground/80">via {hit}</span>{:else}{rowMeta(r)}{/if}
+                    <span class="text-muted-foreground min-w-0 truncate text-[11px]" title={hit ? `Awarded by ${hit}` : [note, rowMeta(r)].filter(Boolean).join(' · ')}>
+                      {#if hit}<span class="text-foreground/80">via {hit}</span>{:else}{#if note}<span class="text-foreground/80">{note}</span> · {/if}{rowMeta(r)}{/if}
                     </span>
                     <span class={cn('shrink-0 text-right text-[11px]', how.cls)}>{how.label}</span>
                   </div>
@@ -658,7 +742,8 @@
       </section>
 
       <!-- The detail -->
-      <section bind:this={detailEl} class="bg-card grid min-w-0 content-start gap-4 rounded-lg border p-3.5" aria-labelledby="bp-detail-title" aria-live="polite" aria-busy={!v}>
+      <!-- Not aria-live: selection follows the keyboard, and each treeitem already says its name. -->
+      <section bind:this={detailEl} class="bg-card grid min-w-0 scroll-mt-2 content-start gap-4 rounded-lg border p-3.5" aria-labelledby="bp-detail-title" aria-busy={!v}>
         {#if !v}
           <div class="grid gap-2" aria-label="Loading"><Skeleton class="h-6 w-1/2" /><Skeleton class="h-4 w-2/3" /><Skeleton class="h-24 w-full" /></div>
         {:else if !cur}
@@ -668,18 +753,25 @@
           {@const own = owners(r)}
           {@const mine = own.filter((o) => o.picked)}
           {@const maybe = owners(r, r.maybe).filter((o) => o.picked && !own.some((x) => x.id === o.id))}
+          {@const lacking = maybeLacking(r)}
           <header class="grid gap-1">
             <div class="flex flex-wrap items-center gap-2">
               {#if own.some((o) => o.favorite)}<Star class="text-accent-2 size-4" aria-label="Favourite" />{/if}
               <h2 id="bp-detail-title" class="text-[16px] font-semibold">{r.name}</h2>
               {#if mine.length}<ToneBadge tone="success" label="Owned" />{:else if maybe.length}<ToneBadge tone="info" label="Maybe owned" hint="An owned name could be this blueprint or another one" />{:else}<ToneBadge tone="muted" label="Not owned" />{/if}
+              {#each lacking as o (o.id)}<ToneBadge tone="info" label={`Maybe owned by ${o.name}`} hint={`Missing for ${o.name}, but an owned name of theirs could be this blueprint or another one`} />{/each}
               {#if r.record === null && r.candidates.length}<ToneBadge tone="warning" label="Ambiguous" hint={`This name could be ${r.candidates.length} blueprints; none is marked owned`} />{/if}
               {#if r.record === null && !r.candidates.length}<ToneBadge tone="muted" label="Not in build" hint="No blueprint of the read builds has this name" />{/if}
               {#each onlyIn(r) as c (c)}<ChannelBadge channel={c} variant="badge" title={`Only in ${c}'s build`} />{/each}
             </div>
             <p class="text-muted-foreground text-[12px]">{rowMeta(r)}</p>
             {#if r.record}<p class="mono text-muted-foreground truncate text-[10.5px]" title={r.record}>{r.record}</p>{/if}
-            {#if !inList}
+            {#if inShutGroup}
+              <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 text-[12px]" role="note">
+                <span>Its group is collapsed in the list.</span>
+                <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={revealInList}>Expand it</button>
+              </p>
+            {:else if !inList}
               <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 text-[12px]" role="note">
                 <span>Not in the list right now ({mode === 'owned' ? 'Owned, ' : ''}the search or a filter hides it).</span>
                 <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={revealInList}>Show it in All blueprints</button>

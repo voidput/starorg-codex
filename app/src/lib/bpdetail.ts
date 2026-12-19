@@ -6,7 +6,7 @@
  * `npm test` covers it (tests/bpdetail.test.ts).
  */
 import type { BlueprintAward, BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintRow } from './contract/types.ts';
-import { FACETS, earnFor, fold, kindLabel, makerLabel, matchScore, missionOf, missionTitle, pageRows, type FinderPrefs, type FinderView } from './bpfinder.ts';
+import { FACETS, earnFor, fold, kindLabel, makerLabel, missionOf, missionTitle, ownText, pageRows, type FinderPrefs, type FinderView } from './bpfinder.ts';
 
 // Modes ---------------------------------------------------------------------------------------
 
@@ -64,6 +64,8 @@ export function treeLines(v: Pick<FinderView, 'rows' | 'groups'>, collapsed: Rea
   const { lines } = pageRows(v, Number.MAX_SAFE_INTEGER, collapsed);
   const grouped = !!v.groups;
   const top = grouped ? v.groups!.length : v.rows.length;
+  // Group sizes up front (a lookup per row line would be rows x groups).
+  const sizes = new Map((v.groups ?? []).map((g) => [g.id, g.rows.length]));
   let gi = 0;
   let ri = 0;
   return lines.map((s): Line => {
@@ -73,7 +75,7 @@ export function treeLines(v: Pick<FinderView, 'rows' | 'groups'>, collapsed: Rea
       return { id: groupLineId(s.group ?? ''), kind: 'group', level: 1, label: s.label ?? '', parent: null, hasChildren: s.count > 0, expanded: !s.collapsed, count: s.count, group: s.group, row: null, pos: gi, size: top, ...(s.have === undefined ? {} : { have: s.have, need: s.need ?? 0 }) };
     }
     ri++;
-    const size = grouped ? (v.groups!.find((g) => g.id === s.group)?.rows.length ?? 0) : top;
+    const size = grouped ? (sizes.get(s.group ?? '') ?? 0) : top;
     return { id: rowLineId(s.group, s.row.key), kind: 'row', level: grouped ? 2 : 1, label: s.row.name, parent: grouped ? groupLineId(s.group ?? '') : null, hasChildren: false, expanded: false, count: 0, group: s.group, row: s.row, pos: ri, size };
   });
 }
@@ -88,6 +90,9 @@ export function shownKey(v: Pick<FinderView, 'rows'>, chosen: { key: string; at:
   return v.rows[0]?.key ?? null;
 }
 
+/** The groups that hold a blueprint (to expand the collapsed ones before showing it). */
+export const groupsOf = (v: Pick<FinderView, 'groups'>, key: string): string[] => (v.groups ?? []).filter((g) => g.rows.some((r) => r.key === key)).map((g) => g.id);
+
 /** Index of the first line of a blueprint (to scroll the list to it), or -1. */
 export const lineIndex = (lines: readonly Line[], key: string | null) => (key === null ? -1 : lines.findIndex((l) => l.row?.key === key));
 
@@ -98,19 +103,26 @@ export function rowMeta(r: BlueprintRow): string {
 }
 
 /**
- * With a search: the title of the mission that matched, when the blueprint's own text does not
- * (the list says why it is there). Null without a search or when the name matches.
+ * With a search: the title of the mission that supplied the words the blueprint's own text
+ * lacks (the list says why it is there), the one with most of them. Null without a search,
+ * when its own text has every word, or when no mission title has any of the missing ones.
  */
 export function missionHit(data: Pick<BlueprintFinder, 'missions'>, r: BlueprintRow, search: string, chans: ReadonlySet<string>): string | null {
   const words = fold(search).split(' ').filter(Boolean);
-  if (!words.length || matchScore(r, words) > 0) return null;
+  if (!words.length) return null;
+  const { hay } = ownText(r);
+  const lacking = words.filter((w) => !hay.includes(w));
+  if (!lacking.length) return null;
+  let best: string | null = null;
+  let most = 0;
   for (const e of earnFor(r, chans) ?? []) {
     const m = missionOf(data, e);
     if (!m) continue;
-    const t = fold(missionTitle(m));
-    if (words.some((w) => ` ${t} `.includes(w))) return missionTitle(m);
+    const t = ` ${fold(missionTitle(m))} `;
+    const n = lacking.filter((w) => t.includes(w)).length;
+    if (n > most) [best, most] = [missionTitle(m), n];
   }
-  return null;
+  return best;
 }
 
 // Where to get it --------------------------------------------------------------------------------

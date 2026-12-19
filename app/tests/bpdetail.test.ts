@@ -4,13 +4,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_PREFS, query, type FinderPrefs } from '../src/lib/bpfinder.ts';
+import { DEFAULT_PREFS, MAYBE_GROUP, query, type FinderPrefs } from '../src/lib/bpfinder.ts';
 import {
   categoryValue,
   clearFacets,
   earnSections,
   earnSummary,
   filterCount,
+  groupsOf,
   lineIndex,
   missionFacts,
   missionHit,
@@ -27,7 +28,7 @@ import {
   withMode,
   withNotOwned,
 } from '../src/lib/bpdetail.ts';
-import type { BlueprintFinder } from '../src/lib/contract/types.ts';
+import type { BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintOwner, BlueprintRow } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const sample: BlueprintFinder = samples.blueprint_finder;
@@ -174,4 +175,76 @@ test('row text and ownership', () => {
   assert.ok(ownedIn(rifle, LIVE, []));
   assert.ok(!ownedIn(rifle, LIVE, ['nobody']));
   assert.ok(names(view(P({ owned: 'owned' })).rows).includes('Synthetic Rifle Mk1'));
+});
+
+// Synthetic rows (no player data): one mission title shares a word with a blueprint name.
+const mission = (title: string): BlueprintMission => ({ title, record: title.replace(/ /g, '_'), generator: `gen_${title.replace(/ /g, '_')}`, factions: [], reputation: [], systems: [], kinds: [], requires: null, contracts: 1 });
+const earnOf = (m: number): BlueprintEarn => ({ mission: m, award: 'chance', odds: '25%', variants: 1, pool: '4', pick: null, channels: ['LIVE'] });
+const owner = (character: string): BlueprintOwner => ({ channel: 'LIVE', character, sources: ['log'], acquired: '2026-01-01T00:00:00Z', favorite: false, ambiguous: false });
+const mk = (name: string, over: Partial<BlueprintRow> = {}): BlueprintRow => ({
+  key: `bp_${name.toLowerCase().replace(/ /g, '_')}`,
+  name,
+  record: `BP_${name.replace(/ /g, '_')}`,
+  kind: 'fps-weapon',
+  type_label: null,
+  class: null,
+  manufacturer: null,
+  manufacturer_name: null,
+  size: null,
+  grade: null,
+  channels: ['LIVE'],
+  candidates: [],
+  owners: [],
+  maybe: [],
+  earn: [],
+  earn_read: ['LIVE'],
+  ...over,
+});
+const synth = (rows: BlueprintRow[], missions: BlueprintMission[]): BlueprintFinder => ({ ...sample, rows, missions });
+
+test('search ranks the blueprint typed above ones only a mission title names', () => {
+  const data = synth([mk('Aardvark Plate', { earn: [earnOf(0)] }), mk('Falcon Rifle'), mk('Zulu Rifle')], [mission('Falcon Hunt')]);
+  const v = query(data, P({ owned: 'all', search: 'falcon' }), { channels: ['LIVE'], characterName: nameOf });
+  assert.deepEqual(names(v.rows), ['Falcon Rifle', 'Aardvark Plate']);
+  assert.equal(shownKey(v, null, 'a', () => true), v.rows[0]!.key, 'the detail shows the name hit');
+  // Without a search the chosen sort alone decides.
+  assert.deepEqual(names(query(data, P({ owned: 'all' }), { channels: ['LIVE'], characterName: nameOf }).rows), ['Aardvark Plate', 'Falcon Rifle', 'Zulu Rifle']);
+});
+
+test('"via <mission>" names the mission that has the words the blueprint lacks', () => {
+  const data = synth([mk('Zulu Rifle', { earn: [earnOf(0), earnOf(1)] })], [mission('Mock Rifle Range'), mission('Falcon Hunt')]);
+  const r = data.rows[0]!;
+  assert.equal(missionHit(data, r, 'falcon rifle', LIVE), 'Falcon Hunt');
+  assert.equal(missionHit(data, r, 'zulu rifle', LIVE), null, 'its own text has every word');
+  assert.equal(missionHit(data, r, 'range', LIVE), 'Mock Rifle Range');
+  // A fuzzy own-text match is no reason: a mission title with the word is.
+  assert.equal(missionHit(data, r, 'zlrf', LIVE), null);
+});
+
+test('Owned with maybe rows: grouped as maybe owned, counted in the character and channel chips', () => {
+  const data = synth([mk('Owned Thing', { owners: [owner('1000000000001')] }), mk('Mock Pistol', { maybe: [owner('1000000000001')] })], []);
+  const ctx = { channels: ['LIVE'], characterName: nameOf, maybeOwned: true };
+  const v = query(data, P({ owned: 'owned', group: 'character' }), ctx);
+  assert.deepEqual(
+    v.groups!.map((g) => [g.id, names(g.rows)]),
+    [
+      ['1000000000001', ['Owned Thing']],
+      [MAYBE_GROUP, ['Mock Pistol']],
+    ],
+  );
+  assert.equal(v.owned.owned, 2);
+  assert.equal(v.facets.character.find((c) => c.id === '1000000000001')!.count, 2);
+  assert.equal(v.facets.channel.find((c) => c.id === 'LIVE')!.count, 2);
+  const picked = query(data, P({ owned: 'owned', channel: ['LIVE'] }), ctx);
+  assert.equal(picked.rows.length, 2);
+});
+
+test('groupsOf finds the groups holding a blueprint (to expand them)', () => {
+  const v = view(P({ owned: 'all', group: 'mission' }));
+  const key = row('Synthetic Rifle Mk2').key;
+  const gs = groupsOf(v, key);
+  assert.equal(gs.length, 2);
+  assert.equal(lineIndex(treeLines(v, new Set(gs)), key), -1, 'hidden while collapsed');
+  assert.ok(lineIndex(treeLines(v, new Set()), key) >= 0);
+  assert.deepEqual(groupsOf(view(P({ owned: 'all' })), key), []);
 });
