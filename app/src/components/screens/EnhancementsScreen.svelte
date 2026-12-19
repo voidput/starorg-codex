@@ -449,7 +449,7 @@
               <SwitchRow
                 id="repair-time"
                 label="Add self-repair time to ship components and weapons"
-                hint="Off by default, on in Everything. One line in the stats of power plants, coolers, shields, quantum drives, radars, ship weapons and most other components, e.g. Self-repair: 91s: the seconds one self-repair takes."
+                hint="On in Recommended and Everything. One line in the stats of power plants, coolers, shields, quantum drives, radars, ship weapons and most other components, e.g. Self-repair: 91s: the seconds one self-repair takes."
                 checked={d.repair_time}
                 onchange={(v) => edit((p) => (p.repair_time = v))}
               />

@@ -258,7 +258,7 @@ impl Default for Profile {
             obtain_shops: false,
             obtain_prices: false,
             missing_names: true,
-            repair_time: false,
+            repair_time: true,
             lines_off: BTreeSet::new(),
             stats_above: false,
             header: "--- STATS ---".into(),
@@ -307,6 +307,7 @@ impl Profile {
             missions: false,
             quest_hints: false,
             obtain_mode: ObtainMode::Short,
+            repair_time: false,
             ..Self::default()
         }
     }
@@ -319,7 +320,6 @@ impl Profile {
         p.obtain_mode = ObtainMode::Detailed;
         p.obtain_shops = true;
         p.obtain_prices = true;
-        p.repair_time = true;
         p
     }
 

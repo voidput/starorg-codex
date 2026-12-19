@@ -647,9 +647,17 @@ mod tests {
             ("selfRepairCount", 1.0),
             ("selfRepairHealthRatio", 0.2),
         ]);
-        // Off by default.
+        // On in Recommended; off with the switch off.
         assert_eq!(
             component_lines(&c, &Profile::default()).unwrap(),
+            ["Output: 20 PU/s", "Component HP: 540", "Self-repair: 91s"]
+        );
+        let no = Profile {
+            repair_time: false,
+            ..Profile::default()
+        };
+        assert_eq!(
+            component_lines(&c, &no).unwrap(),
             ["Output: 20 PU/s", "Component HP: 540"]
         );
         let mut p = on();
@@ -657,7 +665,8 @@ mod tests {
             component_lines(&c, &p).unwrap(),
             ["Output: 20 PU/s", "Component HP: 540", "Self-repair: 91s"]
         );
-        assert!(Profile::everything().repair_time && !Profile::minimal().repair_time);
+        assert!(Profile::default().repair_time && Profile::everything().repair_time);
+        assert!(!Profile::minimal().repair_time);
         // On, it is still switched off like any other line.
         p.lines_off.insert("components.repair".into());
         assert_eq!(
@@ -677,7 +686,11 @@ mod tests {
         };
         let ship = weapon_lines(&gun(WeaponClass::Ship), &on()).unwrap_or_default();
         assert_eq!(ship.last().map(String::as_str), Some("Self-repair: 12.5s"));
-        let off = weapon_lines(&gun(WeaponClass::Ship), &Profile::default()).unwrap_or_default();
+        let no = Profile {
+            repair_time: false,
+            ..Profile::default()
+        };
+        let off = weapon_lines(&gun(WeaponClass::Ship), &no).unwrap_or_default();
         assert!(!off.join("\n").contains("Self-repair"), "{off:?}");
         let fps = weapon_lines(&gun(WeaponClass::Fps), &on()).unwrap_or_default();
         assert!(!fps.join("\n").contains("Self-repair"), "{fps:?}");
