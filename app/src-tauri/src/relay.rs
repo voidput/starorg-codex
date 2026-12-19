@@ -41,6 +41,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// A reconcile reads everything again at most this often when its inputs keep changing,
+/// then stops sharing instead of acting on a view that may be old.
+const RECONCILE_TRIES: u32 = 64;
+
+/// Why sharing stopped at [`RelayHost::shutdown`].
+const CLOSING: &str = "the app is closing";
+
 /// A live link lost for longer than this stops sharing (a short reconnect does not).
 pub const LINK_GRACE: Duration = Duration::from_secs(15);
 /// The token is renewed this long before it expires.
@@ -244,13 +251,10 @@ impl RelayConfigStore for TomlConfig {
             .map_err(|e| e.to_string())
     }
 
+    /// Only `[relay]` is written, read and changed under the config lock: a whole-file save of
+    /// a copy loaded earlier (the telemetry settings) and this never undo each other.
     fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
-        let mut cfg = starorg_core::config::Config::load(&self.0).map_err(|e| e.to_string())?;
-        if starorg_core::config::relay_prefs(&cfg) == *prefs {
-            return Ok(());
-        }
-        starorg_core::config::set_relay_prefs(&mut cfg, prefs);
-        cfg.save(&self.0).map_err(|e| e.to_string())
+        starorg_core::config::update_relay_prefs(&self.0, |p| *p = prefs.clone())
     }
 }
 
@@ -330,6 +334,10 @@ struct KeptToken {
 struct SecretCache {
     token: Option<Option<Secret>>,
     door: Option<Option<Secret>>,
+    /// Counts the writes and deletes of [`Slot::RelayToken`] (kept by [`RelayHost::retry`]):
+    /// a sign-in whose exchange was in flight meanwhile (a Sign out, a pasted token) keeps
+    /// nothing.
+    token_writes: u64,
 }
 
 impl SecretCache {
@@ -384,6 +392,19 @@ struct State {
     /// A renewal was tried for the current token (one try, then the user is asked).
     refresh_tried: bool,
     log: Vec<(LogLevel, String)>,
+    /// Counts the changes of what [`RelayHost::reconcile`] reads: the stream (`live`), the
+    /// Live telemetry switch, and every reconcile asked for (a caller asks after it changed
+    /// `config.toml` or the keyring). A reconcile whose view is older than this when it would
+    /// act reads again, so a stop that lands meanwhile is never undone.
+    inputs: u64,
+    /// The highest stream session known to have ended ([`RelayFeed::Ended`]): a link state,
+    /// frame or Game.log value of it or an older one is dropped ([`RelayTap`]).
+    ended: u64,
+    /// The app is closing ([`RelayHost::shutdown`]): nothing starts any more.
+    closed: bool,
+    /// Commands that stopped sharing before they wait for their write
+    /// ([`RelayHost::change_stopping`]): nothing starts until each has reconciled.
+    holds: u32,
 }
 
 impl State {
@@ -407,6 +428,15 @@ struct Inner {
     links: crate::deeplink::PendingLinks,
     /// The relay keyring entries, read once ([`SecretCache`]).
     secrets: Mutex<SecretCache>,
+    /// Tests: the `starorg-relay-start` threads, joined by [`RelayHost::join_starts`].
+    #[cfg(test)]
+    starts: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    /// Tests: called by a reconcile between its reads and its act.
+    #[cfg(test)]
+    after_eval: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// Tests: the commands waiting for the reconciling lock in [`RelayHost::change`].
+    #[cfg(test)]
+    waiting: std::sync::atomic::AtomicU32,
 }
 
 /// The telemetry relay of one backend. Cheap to clone (shared state).
@@ -481,11 +511,21 @@ impl RelayHost {
                     signin_error: None,
                     refresh_tried: false,
                     log: Vec::new(),
+                    inputs: 0,
+                    ended: 0,
+                    closed: false,
+                    holds: 0,
                 }),
                 emit: Mutex::new(None),
                 reconciling: Mutex::new(()),
                 links: crate::deeplink::PendingLinks::default(),
                 secrets: Mutex::new(SecretCache::default()),
+                #[cfg(test)]
+                starts: Mutex::default(),
+                #[cfg(test)]
+                after_eval: Mutex::default(),
+                #[cfg(test)]
+                waiting: Default::default(),
             }),
         }
     }
@@ -501,7 +541,7 @@ impl RelayHost {
     /// What `crate::telemetry` hands over (set with `TelemetryHost::set_relay_tap`).
     pub fn tap(&self) -> RelayTap {
         let me = self.clone();
-        Arc::new(move |f: RelayFeed| me.feed(f))
+        Arc::new(move |stream: u64, f: RelayFeed| me.feed_at(Some(stream), f))
     }
 
     /// Where [`RelayEvent`]s go (the app's window).
@@ -534,14 +574,36 @@ impl RelayHost {
         &self.inner.links
     }
 
-    /// Remember the Live telemetry switch without acting on it.
+    /// Remember the Live telemetry switch without acting on it. Counted as an input only when
+    /// it changed (a reconcile in flight reads again only for a real change).
     pub fn note_telemetry_on(&self, on: bool) {
-        self.state().telemetry_on = on;
+        let mut s = self.state();
+        if s.telemetry_on != on {
+            s.telemetry_on = on;
+            s.inputs += 1;
+        }
     }
 
     /// The Live telemetry switch changed (or the app started): start or stop.
+    ///
+    /// Off stops at once, under the state lock: not after a reconcile in flight, which may wait
+    /// in a keyring unlock prompt for as long as the user leaves it open.
     pub fn set_telemetry_on(&self, on: bool) {
-        self.note_telemetry_on(on);
+        if on {
+            self.note_telemetry_on(true);
+        } else {
+            let stopped = {
+                let mut s = self.state();
+                if s.telemetry_on {
+                    s.telemetry_on = false;
+                    s.inputs += 1;
+                }
+                self.stop_locked(&mut s, RelayBlock::TelemetryOff.describe())
+            };
+            if stopped {
+                self.emit(Status::Off, 0);
+            }
+        }
         self.reconcile();
     }
 
@@ -550,12 +612,28 @@ impl RelayHost {
         self.state().run.is_some()
     }
 
-    /// Input from a live game stream. Only `crate::telemetry` calls this, for the game's own
-    /// stream: never the mock generator or a replay.
+    /// Tests: input of a stream without a session number (never dropped as ended).
+    #[cfg(test)]
     pub fn feed(&self, f: RelayFeed) {
+        self.feed_at(None, f);
+    }
+
+    /// Input from a live game stream: stream session `stream` (`None`: tests). Only
+    /// `crate::telemetry` calls this, for the game's own stream: never the mock generator or
+    /// a replay.
+    ///
+    /// Whether the stream has ended is decided under the state lock, together with what the
+    /// input changes: an input of a session up to [`State::ended`] is dropped, so a stream
+    /// thread that passed its own session check just before [`RelayFeed::Ended`] can never
+    /// mark the stream live again, restart sharing or leave its values for the next stream.
+    fn feed_at(&self, stream: Option<u64>, f: RelayFeed) {
+        let stale = |s: &State| stream.is_some_and(|n| n <= s.ended);
         match f {
             RelayFeed::Frame(frame) => {
                 let mut s = self.state();
+                if stale(&s) {
+                    return;
+                }
                 if let Some(r) = &s.run {
                     r.port.set_frame((*frame).clone());
                 }
@@ -563,6 +641,9 @@ impl RelayHost {
             }
             RelayFeed::GameLog(signals, session) => {
                 let mut s = self.state();
+                if stale(&s) {
+                    return;
+                }
                 let (new_sig, new_ses) = (
                     s.signals.as_ref() != Some(&signals),
                     s.session.as_ref() != Some(&session),
@@ -581,34 +662,55 @@ impl RelayHost {
             RelayFeed::Link(true) => {
                 let start = {
                     let mut s = self.state();
+                    if stale(&s) {
+                        return;
+                    }
                     let was = s.live;
                     s.live = true;
                     s.lost_at = None;
-                    !was && s.run.is_none()
+                    if !was {
+                        s.inputs += 1;
+                    }
+                    !was && s.run.is_none() && !s.closed
                 };
                 // Off the stream's own thread: a start reads config.toml and the keyring.
                 if start {
                     let me = self.clone();
-                    let _ = std::thread::Builder::new()
+                    let started = std::thread::Builder::new()
                         .name("starorg-relay-start".into())
                         .spawn(move || me.reconcile());
+                    #[cfg(test)]
+                    if let Ok(t) = started {
+                        lock(&self.inner.starts).push(t);
+                    }
+                    #[cfg(not(test))]
+                    drop(started);
                 }
             }
             RelayFeed::Link(false) => {
                 let mut s = self.state();
+                if stale(&s) {
+                    return;
+                }
                 if s.live {
                     s.live = false;
                     s.lost_at = Some(Instant::now());
+                    s.inputs += 1;
                 }
             }
             RelayFeed::Ended => {
                 let stopped = {
                     let mut s = self.state();
+                    if let Some(n) = stream {
+                        s.ended = s.ended.max(n);
+                    }
                     s.live = false;
                     s.lost_at = None;
                     s.frame = None;
                     s.signals = None;
                     s.session = None;
+                    // Under the same lock as the stop: a reconcile in flight sees it.
+                    s.inputs += 1;
                     self.stop_locked(&mut s, RelayBlock::NotLive.describe())
                 };
                 if stopped {
@@ -635,10 +737,29 @@ impl RelayHost {
         true
     }
 
-    /// App exit: close the connection.
+    /// Tests: wait for the start threads of [`RelayFeed::Link`] so far.
+    #[cfg(test)]
+    pub(crate) fn join_starts(&self) {
+        let starts = std::mem::take(&mut *lock(&self.inner.starts));
+        for t in starts {
+            t.join().expect("the start thread");
+        }
+    }
+
+    /// Tests: drop the publisher, every condition left as it is.
+    #[cfg(test)]
+    fn drop_publisher(&self) {
+        let mut s = self.state();
+        self.stop_locked(&mut s, "dropped by the test");
+    }
+
+    /// App exit: close the connection, for good. A reconcile in flight, a settings change, a
+    /// sign-in or a live stream that comes after never starts sharing again.
     pub fn shutdown(&self) {
         let mut s = self.state();
-        self.stop_locked(&mut s, "the app is closing");
+        s.closed = true;
+        s.inputs += 1;
+        self.stop_locked(&mut s, CLOSING);
     }
 
     // -- secrets ------------------------------------------------------------------------
@@ -646,11 +767,16 @@ impl RelayHost {
     /// A relay keyring entry: from [`SecretCache`], read from the store only the first time
     /// (a failed read is not kept, so the next look tries again).
     fn read_slot(&self, slot: Slot) -> Option<Secret> {
+        // Read under the cache's lock: two callers never open the keyring at once.
         let mut c = lock(&self.inner.secrets);
+        self.read_slot_locked(&mut c, slot)
+    }
+
+    /// [`Self::read_slot`] with the cache's lock held.
+    fn read_slot_locked(&self, c: &mut SecretCache, slot: Slot) -> Option<Secret> {
         if let Some(v) = c.slot(slot) {
             return v.clone();
         }
-        // Read under the cache's lock: two callers never open the keyring at once.
         let v = self
             .deps()
             .tokens
@@ -663,6 +789,13 @@ impl RelayHost {
 
     fn write_slot(&self, slot: Slot, text: &str) -> Result<(), String> {
         let mut c = lock(&self.inner.secrets);
+        self.write_slot_locked(&mut c, slot, text)
+    }
+
+    fn write_slot_locked(&self, c: &mut SecretCache, slot: Slot, text: &str) -> Result<(), String> {
+        if slot == Slot::RelayToken {
+            c.token_writes += 1;
+        }
         let r = self.deps().tokens.set(slot, text).map(|_| ());
         *c.slot(slot) = r.is_ok().then(|| Some(Secret::new(text)));
         r
@@ -670,13 +803,15 @@ impl RelayHost {
 
     fn delete_slot(&self, slot: Slot) -> Result<(), String> {
         let mut c = lock(&self.inner.secrets);
+        if slot == Slot::RelayToken {
+            c.token_writes += 1;
+        }
         let r = self.deps().tokens.delete(slot);
         *c.slot(slot) = r.is_ok().then_some(None);
         r
     }
 
-    fn kept_token(&self) -> Option<KeptToken> {
-        let raw = self.read_slot(Slot::RelayToken)?;
+    fn parse_kept(raw: &Secret) -> Option<KeptToken> {
         let rec: TokenRecord = serde_json::from_str(raw.expose_secret()).ok()?;
         let relay = RelayAddress::parse_setting(&rec.origin).ok()?;
         let token = ClientToken::parse(&rec.token).ok()?.for_relay(&relay);
@@ -686,6 +821,10 @@ impl RelayHost {
         })
     }
 
+    fn kept_token(&self) -> Option<KeptToken> {
+        Self::parse_kept(&self.read_slot(Slot::RelayToken)?)
+    }
+
     fn token_for(&self, relay: &RelayAddress) -> Option<ClientToken> {
         self.kept_token()
             .filter(|k| k.token.is_for(relay))
@@ -693,18 +832,39 @@ impl RelayHost {
     }
 
     fn store_token(&self, token: &ClientToken, relay: &RelayAddress) -> CmdResult<()> {
+        self.store_token_if(token, relay, |_, _| true).map(drop)
+    }
+
+    /// Keep `token` for `relay` only when `keep(cache, kept)` holds, checked under the
+    /// cache's lock with the token kept now: nothing can write or delete the token between
+    /// the check and the write. `Ok(false)`: not kept.
+    fn store_token_if(
+        &self,
+        token: &ClientToken,
+        relay: &RelayAddress,
+        keep: impl FnOnce(&SecretCache, Option<KeptToken>) -> bool,
+    ) -> CmdResult<bool> {
         let rec = TokenRecord {
             origin: relay.origin().to_string(),
             token: token.expose_secret().to_string(),
         };
         let text = serde_json::to_string(&rec)
             .map_err(|_| err(ErrorCode::Internal, "the sign-in could not be kept"))?;
-        self.write_slot(Slot::RelayToken, &text).map_err(|_| {
-            err(
-                ErrorCode::Internal,
-                "the sign-in could not be kept in the keyring or the app folder",
-            )
-        })
+        let mut c = lock(&self.inner.secrets);
+        let kept = self
+            .read_slot_locked(&mut c, Slot::RelayToken)
+            .and_then(|raw| Self::parse_kept(&raw));
+        if !keep(&c, kept) {
+            return Ok(false);
+        }
+        self.write_slot_locked(&mut c, Slot::RelayToken, &text)
+            .map(|()| true)
+            .map_err(|_| {
+                err(
+                    ErrorCode::Internal,
+                    "the sign-in could not be kept in the keyring or the app folder",
+                )
+            })
     }
 
     fn door_for(&self, relay: &RelayAddress, room: &str) -> Option<Door> {
@@ -805,23 +965,119 @@ impl RelayHost {
     }
 
     /// Start, adjust or stop the publisher to match the settings, secrets and stream.
+    ///
+    /// The settings and the keyring are read without the state lock, so what was read is
+    /// acted on only when nothing it depends on changed meanwhile ([`State::inputs`]);
+    /// otherwise everything is read again. Without that, a reconcile that saw the stream live
+    /// could start a publisher just after [`RelayFeed::Ended`] stopped one.
     pub fn reconcile(&self) {
-        let _one = lock(&self.inner.reconciling);
-        let (telemetry_on, live) = {
-            let s = self.state();
-            (s.telemetry_on, s.live_ok())
-        };
-        let prefs = self.load_prefs();
-        let eval = self.evaluate(telemetry_on, live, &prefs, false);
-        let event = {
+        // Asked for after a change: a reconcile in flight reads again.
+        self.state().inputs += 1;
+        let one = lock(&self.inner.reconciling);
+        self.reconcile_locked(&one);
+    }
+
+    /// A change of `config.toml` or the relay keyring entries (`write`) and the reconcile
+    /// after it, as one step against every other reconcile: none can read the settings or the
+    /// keyring before the write and act after it (start a publisher on a token just deleted,
+    /// with sharing just turned off), and two read-change-saves of the settings never undo
+    /// each other. Always reconciles, whatever `write` returns (a write that failed half way
+    /// may have changed the keyring). Lock order: reconciling, then secrets, then state.
+    fn change<T>(&self, write: impl FnOnce() -> T) -> T {
+        #[cfg(test)]
+        self.inner.waiting.fetch_add(1, Ordering::SeqCst);
+        let one = lock(&self.inner.reconciling);
+        #[cfg(test)]
+        self.inner.waiting.fetch_sub(1, Ordering::SeqCst);
+        let out = write();
+        self.reconcile_locked(&one);
+        out
+    }
+
+    /// [`Self::change`] for a write that stops sharing (`why`): the publisher is dropped at
+    /// once, before the wait for a reconcile in flight (which may be stuck in a keyring unlock
+    /// prompt), and nothing starts from then until the write and its reconcile are done.
+    fn change_stopping<T>(&self, why: &str, write: impl FnOnce() -> T) -> T {
+        /// Ends the hold, also when the write panics.
+        struct Hold<'a>(&'a RelayHost);
+        impl Drop for Hold<'_> {
+            fn drop(&mut self) {
+                self.0.state().holds -= 1;
+            }
+        }
+        let stopped = {
             let mut s = self.state();
-            match eval.plan {
+            s.holds += 1;
+            s.inputs += 1;
+            self.stop_locked(&mut s, why)
+        };
+        let hold = Hold(self);
+        if stopped {
+            self.emit(Status::Off, 0);
+        }
+        self.change(|| {
+            let out = write();
+            // Under the reconciling lock: its own reconcile, next, is the first to act.
+            drop(hold);
+            out
+        })
+    }
+
+    /// [`Self::reconcile`] with the reconciling lock held (`_one`).
+    fn reconcile_locked(&self, _one: &MutexGuard<'_, ()>) {
+        let mut tries = 0;
+        let event = loop {
+            tries += 1;
+            let (inputs, telemetry_on, live) = {
+                let mut s = self.state();
+                if s.closed {
+                    break self
+                        .stop_locked(&mut s, CLOSING)
+                        .then_some((Status::Off, 0));
+                }
+                (s.inputs, s.telemetry_on, s.live_ok())
+            };
+            let prefs = self.load_prefs();
+            let eval = self.evaluate(telemetry_on, live, &prefs, false);
+            #[cfg(test)]
+            {
+                let hook = lock(&self.inner.after_eval).clone();
+                if let Some(f) = hook {
+                    f();
+                }
+            }
+            let mut s = self.state();
+            if s.closed {
+                break self
+                    .stop_locked(&mut s, CLOSING)
+                    .then_some((Status::Off, 0));
+            }
+            // Changed meanwhile, or the link's grace time ran out since it was read.
+            let old = s.inputs != inputs || (live && !s.live_ok());
+            if old && tries < RECONCILE_TRIES {
+                continue;
+            }
+            if old {
+                s.note(
+                    LogLevel::Warn,
+                    "Telemetry relay: the settings kept changing; sharing stopped until the next change"
+                        .into(),
+                );
+                break self
+                    .stop_locked(&mut s, "the settings kept changing")
+                    .then_some((Status::Off, 0));
+            }
+            break match eval.plan {
                 None => {
                     let why = eval.blocks.first().map_or("stopped", |b| b.describe());
                     self.stop_locked(&mut s, why).then_some((Status::Off, 0))
                 }
+                // A command that stops sharing waits for its write: never start meanwhile.
+                Some(_) if s.holds > 0 => self
+                    .stop_locked(&mut s, "a change is being saved")
+                    .then_some((Status::Off, 0)),
                 Some(p) => self.apply_locked(&mut s, p),
-            }
+            };
         };
         if let Some((st, n)) = event {
             self.emit(st, n);
@@ -829,6 +1085,9 @@ impl RelayHost {
     }
 
     fn apply_locked(&self, s: &mut State, p: Plan) -> Option<(Status, u64)> {
+        if s.closed {
+            return None;
+        }
         let key = RunKey {
             origin: p.relay.origin().to_string(),
             room: p.room.clone(),
@@ -978,21 +1237,39 @@ impl RelayHost {
         for (st, n) in events {
             self.emit(st, n);
         }
-        if let Some((relay, token)) = refresh {
-            self.renew(epoch, &relay, &token);
-        }
+        // The end of the grace time first: a renewal blocks (up to the sign-in's HTTP timeout)
+        // and must not keep a publisher up past it.
         if grace_over {
             self.reconcile();
+        }
+        if let Some((relay, token)) = refresh
+            && self.state().run.as_ref().is_some_and(|r| r.epoch == epoch)
+        {
+            self.renew(epoch, &relay, &token);
         }
         true
     }
 
-    /// One renewal of `token`; the new token goes to publisher `epoch` and the keyring.
+    /// One renewal of `token`; the new token goes to publisher `epoch` and the keyring, but
+    /// only while the keyring still holds `token`: a Sign out (or another token) that landed
+    /// while the renewal was on its way is never undone.
     fn renew(&self, epoch: u64, relay: &RelayAddress, token: &ClientToken) {
         match self.deps().auth.refresh(relay, token) {
             Ok(grant) => {
-                let stored = self.store_token(&grant.token, relay);
+                let stored = self.store_token_if(&grant.token, relay, |_, kept| {
+                    kept.is_some_and(|k| k.token == *token)
+                });
                 let mut s = self.state();
+                if matches!(stored, Ok(false)) {
+                    s.note(
+                        LogLevel::Info,
+                        format!(
+                            "Telemetry relay: renewed sign-in to {} dropped (signed out or replaced meanwhile)",
+                            relay.host()
+                        ),
+                    );
+                    return;
+                }
                 if let Some(run) = s.run.as_mut().filter(|r| r.epoch == epoch) {
                     run.port.set_token(grant.token.clone());
                     run.token = grant.token;
@@ -1000,7 +1277,7 @@ impl RelayHost {
                 s.refresh_tried = false;
                 s.signin_error = None;
                 match stored {
-                    Ok(()) => s.note(
+                    Ok(_) => s.note(
                         LogLevel::Info,
                         format!("Telemetry relay: sign-in to {} renewed", relay.host()),
                     ),
@@ -1167,7 +1444,6 @@ impl RelayHost {
                 "Enter the relay address and the room before the room password.",
             ));
         }
-        let before = self.load_prefs();
         let prefs = RelayPrefs {
             enabled: s.enabled,
             address: relay
@@ -1183,27 +1459,61 @@ impl RelayHost {
             .prefs()
             .groups,
         };
-        match password.as_deref() {
-            Some("") => {
-                self.delete_slot(Slot::RelayDoor).map_err(|_| {
-                    err(
-                        ErrorCode::Internal,
-                        "the room password could not be removed",
-                    )
-                })?;
-            }
-            Some(p) => {
-                let (Some(r), Some(room)) = (&relay, &room) else {
-                    unreachable!("refused above");
-                };
-                self.store_door(r, room, &Door::Password(Secret::new(p)))?;
-            }
-            None => {}
+        let write =
+            || self.save_settings(&prefs, relay.as_ref(), room.as_deref(), password.as_deref());
+        // Sharing off, no group, the password removed: stopped before the wait.
+        let stops = if !prefs.enabled {
+            Some(RelayBlock::RelayOff)
+        } else if !selection_of(&prefs).sends_anything() {
+            Some(RelayBlock::NoGroups)
+        } else if password.as_deref() == Some("") {
+            Some(RelayBlock::NoDoor)
+        } else {
+            None
+        };
+        match stops {
+            Some(b) => self.change_stopping(b.describe(), write)?,
+            None => self.change(write)?,
         }
-        self.deps()
-            .config
-            .save(&prefs)
-            .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))?;
+        Ok(self.status())
+    }
+
+    /// The write of [`Self::set_settings`], under [`Self::change`]: what it replaces is read
+    /// there too, so the Activity lines describe the change that was made.
+    fn save_settings(
+        &self,
+        prefs: &RelayPrefs,
+        relay: Option<&RelayAddress>,
+        room: Option<&str>,
+        password: Option<&str>,
+    ) -> CmdResult<()> {
+        let before = self.load_prefs();
+        let saved = (|| {
+            match password {
+                Some("") => {
+                    self.delete_slot(Slot::RelayDoor).map_err(|_| {
+                        err(
+                            ErrorCode::Internal,
+                            "the room password could not be removed",
+                        )
+                    })?;
+                }
+                Some(p) => {
+                    let (Some(r), Some(room)) = (relay, room) else {
+                        unreachable!("refused above");
+                    };
+                    self.store_door(r, room, &Door::Password(Secret::new(p)))?;
+                }
+                None => {}
+            }
+            self.deps()
+                .config
+                .save(prefs)
+                .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))
+        })();
+        // On a failure the keyring may have changed before it: the reconcile of
+        // [`Self::change`] has the publisher follow it (a removed password stops it).
+        saved?;
         let mut lines = Vec::new();
         if before.enabled && !prefs.enabled {
             // Stopping keeps the sign-in (sharing is started and stopped often; only Sign out
@@ -1212,18 +1522,18 @@ impl RelayHost {
         } else if !before.enabled && prefs.enabled {
             lines.push(format!(
                 "Telemetry relay: sharing on (groups: {})",
-                names(&selection_of(&prefs).sending())
+                names(&selection_of(prefs).sending())
             ));
         } else if before.groups != prefs.groups {
             lines.push(format!(
                 "Telemetry relay: groups now {}",
-                match names(&selection_of(&prefs).sending()) {
+                match names(&selection_of(prefs).sending()) {
                     n if n.is_empty() => "none".to_string(),
                     n => n,
                 }
             ));
         }
-        if password.as_deref().is_some_and(|p| !p.is_empty()) {
+        if password.is_some_and(|p| !p.is_empty()) {
             lines.push("Telemetry relay: room password saved".to_string());
         }
         {
@@ -1232,8 +1542,7 @@ impl RelayHost {
                 st.note(LogLevel::Info, l);
             }
         }
-        self.reconcile();
-        Ok(self.status())
+        Ok(())
     }
 
     /// The browser sign-in to the relay in Settings. Blocks until the browser comes back,
@@ -1246,6 +1555,8 @@ impl RelayHost {
                 "Enter the relay address before signing in.",
             )
         })?;
+        // A Sign out or another token while the browser and the exchange run wins.
+        let writes = lock(&self.inner.secrets).token_writes;
         let cancel = {
             let mut s = self.state();
             if s.signin_active {
@@ -1276,12 +1587,7 @@ impl RelayHost {
             )),
             other => other,
         };
-        let out = match res {
-            Ok(grant) => self.store_token(&grant.token, &relay).map(|()| grant),
-            Err(SignInFail::Cancelled) => Err(err(ErrorCode::Cancelled, "Sign-in cancelled.")),
-            Err(SignInFail::Failed(m)) => Err(err(ErrorCode::Internal, m)),
-        };
-        {
+        let finish = |out: &CmdResult<TokenGrant>| {
             let mut s = self.state();
             s.signin_active = false;
             match &out {
@@ -1308,9 +1614,33 @@ impl RelayHost {
                     );
                 }
             }
-        }
+        };
+        let out = match res {
+            // Kept and acted on in one step ([`Self::change`]).
+            Ok(grant) => self.change(|| {
+                let out = match self
+                    .store_token_if(&grant.token, &relay, |c, _| c.token_writes == writes)
+                {
+                    Ok(true) => Ok(grant),
+                    Ok(false) => Err(err(
+                        ErrorCode::Cancelled,
+                        "Sign-in cancelled: signed out or another token was kept meanwhile.",
+                    )),
+                    Err(e) => Err(e),
+                };
+                finish(&out);
+                out
+            }),
+            Err(fail) => {
+                let out = Err(match fail {
+                    SignInFail::Cancelled => err(ErrorCode::Cancelled, "Sign-in cancelled."),
+                    SignInFail::Failed(m) => err(ErrorCode::Internal, m),
+                });
+                finish(&out);
+                out
+            }
+        };
         out?;
-        self.reconcile();
         Ok(self.status())
     }
 
@@ -1341,8 +1671,8 @@ impl RelayHost {
             ));
         }
         let token = token.for_relay(&relay);
-        self.store_token(&token, &relay)?;
-        {
+        self.change(|| {
+            self.store_token(&token, &relay)?;
             let mut s = self.state();
             s.signin_error = None;
             s.refresh_tried = false;
@@ -1350,39 +1680,44 @@ impl RelayHost {
                 LogLevel::Info,
                 format!("Telemetry relay: token for {} saved", relay.host()),
             );
-        }
-        self.reconcile();
+            Ok::<_, AppError>(())
+        })?;
         Ok(self.status())
     }
 
     /// Forget the token (sharing stops).
     pub fn sign_out(&self) -> CmdResult<RelayStatus> {
         self.state().cancel.store(true, Ordering::Relaxed);
-        self.delete_slot(Slot::RelayToken).map_err(|_| {
-            err(
-                ErrorCode::Internal,
-                "the relay sign-in could not be removed",
-            )
-        })?;
-        {
+        // A failure may leave part of it gone (the keyring entry, not the file): the reconcile
+        // of [`Self::change`] has the publisher follow what is left, read again.
+        self.change_stopping(RelayBlock::SignedOut.describe(), || {
+            self.delete_slot(Slot::RelayToken).map_err(|_| {
+                err(
+                    ErrorCode::Internal,
+                    "the relay sign-in could not be removed",
+                )
+            })?;
             let mut s = self.state();
             s.signin_error = None;
             s.note(LogLevel::Info, "Telemetry relay: signed out".into());
-        }
-        self.reconcile();
+            Ok::<_, AppError>(())
+        })?;
         Ok(self.status())
     }
 
     /// Connect again now. Reads the keyring again too (a locked keyring unlocked since).
     pub fn retry(&self) -> RelayStatus {
-        *lock(&self.inner.secrets) = SecretCache::default();
-        {
+        self.change(|| {
+            {
+                let mut c = lock(&self.inner.secrets);
+                c.token = None;
+                c.door = None;
+            }
             let s = self.state();
             if let Some(r) = &s.run {
                 r.port.retry();
             }
-        }
-        self.reconcile();
+        });
         self.status()
     }
 
@@ -1426,14 +1761,23 @@ impl RelayHost {
     pub fn accept_join(&self, link: &str) -> CmdResult<RelayStatus> {
         let j = starorg_relay::parse_join_link(link)
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
+        // The settings are read, changed and saved in one step ([`Self::change`]): a Stop
+        // sharing while the invite is written to the keyring is never undone by a stale copy.
+        // On a failure the invite may be kept already: the publisher follows the keyring.
+        self.change(|| self.save_join(&j))?;
+        Ok(self.status())
+    }
+
+    /// The write of [`Self::accept_join`], under [`Self::change`].
+    fn save_join(&self, j: &starorg_relay::JoinRequest) -> CmdResult<()> {
         let mut prefs = self.load_prefs();
-        let paused = turns_sharing_off(&prefs, &j);
-        self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))?;
+        let paused = turns_sharing_off(&prefs, j);
         prefs.address = j.relay.origin().to_string();
         prefs.room = j.room.clone();
         if paused {
             prefs.enabled = false;
         }
+        self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))?;
         self.deps()
             .config
             .save(&prefs)
@@ -1453,8 +1797,7 @@ impl RelayHost {
                 )
             },
         );
-        self.reconcile();
-        Ok(self.status())
+        Ok(())
     }
 }
 

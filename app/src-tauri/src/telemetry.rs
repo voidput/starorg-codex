@@ -108,8 +108,11 @@ pub enum RelayFeed {
     GameLog(serde_json::Value, serde_json::Value),
 }
 
-/// Where [`RelayFeed`]s go.
-pub type RelayTap = Arc<dyn Fn(RelayFeed) + Send + Sync>;
+/// Where [`RelayFeed`]s go, each with the number of the stream session it belongs to
+/// (`Running::session`, rising): [`RelayFeed::Ended`] of session `n` ends every session up to
+/// `n`, and the relay drops anything of such a session that arrives after it (a stream thread
+/// preempted between its session check and its feed).
+pub type RelayTap = Arc<dyn Fn(u64, RelayFeed) + Send + Sync>;
 
 /// What the stream reads from.
 #[derive(Clone)]
@@ -799,10 +802,10 @@ impl TelemetryHost {
         *lock(&self.relay) = Some(tap);
     }
 
-    fn relay_feed(&self, feed: RelayFeed) {
+    fn relay_feed(&self, session: u64, feed: RelayFeed) {
         let tap = lock(&self.relay).clone();
         if let Some(tap) = tap {
-            tap(feed);
+            tap(session, feed);
         }
     }
 
@@ -910,7 +913,8 @@ impl TelemetryHost {
         if let Some(t) = r.task.take() {
             t.stop();
         }
-        self.relay_feed(RelayFeed::Ended);
+        // The old session's end, before the new number exists: nothing of it is fed after.
+        self.relay_feed(r.session, RelayFeed::Ended);
         lock(&self.rec).close(r.session);
         // A new stream starts with a baseline, never with what the last one saw.
         r.alerts.engine.reset();
@@ -988,11 +992,16 @@ impl TelemetryHost {
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
             ((channel, key), alerts, context, live_game, r.sink.clone())
         };
+        // Outside the state lock: a stop or a new stream may land before this feed; the relay
+        // then drops it ([`RelayTap`]).
         if live_game {
-            self.relay_feed(match &ev {
-                LiveEvent::Status(s) => RelayFeed::Link(matches!(s, LinkStatus::Connected)),
-                LiveEvent::Frame(f) => RelayFeed::Frame(Arc::new(f.raw.clone())),
-            });
+            self.relay_feed(
+                session,
+                match &ev {
+                    LiveEvent::Status(s) => RelayFeed::Link(matches!(s, LinkStatus::Connected)),
+                    LiveEvent::Frame(f) => RelayFeed::Frame(Arc::new(f.raw.clone())),
+                },
+            );
         }
         if let LiveEvent::Frame(f) = &ev {
             lock(&self.history).push(f.received_ms, &f.snapshot);
@@ -1462,7 +1471,7 @@ impl TelemetryHost {
         if let Some(t) = r.task.take() {
             t.stop();
         }
-        self.relay_feed(RelayFeed::Ended);
+        self.relay_feed(r.session, RelayFeed::Ended);
         lock(&self.rec).close(r.session);
         if let Some(g) = r.gamelog.take() {
             g.stop();
@@ -2117,7 +2126,7 @@ impl TelemetryHost {
                 if let Some(feed) = feed {
                     let tap = lock(relay).clone();
                     if let Some(tap) = tap {
-                        tap(feed);
+                        tap(session, feed);
                     }
                 }
             }

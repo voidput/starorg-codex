@@ -54,6 +54,9 @@ fn save(h: &RelayHost, s: RelaySettings, password: Option<&str>) -> RelayStatus 
 fn ready(h: &RelayHost) {
     h.note_telemetry_on(true);
     h.feed(RelayFeed::Link(true));
+    // Its start thread is done before anything else happens (it reads every condition and
+    // may start a publisher: a test that changes them next must not race it).
+    h.join_starts();
     save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
     h.paste_token(RelayTokenRequest {
         token: TOKEN.into(),
@@ -172,6 +175,280 @@ fn all_conditions_start_and_each_missing_one_stops() {
         assert_eq!(relay2.seen().spawned, 1, "{name}: only before the undo");
         drop(relay);
     }
+}
+
+/// A one-shot gate: once armed, the next [`Gate::pass`] reports that it was entered and
+/// waits until released.
+#[derive(Default)]
+struct Gate(Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>);
+
+impl Gate {
+    /// Arms the gate: returns (entered, release).
+    fn arm(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        *lock(&self.0) = Some((entered_tx, release_rx));
+        (entered_rx, release_tx)
+    }
+
+    fn pass(&self) {
+        let armed = lock(&self.0).take();
+        if let Some((entered, release)) = armed {
+            entered.send(()).unwrap();
+            release.recv().unwrap();
+        }
+    }
+}
+
+/// A [`MemoryConfig`] whose next `load` (once armed) waits at a [`Gate`]: it holds a
+/// reconcile between its read of the stream state and its start.
+#[derive(Default)]
+struct GatedConfig {
+    inner: MemoryConfig,
+    gate: Gate,
+}
+
+impl GatedConfig {
+    fn arm(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        self.gate.arm()
+    }
+}
+
+impl RelayConfigStore for GatedConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        self.gate.pass();
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        self.inner.save(prefs)
+    }
+}
+
+#[test]
+fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
+    // A reconcile already past its look at the stream (a Link start thread, a settings save)
+    // must not start a publisher after the stream ended or the switch went off meanwhile.
+    type Stop = fn(&RelayHost);
+    let stops: Vec<(&str, Option<Stop>)> = vec![
+        ("nothing changed", None),
+        ("stream ended", Some(|h| h.feed(RelayFeed::Ended))),
+        ("telemetry off", Some(|h| h.note_telemetry_on(false))),
+        ("app closing", Some(|h| h.shutdown())),
+    ];
+    for (name, stop) in stops {
+        let relay = FakeRelay::default();
+        let config = Arc::new(GatedConfig::default());
+        let h = RelayHost::new(RelayDeps {
+            config: config.clone(),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        });
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        assert_eq!(relay.seen().spawned, 1, "{name}");
+        // No publisher, every condition still holds: a reconcile now starts one.
+        h.drop_publisher();
+        let (entered, release) = config.arm();
+        let me = h.clone();
+        let in_flight = std::thread::spawn(move || me.reconcile());
+        entered.recv().unwrap();
+        // Nothing else can start one meanwhile (the start thread of `ready` is joined).
+        let before = relay.seen().spawned;
+        // The reconcile has seen the stream live and telemetry on; now the stop lands.
+        if let Some(stop) = stop {
+            stop(&h);
+        }
+        release.send(()).unwrap();
+        in_flight.join().unwrap();
+        if name == "nothing changed" {
+            assert!(h.is_running(), "{name}: the gate itself stops nothing");
+            assert_eq!(relay.seen().spawned, 2, "{name}");
+            continue;
+        }
+        assert!(!h.is_running(), "{name}: started after the stop");
+        assert_eq!(
+            relay.seen().spawned,
+            before,
+            "{name}: no start after the stop"
+        );
+    }
+}
+
+#[test]
+fn only_a_change_counts_as_an_input() {
+    // The status poll and a stream that says "connected" again must not keep a reconcile in
+    // flight reading again.
+    let (h, _, _) = host();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let before = h.state().inputs;
+    for _ in 0..3 {
+        h.note_telemetry_on(true);
+        h.feed(RelayFeed::Link(true));
+    }
+    assert_eq!(h.state().inputs, before);
+    h.note_telemetry_on(false);
+    assert_eq!(h.state().inputs, before + 1);
+}
+
+#[test]
+fn shutdown_is_for_good() {
+    let (h, relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    h.shutdown();
+    assert!(!h.is_running());
+    // Everything that would start sharing, after the app began to close.
+    h.reconcile();
+    h.feed(RelayFeed::Link(false));
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    h.set_telemetry_on(true);
+    save(&h, settings(true, RELAY, "bravo", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    h.retry();
+    assert!(!h.is_running(), "sharing started after shutdown");
+    assert_eq!(relay.seen().spawned, 1);
+}
+
+/// Every condition of a share but the live stream.
+fn ready_but_the_stream(h: &RelayHost) {
+    h.note_telemetry_on(true);
+    save(h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_link_fed_after_its_stream_stopped_never_restarts_sharing() {
+    // The stream's thread passed its session check with the game connected, then the stream
+    // was stopped before its `Link(true)` reached the relay (the tap runs outside the
+    // telemetry lock). That late link must not mark the stream live or start a publisher.
+    let (h, relay, _) = host();
+    ready_but_the_stream(&h);
+    let tele = TelemetryHost::default();
+    let (entered_tx, entered) = std::sync::mpsc::channel::<()>();
+    let (release, release_rx) = std::sync::mpsc::channel::<()>();
+    let gate = Mutex::new(Some((entered_tx, release_rx)));
+    let tap = h.tap();
+    tele.set_relay_tap(Arc::new(move |stream, f| {
+        if matches!(f, RelayFeed::Link(true)) {
+            let armed = lock(&gate).take();
+            if let Some((entered, release)) = armed {
+                entered.send(()).unwrap();
+                release.recv().unwrap();
+            }
+        }
+        tap(stream, f)
+    }));
+    let sink = quiet();
+    let session = tele.test_live_game(target(), &sink);
+    let (t, sk) = (tele.clone(), sink.clone());
+    let stream = std::thread::spawn(move || {
+        t.test_forward(&sk, session, LiveEvent::Status(LinkStatus::Connected))
+    });
+    entered.recv().unwrap();
+    // The stream stops (its task aborted, `Ended` fed) while its link is on the way.
+    tele.stop();
+    release.send(()).unwrap();
+    assert!(stream.join().unwrap(), "the session check had passed");
+    h.join_starts();
+    assert!(!h.is_running(), "a late link restarted sharing");
+    assert!(!h.status().live);
+    assert_eq!(relay.seen().spawned, 0);
+}
+
+#[test]
+fn nothing_of_an_ended_stream_reaches_the_next_one() {
+    let (h, relay, _) = host();
+    ready_but_the_stream(&h);
+    let tap = h.tap();
+    tap(1, RelayFeed::Link(true));
+    h.join_starts();
+    assert!(h.is_running());
+    tap(1, RelayFeed::Ended);
+    assert!(!h.is_running());
+    // Late inputs of stream 1 (and older): dropped, never kept for a later publisher.
+    let frame = serde_json::json!({"vehicle": {"state": {"class_name": "RSI_Perseus"}}});
+    for n in [0, 1] {
+        tap(n, RelayFeed::Link(true));
+        tap(n, RelayFeed::Link(false));
+        tap(n, RelayFeed::Frame(Arc::new(frame.clone())));
+        tap(
+            n,
+            RelayFeed::GameLog(
+                serde_json::json!({"zone": {"text": "Area18"}}),
+                serde_json::json!({"system": "Stanton"}),
+            ),
+        );
+    }
+    h.join_starts();
+    assert!(!h.is_running());
+    let s = h.status();
+    assert!(!s.live && s.preview.is_none());
+    assert_eq!(relay.seen().spawned, 1);
+    // The next stream shares again, without anything of the old one.
+    tap(2, RelayFeed::Link(true));
+    h.join_starts();
+    assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 2);
+    assert!(relay.seen().frames.is_empty() && relay.seen().signals.is_empty());
+}
+
+/// A [`MemoryConfig`] that, while `churn` is set, changes an input of `host` at every read:
+/// a reconcile never sees a settled view.
+#[derive(Default)]
+struct ChurningConfig {
+    inner: MemoryConfig,
+    churn: AtomicBool,
+    host: std::sync::OnceLock<RelayHost>,
+}
+
+impl RelayConfigStore for ChurningConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        if self.churn.load(Ordering::Relaxed)
+            && let Some(h) = self.host.get()
+        {
+            h.state().inputs += 1;
+        }
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        self.inner.save(prefs)
+    }
+}
+
+#[test]
+fn a_reconcile_whose_inputs_never_settle_ends_and_stops() {
+    let relay = FakeRelay::default();
+    let config = Arc::new(ChurningConfig::default());
+    let h = RelayHost::new(RelayDeps {
+        config: config.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    assert!(config.host.set(h.clone()).is_ok());
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    h.take_log();
+    config.churn.store(true, Ordering::Relaxed);
+    h.reconcile();
+    assert!(!h.is_running(), "acted on a view that was never current");
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("kept changing"))
+    );
+    config.churn.store(false, Ordering::Relaxed);
+    h.reconcile();
+    assert!(h.is_running(), "the next settled reconcile shares again");
 }
 
 #[test]
@@ -419,6 +696,65 @@ fn a_join_link_for_another_room_on_the_same_relay_never_sends_there() {
     assert!(!j.join.unwrap().turns_sharing_off);
 }
 
+/// A [`MemoryConfig`] whose saves fail while `fail` is set.
+#[derive(Default)]
+struct FlakyConfig {
+    inner: MemoryConfig,
+    fail: AtomicBool,
+}
+
+impl RelayConfigStore for FlakyConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        if self.fail.load(Ordering::Relaxed) {
+            return Err("disk full".into());
+        }
+        self.inner.save(prefs)
+    }
+}
+
+#[test]
+fn a_failed_save_still_leaves_the_publisher_matching_the_keyring() {
+    let flaky_host = || {
+        let relay = FakeRelay::default();
+        let config = Arc::new(FlakyConfig::default());
+        let h = RelayHost::new(RelayDeps {
+            config: config.clone(),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        });
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running());
+        config.fail.store(true, Ordering::Relaxed);
+        (h, relay)
+    };
+    // The password is removed, then config.toml cannot be saved: sharing stops anyway.
+    let (h, relay) = flaky_host();
+    let e = h
+        .set_settings(RelaySettingsRequest {
+            settings: settings(true, RELAY, "alpha", ship()),
+            password: Some(String::new()),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!h.is_running(), "still sharing without the room password");
+    assert!(h.status().blocked_by.contains(&RelayBlock::NoDoor));
+    assert_eq!(relay.seen().spawned, 1);
+
+    // A join link for the same room replaces the password with its invite, then the save
+    // fails: the publisher does not stay on the old password.
+    let (h, relay) = flaky_host();
+    assert!(
+        h.accept_join(&join_link("https://relay.example.org", "alpha"))
+            .is_err()
+    );
+    assert_eq!(h.status().door, Some(RelayDoorKind::Invite));
+    assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 2, "the old password stayed in use");
+}
+
 /// A [`TokenStore`] that counts reads.
 #[derive(Default)]
 struct CountingStore {
@@ -437,6 +773,259 @@ impl TokenStore for CountingStore {
     fn delete(&self, slot: Slot) -> Result<(), String> {
         self.inner.delete(slot)
     }
+}
+
+/// A [`TokenStore`] whose next room-password write and next token delete (each once armed)
+/// are done, then wait at a [`Gate`]: the command that made them has not reconciled yet. Its
+/// next read (once armed) waits before it reads: a keyring unlock prompt left open.
+#[derive(Default)]
+struct GatedStore {
+    inner: crate::tokens::MemoryStore,
+    set_door: Gate,
+    delete_token: Gate,
+    get: Gate,
+}
+
+impl TokenStore for GatedStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.get.pass();
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        let r = self.inner.set(slot, token);
+        if slot == Slot::RelayDoor {
+            self.set_door.pass();
+        }
+        r
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        let r = self.inner.delete(slot);
+        if slot == Slot::RelayToken {
+            self.delete_token.pass();
+        }
+        r
+    }
+}
+
+/// A [`MemoryConfig`] whose next save (once armed) is done, then waits at a [`Gate`].
+#[derive(Default)]
+struct SaveGatedConfig {
+    inner: MemoryConfig,
+    gate: Gate,
+}
+
+impl RelayConfigStore for SaveGatedConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        let r = self.inner.save(prefs);
+        self.gate.pass();
+        r
+    }
+}
+
+/// A host over a [`GatedStore`] and a [`SaveGatedConfig`] whose publishers note any start
+/// while the token is gone or sharing is off (`bad`).
+fn gated_host() -> (
+    RelayHost,
+    FakeRelay,
+    Arc<GatedStore>,
+    Arc<SaveGatedConfig>,
+    Arc<AtomicBool>,
+) {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(GatedStore::default());
+    let config = Arc::new(SaveGatedConfig::default());
+    let bad = Arc::new(AtomicBool::new(false));
+    let spawn = relay.spawn();
+    let (t, c, b) = (tokens.clone(), config.clone(), bad.clone());
+    let h = RelayHost::new(RelayDeps {
+        tokens: tokens.clone(),
+        config: config.clone(),
+        spawn: Arc::new(move |cfg, token, sel| {
+            let signed_out = t.inner.get(Slot::RelayToken).unwrap().is_none();
+            let off = !c.inner.load().unwrap().enabled;
+            if signed_out || off {
+                b.store(true, Ordering::Relaxed);
+            }
+            spawn(cfg, token, sel)
+        }),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    (h, relay, tokens, config, bad)
+}
+
+#[test]
+fn a_reconcile_in_flight_never_starts_after_a_sign_out_or_sharing_off() {
+    // A reconcile has read the settings and the token (all there) and is about to act; then
+    // Sign out or Stop sharing writes, and is held before its own reconcile. The reconcile in
+    // flight must not start a publisher on the token just deleted or with sharing just off.
+    type Stop = fn(&RelayHost);
+    let stops: Vec<(&str, Stop)> = vec![
+        ("sign out", |h| {
+            h.sign_out().unwrap();
+        }),
+        ("sharing off", |h| {
+            save(h, settings(false, RELAY, "alpha", ship()), None);
+        }),
+    ];
+    for (name, stop) in stops {
+        let (h, relay, tokens, config, bad) = gated_host();
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        h.drop_publisher();
+        // The reconcile in flight: past its reads, before its act.
+        let gate = Arc::new(Gate::default());
+        let (evaluated, release_eval) = gate.arm();
+        *lock(&h.inner.after_eval) = Some(Arc::new(move || gate.pass()));
+        let me = h.clone();
+        let in_flight = std::thread::spawn(move || me.reconcile());
+        evaluated.recv().unwrap();
+        *lock(&h.inner.after_eval) = None;
+        // The stop, held right after its write.
+        let (deleted, release_delete) = tokens.delete_token.arm();
+        let (saved, release_save) = config.gate.arm();
+        let me = h.clone();
+        let stopping = std::thread::spawn(move || stop(&me));
+        until(
+            &format!("{name}: written or waiting for the reconcile"),
+            || {
+                deleted.try_recv().is_ok()
+                    || saved.try_recv().is_ok()
+                    || h.inner.waiting.load(Ordering::SeqCst) > 0
+            },
+        );
+        release_eval.send(()).unwrap();
+        in_flight.join().unwrap();
+        // Let the write through whenever it comes (after the reconcile, with the fix).
+        let _ = release_delete.send(());
+        let _ = release_save.send(());
+        stopping.join().unwrap();
+        assert!(
+            !bad.load(Ordering::Relaxed),
+            "{name}: a publisher started after the stop was written"
+        );
+        assert!(!h.is_running(), "{name}: still running");
+        drop(relay);
+    }
+}
+
+#[test]
+fn a_join_link_saved_late_never_undoes_a_stop_sharing() {
+    // The join link of the room shared now is accepted; its invite goes to the keyring (slow,
+    // it may prompt) while Stop sharing is saved. The link's copy of the settings, read
+    // before, must not turn sharing back on.
+    let (h, relay, tokens, config, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let (written, release) = tokens.set_door.arm();
+    let me = h.clone();
+    let accept = std::thread::spawn(move || {
+        me.accept_join(&join_link("https://relay.example.org", "alpha"))
+    });
+    written.recv().unwrap();
+    let me = h.clone();
+    let stop = std::thread::spawn(move || save(&me, settings(false, RELAY, "alpha", ship()), None));
+    until("Stop sharing saved or waiting", || {
+        !config.inner.load().unwrap().enabled || h.inner.waiting.load(Ordering::SeqCst) > 0
+    });
+    release.send(()).unwrap();
+    accept.join().unwrap().unwrap();
+    stop.join().unwrap();
+    assert!(
+        !config.inner.load().unwrap().enabled,
+        "Stop sharing was undone"
+    );
+    assert!(!h.is_running(), "sharing again after Stop sharing");
+    assert_eq!(h.status().door, Some(RelayDoorKind::Invite));
+    drop(relay);
+}
+
+#[test]
+fn a_stop_never_waits_for_a_keyring_prompt_in_flight() {
+    // Retry dropped the cached secrets; its reconcile now waits in the keyring's unlock prompt
+    // (holding the reconciling lock). Stop sharing, Sign out, no group and Live telemetry off
+    // stop the publisher at once anyway, and nothing restarts it once the prompt is answered.
+    type Stop = fn(&RelayHost);
+    let stops: Vec<(&str, Stop)> = vec![
+        ("sharing off", |h| {
+            save(h, settings(false, RELAY, "alpha", ship()), None);
+        }),
+        ("sign out", |h| {
+            h.sign_out().unwrap();
+        }),
+        ("no group", |h| {
+            save(h, settings(true, RELAY, "alpha", Selection::none()), None);
+        }),
+        ("password removed", |h| {
+            save(h, settings(true, RELAY, "alpha", ship()), Some(""));
+        }),
+        ("telemetry off", |h| h.set_telemetry_on(false)),
+    ];
+    for (name, stop) in stops {
+        let (h, relay, tokens, _, bad) = gated_host();
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        let (prompt, answer) = tokens.get.arm();
+        let me = h.clone();
+        let retry = std::thread::spawn(move || me.retry());
+        prompt.recv().unwrap();
+        let me = h.clone();
+        let stopping = std::thread::spawn(move || stop(&me));
+        until(&format!("{name}: stopped while the prompt is open"), || {
+            !h.is_running()
+        });
+        answer.send(()).unwrap();
+        retry.join().unwrap();
+        stopping.join().unwrap();
+        assert!(!h.is_running(), "{name}: restarted");
+        assert_eq!(relay.seen().spawned, 1, "{name}");
+        assert!(!bad.load(Ordering::Relaxed), "{name}");
+        assert_eq!(h.state().holds, 0, "{name}");
+    }
+}
+
+/// A [`TokenStore`] whose delete removes the entry, then fails (the keyring entry went, the
+/// fallback file could not be removed).
+#[derive(Default)]
+struct HalfDeleteStore {
+    inner: crate::tokens::MemoryStore,
+}
+
+impl TokenStore for HalfDeleteStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        self.inner.delete(slot)?;
+        Err("token file: permission denied".into())
+    }
+}
+
+#[test]
+fn a_sign_out_that_fails_half_way_still_stops_on_the_token_gone() {
+    let relay = FakeRelay::default();
+    let h = RelayHost::new(RelayDeps {
+        tokens: Arc::new(HalfDeleteStore::default()),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!h.is_running(), "still sharing on a token no longer kept");
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert_eq!(relay.seen().spawned, 1);
 }
 
 #[test]
@@ -648,6 +1237,109 @@ fn browser_sign_in_opens_only_the_relays_login_page() {
     assert!(!h.sign_out().unwrap().sign_in.signed_in);
 }
 
+/// A [`FakeAuth`] whose next sign-in or renewal (once armed) has its answer and then waits at
+/// a [`Gate`]: the exchange is in flight.
+#[derive(Default)]
+struct GatedAuth {
+    inner: FakeAuth,
+    gate: Gate,
+}
+
+impl RelayAuth for GatedAuth {
+    fn sign_in(
+        &self,
+        relay: &RelayAddress,
+        open: &dyn Fn(&str) -> Result<(), String>,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<TokenGrant, SignInFail> {
+        let r = self.inner.sign_in(relay, open, cancel);
+        self.gate.pass();
+        r
+    }
+
+    fn refresh(&self, relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, String> {
+        let r = self.inner.refresh(relay, token);
+        self.gate.pass();
+        r
+    }
+}
+
+fn gated_auth_host() -> (
+    RelayHost,
+    FakeRelay,
+    Arc<GatedAuth>,
+    Arc<crate::tokens::MemoryStore>,
+) {
+    let relay = FakeRelay::default();
+    let auth = Arc::new(GatedAuth::default());
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = RelayHost::new(RelayDeps {
+        tokens: tokens.clone(),
+        auth: auth.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    (h, relay, auth, tokens)
+}
+
+#[test]
+fn a_renewal_in_flight_never_undoes_a_sign_out() {
+    let (h, relay, auth, tokens) = gated_auth_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let (epoch, addr, token) = {
+        let s = h.state();
+        let r = s.run.as_ref().unwrap();
+        (r.epoch, r.relay.clone(), r.token.clone())
+    };
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    // The relay answered the renewal; Sign out lands before it is kept.
+    h.sign_out().unwrap();
+    release.send(()).unwrap();
+    renewal.join().unwrap();
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_none(),
+        "the renewal put the sign-in back"
+    );
+    h.retry();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert!(!h.is_running());
+    assert_eq!(
+        relay.seen().tokens,
+        0,
+        "the renewed token went to no publisher"
+    );
+}
+
+#[test]
+fn a_sign_in_exchange_in_flight_never_undoes_a_sign_out() {
+    let (h, relay, auth, tokens) = gated_auth_host();
+    h.note_telemetry_on(true);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let sign_in = std::thread::spawn(move || me.sign_in());
+    entered.recv().unwrap();
+    h.sign_out().unwrap();
+    release.send(()).unwrap();
+    let e = sign_in.join().unwrap().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Cancelled);
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_none(),
+        "the sign-in was kept after Sign out"
+    );
+    h.retry();
+    assert!(!h.status().sign_in.signed_in);
+    assert_eq!(relay.seen().spawned, 0);
+    // A sign-in with nothing in between is kept.
+    assert!(h.sign_in().unwrap().sign_in.signed_in);
+}
+
 #[test]
 fn needs_sign_in_tries_one_renewal_then_asks() {
     // Renewal works: the new token goes to the running publisher.
@@ -688,6 +1380,67 @@ fn needs_sign_in_tries_one_renewal_then_asks() {
         h.take_log()
             .iter()
             .any(|(_, l)| l.contains("sign in again"))
+    );
+}
+
+/// A [`FakeAuth`] whose renewal notes whether a publisher of `host` still ran after the link's
+/// grace time was over.
+#[derive(Default)]
+struct WatchingAuth {
+    inner: FakeAuth,
+    host: std::sync::OnceLock<RelayHost>,
+    past_grace: AtomicBool,
+}
+
+impl RelayAuth for WatchingAuth {
+    fn sign_in(
+        &self,
+        relay: &RelayAddress,
+        open: &dyn Fn(&str) -> Result<(), String>,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<TokenGrant, SignInFail> {
+        self.inner.sign_in(relay, open, cancel)
+    }
+
+    fn refresh(&self, relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, String> {
+        if let Some(h) = self.host.get() {
+            let s = h.state();
+            if s.run.is_some() && !s.live && s.lost_at.is_some_and(|t| t.elapsed() >= LINK_GRACE) {
+                self.past_grace.store(true, Ordering::Relaxed);
+            }
+        }
+        self.inner.refresh(relay, token)
+    }
+}
+
+#[test]
+fn the_end_of_the_grace_time_stops_before_a_renewal_runs() {
+    let relay = FakeRelay::default();
+    let auth = Arc::new(WatchingAuth::default());
+    let h = RelayHost::new(RelayDeps {
+        auth: auth.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    assert!(auth.host.set(h.clone()).is_ok());
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    {
+        // In one step for the watcher (it reads the publisher's status under the state lock):
+        // the link was lost longer ago than the grace time, and the relay asks for a sign-in.
+        let mut s = h.state();
+        relay.set_status(Status::NeedsSignIn);
+        s.live = false;
+        s.lost_at = Some(
+            Instant::now()
+                .checked_sub(LINK_GRACE + Duration::from_secs(1))
+                .expect("an instant before the grace time"),
+        );
+    }
+    until("the grace time's stop", || !h.is_running());
+    assert!(
+        !auth.past_grace.load(Ordering::Relaxed),
+        "a renewal ran with the publisher still up past the grace time"
     );
 }
 

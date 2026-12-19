@@ -402,7 +402,7 @@ balance, entity ids, the server address, shard and session ids, the raw frame, g
 keyring (or, when there is none, files only your user can read in the app's config folder),
 each tied to the relay (and room) it was given for, so a changed address never receives them.
 They are never in `config.toml`, the Activity log, an error, a diagnostics report or the
-window. **Sign out** deletes the token. **Stop sharing** keeps it, so you can start again without signing in. A join link
+window. **Sign out** deletes the token; a renewal or a browser sign-in still under way at that moment is discarded and never brings it back. If the keyring refuses to delete it (for example, it is locked and you dismiss the unlock prompt), Sign out says it could not remove the sign-in rather than pretending it did. **Stop sharing** keeps it, so you can start again without signing in. A join link
 (`starorg-codex://relay/join?...`) only fills in the address, room and invite after you
 confirm; it never turns on Live telemetry, the relay or a group and never carries a token.
 When sharing is on and the link names another relay or room, accepting it turns sharing off:

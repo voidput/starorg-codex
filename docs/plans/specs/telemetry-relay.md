@@ -2,7 +2,7 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
@@ -162,16 +162,30 @@ must be checked before anything ships, because the relay already emits this name
 
 - Settings in `config.toml` `[relay]` (`enabled`, `address`, `room`, `member_name`,
   `[relay.groups]`), not `[experimental] telemetry_relay`: an absent section is all off, only
-  true and non-empty keys are written, no secret ever.
+  true and non-empty keys are written, no secret ever. `[relay]` changes only through
+  `starorg_core::config::update_relay_prefs` (read, change, write under the config lock);
+  `Config::save` keeps the `[relay]` on disk, so a stale copy saved by another settings
+  command never turns sharing back on.
 - The token and the room door (password or invite) in the keyring (`crate::tokens`
   `Slot::RelayToken`, `Slot::RelayDoor`), each a JSON record bound to the relay origin (and
-  room). Stopping sharing keeps the token and the door; Sign out deletes the token.
+  room). Stopping sharing keeps the token and the door; Sign out deletes the token (a renewal
+  or sign-in exchange in flight is kept only if the token slot did not change meanwhile). A
+  keyring that refuses the delete (a locked item whose unlock prompt was dismissed) makes Sign
+  out fail instead of reporting a sign-out over a token that comes back at the next read.
 - `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
   on, a live game stream is connected, the switch is on, the address is valid, a room and its
   door are kept, a token for that relay is kept and a sending group is on. The room door was
   added as a condition: the relay refuses every hello without a password or invite. A lost link
   keeps sharing for 15 s; a stopped stream, a replay or the mock stops it at once (the mock and
   replays never reach the host). One renewal on `needs_sign_in` or 5 min before expiry.
+  Every stream feed carries its telemetry session; anything of a session already ended is
+  dropped under the host's lock. Shutdown at app exit is terminal, and a publisher stopped
+  while connecting never sends its hello. Each write of `config.toml` or the relay keyring
+  entries runs with its reconcile as one step under the host's reconciling lock (a reconcile in
+  flight never acts on a token or switch it read before the write). Stop sharing, Sign out, a
+  save with no group or without the door, and Live telemetry off drop the publisher at once,
+  before they wait for a reconcile in flight (which may sit in a keyring unlock prompt). The
+  end of the link's grace time stops before a token renewal runs.
 - Contract: `relay_status`, `set_relay_settings`, `relay_sign_in`, `relay_cancel_sign_in`,
   `relay_paste_token`, `relay_sign_out`, `relay_retry`, `relay_parse_link`,
   `relay_accept_join`, event `relay` (`app/src-tauri/src/contract/relay.rs`,

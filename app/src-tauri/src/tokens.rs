@@ -173,15 +173,30 @@ impl TokenStore for KeyringOrFile {
 
     fn delete(&self, slot: Slot) -> Result<(), String> {
         if let Ok(e) = Self::entry(slot) {
-            match e.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
-                // No keyring at all: nothing can be there.
-                Err(keyring::Error::NoStorageAccess(_))
-                | Err(keyring::Error::PlatformFailure(_)) => {}
-                Err(err) => return Err(format!("keyring: {err}")),
-            }
+            keyring_gone(e.delete_credential(), || e.get_password())?;
         }
         self.file.delete(slot)
+    }
+}
+
+/// Whether a keyring entry is gone after `deleted`, the answer of its delete. Only a delete
+/// that worked or found nothing says so. A keyring that refused access (a locked item whose
+/// unlock prompt was dismissed) still holds it: an error, never "signed out" over a token that
+/// comes back at the next read. Any other platform failure is checked with one read
+/// (`probe`): no entry is gone; an entry, or a refused access, is not; a read that fails the
+/// same way means no usable keyring (none installed or running), where nothing can be kept.
+fn keyring_gone(
+    deleted: Result<(), keyring::Error>,
+    probe: impl FnOnce() -> Result<String, keyring::Error>,
+) -> Result<(), String> {
+    match deleted {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(err @ keyring::Error::NoStorageAccess(_)) => Err(format!("keyring: {err}")),
+        Err(err @ keyring::Error::PlatformFailure(_)) => match probe() {
+            Err(keyring::Error::NoEntry) | Err(keyring::Error::PlatformFailure(_)) => Ok(()),
+            Ok(_) | Err(_) => Err(format!("keyring: {err}")),
+        },
+        Err(err) => Err(format!("keyring: {err}")),
     }
 }
 
@@ -271,6 +286,24 @@ mod tests {
         s.delete(Slot::Uex).unwrap();
         assert_eq!(s.get(Slot::Uex).unwrap(), None);
         assert_eq!(s.get(PROD).unwrap().unwrap().0, "p");
+    }
+
+    #[test]
+    fn a_keyring_delete_counts_as_done_only_when_the_entry_is_gone() {
+        use keyring::Error as K;
+        let platform = || K::PlatformFailure("D-Bus: no reply".into());
+        let locked = || K::NoStorageAccess("the item is locked".into());
+        let unused = || -> Result<String, K> { panic!("no read needed") };
+        assert!(keyring_gone(Ok(()), unused).is_ok());
+        assert!(keyring_gone(Err(K::NoEntry), unused).is_ok());
+        // A locked item whose unlock prompt was dismissed: still there.
+        assert!(keyring_gone(Err(locked()), unused).is_err());
+        // Another failure: one read decides.
+        assert!(keyring_gone(Err(platform()), || Ok("kept".into())).is_err());
+        assert!(keyring_gone(Err(platform()), || Err(locked())).is_err());
+        assert!(keyring_gone(Err(platform()), || Err(K::NoEntry)).is_ok());
+        // No usable keyring at all (none running): nothing can be kept there.
+        assert!(keyring_gone(Err(platform()), || Err(platform())).is_ok());
     }
 
     #[test]
