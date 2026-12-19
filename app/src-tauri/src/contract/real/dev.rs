@@ -1085,6 +1085,13 @@ impl RealBackend {
                 rows,
             });
         }
+        if datasets.is_empty() {
+            // Files are there, but none carries this app version's stamp (`cache_files`).
+            problem.get_or_insert(
+                "its data was saved by another version of the app and cannot be read by this one"
+                    .to_string(),
+            );
+        }
         DevSource {
             id: format!("cached:{channel}:{folder}"),
             kind: SourceKind::Cached,

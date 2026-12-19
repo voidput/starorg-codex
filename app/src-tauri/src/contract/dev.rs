@@ -599,6 +599,14 @@ pub fn common_datasets<T>(
     if !a_id.starts_with("cached:") && !b_id.starts_with("cached:") {
         return Ok(());
     }
+    // An older cached build whose files this version of the app did not write (their stamps
+    // carry another code key) lists as a source but yields no dataset: say that, not "nothing
+    // in common".
+    if (a_id.starts_with("cached:") && a.is_empty())
+        || (b_id.starts_with("cached:") && b.is_empty())
+    {
+        return Err(AppError::new(ErrorCode::Invalid, CACHED_FROM_OTHER_VERSION));
+    }
     let names = |side: &[(String, T)]| -> std::collections::HashSet<String> {
         side.iter().map(|x| x.0.clone()).collect()
     };
@@ -614,6 +622,13 @@ pub fn common_datasets<T>(
 /// [`common_datasets`]' answer when nothing is left.
 pub const NO_COMMON_DATASET: &str = "A and B have no dataset in common: use WHERE TO GET on \
      the current build for what the older one holds.";
+
+/// [`common_datasets`]' answer when an older cached build has no dataset this version of the
+/// app can read.
+pub const CACHED_FROM_OTHER_VERSION: &str = "The older cached build's data was saved by \
+     another version of the app, so it cannot be compared. If that build is listed as a \
+     published LIVE build, pick that entry instead; otherwise there is nothing to compare it \
+     with.";
 
 /// The label of a downloaded LIVE build in the source lists.
 pub fn dump_label(tag: &str) -> String {
