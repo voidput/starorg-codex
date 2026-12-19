@@ -178,7 +178,7 @@
       </div>
       <WarningBand items={warn} />
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
-        <div class="grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[200px]" role="group" aria-label="Flight">
+        <div class="grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight">
           <div>
             <div class="text-muted-foreground text-[12px]">Speed</div>
             <div class="flex flex-wrap items-baseline gap-1.5">

@@ -103,6 +103,48 @@ export function setupBlock(blocked: RelayBlock[] | null | undefined): RelayBlock
   return (Array.isArray(blocked) ? blocked.find((b) => SETUP_BLOCKS.has(b)) : undefined) ?? null;
 }
 
+/** A setup block in a few words, for "Still needed: …" under Start sharing. */
+export const NEED_WORD: Record<RelayBlock, string> = {
+  telemetry_off: 'Live telemetry on',
+  not_live: 'the game streaming',
+  relay_off: 'sharing on',
+  no_address: 'relay address',
+  no_room: 'room',
+  no_door: 'room password or invite',
+  signed_out: 'sign-in',
+  no_groups: 'at least one kind of data',
+};
+
+/** Everything to fill in before Start sharing (backend order), not the game or the switch itself. */
+export function setupNeeds(blocked: RelayBlock[] | null | undefined): RelayBlock[] {
+  return Array.isArray(blocked) ? blocked.filter((b) => SETUP_BLOCKS.has(b)) : [];
+}
+
+/** "Still needed: relay address, room." for the drawer's footer; null when nothing is missing. */
+export function needsText(blocked: RelayBlock[] | null | undefined): string | null {
+  const n = setupNeeds(blocked);
+  return n.length ? `Still needed: ${n.map((b) => NEED_WORD[b]).join(', ')}.` : null;
+}
+
+/** The drawer's three steps, each done or not: join (address, room, password or invite), sign in, data chosen. */
+export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean; signIn: boolean; data: boolean } {
+  if (!s) return { join: false, signIn: false, data: false };
+  return {
+    join: !!s.origin && !!s.settings.room && !!s.door,
+    signIn: !!s.sign_in.signed_in,
+    data: Array.isArray(s.groups) && s.groups.some((g) => g.sends),
+  };
+}
+
+/** Docked beside the page from this width of the screen's area (px), else over it with a dimmed page. */
+export const DRAWER_DOCK_MIN = 1100;
+/** The drawer's width (px); never wider than the area. */
+export const DRAWER_WIDTH = 440;
+
+export function drawerMode(areaWidth: number): 'dock' | 'overlay' {
+  return areaWidth >= DRAWER_DOCK_MIN ? 'dock' : 'overlay';
+}
+
 /** The Live telemetry strip's indicator: only while the relay is on. */
 export function indicatorView(s: Pick<RelayStatus, 'publisher' | 'blocked_by' | 'settings'> | null): { tone: StatusTone; label: string; hint: string } | null {
   if (!s || !s.settings.enabled) return null;
