@@ -186,12 +186,19 @@ must be checked before anything ships, because the relay already emits this name
   answers `ServiceUnknown` for the Secret Service, or there is no session bus) count as gone,
   and the fallback file is deleted whatever the keyring answers. Sign out first writes a
   signed-out mark per relay origin (`RelayDeps::signed_out`, `relay-signed-out.json` in the
-  data folder, origins only; `*` when the token's relay is unknown): while it is set a token for
-  that relay found in the keyring is ignored and its delete is tried again at each keyring
-  read (Retry, the next start). Only a new sign-in or pasted token clears it, for its own relay
-  only, a renewal never: a `*` mark (also what marks that cannot be read count as) stays, with
-  that relay let out of it (`!origin`), so every other relay stays signed out.
-  Sharing stops either way (changed 2026-12-19).
+  data folder, origins only; the kept token's relay and the one in Settings; `*` when the token
+  was never read, or when the delete fails on a token whose relay was not read, a refused read
+  reading as nothing): while it is set a token for that relay found in the keyring is ignored
+  and its delete is tried again at each keyring read (Retry, the next start; never at each
+  status poll), and only when the marks were read: marks that cannot be read ignore the token
+  and leave it. Only a new sign-in or pasted token clears it, for its own relay only, a renewal
+  never: a `*` mark (also what marks that cannot be read count as) stays, with that relay let
+  out of it (`!origin`), so every other relay stays signed out. A mark that cannot be saved:
+  Sign out is done when the token is gone; when the keyring keeps it, Sign out says the
+  sign-in may be used again after a restart and to remove it from the keyring by hand.
+  Sharing stops either way (changed 2026-12-19). The UI says "signed out, but the sign-in is
+  still in the keyring" for such an answer, and while `sign_in.checking` is set it shows the
+  sign-in and the door as being checked, never as missing.
 - `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
   on, a live game stream is connected, the switch is on, the address is valid, a room and its
   door are kept, a token for that relay is kept and a sending group is on. The room door was
@@ -215,7 +222,10 @@ must be checked before anything ships, because the relay already emits this name
   unknown for now) instead. The end of the link's grace time stops before a token renewal runs, and a renewal runs on its own
   thread (`starorg-relay-renew`), so one that hangs up to the HTTP timeout never keeps the
   watcher from stopping the publisher when the grace time ends; what it brings back is kept
-  only through the token compare-and-store and the publisher epoch check.
+  only through the token compare-and-store. A renewal sends nothing once its publisher is gone
+  (checked at the thread's start); one that outlives its publisher hands the new token to the
+  publisher running on the old one (a settings change restarted it), and touches the sign-in
+  state (its one try, the error) only then. Never two renewals at once.
 - Contract: `relay_status`, `set_relay_settings`, `relay_sign_in`, `relay_cancel_sign_in`,
   `relay_paste_token`, `relay_sign_out`, `relay_retry`, `relay_parse_link`,
   `relay_accept_join`, event `relay` (`app/src-tauri/src/contract/relay.rs`,
