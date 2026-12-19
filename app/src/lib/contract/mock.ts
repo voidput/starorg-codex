@@ -32,6 +32,8 @@
  * People, Shard history and Missions on too; `&missions=empty|busy|bad` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
+ * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
+ * `&showolder=1` turns Settings > Game > "Show older channels" on.
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -1902,6 +1904,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     installs[0]!.channels.push(summary);
     chans.set(`${installs[0]!.id}/${name}`, { ...clone({ ...chans.get(`${installs[0]!.id}/PTU`)!, owned: new Map(), forgotten: new Set<string>() }), summary, owned: new Map(), forgotten: new Set() });
   }
+  // `&older=PTU,...`: those channels' game is older than LIVE's (hidden unless `&showolder=1`).
+  each('older', (c) => (c.summary.build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' }));
+  if (params.get('showolder') === '1') settings.show_older_channels = true;
   if (params.get('installs') === '0') installs.length = 0;
   const failing = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
   // `&busy=<n>`: the first n plan_setup calls find another process reading (code busy).

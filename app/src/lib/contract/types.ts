@@ -1609,6 +1609,8 @@ export interface Settings {
   starorg: StarOrgSettings;
   /** Settings -> Network -> "Download patches from patch repositories"; config.toml [patch_repos]. */
   patch_repos: PatchRepoSettings;
+  /** Settings -> Game -> "Show older channels". Off hides non-LIVE channels older than LIVE (display only, lib/channelvis.ts). */
+  show_older_channels: boolean;
 }
 
 /** On by default (covers the official repo only until another is added). Off: no request; pinned patches keep applying. */

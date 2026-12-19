@@ -1678,6 +1678,11 @@ pub struct Settings {
     /// `config.toml` (`[patch_repos]`). Missing in older saved settings = the default.
     #[serde(default)]
     pub patch_repos: PatchRepoSettings,
+    /// Settings -> Game -> "Show older channels": off hides a non-LIVE channel whose game
+    /// version is lower than LIVE's from the switcher and pickers (display only; the UI
+    /// decides, see `lib/channelvis.ts`). Missing in older saved settings = off.
+    #[serde(default)]
+    pub show_older_channels: bool,
 }
 
 /// The patch repos' master switch (spec patch-repos). On by default: it then covers only the

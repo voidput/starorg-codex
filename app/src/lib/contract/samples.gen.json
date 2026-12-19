@@ -15961,6 +15961,7 @@
       "download": true
     },
     "safe_gpu": false,
+    "show_older_channels": false,
     "starorg": {
       "auto_sync": false,
       "environment": "production",

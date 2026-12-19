@@ -402,6 +402,7 @@ impl MockBackend {
                 advanced: AdvancedSettings::default(),
                 starorg: StarOrgSettings::default(),
                 patch_repos: PatchRepoSettings::default(),
+                show_older_channels: false,
             },
             log: Vec::new(),
             starorg: StarOrgStatus {

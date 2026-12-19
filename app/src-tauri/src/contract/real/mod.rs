@@ -219,6 +219,9 @@ struct AppFile {
     network: Option<NetworkSettings>,
     #[serde(default)]
     safe_gpu: bool,
+    /// Settings -> Game -> "Show older channels" (display only).
+    #[serde(default)]
+    show_older_channels: bool,
     /// Per channel: characters ticked for a StarOrg push.
     #[serde(default)]
     sync: BTreeMap<String, Vec<String>>,
@@ -1617,6 +1620,7 @@ impl RealBackend {
             patch_repos: PatchRepoSettings {
                 download: self.config().patch_repos.download,
             },
+            show_older_channels: a.show_older_channels,
         }
     }
 
@@ -3432,6 +3436,7 @@ impl Backend for RealBackend {
         // published_dumps: Developer mode's Diff only).
         a.network = Some(req.network.clone());
         a.safe_gpu = req.safe_gpu;
+        a.show_older_channels = req.show_older_channels;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
         a.dev.developer_mode = req.advanced.developer_mode;
         self.save_app_file(&a)?;
