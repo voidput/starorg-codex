@@ -238,13 +238,14 @@ function subsequence(needle: string, hay: string): boolean {
 }
 
 /**
- * 2 = every word found as text (name, record, type, maker), 1 = fuzzy (a word of 4+ letters
- * found in order in the name, gaps allowed: `scnn` finds "Synthetic Cannon"), 0 = no match.
- * `query` keeps fuzzy hits only when no row matches as text.
+ * 2 = every word found as text (name, record, type, maker, and `extra`: the titles of the
+ * missions that award it, so a mission's name finds its blueprints), 1 = fuzzy (a word of 4+
+ * letters found in order in the name, gaps allowed: `scnn` finds "Synthetic Cannon"), 0 = no
+ * match. `query` keeps fuzzy hits only when no row matches as text.
  */
-export function matchScore(r: BlueprintRow, words: string[]): number {
+export function matchScore(r: BlueprintRow, words: string[], extra = ''): number {
   if (!words.length) return 2;
-  const hay = ` ${fold([r.name, r.record ?? '', r.type_label ?? '', r.manufacturer_name ?? '', r.manufacturer ?? ''].join(' '))} `;
+  const hay = ` ${fold([r.name, r.record ?? '', r.type_label ?? '', r.manufacturer_name ?? '', r.manufacturer ?? '', extra].join(' '))} `;
   const compact = fold(r.name).replace(/ /g, '');
   let score = 2;
   for (const w of words) {
@@ -299,7 +300,20 @@ export interface ViewCtx {
   /** Channels in view (the current one, or all). */
   channels: string[];
   characterName: (id: string) => string;
+  /**
+   * The owned toggle's "Owned" keeps "maybe owned" rows too (an ambiguous owned name could be
+   * this blueprint), and counts them. Missing is unchanged: it still lists them, flagged.
+   */
+  maybeOwned?: boolean;
 }
+
+/** Titles of the missions of these earn entries, as one search text. */
+export const missionText = (data: Pick<BlueprintFinder, 'missions'>, earn: BlueprintEarn[] | null): string =>
+  (earn ?? [])
+    .map((e) => missionOf(data, e))
+    .filter((m): m is BlueprintMission => m !== null)
+    .map((m) => missionTitle(m))
+    .join(' ');
 
 /** Owners on the channels in view and (when set) the picked channels. */
 function scoped(r: BlueprintRow, chans: Set<string>): BlueprintOwner[] {
@@ -320,7 +334,8 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
   type Eval = { r: BlueprintRow; score: number; own: BlueprintOwner[]; owners: Set<string>; earn: BlueprintEarn[] | null; factions: Set<string>; byChars: BlueprintOwner[]; pass: Record<FacetId, boolean>; ownedOk: boolean; ownedAny: boolean; maybe: boolean };
   let evals: Eval[] = [];
   for (const r of rows) {
-    const score = matchScore(r, words);
+    const earn = earnFor(r, chans);
+    const score = matchScore(r, words, words.length ? missionText(data, earn) : '');
     if (!score) continue;
     const own = scoped(r, chans);
     const byChars = chars.size ? own.filter((o) => chars.has(o.character)) : own;
@@ -328,7 +343,6 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
     const srcs = new Set(byChars.flatMap((o) => o.sources.map(sourceId)));
     const inChan = r.channels.some((c) => chans.has(c)) || own.length > 0;
     const owners = new Set(own.map((o) => o.character));
-    const earn = earnFor(r, chans);
     const factions = factionsOf(earn);
     const pass: Record<FacetId, boolean> = {
       kind: !p.kind.length || p.kind.includes(r.kind),
@@ -344,8 +358,8 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
       earn: !p.earn.length || p.earn.includes(earnId(earn)),
       faction: !p.faction.length || [...factions].some((g) => p.faction.includes(g)),
     };
-    const ownedOk = p.owned === 'all' || (p.owned === 'owned' ? ownedAny : !ownedAny);
     const maybe = !ownedAny && r.maybe.some((o) => chans.has(o.channel) && (!chars.size || chars.has(o.character)));
+    const ownedOk = p.owned === 'all' || (p.owned === 'owned' ? ownedAny || (!!ctx.maybeOwned && maybe) : !ownedAny);
     evals.push({ r, score, own, owners, earn, factions, byChars, pass, ownedOk, ownedAny, maybe });
   }
   // Letters-in-order matches only when nothing matches as text.
@@ -402,7 +416,10 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
     if (!passAll(e)) continue;
     owned.all++;
     if (e.ownedAny) owned.owned++;
-    else owned.missing++;
+    else {
+      owned.missing++;
+      if (ctx.maybeOwned && e.maybe) owned.owned++;
+    }
     if (e.maybe) maybeN++;
   }
 
