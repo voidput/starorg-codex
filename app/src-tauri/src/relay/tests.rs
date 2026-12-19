@@ -1169,6 +1169,67 @@ fn needs_sign_in_tries_one_renewal_then_asks() {
     );
 }
 
+/// A [`FakeAuth`] whose renewal notes whether a publisher of `host` still ran after the link's
+/// grace time was over.
+#[derive(Default)]
+struct WatchingAuth {
+    inner: FakeAuth,
+    host: std::sync::OnceLock<RelayHost>,
+    past_grace: AtomicBool,
+}
+
+impl RelayAuth for WatchingAuth {
+    fn sign_in(
+        &self,
+        relay: &RelayAddress,
+        open: &dyn Fn(&str) -> Result<(), String>,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<TokenGrant, SignInFail> {
+        self.inner.sign_in(relay, open, cancel)
+    }
+
+    fn refresh(&self, relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, String> {
+        if let Some(h) = self.host.get() {
+            let s = h.state();
+            if s.run.is_some() && !s.live && s.lost_at.is_some_and(|t| t.elapsed() >= LINK_GRACE) {
+                self.past_grace.store(true, Ordering::Relaxed);
+            }
+        }
+        self.inner.refresh(relay, token)
+    }
+}
+
+#[test]
+fn the_end_of_the_grace_time_stops_before_a_renewal_runs() {
+    let relay = FakeRelay::default();
+    let auth = Arc::new(WatchingAuth::default());
+    let h = RelayHost::new(RelayDeps {
+        auth: auth.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    assert!(auth.host.set(h.clone()).is_ok());
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    {
+        // In one step for the watcher (it reads the publisher's status under the state lock):
+        // the link was lost longer ago than the grace time, and the relay asks for a sign-in.
+        let mut s = h.state();
+        relay.set_status(Status::NeedsSignIn);
+        s.live = false;
+        s.lost_at = Some(
+            Instant::now()
+                .checked_sub(LINK_GRACE + Duration::from_secs(1))
+                .expect("an instant before the grace time"),
+        );
+    }
+    until("the grace time's stop", || !h.is_running());
+    assert!(
+        !auth.past_grace.load(Ordering::Relaxed),
+        "a renewal ran with the publisher still up past the grace time"
+    );
+}
+
 #[test]
 fn events_carry_the_publisher_status() {
     let (h, relay, _) = host();

@@ -1147,11 +1147,15 @@ impl RelayHost {
         for (st, n) in events {
             self.emit(st, n);
         }
-        if let Some((relay, token)) = refresh {
-            self.renew(epoch, &relay, &token);
-        }
+        // The end of the grace time first: a renewal blocks (up to the sign-in's HTTP timeout)
+        // and must not keep a publisher up past it.
         if grace_over {
             self.reconcile();
+        }
+        if let Some((relay, token)) = refresh
+            && self.state().run.as_ref().is_some_and(|r| r.epoch == epoch)
+        {
+            self.renew(epoch, &relay, &token);
         }
         true
     }
