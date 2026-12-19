@@ -135,6 +135,16 @@ export function needsText(blocked: RelayBlock[] | null | undefined): string | nu
   return n.length ? `Still needed: ${n.map((b) => NEED_WORD[b]).join(', ')}.` : null;
 }
 
+/**
+ * The toast for a Sign out the backend answered with an error. With the relay in this build, the
+ * backend answers an error only after it signed out and stopped sharing: the sign-in could not be
+ * removed from the keyring (or the sign-out mark not saved). Only "not available" is no sign-out.
+ */
+export function signOutFailure(e: { code: string; message: string }): { tone: 'warning' | 'error'; title: string; detail: string } {
+  if (e.code === 'not-implemented') return { tone: 'error', title: 'Not signed out', detail: e.message };
+  return { tone: 'warning', title: 'Signed out, but the sign-in is still in the keyring', detail: e.message };
+}
+
 /** The drawer's three steps, each done or not: join (address, room, password or invite), sign in, data chosen. */
 export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean; signIn: boolean; data: boolean } {
   if (!s) return { join: false, signIn: false, data: false };

@@ -2,7 +2,7 @@
 // and when the drawer docks beside the page. Synthetic values only. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAWER_DOCK_MIN, drawerMode, needsText, relaySteps, setupNeeds } from '../src/lib/relay.ts';
+import { DRAWER_DOCK_MIN, drawerMode, needsText, relaySteps, setupNeeds, signOutFailure } from '../src/lib/relay.ts';
 
 test('setupNeeds keeps only what the user fills in, in backend order', () => {
   assert.deepEqual(setupNeeds(['telemetry_off', 'not_live', 'relay_off', 'no_address', 'no_room', 'signed_out', 'no_groups']), ['no_address', 'no_room', 'signed_out', 'no_groups']);
@@ -34,4 +34,19 @@ test('drawerMode docks only in a wide area', () => {
   assert.equal(drawerMode(1400), 'dock');
   assert.equal(drawerMode(DRAWER_DOCK_MIN - 1), 'overlay');
   assert.equal(drawerMode(700), 'overlay');
+});
+
+test('a Sign out answered with an error says it signed out and what is left', () => {
+  const kept = signOutFailure({
+    code: 'internal',
+    message: 'Signed out and sharing stopped, but the relay sign-in could not be removed from the keyring or the app folder.',
+  });
+  assert.equal(kept.tone, 'warning');
+  assert.equal(kept.title, 'Signed out, but the sign-in is still in the keyring');
+  assert.doesNotMatch(kept.title, /not signed out/i);
+  assert.match(kept.detail, /^Signed out and sharing stopped/);
+  // Only a build without the relay is no sign-out.
+  const off = signOutFailure({ code: 'not-implemented', message: 'Sharing with a relay is not available in this version.' });
+  assert.equal(off.tone, 'error');
+  assert.equal(off.title, 'Not signed out');
 });
