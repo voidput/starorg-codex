@@ -977,6 +977,11 @@ mod variants {
             "var_ship_b=Filler Hornetfly",
             "var_ship_c=Filler Moth",
             "var_ship_d=Filler Barge",
+            "var_rt_title=~mission(Contractor|FillerTitle)",
+            "var_rt_title2=  ~mission(title) ",
+            "var_rt_desc,P=~mission(Description)",
+            "var_rt_desc2=~mission(Title)~mission(Item)",
+            "var_mixed_title=~mission(Contractor|FillerTitle) - ~mission(Reward)",
         ] {
             bytes.extend_from_slice(format!("{l}\r\n").as_bytes());
         }
@@ -1358,6 +1363,49 @@ mod variants {
             |_| {},
         );
         assert!(!added(&g, &stock, "var_shared").contains("MISSION DETAILS"));
+    }
+
+    /// A title or description that is only `~mission(...)` placeholders is filled in by the
+    /// game at run time (guild-hall Local missions): it renders byte-identical to stock, with
+    /// no title tag and no MISSION DETAILS, while a normal title still gets its tags.
+    #[test]
+    fn runtime_mission_values_stay_stock() {
+        let with = |name: &str, title: &str, desc: &str| {
+            let mut c = contract(name, desc, 100.0);
+            c.title_key = Some(format!("@{title}"));
+            c
+        };
+        let (g, stock) = run_with(vec![
+            with("Var_Rt_A", "var_rt_title", "var_rt_desc"),
+            with("Var_Rt_B", "var_rt_title2", "var_rt_desc2"),
+            with("Var_Mixed", "var_mixed_title", "var_none"),
+            contract("Var_Plain", "var_shared", 150.0),
+        ]);
+        let out = StockIni::parse(render(&stock, &g).unwrap());
+        for key in [
+            "var_rt_title",
+            "var_rt_title2",
+            "var_rt_desc",
+            "var_rt_desc2",
+        ] {
+            assert_eq!(added(&g, &stock, key), "", "{key}");
+            let line = stock.find(key).unwrap();
+            assert_eq!(out.key_at(line), stock.key_at(line), "{key}");
+            assert_eq!(out.value_at(line), stock.value_at(line), "{key}");
+        }
+        let titles = g.coverage.get(Category::MissionTitles);
+        assert_eq!(titles.left_for(Reason::RuntimeText), 2);
+        let descs = g.coverage.get(Category::MissionDescriptions);
+        assert_eq!(descs.left_for(Reason::RuntimeText), 2);
+        // A normal title and description keep their text.
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[150 Rep]</EM4>");
+        assert!(added(&g, &stock, "var_shared").contains("MISSION DETAILS"));
+        // Text around the placeholders (" - ") is not a runtime value: unchanged behaviour.
+        assert_eq!(
+            added(&g, &stock, "var_mixed_title"),
+            " <EM4>[100 Rep]</EM4>"
+        );
+        assert!(added(&g, &stock, "var_none").contains("MISSION DETAILS"));
     }
 
     mod spawns {

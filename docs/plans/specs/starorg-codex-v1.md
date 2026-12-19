@@ -2,7 +2,7 @@
 title: StarOrg Codex v1
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-11-15
+updated: 2026-12-19
 ---
 
 # StarOrg Codex v1
@@ -1115,6 +1115,9 @@ Hard rules:
 - A key that is used as a title by any contract never receives a description body.
 - A key equal to `LOC_EMPTY` or missing from stock is skipped.
 - A format key (its stock value has `%s`-style specifiers) is skipped (section 7.3).
+- A key whose stock value is only `~mission(...)` placeholders and whitespace (the game fills
+  it in at run time, e.g. `Local_description = ~mission(Description)`) is left as stock, for
+  every generator (coverage reason `runtime-text`); merge drops any generated value for it.
 - Trailing `\n` escapes and spaces are trimmed from a title before tags are appended.
 
 ### 6.3 Title tags

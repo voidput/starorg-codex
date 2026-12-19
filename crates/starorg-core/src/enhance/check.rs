@@ -7,7 +7,7 @@
 
 pub use crate::validate::{
     FileError, MAX_LEN, Rule, Tokens, WARN_LEN, added_text_ok, check_file, check_file_with,
-    is_format_value, percent_rule_ok, raw_loc_refs, tokens,
+    is_format_value, is_runtime_mission_value, percent_rule_ok, raw_loc_refs, tokens,
 };
 use crate::validate::{Op, check_value};
 
