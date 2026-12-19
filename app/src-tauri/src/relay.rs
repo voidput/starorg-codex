@@ -41,6 +41,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// Why sharing stopped at [`RelayHost::shutdown`].
+const CLOSING: &str = "the app is closing";
+
 /// A live link lost for longer than this stops sharing (a short reconnect does not).
 pub const LINK_GRACE: Duration = Duration::from_secs(15);
 /// The token is renewed this long before it expires.
@@ -396,6 +399,8 @@ struct State {
     /// The highest stream session known to have ended ([`RelayFeed::Ended`]): a link state,
     /// frame or Game.log value of it or an older one is dropped ([`RelayTap`]).
     ended: u64,
+    /// The app is closing ([`RelayHost::shutdown`]): nothing starts any more.
+    closed: bool,
 }
 
 impl State {
@@ -498,6 +503,7 @@ impl RelayHost {
                     log: Vec::new(),
                     inputs: 0,
                     ended: 0,
+                    closed: false,
                 }),
                 emit: Mutex::new(None),
                 reconciling: Mutex::new(()),
@@ -628,7 +634,7 @@ impl RelayHost {
                     s.live = true;
                     s.lost_at = None;
                     s.inputs += 1;
-                    !was && s.run.is_none()
+                    !was && s.run.is_none() && !s.closed
                 };
                 // Off the stream's own thread: a start reads config.toml and the keyring.
                 if start {
@@ -710,10 +716,13 @@ impl RelayHost {
         self.stop_locked(&mut s, "dropped by the test");
     }
 
-    /// App exit: close the connection.
+    /// App exit: close the connection, for good. A reconcile in flight, a settings change, a
+    /// sign-in or a live stream that comes after never starts sharing again.
     pub fn shutdown(&self) {
         let mut s = self.state();
-        self.stop_locked(&mut s, "the app is closing");
+        s.closed = true;
+        s.inputs += 1;
+        self.stop_locked(&mut s, CLOSING);
     }
 
     // -- secrets ------------------------------------------------------------------------
@@ -930,12 +939,22 @@ impl RelayHost {
         let _one = lock(&self.inner.reconciling);
         let event = loop {
             let (inputs, telemetry_on, live) = {
-                let s = self.state();
+                let mut s = self.state();
+                if s.closed {
+                    break self
+                        .stop_locked(&mut s, CLOSING)
+                        .then_some((Status::Off, 0));
+                }
                 (s.inputs, s.telemetry_on, s.live_ok())
             };
             let prefs = self.load_prefs();
             let eval = self.evaluate(telemetry_on, live, &prefs, false);
             let mut s = self.state();
+            if s.closed {
+                break self
+                    .stop_locked(&mut s, CLOSING)
+                    .then_some((Status::Off, 0));
+            }
             if s.inputs != inputs {
                 continue;
             }
@@ -953,6 +972,9 @@ impl RelayHost {
     }
 
     fn apply_locked(&self, s: &mut State, p: Plan) -> Option<(Status, u64)> {
+        if s.closed {
+            return None;
+        }
         let key = RunKey {
             origin: p.relay.origin().to_string(),
             room: p.room.clone(),

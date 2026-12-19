@@ -233,6 +233,7 @@ fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
         ("nothing changed", None),
         ("stream ended", Some(|h| h.feed(RelayFeed::Ended))),
         ("telemetry off", Some(|h| h.note_telemetry_on(false))),
+        ("app closing", Some(|h| h.shutdown())),
     ];
     for (name, stop) in stops {
         let relay = FakeRelay::default();
@@ -271,6 +272,30 @@ fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
             "{name}: no start after the stop"
         );
     }
+}
+
+#[test]
+fn shutdown_is_for_good() {
+    let (h, relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    h.shutdown();
+    assert!(!h.is_running());
+    // Everything that would start sharing, after the app began to close.
+    h.reconcile();
+    h.feed(RelayFeed::Link(false));
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    h.set_telemetry_on(true);
+    save(&h, settings(true, RELAY, "bravo", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    h.retry();
+    assert!(!h.is_running(), "sharing started after shutdown");
+    assert_eq!(relay.seen().spawned, 1);
 }
 
 /// Every condition of a share but the live stream.
