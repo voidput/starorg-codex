@@ -446,6 +446,20 @@ struct DoorRecord {
     value: String,
 }
 
+/// What Sign out's removal of the token did ([`RelayHost::forget_token`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Forgot {
+    /// Gone from every place, and the relays signed out of are marked.
+    Gone,
+    /// Gone from every place; the marks could not be saved (not needed: nothing is left).
+    GoneUnmarked,
+    /// Still in the keyring (or the file); marked as signed out of, so never used.
+    Kept,
+    /// Still in the keyring, and the marks could not be saved: ignored until the app closes,
+    /// then the keyring may give it back as a sign-in.
+    KeptUnmarked,
+}
+
 /// A kept token, bound to its relay.
 struct KeptToken {
     token: ClientToken,
@@ -1028,35 +1042,39 @@ impl RelayHost {
     /// Sign out's write: the relays signed out of are marked first (the token kept now, as
     /// last read, and the relay in Settings; every relay when the token was never read), then
     /// the token is removed from every place it may be. Marked in memory even when the marks
-    /// cannot be saved. An error names what failed, never a secret.
-    fn forget_token(&self, prefs: &RelayPrefs) -> Result<(), String> {
+    /// cannot be saved. Never names a secret.
+    fn forget_token(&self, prefs: &RelayPrefs) -> Result<Forgot, String> {
         if !self.available() {
             return Err(NOT_AVAILABLE.into());
         }
         let mut c = lock(&self.inner.secrets);
         c.token_writes += 1;
         let mut marks = self.signed_out_marks(&mut c);
-        match &c.token {
-            Some(Some(raw)) => {
-                if let Some(k) = Self::parse_kept(raw) {
-                    mark_out(&mut marks, &k.origin);
-                }
-            }
-            Some(None) => {}
-            None => mark_out(&mut marks, ANY_RELAY),
+        // The relay of the token kept now, when it was read and named one.
+        let origin = match &c.token {
+            Some(Some(raw)) => Self::parse_kept(raw).map(|k| k.origin),
+            _ => None,
+        };
+        match (&c.token, &origin) {
+            (_, Some(o)) => mark_out(&mut marks, o),
+            // Never read: it may be for any relay.
+            (None, None) => mark_out(&mut marks, ANY_RELAY),
+            _ => {}
         }
         if let Ok(r) = RelayAddress::parse_setting(&prefs.address) {
             mark_out(&mut marks, r.origin());
         }
         let saved = self.deps().signed_out.save(&marks);
-        c.signed_out = Some(marks);
         let deleted = self.deps().tokens.delete(Slot::RelayToken);
+        c.signed_out = Some(marks);
         c.token = deleted.is_ok().then_some(None);
-        match (deleted, saved) {
-            (Ok(()), Ok(())) => Ok(()),
-            (Err(_), _) => Err("the keyring or the app folder".into()),
-            (Ok(()), Err(_)) => Err("the app folder (the sign-out mark)".into()),
-        }
+        Ok(match (deleted, saved) {
+            (Ok(()), Ok(())) => Forgot::Gone,
+            // Gone: the mark is not needed.
+            (Ok(()), Err(_)) => Forgot::GoneUnmarked,
+            (Err(_), Ok(())) => Forgot::Kept,
+            (Err(_), Err(_)) => Forgot::KeptUnmarked,
+        })
     }
 
     /// A new sign-in or pasted token for `relay` was kept: `relay` is no longer signed out
@@ -2140,27 +2158,44 @@ impl RelayHost {
             let mut s = self.state();
             s.signin_error = None;
             match forgotten {
-                Ok(()) => {
+                Ok(Forgot::Gone) => {
                     s.note(LogLevel::Info, "Telemetry relay: signed out".into());
                     Ok(())
                 }
-                Err(place) => {
+                Ok(Forgot::GoneUnmarked) => {
                     s.note(
                         LogLevel::Warn,
-                        format!(
-                            "Telemetry relay: signed out, but the sign-in could not be removed \
-                             from {place}; it stays unused and its removal is tried again"
-                        ),
+                        "Telemetry relay: signed out; the sign-out mark could not be saved in \
+                         the app folder (not needed: the sign-in is gone)"
+                            .into(),
+                    );
+                    Ok(())
+                }
+                Ok(Forgot::Kept) => {
+                    s.note(
+                        LogLevel::Warn,
+                        "Telemetry relay: signed out, but the sign-in could not be removed \
+                         from the keyring or the app folder; it stays unused and its removal \
+                         is tried again at Retry and at the next start"
+                            .into(),
                     );
                     Err(err(
                         ErrorCode::Internal,
-                        format!(
-                            "Signed out and sharing stopped, but the relay sign-in could not be \
-                             removed from {place}. It will not be used; the app tries to remove \
-                             it again."
-                        ),
+                        "Signed out and sharing stopped, but the relay sign-in could not be \
+                         removed from the keyring or the app folder. It will not be used; the \
+                         app tries to remove it again at Retry and at the next start.",
                     ))
                 }
+                Ok(Forgot::KeptUnmarked) => {
+                    let msg = "Signed out and sharing stopped, but the relay sign-in could not \
+                               be removed from the keyring, and the sign-out could not be saved \
+                               in the app folder. After the app restarts the sign-in may be \
+                               used again: remove the relay-token entry of starorg-codex from \
+                               the keyring by hand.";
+                    s.note(LogLevel::Warn, format!("Telemetry relay: {msg}"));
+                    Err(err(ErrorCode::Internal, msg))
+                }
+                Err(e) => Err(err(ErrorCode::Internal, e)),
             }
         })?;
         Ok(self.status())

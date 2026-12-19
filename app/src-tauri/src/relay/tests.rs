@@ -2093,6 +2093,57 @@ fn gamelog_feed_carries_only_what_the_filter_reads() {
 // Sign out's marks, its messages, and the renewal thread
 // ---------------------------------------------------------------------------------------
 
+/// Signed-out marks that can be read but never saved (a read-only data folder).
+#[derive(Default)]
+struct ReadOnlyMarks(MemorySignedOut);
+
+impl SignedOutStore for ReadOnlyMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        self.0.load()
+    }
+    fn save(&self, _: &[String]) -> Result<(), String> {
+        Err("read-only (synthetic)".into())
+    }
+}
+
+#[test]
+fn a_sign_out_whose_mark_cannot_be_saved_says_what_it_means() {
+    // The token is gone: the mark is not needed, and Sign out is done.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: Arc::new(ReadOnlyMarks::default()),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let s = h.sign_out().expect("the token is gone: signed out");
+    assert!(!s.sign_in.signed_in);
+    assert!(!h.is_running());
+    assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
+
+    // The keyring keeps it and the mark cannot be saved: no promise that it is never used.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(KeepingStore::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: Arc::new(ReadOnlyMarks::default()),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    tokens.refuse.store(true, Ordering::SeqCst);
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!e.message.contains("will not be used"), "{}", e.message);
+    assert!(e.message.contains("restarts"), "{}", e.message);
+    assert!(e.message.contains("by hand"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.is_running());
+}
+
 /// Signed-out marks whose reads fail while `fail` is set (a file another process holds).
 #[derive(Default)]
 struct FlakyMarks {
