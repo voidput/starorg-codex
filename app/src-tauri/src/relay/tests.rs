@@ -1341,6 +1341,89 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
     assert!(!h.status().sign_in.signed_in);
 }
 
+#[test]
+fn the_marks_keep_every_other_relay_signed_out_when_one_signs_in_again() {
+    const X: &str = "https://other.example.org";
+    let mut marks = Vec::new();
+    mark_out(&mut marks, X);
+    assert!(marked_out(&marks, Some(X)) && !marked_out(&marks, Some(ORIGIN)));
+    // Every relay: none let out, a relay not known too.
+    mark_out(&mut marks, ANY_RELAY);
+    assert!(marked_out(&marks, Some(ORIGIN)) && marked_out(&marks, None));
+    // One signs in again: only that one is let out.
+    mark_in(&mut marks, ORIGIN);
+    assert!(!marked_out(&marks, Some(ORIGIN)));
+    assert!(marked_out(&marks, Some(X)) && marked_out(&marks, None));
+    assert!(marked_out(&marks, Some("https://third.example.org")));
+    // Signed out of again: back in.
+    mark_out(&mut marks, ORIGIN);
+    assert!(marked_out(&marks, Some(ORIGIN)));
+    // Without a mark for every relay, a sign-in just takes its own mark away.
+    let mut marks = vec![X.to_string()];
+    mark_in(&mut marks, ORIGIN);
+    assert_eq!(marks, vec![X.to_string()]);
+    mark_in(&mut marks, X);
+    assert!(marks.is_empty());
+}
+
+/// Signed-out marks whose file cannot be read until it is written again.
+#[derive(Default)]
+struct UnreadableMarks {
+    saved: Mutex<Option<Vec<String>>>,
+}
+
+impl SignedOutStore for UnreadableMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        lock(&self.saved).clone().ok_or_else(|| "unreadable".into())
+    }
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        *lock(&self.saved) = Some(origins.to_vec());
+        Ok(())
+    }
+}
+
+#[test]
+fn a_sign_in_over_unreadable_marks_keeps_every_other_relay_signed_out() {
+    const X: &str = "https://other.example.org";
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let marks = Arc::new(UnreadableMarks::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The marks (which may have named X) cannot be read; the user signs in to this relay.
+    ready(&h);
+    h.reconcile();
+    assert!(h.status().sign_in.signed_in);
+    assert!(h.is_running());
+    let saved = lock(&marks.saved).clone().expect("written by the sign-in");
+    assert!(
+        saved.iter().any(|m| m == ANY_RELAY),
+        "every other relay let in: {saved:?}"
+    );
+    // A keyring that held X's token through a Sign out the marks no longer name gives it back:
+    // still signed out of X, and it is removed again.
+    let x = RelayAddress::parse_setting(X).unwrap();
+    let rec = serde_json::to_string(&TokenRecord {
+        origin: x.origin().to_string(),
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    tokens.set(Slot::RelayToken, &rec).unwrap();
+    save(&h, settings(true, X, "alpha", ship()), Some(PASSWORD));
+    h.retry();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in, "X counted as signed in");
+    assert!(s.sign_in.token_relay.is_none());
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_none(),
+        "not removed again"
+    );
+    assert!(!h.is_running());
+}
+
 /// A host over the real keyring-or-file store, its keyring a stand-in
 /// ([`crate::tokens::StandIn`]), with the relay ready and sharing.
 fn over_keyring(

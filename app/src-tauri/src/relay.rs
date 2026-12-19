@@ -299,8 +299,48 @@ impl RelayConfigStore for MemoryConfig {
 /// Opens a URL in the system browser.
 pub type Browser = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
-/// In the signed-out marks: every relay (Sign out could not tell which relay the token was for).
+/// In the signed-out marks: every relay (Sign out could not tell which relay the token was for,
+/// or the marks could not be read), but those let out of it ([`LET_IN`]).
 const ANY_RELAY: &str = "*";
+
+/// In the signed-out marks, before an origin: that relay was signed in to again since the mark
+/// for every relay ([`ANY_RELAY`]).
+const LET_IN: char = '!';
+
+/// Whether the marks say the relay of `origin` (`None`: a token whose relay is not known) is
+/// signed out of.
+fn marked_out(marks: &[String], origin: Option<&str>) -> bool {
+    let let_in = |o: &str| marks.iter().any(|m| m.strip_prefix(LET_IN) == Some(o));
+    match origin {
+        Some(o) => {
+            marks.iter().any(|m| m == o) || (marks.iter().any(|m| m == ANY_RELAY) && !let_in(o))
+        }
+        None => marks.iter().any(|m| m == ANY_RELAY),
+    }
+}
+
+/// Mark `origin` (or [`ANY_RELAY`]: every relay, none let out) as signed out of.
+fn mark_out(marks: &mut Vec<String>, origin: &str) {
+    if origin == ANY_RELAY {
+        marks.retain(|m| !m.starts_with(LET_IN));
+    } else {
+        marks.retain(|m| m.strip_prefix(LET_IN) != Some(origin));
+    }
+    if !marks.iter().any(|m| m == origin) {
+        marks.push(origin.to_string());
+    }
+}
+
+/// Sign `origin` in again: its own mark goes, and it is let out of a mark for every relay.
+fn mark_in(marks: &mut Vec<String>, origin: &str) {
+    marks.retain(|m| m != origin);
+    if marks.iter().any(|m| m == ANY_RELAY) {
+        let entry = format!("{LET_IN}{origin}");
+        if !marks.contains(&entry) {
+            marks.push(entry);
+        }
+    }
+}
 
 /// The relays signed out of ([`RelayHost::sign_out`]): their origins, kept in the app's own
 /// data, never in the keyring (a keyring that did not answer the delete must not be the one
@@ -971,9 +1011,7 @@ impl RelayHost {
     /// Whether `raw`, a kept token record, is for a relay signed out of.
     fn signed_out_of(&self, c: &mut SecretCache, raw: &Secret) -> bool {
         let origin = Self::parse_kept(raw).map(|k| k.origin);
-        self.signed_out_marks(c)
-            .iter()
-            .any(|m| m == ANY_RELAY || Some(m) == origin.as_ref())
+        marked_out(&self.signed_out_marks(c), origin.as_deref())
     }
 
     /// Sign out's write: the relays signed out of are marked first (the token kept now, as
@@ -987,22 +1025,17 @@ impl RelayHost {
         let mut c = lock(&self.inner.secrets);
         c.token_writes += 1;
         let mut marks = self.signed_out_marks(&mut c);
-        let mut add = |o: String| {
-            if !marks.contains(&o) {
-                marks.push(o);
-            }
-        };
         match &c.token {
             Some(Some(raw)) => {
                 if let Some(k) = Self::parse_kept(raw) {
-                    add(k.origin);
+                    mark_out(&mut marks, &k.origin);
                 }
             }
             Some(None) => {}
-            None => add(ANY_RELAY.to_string()),
+            None => mark_out(&mut marks, ANY_RELAY),
         }
         if let Ok(r) = RelayAddress::parse_setting(&prefs.address) {
-            add(r.origin().to_string());
+            mark_out(&mut marks, r.origin());
         }
         let saved = self.deps().signed_out.save(&marks);
         c.signed_out = Some(marks);
@@ -1018,17 +1051,16 @@ impl RelayHost {
     /// A new sign-in or pasted token for `relay` was kept: `relay` is no longer signed out
     /// of. With the cache's lock held, right after the write. When the marks cannot be saved
     /// they stay as they are (the new token is ignored until a sign-in that can save them).
+    /// Every other relay stays as it was: a mark for all of them ([`ANY_RELAY`], also what
+    /// marks that cannot be read count as) stays, with `relay` let out of it.
     fn unmark_locked(&self, c: &mut SecretCache, relay: &RelayAddress) -> Result<(), String> {
         if !self.available() {
             return Err(NOT_AVAILABLE.into());
         }
         let marks = self.signed_out_marks(c);
-        let left: Vec<String> = marks
-            .iter()
-            .filter(|m| *m != ANY_RELAY && *m != relay.origin())
-            .cloned()
-            .collect();
-        if left.len() == marks.len() && c.signed_out.is_some() {
+        let mut left = marks.clone();
+        mark_in(&mut left, relay.origin());
+        if left == marks && c.signed_out.is_some() {
             return Ok(());
         }
         self.deps().signed_out.save(&left)?;

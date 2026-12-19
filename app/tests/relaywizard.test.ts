@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   WIZARD_STEPS,
   closeText,
+  doorChecking,
   doorKept,
   entryLabel,
   finishLabel,
@@ -93,6 +94,24 @@ test('room: a password, or a kept password or invite for this relay and room', (
   // Another room typed: the kept invite does not belong to it.
   assert.equal(doorKept(invite, { ...d, room: 'bravo' }), false);
   assert.match(missingFor('room', invite, { ...d, room: 'bravo' })!, /password/);
+});
+
+test('room: while the keyring is being read for another caller, neither "kept" nor "enter the password"', () => {
+  const base: RelayStatus = { ...off, origin: 'https://relay.example.org', host: 'relay.example.org', settings: { ...off.settings, address: 'https://relay.example.org', room: 'alpha' } };
+  const checking: RelayStatus = { ...base, door: null, sign_in: { ...base.sign_in, checking: true } };
+  const d = { ...initialDraft(checking) };
+  assert.equal(doorChecking(checking, d), true);
+  const m = missingFor('room', checking, d)!;
+  assert.match(m, /Checking/);
+  assert.doesNotMatch(m, /Enter the room password/);
+  // A password typed: Next is allowed as always.
+  assert.equal(missingFor('room', checking, { ...d, password: 'synthetic-pass' }), null);
+  // Another room typed: nothing kept can belong to it, so the password is asked for.
+  assert.equal(doorChecking(checking, { ...d, room: 'bravo' }), false);
+  assert.match(missingFor('room', checking, { ...d, room: 'bravo' })!, /Enter the room password/);
+  // The check is over: as before.
+  assert.equal(doorChecking(base, d), false);
+  assert.match(missingFor('room', base, d)!, /Enter the room password/);
 });
 
 test('sign-in: waiting gates Next; the step is skipped forward when signed in, never backward', () => {
