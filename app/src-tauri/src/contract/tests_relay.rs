@@ -368,3 +368,42 @@ fn nothing_relay_related_in_the_cli_or_mcp_server() {
         );
     }
 }
+
+#[test]
+fn a_relay_command_never_writes_the_live_telemetry_switch() {
+    // The telemetry settings command is the only writer: a relay command (the status poll
+    // above all) that read the switch before it went off must not turn it back on.
+    let b = MockBackend::default();
+    let ptu = b
+        .telemetry_status()
+        .unwrap()
+        .channels
+        .into_iter()
+        .find(|c| c.offered)
+        .unwrap();
+    b.telemetry_configure(super::telemetry::TelemetryConfigureRequest {
+        target: Some(ChannelRef {
+            install: ptu.install,
+            channel: ptu.channel,
+        }),
+        settings: super::telemetry::TelemetrySettings {
+            enabled: true,
+            port: 50051,
+            triggers: false,
+            record: false,
+            gamelog: false,
+            people: false,
+            sessions: false,
+            missions: false,
+        },
+        replace_other: false,
+    })
+    .unwrap();
+    assert!(b.relay_telemetry_on());
+    assert!(b.relay_status().unwrap().telemetry_on);
+    // The switch-off reached the host after this command read the switch as on.
+    b.relay_host().set_telemetry_on(false);
+    let s = b.relay_status().unwrap();
+    assert!(!s.telemetry_on);
+    assert!(s.blocked_by.contains(&RelayBlock::TelemetryOff));
+}

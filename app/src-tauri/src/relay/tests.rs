@@ -275,6 +275,24 @@ fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
 }
 
 #[test]
+fn only_a_change_counts_as_an_input() {
+    // The status poll and a stream that says "connected" again must not keep a reconcile in
+    // flight reading again.
+    let (h, _, _) = host();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let before = h.state().inputs;
+    for _ in 0..3 {
+        h.note_telemetry_on(true);
+        h.feed(RelayFeed::Link(true));
+    }
+    assert_eq!(h.state().inputs, before);
+    h.note_telemetry_on(false);
+    assert_eq!(h.state().inputs, before + 1);
+}
+
+#[test]
 fn shutdown_is_for_good() {
     let (h, relay, _) = host();
     ready(&h);

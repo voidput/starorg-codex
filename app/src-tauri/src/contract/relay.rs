@@ -322,14 +322,15 @@ pub struct RelayPendingLink {
 pub trait RelayBackend {
     /// The relay host of this backend.
     fn relay_host(&self) -> &crate::relay::RelayHost;
-    /// Settings -> Advanced -> Experimental -> Live telemetry is on.
+    /// Settings -> Advanced -> Experimental -> Live telemetry is on (read once at start; the
+    /// host learns every later change from the telemetry settings command).
     fn relay_telemetry_on(&self) -> bool;
 
-    /// The host with the current Live telemetry switch.
+    /// The host. A relay command never writes the Live telemetry switch into it: a value read
+    /// here could be older than a switch-off the telemetry settings command just gave the
+    /// host (`RelayHost::set_telemetry_on`, the only writer besides the start).
     fn relay(&self) -> &crate::relay::RelayHost {
-        let h = self.relay_host();
-        h.note_telemetry_on(self.relay_telemetry_on());
-        h
+        self.relay_host()
     }
     /// Settings, sign-in, connection, what is sent and why not (reads the keyring only once
     /// an address is set).

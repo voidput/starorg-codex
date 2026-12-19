@@ -559,11 +559,14 @@ impl RelayHost {
         &self.inner.links
     }
 
-    /// Remember the Live telemetry switch without acting on it.
+    /// Remember the Live telemetry switch without acting on it. Counted as an input only when
+    /// it changed (a reconcile in flight reads again only for a real change).
     pub fn note_telemetry_on(&self, on: bool) {
         let mut s = self.state();
-        s.telemetry_on = on;
-        s.inputs += 1;
+        if s.telemetry_on != on {
+            s.telemetry_on = on;
+            s.inputs += 1;
+        }
     }
 
     /// The Live telemetry switch changed (or the app started): start or stop.
@@ -633,7 +636,9 @@ impl RelayHost {
                     let was = s.live;
                     s.live = true;
                     s.lost_at = None;
-                    s.inputs += 1;
+                    if !was {
+                        s.inputs += 1;
+                    }
                     !was && s.run.is_none() && !s.closed
                 };
                 // Off the stream's own thread: a start reads config.toml and the keyring.
