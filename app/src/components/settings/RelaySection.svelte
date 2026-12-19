@@ -14,6 +14,8 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import LogIn from '@lucide/svelte/icons/log-in';
+  import Play from '@lucide/svelte/icons/play';
+  import Square from '@lucide/svelte/icons/square';
   import { untrack } from 'svelte';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
@@ -142,14 +144,26 @@
     <Skeleton class="h-12 w-full" />
   {:else}
     <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {RELAY_WARNING}</p>
-    <SwitchRow
-      id="{uid}-enabled"
-      label="Share with a relay"
-      hint="Sends only the groups you turn on below, only while the game streams to the Live telemetry screen. Turning this off also removes the relay sign-in from this computer."
-      checked={st.settings.enabled}
-      disabled={relay.busy}
-      onchange={(v) => void setEnabled(v)}
-    />
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" role="group" aria-labelledby="{uid}-enabled">
+      <div class="grid min-w-48 flex-1 gap-0.5">
+        <span id="{uid}-enabled" class="flex flex-wrap items-center gap-2 text-[12.5px] font-medium">
+          Sharing
+          <ToneBadge tone={st.settings.enabled ? 'success' : 'muted'} label={st.settings.enabled ? 'On' : 'Off'} />
+        </span>
+        <span class="text-muted-foreground text-[12px]">
+          {#if st.settings.enabled}
+            Sends only the groups turned on below, only while the game streams. Stopping also removes the relay sign-in from this computer.
+          {:else}
+            Nothing is sent. Starting sends only the groups you turn on below, only while the game streams.
+          {/if}
+        </span>
+      </div>
+      {#if st.settings.enabled}
+        <Button size="sm" variant="outline" disabled={relay.busy} onclick={() => void setEnabled(false)}><Square aria-hidden="true" /> Stop sharing</Button>
+      {:else}
+        <Button size="sm" disabled={relay.busy} onclick={() => void setEnabled(true)}><Play aria-hidden="true" /> Start sharing</Button>
+      {/if}
+    </div>
 
     <div class="grid gap-2 text-[12px]">
       <div class="grid gap-1">
