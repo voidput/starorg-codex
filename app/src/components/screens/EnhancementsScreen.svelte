@@ -370,11 +370,11 @@
     <div class="flex flex-wrap items-center gap-x-2 gap-y-2" role="toolbar" aria-label="Enhancement settings">
       <div class="flex flex-wrap items-center gap-2">
         <label class="text-muted-foreground text-[12px]" for="enh-preset">Preset</label>
-        <SelectField id="enh-preset" ariaLabel="Preset (sets every switch; nothing is saved until Save)" options={presets} value={d.preset} placeholder="Custom" onchange={(v) => usePreset(v)} class="w-40" />
+        <SelectField id="enh-preset" ariaLabel="Preset (sets every switch, keeps where component name tags go; nothing is saved until Save)" options={presets} value={d.preset} placeholder="Custom" onchange={(v) => usePreset(v)} class="w-40" />
         {#if otherChannels.length}
           <SelectField ariaLabel="Copy the settings of another channel (nothing is saved until Save)" options={otherChannels} value={null} placeholder="Copy settings from…" onchange={(v) => copyFrom(v)} class="w-48" />
         {/if}
-        <span class="text-muted-foreground text-[12px]" aria-hidden="true">Replaces all switches; not saved until Save.</span>
+        <span class="text-muted-foreground text-[12px]" aria-hidden="true">Replaces all switches; component name tags stay where they are. Not saved until Save.</span>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <span class={cn('text-[12px] whitespace-nowrap', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>

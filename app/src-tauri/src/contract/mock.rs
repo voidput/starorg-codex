@@ -5,6 +5,7 @@
 //! (`Pilot_A`, `Alt_B`; geids `1000000000001`...), and all text is invented: no CIG prose.
 
 use super::mock_patch_repos::{self as repos, RepoMock};
+use super::schema::preset_with_placement;
 pub use super::schema::{preset_profile, profile_schema};
 use super::types::*;
 use super::{Backend, Progress};
@@ -219,10 +220,10 @@ fn channel(name: &str, build: Build, status: ApplyState) -> ChannelSummary {
     }
 }
 
-/// The profile setup writes: the preset, with every built-in patch listed in
-/// `patches_disabled` when "Fix known text bugs" is off.
+/// The profile setup writes: the preset with the chosen component tag placement, and every
+/// built-in patch listed in `patches_disabled` when "Fix known text bugs" is off.
 fn setup_profile(req: &SetupRequest) -> Profile {
-    let mut p = preset_profile(req.preset);
+    let mut p = preset_with_placement(req.preset, req.component_tag_placement);
     if !req.fix_known_bugs {
         p.patches_disabled = builtin_patches().into_iter().map(|x| x.id).collect();
     }
@@ -1957,7 +1958,7 @@ impl Backend for MockBackend {
     fn build_preview(&self, req: PreviewRequest) -> CmdResult<Vec<PreviewItem>> {
         let profile = match (req.profile, req.preset) {
             (Some(p), _) => p,
-            (None, Some(p)) => preset_profile(p),
+            (None, Some(p)) => preset_with_placement(p, req.component_tag_placement),
             (None, None) => self.get_profile(req.target)?,
         };
         Ok(preview(&profile))

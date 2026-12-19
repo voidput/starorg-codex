@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STEPS, blocker, defaultPrefs, emptyDraft, loadDraft, prefsFrom, prefsSummary, withPrefs } from '../src/components/wizard/draft.svelte.ts';
+import { STEPS, TAG_PLACEMENTS, blocker, defaultPrefs, emptyDraft, keptChannels, keptNote, loadDraft, placementSummary, prefsFrom, prefsSummary, request, withPrefs } from '../src/components/wizard/draft.svelte.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const settings = samples.get_settings;
@@ -88,4 +88,54 @@ test('Review says what the update check sends', () => {
   assert.match(off.find((r) => r.label === 'Patch repositories')!.value, /names only the repository/);
   const noRepos = prefsSummary({ ...defaultPrefs(false), patch_repos: false }, false);
   assert.equal(noRepos.find((r) => r.label === 'Patch repositories')!.value, 'Off (no request)');
+});
+
+test('the wizard starts with component name tags after the name, and setup gets the choice', () => {
+  const d = emptyDraft();
+  assert.equal(d.component_tag_placement, 'suffix', 'the wizard default (presets and older callers stay prefix)');
+  const install = samples.overview_first_run.installs[0];
+  assert.equal(request(d, install).component_tag_placement, 'suffix', 'sent explicitly, never left to the Rust default');
+  d.component_tag_placement = 'prefix';
+  const req = request(d, install);
+  assert.equal(req.component_tag_placement, 'prefix');
+  assert.equal(req.preset, d.preset, 'the preset is sent as before');
+  assert.deepEqual(TAG_PLACEMENTS.map((t) => t.id), ['suffix', 'prefix'], 'the default is listed first');
+  assert.equal(placementSummary('prefix'), 'Before the name ([M-S2-C] Bracer)');
+  assert.equal(placementSummary('suffix'), 'After the name (Bracer [M-S2-C])');
+});
+
+test('a draft saved before the tag placement was asked resumes with the wizard default (after the name)', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const before = g.localStorage;
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  try {
+    // Nothing was chosen yet, so the new default applies.
+    const { component_tag_placement: _, ...old } = emptyDraft();
+    store.set('starorg:setup-draft', JSON.stringify({ ...old, preset: 'minimal', reached: 2 }));
+    const d = loadDraft()!;
+    assert.equal(d.component_tag_placement, 'suffix');
+    assert.equal(d.preset, 'minimal');
+    // A saved choice is kept.
+    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), component_tag_placement: 'prefix' }));
+    assert.equal(loadDraft()!.component_tag_placement, 'prefix');
+  } finally {
+    g.localStorage = before;
+  }
+});
+
+test('a ticked channel that is already set up keeps its settings, and Review says so', () => {
+  const base = samples.overview_first_run.installs[0];
+  const [a, b] = base.channels;
+  assert.ok(a && b, 'the sample has two channels');
+  const install = { ...base, channels: [{ ...a, set_up: true }, { ...b, set_up: false }] };
+  const d = emptyDraft();
+  assert.deepEqual(keptChannels(d, install), [], 'nothing ticked');
+  d.channels[a.channel] = { consent: true, switch_language: false };
+  d.channels[b.channel] = { consent: true, switch_language: false };
+  assert.deepEqual(keptChannels(d, install), [a.channel]);
+  assert.match(keptNote([a.channel])!, new RegExp(`^${a.channel} is already set up and keeps its current settings`));
+  assert.match(keptNote(['LIVE', 'PTU'])!, /^LIVE and PTU are already set up and keep their/);
+  assert.equal(keptNote([]), null);
+  assert.deepEqual(keptChannels(d, null), []);
 });

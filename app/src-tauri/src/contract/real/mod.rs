@@ -2301,9 +2301,12 @@ impl Backend for RealBackend {
         } else {
             convert::builtin_patch_ids(&all)
         };
-        let eprof =
+        let mut eprof =
             starorg_core::enhance::profile::Profile::preset(convert::preset_name(req.preset))
                 .map_err(internal)?;
+        // The same placement setup writes, so the review counts what apply will do.
+        eprof.tags.components.placement =
+            convert::placement_name(req.component_tag_placement).into();
         for c in wanted {
             let ch = f.channel(&c.channel)?;
             let (lang, value) = Self::language(ch);
@@ -2412,9 +2415,12 @@ impl Backend for RealBackend {
             }
             let mut prof = state::Profile::preset(convert::preset_name(req.preset))
                 .ok_or_else(|| internal("unknown preset"))?;
-            if !req.fix_known_bugs {
+            if !req.fix_known_bugs || req.component_tag_placement != TagPlacement::Prefix {
                 let mut p = convert::profile_of(&prof)?;
-                p.patches_disabled = convert::builtin_patch_ids(&all);
+                p.tags.components.placement = req.component_tag_placement;
+                if !req.fix_known_bugs {
+                    p.patches_disabled = convert::builtin_patch_ids(&all);
+                }
                 convert::store_profile(&mut prof, &p)?;
             }
             st.save(&data).map_err(io)?;
@@ -2756,7 +2762,7 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         let profile = match (&req.profile, req.preset) {
             (Some(p), _) => Some(p.clone()),
-            (None, Some(pre)) => Some(convert::preset(pre)),
+            (None, Some(pre)) => Some(convert::setup_preset(pre, req.component_tag_placement)),
             (None, None) => None,
         };
         let eprof = profile.as_ref().map(convert::profile_from);

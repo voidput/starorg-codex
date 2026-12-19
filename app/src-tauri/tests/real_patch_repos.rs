@@ -218,6 +218,7 @@ impl Fake {
                 .to_vec(),
             preset: Preset::Recommended,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
         f
