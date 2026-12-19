@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-13
+updated: 2026-12-18
 ---
 
 # User guide
@@ -1329,13 +1329,15 @@ For players who want to look things up in the game data. Read only on the game.
   new build first. It holds the WHERE TO GET datasets that were extracted for it (the last 2 builds per channel are
   kept, see [Storage](#storage)); it is read only and never extracted into, and a build whose
   cache was cut short shows on Datasets with the reason. To compare LIVE builds: turn on Settings -> Network -> **Download published LIVE builds for
-  Diff**, open **Datasets**, and press **Download** next to two builds under **Published LIVE
-  builds** (about 20-25 MB each, from github.com/voidput/sc-gamedata-dumps, checked by
-  checksum). Then on **Diff** pick the older one as **A** and the newer one as **B** (they are
-  listed as "LIVE <version>") and press **Compare**. Downloaded builds stay usable with the
-  switch off; the trash button deletes one. The list from GitHub is kept for 15 minutes, so
-  opening Datasets again or switching channel asks GitHub nothing; the refresh button next to
-  **Published LIVE builds** asks again now. Applying never uses them: it always reads
+  Diff**, open **Diff**, and pick the older build as **A** and the newer one as **B**: the
+  published builds not downloaded yet are at the end of both lists ("LIVE <version> ·
+  published, download"), and picking one downloads it first (about 20-25 MB each, from
+  github.com/voidput/sc-gamedata-dumps, checked by checksum; a download drops the comparison
+  on screen). Then press **Compare**. **Download** next to a build under **Published LIVE
+  builds** on **Datasets** does the same. Downloaded builds are listed as "LIVE <version>" and
+  stay usable with the switch off; the trash button on Datasets deletes one. The list from
+  GitHub is kept for 15 minutes, so opening Datasets or Diff again or switching channel asks
+  GitHub nothing; the refresh button next to **Published LIVE builds** asks again now. Applying never uses them: it always reads
   `Data.p4k` on this computer.
 - **Files:** browse `Data.p4k`, preview textures and text, extract files. Long folders and
   searches scroll smoothly (only the rows in view are drawn); so does the Diff records list.

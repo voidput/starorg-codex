@@ -2,7 +2,7 @@
 title: StarOrg Codex v1 — addendum (user requests 2026-11-14)
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-11-28
+updated: 2026-12-18
 ---
 
 # StarOrg Codex v1 — addendum (user requests 2026-11-14)
@@ -1061,8 +1061,9 @@ parsed datasets are kept (LRU); a file is re-read when its size or mtime changes
 - Pick **A** and **B** from the sources above: two builds (LIVE vs PTU, or two cached dumps),
   or local vs published for the same build.
 - **Rescoped 2026-11-17 (§1):** the published side is an old vs a new **LIVE** build
-  (`dump:<old tag>` against `dump:<new tag>`), downloaded on the Datasets screen; the A/B
-  pickers list them like any other ready source. Measured (debug build, real network):
+  (`dump:<old tag>` against `dump:<new tag>`), downloaded on the Datasets screen or from the
+  A/B pickers, which list them like any other ready source and, while the switch is on, the
+  published builds not downloaded yet (picking one downloads it, then picks it). Measured (debug build, real network):
   4.10.197.2878 ► 4.10.200.58746 compared in 2.9 s, 87 tables, 35 differ (+13,590 -0
   ~1,908; `game-item-tags.json` is new in 4.10.200, so its 12,896 rows count as added).
 - **Older cached builds (2026-11-23):** with a `cached:` source on either side only the
