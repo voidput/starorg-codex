@@ -21,7 +21,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import type { MissionCooldowns, MissionsView } from '@/lib/contract/telemetry';
   import { telemetryApi } from '@/lib/contract/telemetry';
-  import { GAMELOG_LOCAL, clock, durationText } from '@/lib/telemetry';
+  import { clock, durationText } from '@/lib/telemetry';
   import { HEALTH_VIEW, PAYOUT_RULE, RESULT_VIEW, auec, cooldownLine, netPath, objectivesText, relText, signed } from '@/lib/missions';
 
   /** The run history's revision as the view last said (null: no view), for the stats panel. */
@@ -115,8 +115,8 @@
         <ClipboardList class="size-4" aria-hidden="true" /> Missions
         {#if hv && health}<ToneBadge tone={hv.tone} label={health.level === 'unknown' ? hv.label : `${hv.label} · ${health.score}`} hint={hv.hint} />{/if}
       </Card.Title>
-      <Card.Description>
-        Contracts this channel's Game.log names, and how the server looks from it. {GAMELOG_LOCAL} No mission id or wallet balance is kept or shown. Titles are shown as the game wrote them and can name a player (a bounty target); they stay in memory and are never saved.
+      <Card.Description class="text-[12px]">
+        Contracts this channel's Game.log names, and how the server looks from it. No mission id or wallet balance is kept or shown. Titles are shown as the game wrote them and can name a player (a bounty target); they stay in memory and are never saved.
         {#if view?.backfill_pending}Reading {view.backfill_pending} older logs into the mission history…{/if}
       </Card.Description>
     </Card.Header>
@@ -128,7 +128,7 @@
       {:else}
         <section class="grid gap-1.5" aria-labelledby="tele-missions-server">
           <h3 id="tele-missions-server" class="text-[13px] font-medium">Server and session</h3>
-          <p>{placeText}{#if view.session.start_ms !== null}<span class="text-muted-foreground"> · session since {clock(view.session.start_ms)}</span>{/if}</p>
+          <p>{placeText}{#if view.session.start_ms !== null}<span class="text-muted-foreground">{' '}· session since {clock(view.session.start_ms)}</span>{/if}</p>
           {#if health && health.reasons.length}
             <ul class="text-warning grid list-disc gap-0.5 pl-5">
               {#each health.reasons as r (r)}<li>{r}</li>{/each}
@@ -173,7 +173,7 @@
                     {#if m.accepted_ms !== null}<span>since {clock(m.accepted_ms)}</span>{/if}
                     {#if m.expires_ms !== null}<span class={m.expires_ms < now ? 'text-warning' : ''}>ends {relText(m.expires_ms, now)}{m.expires_basis === 'game' ? " (the game's time)" : ''}</span>{/if}
                   </div>
-                  {#if m.objective || obj}<div>{m.objective ?? ''}{#if m.objective && obj} · {/if}{#if obj}<span class="text-muted-foreground">{obj}</span>{/if}</div>{/if}
+                  {#if m.objective || obj}<div>{m.objective ?? ''}{#if m.objective && obj}{' · '}{/if}{#if obj}<span class="text-muted-foreground">{obj}</span>{/if}</div>{/if}
                   {#if m.details}
                     {@const d = m.details}
                     <div class="text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5">
@@ -187,7 +187,7 @@
                   {#if m.rewards}
                     {@const r = m.rewards}
                     <div class="text-muted-foreground">
-                      Blueprints: {r.total} possible{#if r.owned_known}, {r.owned} owned{#if r.unsure}, {r.unsure} not sure{/if}{#if r.missing.length}; missing {r.missing.join(', ')}{/if}{:else} (owned ones not known for this channel){/if}
+                      Blueprints: {r.total} possible{#if r.owned_known}, {r.owned} owned{#if r.unsure}, {r.unsure} not sure{/if}{#if r.missing.length}; missing {r.missing.join(', ')}{/if}{:else}{' '}(owned ones not known for this channel){/if}
                     </div>
                   {/if}
                 </li>
@@ -232,9 +232,12 @@
               <div><div class="text-muted-foreground">Spent</div><div class="mono">{auec(wallet.spent)}</div></div>
               <div><div class="text-muted-foreground">From contracts (estimate)</div><div class="mono">{wallet.mission_income === null ? auec(null) : `about ${auec(wallet.mission_income)}`}</div></div>
               {#if path}
-                <svg viewBox="0 0 200 40" class="text-primary h-10 w-full max-w-[240px]" role="img" aria-label="Net change over this session">
-                  <path d={path} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                </svg>
+                <figure class="grid w-full max-w-[240px] gap-0.5">
+                  <figcaption class="text-muted-foreground">Net over this session</figcaption>
+                  <svg viewBox="0 0 200 40" class="text-primary h-10 w-full" role="img" aria-label="Net change over this session">
+                    <path d={path} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                  </svg>
+                </figure>
               {/if}
             </div>
             {#if wallet.partial}<p class="text-muted-foreground">Part of the session is missing (the stream started late), so the sums are partial.</p>{/if}

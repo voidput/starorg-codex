@@ -141,7 +141,7 @@
               {#each b.offers as o, i (i)}
                 <div role="row" class={cn(SHOP_GRID, 'items-baseline py-0.5')}>
                   <span role="cell" class="min-w-0 truncate" title={o.terminal}>
-                    {o.terminal}{#if o.not_on_live}<span class="text-muted-foreground"> · not on LIVE</span>{/if}
+                    {o.terminal}{#if o.not_on_live}<span class="text-muted-foreground">{' '}· not on LIVE</span>{/if}
                   </span>
                   <span role="cell" class="text-muted-foreground min-w-0 truncate" title={o.location}>{o.location}</span>
                   <span role="cell" class="text-right font-medium tabular-nums">{priceText(o.price_buy)}</span>
@@ -249,7 +249,7 @@
               {#each m.spots as s, i (i)}
                 <div role="row" class={cn(SPOT_GRID, 'items-baseline py-0.5')}>
                   <span role="cell" class="min-w-0 truncate" title={s.area}>
-                    {spotPlace(s)}{#if s.place}<span class="text-muted-foreground"> · {s.area}</span>{/if}
+                    {spotPlace(s)}{#if s.place}<span class="text-muted-foreground">{' '}· {s.area}</span>{/if}
                   </span>
                   <span role="cell" class="text-muted-foreground min-w-0 truncate" title={s.configs.join(', ')}>{s.configs.join(', ')}</span>
                   <span role="cell" class="text-right tabular-nums">{slotsText(s)}</span>
@@ -269,7 +269,7 @@
           </p>
           <p class="m-0 text-[11.5px]">
             Rolls {qualityText(q.range)}
-            {#each q.overrides as o (o.location)}<span class="text-muted-foreground"> · {o.location}: {qualityText(o.range)}</span>{/each}
+            {#each q.overrides as o (o.location)}<span class="text-muted-foreground">{' '}· {o.location}: {qualityText(o.range)}</span>{/each}
           </p>
           {#if q.steps.length}
             <div role="table" aria-label="Quality values the game shows for {q.name}">
@@ -314,10 +314,10 @@
               {#each l.containers as c, i (i)}
                 <div role="row" class={cn(LOOT_GRID, 'items-baseline py-0.5')}>
                   <span role="cell" class="min-w-0 truncate" title={`${c.area}${c.spawn_point ? `\n${c.spawn_point}` : ''}`}>
-                    {c.place ?? c.area}{#if c.place}<span class="text-muted-foreground"> · {c.area}</span>{/if}
+                    {c.place ?? c.area}{#if c.place}<span class="text-muted-foreground">{' '}· {c.area}</span>{/if}
                   </span>
                   <span role="cell" class="min-w-0 truncate" title={c.table ?? undefined}>
-                    {c.container}{#if kindText(c)}<span class="text-muted-foreground"> · {kindText(c)}</span>{/if}
+                    {c.container}{#if kindText(c)}<span class="text-muted-foreground">{' '}· {kindText(c)}</span>{/if}
                   </span>
                   <span role="cell" class="text-muted-foreground min-w-0 truncate">{c.contents ?? '–'}</span>
                   <span role="cell">{c.size ?? '–'}</span>

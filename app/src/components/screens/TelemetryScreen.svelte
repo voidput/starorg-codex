@@ -92,6 +92,8 @@
       .then((h) => (savedRuns = Array.isArray(h.items) ? h.items.length : 0))
       .catch(() => {});
   });
+  /** At least one relay data group that sends something is on. */
+  const relayGroupsOn = $derived(Array.isArray(relay.status?.groups) && relay.status.groups.some((g) => g.sends));
   const openSettings = () => ((app.settingsSection = 'experimental'), app.go('settings'));
 
   // Start for the chosen channel when the screen opens or the channel changes; keyed on
@@ -184,13 +186,14 @@
         <ToneBadge tone={view.tone} label={view.label} />
       {/if}
       {#if offered.length > 1 && target}
+        <span class="text-muted-foreground text-[12px]">Channel</span>
         <SelectField ariaLabel="Channel" options={offered.map((c) => ({ id: key(c), label: c.channel }))} value={targetKey} onchange={(v) => (telemetry.picked = v)} />
       {:else if target}
-        <span class="font-medium">{target.channel}</span>
+        <span class="text-[12px]"><span class="text-muted-foreground">Channel</span>{' '}<span class="font-medium">{target.channel}</span></span>
       {/if}
       <RelayIndicator />
       <span class="flex-1"></span>
-      {#if gameContext}<span class="text-[12px] font-medium" title={gameContext.hint} aria-label={`In game: ${gameContext.hint}`}>{gameContext.word}</span>{/if}
+      {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Seat: ${gameContext.hint}`}><span class="text-muted-foreground">Seat:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
       {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
       {#if !replay}
         <Button size="sm" variant="outline" onclick={toggle} disabled={!target || telemetry.starting}>
@@ -200,7 +203,11 @@
     </div>
     <p class="max-w-[90ch] text-[12px]" role="note">
       {#if relay.status?.settings.enabled}
-        Live data comes from your own game on this PC. Relay sharing is on: the data you chose below goes to {relay.status.host ?? 'your relay'}, and nothing else leaves this PC.
+        {#if relayGroupsOn}
+          Live data comes from your own game on this PC. Relay sharing is on: the kinds of data you chose under Relay settings go to {relay.status.host ?? 'your relay'}, and nothing else leaves this PC.
+        {:else}
+          Live data comes from your own game on this PC. Relay sharing is on, but no kind of data is chosen yet, so nothing leaves this PC.
+        {/if}
       {:else}
         {TELEMETRY_LOCAL}
       {/if}

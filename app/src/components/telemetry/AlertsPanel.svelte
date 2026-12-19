@@ -22,7 +22,7 @@
 <Card.Root aria-labelledby="tele-alerts">
   <Card.Header>
     <Card.Title id="tele-alerts">Alerts</Card.Title>
-    <Card.Description>
+    <Card.Description class="text-[12px]">
       {#if mode === 'off'}Notifications are off.{:else if mode === 'in_app'}Toasts, no sound.{:else}Toasts and a tone{telemetryAlerts.settings?.speech ? ', spoken' : ''}.{/if}
     </Card.Description>
   </Card.Header>

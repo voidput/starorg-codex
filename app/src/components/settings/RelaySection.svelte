@@ -24,7 +24,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { RelayGroup } from '@/lib/contract/relay';
-  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, previewBlocks, statusSentence } from '@/lib/relay';
+  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, previewBlocks, setupBlock, statusSentence } from '@/lib/relay';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
   import { entryLabel } from '@/lib/relaywizard';
   import { relay } from '@/lib/stores/relay.svelte';
@@ -132,6 +132,8 @@
   const otherRelay = $derived(!!st && !st.sign_in.signed_in && !!st.sign_in.token_relay && st.sign_in.token_relay !== st.origin);
   const neverSent = $derived(Array.isArray(st?.never_sent) ? st.never_sent : []);
   const blocks = $derived(status?.blocked ?? []);
+  /** What must be filled in before Start sharing does anything (address, room, password, sign-in, data). */
+  const startBlock = $derived(st ? setupBlock(st.blocked_by) : null);
 </script>
 
 <section class={onpage ? 'grid gap-3 pt-3' : 'grid gap-3 border-t pt-3'} id={RELAY_SECTION} aria-labelledby="{uid}-title">
@@ -161,7 +163,8 @@
       {#if st.settings.enabled}
         <Button size="sm" variant="outline" disabled={relay.busy} onclick={() => void setEnabled(false)}><Square aria-hidden="true" /> Stop sharing</Button>
       {:else}
-        <Button size="sm" disabled={relay.busy} onclick={() => void setEnabled(true)}><Play aria-hidden="true" /> Start sharing</Button>
+        {#if startBlock}<span id="{uid}-start-why" class="text-muted-foreground text-[12px]">{BLOCK_TEXT[startBlock]}</span>{/if}
+        <Button size="sm" disabled={relay.busy || !!startBlock} aria-describedby={startBlock ? `${uid}-start-why` : undefined} onclick={() => void setEnabled(true)}><Play aria-hidden="true" /> Start sharing</Button>
       {/if}
     </div>
 
@@ -301,15 +304,15 @@
 
     <div class="grid gap-1.5 rounded-md border px-3 py-2" role="group" aria-labelledby="{uid}-sent">
       <div class="grid gap-0.5">
-        <span id="{uid}-sent" class="text-[12.5px] font-medium">What is sent</span>
+        <span id="{uid}-sent" class="text-[13px] font-semibold">What is sent</span>
         <span class="text-muted-foreground text-[12px]">Each kind is off until you turn it on. Only the fields listed are copied.</span>
       </div>
       {#each rows as r (r.group)}
         <div class="grid gap-0.5">
-          <SwitchRow id="{uid}-g-{r.group}" size="sm" label={r.label} hint={r.hint} checked={r.on && !r.disabled} disabled={relay.busy || r.disabled} onchange={(v) => setGroup(r.group, v)} />
-          {#if r.note}<p class={['pl-11 text-[12px]', r.warn ? 'text-warning' : 'text-muted-foreground']}>{r.note}</p>{/if}
+          <SwitchRow id="{uid}-g-{r.group}" size="sm" class="[&_label]:text-[12.5px]" label={r.label} hint={r.hint} checked={r.on && !r.disabled} disabled={relay.busy || r.disabled} onchange={(v) => setGroup(r.group, v)} />
+          {#if r.note}<p class={['pl-[34px] text-[12px]', r.warn ? 'text-warning' : 'text-muted-foreground']}>{r.note}</p>{/if}
           {#if r.fields.length}
-            <details class="pl-11 text-[12px]">
+            <details class="pl-[34px] text-[12px]">
               <summary class="text-muted-foreground w-fit cursor-pointer">Fields sent ({r.fields.length})</summary>
               <ul class="mono grid gap-0.5 pt-1 [overflow-wrap:anywhere]">
                 {#each r.fields as f (f)}

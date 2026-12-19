@@ -36,7 +36,7 @@
 <Card.Root aria-labelledby="tele-events">
   <Card.Header>
     <Card.Title id="tele-events" class="flex items-center gap-2"><ScrollText class="size-4" aria-hidden="true" /> Events</Card.Title>
-    <Card.Description>From this channel's Game.log. {GAMELOG_LOCAL} Unofficial debug lines: a game patch can change or drop them.</Card.Description>
+    <Card.Description class="text-[12px]">From this channel's Game.log. {GAMELOG_LOCAL} Unofficial debug lines: a game patch can change or drop them.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     {#if !view}
@@ -48,12 +48,12 @@
         <div><dt class="text-muted-foreground">Where</dt><dd>{whereText(view)}</dd></div>
         <div>
           <dt class="text-muted-foreground">Shard</dt>
-          <dd class="mono">{view.session.shard_short ?? '—'}{#if view.session.region_name}<span class="text-muted-foreground"> {view.session.region_name}</span>{/if}</dd>
+          <dd class="mono">{view.session.shard_short ?? '—'}{#if view.session.region_name}<span class="text-muted-foreground">{' '}{view.session.region_name}</span>{/if}</dd>
         </div>
         <div>
           <dt class="text-muted-foreground">Quantum</dt>
           <dd>
-            {#if s?.qt.state === 'routed'}Route to <span class="mono">{s.qt.destination}</span>{#if s.qt.fuel_estimate !== null}<span class="text-muted-foreground"> (fuel {Math.round(s.qt.fuel_estimate)})</span>{/if}
+            {#if s?.qt.state === 'routed'}Route to <span class="mono">{s.qt.destination}</span>{#if s.qt.fuel_estimate !== null}<span class="text-muted-foreground">{' '}(fuel {Math.round(s.qt.fuel_estimate)})</span>{/if}
             {:else if s?.qt.last_arrival}Arrived at <span class="mono">{s.qt.last_arrival}</span>
             {:else}Idle{/if}
           </dd>
@@ -61,28 +61,28 @@
         <div><dt class="text-muted-foreground">Deaths / respawns</dt><dd class="mono">{s?.deaths ?? 0} / {s?.respawns ?? 0}</dd></div>
         <div>
           <dt class="text-muted-foreground">Own ship</dt>
-          <dd>{s?.own_ship?.display ?? '—'}{#if s?.own_ship}<span class="text-muted-foreground"> from {OWN_SOURCE[s.own_ship.source] ?? s.own_ship.source}</span>{/if}</dd>
+          <dd>{s?.own_ship?.display ?? '—'}{#if s?.own_ship}<span class="text-muted-foreground">{' '}from {OWN_SOURCE[s.own_ship.source] ?? s.own_ship.source}</span>{/if}</dd>
         </div>
         <div>
           <dt class="text-muted-foreground">Build</dt>
-          <dd class="mono">{view.session.build ?? '—'}{#if view.session.channel}<span class="text-muted-foreground"> {view.session.channel}</span>{/if}</dd>
+          <dd class="mono">{view.session.build ?? '—'}{#if view.session.channel}<span class="text-muted-foreground">{' '}{view.session.channel}</span>{/if}</dd>
         </div>
         {#if session && session.queue_position !== null}
           <div>
             <dt class="text-muted-foreground">Login queue</dt>
-            <dd><span class="mono">#{session.queue_position}</span>{#if session.queue_eta_s !== null}<span class="text-muted-foreground"> ETA {durationText(session.queue_eta_s)}</span>{/if}{#if session.queue_name}<span class="text-muted-foreground"> · {session.queue_name}</span>{/if}</dd>
+            <dd><span class="mono">#{session.queue_position}</span>{#if session.queue_eta_s !== null}<span class="text-muted-foreground">{' '}ETA {durationText(session.queue_eta_s)}</span>{/if}{#if session.queue_name}<span class="text-muted-foreground">{' '}· {session.queue_name}</span>{/if}</dd>
           </div>
         {/if}
         {#if session && session.hub !== null}
           <div>
             <dt class="text-muted-foreground">Login hub</dt>
-            <dd>{session.hub === 'up' ? 'Connected' : 'Lost'}{#if session.hub_status !== null}<span class="mono text-muted-foreground"> (status {session.hub_status})</span>{/if}</dd>
+            <dd>{session.hub === 'up' ? 'Connected' : 'Lost'}{#if session.hub_status !== null}<span class="mono text-muted-foreground">{' '}(status {session.hub_status})</span>{/if}</dd>
           </div>
         {/if}
         {#if session && session.disconnects > 0}
           <div>
             <dt class="text-muted-foreground">Disconnects</dt>
-            <dd>{session.disconnects}{#if session.last_disconnect_reason}<span class="text-muted-foreground"> · {session.last_disconnect_reason}</span>{/if}{#if session.last_disconnect_cause !== null}<span class="mono text-muted-foreground"> (cause {session.last_disconnect_cause})</span>{/if}{#if session.last_disconnect_uptime_s !== null}<span class="text-muted-foreground"> after {durationText(session.last_disconnect_uptime_s)}</span>{/if}</dd>
+            <dd>{session.disconnects}{#if session.last_disconnect_reason}<span class="text-muted-foreground">{' '}· {session.last_disconnect_reason}</span>{/if}{#if session.last_disconnect_cause !== null}<span class="mono text-muted-foreground">{' '}(cause {session.last_disconnect_cause})</span>{/if}{#if session.last_disconnect_uptime_s !== null}<span class="text-muted-foreground">{' '}after {durationText(session.last_disconnect_uptime_s)}</span>{/if}</dd>
           </div>
         {/if}
         {#if session && (session.last_load_s !== null || session.login_s !== null)}
@@ -104,7 +104,7 @@
           <h3 class="eyebrow text-muted-foreground">Ships nearby <span class="font-normal normal-case">({s?.nearby_count ?? 0} seen this shard; parked and AI ships count too)</span></h3>
           <ul class="flex flex-wrap gap-1.5 text-[12px]">
             {#each nearby as n (n.class)}
-              <li class="rounded-md border px-2 py-0.5">{n.display}{#if n.count > 1}<span class="text-muted-foreground"> ×{n.count}</span>{/if}</li>
+              <li class="rounded-md border px-2 py-0.5">{n.display}{#if n.count > 1}<span class="text-muted-foreground">{' '}×{n.count}</span>{/if}</li>
             {/each}
           </ul>
         </div>

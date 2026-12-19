@@ -95,6 +95,14 @@ export function statusSentence(s: Pick<RelayStatus, 'publisher' | 'blocked_by' |
   return { view: { ...view, sentence: blocked.length ? `Nothing is sent yet. ${BLOCK_TEXT[blocked[0]!]}` : view.sentence }, blocked };
 }
 
+/** What the user fills in before sharing can send (not the game or the switch itself). */
+const SETUP_BLOCKS: ReadonlySet<RelayBlock> = new Set<RelayBlock>(['no_address', 'no_room', 'no_door', 'signed_out', 'no_groups']);
+
+/** The first thing to fill in before Start sharing (backend order), or null when all is there. */
+export function setupBlock(blocked: RelayBlock[] | null | undefined): RelayBlock | null {
+  return (Array.isArray(blocked) ? blocked.find((b) => SETUP_BLOCKS.has(b)) : undefined) ?? null;
+}
+
 /** The Live telemetry strip's indicator: only while the relay is on. */
 export function indicatorView(s: Pick<RelayStatus, 'publisher' | 'blocked_by' | 'settings'> | null): { tone: StatusTone; label: string; hint: string } | null {
   if (!s || !s.settings.enabled) return null;

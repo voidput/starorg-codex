@@ -28,6 +28,7 @@
   import Segmented from '@/components/common/Segmented.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
+  import Empty from '@/components/common/Empty.svelte';
   import JobProgress from '@/components/common/JobProgress.svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import Search from '@lucide/svelte/icons/search';
@@ -145,7 +146,7 @@
       summary = await devApi.diff({ target: $state.snapshot(target), a, b });
       error = null;
       const firstChanged = summary.tables.find((t) => t.added + t.removed + t.changed > 0);
-      if (firstChanged) void pickTable(firstChanged);
+      if (firstChanged) void pickTable(firstChanged, null, false, true);
     } catch (e) {
       error = toContractError(e);
     } finally {
@@ -266,8 +267,10 @@
     await loadRecords();
     recActive = Math.max(0, records?.records.findIndex((r) => r.id === id) ?? 0);
     void revealRec(recActive);
+    const seq = ++fseq;
     try {
-      field = await devApi.diffRecord({ target: $state.snapshot(target), dataset, table, id, identity });
+      const got = await devApi.diffRecord({ target: $state.snapshot(target), dataset, table, id, identity });
+      if (seq === fseq) field = got;
       return true;
     } catch {
       return false;
@@ -317,7 +320,8 @@
     await pickRecord(h.record.id);
   }
 
-  async function pickTable(t: DiffTable, group: DiffGroupPick | null = null, fromTree = false) {
+  /** `autoFirst`: show the first record's changes too (a plain pick, not a jump to one record). */
+  async function pickTable(t: DiffTable, group: DiffGroupPick | null = null, fromTree = false, autoFirst = false) {
     recGroup = group;
     if (!fromTree) dnode = JSON.stringify([t.dataset, t.table]);
     picked = t;
@@ -329,6 +333,14 @@
     recQueryDebounced = '';
     field = null;
     await loadRecords();
+    if (autoFirst) pickFirstRecord();
+  }
+  /** Picks the first listed record while none is shown. */
+  function pickFirstRecord() {
+    const first = records?.records[0];
+    if (field || !first) return;
+    recActive = 0;
+    void pickRecord(first.id);
   }
   $effect(() => {
     void stateFilter;
@@ -420,7 +432,8 @@
       recGroup = group;
       field = null;
       await loadRecords();
-    } else await pickTable(t, group, true);
+      pickFirstRecord();
+    } else await pickTable(t, group, true, true);
   }
 
   // --- Field diff --------------------------------------------------------------------------
@@ -428,17 +441,23 @@
   /** Filter on the picked record's field changes; kept while moving between records. */
   let fieldQuery = $state('');
   const shownChanges = $derived(field ? field.changes.filter((c) => changeMatches(c, fieldQuery, dev.showIds)) : []);
+  /** Bumped by each record pick, so an earlier answer that lands late is dropped. */
+  let fseq = 0;
   async function pickRecord(id: string) {
     if (!target || !picked) return;
+    const seq = ++fseq;
     try {
-      field = await devApi.diffRecord({ target: $state.snapshot(target), dataset: picked.dataset, table: picked.table, id, identity });
+      const got = await devApi.diffRecord({ target: $state.snapshot(target), dataset: picked.dataset, table: picked.table, id, identity });
+      if (seq === fseq) field = got;
     } catch (e) {
-      recError = toContractError(e);
+      if (seq === fseq) recError = toContractError(e);
     }
   }
   const show = (v: unknown) => (v === null || v === undefined ? '—' : typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v));
   const pct = (p: number | null) => (p === null ? '' : ` (${p > 0 ? '+' : ''}${p.toFixed(1)} %)`);
   const delta = (d: number | null) => (d === null ? '' : `${d > 0 ? '+' : ''}${Number.isInteger(d) ? d : d.toFixed(3)}`);
+  /** The comparison on screen is the one A and B name now: Compare steps back to outline. */
+  const compared = $derived(!!summary && summary.a === a && summary.b === b && !running);
   const label = (id: string) => sources.find((s) => s.id === id)?.label ?? id;
   const deltaUnit = (d: number | null, unit: string | null) => (d === null ? '' : `${delta(d)}${unit && !dev.showIds ? ` ${unit}` : ''}`);
   async function copyId(text: string) {
@@ -485,11 +504,11 @@
   <div bind:this={rootEl} class="flex h-full min-h-[420px] flex-col gap-3" onkeydown={onF6}>
     <div class="flex flex-wrap items-center gap-2" data-stop tabindex="-1">
       <span class="text-[12.5px] font-medium">A</span>
-      <SelectField ariaLabel="Source A" {options} value={a} placeholder="Source…" onchange={(v) => void pick('a', v)} class="min-w-44" />
+      <SelectField ariaLabel="Source A" size="default" {options} value={a} placeholder="Source…" onchange={(v) => void pick('a', v)} class="min-w-44 text-[13px]" />
       <ArrowRight class="text-muted-foreground size-4" aria-hidden="true" />
       <span class="text-[12.5px] font-medium">B</span>
-      <SelectField ariaLabel="Source B" {options} value={b} placeholder="Source…" onchange={(v) => void pick('b', v)} class="min-w-44" />
-      <Button size="sm" disabled={!a || !b || a === b || running} onclick={() => void compare()}><GitCompare aria-hidden="true" /> {running ? 'Comparing…' : 'Compare'}</Button>
+      <SelectField ariaLabel="Source B" size="default" {options} value={b} placeholder="Source…" onchange={(v) => void pick('b', v)} class="min-w-44 text-[13px]" />
+      <Button variant={compared ? 'outline' : 'default'} class="text-[13px]" disabled={!a || !b || a === b || running} onclick={() => void compare()}><GitCompare aria-hidden="true" /> {running ? 'Comparing…' : 'Compare'}</Button>
       {#if app.job?.kind === 'dev'}<JobProgress job={app.job} compact />{/if}
       {#if fetching}<span class="text-muted-foreground text-[12px]" role="status">Downloading LIVE {fetching}…</span>{/if}
       <span class="flex-1"></span>
@@ -524,7 +543,7 @@
         {:else}
           <aside class="bg-card flex w-44 shrink-0 flex-col overflow-hidden rounded-lg border xl:w-60" aria-label="Groups" data-stop tabindex="-1">
             <div class="flex h-9 items-center gap-1 border-b pr-1 pl-3">
-              <h2 class="eyebrow text-muted-foreground flex-1">Changes</h2>
+              <h2 class="eyebrow text-muted-foreground flex-1">Groups</h2>
               <Button variant="ghost" size="icon-xs" aria-label="Hide groups" title="Hide groups" onclick={() => (railed = true)}>
                 <PanelLeftClose aria-hidden="true" />
               </Button>
@@ -535,7 +554,7 @@
             {#if !dgroups}
               <div class="grid gap-1 p-2">{#each { length: 6 } as _, i (i)}<Skeleton class="h-6 w-full" />{/each}</div>
             {:else if !dgroups.nodes.length}
-              <p class="text-muted-foreground p-3 text-[12px]">Nothing differs.</p>
+              <Empty class="px-3 text-[12px]">Nothing differs.</Empty>
             {:else}
               <DataTree nodes={dgroups.nodes} total={dgroups.total} selected={dnode} onselect={(id) => void selectDiffNode(id)} bind:open={dopen} label="Changed records by group" allLabel="All changes" unit="records" class="flex-1 px-1" />
             {/if}
@@ -544,12 +563,12 @@
         <div class="flex min-w-0 flex-1 flex-col gap-3">
           <div class="flex items-center gap-2">
             <div class="relative max-w-md flex-1">
-              <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2" aria-hidden="true" />
+              <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden="true" />
               <Input
                 type="search"
                 aria-label="Search all tables by name or id"
                 placeholder="Search all tables: Tiburon, Medusa, an id…"
-                class="h-8 pl-7 text-[12.5px]"
+                class="h-8 pl-8 text-[13px]"
                 bind:value={allQuery}
                 onkeydown={(e: KeyboardEvent) => {
                   if (e.key === 'Escape') allQuery = '';
@@ -566,7 +585,10 @@
               {#if allError}
                 <div class="p-2"><ErrorState title="Search failed" error={allError} /></div>
               {:else if allHits && !allHits.hits.length}
-                <p class="text-muted-foreground p-3 text-[12.5px]">No changed record in any table matches “{allHits.q}”.</p>
+                <Empty class="px-3 text-[12.5px]">
+                  No changed record in any table matches “{allHits.q}”.
+                  {#snippet action()}<Button variant="outline" size="sm" onclick={() => (allQuery = '')}>Clear search</Button>{/snippet}
+                </Empty>
               {:else if allHits}
                 <ul class="divide-border/60 divide-y" role="list">
                   {#each allHits.hits as h (h.dataset + '/' + h.table + '/' + h.record.id + h.record.state)}
@@ -596,7 +618,7 @@
             data-stop
             aria-activedescendant="dt-row-{tableActive}"
             class="bg-card focus-visible:ring-ring/60 max-h-[38%] min-h-24 shrink-0 overflow-auto rounded-lg border outline-none focus-visible:ring-2"
-            onkeydown={(e) => listKey(e, shownTables.length, tableActive, (i) => (tableActive = i), (i) => void pickTable(shownTables[i]!))}
+            onkeydown={(e) => listKey(e, shownTables.length, tableActive, (i) => (tableActive = i), (i) => void pickTable(shownTables[i]!, null, false, true))}
           >
             <div class="text-muted-foreground bg-card sticky top-0 grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_repeat(4,72px)_minmax(0,0.8fr)] gap-3 border-b px-3 py-1.5 text-[11.5px] font-medium" aria-hidden="true">
               <span>Dataset</span><span>Table</span><span class="text-right">Added</span><span class="text-right">Removed</span><span class="text-right">Changed</span><span class="text-right">Same</span><span>Matched by</span>
@@ -612,14 +634,14 @@
                 class={cn('hover:bg-accent/60 grid cursor-pointer grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_repeat(4,72px)_minmax(0,0.8fr)] items-center gap-3 border-b border-border/60 px-3 py-1 text-[12px]', i === tableActive && 'bg-accent/70', picked?.table === t.table && picked?.dataset === t.dataset && 'text-primary')}
                 onclick={() => {
                   tableActive = i;
-                  void pickTable(t);
+                  void pickTable(t, null, false, true);
                 }}
               >
-                <span class="mono truncate">{t.dataset}</span>
-                <span class="mono truncate">{t.table}{t.presence !== 'both' ? (t.presence === 'only-a' ? ' (only in A)' : ' (only in B)') : ''}</span>
-                <span class="mono text-right">{int(t.added)}</span>
-                <span class="mono text-right">{int(t.removed)}</span>
-                <span class="mono text-right">{int(t.changed)}</span>
+                <span class={cn('mono truncate', !t.added && !t.removed && !t.changed && 'text-muted-foreground')}>{t.dataset}</span>
+                <span class={cn('mono truncate', !t.added && !t.removed && !t.changed && 'text-muted-foreground')}>{t.table}{t.presence !== 'both' ? (t.presence === 'only-a' ? ' (only in A)' : ' (only in B)') : ''}</span>
+                <span class={cn('mono text-right', t.added ? 'text-success font-semibold' : 'text-muted-foreground/60')}>{int(t.added)}</span>
+                <span class={cn('mono text-right', t.removed ? 'text-destructive font-semibold' : 'text-muted-foreground/60')}>{int(t.removed)}</span>
+                <span class={cn('mono text-right', t.changed ? 'text-warning font-semibold' : 'text-muted-foreground/60')}>{int(t.changed)}</span>
                 <span class="text-muted-foreground mono text-right">{int(t.same)}</span>
                 <span class="text-muted-foreground mono truncate">{t.identity ?? 'position'}</span>
               </div>
@@ -630,8 +652,8 @@
           {#if picked}
             <!-- Narrow (1024 wide with the tree open): records above the field changes, so the
                  field table keeps its full width instead of clipping the delta column. -->
-            <div class="@container/pair flex min-h-0 flex-1" bind:this={pairEl}>
-              <div class="flex min-h-0 flex-1 flex-col gap-3 @2xl/pair:flex-row @2xl/pair:gap-0">
+            <div class="@container/pair flex min-h-0 min-w-0 flex-1" bind:this={pairEl}>
+              <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 @2xl/pair:flex-row @2xl/pair:gap-0">
                 <section class="bg-card flex max-h-[45%] min-h-28 w-full shrink-0 flex-col overflow-hidden rounded-lg border @2xl/pair:max-h-none @2xl/pair:w-[var(--rec-w)] @2xl/pair:max-w-[calc(100%-20rem)]" style="--rec-w: {recW}px" aria-label="Records">
                   <div class="flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
                     <Segmented size="sm" ariaLabel="Records" options={[{ id: 'all', label: 'All' }, { id: 'changed', label: 'Changed' }, { id: 'added', label: 'Added' }, { id: 'removed', label: 'Removed' }] as { id: 'all' | RecordState; label: string }[]} bind:value={stateFilter} />
@@ -651,7 +673,14 @@
                   {:else if !records}
                     <div class="grid gap-1 p-2">{#each { length: 6 } as _, i (i)}<Skeleton class="h-6 w-full" />{/each}</div>
                   {:else if !records.records.length}
-                    <p class="text-muted-foreground p-3 text-[12.5px]">No record differs here.</p>
+                    {#if stateFilter !== 'all' || fieldFilter || recQueryDebounced}
+                      <Empty class="px-3 text-[12.5px]">
+                        No record matches these filters.
+                        {#snippet action()}<Button variant="outline" size="sm" onclick={() => ((stateFilter = 'all'), (fieldFilter = ''), (recQuery = ''))}>Clear filters</Button>{/snippet}
+                      </Empty>
+                    {:else}
+                      <Empty class="px-3 text-[12.5px]">No record differs here.</Empty>
+                    {/if}
                   {:else}
                     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                     <div
@@ -751,7 +780,12 @@
                           <tr><th class="px-3 py-1.5 font-medium">Field</th><th class="px-3 py-1.5 font-medium">{label(summary.a)}</th><th class="px-3 py-1.5 font-medium">{label(summary.b)}</th><th class="px-3 py-1.5 font-medium">Δ</th></tr>
                         </thead>
                         {#if !shownChanges.length}
-                          <tbody><tr><td colspan="4" class="text-muted-foreground px-3 py-4 text-center">No changed field matches “{fieldQuery.trim()}”. <Button size="sm" variant="link" class="h-auto p-0" onclick={() => (fieldQuery = '')}>Clear</Button></td></tr></tbody>
+                          <tbody>
+                            <Empty colspan={4} class="px-3 text-[12px]">
+                              No changed field matches “{fieldQuery.trim()}”.
+                              {#snippet action()}<Button variant="outline" size="sm" onclick={() => (fieldQuery = '')}>Clear filter</Button>{/snippet}
+                            </Empty>
+                          </tbody>
                         {/if}
                         {#each groupChanges(shownChanges) as g, gi (gi)}
                           <tbody>
@@ -793,7 +827,7 @@
                       </table>
                     </div>
                   {:else}
-                    <p class="text-muted-foreground p-4 text-[12.5px]">Pick a record to see what changed.</p>
+                    <Empty class="px-4 text-[12.5px]">Pick a record to see what changed.</Empty>
                   {/if}
                 </section>
               </div>

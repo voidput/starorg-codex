@@ -37,7 +37,7 @@
       Recordings
       {#if writing}<ToneBadge tone="destructive" icon={Circle} label="Recording" hint={writing} />{/if}
     </Card.Title>
-    <Card.Description>
+    <Card.Description class="text-[12px]">
       {#if recordOn}
         Record sessions is on: each stream is saved here from its first frame, {list?.record_hz ?? 4} frames a second.
       {:else}
