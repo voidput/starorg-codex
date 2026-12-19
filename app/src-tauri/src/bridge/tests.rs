@@ -1091,8 +1091,11 @@ fn trigger_full_ladder() {
         let _ = c.read_to_string(&mut out);
         out
     };
-    assert!(a.starts_with("HTTP/1.1 403"), "{a}");
-    assert!(a.contains("\"FORBIDDEN\""), "{a}");
+    assert!(a.starts_with("HTTP/1.1 403"), "not refused with 403");
+    assert!(
+        a.contains("\"FORBIDDEN\""),
+        "no FORBIDDEN code in the answer"
+    );
     let a = post_raw(
         port,
         &format!("Content-Type: application/json\r\nOrigin: http://evil.example:{port}\r\n"),

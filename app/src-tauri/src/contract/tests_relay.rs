@@ -173,13 +173,13 @@ fn no_secret_in_any_sample_or_debug_dump() {
     let text = all.to_string();
     let payload = TOKEN.split('.').nth(1).unwrap();
     for secret in [TOKEN, payload, PASSWORD, INVITE] {
-        assert!(!text.contains(secret), "{secret} in the samples");
+        assert!(!text.contains(secret), "a secret is in the samples");
     }
     // Debug of every answer and of a status with a token kept.
     let s = sharing();
     let dump = format!("{s:?}{:?}", s.sign_in);
     for secret in [TOKEN, payload, PASSWORD, INVITE] {
-        assert!(!dump.contains(secret), "{secret} in Debug");
+        assert!(!dump.contains(secret), "a secret is in Debug");
     }
     let t = starorg_relay::ClientToken::parse(TOKEN).unwrap();
     assert!(!format!("{t:?}").contains(payload));

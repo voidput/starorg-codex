@@ -515,7 +515,10 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
     let payload = TOKEN.split('.').nth(1).unwrap();
     for text in &texts {
         for secret in [TOKEN, payload, PASSWORD, INVITE] {
-            assert!(!text.contains(secret), "{secret} in {text}");
+            assert!(
+                !text.contains(secret),
+                "a secret is in a saved or logged text"
+            );
         }
     }
     assert!(
