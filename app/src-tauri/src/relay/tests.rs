@@ -174,6 +174,81 @@ fn all_conditions_start_and_each_missing_one_stops() {
     }
 }
 
+/// A [`MemoryConfig`] whose next `load` (once armed) reports that it was entered and waits
+/// until released: it holds a reconcile between its read of the stream state and its start.
+#[derive(Default)]
+struct GatedConfig {
+    inner: MemoryConfig,
+    gate: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
+}
+
+impl GatedConfig {
+    /// Arms the gate: returns (entered, release).
+    fn arm(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        *lock(&self.gate) = Some((entered_tx, release_rx));
+        (entered_rx, release_tx)
+    }
+}
+
+impl RelayConfigStore for GatedConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        let gate = lock(&self.gate).take();
+        if let Some((entered, release)) = gate {
+            entered.send(()).unwrap();
+            release.recv().unwrap();
+        }
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        self.inner.save(prefs)
+    }
+}
+
+#[test]
+fn a_stop_during_a_reconcile_in_flight_is_never_undone() {
+    // A reconcile already past its look at the stream (a Link start thread, a settings save)
+    // must not start a publisher after the stream ended or the switch went off meanwhile.
+    type Stop = fn(&RelayHost);
+    let stops: Vec<(&str, Option<Stop>)> = vec![
+        ("nothing changed", None),
+        ("stream ended", Some(|h| h.feed(RelayFeed::Ended))),
+        ("telemetry off", Some(|h| h.note_telemetry_on(false))),
+    ];
+    for (name, stop) in stops {
+        let relay = FakeRelay::default();
+        let config = Arc::new(GatedConfig::default());
+        let h = RelayHost::new(RelayDeps {
+            config: config.clone(),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        });
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        assert_eq!(relay.seen().spawned, 1, "{name}");
+        // No publisher, every condition still holds: a reconcile now starts one.
+        h.shutdown();
+        let (entered, release) = config.arm();
+        let me = h.clone();
+        let in_flight = std::thread::spawn(move || me.reconcile());
+        entered.recv().unwrap();
+        // The reconcile has seen the stream live and telemetry on; now the stop lands.
+        if let Some(stop) = stop {
+            stop(&h);
+        }
+        release.send(()).unwrap();
+        in_flight.join().unwrap();
+        if name == "nothing changed" {
+            assert!(h.is_running(), "{name}: the gate itself stops nothing");
+            assert_eq!(relay.seen().spawned, 2, "{name}");
+            continue;
+        }
+        assert!(!h.is_running(), "{name}: started after the stop");
+        assert_eq!(relay.seen().spawned, 1, "{name}: no start after the stop");
+    }
+}
+
 #[test]
 fn nothing_starts_unless_every_condition_holds_from_the_start() {
     // The same table, but the missing condition was never there: no publisher at all.

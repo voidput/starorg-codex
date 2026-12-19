@@ -384,6 +384,11 @@ struct State {
     /// A renewal was tried for the current token (one try, then the user is asked).
     refresh_tried: bool,
     log: Vec<(LogLevel, String)>,
+    /// Counts the changes of what [`RelayHost::reconcile`] reads: the stream (`live`), the
+    /// Live telemetry switch, and every reconcile asked for (a caller asks after it changed
+    /// `config.toml` or the keyring). A reconcile whose view is older than this when it would
+    /// act reads again, so a stop that lands meanwhile is never undone.
+    inputs: u64,
 }
 
 impl State {
@@ -481,6 +486,7 @@ impl RelayHost {
                     signin_error: None,
                     refresh_tried: false,
                     log: Vec::new(),
+                    inputs: 0,
                 }),
                 emit: Mutex::new(None),
                 reconciling: Mutex::new(()),
@@ -536,7 +542,9 @@ impl RelayHost {
 
     /// Remember the Live telemetry switch without acting on it.
     pub fn note_telemetry_on(&self, on: bool) {
-        self.state().telemetry_on = on;
+        let mut s = self.state();
+        s.telemetry_on = on;
+        s.inputs += 1;
     }
 
     /// The Live telemetry switch changed (or the app started): start or stop.
@@ -584,6 +592,7 @@ impl RelayHost {
                     let was = s.live;
                     s.live = true;
                     s.lost_at = None;
+                    s.inputs += 1;
                     !was && s.run.is_none()
                 };
                 // Off the stream's own thread: a start reads config.toml and the keyring.
@@ -599,6 +608,7 @@ impl RelayHost {
                 if s.live {
                     s.live = false;
                     s.lost_at = Some(Instant::now());
+                    s.inputs += 1;
                 }
             }
             RelayFeed::Ended => {
@@ -609,6 +619,8 @@ impl RelayHost {
                     s.frame = None;
                     s.signals = None;
                     s.session = None;
+                    // Under the same lock as the stop: a reconcile in flight sees it.
+                    s.inputs += 1;
                     self.stop_locked(&mut s, RelayBlock::NotLive.describe())
                 };
                 if stopped {
@@ -805,23 +817,33 @@ impl RelayHost {
     }
 
     /// Start, adjust or stop the publisher to match the settings, secrets and stream.
+    ///
+    /// The settings and the keyring are read without the state lock, so what was read is
+    /// acted on only when nothing it depends on changed meanwhile ([`State::inputs`]);
+    /// otherwise everything is read again. Without that, a reconcile that saw the stream live
+    /// could start a publisher just after [`RelayFeed::Ended`] stopped one.
     pub fn reconcile(&self) {
+        // Asked for after a change: a reconcile in flight reads again.
+        self.state().inputs += 1;
         let _one = lock(&self.inner.reconciling);
-        let (telemetry_on, live) = {
-            let s = self.state();
-            (s.telemetry_on, s.live_ok())
-        };
-        let prefs = self.load_prefs();
-        let eval = self.evaluate(telemetry_on, live, &prefs, false);
-        let event = {
+        let event = loop {
+            let (inputs, telemetry_on, live) = {
+                let s = self.state();
+                (s.inputs, s.telemetry_on, s.live_ok())
+            };
+            let prefs = self.load_prefs();
+            let eval = self.evaluate(telemetry_on, live, &prefs, false);
             let mut s = self.state();
-            match eval.plan {
+            if s.inputs != inputs {
+                continue;
+            }
+            break match eval.plan {
                 None => {
                     let why = eval.blocks.first().map_or("stopped", |b| b.describe());
                     self.stop_locked(&mut s, why).then_some((Status::Off, 0))
                 }
                 Some(p) => self.apply_locked(&mut s, p),
-            }
+            };
         };
         if let Some((st, n)) = event {
             self.emit(st, n);
