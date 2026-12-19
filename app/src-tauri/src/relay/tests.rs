@@ -776,16 +776,19 @@ impl TokenStore for CountingStore {
 }
 
 /// A [`TokenStore`] whose next room-password write and next token delete (each once armed)
-/// are done, then wait at a [`Gate`]: the command that made them has not reconciled yet.
+/// are done, then wait at a [`Gate`]: the command that made them has not reconciled yet. Its
+/// next read (once armed) waits before it reads: a keyring unlock prompt left open.
 #[derive(Default)]
 struct GatedStore {
     inner: crate::tokens::MemoryStore,
     set_door: Gate,
     delete_token: Gate,
+    get: Gate,
 }
 
 impl TokenStore for GatedStore {
     fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.get.pass();
         self.inner.get(slot)
     }
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
@@ -939,6 +942,51 @@ fn a_join_link_saved_late_never_undoes_a_stop_sharing() {
     assert!(!h.is_running(), "sharing again after Stop sharing");
     assert_eq!(h.status().door, Some(RelayDoorKind::Invite));
     drop(relay);
+}
+
+#[test]
+fn a_stop_never_waits_for_a_keyring_prompt_in_flight() {
+    // Retry dropped the cached secrets; its reconcile now waits in the keyring's unlock prompt
+    // (holding the reconciling lock). Stop sharing, Sign out, no group and Live telemetry off
+    // stop the publisher at once anyway, and nothing restarts it once the prompt is answered.
+    type Stop = fn(&RelayHost);
+    let stops: Vec<(&str, Stop)> = vec![
+        ("sharing off", |h| {
+            save(h, settings(false, RELAY, "alpha", ship()), None);
+        }),
+        ("sign out", |h| {
+            h.sign_out().unwrap();
+        }),
+        ("no group", |h| {
+            save(h, settings(true, RELAY, "alpha", Selection::none()), None);
+        }),
+        ("password removed", |h| {
+            save(h, settings(true, RELAY, "alpha", ship()), Some(""));
+        }),
+        ("telemetry off", |h| h.set_telemetry_on(false)),
+    ];
+    for (name, stop) in stops {
+        let (h, relay, tokens, _, bad) = gated_host();
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        let (prompt, answer) = tokens.get.arm();
+        let me = h.clone();
+        let retry = std::thread::spawn(move || me.retry());
+        prompt.recv().unwrap();
+        let me = h.clone();
+        let stopping = std::thread::spawn(move || stop(&me));
+        until(&format!("{name}: stopped while the prompt is open"), || {
+            !h.is_running()
+        });
+        answer.send(()).unwrap();
+        retry.join().unwrap();
+        stopping.join().unwrap();
+        assert!(!h.is_running(), "{name}: restarted");
+        assert_eq!(relay.seen().spawned, 1, "{name}");
+        assert!(!bad.load(Ordering::Relaxed), "{name}");
+        assert_eq!(h.state().holds, 0, "{name}");
+    }
 }
 
 /// A [`TokenStore`] whose delete removes the entry, then fails (the keyring entry went, the

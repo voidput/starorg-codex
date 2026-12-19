@@ -402,6 +402,9 @@ struct State {
     ended: u64,
     /// The app is closing ([`RelayHost::shutdown`]): nothing starts any more.
     closed: bool,
+    /// Commands that stopped sharing before they wait for their write
+    /// ([`RelayHost::change_stopping`]): nothing starts until each has reconciled.
+    holds: u32,
 }
 
 impl State {
@@ -511,6 +514,7 @@ impl RelayHost {
                     inputs: 0,
                     ended: 0,
                     closed: false,
+                    holds: 0,
                 }),
                 emit: Mutex::new(None),
                 reconciling: Mutex::new(()),
@@ -581,8 +585,25 @@ impl RelayHost {
     }
 
     /// The Live telemetry switch changed (or the app started): start or stop.
+    ///
+    /// Off stops at once, under the state lock: not after a reconcile in flight, which may wait
+    /// in a keyring unlock prompt for as long as the user leaves it open.
     pub fn set_telemetry_on(&self, on: bool) {
-        self.note_telemetry_on(on);
+        if on {
+            self.note_telemetry_on(true);
+        } else {
+            let stopped = {
+                let mut s = self.state();
+                if s.telemetry_on {
+                    s.telemetry_on = false;
+                    s.inputs += 1;
+                }
+                self.stop_locked(&mut s, RelayBlock::TelemetryOff.describe())
+            };
+            if stopped {
+                self.emit(Status::Off, 0);
+            }
+        }
         self.reconcile();
     }
 
@@ -973,6 +994,35 @@ impl RelayHost {
         out
     }
 
+    /// [`Self::change`] for a write that stops sharing (`why`): the publisher is dropped at
+    /// once, before the wait for a reconcile in flight (which may be stuck in a keyring unlock
+    /// prompt), and nothing starts from then until the write and its reconcile are done.
+    fn change_stopping<T>(&self, why: &str, write: impl FnOnce() -> T) -> T {
+        /// Ends the hold, also when the write panics.
+        struct Hold<'a>(&'a RelayHost);
+        impl Drop for Hold<'_> {
+            fn drop(&mut self) {
+                self.0.state().holds -= 1;
+            }
+        }
+        let stopped = {
+            let mut s = self.state();
+            s.holds += 1;
+            s.inputs += 1;
+            self.stop_locked(&mut s, why)
+        };
+        let hold = Hold(self);
+        if stopped {
+            self.emit(Status::Off, 0);
+        }
+        self.change(|| {
+            let out = write();
+            // Under the reconciling lock: its own reconcile, next, is the first to act.
+            drop(hold);
+            out
+        })
+    }
+
     /// [`Self::reconcile`] with the reconciling lock held (`_one`).
     fn reconcile_locked(&self, _one: &MutexGuard<'_, ()>) {
         let mut tries = 0;
@@ -1022,6 +1072,10 @@ impl RelayHost {
                     let why = eval.blocks.first().map_or("stopped", |b| b.describe());
                     self.stop_locked(&mut s, why).then_some((Status::Off, 0))
                 }
+                // A command that stops sharing waits for its write: never start meanwhile.
+                Some(_) if s.holds > 0 => self
+                    .stop_locked(&mut s, "a change is being saved")
+                    .then_some((Status::Off, 0)),
                 Some(p) => self.apply_locked(&mut s, p),
             };
         };
@@ -1405,9 +1459,22 @@ impl RelayHost {
             .prefs()
             .groups,
         };
-        self.change(|| {
-            self.save_settings(&prefs, relay.as_ref(), room.as_deref(), password.as_deref())
-        })?;
+        let write =
+            || self.save_settings(&prefs, relay.as_ref(), room.as_deref(), password.as_deref());
+        // Sharing off, no group, the password removed: stopped before the wait.
+        let stops = if !prefs.enabled {
+            Some(RelayBlock::RelayOff)
+        } else if !selection_of(&prefs).sends_anything() {
+            Some(RelayBlock::NoGroups)
+        } else if password.as_deref() == Some("") {
+            Some(RelayBlock::NoDoor)
+        } else {
+            None
+        };
+        match stops {
+            Some(b) => self.change_stopping(b.describe(), write)?,
+            None => self.change(write)?,
+        }
         Ok(self.status())
     }
 
@@ -1623,7 +1690,7 @@ impl RelayHost {
         self.state().cancel.store(true, Ordering::Relaxed);
         // A failure may leave part of it gone (the keyring entry, not the file): the reconcile
         // of [`Self::change`] has the publisher follow what is left, read again.
-        self.change(|| {
+        self.change_stopping(RelayBlock::SignedOut.describe(), || {
             self.delete_slot(Slot::RelayToken).map_err(|_| {
                 err(
                     ErrorCode::Internal,
