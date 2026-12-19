@@ -260,7 +260,7 @@ function presetProfile(p: T.Preset): T.Profile {
     obtain_shops: all,
     obtain_prices: all,
     missing_names: true,
-    repair_time: all,
+    repair_time: cats,
     lines_off: [],
     stats_above: false,
     header: '--- STATS ---',

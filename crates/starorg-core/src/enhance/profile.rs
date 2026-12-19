@@ -37,8 +37,8 @@ pub struct Profile {
     /// `@item_Desc…` key (spec missing-names). Adds keys; only placeholder stock lines are
     /// replaced.
     pub missing_names: bool,
-    /// `Self-repair: 91s` in component and ship weapon stat blocks: the seconds one self-repair takes. Off
-    /// by default, on in Everything. (In the name it is the tag element `repair`.)
+    /// `Self-repair: 91s` in component and ship weapon stat blocks: the seconds one self-repair takes. On
+    /// in Recommended and Everything, off in Minimal. (In the name it is the tag element `repair`.)
     pub repair_time: bool,
     /// Stat lines switched off, as `<category>.<line>` (e.g. `ships.boost`, `components.signatures`).
     pub lines_off: BTreeSet<String>,
@@ -258,7 +258,7 @@ impl Default for Profile {
             obtain_shops: false,
             obtain_prices: false,
             missing_names: true,
-            repair_time: false,
+            repair_time: true,
             lines_off: BTreeSet::new(),
             stats_above: false,
             header: "--- STATS ---".into(),
@@ -307,6 +307,7 @@ impl Profile {
             missions: false,
             quest_hints: false,
             obtain_mode: ObtainMode::Short,
+            repair_time: false,
             ..Self::default()
         }
     }
@@ -319,7 +320,6 @@ impl Profile {
         p.obtain_mode = ObtainMode::Detailed;
         p.obtain_shops = true;
         p.obtain_prices = true;
-        p.repair_time = true;
         p
     }
 

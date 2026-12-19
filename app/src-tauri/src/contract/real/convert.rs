@@ -580,6 +580,22 @@ pub fn builtin_patch_ids(set: &patch::PatchSet) -> Vec<String> {
 mod tests {
     use super::*;
 
+    /// The contract's preset mirror (`schema::preset_profile`, also used by the mock) holds
+    /// the same values as the core presets, so picking a preset in the app saves no
+    /// customisation and a changed core default cannot drift silently.
+    #[test]
+    fn contract_presets_equal_core_presets() {
+        for (p, name) in PRESETS {
+            let core = ep::Profile::preset(name).unwrap();
+            assert_eq!(profile_from(&preset_profile(p)), core, "{name}");
+            assert_eq!(
+                profile_to(&core, vec![]).unwrap(),
+                preset_profile(p),
+                "{name}"
+            );
+        }
+    }
+
     #[test]
     fn store_profile_writes_only_changes() {
         let mut file = state::Profile::preset("recommended").unwrap();
