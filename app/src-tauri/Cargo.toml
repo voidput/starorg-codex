@@ -26,7 +26,10 @@ starorg-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tauri = { version = "2", features = [] }
+# tray-icon: Settings -> Window (close/minimize to tray, start minimized; src/tray.rs). On
+# Linux the icon needs libayatana-appindicator3 (or libappindicator3) at run time, loaded with
+# dlopen; without it the app has no tray and the window behaves as without the switches.
+tauri = { version = "2", features = ["tray-icon"] }
 starorg-data.workspace = true
 toml.workspace = true
 # Experimental local MCP server (Settings -> Experimental; docs/mcp.md): the loopback
@@ -36,6 +39,23 @@ starorg-mcp = { workspace = true, features = ["http"] }
 # the game's own gRPC service on 127.0.0.1, schema read at run time from the user's
 # StarCitizen.exe. Runs on Tauri's Tokio runtime.
 starorg-telemetry.workspace = true
+# The telemetry relay (Settings -> Live telemetry -> "Share with a relay";
+# docs/plans/specs/telemetry-relay.md): off by default, publishes only the data groups the
+# user switched on to the address the user typed. Only this crate may depend on it: the CLI
+# and the MCP server never link a WebSocket client.
+starorg-relay.workspace = true
+# The telemetry bridge (docs/plans/specs/sc-telemetry-port.md, src/bridge.rs): off by default,
+# a std::net HTTP server on 127.0.0.1 only for local key-deck clients. Only this crate may
+# depend on it: the CLI and the MCP server never link it (ci.yml cli-deps).
+starorg-bridge.workspace = true
+# The `starorg-codex://relay/join` link (docs/plans/specs/telemetry-relay.md, src/deeplink.rs):
+# single-instance first, so a link opened while the app runs reaches the open window, and its
+# `deep-link` feature hands such a link to the deep-link plugin. Both are used from Rust only
+# (no webview permission). On Linux single-instance talks over the session bus with zbus 5,
+# next to keyring's zbus 4; the zbus 5 family's unmaintained advisories are the same IDs
+# deny.toml already lists for zbus 4.
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
+tauri-plugin-deep-link = "2.6.3"
 # Native folder/file/save dialogs, called from Rust only (no dialog permission for the
 # webview; see capabilities/default.json).
 tauri-plugin-dialog = "2"
@@ -56,6 +76,17 @@ open = { version = "5", features = ["shellexecute-on-windows"] }
 # is there (app/src-tauri/src/tokens.rs).
 keyring = { version = "=3.6.3", features = ["windows-native", "sync-secret-service", "crypto-openssl"] }
 
+# Linux: is a StatusNotifierWatcher on the session bus (a panel that shows tray icons)? The
+# same crate keyring's Secret Service backend already links.
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = "0.9"
+
+# Windows: which program the starorg-codex:// link opens now (src/deeplink.rs), so a portable
+# or dev run never takes the link over from an installed copy. The same crate the deep-link
+# plugin uses to register it.
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
 [features]
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for
@@ -66,6 +97,14 @@ mock-backend = []
 # this flavour never checks GitHub for releases and never installs an update itself; Settings
 # says "Updates come from the Microsoft Store". release.yml builds it for the .msix.
 store = []
+# Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). Off in default and
+# release builds (crate::relay::RELAY_AVAILABLE is false): the host spawns no publisher, makes
+# no relay or sign-in request, never reads the relay keyring entries and refuses the
+# starorg-codex://relay/join link; the window hides every relay control. The code and its
+# tests still build and run either way (tests build hosts with availability set explicitly).
+# Bring it back in a release by adding `relay` to `default` above and dropping the "Not in this
+# version" sentences from docs/user-guide.md, docs/privacy.md, docs/linux.md and docs/windows.md.
+relay = []
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

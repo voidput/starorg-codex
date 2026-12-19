@@ -1,254 +1,243 @@
 <script lang="ts">
   /**
-   * Settings (spec 9.4): Game, Appearance, Network (all off by default, spec 11), StarOrg Tools,
-   * Launch hooks (Linux), Diagnostics, Game data (prebuilt datasets, on by default), Storage, Advanced (Developer mode, addendum 7.8), Experimental
-   * (local MCP server, live telemetry), Command line. A section index on top jumps by anchor.
+   * Settings (spec 9.4), in five categories picked from a sticky list on the left, each with a
+   * live summary line: Game (install, channels, launch hooks, game data), Look and window,
+   * Online and privacy (every download, StarOrg Tools), Storage and help (storage, diagnostics),
+   * Advanced (Developer mode, Experimental, command line). "Find a setting" (or "/") searches
+   * every setting and action (lib/settings.ts). Developer-only settings show only with
+   * Developer mode on; each category says how many it hides. Other screens open a card with
+   * `app.settingsSection` (e.g. 'network'): its category opens first. Wide windows add an
+   * "Online right now" rail.
    */
-  import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import * as Card from '@/components/ui/card';
-  import { jumpToSection } from '@/lib/scroll';
-  import { Button } from '@/components/ui/button';
-  import Segmented from '@/components/common/Segmented.svelte';
-  import SwitchRow from '@/components/common/SwitchRow.svelte';
-  import { app } from '@/lib/stores/app.svelte';
-  import type { Accent, Settings, Theme, Palette } from '@/lib/contract/types';
-  import { cn } from '@/lib/utils';
-  import FolderSearch from '@lucide/svelte/icons/folder-search';
-  import SelectField from '@/components/common/SelectField.svelte';
-  import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import StarOrgCard from '@/components/settings/StarOrgCard.svelte';
-  import HooksCard from '@/components/settings/HooksCard.svelte';
-  import DoctorCard from '@/components/settings/DoctorCard.svelte';
+  import { onMount, untrack } from 'svelte';
+  import Search from '@lucide/svelte/icons/search';
+  import X from '@lucide/svelte/icons/x';
+  import Gamepad from '@lucide/svelte/icons/gamepad-2';
+  import Palette from '@lucide/svelte/icons/palette';
+  import Globe from '@lucide/svelte/icons/globe';
+  import Database from '@lucide/svelte/icons/database';
+  import Wrench from '@lucide/svelte/icons/wrench';
+  import GameCategory from '@/components/settings/GameCategory.svelte';
+  import LookCategory from '@/components/settings/LookCategory.svelte';
+  import OnlineCategory from '@/components/settings/OnlineCategory.svelte';
   import StorageCard from '@/components/settings/StorageCard.svelte';
-  import UpdatesSection from '@/components/settings/UpdatesSection.svelte';
-  import UexSection from '@/components/settings/UexSection.svelte';
-  import PatchReposSection from '@/components/settings/PatchReposSection.svelte';
-  import McpCard from '@/components/settings/McpCard.svelte';
-  import AssetCacheRow from '@/components/settings/AssetCacheRow.svelte';
-  import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
-  import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
-  import { statusView } from '@/lib/format';
+  import DoctorCard from '@/components/settings/DoctorCard.svelte';
+  import AdvancedCategory from '@/components/settings/AdvancedCategory.svelte';
+  import HiddenDevNote from '@/components/settings/HiddenDevNote.svelte';
+  import SettingsRail from '@/components/settings/SettingsRail.svelte';
+  import SettingsSearchResults from '@/components/settings/SettingsSearchResults.svelte';
+  import { api } from '@/lib/contract/client';
+  import type { StorageStatus } from '@/lib/contract/types';
+  import {
+    SETTINGS_CATEGORIES,
+    advancedSummary,
+    categoryOfSection,
+    downloadRows,
+    downloadsSummary,
+    gameSummary,
+    isFindKey,
+    lookSummary,
+    stepCategory,
+    storageSummary,
+    type SettingsCat,
+  } from '@/lib/settings';
+  import { settingsNav } from '@/lib/settingsNav.svelte';
+  import { sizeText } from '@/lib/storage';
+  import { app } from '@/lib/stores/app.svelte';
+  import { updates } from '@/lib/stores/update.svelte';
+  import { storeManaged } from '@/lib/update';
+  import { normalizeUiScale } from '@/lib/uiscale';
+  import { cn } from '@/lib/utils';
 
-  const sections = [
-    { id: 'game', label: 'Game' },
-    { id: 'appearance', label: 'Appearance' },
-    { id: 'network', label: 'Network' },
-    { id: 'starorg', label: 'StarOrg Tools' },
-    { id: 'hooks', label: 'Launch hooks' },
-    { id: 'diagnostics', label: 'Diagnostics' },
-    { id: 'game-data', label: 'Game data' },
-    { id: 'storage', label: 'Storage' },
-    { id: 'advanced', label: 'Advanced' },
-    { id: 'experimental', label: 'Experimental' },
-    { id: 'cli', label: 'Command line' },
-  ];
-  const jump = (id: string) => void jumpToSection(id);
+  const ICONS = { game: Gamepad, look: Palette, online: Globe, storage: Database, advanced: Wrench } as const;
 
-  const accents: Accent[] = ['cyan', 'green', 'amber', 'orange', 'rose', 'violet'];
-  const swatch: Record<Accent, string> = { cyan: '#3cc8ff', green: '#3ddc97', amber: '#ffd166', orange: '#ff9f43', rose: '#ff6b9d', violet: '#a78bfa' };
+  let storage = $state<StorageStatus | null>(null);
+  let findEl = $state<HTMLInputElement | null>(null);
+  let listEl = $state<HTMLElement | null>(null);
 
-  /** Resolves once the save has landed (false if it failed); most callers do not wait. */
-  function patch(f: (s: Settings) => void): Promise<boolean> {
-    if (!app.settings) return Promise.resolve(false);
-    const s = structuredClone($state.snapshot(app.settings)) as Settings;
-    f(s);
-    return app.saveSettings(s);
+  onMount(() => {
+    api
+      .storageStatus()
+      .then((s) => {
+        if (!storage) storage = s;
+      })
+      .catch(() => {
+        /* the Storage card reports read errors */
+      });
+  });
+
+  // Another screen asked for a card (Privacy -> Network, Live telemetry -> Experimental): open its
+  // category before App scrolls to it.
+  $effect.pre(() => {
+    const c = categoryOfSection(app.settingsSection);
+    if (c)
+      untrack(() => {
+        settingsNav.cat = c;
+        settingsNav.query = '';
+      });
+  });
+
+  const searching = $derived(settingsNav.query.trim() !== '');
+  const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
+
+  const summaries = $derived.by((): Record<SettingsCat, string> => {
+    const s = app.settings;
+    return {
+      game: gameSummary(app.channels),
+      look: s ? lookSummary(s.appearance.theme, s.appearance.palette, normalizeUiScale(s.appearance.ui_scale)) : '',
+      online: s ? downloadsSummary(downloadRows(s, { storeManaged: storeManaged(updates.status) })) : '',
+      storage: storageSummary(storage?.total_bytes, sizeText),
+      advanced: advancedSummary(s?.advanced.developer_mode ?? false),
+    };
+  });
+
+  function pick(c: SettingsCat) {
+    settingsNav.cat = c;
+    settingsNav.query = '';
+    document.getElementById('main')?.scrollTo({ top: 0 });
   }
-  import Check from '@lucide/svelte/icons/check';
-  /** Turning Developer mode on asks first: its workers can use several GB (addendum 7.18). */
-  let devWarning = $state(false);
-  async function devModeOn() {
-    if (!(await patch((x) => (x.advanced.developer_mode = true)))) throw new Error('Developer mode was not turned on; see the message above.');
+
+  function listKey(e: KeyboardEvent) {
+    const next = stepCategory(settingsNav.cat, e.key);
+    if (!next) return;
+    e.preventDefault();
+    pick(next);
+    listEl?.querySelector<HTMLElement>(`[data-cat="${next}"]`)?.focus();
   }
-  let rescanning = $state(false);
-  /** Re-scan looks for installs again (discover_installs), then reloads the overview. */
-  async function rescan() {
-    rescanning = true;
-    try {
-      const found = await api.discoverInstalls(false);
-      toast('success', `Found ${found.length} install${found.length === 1 ? '' : 's'}`, found.map((f) => f.found_by_label).join(', ') || null);
-    } catch (e) {
-      toast('error', 'Re-scan failed', toContractError(e).message);
-    } finally {
-      rescanning = false;
-      await app.refresh();
+
+  function clearFind(focus = true) {
+    settingsNav.query = '';
+    if (focus) findEl?.focus();
+  }
+
+  function onWindowKey(e: KeyboardEvent) {
+    if (e.defaultPrevented || document.querySelector('[data-slot=dialog-content][data-state=open]')) return;
+    const t = e.target as HTMLElement | null;
+    if (isFindKey(e, t?.tagName ?? null, !!t?.isContentEditable)) {
+      e.preventDefault();
+      findEl?.focus();
     }
   }
-  function accentKey(e: KeyboardEvent, i: number) {
-    const n = accents.length;
-    const j = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? (i - 1 + n) % n : -1;
-    if (j < 0) return;
-    e.preventDefault();
-    const a = accents[j]!;
-    patch((x) => (x.appearance.accent = a));
-    ((e.currentTarget as HTMLElement).parentElement?.children[j] as HTMLElement | undefined)?.focus();
-  }
-  import { api, toContractError } from '@/lib/contract/client';
-  import { toast } from '@/lib/stores/toast.svelte';
 </script>
 
+<svelte:window onkeydown={onWindowKey} />
+
 {#if app.settings}
-  {@const s = app.settings}
-  <div class="grid max-w-3xl gap-4">
-    <nav aria-label="Settings sections" class="flex flex-wrap gap-1.5">
-      {#each sections as x (x.id)}
-        <Button variant="ghost" size="xs" href="#{x.id}" onclick={(e: MouseEvent) => (e.preventDefault(), jump(x.id))}>{x.label}</Button>
-      {/each}
-    </nav>
-    <Card.Root id="game">
-      <Card.Header><Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Game</Card.Title><Card.Description>Where StarOrg Codex writes, and which channels are set up.</Card.Description></Card.Header>
-      <Card.Content class="grid gap-3">
-        {#if app.install}
-          <div class="grid gap-0.5">
-            <div class="mono truncate" title={app.install.root}>{app.install.root}</div>
-            <div class="text-muted-foreground text-[12px]">Found by {app.install.found_by_label}{app.install.prefix ? ` · Wine prefix ${app.install.prefix}` : ''}</div>
-          </div>
-          <ul class="grid gap-1" aria-label="Channels">
-            {#each app.channels as c (c.channel)}
-              {@const v = statusView(c.status, c.set_up)}
-              <li class="flex items-center gap-3"><span class="w-16 font-medium">{c.channel}</span><ToneBadge tone={c.set_up ? 'success' : 'muted'} label={c.set_up ? 'Set up' : 'Not set up'} /><span class="text-muted-foreground text-[12px]">{v.label}</span></li>
+  <div class="@container/settings">
+    <div class="grid items-start gap-5 @min-[640px]/settings:grid-cols-[12.5rem_minmax(0,1fr)] @min-[1000px]/settings:grid-cols-[14rem_minmax(0,1fr)] @min-[1000px]/settings:gap-7">
+      <div class="bg-background/95 z-10 grid gap-3 @min-[640px]/settings:sticky @min-[640px]/settings:top-0 @min-[640px]/settings:-mt-1 @min-[640px]/settings:pt-1">
+        <label class="bg-card border-input min-w-0 focus-within:border-primary focus-within:ring-primary/20 flex h-9 items-center gap-2 rounded-lg border px-2.5 focus-within:ring-3">
+          <Search class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+          <input
+            bind:this={findEl}
+            type="search"
+            class="placeholder:text-muted-foreground w-0 min-w-0 flex-1 bg-transparent text-[13px] outline-none [&::-webkit-search-cancel-button]:hidden"
+            placeholder="Find a setting"
+            aria-label="Find a setting"
+            aria-keyshortcuts="/"
+            autocomplete="off"
+            spellcheck={false}
+            bind:value={settingsNav.query}
+            onkeydown={(e) => {
+              if (e.key === 'Escape' && settingsNav.query) {
+                e.preventDefault();
+                e.stopPropagation();
+                clearFind();
+              }
+            }}
+          />
+          {#if searching}
+            <button type="button" class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2" aria-label="Clear search" onclick={() => clearFind()}><X class="size-3.5" aria-hidden="true" /></button>
+          {:else}
+            <kbd class="text-muted-foreground border-input bg-secondary rounded border px-1.5 font-mono text-[11px]" aria-hidden="true">/</kbd>
+          {/if}
+        </label>
+
+        <nav aria-label="Settings categories">
+          <ul bind:this={listEl} class="flex gap-1 overflow-x-auto @min-[640px]/settings:grid @min-[640px]/settings:gap-0.5 @min-[640px]/settings:overflow-visible">
+            {#each SETTINGS_CATEGORIES as c (c.id)}
+              {@const Icon = ICONS[c.id]}
+              {@const on = !searching && settingsNav.cat === c.id}
+              <li class="shrink-0">
+                <button
+                  type="button"
+                  data-cat={c.id}
+                  aria-current={on ? 'page' : undefined}
+                  class={cn(
+                    'focus-visible:ring-ring/60 grid w-full grid-cols-[1.125rem_minmax(0,1fr)] items-start gap-x-2.5 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-2',
+                    on ? 'bg-accent text-primary shadow-[inset_3px_0_0_var(--primary)]' : 'hover:bg-accent/55 text-foreground/90',
+                  )}
+                  onclick={() => pick(c.id)}
+                  onkeydown={listKey}
+                >
+                  <Icon class="mt-0.5 size-4.5" aria-hidden="true" />
+                  <span class="text-[13px] font-semibold whitespace-nowrap">{c.name}</span>
+                  <span class={cn('col-start-2 hidden truncate text-[11.5px] @min-[640px]/settings:block', on ? 'text-foreground/75' : 'text-muted-foreground')}>{summaries[c.id]}</span>
+                </button>
+              </li>
             {/each}
           </ul>
-          <div class="flex flex-wrap items-center gap-3">
-            <span id="def-ch">Default channel</span>
-            <SelectField
-              ariaLabel="Default channel"
-              options={app.channels.filter((c) => c.set_up).map((c) => ({ id: c.channel, label: c.channel }))}
-              value={s.default_channel}
-              placeholder="First set-up channel"
-              onchange={(v) => patch((x) => (x.default_channel = v))}
-            />
+        </nav>
+        <p class="text-muted-foreground hidden px-1 text-[11.5px] @min-[640px]/settings:block">Changes save as you make them.</p>
+      </div>
+
+      <div class="@container/content min-w-0">
+        <div class="grid items-start gap-6 @min-[1060px]/content:grid-cols-[minmax(0,48rem)_17rem]">
+          <div class="grid min-w-0 gap-4">
+            {#if searching}
+              <SettingsSearchResults query={settingsNav.query} onclear={() => clearFind()} />
+            {:else}
+              <div class="grid gap-0.5">
+                <h2 class="text-lg font-bold">{current.name}</h2>
+                <p class="text-muted-foreground">{current.desc}</p>
+              </div>
+              {#if current.id === 'game'}
+                <GameCategory />
+              {:else if current.id === 'look'}
+                <LookCategory />
+              {:else if current.id === 'online'}
+                <OnlineCategory />
+              {:else if current.id === 'storage'}
+                <StorageCard bind:s={storage} />
+                <DoctorCard />
+                <HiddenDevNote cat="storage" />
+              {:else}
+                <AdvancedCategory />
+              {/if}
+            {/if}
           </div>
-        {:else}
-          <p class="text-muted-foreground">No install chosen.</p>
-        {/if}
-        <div class="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onclick={() => (app.wizard = true)}><Wand aria-hidden="true" /> Run setup again</Button>
-          <Button variant="ghost" size="sm" disabled={rescanning} onclick={rescan}><FolderSearch aria-hidden="true" /> {rescanning ? 'Looking…' : 'Re-scan'}</Button>
+          {#if !searching && current.id !== 'online'}
+            <div class="sticky top-0 hidden @min-[1060px]/content:block">
+              <SettingsRail />
+            </div>
+          {/if}
         </div>
-      </Card.Content>
-    </Card.Root>
-    <Card.Root id="appearance">
-      <Card.Header><Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Appearance</Card.Title></Card.Header>
-      <Card.Content class="grid gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="w-24">Theme</span>
-          <Segmented
-            ariaLabel="Theme"
-            options={[{ id: 'system', label: 'System' }, { id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }] as { id: Theme; label: string }[]}
-            value={s.appearance.theme}
-            onchange={(v) => patch((x) => (x.appearance.theme = v))}
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="w-24" id="accent-label">Accent</span>
-          <div role="radiogroup" aria-labelledby="accent-label" class="flex gap-1.5">
-            {#each accents as a, i (a)}
-              {@const on = s.appearance.accent === a}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-label={a[0]!.toUpperCase() + a.slice(1)}
-                tabindex={on ? 0 : -1}
-                class={cn('focus-visible:ring-ring flex size-6 items-center justify-center rounded-full border-2 outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background', on ? 'border-foreground' : 'border-transparent')}
-                style="background: {swatch[a]}"
-                onclick={() => patch((x) => (x.appearance.accent = a))}
-                onkeydown={(e) => accentKey(e, i)}
-              >{#if on}<Check class="size-3.5 text-black" strokeWidth={3} aria-hidden="true" />{/if}</button>
-            {/each}
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="w-24">Palette</span>
-          <Segmented
-            ariaLabel="Palette"
-            options={[{ id: 'void', label: 'Void' }, { id: 'black', label: 'Black (OLED)' }] as { id: Palette; label: string }[]}
-            value={s.appearance.palette}
-            onchange={(v) => patch((x) => (x.appearance.palette = v))}
-          />
-        </div>
-        <SwitchRow id="reduce-effects" label="Reduce effects" hint="Solid surfaces instead of see-through blur, for a smoother window. On by default on Linux (the Linux web view draws blur slowly on some graphics cards)." checked={s.appearance.reduce_effects} onchange={(v) => patch((x) => (x.appearance.reduce_effects = v))} />
-      </Card.Content>
-    </Card.Root>
-    <Card.Root id="network">
-      <Card.Header>
-        <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Network</Card.Title>
-        <Card.Description>Off by default, except "Download patches from patch repositories". With these and Game data -> "Download prebuilt game data" off, StarOrg Codex' own code makes no network request.</Card.Description>
-      </Card.Header>
-      <Card.Content class="grid gap-1">
-        <UpdatesSection checked={s.network.check_updates} onchange={(v) => patch((x) => (x.network.check_updates = v))} />
-        <PatchReposSection checked={s.patch_repos?.download ?? true} onchange={(v) => patch((x) => (x.patch_repos = { ...x.patch_repos, download: v }))} />
-        <SwitchRow id="net-dumps" label="Download published LIVE builds for Diff" hint="Developer mode only: downloads the data of past LIVE builds from github.com/voidput/sc-gamedata-dumps so Diff can compare old vs new. Checked by checksum, read as data only. Applying always reads Data.p4k on this computer." checked={s.network.published_dumps} onchange={(v) => patch((x) => (x.network.published_dumps = v))} />
-        <SwitchRow id="net-starorg" label="Connect StarOrg Tools" hint="Lets you sign in to StarOrg Tools (starorg.tools, or dev.starorg.tools below) in your browser. Nothing is sent until you sign in, and then only what you turn on under StarOrg Tools -> What to sync." checked={s.network.starorg} onchange={(v) => patch((x) => (x.network.starorg = v))} />
-        <UexSection checked={s.network.uex} onchange={(v) => patch((x) => (x.network.uex = v))} />
-        <p class="text-muted-foreground mt-2 text-[12px]">No telemetry, crash upload or analytics exists in the app. On Windows the window is drawn by Microsoft's WebView2 runtime, which has its own update traffic that the app cannot fully switch off. On Linux the window loads only the app's own pages.</p>
-      </Card.Content>
-    </Card.Root>
-    <StarOrgCard />
-    <HooksCard />
-    <DoctorCard />
-    <Card.Root id="game-data">
-      <Card.Header>
-        <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Game data</Card.Title>
-        <Card.Description>Read game data reads Data.p4k on this computer. This only makes it faster.</Card.Description>
-      </Card.Header>
-      <Card.Content class="grid gap-1">
-        <SwitchRow
-          id="data-prebuilt"
-          label="Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build"
-          hint="On by default. When the exact build you have installed is published there, the datasets the app can use are downloaded from github.com instead of being extracted, each checked by checksum and shape. The request names your game build number; it sends nothing about you. No match, a failed check or no network: read from Data.p4k as before. The game text is always read from Data.p4k. Off: data downloaded before is read from Data.p4k again. Activity says per step what was downloaded and what was read locally."
-          checked={s.data?.prebuilt_dumps ?? true}
-          onchange={(v) => patch((x) => (x.data = { ...x.data, prebuilt_dumps: v }))}
-        />
-      </Card.Content>
-    </Card.Root>
-    <StorageCard />
-    <Card.Root id="advanced">
-      <Card.Header>
-        <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Advanced</Card.Title>
-      </Card.Header>
-      <Card.Content class="grid gap-1">
-        <SwitchRow
-          id="dev-mode"
-          label="Developer mode"
-          hint="Adds tools to browse the game's data records and compare datasets. Read only. Its workers can use several GB of RAM (about 0.55-1 GB open, model exports up to 11 GB), each held to a memory limit you can set here once it is on."
-          checked={s.advanced.developer_mode || devWarning}
-          onchange={(v) => (v ? (devWarning = true) : patch((x) => (x.advanced.developer_mode = false)))}
-        />
-        <MemoryWarningDialog bind:open={devWarning} what="dev" onconfirm={devModeOn} />
-        {#if s.advanced.developer_mode}
-          <p class="text-muted-foreground mt-1 text-[12px]">Explorer (Alt+9), Datasets, Diff and Files are in the sidebar under Dev; Settings moves to Alt+0. Ctrl+K has "Find record…".</p>
-          <AssetCacheRow />
-          <MemoryLimitRow />
-        {/if}
-      </Card.Content>
-    </Card.Root>
-    <McpCard />
-    <Card.Root id="cli">
-      <Card.Header>
-        <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Command line</Card.Title>
-        <Card.Description>Everything the app does is also a command; scripts and launch hooks use it.</Card.Description>
-      </Card.Header>
-      <Card.Content class="grid gap-2">
-        <pre class="mono bg-background/60 overflow-x-auto rounded-md border p-3 text-[12px] leading-relaxed">starorg-codex status --json
-starorg-codex apply --channel LIVE
-starorg-codex apply --all --if-stale --timeout 20
-starorg-codex remove --channel LIVE
-starorg-codex blueprints import owned-blueprints.json --character Pilot_A --dry-run
-starorg-codex blueprints reimport --character Pilot_A --replace --dry-run
-starorg-codex blueprints rescan --channel LIVE --dry-run
-{#if s.advanced.developer_mode}starorg-codex dev types --channel LIVE
-starorg-codex dev record &lt;guid|path|name&gt; --channel LIVE
-starorg-codex dev extract "Data/Libs/Config/*.xml" --out DIR --convert
-starorg-codex dev export-model AEGS_Javelin --preset print --out javelin.glb
-starorg-codex dev export-sounds AEGS_Gladius --out DIR
-{/if}starorg-codex sync status    # StarOrg environment and what to sync
-starorg-codex sync set --import-game-log off
-starorg-codex doctor
-starorg-codex mcp            # experimental: MCP server on stdio</pre>
-        <p class="text-muted-foreground text-[12px]">Exit codes: 0 done, 5 applied with warnings, other values an error named in the output. Before uninstalling, run <span class="mono">starorg-codex remove --all</span> to put stock text back.</p>
-      </Card.Content>
-    </Card.Root>
+      </div>
+    </div>
   </div>
 {/if}
+
+<style>
+  /* A setting picked from "Find a setting" (or a jump from another screen) lights up briefly. */
+  :global(.setting-flash) {
+    border-radius: 0.5rem;
+    animation: setting-flash 1.6s ease-out;
+  }
+  @keyframes -global-setting-flash {
+    from {
+      background: color-mix(in srgb, var(--primary) 22%, transparent);
+      box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 22%, transparent);
+    }
+    to {
+      background: transparent;
+      box-shadow: 0 0 0 6px transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.setting-flash) {
+      animation: none;
+      outline: 2px solid var(--primary);
+      outline-offset: 4px;
+    }
+  }
+</style>

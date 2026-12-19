@@ -26,6 +26,7 @@
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
   import Segmented from '@/components/common/Segmented.svelte';
+  import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
@@ -88,6 +89,8 @@
   const finding = $derived(view.mode !== 'raw');
   // Compare with another channel (7.17): GameData diffed in the backend, marks in the worker.
   let compareWith = $state('');
+  /** The "no comparison" entry of the Compare picker (a select item cannot be ''). */
+  const NO_COMPARE = '__none';
   let comparing = $state(false);
   const compared = $derived(dev.status?.compared ?? null);
   const others = $derived(app.channels.map((c) => c.channel).filter((c) => c !== target?.channel));
@@ -711,13 +714,20 @@
       {#if finding}
         <Button variant="ghost" size="icon-sm" aria-label="Search help" title="Search help" aria-expanded={help} aria-controls="finder-help" onclick={() => (help = !help)}><CircleHelp aria-hidden="true" /></Button>
       {/if}
-      <label class="text-muted-foreground flex items-center gap-1 text-[11.5px]" title="Mark what changed against another channel's build (its game data must have been read)">
+      <span class="text-muted-foreground flex items-center gap-1 text-[11.5px]" title="Mark what changed against another channel's build (its game data must have been read)">
         <GitCompare class="size-3.5" aria-hidden="true" />
-        <select class="border-input bg-background text-foreground h-7 rounded-md border px-1 text-[11.5px]" aria-label="Compare with channel" disabled={!ready || comparing || others.length === 0} bind:value={compareWith} onchange={() => void compare(compareWith)}>
-          <option value="">{compared ? 'No comparison' : 'Compare with…'}</option>
-          {#each others as c (c)}<option value={c}>vs {c}</option>{/each}
-        </select>
-      </label>
+        <SelectField
+          ariaLabel="Compare with channel"
+          options={[{ id: NO_COMPARE, label: compared ? 'No comparison' : 'Compare with…' }, ...others.map((c) => ({ id: c, label: `vs ${c}` }))]}
+          value={compareWith || NO_COMPARE}
+          disabled={!ready || comparing || others.length === 0}
+          onchange={(v) => {
+            compareWith = v === NO_COMPARE ? '' : v;
+            void compare(compareWith);
+          }}
+          class="min-w-32 text-[12px]"
+        />
+      </span>
       <span class="flex-1"></span>
       {#if app.job?.kind === 'dev'}
         <JobProgress job={app.job} compact />
@@ -874,11 +884,9 @@
               {/if}
               {#if recLoading}<LoaderCircle class="text-muted-foreground size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />{/if}
               {#if finding && variantGroup && Array.isArray(variantGroup.members) && variantGroup.members.some((m) => m.guid === h.guid)}
-                <label class="text-muted-foreground flex items-center gap-1 text-[11.5px]" title="Records that read as {variantGroup.label}">Variant
-                  <select class="border-input bg-background text-foreground mono h-6 max-w-[16rem] rounded-md border px-1 text-[11.5px]" value={h.guid} onchange={(e) => void openRecord(e.currentTarget.value)}>
-                    {#each variantGroup.members as m (m.guid)}<option value={m.guid}>{m.short}{m.variant ? ' (AI/test)' : ''}</option>{/each}
-                  </select>
-                </label>
+                <span class="text-muted-foreground flex items-center gap-1 text-[11.5px]" title="Records that read as {variantGroup.label}">Variant
+                  <SelectField ariaLabel="Variant" options={variantGroup.members.map((m) => ({ id: m.guid, label: `${m.short}${m.variant ? ' (AI/test)' : ''}` }))} value={h.guid} onchange={(v) => void openRecord(v)} class="mono max-w-[16rem] text-[11.5px] data-[size=sm]:h-6" />
+                </span>
               {/if}
               <div class="flex flex-wrap gap-1.5">
                 <ShowIdsToggle size="xs" />

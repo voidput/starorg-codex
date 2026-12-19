@@ -2,7 +2,7 @@
 title: StarOrg Codex v1 — addendum (user requests 2026-11-14)
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-11-28
+updated: 2026-12-19
 ---
 
 # StarOrg Codex v1 — addendum (user requests 2026-11-14)
@@ -131,6 +131,17 @@ tracked **per character**, never merged.
   `Received Blueprint: <name>` notification belongs to the most recent `STATE_CURRENT`
   character line **in the same file**. A blueprint seen before any login line in that file is
   "unattributed" (kept, shown, never applied to a character silently).
+  Build 5.0 sometimes writes a session's one character line as `state STATE_UNSPECIFIED`:
+  while a file has no `STATE_CURRENT` line yet, a blueprint goes to the character of its
+  other character lines when exactly one distinct geid appeared so far (latest line
+  `STATE_UNSPECIFIED`); two or more stay unattributed, a `STATE_CURRENT` line wins from its
+  line on, and a `STATE_CURRENT` line of another character later in the same read leaves the
+  lines before it unattributed. The same anchored-line check applies to every state. A store
+  scanned under the older rule (`scan.json` without `rule`) is backed up and reads every log
+  again once (a deadline leaves the rest marked for the next scan). Up to the old offset that
+  re-read only moves the matching unattributed entries to the one UNSPECIFIED character: it
+  records no other character again (a forgotten one stays forgotten), and a line a reset
+  refuses stays unattributed and is not counted as credited.
 - Storage: one owned set per character (`blueprints/<geid>.json`), plus scan state per log
   file (path, size, mtime, last offset) so rescans are incremental and idempotent.
 - Which set drives `[Owned]` tags on apply: setting "active character" — default **auto** =
@@ -1061,8 +1072,9 @@ parsed datasets are kept (LRU); a file is re-read when its size or mtime changes
 - Pick **A** and **B** from the sources above: two builds (LIVE vs PTU, or two cached dumps),
   or local vs published for the same build.
 - **Rescoped 2026-11-17 (§1):** the published side is an old vs a new **LIVE** build
-  (`dump:<old tag>` against `dump:<new tag>`), downloaded on the Datasets screen; the A/B
-  pickers list them like any other ready source. Measured (debug build, real network):
+  (`dump:<old tag>` against `dump:<new tag>`), downloaded on the Datasets screen or from the
+  A/B pickers, which list them like any other ready source and, while the switch is on, the
+  published builds not downloaded yet (picking one downloads it, then picks it). Measured (debug build, real network):
   4.10.197.2878 ► 4.10.200.58746 compared in 2.9 s, 87 tables, 35 differ (+13,590 -0
   ~1,908; `game-item-tags.json` is new in 4.10.200, so its 12,896 rows count as added).
 - **Older cached builds (2026-11-23):** with a `cached:` source on either side only the

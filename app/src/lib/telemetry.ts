@@ -7,8 +7,9 @@
  * Frames come at most 10 a second. Everything here is a cheap pure function over one frame,
  * so a panel re-renders only the numbers that changed.
  */
-import type { GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryHistory, TelemetryJson, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
+import type { CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
 import type { StatusTone } from './format';
+import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone } from './contract/telemetry';
 
 /** The Live telemetry screen's and its Settings section's privacy line (docs/privacy.md). */
 export const TELEMETRY_LOCAL = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. Nothing leaves this PC.";
@@ -92,6 +93,197 @@ export function linkView(l: LinkStatus, streaming: boolean): { tone: StatusTone;
     default:
       return streaming ? { tone: 'muted', label: 'Stopped', detail: '' } : { tone: 'muted', label: 'Stopped', detail: 'Not reading the game.' };
   }
+}
+
+/** Short words for the game context ([`contextWord`]). */
+const CONTEXT_WORD: Record<TelemetryContext['mode'], string> = {
+  offline: 'Offline',
+  loading: 'Loading',
+  menu: 'Menu',
+  onfoot: 'On foot',
+  eva: 'EVA',
+  pilot: 'Pilot',
+  gunner: 'Gunner',
+  crew: 'Crew',
+};
+const MASTER_WORD: Record<string, string> = { nav: 'NAV', scm: 'SCM', stealth: 'Stealth' };
+
+/**
+ * The game context as one short word for the status strip, with a longer hint (seat, ship
+ * class, master mode). None without a context, or while the link is not connected (the link
+ * badge says it then).
+ */
+export function contextWord(c: TelemetryContext | null, connected: boolean): { word: string; hint: string } | null {
+  if (!c || !connected) return null;
+  const word = CONTEXT_WORD[c.mode] ?? c.mode;
+  const where = [c.ship ? shipLabel(c.ship) : null, c.master ? (MASTER_WORD[c.master] ?? c.master) : null].filter(Boolean).join(', ');
+  return { word, hint: where ? `${word}: ${where}` : word };
+}
+
+// ---- Page layout: phase, status hero, warnings, cards or rows ------------------------------
+
+/** What the Live screen shows as a whole, from the link and the frame. */
+export type PagePhase = 'starting' | 'stopped' | 'waiting' | 'connecting' | 'unreachable' | 'no_schema' | 'no_frames' | 'replay_loading' | 'on_foot' | 'in_ship';
+
+/**
+ * The page phase: a frame wins while it is live (a replay, or the link connected), then replay,
+ * then a first start, then the link. The store keeps the last frame when the link drops, so a
+ * frame under any other link state is stale: the link's hero replaces it.
+ */
+export function pagePhase(s: { link: LinkStatus; running: boolean; starting: boolean; replay: boolean; hasFrame: boolean; inShip: boolean }): PagePhase {
+  if (s.hasFrame && (s.replay || s.link.state === 'connected')) return s.inShip ? 'in_ship' : 'on_foot';
+  if (s.replay) return 'replay_loading';
+  if (s.starting && !s.running) return 'starting';
+  switch (s.link.state) {
+    case 'connected':
+      return 'no_frames';
+    case 'connecting':
+      return 'connecting';
+    case 'game_not_running':
+      return 'waiting';
+    case 'unreachable':
+      return 'unreachable';
+    case 'no_schema':
+      return 'no_schema';
+    default:
+      return 'stopped';
+  }
+}
+
+/** One row of the hero's setup list. Its state is also told by icon and text, never by colour alone. */
+export interface HeroStep {
+  id: 'line' | 'game' | 'spawn';
+  label: string;
+  text: string;
+  state: 'done' | 'now' | 'todo' | 'problem';
+}
+
+/** The cockpit hero while there is no frame: tone, title, one sentence, at most one button, the steps. */
+export interface StatusHero {
+  tone: StatusTone;
+  title: string;
+  detail: string;
+  action: 'start' | 'settings' | null;
+  steps: HeroStep[];
+}
+
+/**
+ * The hero for a phase without a frame (null for `on_foot` / `in_ship`). `lineState` is the
+ * channel's USER.cfg telemetry line (null: not known); `reason` the link's, when it has one.
+ * Once connected the line evidently works, so it shows done whatever the file says.
+ */
+export function statusHero(phase: PagePhase, lineState: CvarState | null, reason?: string): StatusHero | null {
+  if (phase === 'on_foot' || phase === 'in_ship') return null;
+  if (phase === 'replay_loading') return { tone: 'info', title: 'Loading the recording', detail: '', action: null, steps: [] };
+  const connected = phase === 'no_frames';
+  const lineMissing = lineState !== null && lineState !== 'set';
+  const line: HeroStep = connected
+    ? { id: 'line', label: 'USER.cfg line', text: lineState === 'set' ? 'set' : 'working', state: 'done' }
+    : lineState === null
+      ? { id: 'line', label: 'USER.cfg line', text: 'not known', state: 'todo' }
+      : lineState === 'set'
+        ? { id: 'line', label: 'USER.cfg line', text: 'set', state: 'done' }
+        : { id: 'line', label: 'USER.cfg line', text: 'missing', state: 'problem' };
+  const gameNow = phase === 'connecting' || phase === 'unreachable' || (phase === 'waiting' && !lineMissing);
+  const game: HeroStep = connected
+    ? { id: 'game', label: 'Game running', text: 'running', state: 'done' }
+    : { id: 'game', label: 'Game running', text: 'not yet', state: gameNow ? 'now' : 'todo' };
+  const spawn: HeroStep = { id: 'spawn', label: 'Spawned', text: 'not yet', state: connected ? 'now' : 'todo' };
+  const steps = [line, game, spawn];
+  const why = reason ?? '';
+  switch (phase) {
+    case 'starting':
+      return { tone: 'info', title: "Reading the game's schema", detail: 'The first start of a build takes a few seconds.', action: null, steps };
+    case 'waiting':
+      return lineMissing
+        ? { tone: 'warning', title: 'One line is missing in USER.cfg', detail: 'Add the telemetry line in Settings, then start the game.', action: 'settings', steps }
+        : { tone: 'muted', title: 'Waiting for the game', detail: 'Start Star Citizen. This page connects by itself.', action: null, steps };
+    case 'connecting':
+      return { tone: 'info', title: 'Looking for the game', detail: 'On this computer only.', action: null, steps };
+    case 'unreachable':
+      return { tone: 'warning', title: 'Cannot reach the game', detail: why ? `${why}. Retrying.` : 'Retrying.', action: null, steps };
+    case 'no_schema':
+      return { tone: 'destructive', title: 'Cannot read this build', detail: why, action: 'start', steps };
+    case 'no_frames':
+      return { tone: 'success', title: 'Connected', detail: 'Frames start once you have spawned.', action: null, steps };
+    default:
+      return { tone: 'muted', title: 'Stopped', detail: 'Not reading the game.', action: 'start', steps };
+  }
+}
+
+/** Warnings with the destructive ones first; the order is kept otherwise. */
+export function sortWarnings(list: readonly Annunciator[]): Annunciator[] {
+  if (!Array.isArray(list)) return [];
+  return [...list.filter((a) => a.tone === 'destructive'), ...list.filter((a) => a.tone !== 'destructive')];
+}
+
+/** Below the threshold (at it is not low); false without a value. */
+export function isLow(value: number | null | undefined, low: number): boolean {
+  return value !== null && value !== undefined && Number.isFinite(value) && value < low;
+}
+
+/**
+ * A ship's name or class name without the trailing entity id the game appends
+ * (`ANVL_Arrow_9876543210` as `ANVL_Arrow`): an underscore and 6 or more digits. Null stays null.
+ */
+export function shipLabel(name: string | null | undefined): string | null {
+  if (name === null || name === undefined) return null;
+  const s = name.replace(/_\d{6,}$/, '');
+  return s === '' ? name : s;
+}
+
+/** The screen's sections that are either a card or one row of the "Not active" list. */
+export type SectionId = 'alerts' | 'actions' | 'history' | 'gamelog' | 'missions' | 'recordings' | 'raw';
+
+/** A row of the "Not active" list; `settings`: it gets a button to the Settings screen. */
+export interface InactiveRow {
+  id: SectionId;
+  label: string;
+  text: string;
+  settings: boolean;
+}
+
+const INACTIVE: Record<SectionId, Omit<InactiveRow, 'id'>> = {
+  alerts: { label: 'Alerts', text: 'Notifications are off.', settings: true },
+  actions: { label: 'Actions', text: 'Listed once the game is read.', settings: false },
+  history: { label: 'History', text: 'Fills in once frames arrive.', settings: false },
+  gamelog: { label: 'Game.log events', text: 'Off. Where you are, shard, deaths and respawns.', settings: true },
+  missions: { label: 'Missions', text: 'Off. Open contracts, cooldowns, earnings and server health from Game.log.', settings: true },
+  recordings: { label: 'Recordings', text: 'Record sessions is off.', settings: true },
+  raw: { label: 'Raw frame', text: 'No frame yet.', settings: false },
+};
+
+const SECTION_ORDER: readonly SectionId[] = ['alerts', 'actions', 'history', 'gamelog', 'missions', 'recordings', 'raw'];
+
+/** Which sections are cards and which are rows of the "Not active" list (each in exactly one, in screen order). */
+export function sectionPlan(s: {
+  alertsOn: boolean;
+  alertCount: number;
+  connected: boolean;
+  replay: boolean;
+  hasFrame: boolean;
+  historySamples: number;
+  gamelogOn: boolean;
+  /** "Missions" on (with Game.log events). */
+  missionsOn?: boolean;
+  recordOn: boolean;
+  recordingCount: number;
+  recordingNow: boolean;
+  recordError: boolean;
+}): { cards: SectionId[]; rows: InactiveRow[] } {
+  const active: Record<SectionId, boolean> = {
+    alerts: s.alertsOn || s.alertCount > 0,
+    actions: s.connected || s.replay || s.hasFrame,
+    history: s.hasFrame || s.historySamples > 0,
+    gamelog: s.gamelogOn,
+    missions: s.gamelogOn && !!s.missionsOn,
+    recordings: s.recordOn || s.recordingCount > 0 || s.recordingNow || s.recordError || s.replay,
+    raw: s.hasFrame,
+  };
+  return {
+    cards: SECTION_ORDER.filter((id) => active[id]),
+    rows: SECTION_ORDER.filter((id) => !active[id]).map((id) => ({ id, ...INACTIVE[id] })),
+  };
 }
 
 /** `0.8234` as `82%`; null as an em dash. */
@@ -185,29 +377,92 @@ export function humanName(id: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : id;
 }
 
-/**
- * The state an action changes, read from the frame (a few of sc-telemetry's
- * `action_state_map.json` groups whose link to the frame was seen in game: lights, gear, shields).
- */
-export function actionState(raw: Obj, action: string): string | null {
-  if (action.startsWith('v_lights')) {
-    const v = flag(raw, 'vehicle.state.lights_enabled');
-    return v === null ? null : v ? 'ON' : 'OFF';
-  }
-  if (action.endsWith('_landing_system')) {
-    const g = enumAt(raw, 'vehicle.state.flight.state.gear', 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_');
-    return g === null ? null : (GEAR[g] ?? g);
-  }
-  if (action.startsWith('v_power_') && action.includes('shields')) {
-    const v = flag(raw, 'vehicle.state.power.shield_generators');
-    return v === null ? null : v ? 'ON' : 'OFF';
-  }
-  return null;
+/** Short names of the action-state map's groups, so a button reads "Gear · DOWN". */
+export const CONTROL_GROUP_LABEL: Record<string, string> = {
+  lights: 'Lights', gear: 'Gear', vtol: 'VTOL', transform: 'Transform', gsafe: 'G-safe', esp: 'ESP',
+  prox: 'Prox assist', decoupled: 'Coupling', speed_limiter: 'Speed limiter', gravity_comp: 'Gravity comp',
+  stability: 'Stability', ifcs_core: 'IFCS', wind_comp: 'Wind comp', command: 'Command', master: 'Mode',
+  power: 'Power', power_shields: 'Shields', power_thrusters: 'Thrusters', power_weapons: 'Weapons',
+  light_amp: 'Light amp', adv_hud: 'Adv. HUD', doors: 'Doors', door_locks: 'Door locks', gmeter: 'G-meter',
+  qdrive: 'Quantum', radar: 'Radar', gimbals: 'Gimbals', magnified_ui: 'Magnify', stagger: 'Stagger',
+  pip_fade: 'Pip fade', prec_lines: 'Precision lines', pip_lag: 'Pips', pip_single: 'Pip grouping',
+  operator: 'Operator', operator_guns: 'Guns',
+};
+
+/** The control states by action name and the map's groups by id. */
+export function controlIndex(cs: TelemetryControlStates | null): {
+  byAction: Map<string, TelemetryControlState>;
+  groups: Map<string, TelemetryControlGroup>;
+} {
+  const byAction = new Map<string, TelemetryControlState>();
+  const groups = new Map<string, TelemetryControlGroup>();
+  if (cs && Array.isArray(cs.controls)) for (const c of cs.controls) byAction.set(c.action_name, c);
+  if (cs && Array.isArray(cs.groups)) for (const g of cs.groups) groups.set(g.id, g);
+  return { byAction, groups };
 }
 
-/** Whether a press must ask first: every dangerous action, and the first press of a session. */
-export function needsConfirm(action: string, dangerous: readonly string[], confirmedThisSession: boolean): boolean {
-  return dangerous.includes(action) || !confirmedThisSession;
+/** What an action's state chip shows. */
+export interface ControlChip {
+  /** "Gear · DOWN", "Operator · NO MINING", "Doors · N/A". */
+  text: string;
+  tone: TelemetryControlTone;
+  /** The group's field was never seen changing in game: shown with a "?". */
+  unverified: boolean;
+  /** Game data says the ship lacks this mode (the button still sends it). */
+  gated: boolean;
+  /** Notes for the line under the action (known issues, capability, the map's note). */
+  note: string | null;
+}
+
+/** The capability a `no <cap>` reason names (not "no data" / "no ship"). */
+function gatedCap(reason: string | null): string | null {
+  if (!reason || !reason.startsWith('no ') || reason === 'no data' || reason === 'no ship') return null;
+  return reason.slice(3);
+}
+
+/**
+ * The chip of one action, or null when the action has no state (the map lists it stateless or
+ * not at all). `parked`: the game answered FAILED to this known-issue group on this ship, so it
+ * reads N/A until Refresh. An unknown state reads N/A in a neutral tone, never as a warning.
+ */
+export function controlChip(c: TelemetryControlState | undefined, g: TelemetryControlGroup | undefined, parked = false): ControlChip | null {
+  if (!c) return null;
+  const cap = gatedCap(c.reason);
+  const label = CONTROL_GROUP_LABEL[c.group] ?? (c.group ? humanName(c.group) : '');
+  const state = parked ? 'N/A' : c.text;
+  const notes = [
+    cap ? `Game data lists no ${cap} on this ship; the button still sends the action.` : null,
+    parked ? 'The game answered FAILED here; shown as N/A for this ship until Refresh.' : null,
+    g?.known_issue ?? null,
+    g?.note ?? null,
+  ].filter((x): x is string => !!x);
+  return {
+    text: label ? `${label} · ${state}` : state,
+    tone: parked ? 'na' : c.tone,
+    unverified: !c.verified,
+    gated: !!cap,
+    note: notes.length ? notes.join(' ') : null,
+  };
+}
+
+/** The word a button shows for 1.5 s after a press. A FAILED on a group with a known issue reads UNSUPPORTED. */
+export function pressWord(r: { outcome: { status: string } | null; refused: unknown; error: string | null }, knownIssue: boolean): { text: string; ok: boolean } {
+  if (r.refused) return { text: 'REFUSED', ok: false };
+  if (r.error || !r.outcome) return { text: 'NO ANSWER', ok: false };
+  const s = r.outcome.status;
+  if (s === 'OK') return { text: 'SENT', ok: true };
+  if (s === 'FAILED' && knownIssue) return { text: 'UNSUPPORTED', ok: false };
+  if (s === 'RATE_LIMITED') return { text: 'TOO SOON', ok: false };
+  return { text: s.replaceAll('_', ' '), ok: false };
+}
+
+/**
+ * Whether a press must ask first: only the dangerous actions (self destruct, eject, power
+ * off...), every time. Every other action is sent at once. `_confirmedThisSession` is no
+ * longer read (the first press of a session used to ask).
+ */
+export function needsConfirm(action: string, dangerous: readonly string[], _confirmedThisSession = false): boolean {
+  return dangerous.includes(action);
 }
 
 /** A trigger answer in words. */
@@ -597,4 +852,156 @@ export function sessionFilters(items: readonly TelemetryStint[] | null | undefin
 /** `Mon 23 Nov, 14:03` (local time, or `tz`). */
 export function whenText(ms: number, tz?: string): string {
   return new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz });
+}
+
+// ---- Tabs (Now, Actions, Missions, Events, Stats, Recordings) -------------------------------
+
+/** The Live telemetry screen's tabs, in order. */
+export type TelemetryTab = 'now' | 'actions' | 'missions' | 'events' | 'stats' | 'recordings';
+
+export const TELEMETRY_TABS: readonly { id: TelemetryTab; label: string; hint: string }[] = [
+  { id: 'now', label: 'Now', hint: 'Cockpit, alerts and history' },
+  { id: 'actions', label: 'Actions', hint: 'Game actions and their states' },
+  { id: 'missions', label: 'Missions', hint: 'Open contracts, cooldowns and earnings' },
+  { id: 'events', label: 'Events', hint: 'Game.log events and people' },
+  { id: 'stats', label: 'Stats', hint: 'Mission and shard history' },
+  { id: 'recordings', label: 'Recordings', hint: 'Recorded sessions and the raw frame' },
+];
+
+/** localStorage key of the last tab (remembered across app starts). */
+export const TELEMETRY_TAB_KEY = 'starorg.telemetry.tab';
+
+/** A stored tab id, or `now` for anything else. */
+export function parseTab(v: string | null | undefined): TelemetryTab {
+  return TELEMETRY_TABS.some((t) => t.id === v) ? (v as TelemetryTab) : 'now';
+}
+
+/** The tab after `dir` steps (wraps), for the arrow keys of the tab list. */
+export function stepTab(tab: TelemetryTab, dir: number): TelemetryTab {
+  const i = TELEMETRY_TABS.findIndex((t) => t.id === tab);
+  const n = TELEMETRY_TABS.length;
+  return TELEMETRY_TABS[(((i < 0 ? 0 : i) + dir) % n + n) % n]!.id;
+}
+
+/** Which tab each section of [`sectionPlan`] lives on. */
+export const SECTION_TAB: Record<SectionId, TelemetryTab> = {
+  alerts: 'now',
+  history: 'now',
+  actions: 'actions',
+  missions: 'missions',
+  gamelog: 'events',
+  recordings: 'recordings',
+  raw: 'recordings',
+};
+
+/** The "Not active" rows of one tab. */
+export function rowsForTab(rows: readonly InactiveRow[] | null | undefined, tab: TelemetryTab): InactiveRow[] {
+  if (!Array.isArray(rows)) return [];
+  return (rows as readonly InactiveRow[]).filter((r) => SECTION_TAB[r.id] === tab);
+}
+
+export interface TabBadge {
+  /** A short count beside the label ("13", "1 open"); null for none. */
+  count: string | null;
+  /** The count says something is going on (primary colour). */
+  hot: boolean;
+  /** A dot: something new or alerting there since you last looked; null for none. */
+  dot: StatusTone | null;
+  /** What the count and the dot mean, in one sentence (title and screen reader text). */
+  hint: string | null;
+}
+
+const NO_BADGE: TabBadge = { count: null, hot: false, dot: null, hint: null };
+const TONE_RANK: Record<StatusTone, number> = { muted: 0, success: 1, info: 2, warning: 3, destructive: 4 };
+
+/** The highest seq of a Game.log view's events (null without any). */
+export function lastEventSeq(events: readonly Pick<GameLogEvent, 'seq'>[] | null | undefined): number | null {
+  if (!Array.isArray(events) || events.length === 0) return null;
+  let m = events[0]!.seq;
+  for (const e of events) if (e.seq > m) m = e.seq;
+  return m;
+}
+
+/**
+ * The badge of each tab. A dot shows only on a tab you are not looking at: a cockpit warning
+ * (Now), events newer than the last one you saw (Events; the worst tone among them), more open
+ * contracts than when you last looked (Missions), a recording running or failing (Recordings).
+ */
+export function tabBadges(s: {
+  tab: TelemetryTab;
+  /** Cockpit warnings (annunciators) in the latest frame. */
+  warnings: number;
+  /** null while Game.log events are off. */
+  events: readonly Pick<GameLogEvent, 'seq' | 'kind'>[] | null;
+  /** The last event seq seen on the Events tab (null: none yet). */
+  eventsSeen: number | null;
+  /** Open contracts now; null while Missions is off or not read yet. */
+  openContracts: number | null;
+  /** Open contracts when the Missions tab was last shown. */
+  openSeen: number;
+  recordings: number;
+  recordingNow: boolean;
+  recordError: boolean;
+}): Record<TelemetryTab, TabBadge> {
+  const away = (t: TelemetryTab) => s.tab !== t;
+
+  const now: TabBadge = s.warnings > 0 && away('now') ? { ...NO_BADGE, dot: 'destructive', hint: `${s.warnings} ${s.warnings === 1 ? 'warning' : 'warnings'} in the cockpit` } : NO_BADGE;
+
+  let events: TabBadge = NO_BADGE;
+  if (Array.isArray(s.events)) {
+    const fresh = s.eventsSeen === null ? [] : s.events.filter((e) => e.seq > s.eventsSeen!);
+    let tone: StatusTone = 'info';
+    for (const e of fresh) {
+      const t = eventTone(e.kind);
+      if (TONE_RANK[t] > TONE_RANK[tone]) tone = t;
+    }
+    const n = s.events.length;
+    const dot = fresh.length > 0 && away('events') ? tone : null;
+    events = { count: n ? String(n) : null, hot: false, dot, hint: dot ? `${fresh.length} new since you last looked` : n ? `${n} events this session` : null };
+  }
+
+  let missions: TabBadge = NO_BADGE;
+  if (s.openContracts !== null) {
+    const n = s.openContracts;
+    const dot = n > s.openSeen && away('missions') ? 'info' : null;
+    missions = { count: n ? `${n} open` : null, hot: n > 0, dot, hint: n ? `${n} open ${n === 1 ? 'contract' : 'contracts'}${dot ? ', new since you last looked' : ''}` : null };
+  }
+
+  let recordings: TabBadge = { ...NO_BADGE, count: s.recordings ? String(s.recordings) : null, hint: s.recordings ? `${s.recordings} ${s.recordings === 1 ? 'recording' : 'recordings'}` : null };
+  if (s.recordError) recordings = { ...recordings, dot: 'destructive', hint: 'Recording stopped with an error' };
+  else if (s.recordingNow) recordings = { ...recordings, dot: 'destructive', hint: 'Recording this session' };
+
+  return { now, actions: NO_BADGE, missions, events, stats: NO_BADGE, recordings };
+}
+
+/** One line of the glance bar shown above the other tabs: the cockpit's key numbers. */
+export interface GlanceItem {
+  label: string;
+  text: string;
+  /** 0..1 for a small bar; null for none. */
+  bar: number | null;
+  low: boolean;
+  /** Dropped first when the bar is narrow. */
+  optional: boolean;
+}
+
+/** The glance bar (same low marks as the cockpit): in a ship speed, hull, shields, health, quantum, oxygen; on foot health and oxygen. */
+export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> | null | undefined): { title: string | null; items: GlanceItem[] } {
+  if (!snap) return { title: null, items: [] };
+  const ship = snap.ship;
+  const health = snap.vitals.health === null || snap.vitals.health === undefined ? null : snap.vitals.health / 100;
+  const oxygen = snap.vitals.oxygen ?? null;
+  const item = (label: string, v: number | null, low: number, optional = false): GlanceItem => ({ label, text: pct(v), bar: v, low: isLow(v, low), optional });
+  if (!ship) return { title: 'On foot', items: [item('Health', health, 0.3), item('Oxygen', oxygen, 0.2)] };
+  return {
+    title: shipLabel(ship.name) ?? 'In a ship',
+    items: [
+      { label: 'Speed', text: fixed(ship.speed, 0, 'm/s'), bar: null, low: false, optional: false },
+      item('Hull', ship.hull ?? null, 0.3),
+      item('Shields', ship.shield ?? null, 0.1),
+      item('Health', health, 0.3),
+      item('Quantum', ship.quantum_fuel ?? null, 0.15, true),
+      item('Oxygen', oxygen, 0.2, true),
+    ],
+  };
 }

@@ -130,6 +130,8 @@ export interface SetupRequest {
   channels: ChannelConsent[];
   preset: Preset;
   fix_known_bugs: boolean;
+  /** Where the component name tag goes in the profile setup writes (the wizard's choice). Rust defaults it to prefix when left out. */
+  component_tag_placement: TagPlacement;
 }
 
 export interface SetupResult {
@@ -302,6 +304,8 @@ export interface PreviewRequest {
   target: ChannelRef;
   profile: Profile | null;
   preset: Preset | null;
+  /** With `preset` only: the component name tag placement setup will write. Prefix when left out. */
+  component_tag_placement?: TagPlacement;
 }
 
 /** Read a set-up channel's game data into the cache ("Read game data"); nothing goes into the game folder. */
@@ -372,6 +376,7 @@ export interface MissionSettings {
 export type ObtainMode = 'short' | 'normal' | 'detailed';
 
 export interface Profile {
+  /** The preset this profile equals (where the component name tags go left out), or null once anything else differs. */
   preset: Preset | null;
   ships: boolean;
   components: boolean;
@@ -390,6 +395,8 @@ export interface Profile {
   obtain_prices: boolean;
   /** Names (and sibling descriptions) for items whose name (description) key stock lacks; only placeholder stock lines are replaced. */
   missing_names: boolean;
+  /** `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On in Recommended and Everything, off in Minimal. */
+  repair_time: boolean;
   /** `<category>.<line>` keys from ProfileSchema. */
   lines_off: string[];
   stats_above: boolean;
@@ -676,7 +683,7 @@ export interface LootDetail {
 /** Readable bucket of what a shop sells (`starorg_mcp::shops::ShopCategory`), in display order. */
 export type ShopCategory = 'fps-weapons' | 'fps-attachments' | 'armour' | 'ship-weapons' | 'missiles' | 'ship-components' | 'mining' | 'consumables' | 'other';
 
-/** `missing`: one or both UEX files are not there (Settings -> Network -> Fetch now). */
+/** `missing`: one or both UEX files are not there (Settings -> Online and privacy -> Fetch now). */
 export type ShopDataState = 'ready' | 'missing';
 
 /** `target`: the channel whose cached item data names rows and links them to records; nothing is extracted. */
@@ -1475,7 +1482,7 @@ export interface PatchRepoView {
 }
 
 export interface PatchReposView {
-  /** The master switch, "Download patches from patch repositories". */
+  /** The master switch, "Download text fixes from patch repositories". */
   download: boolean;
   repos: PatchRepoView[];
   /** No repo is requested before this time (RFC 3339), Check now included. */
@@ -1582,6 +1589,8 @@ export interface Appearance {
   accent: Accent;
   palette: Palette;
   reduce_effects: boolean;
+  /** Interface size in percent: 80, 90, 100, 110, 125, 150, 175 or 200 (lib/uiscale.ts). */
+  ui_scale: number;
 }
 
 export interface NetworkSettings {
@@ -1589,22 +1598,24 @@ export interface NetworkSettings {
   /** "Download published LIVE builds for Diff" (Developer mode only; never used by apply). */
   published_dumps: boolean;
   starorg: boolean;
-  /** "Download UEX market data": `fetch_uex` may download the two UEX files from api.uexcorp.space. */
+  /** "Download UEX market prices": `fetch_uex` may download the two UEX files from api.uexcorp.space. */
   uex: boolean;
 }
 
 export interface Settings {
   appearance: Appearance;
   network: NetworkSettings;
-  /** Settings -> Game data. */
+  /** Settings -> Game. */
   data: DataSettings;
   default_channel: string | null;
   safe_gpu: boolean;
   advanced: AdvancedSettings;
-  /** Settings -> StarOrg Tools; stored in config.toml [sync] (shared with the CLI and hooks). */
+  /** Settings -> Online and privacy -> StarOrg Tools; stored in config.toml [sync] (shared with the CLI and hooks). */
   starorg: StarOrgSettings;
-  /** Settings -> Network -> "Download patches from patch repositories"; config.toml [patch_repos]. */
+  /** Settings -> Online and privacy -> "Download text fixes from patch repositories"; config.toml [patch_repos]. */
   patch_repos: PatchRepoSettings;
+  /** Settings -> Game -> "Show older channels". Off hides non-LIVE channels older than LIVE (display only, lib/channelvis.ts). */
+  show_older_channels: boolean;
 }
 
 /** On by default (covers the official repo only until another is added). Off: no request; pinned patches keep applying. */
@@ -1624,7 +1635,7 @@ export interface StarOrgSettings {
   auto_sync: boolean;
 }
 
-/** Settings > Game data. */
+/** Settings > Game. */
 export interface DataSettings {
   /**
    * "Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build" (on by default).
@@ -2239,6 +2250,7 @@ export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex';
 export type * from './dev';
 export type * from './assets';
 export type * from './telemetry';
+export type * from './relay';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
 /** One HTTP request the local MCP server answered. */
@@ -2252,7 +2264,7 @@ export interface McpRequest {
   millis: number;
 }
 
-/** Settings -> Experimental -> "Local MCP server". Off at every start of the app. */
+/** Settings -> Advanced -> Experimental -> "Local MCP server". Off at every start of the app. */
 export interface McpStatus {
   running: boolean;
   url: string | null;
@@ -2314,7 +2326,7 @@ export interface MemoryLimitRequest {
   gb: number | null;
 }
 
-export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'backups';
+export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'backups';
 
 export interface StorageArea {
   id: StorageAreaId;
@@ -2327,7 +2339,20 @@ export interface StorageArea {
   in_cache: boolean;
 }
 
-/** Settings > Storage: what the app keeps on this PC and the cache folder's cap. */
+/** Settings > Look and window: the tray switches (`config.toml` `[window]`, all off by default). */
+export interface WindowSettingsRequest {
+  close_to_tray: boolean;
+  minimize_to_tray: boolean;
+  start_minimized: boolean;
+}
+
+/** Settings > Look and window: the saved switches and whether this desktop can show a tray icon. */
+export interface WindowSettings extends WindowSettingsRequest {
+  /** False: no tray here (close quits, minimize and "Start minimized" use the taskbar). */
+  tray_available: boolean;
+}
+
+/** Settings > Storage and help: what the app keeps on this PC and the cache folder's cap. */
 export interface StorageStatus {
   cache_path: string;
   cache_bytes: number;

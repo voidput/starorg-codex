@@ -10,13 +10,18 @@ import type * as T from './types';
 import type { DevCommandMap } from './dev';
 import type { AssetCommandMap } from './assets';
 import type { TelemetryCommandMap, TelemetryEvent } from './telemetry';
+import type { RelayCommandMap, RelayEvent } from './relay';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
 const TELEMETRY_EVENT = 'telemetry';
+/** Event name of the telemetry relay's connection (relay.ts has it too). */
+const RELAY_EVENT = 'relay';
+/** Event name of "a join link is waiting" (relay.ts has it too). */
+const RELAY_LINK_EVENT = 'relay-link';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -122,6 +127,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   storage_status: [Record<string, never>, T.StorageStatus];
   storage_measure: [Record<string, never>, T.StorageStatus];
   storage_clear_assets: [Record<string, never>, T.StorageStatus];
+  window_settings: [Record<string, never>, T.WindowSettings];
+  set_window_settings: [{ req: T.WindowSettingsRequest }, T.WindowSettings];
 }
 
 export type Command = keyof CommandMap;
@@ -287,6 +294,8 @@ export const COMMANDS = [
   'storage_status',
   'storage_measure',
   'storage_clear_assets',
+  'window_settings',
+  'set_window_settings',
   'telemetry_status',
   'telemetry_configure',
   'telemetry_start',
@@ -306,6 +315,25 @@ export const COMMANDS = [
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_missions',
+  'telemetry_mission_history',
+  'telemetry_mission_history_clear',
+  'telemetry_mission_cooldowns',
+  'telemetry_control_states',
+  'telemetry_bridge_status',
+  'telemetry_bridge_configure',
+  'telemetry_bridge_triggers',
+  'relay_status',
+  'set_relay_settings',
+  'relay_sign_in',
+  'relay_cancel_sign_in',
+  'relay_paste_token',
+  'relay_sign_out',
+  'relay_retry',
+  'relay_parse_link',
+  'relay_accept_join',
+  'relay_pending_link',
+  'relay_dismiss_link',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -320,6 +348,10 @@ export interface Transport {
   onJob(cb: (p: T.JobProgress) => void): Promise<() => void>;
   /** Subscribe to live telemetry events (status changes and frames); returns the unsubscribe function. */
   onTelemetry(cb: (e: TelemetryEvent) => void): Promise<() => void>;
+  /** Subscribe to the telemetry relay's connection events; returns the unsubscribe function. */
+  onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
+  /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
+  onRelayLink(cb: () => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -360,6 +392,12 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onTelemetry(cb) {
       return listen<TelemetryEvent>(TELEMETRY_EVENT, (ev) => cb(ev.payload));
+    },
+    async onRelay(cb) {
+      return listen<RelayEvent>(RELAY_EVENT, (ev) => cb(ev.payload));
+    },
+    async onRelayLink(cb) {
+      return listen<null>(RELAY_LINK_EVENT, () => cb());
     },
   };
 }
@@ -434,7 +472,7 @@ export const api = {
   uexTokenStatus: () => call('uex_token_status', none),
   /** Save the UEX token; null or empty removes it. */
   setUexToken: (token: string | null) => call('set_uex_token', { req: { token } }),
-  /** "Fetch now": download both UEX files (network-off unless "Download UEX market data" is on). */
+  /** "Fetch now": download both UEX files (network-off unless "Download UEX market prices" is on). */
   fetchUex: () => call('fetch_uex', none),
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
   wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
@@ -536,13 +574,20 @@ export const api = {
   memoryStatus: () => call('memory_status', none),
   /** null resets to the default. */
   setMemoryLimit: (gb: number | null) => call('set_memory_limit', { req: { gb } }),
-  /** Settings > Storage: sizes per area and the cache folder's cap. */
+  /** Settings > Storage and help: sizes per area and the cache folder's cap. */
   storageStatus: () => call('storage_status', none),
   /** "Measure again": walks the folders now instead of the sizes kept from earlier. */
   storageMeasure: () => call('storage_measure', none),
   /** "Clear asset cache"; `busy` while an asset job runs. */
   storageClearAssets: () => call('storage_clear_assets', none),
+  /** Settings > Look and window: the tray switches and whether this desktop has a tray. */
+  windowSettings: () => call('window_settings', none),
+  setWindowSettings: (req: T.WindowSettingsRequest) => call('set_window_settings', { req }),
   onJob: async (cb: (p: T.JobProgress) => void) => (await getTransport()).onJob(cb),
-  /** Live telemetry events of the running stream (Settings > Experimental). */
+  /** Live telemetry events of the running stream (Settings > Advanced > Experimental). */
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),
+  /** The telemetry relay's connection (Settings > Live telemetry > Share with a relay). */
+  onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
+  /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
+  onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
 };

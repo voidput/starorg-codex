@@ -7,7 +7,6 @@
 
 use std::io::Read;
 use std::time::Duration;
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// Largest release list read. 30 releases with long notes fit in well under 1 MiB.
 pub const MAX_RELEASES_BYTES: u64 = 2 * 1024 * 1024;
@@ -46,12 +45,8 @@ pub fn releases_url(repo: &str) -> Option<String> {
 /// `user_agent` is the app name and version only.
 pub fn fetch_releases(repo: &str, user_agent: &str) -> Result<Reply, String> {
     let url = releases_url(repo).ok_or_else(|| format!("refusing repo {repo:?}"))?;
-    let tls = TlsConfig::builder()
-        .provider(TlsProvider::NativeTls)
-        .root_certs(RootCerts::PlatformVerifier)
-        .build();
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(tls)
+        .tls_config(crate::tls_config())
         .https_only(true)
         .timeout_global(Some(Duration::from_secs(20)))
         .user_agent(user_agent)

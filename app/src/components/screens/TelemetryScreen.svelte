@@ -1,49 +1,114 @@
 <script lang="ts">
   /**
    * Live telemetry (experimental; docs/user-guide.md#live-telemetry): the game's own live data,
-   * read from its local service on 127.0.0.1 while this screen is open. Panels after
-   * sc-telemetry's dashboard (same owner, MIT) in this app's style, top to bottom:
-   * - the connection bar (or the replay bar), the key readouts, pilot, ship, shields, systems;
-   * - Alerts and Actions, then the History graphs;
-   * - Game.log: Events and People, then Sessions (the shard join history); with "Read Game.log
-   *   events" off, one card says so with a link to Settings (Sessions stays while it has rows);
-   * - Recordings and the raw frame.
-   * Every panel below the live readouts folds to its title (CollapsibleCard, remembered). Each
-   * of alerts, actions, recordings and Game.log is its own switch, off by default; an off panel
-   * says how to turn it on.
+   * read from its local service on 127.0.0.1 while this screen is open. After sc-telemetry's
+   * dashboard (same owner, MIT) in this app's style.
+   *
+   * Top: the status strip (channel, link or Replay badge, relay pill and the "Relay settings"
+   * button, the game context in one word, frame number, Start/Stop), the privacy note and one
+   * short live line (replay, recording). Then six tabs, the last one remembered
+   * (`TELEMETRY_TAB_KEY`), each with a badge when something new or alerting happened there
+   * ([`tabBadges`]):
+   * - Now: the replay controls and the Cockpit (always there: while there is no frame it says
+   *   what the screen waits for), Alerts, History;
+   * - Actions: the game's actions; Missions: open contracts, cooldowns, earnings, server;
+   * - Events: Game.log events and People; Stats: Mission stats and Shard history;
+   * - Recordings: recordings and the raw frame, then the endpoint and schema.
+   * A section with nothing to show is one row of the tab's "Not active" list
+   * ([`sectionPlan`], [`rowsForTab`]). Above every tab but Now a glance bar keeps the
+   * cockpit's key numbers in view. The tab list and the glance bar stick to the top.
+   *
+   * Relay settings open in a side drawer (RelayDrawer.svelte, `relay.panelOpen`): docked beside
+   * the page when it is wide (the page makes room), over it when narrow.
    *
    * Replay: a recording plays into the same panels in place of the game (a "Replay" badge and
    * its controls replace the connection and Start/Stop); "Back to live" reads the game again.
    *
    * Lazy: the stream starts when the screen opens and stops when it closes. Frames come at most
-   * 10 a second into one raw state; each panel reads only its values from it, so nothing heavier
-   * than a few text nodes changes per frame. With the mock backend the frames are synthetic.
+   * 10 a second into one raw state; each panel reads only its values from it. Only the shown
+   * tab's panels are mounted. With the mock backend the frames are synthetic.
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
   import Play from '@lucide/svelte/icons/play';
-  import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Square from '@lucide/svelte/icons/square';
-  import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
+  import Empty from '@/components/common/Empty.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import CollapsibleCard from '@/components/common/CollapsibleCard.svelte';
   import ActionsPanel from '@/components/telemetry/ActionsPanel.svelte';
   import AlertsPanel from '@/components/telemetry/AlertsPanel.svelte';
+  import Cockpit from '@/components/telemetry/Cockpit.svelte';
   import EventsPanel from '@/components/telemetry/EventsPanel.svelte';
+  import GlanceBar from '@/components/telemetry/GlanceBar.svelte';
   import HistoryPanel from '@/components/telemetry/HistoryPanel.svelte';
+  import InactiveList from '@/components/telemetry/InactiveList.svelte';
+  import MissionsPanel from '@/components/telemetry/MissionsPanel.svelte';
+  import MissionStatsPanel from '@/components/telemetry/MissionStatsPanel.svelte';
   import PeoplePanel from '@/components/telemetry/PeoplePanel.svelte';
   import SessionsPanel from '@/components/telemetry/SessionsPanel.svelte';
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
+  import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
+  import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
-  import type { TelemetryChannel } from '@/lib/contract/telemetry';
-  import { annunciators, barWidth, faceLabels, fixed, linkView, pct, systems, telemetryTarget, GAMELOG_LOCAL, TELEMETRY_LOCAL } from '@/lib/telemetry';
+  import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
+  import { relay } from '@/lib/stores/relay.svelte';
+  import { sharingNote } from '@/lib/relay';
+  import { telemetryApi, type TelemetryChannel } from '@/lib/contract/telemetry';
+  import {
+    TELEMETRY_LOCAL,
+    TELEMETRY_TAB_KEY,
+    annunciators,
+    contextWord,
+    lastEventSeq,
+    linkView,
+    pagePhase,
+    parseTab,
+    rowsForTab,
+    sectionPlan,
+    statusHero,
+    tabBadges,
+    telemetryTarget,
+    whereText,
+    type SectionId,
+    type TelemetryTab,
+  } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
+
+  const uid = $props.id();
+  const drawerId = `${uid}-relay`;
+  const relayBtnId = `${uid}-relay-btn`;
+  /** Room the docked drawer needs on the right (px), from RelayDrawer. */
+  let reserve = $state(0);
+
+  // ---- Tabs ----------------------------------------------------------------------------------
+  function readTab(): TelemetryTab {
+    try {
+      return parseTab(localStorage.getItem(TELEMETRY_TAB_KEY));
+    } catch {
+      return 'now';
+    }
+  }
+  let tab = $state<TelemetryTab>(readTab());
+  function selectTab(t: TelemetryTab) {
+    tab = t;
+    try {
+      localStorage.setItem(TELEMETRY_TAB_KEY, t);
+    } catch {
+      /* storage blocked: remembered for this session only */
+    }
+  }
+  /** "Open cockpit" and "All runs in Stats": the tab, then the page's top. */
+  function showTab(t: TelemetryTab) {
+    selectTab(t);
+    document.getElementById('main')?.scrollTo({ top: 0 });
+    document.getElementById(`${uid}-tab-${t}`)?.focus({ preventScroll: true });
+  }
 
   const st = $derived(telemetry.status);
   const offered = $derived(st?.channels.filter((c) => c.offered) ?? []);
@@ -56,11 +121,31 @@
 
   const enabled = $derived(!!st?.settings.enabled);
   const gamelogOn = $derived(enabled && !!st?.settings.gamelog);
+  const peopleOn = $derived(gamelogOn && !!st?.settings.people);
   /** "Shard history": rows are kept and logbackups read in (its own switch under Game.log events). */
   const sessionsOn = $derived(gamelogOn && !!st?.settings.sessions);
   /** Rows of the join history kept from earlier (its panel shows with Game.log off too). */
   const savedSessions = $derived(Array.isArray(telemetry.sessions?.items) ? telemetry.sessions.items.length : 0);
-  onMount(() => void telemetry.loadSessions());
+  /** "Missions": open contracts, cooldowns, earnings and server health (its own switch under Game.log events). */
+  const missionsOn = $derived(gamelogOn && !!st?.settings.missions);
+  /** Rows of the mission run history (read once here; the stats panel keeps it current). */
+  let savedRuns = $state(0);
+  /** The run history's revision as the Missions panel last read it. */
+  let missionsRev = $state<number | null>(null);
+  // The screen reads the alerts, the recordings and the history itself: whether each is a card
+  // or a row of the "Not active" list depends on them.
+  onMount(() => {
+    void telemetry.loadSessions();
+    void telemetryAlerts.load();
+    void telemetry.loadRecordings();
+    void telemetry.pollHistory();
+    telemetryApi
+      .missionHistory()
+      .then((h) => (savedRuns = Array.isArray(h.items) ? h.items.length : 0))
+      .catch(() => {});
+  });
+  /** What the privacy note says about the relay (always `local` in a build without it). */
+  const note = $derived(sharingNote(relay.status));
   const openSettings = () => ((app.settingsSection = 'experimental'), app.go('settings'));
 
   // Start for the chosen channel when the screen opens or the channel changes; keyed on
@@ -76,12 +161,35 @@
   onDestroy(() => void telemetry.stop());
 
   const frame = $derived(telemetry.frame);
-  const snap = $derived(frame?.snapshot ?? null);
-  const ship = $derived(snap?.ship ?? null);
-  const sys = $derived(frame ? systems(frame.raw) : []);
-  const warn = $derived(frame && snap ? annunciators(snap, frame.raw) : []);
-  const faces = $derived(ship?.shield_faces ?? []);
-  const labels = $derived(faceLabels(faces.length));
+  const hasFrame = $derived(!!frame);
+  const inShip = $derived(!!frame?.snapshot.ship);
+  const inReplay = $derived(!!replay);
+  const linkReason = $derived(telemetry.link.state === 'unreachable' || telemetry.link.state === 'no_schema' ? telemetry.link.reason : undefined);
+  const lineState = $derived(target?.telemetry_line.state ?? null);
+  const phase = $derived(pagePhase({ link: telemetry.link, running, starting: telemetry.starting, replay: inReplay, hasFrame, inShip }));
+  const hero = $derived(statusHero(phase, lineState, linkReason));
+  const where = $derived(gamelogOn && telemetry.gamelog ? whereText(telemetry.gamelog) : null);
+
+  const alertsOn = $derived((telemetryAlerts.settings?.notifications ?? 'off') !== 'off');
+  const alertCount = $derived(Array.isArray(telemetryAlerts.recent) ? telemetryAlerts.recent.length : 0);
+  const connected = $derived(!inReplay && telemetry.link.state === 'connected');
+  const gameContext = $derived(contextWord(telemetry.context, connected));
+  const historySamples = $derived(telemetry.history?.t_ms.length ?? 0);
+  const recordOn = $derived(enabled && !!st?.settings.record);
+  const recordingCount = $derived(Array.isArray(telemetry.recordings?.items) ? telemetry.recordings.items.length : 0);
+  const recordingNow = $derived(!!st?.recording);
+  const recordError = $derived(!!st?.record_error);
+  const plan = $derived(sectionPlan({ alertsOn, alertCount, connected, replay: inReplay, hasFrame, historySamples, gamelogOn, missionsOn, recordOn, recordingCount, recordingNow, recordError }));
+  const schemaText = $derived(
+    st?.schema ? `Schema ${st.schema.key} (${st.schema.origin === 'cache' ? 'cached' : st.schema.origin === 'extracted' ? 'read from StarCitizen.exe just now' : 'synthetic'}).` : '',
+  );
+  /** The one live status line: the replay sentence, or whether this is recorded (the schema is on Recordings). */
+  const statusLine = $derived(inReplay ? 'Replaying a recording from this computer. The game is not read; actions are off.' : recordingNow ? 'Recording this session.' : '');
+  const card = (id: SectionId) => plan.cards.includes(id);
+  const showAlerts = $derived(card('alerts'));
+  const showActions = $derived(card('actions'));
+  const showRecordings = $derived(card('recordings'));
+  const showRaw = $derived(card('raw'));
 
   function toggle() {
     if (running) {
@@ -92,40 +200,90 @@
     } else if (target) void telemetry.start({ install: target.install, channel: target.channel });
   }
 
+  /**
+   * The cockpit's Start: always (re)starts the channel. A stream that is set but not reading
+   * (no schema, a link that dropped) is stopped first, so this never lands on "Stopped".
+   */
+  async function startFresh() {
+    const t = target;
+    if (!t) return;
+    if (running) {
+      // Pinned, so the effect above does not pick another channel between stop and start.
+      telemetry.picked = key(t);
+      await telemetry.stop();
+    }
+    void telemetry.start({ install: t.install, channel: t.channel });
+  }
+
   async function backToLive() {
     await telemetry.stop();
     if (target) void telemetry.start({ install: target.install, channel: target.channel });
   }
+
+  // ---- Badges --------------------------------------------------------------------------------
+  const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw).length : 0);
+  const events = $derived(gamelogOn && Array.isArray(telemetry.gamelog?.events) ? telemetry.gamelog.events : null);
+  const lastSeq = $derived(lastEventSeq(events));
+  /** The newest event seen on the Events tab; the first read is the baseline (nothing is "new" on open). */
+  let eventsSeen = $state<number | null>(null);
+  $effect(() => {
+    const last = lastSeq;
+    if (last === null) return;
+    if (tab === 'events' || untrack(() => eventsSeen) === null) eventsSeen = last;
+  });
+  /** Open contracts: the Missions panel's own count while shown, else read here every 5 s. */
+  let openContracts = $state<number | null>(null);
+  let openSeen = $state<number | null>(null);
+  $effect(() => {
+    const n = openContracts;
+    if (n === null) return;
+    if (tab === 'missions' || untrack(() => openSeen) === null) openSeen = n;
+  });
+  $effect(() => {
+    if (!missionsOn || tab === 'missions') return;
+    let alive = true;
+    const poll = () =>
+      telemetryApi
+        .missions()
+        .then((v) => {
+          if (!alive) return;
+          openContracts = v && Array.isArray(v.active) ? v.active.length : null;
+          if (v) missionsRev = v.history_rev ?? missionsRev;
+        })
+        .catch(() => {});
+    void poll();
+    const t = setInterval(poll, 5000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  });
+  const badges = $derived(
+    tabBadges({
+      tab,
+      warnings,
+      events,
+      eventsSeen,
+      openContracts: missionsOn ? openContracts : null,
+      openSeen: openSeen ?? 0,
+      recordings: recordingCount,
+      recordingNow,
+      recordError,
+    }),
+  );
+  const tabRows = $derived(rowsForTab(plan.rows, tab));
+  const statsShown = $derived(gamelogOn || savedSessions > 0 || missionsOn || savedRuns > 0);
 </script>
-
-{#snippet bar(label: string, value: number | null, text: string, low = 0.25)}
-  <div class="grid gap-1">
-    <div class="flex items-baseline justify-between gap-2 text-[12px]">
-      <span class="text-muted-foreground">{label}</span>
-      <span class="mono">{text}</span>
-    </div>
-    <div class="bg-muted h-1.5 overflow-hidden rounded-full" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(value * 100)}>
-      <div class={cn('h-full rounded-full transition-[width] duration-100', value !== null && value < low ? 'bg-destructive' : 'bg-primary')} style="width: {barWidth(value)}"></div>
-    </div>
-  </div>
-{/snippet}
-
-{#snippet readout(label: string, text: string)}
-  <div class="bg-card rounded-lg border px-3 py-2">
-    <div class="text-muted-foreground text-[11.5px]">{label}</div>
-    <div class="mono text-[16px] font-semibold">{text}</div>
-  </div>
-{/snippet}
 
 {#if !st?.settings.enabled}
   <FullEmpty icon={Gauge} title="Live telemetry is off">
-    Turn it on under Settings → Experimental. It reads the game's own local service on this computer, for 5.0 builds and newer.
+    Turn it on under Settings → Advanced → Experimental. It reads the game's own local service on this computer, for 5.0 builds and newer.
     {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button>{/snippet}
   </FullEmpty>
 {:else if offered.length === 0}
   <FullEmpty icon={Gauge} title="No 5.0 channel">None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.</FullEmpty>
 {:else}
-  <div class="grid gap-3">
+  <div class="@container/tele grid grid-cols-[minmax(0,1fr)] gap-3" style:padding-right={reserve ? `${reserve}px` : undefined}>
     <div class="flex flex-wrap items-center gap-2">
       <ToneBadge tone="warning" label="Experimental" />
       {#if replay}
@@ -134,152 +292,92 @@
         <ToneBadge tone={view.tone} label={view.label} />
       {/if}
       {#if offered.length > 1 && target}
+        <span class="text-muted-foreground text-[12px]">Channel</span>
         <SelectField ariaLabel="Channel" options={offered.map((c) => ({ id: key(c), label: c.channel }))} value={targetKey} onchange={(v) => (telemetry.picked = v)} />
       {:else if target}
-        <span class="font-medium">{target.channel}</span>
+        <span class="text-[12px]"><span class="text-muted-foreground">Channel</span>{' '}<span class="font-medium">{target.channel}</span></span>
       {/if}
-      <span class="mono text-muted-foreground text-[12px]">{st.endpoint}</span>
-      {#if st.mock}<span class="text-muted-foreground text-[12px]">synthetic frames (mock)</span>{/if}
+      <RelayIndicator id={relayBtnId} controls={drawerId} />
       <span class="flex-1"></span>
+      {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
+      {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
       {#if !replay}
         <Button size="sm" variant="outline" onclick={toggle} disabled={!target || telemetry.starting}>
           {#if running}<Square aria-hidden="true" /> Stop{:else if telemetry.starting}<Play aria-hidden="true" /> Starting…{:else}<Play aria-hidden="true" /> Start{/if}
         </Button>
       {/if}
     </div>
-    <p class="text-[12px]" role="note">{TELEMETRY_LOCAL}</p>
-    {#if replay}
-      <ReplayBar {replay} onlive={() => void backToLive()} />
-      <p class="text-muted-foreground text-[12px]">Replaying a recording from this computer: the game is not read meanwhile, and actions are off.</p>
-    {:else}
-      <p class="text-muted-foreground text-[12px]" aria-live="polite">
-        {#if telemetry.starting && !running}Reading the game's schema (the first start of a build takes a few seconds)…{:else}{view.detail}{/if}
-        {#if st.schema}Schema {st.schema.key} ({st.schema.origin === 'cache' ? 'cached' : st.schema.origin === 'extracted' ? 'read from StarCitizen.exe just now' : 'synthetic'}).{/if}
-        {#if st.recording}Recording this session.{/if}
-      </p>
-    {/if}
+    <p class="max-w-[90ch] text-[12px]" role="note">
+      {#if note === 'sharing'}
+        Live data comes from your own game on this PC. Relay sharing is on: the kinds of data you chose under Relay settings go to {relay.status?.host ?? 'your relay'}, and nothing else leaves this PC.
+      {:else if note === 'nothing_chosen'}
+        Live data comes from your own game on this PC. Relay sharing is on, but no kind of data is chosen yet, so nothing leaves this PC.
+      {:else}
+        {TELEMETRY_LOCAL}
+      {/if}
+    </p>
+    <p class={cn('text-muted-foreground -mt-1 max-w-[90ch] text-[12px]', !statusLine && 'sr-only')} aria-live="polite">{statusLine}</p>
 
-    {#if !frame}
-      <Card.Root>
-        <Card.Content class="text-muted-foreground py-6 text-center text-sm">
-          {replay ? 'Loading the recording…' : telemetry.link.state === 'connected' ? 'Connected. The game sends frames once you have spawned.' : 'No frames yet.'}
-        </Card.Content>
-      </Card.Root>
-    {:else}
-      <section class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6" aria-label="Key readouts">
-        {@render readout('Speed', fixed(ship?.speed, 0, 'm/s'))}
-        {@render readout('Vertical', fixed(ship?.vsi, 1, 'm/s'))}
-        {@render readout('G', fixed(ship?.g, 2))}
-        {@render readout('Mode', ship?.master_mode ?? '—')}
-        {@render readout('Gear', ship?.gear ?? '—')}
-        {@render readout('Frame', String(frame.seq))}
-      </section>
-
-      <div class="grid gap-3 lg:grid-cols-2">
-        <Card.Root aria-labelledby="tele-pilot">
-          <Card.Header><Card.Title id="tele-pilot">Pilot</Card.Title></Card.Header>
-          <Card.Content class="grid gap-2.5">
-            {@render bar('Health', snap!.vitals.health === null ? null : snap!.vitals.health / 100, snap!.vitals.health === null ? '—' : `${Math.round(snap!.vitals.health)}%`, 0.3)}
-            {@render bar('Oxygen', snap!.vitals.oxygen, pct(snap!.vitals.oxygen), 0.2)}
-            <div class="grid grid-cols-3 gap-2 text-[12px]">
-              <div><div class="text-muted-foreground">Heart rate</div><div class="mono">{fixed(snap!.vitals.heart_rate, 0, 'bpm')}</div></div>
-              <div><div class="text-muted-foreground">Body temp</div><div class="mono">{fixed(snap!.vitals.body_temperature, 1, '°C')}</div></div>
-              <div><div class="text-muted-foreground">Gravity</div><div class="mono">{fixed(snap!.vitals.gravity, 2, 'G')}</div></div>
-            </div>
-          </Card.Content>
-        </Card.Root>
-
-        <Card.Root aria-labelledby="tele-ship">
-          <Card.Header>
-            <Card.Title id="tele-ship" class="flex flex-wrap items-center gap-2">Ship {#if ship?.name}<span class="text-muted-foreground text-[13px] font-normal">{ship.name}</span>{/if}</Card.Title>
-            {#if ship?.class_name}<Card.Description class="mono">{ship.class_name}</Card.Description>{/if}
-          </Card.Header>
-          <Card.Content class="grid gap-2.5">
-            {#if ship}
-              {@render bar('Hull', ship.hull, pct(ship.hull), 0.3)}
-              {@render bar('Hydrogen fuel', ship.hydrogen_fuel, pct(ship.hydrogen_fuel), 0.15)}
-              {@render bar('Quantum fuel', ship.quantum_fuel, pct(ship.quantum_fuel), 0.15)}
-              {@render bar('Boost', ship.boost, pct(ship.boost), 0.1)}
-            {:else}
-              <p class="text-muted-foreground text-[12px]">Not in a vehicle.</p>
-            {/if}
-          </Card.Content>
-        </Card.Root>
-
-        <Card.Root aria-labelledby="tele-shields">
-          <Card.Header><Card.Title id="tele-shields">Shields</Card.Title></Card.Header>
-          <Card.Content class="grid gap-2.5">
-            {#if ship}
-              {@render bar('Level', ship.shield, pct(ship.shield), 0.1)}
-              {#if faces.length}
-                <div class="grid gap-1.5" style="grid-template-columns: repeat({Math.min(faces.length, 4)}, minmax(0, 1fr))" aria-label="Shield faces">
-                  {#each faces as v, i (i)}
-                    {@render bar(labels[i] ?? `F${i + 1}`, v, pct(v), 0.1)}
-                  {/each}
-                </div>
-                <p class="text-muted-foreground text-[11.5px]">Face order is not confirmed for every ship yet: F1, F2… as the game lists them.</p>
-              {/if}
-            {:else}
-              <p class="text-muted-foreground text-[12px]">Not in a vehicle.</p>
-            {/if}
-          </Card.Content>
-        </Card.Root>
-
-        <Card.Root aria-labelledby="tele-systems">
-          <Card.Header><Card.Title id="tele-systems">Systems</Card.Title></Card.Header>
-          <Card.Content class="grid gap-3">
-            <ul class="grid grid-cols-2 gap-1.5 text-[12px]">
-              {#each sys as s (s.id)}
-                <li class="flex items-center justify-between gap-2 rounded-md border px-2 py-1">
-                  <span>{s.label}</span>
-                  <span class={cn('mono', s.on === true ? 'text-success' : s.on === false ? 'text-muted-foreground' : 'text-muted-foreground/60')}>{s.text ?? (s.on === null ? '—' : s.on ? 'ON' : 'OFF')}</span>
-                </li>
-              {/each}
-            </ul>
-            <div class="grid gap-1">
-              <h3 class="eyebrow text-muted-foreground">Annunciators</h3>
-              {#if warn.length}
-                <div class="flex flex-wrap gap-1.5" role="status">
-                  {#each warn as w (w.id)}<ToneBadge tone={w.tone} label={w.label} />{/each}
-                </div>
-              {:else}
-                <p class="text-muted-foreground text-[12px]">All clear.</p>
-              {/if}
-            </div>
-          </Card.Content>
-        </Card.Root>
-      </div>
-    {/if}
-
-    <div class="grid gap-3 lg:grid-cols-2">
-      <CollapsibleCard key="telemetry.alerts" bare><AlertsPanel /></CollapsibleCard>
-      <CollapsibleCard key="telemetry.actions" bare><ActionsPanel raw={frame?.raw ?? null} connected={!replay && telemetry.link.state === 'connected'} /></CollapsibleCard>
+    <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
+    <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">
+      <TelemetryTabs {tab} {badges} idBase={uid} onselect={selectTab} />
+      {#if tab !== 'now'}<GlanceBar {frame} {warnings} onopen={() => showTab('now')} />{/if}
     </div>
-    <CollapsibleCard key="telemetry.history" bare><HistoryPanel /></CollapsibleCard>
 
-    {#if gamelogOn}
-      <div class={cn('grid gap-3', st.settings.people && 'lg:grid-cols-[3fr_2fr]')}>
-        <CollapsibleCard key="telemetry.events" bare><EventsPanel view={telemetry.gamelog} /></CollapsibleCard>
-        {#if st.settings.people}<CollapsibleCard key="telemetry.people" bare><PeoplePanel people={telemetry.gamelog?.people ?? null} onclear={() => void telemetry.clearPeople()} /></CollapsibleCard>{/if}
-      </div>
-    {:else}
-      <Card.Root aria-labelledby="tele-gamelog-off">
-        <Card.Header>
-          <Card.Title id="tele-gamelog-off" class="flex items-center gap-2"><ScrollText class="size-4" aria-hidden="true" /> Game.log events are off</Card.Title>
-          <Card.Description>
-            Turn on Read Game.log events for where you are, the shard you are on, quantum travel, deaths and respawns, and a history of the shards you join. It reads this channel's Game.log: {GAMELOG_LOCAL}
-          </Card.Description>
-          <Card.Action><Button size="xs" variant="outline" onclick={openSettings}>Settings</Button></Card.Action>
-        </Card.Header>
-      </Card.Root>
-    {/if}
-    {#if gamelogOn || savedSessions > 0}
-      <CollapsibleCard key="telemetry.sessions" bare><SessionsPanel current={telemetry.gamelog?.stint ?? null} rev={telemetry.gamelog?.sessions_rev ?? null} reading={sessionsOn} /></CollapsibleCard>
-    {/if}
+    <div id="{uid}-panel" role="tabpanel" aria-labelledby="{uid}-tab-{tab}" tabindex="0" class="focus-visible:ring-ring/60 grid gap-3 rounded-xl outline-none focus-visible:ring-2">
+      {#if tab === 'now'}
+        <div class="grid">
+          {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
+          <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} />
+        </div>
+        {#if showAlerts}<AlertsPanel />{/if}
+        {#if card('history')}<HistoryPanel />{/if}
+      {:else if tab === 'actions'}
+        {#if showActions}<ActionsPanel raw={frame?.raw ?? null} {connected} />{/if}
+      {:else if tab === 'missions'}
+        {#if card('missions')}<MissionsPanel bind:historyRev={missionsRev} bind:openCount={openContracts} />{/if}
+      {:else if tab === 'events'}
+        {#if card('gamelog')}
+          <div class={cn('grid gap-3', peopleOn && '@min-[860px]/tele:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[1500px]/tele:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')}>
+            <EventsPanel view={telemetry.gamelog} />
+            {#if peopleOn}<PeoplePanel people={telemetry.gamelog?.people ?? null} onclear={() => void telemetry.clearPeople()} />{/if}
+          </div>
+        {/if}
+      {:else if tab === 'stats'}
+        {#if statsShown}
+          {#if missionsOn || savedRuns > 0}
+            <MissionStatsPanel historyRev={missionsOn ? missionsRev : null} onruns={(n) => (savedRuns = n)} />
+          {/if}
+          {#if gamelogOn || savedSessions > 0}
+            <SessionsPanel current={telemetry.gamelog?.stint ?? null} rev={telemetry.gamelog?.sessions_rev ?? null} reading={sessionsOn} />
+          {/if}
+        {:else}
+          <Empty class="rounded-xl border border-dashed">
+            Mission stats and the shard history fill in from Game.log. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Advanced → Experimental.
+            {#snippet action()}<Button size="sm" variant="outline" onclick={openSettings}>Open Settings</Button>{/snippet}
+          </Empty>
+        {/if}
+      {:else if tab === 'recordings'}
+        {#if showRecordings || showRaw}
+          <div class={cn('grid items-start gap-3', showRecordings && showRaw && '@min-[860px]/tele:grid-cols-2')}>
+            {#if showRecordings}<RecordingsPanel />{/if}
+            {#if showRaw}<RawFramePanel {frame} />{/if}
+          </div>
+        {/if}
+      {/if}
 
-    <div class="grid gap-3 lg:grid-cols-2">
-      <CollapsibleCard key="telemetry.recordings" bare><RecordingsPanel /></CollapsibleCard>
-      <RawFramePanel {frame} />
+      <InactiveList rows={tabRows} onsettings={openSettings} />
+
+      {#if tab === 'recordings'}
+        <div class="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+          <span class="mono [overflow-wrap:anywhere]">{st.endpoint}</span>
+          {#if st.mock}<span>synthetic frames (mock)</span>{/if}
+          {#if schemaText}<span>{schemaText}</span>{/if}
+        </div>
+      {/if}
     </div>
   </div>
+  {#if relay.available}
+    <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve />
+  {/if}
 {/if}

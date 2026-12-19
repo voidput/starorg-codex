@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Network -> Download UEX market data (spec obtain-hints). The switch is the
+   * Settings -> Online and privacy -> Download UEX market prices (spec obtain-hints). The switch is the
    * consent; with it on: the optional UEX token (saved in the keyring or a private file, never
    * shown again), "Fetch now" and the age of the three files in the UEX folder.
    */
@@ -15,6 +15,9 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import { fetchUexNow } from '@/lib/uex';
   import { cn } from '@/lib/utils';
+  import { app } from '@/lib/stores/app.svelte';
+
+  const dev = $derived(app.settings?.advanced.developer_mode ?? false);
 
   let { checked, onchange }: { checked: boolean; onchange: (v: boolean) => void } = $props();
 
@@ -59,15 +62,14 @@
   }
 </script>
 
-<SwitchRow
-  id="net-uex"
-  label="Download UEX market data"
-  hint="Lets Fetch now download where items are sold and what commodity kiosks pay from api.uexcorp.space (UEX Corp, player-reported) into the UEX folder, for the Buy and Sell lines of Where to get. Sends the app's name and version, and your UEX token if you save one; nothing else. Shop names go into the game text without prices; sell prices only when you turn them on (rounded, with the fetch day)."
-  {checked}
-  {onchange}
-/>
+<SwitchRow id="net-uex" label="Download UEX market prices" hint="Adds player-reported shop and kiosk prices to Where to get." {checked} {onchange}>
+  {#snippet details()}
+    <p>Fetch now downloads where items are sold and what commodity kiosks pay from api.uexcorp.space (UEX Corp, player-reported), for the Buy and Sell lines of Where to get.</p>
+    <p>Sends the app's name and version, and your UEX token if you save one; nothing else. Shop names go into the game text without prices; sell prices only when you turn them on (rounded, with the fetch day).</p>
+  {/snippet}
+</SwitchRow>
 {#if checked}
-  <div class="mb-1 ml-11.5 grid gap-2.5 border-l pl-3">
+  <div class="mb-1 ml-[42px] grid gap-2.5 border-l pl-3">
     <div class="grid gap-1">
       <label for="net-uex-token" class="text-[13px]">UEX token (optional)</label>
       <form
@@ -89,9 +91,9 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="xs" disabled={fetching} onclick={fetchNow}><Download class={cn(fetching && 'animate-pulse')} aria-hidden="true" /> {fetching ? 'Downloading…' : 'Fetch now'}</Button>
+      <Button variant="outline" size="sm" disabled={fetching} onclick={fetchNow}><Download class={cn(fetching && 'animate-pulse')} aria-hidden="true" /> {fetching ? 'Downloading…' : 'Fetch now'}</Button>
       {#if files}<p class="text-muted-foreground text-[12px]" role="status">{uexFilesText(files)}</p>{/if}
     </div>
-    {#if files}<p class="text-muted-foreground text-[12px]">Into <span class="mono select-all break-all">{files.uex_folder}</span>, shared with the Explorer Sources card and the local MCP server. Apply again afterwards.</p>{/if}
+    {#if files}<p class="text-muted-foreground text-[12px]">Apply again afterwards to put the new prices into the game text.{#if dev}{' '}Saved in <span class="mono select-all break-all">{files.uex_folder}</span>, shared with the Explorer Sources card and the local MCP server.{/if}</p>{/if}
   </div>
 {/if}

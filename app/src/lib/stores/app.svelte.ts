@@ -10,10 +10,12 @@ import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
 import { applyAppearance } from '@/lib/theme';
+import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
 import { findNav, isScreen, type ScreenId } from '@/lib/nav';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
-import { blockedReason } from '@/lib/messages';
+import { blockedReason, warningText } from '@/lib/messages';
+import { hiddenOlder, visibleChannels, type HiddenChannel } from '@/lib/channelvis';
 
 function initialScreen(): ScreenId {
   try {
@@ -67,10 +69,25 @@ class AppState {
   /** An Enhancements tab (e.g. 'blueprints') the Enhancements screen opens on its next open. */
   enhancementsTab = $state<string | null>(null);
   pending = $state.raw<Pending | null>(null);
+  /** The last Interface size change, for the shell's polite live region. */
+  scaleNote = $state('');
 
   install = $derived(this.overview?.installs.find((i) => i.id === this.installId) ?? this.overview?.installs[0] ?? null);
-  channels = $derived(this.install?.channels ?? []);
-  channel = $derived(this.channels.find((c) => c.channel === this.channelName) ?? this.channels[0] ?? null);
+  /** Every channel of the install, older ones included (setup, diagnostics). */
+  allChannels = $derived(this.install?.channels ?? []);
+  /** Settings > Game > "Show older channels" (off until settings are read). */
+  showOlderChannels = $derived(!!this.settings?.show_older_channels);
+  /**
+   * The channels the app shows: the switcher, Home's other channels, the channel pickers. A
+   * non-LIVE channel older than LIVE is left out unless "Show older channels" is on (display
+   * only: nothing is deleted, launch hooks and auto re-apply still see it).
+   */
+  channels = $derived(visibleChannels(this.allChannels, this.showOlderChannels));
+  /** Channels left out because they are older than LIVE, with both versions (Settings' note);
+   * empty while "Show older channels" is on. Words: `hiddenReason` in lib/channelvis.ts. */
+  hiddenChannels = $derived<HiddenChannel[]>(this.showOlderChannels ? [] : hiddenOlder(this.allChannels));
+  /** A hidden current channel falls back to LIVE (then the first shown one). */
+  channel = $derived(this.channels.find((c) => c.channel === this.channelName) ?? this.channels.find((c) => c.channel.trim().toUpperCase() === 'LIVE') ?? this.channels[0] ?? null);
   target = $derived<T.ChannelRef | null>(this.install && this.channel ? { install: this.install.id, channel: this.channel.channel } : null);
   /** Stable key of the target, for effects that must not re-run on every refresh. */
   targetKey = $derived(this.install && this.channel ? `${this.install.id}/${this.channel.channel}` : '');
@@ -99,6 +116,7 @@ class AppState {
       if (!this.channelName || !inst?.channels.some((c) => c.channel === this.channelName)) {
         this.channelName = o.default_channel ?? inst?.channels.find((c) => c.set_up)?.channel ?? inst?.channels[0]?.channel ?? null;
       }
+      this.settleChannel();
     } catch (e) {
       this.error = toContractError(e);
     } finally {
@@ -106,13 +124,76 @@ class AppState {
     }
   }
 
+  /**
+   * Read the overview again without a spinner, and take it only when something changed (the
+   * game closed, the launcher patched the game, a new channel appeared). Screens reload only
+   * then. Skipped while a job or another refresh runs.
+   */
+  async refreshQuiet(): Promise<void> {
+    if (this.loading || this.busy || this.job || !this.overview) return;
+    try {
+      const o = await api.overview();
+      if (this.loading || this.busy || this.job) return;
+      if (JSON.stringify(o) === JSON.stringify(this.overview)) return;
+      this.overview = o;
+      this.error = null;
+      this.rev++;
+      this.settleChannel();
+    } catch {
+      // The next full refresh reports it.
+    }
+  }
+
+  /**
+   * Keep the game status current: check when the window gets focus or becomes visible, every
+   * 10 s while a channel shows the game running (so Apply unlocks soon after it closes), and
+   * every 60 s otherwise (so a patch from the launcher shows as "Game updated"). Returns the stop.
+   */
+  watchStatus(): () => void {
+    let last = Date.now();
+    const check = () => {
+      last = Date.now();
+      void this.refreshQuiet();
+    };
+    const onShow = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const running = this.overview?.installs.some((i) => i.channels.some((c) => c.game_running)) ?? false;
+      if (Date.now() - last >= (running ? 10_000 : 60_000)) check();
+    }, 5_000);
+    window.addEventListener('focus', onShow);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onShow);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }
+
   async loadSettings(): Promise<void> {
     try {
-      this.settings = await api.getSettings();
+      const s = await api.getSettings();
+      // Settings from before Interface size have no value: 100%.
+      s.appearance.ui_scale = normalizeUiScale(s.appearance.ui_scale);
+      this.settings = s;
       applyAppearance(this.settings.appearance);
+      this.settleChannel();
     } catch (e) {
       toast('error', 'Could not read settings', toContractError(e).message);
     }
+  }
+
+  /**
+   * The current channel is hidden (older than LIVE, "Show older channels" off): switch to the
+   * one shown in its place (LIVE), so turning the switch on again does not jump back. Waits for
+   * the settings, so a saved "on" is not undone by the first overview.
+   */
+  private settleChannel(): void {
+    if (!this.settings || !this.channelName) return;
+    const shown = this.channel?.channel;
+    if (shown && shown !== this.channelName && !this.channels.some((c) => c.channel === this.channelName)) this.channelName = shown;
   }
 
   /** Saves and resolves once Rust has written app.json; false when the save failed. */
@@ -122,6 +203,7 @@ class AppState {
     applyAppearance(s.appearance);
     try {
       this.settings = await api.saveSettings(s);
+      this.settleChannel();
       return true;
     } catch (e) {
       this.settings = before;
@@ -130,6 +212,23 @@ class AppState {
       return false;
     }
   }
+
+  /**
+   * Interface size (Settings → Appearance, Ctrl+= / Ctrl+- / Ctrl+0, the palette): saved at
+   * once; Rust zooms the window when the save lands. Says the new size for screen readers.
+   */
+  setUiScale(p: UiScale | ((current: number) => UiScale)): Promise<void> {
+    // One save at a time, each from the last saved size: quick key repeats step in order.
+    this.scaleQueue = this.scaleQueue.then(async () => {
+      const s = this.settings;
+      if (!s) return;
+      const next = typeof p === 'function' ? p(s.appearance.ui_scale) : p;
+      if (s.appearance.ui_scale === next) return;
+      if (await this.saveSettings({ ...s, appearance: { ...s.appearance, ui_scale: next } })) this.scaleNote = `Interface size ${uiScaleLabel(next)}`;
+    });
+    return this.scaleQueue;
+  }
+  private scaleQueue: Promise<void> = Promise.resolve();
 
   /** Run `proceed` now, or after the unsaved-changes dialog when a screen holds a draft. */
   private guarded(kind: Pending['kind'], what: string, proceed: () => void): void {
@@ -155,7 +254,10 @@ class AppState {
   }
 
   selectChannel(name: string): void {
-    if (name === this.channelName) return;
+    if (name === this.channelName || name === this.channel?.channel) {
+      this.channelName = name;
+      return;
+    }
     this.guarded('leave', `switch to ${name}`, () => {
       this.channelName = name;
     });
@@ -208,7 +310,10 @@ class AppState {
     if (this.busy) return null;
     this.busy = true;
     try {
-      const o = describeOutcome(await run(), action);
+      // Warnings in plain words (with the key or patch they are about) in the toast; the report
+      // keeps its raw detail.
+      const r = await run();
+      const o = describeOutcome(r, action, warningText);
       if (!o.done && opts.inline) throw new ContractError({ code: 'needs-decision', message: o.title, detail: o.detail });
       this.report(o);
       return o;

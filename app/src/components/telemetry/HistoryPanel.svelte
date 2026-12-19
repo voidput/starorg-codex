@@ -57,11 +57,11 @@
   const samples = $derived(h?.t_ms.length ?? 0);
 </script>
 
-<Card.Root class="lg:col-span-2" aria-labelledby="tele-history">
+<Card.Root aria-labelledby="tele-history">
   <Card.Header class="flex flex-row flex-wrap items-center justify-between gap-2">
     <div class="grid gap-1">
       <Card.Title id="tele-history">History</Card.Title>
-      <Card.Description>One sample a second, the last 10 minutes at most. Kept while the app runs, never saved (Record sessions saves a session).</Card.Description>
+      <Card.Description class="text-[12px]">One sample a second, the last 10 minutes at most. Kept while the app runs, never saved (Record sessions saves a session).</Card.Description>
     </div>
     <Segmented ariaLabel="Graph window" size="sm" options={WINDOWS.map((w) => ({ id: w.id, label: w.label }))} bind:value={win} />
   </Card.Header>
@@ -69,10 +69,10 @@
     {#if graphs.length === 0}
       <p class="text-muted-foreground py-4 text-center text-[12px]">The graphs fill in once frames arrive.</p>
     {:else}
-      <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="Graphs, {samples} samples">
+      <ul class="grid grid-cols-1 gap-2 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-4" aria-label="Graphs, {samples} samples">
         {#each graphs as g (g.spec.key)}
           <li class="bg-card grid gap-1 rounded-lg border px-3 py-2">
-            <div class="flex items-baseline justify-between gap-2 text-[12px]">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-2 text-[12px]">
               <span class="text-muted-foreground">{g.spec.label}</span>
               <span class={cn('mono font-semibold', g.low && 'text-destructive')}>{g.spec.text(g.last)}</span>
             </div>

@@ -22,11 +22,9 @@
   import StepPrefs from './StepPrefs.svelte';
   import StepReview from './StepReview.svelte';
   import StepApply from './StepApply.svelte';
-  import { STEPS, ackKey, blocker, foreignPicked, reviewBlock, clearDraft, defaultPrefs, emptyDraft, ensureChoices, loadDraft, prefsFrom, request, saveDraft, withPrefs, type Draft, type StepId } from './draft.svelte';
+  import { STEPS, blocker, reviewBlock, clearDraft, defaultPrefs, emptyDraft, ensureChoices, loadDraft, prefsFrom, request, saveDraft, withPrefs, type Draft, type StepId } from './draft.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { ApplyReport, InstallSummary, JobProgress, SetupPlan, Settings } from '@/lib/contract/types';
-  import { Checkbox } from '@/components/ui/checkbox';
-  import { ACK_LABEL } from '@/lib/foreign';
   import { app } from '@/lib/stores/app.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { applyAppearance, isLinux } from '@/lib/theme';
@@ -61,11 +59,9 @@
   /** Review's answered dry run (StepReview binds it); null while it reads or failed. */
   let reviewPlan = $state<SetupPlan | null>(null);
   const block = $derived(cur.id === 'review' ? reviewBlock(draft, install, reviewPlan) : blocker(cur.id, draft, install));
-  /** Other tools' files Review would replace: the tick sits next to "Set up and apply". */
-  const replacing = $derived(cur.id === 'review' && install ? foreignPicked(draft, install, reviewPlan) : []);
-  const replaceKey = $derived(ackKey(replacing));
-  /** The footer shows why the button is off, except for the tick that is right beside it. */
-  const footerBlock = $derived(block && !(replacing.length && block.startsWith(`Tick "${ACK_LABEL}"`)) ? block : null);
+  /** The footer says why the button is off while it is off (the "Back up and replace" tick
+   *  itself sits in Review's warning panel). */
+  const footerBlock = $derived(block);
   const firstTarget = $derived.by(() => {
     if (!install) return null;
     const c = install.channels.find((x) => draft.channels[x.channel]?.consent) ?? install.channels[0];
@@ -270,9 +266,10 @@
         <div class="eyebrow text-primary">{again ? 'Setup' : 'First-run setup'}</div>
         <h1 id="wizard-title" class="text-h1">{again ? 'Set up channels again' : 'Set up StarOrg Codex'}</h1>
       </div>
-      <Button variant="ghost" size="sm" onclick={requestClose} disabled={phase === 'running'}>
-        {#if phase === 'done'}Close{:else}<X aria-hidden="true" /> Set up later{/if}
-      </Button>
+      <!-- Once done, the footer's "Open StarOrg Codex" is the one way out. -->
+      {#if phase !== 'done'}
+        <Button variant="ghost" size="sm" onclick={requestClose} disabled={phase === 'running'}><X aria-hidden="true" /> Set up later</Button>
+      {/if}
     </header>
 
     <nav aria-label="Setup steps" class="border-b px-6 py-3">
@@ -285,7 +282,7 @@
             <button
               type="button"
               class={cn(
-                'focus-visible:ring-ring/70 flex min-w-0 shrink-0 items-center gap-2 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-2 lg:shrink',
+                'focus-visible:ring-ring/70 flex min-w-0 shrink-0 items-center gap-2 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-2 sm:shrink',
                 can ? 'hover:bg-accent/60 cursor-pointer' : 'cursor-default',
               )}
               aria-current={isNow ? 'step' : undefined}
@@ -301,7 +298,7 @@
               >
                 {#if isDone && !isNow}<Check class="size-3.5" />{:else}{i + 1}{/if}
               </span>
-              <span class={cn('text-[12.5px] whitespace-nowrap', isNow ? 'hidden font-semibold sm:inline' : 'text-muted-foreground hidden lg:inline')}>{s.short}</span>
+              <span class={cn('hidden min-w-0 truncate text-[12.5px] whitespace-nowrap sm:inline', isNow ? 'font-semibold' : 'text-muted-foreground')}>{s.short}</span>
               <span class="sr-only">Step {i + 1} of {STEPS.length}: {s.title}{isDone && !isNow ? ', done' : ''}</span>
             </button>
             {#if i < STEPS.length - 1}<span class={cn('h-px min-w-2 flex-1', i < step ? 'bg-success/50' : 'bg-border')} aria-hidden="true"></span>{/if}
@@ -314,7 +311,7 @@
       <div class="mx-auto grid max-w-6xl gap-4">
         <div>
           <div class="eyebrow text-muted-foreground">Step {step + 1} of {STEPS.length}</div>
-          <h2 id="wizard-step-title" bind:this={heading} tabindex="-1" class="text-[18px] font-semibold outline-none">{phase === 'done' ? 'Done' : cur.title}</h2>
+          <h2 id="wizard-step-title" bind:this={heading} tabindex="-1" class="text-[18px] font-semibold outline-none">{cur.title}</h2>
         </div>
         {#if cur.id === 'install'}
           <StepInstall {installs} {scanning} error={scanError} bind:value={draft.install} onscan={scan} onbrowse={browse} />
@@ -336,18 +333,15 @@
       {#if (showBlock || cur.id === 'review') && footerBlock}
         <p id="wizard-block" class="text-warning flex items-center gap-1.5" role="alert"><TriangleAlert class="size-4" aria-hidden="true" /> {block}</p>
       {/if}
+      {#if phase === 'running'}
+        <p class="text-muted-foreground" role="status">Applying to {applyChannels.join(' and ')}. Keep this window open; it takes a minute or two.</p>
+      {/if}
       <span class="flex-1"></span>
       {#if cur.id !== 'apply'}
         <Button variant="outline" onclick={() => go(step - 1)} disabled={step === 0}><ArrowLeft aria-hidden="true" /> Back</Button>
       {/if}
       {#if cur.id === 'review'}
-        {#if replacing.length}
-          <span class="flex items-center gap-2" data-testid="replace-ack-row">
-            <Checkbox id="replace-ack" checked={draft.replace_ack === replaceKey} onCheckedChange={(v) => (draft.replace_ack = v === true ? replaceKey : null)} />
-            <label for="replace-ack" class="cursor-pointer font-medium">{ACK_LABEL}</label>
-          </span>
-        {/if}
-        <ApplyButton label="Set up and apply" onclick={run} disabled={!install || !!block} />
+        <ApplyButton label="Set up and apply" onclick={run} disabled={!install || !!block} describedby={footerBlock ? 'wizard-block' : undefined} />
       {:else if cur.id === 'apply'}
         {#if phase === 'failed'}
           <Button variant="outline" onclick={() => { phase = 'idle'; go(STEPS.length - 2); }}><ArrowLeft aria-hidden="true" /> Back to review</Button>
@@ -355,7 +349,8 @@
           <Button onclick={finish}>Open StarOrg Codex <ArrowRight aria-hidden="true" /></Button>
         {/if}
       {:else}
-        <Button onclick={next} aria-describedby={showBlock && block ? "wizard-block" : undefined}>Next <ArrowRight aria-hidden="true" /></Button>
+        <!-- Dimmed (outline) while the step is not done yet; a press still says why. -->
+        <Button variant={block ? 'outline' : 'default'} onclick={next} aria-describedby={showBlock && block ? 'wizard-block' : undefined}>Next <ArrowRight aria-hidden="true" /></Button>
       {/if}
     </footer>
   </div>

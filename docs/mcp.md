@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-11-30
+updated: 2026-12-19
 ---
 
 # Local MCP server (experimental)
@@ -16,7 +16,7 @@ Three ways to run it, same tools:
 
 | | Command line, stdio | Command line, HTTP | App |
 |---|---|---|---|
-| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Experimental -> **Local MCP server** |
+| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Advanced -> Experimental -> **Local MCP server** |
 | Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`; a free port unless `--port` | streamable HTTP on `127.0.0.1`, a free port |
 | Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start unless `STARORG_MCP_TOKEN` gives one | bearer token, new at every start |
 | Stops | when the client closes stdin | Ctrl+C | when switched off, and when the app exits |
@@ -33,7 +33,7 @@ working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` onl
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
 adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
---setup-prompt` prints the same text, and Settings -> Experimental -> Local MCP server has it
+--setup-prompt` prints the same text, and Settings -> Advanced -> Experimental -> Local MCP server has it
 under **Prompt for Claude Code**.
 
 ```text
@@ -255,8 +255,8 @@ drops there; [user guide](user-guide.md#loot)), from the same cached datasets
 
 Shop stock is server-side and in no game file. Prices come only from UEX (player-reported)
 files in the cache folder, `<cache>/mcp/uex/uex-item-prices.json` and `uex-terminals.json`
-(the `status` tool prints the folder). The app downloads them when Settings -> Network ->
-*Download UEX market data* is on and you press **Fetch now**; or put the files
+(the `status` tool prints the folder). The app downloads them when Settings -> Online and privacy ->
+*Download UEX market prices* is on and you press **Fetch now**; or put the files
 `sc-gamedata fetch uex-item-prices uex-terminals` writes there yourself (same shape). The MCP
 server itself never downloads anything; it reads a file again once it changed, and answers
 built from the files (shop rows, the app's WHERE TO GET hints) are rebuilt then too. Without them,
@@ -338,7 +338,7 @@ The string table is cheap anyway (it reads `global.ini` only).
 
 ### Prebuilt datasets
 
-In the app, while Settings -> Game data -> "Download prebuilt game data" is on (the default,
+In the app, while Settings -> Game -> "Download prebuilt game data" is on (the default,
 for people updating too; stored as `[data] prebuilt_dumps` in `config.toml`), a dataset the
 cache lacks for build `B` of channel `C` is first looked for in
 [voidput/sc-gamedata-dumps](https://github.com/voidput/sc-gamedata-dumps), which publishes one

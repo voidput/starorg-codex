@@ -169,7 +169,7 @@ impl Tracker {
 
     /// The events of one session line, with the session state after it.
     pub fn observe(&mut self, evs: &[Ev], s: &SessionState, t: Option<i64>) {
-        for (kind, _, detail) in evs {
+        for Ev { kind, detail, .. } in evs {
             match kind {
                 EventKind::LogStarted => {
                     self.close(LeftReason::LogEnd, self.last_t);
@@ -550,7 +550,7 @@ impl Store {
 }
 
 /// `dir/name` through `dir/name.tmp` and a rename (replaces the old file, on Windows too).
-fn write_atomic(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join(format!("{name}.tmp"));
     std::fs::write(&tmp, data)?;

@@ -1,0 +1,157 @@
+---
+title: Live telemetry alerts
+tags: [docs]
+updated: 2026-12-19
+---
+
+# Live telemetry alerts
+
+How the app's alerts over live telemetry work, which rules ship by default and what differs
+from sc-telemetry, the tool they were ported from (same owner, MIT; `sctelemetry/alerts.py`,
+`data/alerts.default.json` and `docs/telemetry/alerts.md` at commit `9d74f91`). Code:
+`crates/starorg-telemetry/src/alerts.rs` (engine), `crates/starorg-telemetry/data/alerts.default.json`
+(rules), `app/src-tauri/src/telemetry.rs` (`AlertHub`: when they run and how they are delivered).
+The game-context tracker the Live screen shows sits beside it in
+`crates/starorg-telemetry/src/context.rs`.
+
+## When alerts run
+
+- Only while a live stream runs (the Live telemetry screen is open) and the user's own
+  Notifications choice is not Off. It is Off by default and separate from Metrics and game
+  actions.
+- Frame rules see every frame the screen gets (at most 10 a second). Event rules see the new
+  Game.log events when "Read Game.log events" is on too, and the frames' own game events
+  (`events.events[].type`, counted once although the game repeats one on about three frames).
+- A replay never fires an alert: alerts are of the live game only.
+- Delivery is the webview's: a toast, and with "In app + sound" a tone made in code and, with
+  speech on, a callout in one of the computer's own voices. The host strips the tone and the
+  speech text the user did not choose. No sound file and no process is started.
+
+## How a rule fires
+
+- `threshold` (`path op value`, with `rearm` hysteresis), `transition` (a value enters a set,
+  e.g. an annunciator going `MAJOR_*`), `edge` (a boolean flips), `composite` (`all`, `any`,
+  `not` of conditions) and `event` (an event of a kind whose typed fields equal `match`).
+- Never spam: the first frame, the first 1.5 s after a vehicle appears or changes, the first
+  frame after a gap of more than 3 s, stepping into a rule's scope and a guard (`when`) turning
+  true are baselines. A condition already true then fires only after it has cleared. A rule with
+  `on_entry` fires on stepping into its scope instead (out into vacuum).
+- Missing data never fires: a field the build lacks, NaN, the `FLT_MAX` sentinel, a gauge with a
+  max of 0.
+- A debounce means the condition must hold that long; a cooldown delays the next alert but
+  never drops it. A stronger rule (`supersedes`) silences its weaker sibling in the same frame.
+- Event rules have no baseline: an event older than 30 s by its own time (a Game.log read from
+  its start) never fires; only the cooldown applies. They match on the event kind and its typed
+  fields, never on its text (no pattern, no regex).
+- Derived values a rule can watch: `$oxygen` (current / max), `$hunger` and `$thirst` (current /
+  max, 1 is full), `$decoys` and `$noise` (countermeasures of that type, none when the ship lists
+  no such type), `$shield_faces_down` (faces at 0 that are not tuned away) and `$quantum_seen`
+  (quantum fuel has read above 0 on this vehicle).
+- The rules whose condition holds in the latest frame, fired or not, are listed as `active` in
+  the alerts view (sc-telemetry `active_now`); empty once the stream stops or drops.
+
+## Changing a rule
+
+Settings -> Advanced -> Experimental -> Live telemetry -> Notifications lists every rule. Per rule the user
+can turn it off, change its cooldown and, for a threshold rule, its threshold (the re-arm point
+moves with it). The changes are saved in `config.toml`
+(`[experimental.telemetry_alerts.<id>]`: `enabled`, `cooldown_s`, `value`, `rearm`); a saved
+change that no longer fits a rule is skipped with a warning. There is no rules file of the
+user's own.
+
+## Default rules
+
+46 rules: 36 on frames, 10 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
+is a reasonable guess, not observed behaviour.
+
+| Rule | Fires when | Severity | Scope | Cooldown | Default | Verified |
+| --- | --- | --- | --- | --- | --- | --- |
+| `boost_low` | `vehicle.state.flight.instruments.boost.reserves` ≤ 0.25 (re-arms at 0.35); while `vehicle.state.power.engines` == true | warn | vehicle | 15 s | on | yes |
+| `boost_empty` | `vehicle.state.flight.instruments.boost.reserves` ≤ 0.01 (re-arms at 0.1); while `vehicle.state.power.engines` == true; silences boost_low | warn | vehicle | 20 s | on | yes |
+| `hydrogen_low` | `vehicle.state.flight.instruments.hydrogen_fuel` ≤ 0.2 (re-arms at 0.25); while `vehicle.state.power.engines` == true | warn | vehicle | 60 s | on | yes |
+| `hydrogen_critical` | `vehicle.state.flight.instruments.hydrogen_fuel` ≤ 0.1 (re-arms at 0.15); while `vehicle.state.power.engines` == true; silences hydrogen_low | critical | vehicle | 60 s | on | yes |
+| `quantum_low` | `vehicle.state.flight.instruments.quantum_fuel` ≤ 0.2 (re-arms at 0.25); while `$quantum_seen` == true and `vehicle.state.power.engines` == true | warn | vehicle | 120 s | on | no |
+| `shields_low` | `vehicle.state.shields.level` ≤ 0.25 (re-arms at 0.4); while `vehicle.state.power.shield_generators` == true and `vehicle.state.power.shield_emitters` == true | warn | vehicle | 15 s | on | yes |
+| `shield_face_down` | `$shield_faces_down` ≥ 1; while `vehicle.state.power.shield_generators` == true | warn | vehicle | 10 s | on | no |
+| `shield_emitters_lost` | `vehicle.state.power.shield_emitters` == false and `vehicle.state.power.shield_generators` == true | critical | vehicle | 15 s | on | no |
+| `hull_half` | `vehicle.state.health` ≤ 0.5 (re-arms at 0.6) | warn | vehicle | 30 s | on | no |
+| `hull_critical` | `vehicle.state.health` ≤ 0.25 (re-arms at 0.35); silences hull_half | critical | vehicle | 30 s | on | no |
+| `missile_warning` | `vehicle.state.annunciators.misl` enters MAJOR_ON, MAJOR_FLASHING | critical | vehicle | 5 s | on | yes |
+| `hit_warning` | `vehicle.state.annunciators.hit` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 15 s | on | yes |
+| `proximity_warning` | `vehicle.state.annunciators.prox` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 10 s | on | yes |
+| `oxygen_low` | `$oxygen` ≤ 0.25 (re-arms at 0.35) | critical | any | 30 s | on | no |
+| `health_half` | `actor.vitals.health.current` ≤ 50 (re-arms at 60); while `actor.vitals.health.current` > 0 | warn | any | 30 s | on | no |
+| `health_low` | `actor.vitals.health.current` ≤ 30 (re-arms at 40); while `actor.vitals.health.current` > 0; silences health_half | critical | any | 30 s | on | yes |
+| `hunger_low` | `$hunger` ≤ 0.25 (re-arms at 0.35); while `actor.vitals.health.current` > 0 | warn | any | 120 s | on | no |
+| `hunger_critical` | `$hunger` ≤ 0.1 (re-arms at 0.15); while `actor.vitals.health.current` > 0; silences hunger_low | critical | any | 120 s | on | no |
+| `thirst_low` | `$thirst` ≤ 0.25 (re-arms at 0.35); while `actor.vitals.health.current` > 0 | warn | any | 120 s | on | no |
+| `thirst_critical` | `$thirst` ≤ 0.1 (re-arms at 0.15); while `actor.vitals.health.current` > 0; silences thirst_low | critical | any | 120 s | on | no |
+| `radiation` | `actor.environment.ambient_radiation_rate` ≥ 0.3 (re-arms at 0.2) | warn | any | 60 s | on | no |
+| `radiation_critical` | `actor.environment.ambient_radiation_rate` ≥ 0.7 (re-arms at 0.5); silences radiation | critical | any | 60 s | on | no |
+| `body_cold` | `actor.vitals.body_temperature.current` ≤ 35.0 (re-arms at 35.5); while `actor.vitals.health.current` > 0 | warn | any | 120 s | on | no |
+| `body_cold_critical` | `actor.vitals.body_temperature.current` ≤ 34.0 (re-arms at 34.5); while `actor.vitals.health.current` > 0; silences body_cold | critical | any | 120 s | on | no |
+| `body_hot` | `actor.vitals.body_temperature.current` ≥ 39.0 (re-arms at 38.5); while `actor.vitals.health.current` > 0 | warn | any | 120 s | on | no |
+| `body_hot_critical` | `actor.vitals.body_temperature.current` ≥ 40.0 (re-arms at 39.5); while `actor.vitals.health.current` > 0; silences body_hot | critical | any | 120 s | on | no |
+| `unbreathable` | `actor.environment.breathable_atmosphere` becomes false | warn | on_foot | 30 s | on | no |
+| `gear_overspeed` | `vehicle.state.flight.state.gear` == DEPLOYED and `vehicle.state.flight.instruments.speed` > 120 and `vehicle.state.flight.state.is_landed` == false | warn | vehicle | 30 s | on | yes |
+| `g_load` | `vehicle.state.flight.instruments.g_meter.current` >= 9 and `vehicle.state.flight.settings.ifcs_g_safe.active` == false | warn | vehicle | 20 s | on | yes |
+| `decoys_empty` | `$decoys` ≤ 0 (re-arms at 1) | warn | pilot | 30 s | on | no |
+| `noise_empty` | `$noise` ≤ 0 (re-arms at 1) | warn | pilot | 30 s | on | no |
+| `crimestat_raised` | `actor.state.crime_stat` ≥ 1 (re-arms at 0.5); while `game.state` == IN_GAME | warn | any | 30 s | on | no |
+| `crimestat_high` | `actor.state.crime_stat` ≥ 3 (re-arms at 2.5); while `game.state` == IN_GAME; silences crimestat_raised | critical | any | 30 s | on | no |
+| `server_fps_low` | `game.debug.server.fps` ≤ 10 (re-arms at 15); while `game.state` == IN_GAME and `game.debug.server.fps` > 0 | warn | any | 120 s | on | no |
+| `ping_high` | `game.debug.network.ping_ms` ≥ 200 (re-arms at 150); while `game.state` == IN_GAME | warn | any | 120 s | on | no |
+| `packet_loss` | `game.debug.network.packet_loss_percent` ≥ 2 (re-arms at 1); while `game.state` == IN_GAME | warn | any | 120 s | on | no |
+| `leaving_armistice` | event `zone` with armistice=false | info | any | 10 s | on | yes |
+| `session_join` | event `session_join` / `session_shard_change` | info | any | 5 s | on | yes |
+| `session_dropped` | event `session_dropped` | warn | any | 10 s | on | yes |
+| `session_hub_down` | event `session_hub_down` | warn | any | 30 s | on | yes |
+| `session_hub_up` | event `session_hub_up` | info | any | 30 s | on | yes |
+| `session_queue` | event `session_queue` | info | any | 30 s | on | yes |
+| `qt_arrived` | event `qt_arrived` with own=true | info | any | 5 s | on | yes |
+| `you_died` | event `actor_dead` | critical | any | 30 s | on | no |
+| `you_down` | event `actor_downed` | critical | any | 30 s | on | no |
+| `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
+
+Notes on the table:
+
+- `server_fps_low`, `ping_high` and `packet_loss` read the `game.debug` block, which only a
+  debug display setting fills. No real frame has carried it yet: unverified, silent without it.
+- `you_died` and `you_down` need the frames' own game events (`GAME_EVENT_TYPE_ACTOR_DEAD`,
+  `_DOWNED`). Whether a current build sends them is not verified; until it does, these two
+  never fire.
+- `leaving_armistice` reads the zone notice through the app's own zone classifier (leaving,
+  left or exiting an armistice zone), `qt_arrived` the arrival's `own` field (your ship) and
+  `corpse` the item count. `corpse` is off by default: a corpse's item list is not a death
+  signal (a kill nearby streams the victim's list too).
+
+## Kept different from sc-telemetry on purpose
+
+- Opt-in: nothing is evaluated until the user picks a Notifications choice.
+- A replay fires nothing (sc-telemetry re-baselines on a replay loop and alerts on it).
+- Audio stays in the webview: no OS player, no TTS process, no audio router, no bridge-side
+  playback; sc-telemetry's `settings` block (sounds, TTS, speech gap, queue) is not ported.
+- No user-authored rule file, no rule validation or merge of one, and no endpoint that changes
+  rules: four per-rule overrides in `config.toml` instead.
+- Event rules match typed fields, not `detail_re` text patterns.
+- The engine evaluates every frame the screen gets; sc-telemetry's 20 Hz `max_eval_hz` limiter
+  is not needed while the host throttles to 10 Hz.
+- Fixed values: settle 1.5 s, stale gap 3 s, event age 30 s (sc-telemetry has them as
+  settings).
+
+sc-telemetry's own alerts doc (at `9d74f91`) has drifted from its data: its table lists
+`corpse` as a critical "Corpse marked" alert while the rule is info, without speech and off, and
+omits `session_dropped`, `session_hub_down`, `session_hub_up`, `session_queue`, `you_died` and
+`you_down`. The table above is generated from the data file, so it cannot drift that way.
+
+## Game context
+
+`context.rs` reads each frame as one of `offline`, `loading`, `menu`, `onfoot`, `eva`,
+`pilot`, `gunner`, `crew`, with the vehicle type, ship class (never an entity id) and master
+mode. A new reading must hold 1.5 s before it is shown, going offline 5 s; leaving offline,
+loading or menu applies at once. The crew role known for a vehicle sticks while the game reads
+it as unspecified for a few frames after taking a seat. Within 2 s of a frame's seat, spawn or
+death event a clear reading in the event's direction applies at once (unverified: see above
+about frame events; without them only the hold applies). The Live screen's status strip shows
+it as one word while the link is connected.

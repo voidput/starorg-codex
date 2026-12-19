@@ -2,21 +2,41 @@
 //!
 //! - A login line `<AccountLoginCharacterStatus_Character> Character: ... - geid G -
 //!   accountId A - name N - state STATE_CURRENT` sets the current character of that file.
-//!   Lines in any other state, and `nickname="..." playerGEID=...` lines (other players),
-//!   are ignored.
+//!   `nickname="..." playerGEID=...` lines (other players) are ignored.
+//! - Game build 5.0 sometimes writes the one character line of a session with
+//!   `state STATE_UNSPECIFIED` (a freshly created character, for one). While a file has had no
+//!   `STATE_CURRENT` line yet, a blueprint line goes to the character of its other character
+//!   lines when exactly one distinct character (geid) appeared in them so far and its latest
+//!   line says `STATE_UNSPECIFIED`. Two or more distinct characters: unattributed (no guess).
+//!   A `STATE_CURRENT` line always wins from there on. A `STATE_CURRENT` line of another
+//!   character later in the same read shows the file was not one character's session: the
+//!   blueprint lines before it stay unattributed. A `STATE_CURRENT` line that only arrives in
+//!   a later, incremental read cannot undo what an earlier read credited (a line is never
+//!   revisited). Such a character is recorded in `characters.json` only once a blueprint is
+//!   credited to it.
 //! - `Added notification "Received Blueprint: <name>: "` belongs to the current character of
 //!   the same file. Before any login line it is *unattributed*. The queue dump and
-//!   `UpdateNotificationItem` lines repeat the text and are not counted.
+//!   `UpdateNotificationItem` lines repeat the text and are not counted. A blueprint credited
+//!   to a character drops the matching entry (same name, same line time) from the
+//!   unattributed set, so a re-read moves what an older rule left unattributed.
 //! - Both markers count only right after the line's `<time> [Notice] ` prefix (the blueprint
 //!   text after `<SHUDEvent_OnNotification> `), so the same words quoted inside another line,
-//!   such as a channel name another player chose, are ignored. An optional `[SPAM <n>]`
-//!   before `[Notice]` is allowed. Known limit: the game stamps each next line of a multi-line
-//!   toast with its own `<time> `, so if a player-set name could hold a line break, its next
-//!   line could copy a whole real line and still count. Not seen in logs; not guarded.
+//!   such as a channel name another player chose, are ignored; this holds for character lines
+//!   in every state. An optional `[SPAM <n>]` before `[Notice]` is allowed. Known limit: the
+//!   game stamps each next line of a multi-line toast with its own `<time> `, so if a
+//!   player-set name could hold a line break, its next line could copy a whole real line and
+//!   still count. Not seen in logs; not guarded.
 //! - Scans are incremental: per file we keep size, mtime, the hash of its first bytes, the
-//!   offset after the last complete line and the character at that offset. The game renames
-//!   `Game.log` into `logbackups/` on the next start; the head hash finds the old record so a
-//!   rotated log is not read again.
+//!   offset after the last complete line, the character at that offset and the other
+//!   character lines seen so far. The game renames `Game.log` into `logbackups/` on the next
+//!   start; the head hash finds the old record so a rotated log is not read again.
+//! - [`SCAN_RULE`] versions the attribution rule. When `scan.json` was written under an older
+//!   rule, the store is backed up and every file record is marked; each marked log is then
+//!   read once more from the start (a deadline leaves the rest marked for the next scan). Up
+//!   to the old offset that read only moves lines the new rule credits and the older one left
+//!   unattributed: characters are not recorded again (one the user forgot stays forgotten)
+//!   and nothing else is added. Past the old offset it is an ordinary read. A line dated at or
+//!   before a character's reset is refused as on any scan and then stays unattributed.
 
 use super::{Characters, OwnedSet, SCAN_JSON, SCHEMA, SOURCE_LOG, Source};
 use crate::fsutil;
@@ -34,8 +54,12 @@ pub const HEAD_LEN: u64 = 4096;
 /// broken, not a session).
 pub const MAX_READ: u64 = 512 << 20;
 
+/// Version of the attribution rule. Bump when a change credits lines that older scans left
+/// unattributed: the next scan reads every log again once (see the module docs).
+/// 1: a file with only `STATE_UNSPECIFIED` lines of one character credits that character.
+pub const SCAN_RULE: u32 = 1;
+
 const LOGIN: &[u8] = b"<AccountLoginCharacterStatus_Character>";
-const CURRENT: &[u8] = b" - state STATE_CURRENT";
 const NOTIFY: &[u8] = b"<SHUDEvent_OnNotification>";
 const BLUEPRINT: &[u8] = b"Added notification \"Received Blueprint: ";
 
@@ -47,14 +71,46 @@ pub struct FileState {
     pub offset: u64,
     pub head_len: u64,
     pub head_sha256: String,
-    /// Current character at `offset`.
+    /// Current character at `offset` (from a `STATE_CURRENT` line).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geid: Option<String>,
+    /// Character lines in another state seen up to `offset`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub others: Option<Others>,
+    /// `offset` was reached under an older [`SCAN_RULE`]: the next read starts at 0, and the
+    /// bytes up to `offset` only move what that rule left unattributed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub older_rule: bool,
+}
+
+/// The character lines of a file that are not `STATE_CURRENT`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Others {
+    /// One distinct character so far: its latest line.
+    One(OtherLogin),
+    /// Two or more distinct characters: nobody is credited.
+    Many,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherLogin {
+    pub geid: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<String>,
+    /// The line said `STATE_UNSPECIFIED` (only that state is credited).
+    pub unspecified: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanState {
     pub schema: u32,
+    /// [`SCAN_RULE`] the offsets were read with; missing (0) in a file an older version wrote.
+    #[serde(default)]
+    pub rule: u32,
     /// Keyed by path relative to the channel folder (`Game.log`, `logbackups/<name>`).
     #[serde(default)]
     pub files: BTreeMap<String, FileState>,
@@ -64,9 +120,18 @@ impl Default for ScanState {
     fn default() -> Self {
         Self {
             schema: SCHEMA,
+            rule: SCAN_RULE,
             files: BTreeMap::new(),
         }
     }
+}
+
+/// The `state` of a character line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginState {
+    Current,
+    Unspecified,
+    Other,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +141,7 @@ pub enum Event {
         account_id: Option<String>,
         name: String,
         time: Option<String>,
+        state: LoginState,
     },
     Blueprint {
         /// As in the log, tags included, trailing `: ` removed.
@@ -149,11 +215,17 @@ fn parse_login(line: &str) -> Option<Event> {
         .filter(|a| a.bytes().all(|b| b.is_ascii_digit()))
         .map(str::to_string);
     let name = field(rest, " name ", " - state")?;
+    let state = match field(rest, " - state ", " ") {
+        Some("STATE_CURRENT") => LoginState::Current,
+        Some("STATE_UNSPECIFIED") => LoginState::Unspecified,
+        _ => LoginState::Other,
+    };
     Some(Event::Login {
         geid: geid.to_string(),
         account_id,
         name: name.to_string(),
         time: line_time(line),
+        state,
     })
 }
 
@@ -189,9 +261,6 @@ pub fn parse(buf: &[u8]) -> Parsed {
         let line = String::from_utf8_lossy(raw);
         let line = line.trim_end_matches('\r');
         let ev = if login {
-            if memmem::find(raw, CURRENT).is_none() {
-                continue;
-            }
             parse_login(line)
         } else {
             parse_blueprint(line)
@@ -273,6 +342,37 @@ impl Store {
         }
         self.dirty_unattributed = true;
         Ok(self.unattributed.as_mut().expect("loaded above"))
+    }
+
+    /// A blueprint line was credited to a character: drop the unattributed entry an older
+    /// read of the same line left (same name, same line time). Marks the set dirty only when
+    /// something went. Returns true when it did.
+    pub(crate) fn claim_unattributed(
+        &mut self,
+        channel_data: &Path,
+        raw_name: &str,
+        time: Option<&str>,
+    ) -> Result<bool, String> {
+        let Some(time) = time else { return Ok(false) };
+        if self.unattributed.is_none() {
+            self.unattributed = Some(super::load_unattributed(channel_data)?);
+        }
+        let set = self.unattributed.as_mut().expect("loaded above");
+        let key = super::normalize(raw_name);
+        let Some(e) = set.entries.get_mut(&key) else {
+            return Ok(false);
+        };
+        let before = e.sources.len();
+        e.sources
+            .retain(|s| !(s.kind == SOURCE_LOG && s.time.as_deref() == Some(time)));
+        if e.sources.len() == before {
+            return Ok(false);
+        }
+        if e.sources.is_empty() {
+            set.entries.remove(&key);
+        }
+        self.dirty_unattributed = true;
+        Ok(true)
     }
 
     pub fn mark_characters(&mut self) {
@@ -365,6 +465,17 @@ pub struct ScanReport {
     /// Set even when the import is off: the caller saves the store when it changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repaired: Option<super::repair::Repaired>,
+    /// A log recorded under an older [`SCAN_RULE`] was read again from the start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reread: bool,
+    /// Entries this scan moved out of the unattributed set to a character that holds them
+    /// (a line refused by the character's reset stays unattributed and is not counted).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub claimed: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// Log files of a channel: `logbackups/*.log` (oldest first), then `Game.log`.
@@ -456,9 +567,26 @@ pub fn scan(
             .warnings
             .push(format!("repairing the blueprint store: {e}")),
     }
-    let old = std::mem::take(&mut store.scan.files);
+    let mut old = std::mem::take(&mut store.scan.files);
+    if store.scan.rule < SCAN_RULE {
+        // Read every log again once under the current rule (see the module docs). Each record
+        // is kept and marked, so a deadline that stops this early leaves the rest marked for
+        // the next scan instead of reading them as unseen files.
+        if !old.is_empty() && store.backup.is_none() {
+            store.backup = Some(super::repair::backup_dir(
+                channel_data,
+                &format!("rule-{SCAN_RULE}"),
+            ));
+        }
+        for s in old.values_mut() {
+            s.older_rule = true;
+        }
+        store.scan.rule = SCAN_RULE;
+        store.dirty_scan = true;
+    }
     let mut new_files = BTreeMap::new();
     let mut newest_login: Option<(Option<String>, String)> = None;
+    let mut claims: Vec<Claim> = Vec::new();
     let files = log_files(channel_dir);
     rep.files = files.len();
     let mut stopped = false;
@@ -478,6 +606,7 @@ pub fn scan(
             store,
             &mut rep,
             &mut newest_login,
+            &mut claims,
         ) {
             Ok(Some(st)) => {
                 new_files.insert(rel, st);
@@ -504,6 +633,15 @@ pub fn scan(
         }
         Err(e) => rep.warnings.push(format!("merging characters: {e}")),
     }
+    // After the merge: a line given to a geid that was merged into a reset character can be
+    // dropped by that reset, and then it was not credited.
+    for c in claims {
+        match settle_claim(channel_data, store, &c) {
+            Ok(true) => rep.claimed += 1,
+            Ok(false) => {}
+            Err(e) => rep.warnings.push(format!("crediting {}: {e}", c.name)),
+        }
+    }
     for (g, _) in &mut rep.new_blueprints {
         if let Some(x) = g {
             *x = store.characters.canonical(x);
@@ -511,6 +649,53 @@ pub fn scan(
     }
     rep.last_character = newest_login.map(|(_, g)| store.characters.canonical(&g));
     rep
+}
+
+/// A blueprint line credited to a character in this scan; it may match an entry an older read
+/// left unattributed.
+struct Claim {
+    owner: String,
+    name: String,
+    time: String,
+}
+
+/// Drop the unattributed entry of a credited line once the line is really held: the owner's
+/// set (after merges) has the name and its reset does not refuse the line. Otherwise the
+/// unattributed entry stays as it is. Returns true when an entry went.
+fn settle_claim(channel_data: &Path, store: &mut Store, c: &Claim) -> Result<bool, String> {
+    let owner = store.characters.canonical(&c.owner);
+    let set = match store.sets.get(&owner) {
+        Some(s) => s,
+        None => store.set_mut(channel_data, &owner)?,
+    };
+    let held =
+        set.entries.contains_key(&super::normalize(&c.name)) && !set.before_reset(Some(&c.time));
+    if !held {
+        return Ok(false);
+    }
+    store.claim_unattributed(channel_data, &c.name, Some(&c.time))
+}
+
+/// An unattributed entry an older read left for this line (same name, same line time).
+fn unattributed_has(
+    channel_data: &Path,
+    store: &mut Store,
+    raw_name: &str,
+    time: Option<&str>,
+) -> Result<bool, String> {
+    let Some(time) = time else { return Ok(false) };
+    if store.unattributed.is_none() {
+        store.unattributed = Some(super::load_unattributed(channel_data)?);
+    }
+    let set = store.unattributed.as_ref().expect("loaded above");
+    Ok(set
+        .entries
+        .get(&super::normalize(raw_name))
+        .is_some_and(|e| {
+            e.sources
+                .iter()
+                .any(|s| s.kind == SOURCE_LOG && s.time.as_deref() == Some(time))
+        }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -522,6 +707,7 @@ fn scan_file(
     store: &mut Store,
     rep: &mut ScanReport,
     newest_login: &mut Option<(Option<String>, String)>,
+    claims: &mut Vec<Claim>,
 ) -> std::io::Result<Option<FileState>> {
     let mut f = std::fs::File::open(path)?;
     let meta = f.metadata()?;
@@ -538,7 +724,7 @@ fn scan_file(
         && s.head_len <= size
         && head_hash(&mut f, s.head_len)? == s.head_sha256
     {
-        if s.size == size && s.mtime_ns == mtime_ns {
+        if s.size == size && s.mtime_ns == mtime_ns && !s.older_rule {
             return Ok(Some(s.clone()));
         }
         resume = Some(s);
@@ -557,12 +743,22 @@ fn scan_file(
             }
         }
     }
-    let (start, mut geid) = resume.map_or((0, None), |s| {
-        (
+    // A record from an older rule is read again from the start. Up to its offset (`old_until`)
+    // the older read already recorded the characters and the blueprints: a line there only
+    // moves what that rule left unattributed, so a character the user forgot since does not
+    // come back and nothing is added twice.
+    let (start, mut geid, mut others, old_until) = match resume {
+        Some(s) if s.older_rule => (0, None, None, s.offset),
+        Some(s) => (
             s.offset,
             s.geid.as_deref().map(|g| store.characters.canonical(g)),
-        )
-    });
+            s.others.clone(),
+            0,
+        ),
+        None => (0, None, None, 0),
+    };
+    // The character `others` credits, once recorded in this call.
+    let mut adopted: Option<String> = None;
     let want = size - start;
     if want > MAX_READ {
         rep.warnings.push(format!(
@@ -576,47 +772,136 @@ fn scan_file(
     f.by_ref().take(want).read_to_end(&mut buf)?;
     rep.files_read += 1;
     rep.bytes_read += buf.len() as u64;
-    let parsed = parse(&buf);
-    for ev in parsed.events {
+    if old_until > 0 {
+        rep.reread = true;
+    }
+    // `old_until` is an offset a scan stored: the end of a complete line.
+    let before = parse(&buf[..(old_until as usize).min(buf.len())]);
+    let after = parse(&buf[before.consumed..]);
+    let consumed = before.consumed + after.consumed;
+    let reread_len = before.events.len();
+    let events: Vec<Event> = before.events.into_iter().chain(after.events).collect();
+    // The `STATE_CURRENT` lines of this read: one of another character after a line shows the
+    // file was not one character's session.
+    let currents: Vec<(usize, String)> = events
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            Event::Login {
+                geid,
+                state: LoginState::Current,
+                ..
+            } => super::clean_id(geid).map(|g| (i, store.characters.canonical(&g))),
+            _ => None,
+        })
+        .collect();
+    for (i, ev) in events.into_iter().enumerate() {
+        let reread = i < reread_len;
         match ev {
             Event::Login {
                 geid: g,
                 account_id,
                 name,
                 time,
+                state: LoginState::Current,
             } => {
-                let Some(g) =
-                    store
-                        .characters
-                        .seen(&g, account_id.as_deref(), &name, time.as_deref())
-                else {
+                if reread {
+                    // Recorded by the older read (or forgotten by the user since): not again.
+                    if let Some(g) = super::clean_id(&g) {
+                        geid = Some(store.characters.canonical(&g));
+                    }
+                } else if let Some(g) =
+                    record_login(store, rep, newest_login, &g, account_id, &name, time)
+                {
+                    geid = Some(g);
+                }
+            }
+            Event::Login {
+                geid: g,
+                account_id,
+                name,
+                time,
+                state,
+            } => {
+                let Some(g) = super::clean_id(&g) else {
                     continue;
                 };
-                rep.logins += 1;
-                store.mark_characters();
-                if newest_login
-                    .as_ref()
-                    .is_none_or(|(t, _)| time.as_ref().is_some_and(|nt| Some(nt) >= t.as_ref()))
-                {
-                    *newest_login = Some((time.clone(), g.clone()));
-                }
-                geid = Some(g);
+                let line = OtherLogin {
+                    geid: g,
+                    account_id,
+                    name,
+                    time,
+                    unspecified: state == LoginState::Unspecified,
+                };
+                let chars = &store.characters;
+                others = Some(match others.take() {
+                    None => Others::One(line),
+                    Some(Others::One(prev))
+                        if chars.canonical(&prev.geid) == chars.canonical(&line.geid) =>
+                    {
+                        Others::One(line)
+                    }
+                    Some(_) => Others::Many,
+                });
+                adopted = None;
             }
             Event::Blueprint { name, time } => {
                 rep.blueprint_lines += 1;
+                // The one UNSPECIFIED character this line may go to.
+                let candidate = match (&geid, &others) {
+                    (None, Some(Others::One(o))) if o.unspecified => {
+                        let me = store.characters.canonical(&o.geid);
+                        let other_later = currents.iter().any(|(j, g)| *j > i && *g != me);
+                        (!other_later).then(|| o.clone())
+                    }
+                    _ => None,
+                };
+                if reread
+                    && (candidate.is_none()
+                        || !unattributed_has(channel_data, store, &name, time.as_deref())
+                            .map_err(std::io::Error::other)?)
+                {
+                    // The older read gave this line where it belongs under this rule too.
+                    continue;
+                }
+                let owner = match (&geid, candidate) {
+                    (Some(g), _) => Some(g.clone()),
+                    (None, Some(o)) => {
+                        if adopted.is_none() {
+                            adopted = record_login(
+                                store,
+                                rep,
+                                newest_login,
+                                &o.geid,
+                                o.account_id.clone(),
+                                &o.name,
+                                o.time.clone(),
+                            );
+                        }
+                        adopted.clone()
+                    }
+                    (None, None) => None,
+                };
+                let line_time = time.clone();
                 let src = Source {
                     kind: SOURCE_LOG.into(),
                     time,
                     file: Some(rel.to_string()),
                 };
-                let set = match &geid {
+                let set = match &owner {
                     Some(g) => store.set_mut(channel_data, g),
                     None => store.unattributed_mut(channel_data),
                 }
                 .map_err(std::io::Error::other)?;
                 if set.add(&name, src) {
                     rep.new_blueprints
-                        .push((geid.clone(), super::strip_tags(&name).to_string()));
+                        .push((owner.clone(), super::strip_tags(&name).to_string()));
+                }
+                if let (Some(owner), Some(time)) = (owner, line_time)
+                    && unattributed_has(channel_data, store, &name, Some(&time))
+                        .map_err(std::io::Error::other)?
+                {
+                    claims.push(Claim { owner, name, time });
                 }
             }
         }
@@ -625,11 +910,37 @@ fn scan_file(
     Ok(Some(FileState {
         size,
         mtime_ns,
-        offset: start + parsed.consumed as u64,
+        offset: start + consumed as u64,
         head_len,
         head_sha256: head_hash(&mut f, head_len)?,
         geid,
+        others,
+        older_rule: false,
     }))
+}
+
+/// Record a character line in `characters.json`; returns the id it counts for.
+fn record_login(
+    store: &mut Store,
+    rep: &mut ScanReport,
+    newest_login: &mut Option<(Option<String>, String)>,
+    geid: &str,
+    account_id: Option<String>,
+    name: &str,
+    time: Option<String>,
+) -> Option<String> {
+    let g = store
+        .characters
+        .seen(geid, account_id.as_deref(), name, time.as_deref())?;
+    rep.logins += 1;
+    store.mark_characters();
+    if newest_login
+        .as_ref()
+        .is_none_or(|(t, _)| time.as_ref().is_some_and(|nt| Some(nt) >= t.as_ref()))
+    {
+        *newest_login = Some((time, g.clone()));
+    }
+    Some(g)
 }
 
 #[cfg(test)]
@@ -667,7 +978,8 @@ mod tests {
                     geid: "1001".into(),
                     account_id: Some("77".into()),
                     name: "Test_Pilot".into(),
-                    time: Some("2026-01-02T03:04:05.000Z".into())
+                    time: Some("2026-01-02T03:04:05.000Z".into()),
+                    state: LoginState::Current,
                 },
                 Event::Blueprint {
                     name: "Tailwind Flight Suit Raider Camo".into(),
@@ -1024,6 +1336,529 @@ mod tests {
         let set = crate::blueprints::load_set(&data, "3003").unwrap();
         assert_eq!(set.entries.keys().collect::<Vec<_>>(), vec!["legs two"]);
         assert_eq!(set.reset_at.as_deref(), Some("2026-02-01T00:00:00Z"));
+    }
+
+    /// A build 5.0 character line: same shape, `STATE_UNSPECIFIED`.
+    fn unspec(t: &str, geid: &str, name: &str) -> String {
+        format!(
+            "<{t}> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid {geid} - accountId 77 - name {name} - state STATE_UNSPECIFIED [Team_GameServices][Login]\n"
+        )
+    }
+
+    fn set_names(data: &Path, geid: &str) -> Vec<String> {
+        crate::blueprints::load_set(data, geid)
+            .unwrap()
+            .entries
+            .into_keys()
+            .collect()
+    }
+
+    fn unattributed_names(data: &Path) -> Vec<String> {
+        crate::blueprints::load_unattributed(data)
+            .unwrap()
+            .entries
+            .into_keys()
+            .collect()
+    }
+
+    #[test]
+    fn one_unspecified_character_is_credited() {
+        let (_d, ch, data) = setup();
+        let game = ch.join("Game.log");
+        std::fs::write(
+            &game,
+            format!(
+                "{}{}{}",
+                bp("2026-05-01T00:00:30.000Z", "Before Login"),
+                unspec("2026-05-01T00:01:00.000Z", "4004", "Test_Pilot"),
+                bp("2026-05-01T00:02:00.000Z", "Arms One"),
+            ),
+        )
+        .unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(
+            r.new_blueprints,
+            vec![
+                (None, "Before Login".into()),
+                (Some("4004".into()), "Arms One".into())
+            ]
+        );
+        assert_eq!(r.last_character.as_deref(), Some("4004"));
+        assert_eq!(set_names(&data, "4004"), ["arms one"]);
+        let chars = crate::blueprints::load_characters(&data).unwrap();
+        assert_eq!(chars.characters["4004"].name, "Test_Pilot");
+        assert_eq!(unattributed_names(&data), ["before login"]);
+
+        // Appended later: the stored file state still knows the one character.
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&game)
+            .unwrap();
+        std::io::Write::write_all(
+            &mut f,
+            bp("2026-05-01T00:03:00.000Z", "Legs Two").as_bytes(),
+        )
+        .unwrap();
+        drop(f);
+        let r = run(&ch, &data);
+        assert_eq!(
+            r.new_blueprints,
+            vec![(Some("4004".into()), "Legs Two".into())]
+        );
+        // The same character again on its own line is still one character.
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&game)
+            .unwrap();
+        std::io::Write::write_all(
+            &mut f,
+            format!(
+                "{}{}",
+                unspec("2026-05-01T00:04:00.000Z", "4004", "Test_Pilot"),
+                bp("2026-05-01T00:05:00.000Z", "Core Three")
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        drop(f);
+        run(&ch, &data);
+        assert_eq!(
+            set_names(&data, "4004"),
+            ["arms one", "core three", "legs two"]
+        );
+    }
+
+    #[test]
+    fn two_unspecified_characters_stay_unattributed() {
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{}{}",
+                unspec("2026-05-01T00:01:00.000Z", "4004", "Test_Pilot"),
+                unspec("2026-05-01T00:01:01.000Z", "5005", "Alt_Pilot"),
+                bp("2026-05-01T00:02:00.000Z", "Arms One"),
+            ),
+        )
+        .unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(r.new_blueprints, vec![(None, "Arms One".into())]);
+        assert_eq!(r.logins, 0);
+        assert!(
+            crate::blueprints::load_characters(&data)
+                .unwrap()
+                .characters
+                .is_empty(),
+            "no guess, no character recorded"
+        );
+        assert_eq!(unattributed_names(&data), ["arms one"]);
+    }
+
+    /// A line in another state counts as a distinct character too, and is never credited.
+    #[test]
+    fn other_states_are_never_credited() {
+        let (_d, ch, data) = setup();
+        let deleted = unspec("2026-05-01T00:01:00.000Z", "4004", "Test_Pilot")
+            .replace("STATE_UNSPECIFIED", "STATE_DELETED");
+        std::fs::write(
+            ch.join("Game.log"),
+            format!("{deleted}{}", bp("2026-05-01T00:02:00.000Z", "Arms One")),
+        )
+        .unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(r.new_blueprints, vec![(None, "Arms One".into())]);
+    }
+
+    /// UNSPECIFIED, then CURRENT of another character in the same read: the file was not one
+    /// character's session, so lines between them stay unattributed; lines after the CURRENT
+    /// line go to it; a later UNSPECIFIED line does not take over again.
+    #[test]
+    fn current_wins_from_its_line_on() {
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{}{L1}{}{}{}",
+                unspec("2026-01-02T03:00:00.000Z", "4004", "Ghost_Pilot"),
+                bp("2026-01-02T03:01:00.000Z", "Between Lines"),
+                bp("2026-01-02T03:06:00.000Z", "After Current"),
+                unspec("2026-01-02T03:07:00.000Z", "4004", "Ghost_Pilot"),
+                bp("2026-01-02T03:08:00.000Z", "Still Current"),
+            ),
+        )
+        .unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(
+            r.new_blueprints,
+            vec![
+                (None, "Between Lines".into()),
+                (Some("1001".into()), "After Current".into()),
+                (Some("1001".into()), "Still Current".into()),
+            ]
+        );
+        assert_eq!(set_names(&data, "1001"), ["after current", "still current"]);
+        assert_eq!(unattributed_names(&data), ["between lines"]);
+        let chars = crate::blueprints::load_characters(&data).unwrap();
+        assert_eq!(chars.characters.keys().collect::<Vec<_>>(), ["1001"]);
+    }
+
+    /// A later CURRENT line of the same character does not undo the credit.
+    #[test]
+    fn a_later_current_line_of_the_same_character_keeps_the_credit() {
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{}{L1}",
+                unspec("2026-01-02T03:00:00.000Z", "1001", "Test_Pilot"),
+                bp("2026-01-02T03:01:00.000Z", "Between Lines"),
+            ),
+        )
+        .unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(
+            r.new_blueprints,
+            vec![(Some("1001".into()), "Between Lines".into())]
+        );
+    }
+
+    /// A well-formed UNSPECIFIED line next to a CURRENT one (another character on the
+    /// account): CURRENT wins, the other character gets nothing and is not recorded.
+    #[test]
+    fn unspecified_next_to_current_is_ignored() {
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{L1}{}{}",
+                unspec("2026-01-02T03:04:06.000Z", "3003", "Ghost"),
+                bp("2026-01-02T03:06:00.000Z", "Arms One"),
+            ),
+        )
+        .unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(
+            r.new_blueprints,
+            vec![(Some("1001".into()), "Arms One".into())]
+        );
+        let chars = crate::blueprints::load_characters(&data).unwrap();
+        assert_eq!(chars.characters.keys().collect::<Vec<_>>(), ["1001"]);
+    }
+
+    /// An UNSPECIFIED character line quoted inside a chat/channel name or a
+    /// `nickname=... playerGEID=...` line (another player) does not count.
+    #[test]
+    fn spoofed_unspecified_lines_are_ignored() {
+        let fake = "<AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 6666 - accountId 1 - name Evil_Pilot - state STATE_UNSPECIFIED";
+        let t = "<2026-01-02T03:07:00.000Z>";
+        let text = format!(
+            "{t} [Notice] <SHUDEvent_OnNotification> Added notification \"TestPilot_X has joined the channel '{fake}'.: \" [6]\n\
+             {t} TestPilot_X has joined '{fake}'.\n\
+             {t} [Notice] <Voice> channel=\"{fake}\"\n\
+             {t} [Notice] nickname=\"Other\" playerGEID=999 {fake}\n\
+             {t} [Notice] {fake} nickname=\"Other\" playerGEID=999\n\
+             {}",
+            bp("2026-01-02T03:08:00.000Z", "Real Helmet"),
+        );
+        let p = parse(text.as_bytes());
+        assert!(
+            p.events
+                .iter()
+                .all(|e| matches!(e, Event::Blueprint { .. })),
+            "{:?}",
+            p.events
+        );
+        let (_d, ch, data) = setup();
+        std::fs::write(ch.join("Game.log"), &text).unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(r.new_blueprints, vec![(None, "Real Helmet".into())]);
+        assert!(
+            crate::blueprints::load_characters(&data)
+                .unwrap()
+                .characters
+                .is_empty()
+        );
+    }
+
+    /// A store scanned under the old rule (no `rule` in scan.json) left a blueprint of an
+    /// UNSPECIFIED-only log unattributed. The next scan reads every log again once: the
+    /// blueprint moves to the character, a reset character gets nothing back from before its
+    /// reset, and the scan after that reads nothing.
+    #[test]
+    fn old_rule_store_is_reread_once() {
+        use super::super::repair::reset_character;
+        let (_d, ch, data) = setup();
+        let bdir = crate::blueprints::dir(&data);
+        // An older session of a CURRENT character, reset afterwards.
+        std::fs::write(
+            ch.join("logbackups/old.log"),
+            format!("{L1}{}", bp("2026-01-02T03:06:00.000Z", "Old Rifle")),
+        )
+        .unwrap();
+        run(&ch, &data);
+        let mut s = Store::load(&data).unwrap();
+        reset_character(&data, &mut s, "1001", "2026-02-01T00:00:00Z").unwrap();
+        s.save(&data).unwrap();
+        let keep = |n: &str| std::fs::read(bdir.join(n)).unwrap();
+        let (chars_before, set_before) = (keep("characters.json"), keep("1001.json"));
+
+        // Build 5.0 sessions: one UNSPECIFIED line of the same character (same account and
+        // name, new geid after the reset), and a fresh alt in its own log.
+        std::fs::write(
+            ch.join("logbackups/new.log"),
+            format!(
+                "{}{}{}",
+                unspec("2026-03-01T00:00:00.000Z", "4004", "Test_Pilot"),
+                bp("2026-03-01T00:01:00.000Z", "Old Rifle"),
+                bp("2026-03-01T00:02:00.000Z", "New Legs"),
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{}",
+                unspec("2026-03-02T00:00:00.000Z", "5005", "Fresh_Pilot"),
+                bp("2026-03-02T00:01:00.000Z", "Fresh Thing"),
+            ),
+        )
+        .unwrap();
+        // What the old rule left: scan.json at the end of every log (taken from a scan),
+        // the characters and set from before, those blueprints unattributed.
+        run(&ch, &data);
+        for e in std::fs::read_dir(&bdir).unwrap().flatten() {
+            if e.file_type().unwrap().is_file() && e.file_name() != "scan.json" {
+                std::fs::remove_file(e.path()).unwrap();
+            }
+        }
+        std::fs::write(bdir.join("characters.json"), chars_before).unwrap();
+        std::fs::write(bdir.join("1001.json"), set_before).unwrap();
+        let mut un = OwnedSet::new(None);
+        for (n, t, f) in [
+            ("Old Rifle", "2026-03-01T00:01:00.000Z", "Game.log"),
+            ("New Legs", "2026-03-01T00:02:00.000Z", "Game.log"),
+            ("Fresh Thing", "2026-03-02T00:01:00.000Z", "Game.log"),
+            (
+                "Kept Unknown",
+                "2025-12-01T00:00:00.000Z",
+                "logbackups/gone.log",
+            ),
+        ] {
+            un.add(
+                n,
+                Source {
+                    kind: SOURCE_LOG.into(),
+                    time: Some(t.into()),
+                    file: Some(f.into()),
+                },
+            );
+        }
+        crate::blueprints::save_set(&data, &un).unwrap();
+        let scan_json = data.join("blueprints/scan.json");
+        let mut v: serde_json::Value = fsutil::read_json(&scan_json).unwrap().unwrap();
+        v.as_object_mut().unwrap().remove("rule");
+        fsutil::write_json(&scan_json, &v).unwrap();
+        assert_eq!(Store::load(&data).unwrap().scan.rule, 0);
+
+        // Without the re-read, nothing would change: every log is at its end.
+        let r = run(&ch, &data);
+        assert!(r.reread);
+        assert_eq!(r.files_read, 3);
+        assert_eq!(r.claimed, 3, "{r:?}");
+        // The reset character and its new geid are one; its reset keeps the pre-reset line
+        // of `old.log` out, the post-reset one of the same name counts.
+        let chars = crate::blueprints::load_characters(&data).unwrap();
+        let me = chars.canonical("4004");
+        assert_eq!(chars.canonical("1001"), me);
+        let set = crate::blueprints::load_set(&data, &me).unwrap();
+        assert_eq!(set.reset_at.as_deref(), Some("2026-02-01T00:00:00Z"));
+        assert_eq!(
+            set.entries.keys().collect::<Vec<_>>(),
+            ["new legs", "old rifle"]
+        );
+        assert_eq!(
+            set.entries["old rifle"].sources[0].time.as_deref(),
+            Some("2026-03-01T00:01:00.000Z"),
+            "the post-reset line, not the old one"
+        );
+        assert_eq!(set_names(&data, "5005"), ["fresh thing"]);
+        assert_eq!(
+            unattributed_names(&data),
+            ["kept unknown"],
+            "an entry whose log is gone stays"
+        );
+        let st = Store::load(&data).unwrap();
+        assert_eq!(st.scan.rule, SCAN_RULE);
+
+        // Once only.
+        let r = run(&ch, &data);
+        assert!(!r.reread);
+        assert_eq!((r.files_read, r.new_blueprints.len()), (0, 0));
+    }
+
+    /// Make the store look as if an older version (no `rule`) wrote `scan.json`.
+    fn to_old_rule(data: &Path) {
+        let p = data.join("blueprints/scan.json");
+        let mut v: serde_json::Value = fsutil::read_json(&p).unwrap().unwrap();
+        v.as_object_mut().unwrap().remove("rule");
+        fsutil::write_json(&p, &v).unwrap();
+        assert_eq!(Store::load(data).unwrap().scan.rule, 0);
+    }
+
+    fn log_entry(name: &str, time: &str, file: &str) -> (String, Source) {
+        (
+            name.to_string(),
+            Source {
+                kind: SOURCE_LOG.into(),
+                time: Some(time.into()),
+                file: Some(file.into()),
+            },
+        )
+    }
+
+    fn backups(data: &Path) -> usize {
+        std::fs::read_dir(crate::blueprints::dir(data).join(super::super::repair::BACKUPS))
+            .map_or(0, |r| r.count())
+    }
+
+    /// A pre-reset line the older rule left unattributed: the re-read neither credits it nor
+    /// reports it as credited; it stays unattributed. The re-read backs the store up first.
+    #[test]
+    fn reread_does_not_claim_a_line_a_reset_refuses() {
+        use super::super::repair::reset_character;
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("logbackups/a.log"),
+            format!("{L1}{}", bp("2026-01-02T03:06:00.000Z", "Arms One")),
+        )
+        .unwrap();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{}",
+                unspec("2026-01-10T00:00:00.000Z", "1001", "Test_Pilot"),
+                bp("2026-01-10T00:01:00.000Z", "Pre Reset"),
+            ),
+        )
+        .unwrap();
+        run(&ch, &data);
+        let mut s = Store::load(&data).unwrap();
+        reset_character(&data, &mut s, "1001", "2026-02-01T00:00:00Z").unwrap();
+        // What the older rule left: the UNSPECIFIED-only line unattributed.
+        let (n, src) = log_entry("Pre Reset", "2026-01-10T00:01:00.000Z", "Game.log");
+        s.unattributed_mut(&data).unwrap().add(&n, src);
+        s.save(&data).unwrap();
+        to_old_rule(&data);
+        let before = backups(&data);
+
+        let r = run(&ch, &data);
+        assert!(r.reread);
+        assert_eq!(r.claimed, 0, "{r:?}");
+        assert!(set_names(&data, "1001").is_empty());
+        assert_eq!(unattributed_names(&data), ["pre reset"]);
+        assert_eq!(backups(&data), before + 1, "backed up before the re-read");
+    }
+
+    /// The line goes to a new geid that is then merged into a reset character: the merge drops
+    /// it, so it was not credited.
+    #[test]
+    fn a_claim_dropped_by_a_merge_into_a_reset_character_is_not_counted() {
+        use super::super::repair::reset_character;
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("logbackups/a.log"),
+            format!("{L1}{}", bp("2026-01-02T03:06:00.000Z", "Arms One")),
+        )
+        .unwrap();
+        run(&ch, &data);
+        let mut s = Store::load(&data).unwrap();
+        reset_character(&data, &mut s, "1001", "2026-02-01T00:00:00Z").unwrap();
+        let (n, src) = log_entry("Pre Reset", "2026-01-10T00:01:00.000Z", "Game.log");
+        s.unattributed_mut(&data).unwrap().add(&n, src);
+        s.save(&data).unwrap();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{}",
+                unspec("2026-01-10T00:00:00.000Z", "4004", "Test_Pilot"),
+                bp("2026-01-10T00:01:00.000Z", "Pre Reset"),
+            ),
+        )
+        .unwrap();
+        let r = run(&ch, &data);
+        assert_eq!(r.merged.len(), 1, "{r:?}");
+        assert_eq!(r.claimed, 0, "{r:?}");
+        let me = crate::blueprints::load_characters(&data)
+            .unwrap()
+            .canonical("1001");
+        assert!(set_names(&data, &me).is_empty());
+        assert_eq!(unattributed_names(&data), ["pre reset"]);
+    }
+
+    /// A character the user forgot stays forgotten through the one-time re-read, also when a
+    /// deadline splits the re-read over two scans; an unattributed line of a log with one
+    /// UNSPECIFIED character still moves.
+    #[test]
+    fn reread_does_not_bring_back_a_forgotten_character() {
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("logbackups/a.log"),
+            format!("{L2}{}", bp("2026-01-02T05:01:00.000Z", "Alt Rifle")),
+        )
+        .unwrap();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{}",
+                unspec("2026-03-01T00:00:00.000Z", "4004", "Fresh_Pilot"),
+                bp("2026-03-01T00:01:00.000Z", "Fresh Thing"),
+            ),
+        )
+        .unwrap();
+        run(&ch, &data);
+        // Forget 2002 as the app does: record and set file go, scan.json stays.
+        let bdir = crate::blueprints::dir(&data);
+        let mut chars = crate::blueprints::load_characters(&data).unwrap();
+        chars.characters.remove("2002").unwrap();
+        chars.characters.remove("4004").unwrap();
+        crate::blueprints::save_characters(&data, &chars).unwrap();
+        std::fs::remove_file(bdir.join("2002.json")).unwrap();
+        std::fs::remove_file(bdir.join("4004.json")).unwrap();
+        // The older rule had left the UNSPECIFIED-only line unattributed.
+        let mut un = OwnedSet::new(None);
+        let (n, src) = log_entry("Fresh Thing", "2026-03-01T00:01:00.000Z", "Game.log");
+        un.add(&n, src);
+        crate::blueprints::save_set(&data, &un).unwrap();
+        to_old_rule(&data);
+
+        // Out of time before any file: the records stay, marked for the next scan.
+        let mut s = Store::load(&data).unwrap();
+        let r = scan(&ch, &data, &mut s, Some(Instant::now()));
+        s.save(&data).unwrap();
+        assert_eq!(r.files_read, 0);
+        let st = Store::load(&data).unwrap().scan;
+        assert_eq!(st.rule, SCAN_RULE);
+        assert_eq!(st.files.len(), 2);
+        assert!(st.files.values().all(|f| f.older_rule), "{st:?}");
+
+        let r = run(&ch, &data);
+        assert!(r.reread);
+        assert_eq!(r.files_read, 2);
+        assert_eq!(r.claimed, 1, "{r:?}");
+        assert_eq!(
+            r.new_blueprints,
+            vec![(Some("4004".into()), "Fresh Thing".into())]
+        );
+        let chars = crate::blueprints::load_characters(&data).unwrap();
+        assert_eq!(chars.characters.keys().collect::<Vec<_>>(), ["4004"]);
+        assert!(!bdir.join("2002.json").exists());
+        assert!(unattributed_names(&data).is_empty());
+        let st = Store::load(&data).unwrap().scan;
+        assert!(st.files.values().all(|f| !f.older_rule));
+
+        let r = run(&ch, &data);
+        assert!(!r.reread);
+        assert_eq!(r.files_read, 0);
     }
 
     /// Re-scan from scratch: the log part is rebuilt, an imported entry stays; a dry run

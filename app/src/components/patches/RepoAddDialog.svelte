@@ -98,8 +98,8 @@
         </div>
         {#if !download}
           <p class="text-[12.5px]">
-            Turn on “Download patches from patch repositories” under
-            <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={toSettings}>Settings → Network</button> first.
+            Turn on “Download text fixes from patch repositories” under
+            <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={toSettings}>Settings → Online and privacy</button> first.
           </p>
         {/if}
         {#if f.problem}<p role="alert" class="text-destructive text-[12.5px]">{f.problem}</p>{/if}

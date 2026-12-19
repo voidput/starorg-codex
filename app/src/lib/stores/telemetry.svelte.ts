@@ -1,5 +1,5 @@
 /**
- * Live telemetry (experimental) state, shared by Settings > Experimental, the sidebar (the
+ * Live telemetry (experimental) state, shared by Settings > Advanced > Experimental, the sidebar (the
  * screen shows only while the feature is on) and the Live telemetry screen.
  *
  * Frames arrive at most 10 a second through one `onTelemetry` listener; the latest is kept in
@@ -19,6 +19,7 @@ import {
   type LinkStatus,
   type TelemetryConfigureRequest,
   type TelemetryConfigureResult,
+  type TelemetryContext,
   type TelemetryFrame,
   type TelemetryHistory,
   type TelemetryRecordings,
@@ -45,6 +46,8 @@ class TelemetryState {
   link = $state.raw<LinkStatus>({ state: 'disabled' });
   /** The Game.log reader's latest view ("Read Game.log events" on and the stream running). */
   gamelog = $state.raw<GameLogView | null>(null);
+  /** The live stream's debounced game context (on foot, pilot...); null in a replay. */
+  context = $state.raw<TelemetryContext | null>(null);
   /** Frames seen on this stream (the screen shows the rate). */
   count = $state(0);
   /** The first press of this app session was confirmed (the dialog asks once per session). */
@@ -78,6 +81,7 @@ class TelemetryState {
         // A new stream (another channel): the old one's frame is not shown under it.
         this.frame = null;
         this.gamelog = null;
+        this.context = null;
         this.count = 0;
         this.replay = null;
       }
@@ -85,6 +89,7 @@ class TelemetryState {
       if (e.status) this.link = e.status;
       if (e.replay) this.replay = e.replay;
       if (e.gamelog) this.gamelog = e.gamelog;
+      if (e.context) this.context = e.context;
       if (e.frame) {
         this.frame = e.frame;
         this.count++;
@@ -99,8 +104,10 @@ class TelemetryState {
       this.session = s.session;
       this.frame = null;
       this.gamelog = null;
+      this.context = null;
       this.count = 0;
     }
+    if (!s.streaming) this.context = null;
     // Switched off: the panels empty at once (the host dropped what it held).
     if (!s.settings.enabled || !s.settings.gamelog) this.gamelog = null;
     else if (!s.settings.people && this.gamelog?.people) this.gamelog = { ...this.gamelog, people: null };
@@ -244,7 +251,7 @@ class TelemetryState {
       }, r.waitMs);
   }
 
-  /** A list answered elsewhere (Settings > Storage's Clear): it is the newest. */
+  /** A list answered elsewhere (Settings > Storage and help's Clear): it is the newest. */
   takeSessions(v: TelemetrySessions): void {
     this.sessionsReq.next();
     this.sessions = v;

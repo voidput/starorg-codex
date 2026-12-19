@@ -158,7 +158,7 @@
   {:else if v.kind === 'loc'}
     <span class="mono text-muted-foreground truncate" title="{v.key} (no text)">{v.text}</span>
   {:else if v.kind === 'list'}
-    <span class="min-w-0 break-words" title={v.text}>{v.items.join(', ')}{#if v.more}<span class="text-muted-foreground"> +{v.more} more</span>{/if}</span>
+    <span class="min-w-0 break-words" title={v.text}>{v.items.join(', ')}{#if v.more}<span class="text-muted-foreground">{' '}+{v.more} more</span>{/if}</span>
   {:else if v.kind === 'empty'}
     <span class="text-muted-foreground italic">{v.text}</span>
   {:else if v.kind === 'number'}
@@ -179,7 +179,7 @@
       {#if g.cut}
         <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 pr-3" style="padding-left: {8 + indent(g.depth)}px">
           <span class="w-3.5 shrink-0"></span>
-          <h3 id="{domId(g)}-h" class={cn('min-w-0 truncate', g.depth === 0 ? 'text-[12.5px] font-semibold' : 'text-[12px] font-medium')}>{#if g.depth > MAX_INDENT}<span class="text-muted-foreground font-normal">{g.trail.slice(MAX_INDENT).join(' › ')} › </span>{/if}{g.title}</h3>
+          <h3 id="{domId(g)}-h" class={cn('min-w-0 truncate', g.depth === 0 ? 'text-[12.5px] font-semibold' : 'text-[12px] font-medium')}>{#if g.depth > MAX_INDENT}<span class="text-muted-foreground font-normal">{g.trail.slice(MAX_INDENT).join(' › ')} ›{' '}</span>{/if}{g.title}</h3>
           {#if g.subtitle}<span class="text-muted-foreground truncate text-[11px]">{g.subtitle}</span>{/if}
           <Button variant="outline" size="xs" disabled={!onload || loadingAt !== null} onclick={() => void load(g.id)}>{loadingAt === g.id ? 'Loading…' : `Load ${g.cut.len} ${g.cut.kind === 'array' ? 'items' : 'fields'}`}</Button>
         </div>
@@ -195,7 +195,7 @@
             onclick={() => toggle(g, i)}
           >
             <ChevronRight class={cn('text-muted-foreground size-3.5 shrink-0 transition-transform motion-reduce:transition-none', isOpenNow && 'rotate-90')} aria-hidden="true" />
-            <span class={cn('min-w-0 truncate', g.depth === 0 ? 'text-[12.5px] font-semibold' : 'text-[12px] font-medium')}>{#if g.depth > MAX_INDENT}<span class="text-muted-foreground font-normal">{g.trail.slice(MAX_INDENT).join(' › ')} › </span>{/if}{g.title}</span>
+            <span class={cn('min-w-0 truncate', g.depth === 0 ? 'text-[12.5px] font-semibold' : 'text-[12px] font-medium')}>{#if g.depth > MAX_INDENT}<span class="text-muted-foreground font-normal">{g.trail.slice(MAX_INDENT).join(' › ')} ›{' '}</span>{/if}{g.title}</span>
             {#if g.subtitle}<span class="text-muted-foreground min-w-0 truncate text-[11px]">{g.subtitle}</span>{/if}
             <span class="text-muted-foreground mono ml-auto shrink-0 text-[10.5px]">{rowCount(g)}</span>
           </button>
@@ -203,7 +203,7 @@
         {#if isOpenNow}
           <div id={domId(g)} class="pb-1">
             {#if g.rows.length}
-              <dl class="grid grid-cols-[minmax(6rem,14rem)_minmax(0,1fr)] gap-x-3 pr-3 text-[12px]" style="padding-left: {30 + indent(g.depth)}px">
+              <dl class="grid grid-cols-[minmax(5rem,min(14rem,38%))_minmax(0,1fr)] gap-x-3 pr-3 text-[12px]" style="padding-left: {30 + indent(g.depth)}px">
                 {#each g.rows as r (r.pointer)}
                   <dt class="text-muted-foreground min-w-0 truncate py-0.5" title={r.key}>
                     {r.label}{#if dev.showIds && r.key !== r.label}<span class="mono ml-1 text-[10.5px] opacity-80">{r.key}</span>{/if}

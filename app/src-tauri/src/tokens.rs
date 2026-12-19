@@ -1,5 +1,6 @@
 //! Where the app's secrets live: the StarOrg Tools sign-in token (addendum §5, one per
-//! environment) and the user's UEX API token. The OS keyring (Windows Credential Manager,
+//! environment), the user's UEX API token, and the telemetry relay's client token and room
+//! password or invite (crate::relay). The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
@@ -16,8 +17,13 @@ pub const SERVICE: &str = "starorg-codex";
 pub enum Slot {
     /// The StarOrg Tools token of an environment.
     StarOrg(StarOrgEnv),
-    /// The UEX API token (Settings -> Network -> "Download UEX market data").
+    /// The UEX API token (Settings -> Online and privacy -> "Download UEX market prices").
     Uex,
+    /// The telemetry relay's client token, with the relay it belongs to (crate::relay).
+    RelayToken,
+    /// The way into the relay room: its password or an invite code, with the relay and room
+    /// it belongs to (crate::relay).
+    RelayDoor,
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -33,6 +39,8 @@ impl Slot {
             Self::StarOrg(StarOrgEnv::Production) => "production",
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
+            Self::RelayToken => "relay",
+            Self::RelayDoor => "relay-room",
         }
     }
 
@@ -40,6 +48,8 @@ impl Slot {
         match self {
             Self::StarOrg(_) => format!("starorg-tools-{}", self.name()),
             Self::Uex => "uex".into(),
+            Self::RelayToken => "relay-token".into(),
+            Self::RelayDoor => "relay-room".into(),
         }
     }
 }
@@ -163,15 +173,30 @@ impl TokenStore for KeyringOrFile {
 
     fn delete(&self, slot: Slot) -> Result<(), String> {
         if let Ok(e) = Self::entry(slot) {
-            match e.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
-                // No keyring at all: nothing can be there.
-                Err(keyring::Error::NoStorageAccess(_))
-                | Err(keyring::Error::PlatformFailure(_)) => {}
-                Err(err) => return Err(format!("keyring: {err}")),
-            }
+            keyring_gone(e.delete_credential(), || e.get_password())?;
         }
         self.file.delete(slot)
+    }
+}
+
+/// Whether a keyring entry is gone after `deleted`, the answer of its delete. Only a delete
+/// that worked or found nothing says so. A keyring that refused access (a locked item whose
+/// unlock prompt was dismissed) still holds it: an error, never "signed out" over a token that
+/// comes back at the next read. Any other platform failure is checked with one read
+/// (`probe`): no entry is gone; an entry, or a refused access, is not; a read that fails the
+/// same way means no usable keyring (none installed or running), where nothing can be kept.
+fn keyring_gone(
+    deleted: Result<(), keyring::Error>,
+    probe: impl FnOnce() -> Result<String, keyring::Error>,
+) -> Result<(), String> {
+    match deleted {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(err @ keyring::Error::NoStorageAccess(_)) => Err(format!("keyring: {err}")),
+        Err(err @ keyring::Error::PlatformFailure(_)) => match probe() {
+            Err(keyring::Error::NoEntry) | Err(keyring::Error::PlatformFailure(_)) => Ok(()),
+            Ok(_) | Err(_) => Err(format!("keyring: {err}")),
+        },
+        Err(err) => Err(format!("keyring: {err}")),
     }
 }
 
@@ -261,5 +286,47 @@ mod tests {
         s.delete(Slot::Uex).unwrap();
         assert_eq!(s.get(Slot::Uex).unwrap(), None);
         assert_eq!(s.get(PROD).unwrap().unwrap().0, "p");
+    }
+
+    #[test]
+    fn a_keyring_delete_counts_as_done_only_when_the_entry_is_gone() {
+        use keyring::Error as K;
+        let platform = || K::PlatformFailure("D-Bus: no reply".into());
+        let locked = || K::NoStorageAccess("the item is locked".into());
+        let unused = || -> Result<String, K> { panic!("no read needed") };
+        assert!(keyring_gone(Ok(()), unused).is_ok());
+        assert!(keyring_gone(Err(K::NoEntry), unused).is_ok());
+        // A locked item whose unlock prompt was dismissed: still there.
+        assert!(keyring_gone(Err(locked()), unused).is_err());
+        // Another failure: one read decides.
+        assert!(keyring_gone(Err(platform()), || Ok("kept".into())).is_err());
+        assert!(keyring_gone(Err(platform()), || Err(locked())).is_err());
+        assert!(keyring_gone(Err(platform()), || Err(K::NoEntry)).is_ok());
+        // No usable keyring at all (none running): nothing can be kept there.
+        assert!(keyring_gone(Err(platform()), || Err(platform())).is_ok());
+    }
+
+    #[test]
+    fn the_relay_secrets_have_their_own_files_and_keyring_entries() {
+        let t = tempfile::tempdir().unwrap();
+        let s = FileStore::new(t.path().join("starorg-tokens"));
+        assert_eq!(
+            s.path(Slot::RelayToken),
+            t.path().join("starorg-tokens").join("relay.token")
+        );
+        assert_eq!(Slot::RelayToken.keyring_user(), "relay-token");
+        assert_eq!(Slot::RelayDoor.keyring_user(), "relay-room");
+        s.set(Slot::RelayToken, "t").unwrap();
+        s.set(Slot::RelayDoor, "d").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&s.path(Slot::RelayToken)), 0o600);
+            assert_eq!(mode(&s.path(Slot::RelayDoor)), 0o600);
+        }
+        s.delete(Slot::RelayToken).unwrap();
+        assert_eq!(s.get(Slot::RelayToken).unwrap(), None);
+        assert_eq!(s.get(Slot::RelayDoor).unwrap().unwrap().0, "d");
     }
 }

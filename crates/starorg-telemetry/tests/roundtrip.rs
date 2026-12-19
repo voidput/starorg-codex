@@ -30,6 +30,8 @@ struct MockServer {
     /// How long the stream's response headers are held back (a game that sends its initial
     /// metadata with the first frame, after spawning).
     hold_headers: Duration,
+    /// The `authorization` value every call must carry (a 5.0.203+ game), if any.
+    need_auth: Option<&'static str>,
 }
 
 #[derive(Clone)]
@@ -156,6 +158,11 @@ impl Service<http::Request<Body>> for MockServer {
                 return Ok(Status::unimplemented(path).into_http());
             };
             let (name, m) = name;
+            if let Some(want) = srv.need_auth
+                && req.headers().get("authorization").map(|v| v.as_bytes()) != Some(want.as_bytes())
+            {
+                return Ok(Status::unauthenticated("passphrase").into_http());
+            }
             let mut grpc = Grpc::new(DynamicCodec::new(m.input()));
             Ok(match name.as_str() {
                 "TelemetryStream" => grpc.server_streaming(StreamCall(srv), req).await,
@@ -176,6 +183,13 @@ async fn serve() -> (LoopbackAddr, Arc<Schema>, Arc<Mutex<MockGame>>) {
 async fn serve_holding_headers(
     hold_headers: Duration,
 ) -> (LoopbackAddr, Arc<Schema>, Arc<Mutex<MockGame>>) {
+    serve_with(hold_headers, None).await
+}
+
+async fn serve_with(
+    hold_headers: Duration,
+    need_auth: Option<&'static str>,
+) -> (LoopbackAddr, Arc<Schema>, Arc<Mutex<MockGame>>) {
     let schema = Arc::new(mock::schema());
     let game = Arc::new(Mutex::new(MockGame::default()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -184,6 +198,7 @@ async fn serve_holding_headers(
         schema: schema.clone(),
         game: game.clone(),
         hold_headers,
+        need_auth,
     };
     tokio::spawn(async move {
         tonic::transport::Server::builder()
@@ -250,6 +265,7 @@ async fn live_loop_throttles_and_reconnects() {
         ui_interval: Duration::from_millis(100),
         backoff_min: Duration::from_millis(50),
         backoff_max: Duration::from_millis(50),
+        passphrase: None,
     };
     let (handle, mut rx) = live::spawn(schema, addr, opts, 256);
     let mut statuses = Vec::new();
@@ -318,4 +334,33 @@ async fn connected_shows_before_the_stream_headers_arrive() {
     assert!(started.elapsed() < Duration::from_secs(3));
     assert_eq!(statuses, [LinkStatus::Connecting, LinkStatus::Connected]);
     handle.stop();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn passphrase_goes_in_the_authorization_header() {
+    use starorg_telemetry::client::{ClientError, Passphrase};
+    let (addr, schema, _game) = serve_with(Duration::ZERO, Some("Bearer open sesame")).await;
+
+    let mut none = TelemetryClient::connect(schema.clone(), addr)
+        .await
+        .unwrap();
+    assert!(matches!(
+        none.list_actions().await,
+        Err(ClientError::Unauthenticated)
+    ));
+    assert!(matches!(
+        none.stream().await,
+        Err(ClientError::Unauthenticated)
+    ));
+
+    let pass = Passphrase::new(" open sesame ").unwrap();
+    assert_eq!(format!("{pass:?}"), "Passphrase(..)");
+    let mut ok = TelemetryClient::connect(schema, addr)
+        .await
+        .unwrap()
+        .with_passphrase(Some(&pass));
+    assert!(!ok.list_actions().await.unwrap().is_empty());
+    let mut stream = ok.stream().await.unwrap();
+    assert!(stream.message().await.unwrap().is_some());
+    assert!(!format!("{ok:?}").contains("sesame"));
 }

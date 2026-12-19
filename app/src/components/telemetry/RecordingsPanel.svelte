@@ -2,7 +2,7 @@
   /**
    * Live telemetry -> Recordings: the sessions recorded with "Record sessions" (Settings ->
    * Experimental, off by default), newest first, with Replay and Delete. Files live in the
-   * app's data folder (Settings -> Storage counts them) and never leave the computer. The one
+   * app's data folder (Settings -> Storage and help counts them) and never leave the computer. The one
    * being written and the one playing cannot be deleted.
    */
   import Circle from '@lucide/svelte/icons/circle';
@@ -37,11 +37,11 @@
       Recordings
       {#if writing}<ToneBadge tone="destructive" icon={Circle} label="Recording" hint={writing} />{/if}
     </Card.Title>
-    <Card.Description>
+    <Card.Description class="text-[12px]">
       {#if recordOn}
         Record sessions is on: each stream is saved here from its first frame, {list?.record_hz ?? 4} frames a second.
       {:else}
-        Record sessions is off. Turn it on under Settings → Experimental to save your sessions and replay them here.
+        Record sessions is off. Turn it on under Settings → Advanced → Experimental to save your sessions and replay them here.
       {/if}
       Saved on this computer only{list ? `: ${list.max_files} at most, ${sizeText(list.max_total_bytes)} in all, the oldest go first` : ''}.
     </Card.Description>
@@ -56,7 +56,7 @@
           {@const busy = r.name === list?.recording || r.name === writing}
           {@const playing = r.name === telemetry.replay?.name}
           <li class="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 text-[12px]">
-            <span class="min-w-0 flex-1 truncate" title={r.name}>{recordingText(r)}</span>
+            <span class="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]" title={r.name}>{recordingText(r)}</span>
             <span class="mono text-muted-foreground">{sizeText(r.bytes)}</span>
             {#if playing}
               <ToneBadge tone="info" label="Playing" />

@@ -1,5 +1,5 @@
 {
-  "$comment": "Default alert rules: a port of sc-telemetry's sctelemetry/data/alerts.default.json (same owner, MIT). Event rules wait for the Game.log signals. Read by starorg_telemetry::alerts; the user's changes live in config.toml [experimental.telemetry_alerts.<id>] (enabled, cooldown_s, value, rearm). verified=false: the rule's data source never changed in a recording, so the trigger is a reasonable guess. unit: how the UI shows a threshold (fraction: 0..1 as a percentage).",
+  "$comment": "Default alert rules: a port of sc-telemetry's sctelemetry/data/alerts.default.json at 9d74f91 (same owner, MIT), same ids, order and values. Read by starorg_telemetry::alerts; the user's changes live in config.toml [experimental.telemetry_alerts.<id>] (enabled, cooldown_s, value, rearm), never in a rules file. verified=false: the rule's data source never changed in a recording, so the trigger is a reasonable guess. unit: how the UI shows a threshold (fraction: 0..1 as a percentage). Event rules match a Game.log event kind (starorg_telemetry::gamelog::EventKind, snake_case) or a frame's game event (actor_dead) and its typed fields (match), never its text. No settings block: delivery (tones, speech) is the app's.",
   "version": 1,
   "rules": [
     {
@@ -102,12 +102,12 @@
     },
     {
       "id": "quantum_low",
-      "description": "Quantum fuel at or below 15% (only once quantum fuel has read above 0 on this vehicle)",
+      "description": "Quantum fuel at or below 20% (only once quantum fuel has read above 0 on this vehicle)",
       "kind": "threshold",
       "path": "vehicle.state.flight.instruments.quantum_fuel",
       "op": "<=",
-      "value": 0.15,
-      "rearm": 0.2,
+      "value": 0.2,
+      "rearm": 0.25,
       "when": {
         "all": [
           {
@@ -323,6 +323,29 @@
       "unit": "fraction"
     },
     {
+      "id": "health_half",
+      "description": "Player health at or below 50 (of 100) while alive",
+      "kind": "threshold",
+      "path": "actor.vitals.health.current",
+      "op": "<=",
+      "value": 50,
+      "rearm": 60,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 30,
+      "debounce_s": 0,
+      "message": "Health {value:.0f}",
+      "speech": "Health fifty",
+      "sound": "warn",
+      "verified": false,
+      "unit": "value"
+    },
+    {
       "id": "health_low",
       "description": "Player health at or below 30 (of 100) while alive (death jumps straight to 0 in one frame: that is the corpse rule's job, not a 'low' callout)",
       "kind": "threshold",
@@ -339,6 +362,9 @@
       "scope": "any",
       "cooldown_s": 30,
       "debounce_s": 0,
+      "supersedes": [
+        "health_half"
+      ],
       "message": "Health {value:.0f}",
       "speech": "Health low",
       "sound": "critical",
@@ -346,13 +372,111 @@
       "unit": "value"
     },
     {
+      "id": "hunger_low",
+      "description": "Food at or below 25% (current / max; 100% = full) while alive",
+      "kind": "threshold",
+      "path": "$hunger",
+      "op": "<=",
+      "value": 0.25,
+      "rearm": 0.35,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "message": "Food {pct}%",
+      "speech": "Food low",
+      "sound": "warn",
+      "verified": false,
+      "unit": "fraction"
+    },
+    {
+      "id": "hunger_critical",
+      "description": "Food at or below 10%",
+      "kind": "threshold",
+      "path": "$hunger",
+      "op": "<=",
+      "value": 0.1,
+      "rearm": 0.15,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "supersedes": [
+        "hunger_low"
+      ],
+      "message": "Food {pct}%",
+      "speech": "Food critical",
+      "sound": "critical",
+      "verified": false,
+      "unit": "fraction"
+    },
+    {
+      "id": "thirst_low",
+      "description": "Hydration at or below 25% (current / max; 100% = full) while alive",
+      "kind": "threshold",
+      "path": "$thirst",
+      "op": "<=",
+      "value": 0.25,
+      "rearm": 0.35,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "message": "Drink {pct}%",
+      "speech": "Drink low",
+      "sound": "warn",
+      "verified": false,
+      "unit": "fraction"
+    },
+    {
+      "id": "thirst_critical",
+      "description": "Hydration at or below 10%",
+      "kind": "threshold",
+      "path": "$thirst",
+      "op": "<=",
+      "value": 0.1,
+      "rearm": 0.15,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "supersedes": [
+        "thirst_low"
+      ],
+      "message": "Drink {pct}%",
+      "speech": "Drink critical",
+      "sound": "critical",
+      "verified": false,
+      "unit": "fraction"
+    },
+    {
       "id": "radiation",
-      "description": "Ambient radiation above 0 for 2 s",
+      "description": "Ambient radiation rate at or above 0.3 for 2 s (re-arms below 0.2)",
       "kind": "threshold",
       "path": "actor.environment.ambient_radiation_rate",
-      "op": ">",
-      "value": 0,
-      "rearm": 0,
+      "op": ">=",
+      "value": 0.3,
+      "rearm": 0.2,
       "severity": "warn",
       "scope": "any",
       "cooldown_s": 60,
@@ -360,6 +484,125 @@
       "message": "Radiation {value:.2f}",
       "speech": "Radiation detected",
       "sound": "warn",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "radiation_critical",
+      "description": "Ambient radiation rate at or above 0.7 for 2 s (re-arms below 0.5)",
+      "kind": "threshold",
+      "path": "actor.environment.ambient_radiation_rate",
+      "op": ">=",
+      "value": 0.7,
+      "rearm": 0.5,
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 60,
+      "debounce_s": 2,
+      "supersedes": [
+        "radiation"
+      ],
+      "message": "Radiation {value:.2f}",
+      "speech": "Radiation critical",
+      "sound": "critical",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "body_cold",
+      "description": "Body temperature at or below 35.0 °C while alive (re-arms above 35.5; body_temperature.max is always 100, so current is used)",
+      "kind": "threshold",
+      "path": "actor.vitals.body_temperature.current",
+      "op": "<=",
+      "value": 35.0,
+      "rearm": 35.5,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "message": "Body temp {value:.1f} °C",
+      "speech": "Body temperature low",
+      "sound": "warn",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "body_cold_critical",
+      "description": "Body temperature at or below 34.0 °C while alive",
+      "kind": "threshold",
+      "path": "actor.vitals.body_temperature.current",
+      "op": "<=",
+      "value": 34.0,
+      "rearm": 34.5,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "supersedes": [
+        "body_cold"
+      ],
+      "message": "Body temp {value:.1f} °C",
+      "speech": "Hypothermia",
+      "sound": "critical",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "body_hot",
+      "description": "Body temperature at or above 39.0 °C while alive (re-arms below 38.5)",
+      "kind": "threshold",
+      "path": "actor.vitals.body_temperature.current",
+      "op": ">=",
+      "value": 39.0,
+      "rearm": 38.5,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "message": "Body temp {value:.1f} °C",
+      "speech": "Body temperature high",
+      "sound": "warn",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "body_hot_critical",
+      "description": "Body temperature at or above 40.0 °C while alive",
+      "kind": "threshold",
+      "path": "actor.vitals.body_temperature.current",
+      "op": ">=",
+      "value": 40.0,
+      "rearm": 39.5,
+      "when": {
+        "path": "actor.vitals.health.current",
+        "op": ">",
+        "value": 0
+      },
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 3,
+      "supersedes": [
+        "body_hot"
+      ],
+      "message": "Body temp {value:.1f} °C",
+      "speech": "Hyperthermia",
+      "sound": "critical",
       "verified": false,
       "unit": "value"
     },
@@ -433,6 +676,327 @@
       "speech": "G load",
       "sound": "warn",
       "verified": true
+    },
+    {
+      "id": "decoys_empty",
+      "description": "Decoy count reaches 0 in the pilot seat (re-arms at 1 or more; gunner and crew seats always read 0, and a ship that lists no decoys stays silent)",
+      "kind": "threshold",
+      "path": "$decoys",
+      "op": "<=",
+      "value": 0,
+      "rearm": 1,
+      "severity": "warn",
+      "scope": "pilot",
+      "cooldown_s": 30,
+      "debounce_s": 1,
+      "message": "Decoys empty",
+      "speech": "Decoys empty",
+      "sound": "warn",
+      "verified": false,
+      "unit": "count"
+    },
+    {
+      "id": "noise_empty",
+      "description": "Noise count reaches 0 in the pilot seat (re-arms at 1 or more; gunner and crew seats always read 0, and a ship that lists no noise stays silent)",
+      "kind": "threshold",
+      "path": "$noise",
+      "op": "<=",
+      "value": 0,
+      "rearm": 1,
+      "severity": "warn",
+      "scope": "pilot",
+      "cooldown_s": 30,
+      "debounce_s": 1,
+      "message": "Noise empty",
+      "speech": "Noise empty",
+      "sound": "warn",
+      "verified": false,
+      "unit": "count"
+    },
+    {
+      "id": "crimestat_raised",
+      "description": "CrimeStat 1 or higher while in game (re-arms once it is back to 0; a CrimeStat you already have when the game loads is the baseline, not a callout)",
+      "kind": "threshold",
+      "path": "actor.state.crime_stat",
+      "op": ">=",
+      "value": 1,
+      "rearm": 0.5,
+      "when": {
+        "path": "game.state",
+        "op": "==",
+        "value": "IN_GAME"
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 30,
+      "debounce_s": 0,
+      "message": "CrimeStat {value:.0f}",
+      "speech": "CrimeStat raised",
+      "sound": "warn",
+      "verified": false,
+      "unit": "count"
+    },
+    {
+      "id": "crimestat_high",
+      "description": "CrimeStat 3 or higher while in game (re-arms at 2 or lower)",
+      "kind": "threshold",
+      "path": "actor.state.crime_stat",
+      "op": ">=",
+      "value": 3,
+      "rearm": 2.5,
+      "when": {
+        "path": "game.state",
+        "op": "==",
+        "value": "IN_GAME"
+      },
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 30,
+      "debounce_s": 0,
+      "supersedes": [
+        "crimestat_raised"
+      ],
+      "message": "CrimeStat {value:.0f}",
+      "speech": "CrimeStat high",
+      "sound": "critical",
+      "verified": false,
+      "unit": "count"
+    },
+    {
+      "id": "server_fps_low",
+      "description": "Game.debug: server FPS at or below 10 for 5 s while in game (re-arms above 15; needs the debug display-info cvar, silent without it; 0 means not reported)",
+      "kind": "threshold",
+      "path": "game.debug.server.fps",
+      "op": "<=",
+      "value": 10,
+      "rearm": 15,
+      "when": {
+        "all": [
+          {
+            "path": "game.state",
+            "op": "==",
+            "value": "IN_GAME"
+          },
+          {
+            "path": "game.debug.server.fps",
+            "op": ">",
+            "value": 0
+          }
+        ]
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 5,
+      "message": "Server FPS {value:.0f}",
+      "speech": "Server FPS low",
+      "sound": "warn",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "ping_high",
+      "description": "Game.debug: ping at or above 200 ms for 5 s while in game (re-arms below 150 ms; needs the debug display-info cvar, silent without it)",
+      "kind": "threshold",
+      "path": "game.debug.network.ping_ms",
+      "op": ">=",
+      "value": 200,
+      "rearm": 150,
+      "when": {
+        "path": "game.state",
+        "op": "==",
+        "value": "IN_GAME"
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 5,
+      "message": "Ping {value:.0f} ms",
+      "speech": "High ping",
+      "sound": "warn",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "packet_loss",
+      "description": "Game.debug: packet loss at or above 2% for 5 s while in game (re-arms below 1%; needs the debug display-info cvar, silent without it)",
+      "kind": "threshold",
+      "path": "game.debug.network.packet_loss_percent",
+      "op": ">=",
+      "value": 2,
+      "rearm": 1,
+      "when": {
+        "path": "game.state",
+        "op": "==",
+        "value": "IN_GAME"
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 120,
+      "debounce_s": 5,
+      "message": "Packet loss {value:.1f}%",
+      "speech": "Packet loss",
+      "sound": "warn",
+      "verified": false,
+      "unit": "value"
+    },
+    {
+      "id": "leaving_armistice",
+      "description": "Game.log: leaving an armistice zone (the zone notice says leaving, left or exiting an armistice zone)",
+      "kind": "event",
+      "event": [
+        "zone"
+      ],
+      "match": {
+        "armistice": false
+      },
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 10,
+      "message": "Leaving armistice",
+      "speech": "Leaving armistice",
+      "sound": "info",
+      "verified": true
+    },
+    {
+      "id": "session_join",
+      "description": "Game.log: joined a shard / shard changed (toast only)",
+      "kind": "event",
+      "event": [
+        "session_join",
+        "session_shard_change"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 5,
+      "message": "Shard: {detail}",
+      "speech": null,
+      "sound": null,
+      "verified": true
+    },
+    {
+      "id": "session_dropped",
+      "description": "Game.log: disconnected from the game server for a reason other than your own quit (AFK kick, duplicate login, ...)",
+      "kind": "event",
+      "event": [
+        "session_dropped"
+      ],
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 10,
+      "message": "Disconnected: {detail}",
+      "speech": null,
+      "sound": "warn",
+      "verified": true
+    },
+    {
+      "id": "session_hub_down",
+      "description": "Game.log: lost the connection to the backend login hub",
+      "kind": "event",
+      "event": [
+        "session_hub_down"
+      ],
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 30,
+      "message": "Backend hub {detail}",
+      "speech": null,
+      "sound": "warn",
+      "verified": true
+    },
+    {
+      "id": "session_hub_up",
+      "description": "Game.log: backend login hub reconnected (toast only)",
+      "kind": "event",
+      "event": [
+        "session_hub_up"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 30,
+      "message": "Backend hub {detail}",
+      "speech": null,
+      "sound": null,
+      "verified": true
+    },
+    {
+      "id": "session_queue",
+      "description": "Game.log: login queue position changed (toast only)",
+      "kind": "event",
+      "event": [
+        "session_queue"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 30,
+      "message": "Login queue: {detail}",
+      "speech": null,
+      "sound": null,
+      "verified": true
+    },
+    {
+      "id": "qt_arrived",
+      "description": "Game.log: your own ship arrived from quantum travel",
+      "kind": "event",
+      "event": [
+        "qt_arrived"
+      ],
+      "match": {
+        "own": true
+      },
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 5,
+      "message": "Quantum arrival",
+      "speech": "Arrived",
+      "sound": "info",
+      "verified": true
+    },
+    {
+      "id": "you_died",
+      "description": "Telemetry: your own death (the frame's game event ACTOR_DEAD; not yet seen in a frame of a current build)",
+      "kind": "event",
+      "event": [
+        "actor_dead"
+      ],
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 30,
+      "message": "You died",
+      "speech": "You died",
+      "sound": "critical",
+      "verified": false
+    },
+    {
+      "id": "you_down",
+      "description": "Telemetry: you are downed / incapacitated (the frame's game event ACTOR_DOWNED; not yet seen in a frame of a current build)",
+      "kind": "event",
+      "event": [
+        "actor_downed"
+      ],
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 30,
+      "message": "You are down",
+      "speech": "You are down",
+      "sound": "critical",
+      "verified": false
+    },
+    {
+      "id": "corpse",
+      "description": "Game.log: any nearby corpse's item list (no owner in the line, e.g. a player you killed). Not a death signal; off by default.",
+      "kind": "event",
+      "event": [
+        "corpse_items"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 30,
+      "message": "Corpse nearby: {count} items",
+      "speech": null,
+      "sound": "info",
+      "verified": true,
+      "enabled": false
     }
   ]
 }

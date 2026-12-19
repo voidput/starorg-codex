@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Live telemetry -> People (Settings > Experimental > "People", off by default): players
+   * Live telemetry -> People (Settings > Advanced > Experimental > "People", off by default): players
    * Game.log names, grouped by how they relate to you. Memory only, for the current Game.log;
    * never written to a file, the Activity log or a diagnostics report, and never looked up
    * anywhere. Clear forgets everyone listed.
@@ -23,7 +23,7 @@
       <Users class="size-4" aria-hidden="true" /> People
       {#if people}<span class="text-muted-foreground text-[13px] font-normal">{people.counts.total}</span>{/if}
     </Card.Title>
-    <Card.Description>Handles named in Game.log this session. {GAMELOG_LOCAL} Nothing is looked up either.</Card.Description>
+    <Card.Description class="text-[12px]">Handles named in Game.log this session. {GAMELOG_LOCAL} Kept in memory only and never looked up online.</Card.Description>
     <Card.Action>
       <Button size="xs" variant="ghost" onclick={onclear} disabled={!people || people.counts.total === 0}><Eraser aria-hidden="true" /> Clear</Button>
     </Card.Action>
@@ -38,13 +38,13 @@
       {#each groups as g (g.relation)}
         <div class="grid gap-1">
           <h3 class="eyebrow text-muted-foreground">{g.title} <span class="font-normal">({g.people.length})</span></h3>
-          <ul class="grid gap-1 sm:grid-cols-2">
+          <ul class="grid gap-1 @min-[860px]/tele:grid-cols-2">
             {#each g.people as p (p.name)}
-              <li class="flex items-baseline gap-2 rounded-md border px-2 py-1">
-                <span class="mono min-w-0 truncate" title={p.name}>{p.name}</span>
+              <li class="flex flex-wrap items-baseline gap-x-2 rounded-md border px-2 py-1">
+                <span class="mono min-w-0 [overflow-wrap:anywhere]" title={p.name}>{p.name}</span>
                 {#if p.leader}<span class="text-muted-foreground">leader</span>{/if}
                 {#if p.left}<span class="text-muted-foreground">left</span>{/if}
-                {#if p.ship}<span class="text-muted-foreground min-w-0 truncate">{p.ship}</span>{/if}
+                {#if p.ship}<span class="text-muted-foreground min-w-0 [overflow-wrap:anywhere]">{p.ship}</span>{/if}
                 <span class="flex-1"></span>
                 <span class="mono text-muted-foreground">{clock(p.last_ms)}</span>
               </li>

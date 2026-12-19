@@ -222,6 +222,8 @@ interface Samples {
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
   storage_clear_assets: T.StorageStatus;
+  window_settings: T.WindowSettings;
+  set_window_settings: T.WindowSettings;
   open_link: null;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;
@@ -248,7 +250,35 @@ interface Samples {
   telemetry_people_clear: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
   telemetry_sessions_clear: T.TelemetrySessions;
+  telemetry_missions: T.MissionsView | null;
+  telemetry_missions_joined: T.MissionsView | null;
+  telemetry_mission_history: T.TelemetryMissionHistory;
+  telemetry_mission_history_clear: T.TelemetryMissionHistory;
+  telemetry_mission_cooldowns: T.MissionCooldowns | null;
+  telemetry_control_states: T.TelemetryControlStates;
+  telemetry_bridge_status: T.TelemetryBridgeStatus;
+  telemetry_bridge_configure: T.TelemetryBridgeStatus;
+  telemetry_bridge_triggers: T.TelemetryBridgeStatus;
   telemetry_event_gamelog: T.TelemetryEvent;
+  relay_event: string;
+  relay_status: T.RelayStatus;
+  relay_status_sharing: T.RelayStatus;
+  relay_status_unavailable: T.RelayStatus;
+  set_relay_settings: T.RelayStatus;
+  relay_sign_in: T.RelayStatus;
+  relay_cancel_sign_in: T.RelayStatus;
+  relay_paste_token: T.RelayStatus;
+  relay_sign_out: T.RelayStatus;
+  relay_retry: T.RelayStatus;
+  relay_parse_link: T.RelayLinkCheck;
+  relay_parse_link_refused: T.RelayLinkCheck;
+  relay_accept_join: T.RelayStatus;
+  relay_event_connected: T.RelayEvent;
+  relay_event_unreachable: T.RelayEvent;
+  relay_link_event: string;
+  relay_pending_link: T.RelayPendingLink | null;
+  relay_pending_link_none: T.RelayPendingLink | null;
+  relay_dismiss_link: null;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

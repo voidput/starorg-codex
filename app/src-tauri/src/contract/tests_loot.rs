@@ -27,6 +27,7 @@ fn read_live(b: &MockBackend) {
         }],
         preset: Preset::Recommended,
         fix_known_bugs: true,
+        component_tag_placement: TagPlacement::Prefix,
     })
     .unwrap();
     b.read_game_data(ReadGameDataRequest { target: live() })

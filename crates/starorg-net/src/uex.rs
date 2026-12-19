@@ -1,6 +1,6 @@
 //! UEX Corp market data (spec obtain-hints): the three files WHERE TO GET's shop and sell
 //! lines, the Sources card and the MCP shop tools read, fetched from `api.uexcorp.space`
-//! while Settings -> Network -> "Download UEX market data" is on.
+//! while Settings -> Online and privacy -> "Download UEX market prices" is on.
 //!
 //! The first two match sibling `sc-gamedata`'s `fetch` exactly (`src/domains/uex-market.ts`);
 //! the third follows the same conventions (sc-gamedata has no fetch for it yet):
@@ -23,7 +23,6 @@ use std::collections::HashSet;
 use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// The UEX API, version 2.
 pub const BASE: &str = "https://api.uexcorp.space/2.0";
@@ -106,7 +105,7 @@ impl std::fmt::Display for UexError {
             Self::Network(m) => write!(f, "UEX could not be reached: {m}"),
             Self::Token(m) => write!(
                 f,
-                "UEX refused the token ({m}). Check it in Settings -> Network, or remove it: every file is public."
+                "UEX refused the token ({m}). Check it in Settings -> Online and privacy, or remove it: every file is public."
             ),
             Self::Refused(m) => write!(f, "UEX answered with an error: {m}"),
             Self::Bad(m) => write!(f, "UEX sent something unexpected: {m}"),
@@ -147,12 +146,8 @@ impl HttpTransport {
     }
 
     fn build(base: &str, https_only: bool) -> Self {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
         let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(crate::tls_config())
             .https_only(https_only)
             .timeout_global(Some(Duration::from_secs(120)))
             .user_agent(concat!("starorg-codex/", env!("CARGO_PKG_VERSION")))

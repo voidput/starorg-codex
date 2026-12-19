@@ -217,6 +217,9 @@ pub enum Reason {
     OwnedByOther,
     /// A key offered as new is in stock after all.
     InStock,
+    /// Stock is only `~mission(...)` placeholders the game fills in at run time
+    /// ([`check::is_runtime_mission_value`]); added text would break the mission's text.
+    RuntimeText,
 }
 
 impl Reason {
@@ -230,6 +233,7 @@ impl Reason {
             Self::DroppedByValidation => "dropped-by-validation",
             Self::OwnedByOther => "owned-by-other",
             Self::InStock => "in-stock",
+            Self::RuntimeText => "runtime-text",
         }
     }
 }
@@ -519,6 +523,13 @@ impl<'a> Engine<'a> {
             self.left(cat, Reason::FormatKey);
             return false;
         }
+        // The one gate for every generator writing a stock line (mission title tags and
+        // description blocks, stat blocks, hints, name tags): a value the game fills in at
+        // run time stays byte-identical to stock. Counted, never warned (dozens per build).
+        if check::is_runtime_mission_value(sv) {
+            self.left(cat, Reason::RuntimeText);
+            return false;
+        }
         if matches!(payload, Payload::Tag { .. }) && is_placeholder_name(Some(sv.trim())) {
             self.left(cat, Reason::Placeholder);
             return false;
@@ -618,6 +629,10 @@ impl<'a> Engine<'a> {
         }
         let stock_key = self.stock.key_at(line).unwrap_or_default().to_string();
         let sv = self.stock.value_at(line).unwrap_or_default();
+        if check::is_runtime_mission_value(sv) {
+            self.left(cat, Reason::RuntimeText);
+            return false;
+        }
         if !is_placeholder_name(Some(sv.trim())) {
             self.left(cat, Reason::InStock);
             return false;

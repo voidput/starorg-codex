@@ -1,7 +1,8 @@
 //! gRPC client for [`SERVICE`](crate::SERVICE) over plaintext HTTP/2 on loopback.
 //!
-//! The game's service has no TLS and no authentication (api-spec §1, §6), so the client only
-//! ever connects to a loopback address: [`LoopbackAddr`] refuses anything else, `localhost`
+//! The game's service has no TLS, and before 5.0.203 no authentication either (api-spec §1,
+//! §6); later builds ask for the player's own [`Passphrase`] in an `authorization` header.
+//! The client only ever connects to a loopback address: [`LoopbackAddr`] refuses anything else, `localhost`
 //! included only as the literal name (it maps to `127.0.0.1` without a DNS lookup).
 //! Messages are [`DynamicMessage`]s of the run-time [`Schema`]; request types come from the
 //! service's methods, so the client follows the build's own schema.
@@ -16,6 +17,7 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
+use tonic::metadata::{Ascii, MetadataValue};
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Request, Streaming};
 
@@ -24,6 +26,33 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Deadline of a unary call (server.py `TRIGGER_TIMEOUT_S`).
 pub const UNARY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The game's telemetry passphrase (builds 5.0.203 and newer), which the caller reads from the
+/// player's own game files. A secret: it goes into the `authorization` header of the loopback
+/// calls and nowhere else, and never shows in `Debug` output.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Passphrase(String);
+
+impl Passphrase {
+    /// `None` for an empty or blank value.
+    pub fn new(value: &str) -> Option<Self> {
+        let v = value.trim();
+        (!v.is_empty()).then(|| Self(v.to_owned()))
+    }
+
+    /// The header value, `None` when the passphrase cannot go into a header (non-ASCII).
+    fn header(&self) -> Option<MetadataValue<Ascii>> {
+        let mut v: MetadataValue<Ascii> = format!("Bearer {}", self.0).parse().ok()?;
+        v.set_sensitive(true);
+        Some(v)
+    }
+}
+
+impl fmt::Debug for Passphrase {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Passphrase(..)")
+    }
+}
 
 /// A loopback socket address: the only kind the client connects to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -94,6 +123,12 @@ pub enum ClientError {
     NotListening(LoopbackAddr),
     #[error("cannot connect to {addr}: {reason}")]
     Connect { addr: LoopbackAddr, reason: String },
+    /// The game asks for a passphrase and got none, or not its own.
+    #[error(
+        "the game refused the telemetry passphrase (it reads the one saved in this channel's \
+         game profile, or `server.game.telemetry.passphrase` in USER.cfg)"
+    )]
+    Unauthenticated,
     #[error("the game answered {code:?}: {message}")]
     Rpc { code: Code, message: String },
     #[error("this build's schema lacks {0}")]
@@ -112,6 +147,9 @@ impl ClientError {
 
 impl From<tonic::Status> for ClientError {
     fn from(s: tonic::Status) -> Self {
+        if s.code() == Code::Unauthenticated {
+            return Self::Unauthenticated;
+        }
         Self::Rpc {
             code: s.code(),
             message: s.message().to_owned(),
@@ -138,6 +176,7 @@ pub struct TelemetryClient {
     schema: Arc<Schema>,
     addr: LoopbackAddr,
     grpc: tonic::client::Grpc<Channel>,
+    auth: Option<MetadataValue<Ascii>>,
 }
 
 impl TelemetryClient {
@@ -167,7 +206,22 @@ impl TelemetryClient {
             schema,
             addr,
             grpc: tonic::client::Grpc::new(channel),
+            auth: None,
         })
+    }
+
+    /// Send `pass` as `authorization: Bearer <passphrase>` with every call (builds 5.0.203
+    /// and newer ask for it; older ones ignore the header).
+    #[must_use]
+    pub fn with_passphrase(mut self, pass: Option<&Passphrase>) -> Self {
+        self.auth = pass.and_then(Passphrase::header);
+        self
+    }
+
+    fn authorize<T>(&self, r: &mut Request<T>) {
+        if let Some(a) = &self.auth {
+            r.metadata_mut().insert("authorization", a.clone());
+        }
     }
 
     pub fn addr(&self) -> LoopbackAddr {
@@ -205,6 +259,7 @@ impl TelemetryClient {
         self.ready().await?;
         let mut r = Request::new(req);
         r.set_timeout(UNARY_TIMEOUT);
+        self.authorize(&mut r);
         let resp = self
             .grpc
             .unary(r, Self::path(m), DynamicCodec::new(m.output()))
@@ -217,7 +272,8 @@ impl TelemetryClient {
     pub async fn stream(&mut self) -> Result<Streaming<DynamicMessage>, ClientError> {
         let m = self.method("TelemetryStream")?;
         self.ready().await?;
-        let req = Request::new(DynamicMessage::new(m.input()));
+        let mut req = Request::new(DynamicMessage::new(m.input()));
+        self.authorize(&mut req);
         let resp = self
             .grpc
             .server_streaming(req, Self::path(&m), DynamicCodec::new(m.output()))

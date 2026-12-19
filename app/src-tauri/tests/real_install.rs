@@ -71,6 +71,7 @@ fn wizard_preview_and_review_on_a_real_install() {
             target: target.clone(),
             profile: None,
             preset: Some(Preset::Recommended),
+            component_tag_placement: TagPlacement::Prefix,
         })
     };
     let t0 = Instant::now();
@@ -100,6 +101,7 @@ fn wizard_preview_and_review_on_a_real_install() {
                 .collect(),
             preset: Preset::Recommended,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     eprintln!(
@@ -136,6 +138,7 @@ fn wizard_preview_and_review_on_a_real_install() {
         }],
         preset: Preset::Minimal,
         fix_known_bugs: true,
+        component_tag_placement: TagPlacement::Prefix,
     })
     .unwrap();
     eprintln!("plan_setup again (data in memory): {:?}", t0.elapsed());

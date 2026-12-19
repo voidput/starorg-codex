@@ -3752,7 +3752,7 @@
       "key": "mission_DescSYN_Recovery",
       "label": "Contract description",
       "original": "Recover the synthetic cargo.",
-      "result": "Recover the synthetic cargo.\\n\\n<EM3>BLUEPRINTS</EM3>\\n- Sample Rifle [Owned]\\n- Sample Pistol\\n\\n<EM3>ITEM REWARDS</EM3>\\n- Sample Scrip ×3\\n\\n<EM3>SPAWNS</EM3>\\n<EM4>Salvage target:</EM4> Sample Wreck (small, light damage)\\n\\n<EM3>MISSION DETAILS</EM3>\\n<EM4>Reputation:</EM4> 150"
+      "result": "Recover the synthetic cargo.\\n\\n<EM3>BLUEPRINTS</EM3>\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n\\n<EM3>ITEM REWARDS</EM3>\\n- Sample Scrip ×3\\n\\n<EM3>SPAWNS</EM3>\\n<EM4>Salvage target:</EM4> Sample Wreck (small, light damage)\\n\\n<EM3>MISSION DETAILS</EM3>\\n<EM4>Reputation:</EM4> 150"
     },
     {
       "category": "quest-hints",
@@ -15869,7 +15869,7 @@
       "max_list": 25,
       "missing_em": 0,
       "missing_marker": false,
-      "owned_em": 0,
+      "owned_em": 4,
       "owned_line": false,
       "owned_marker": true,
       "reward_em": 0,
@@ -15891,6 +15891,7 @@
     "patches_enabled": [],
     "preset": "recommended",
     "quest_hints": true,
+    "repair_time": true,
     "ship_weapons": true,
     "ships": true,
     "stats_above": false,
@@ -15943,7 +15944,8 @@
       "accent": "cyan",
       "palette": "void",
       "reduce_effects": true,
-      "theme": "dark"
+      "theme": "dark",
+      "ui_scale": 100
     },
     "data": {
       "prebuilt_dumps": true
@@ -15959,6 +15961,7 @@
       "download": true
     },
     "safe_gpu": false,
+    "show_older_channels": false,
     "starorg": {
       "auto_sync": false,
       "environment": "production",
@@ -21888,6 +21891,1170 @@
     }
   },
   "read_string_groups": "exact",
+  "relay_accept_join": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "signed_out"
+    ],
+    "door": "invite",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": null,
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
+  "relay_cancel_sign_in": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_dismiss_link": null,
+  "relay_event": "relay",
+  "relay_event_connected": {
+    "frames_sent": 1200,
+    "publisher": {
+      "member": "Test Pilot",
+      "members": null,
+      "room": "alpha",
+      "state": "connected"
+    }
+  },
+  "relay_event_unreachable": {
+    "frames_sent": 0,
+    "publisher": {
+      "reason": "the relay did not answer",
+      "retry_in_s": 8,
+      "state": "unreachable"
+    }
+  },
+  "relay_link_event": "relay-link",
+  "relay_parse_link": {
+    "join": {
+      "has_invite": true,
+      "host": "relay.example.org",
+      "relay": "https://relay.example.org",
+      "replaces": null,
+      "room": "alpha",
+      "sends": [],
+      "signed_in": false,
+      "turns_sharing_off": false
+    },
+    "refused": null
+  },
+  "relay_parse_link_refused": {
+    "join": null,
+    "refused": {
+      "message": "this is not a Star Org Codex relay join link",
+      "reason": "not_a_join_link"
+    }
+  },
+  "relay_paste_token": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "no_door"
+    ],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_pending_link": {
+    "check": {
+      "join": {
+        "has_invite": true,
+        "host": "relay.example.org",
+        "relay": "https://relay.example.org",
+        "replaces": null,
+        "room": "alpha",
+        "sends": [],
+        "signed_in": false,
+        "turns_sharing_off": false
+      },
+      "refused": null
+    },
+    "link": "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef"
+  },
+  "relay_pending_link_none": null,
+  "relay_retry": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_sign_in": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": false
+  },
+  "relay_sign_out": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_groups",
+      "no_door",
+      "signed_out"
+    ],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
+  "relay_status": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "no_address",
+      "no_room",
+      "no_groups"
+    ],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": null,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": null,
+      "room": ""
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
+  "relay_status_sharing": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [],
+    "door": "password",
+    "frames_sent": 1,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": true,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": {
+      "frame": {
+        "shared": [
+          "ship",
+          "location"
+        ],
+        "vehicle": {
+          "state": {
+            "class_name": "MOCK_Gladius",
+            "flight": {
+              "instruments": {
+                "hydrogen_fuel": 0.9583333,
+                "quantum_fuel": 0.82
+              }
+            },
+            "health": 0.9177013,
+            "power": {
+              "powerplants": true,
+              "shield_generators": true
+            },
+            "shields": {
+              "level": 0.9357516
+            }
+          }
+        }
+      },
+      "session": {
+        "system": "Stanton"
+      },
+      "signals": {
+        "armistice": true,
+        "own_ship": {
+          "display": "RSI Perseus"
+        },
+        "zone": {
+          "text": "Area18"
+        }
+      }
+    },
+    "publisher": {
+      "member": "Test Pilot",
+      "members": null,
+      "room": "alpha",
+      "state": "connected"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "telemetry_on": true
+  },
+  "relay_status_unavailable": {
+    "address_error": null,
+    "available": false,
+    "blocked_by": [],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [],
+    "host": null,
+    "live": false,
+    "never_sent": [],
+    "origin": null,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "member_name": null,
+      "room": ""
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
   "remove_changes": {
     "backup": null,
     "backup_dir": null,
@@ -22599,6 +23766,134 @@
     "message": "Every <EMn> tag needs its closing </EMn>.",
     "rule": "added-em-unbalanced"
   },
+  "set_relay_settings": {
+    "address_error": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "signed_out"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": true,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "member_name": "Test Pilot",
+      "room": "alpha"
+    },
+    "sign_in": {
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "telemetry_on": false
+  },
   "set_starorg_guild": {
     "connected": true,
     "enabled": true,
@@ -22648,6 +23943,12 @@
   "set_uex_token": {
     "set": true,
     "store": "keyring"
+  },
+  "set_window_settings": {
+    "close_to_tray": true,
+    "minimize_to_tray": false,
+    "start_minimized": true,
+    "tray_available": true
   },
   "setup": {
     "install": "inst-7f3a",
@@ -28905,6 +30206,14 @@
         "path": "/synthetic/data/telemetry/sessions"
       },
       {
+        "bytes": 0,
+        "files": 0,
+        "id": "telemetry-missions",
+        "in_cache": false,
+        "label": "Live telemetry mission history",
+        "path": "/synthetic/data/telemetry/missions"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -28989,6 +30298,14 @@
         "path": "/synthetic/data/telemetry/sessions"
       },
       {
+        "bytes": 0,
+        "files": 0,
+        "id": "telemetry-missions",
+        "in_cache": false,
+        "label": "Live telemetry mission history",
+        "path": "/synthetic/data/telemetry/missions"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -29070,8 +30387,33 @@
         "holdable": false
       },
       {
+        "action_name": "emote_wave",
+        "category": "player",
+        "holdable": false
+      },
+      {
         "action_name": "toggle_flashlight",
         "category": "player",
+        "holdable": false
+      },
+      {
+        "action_name": "v_jettison_volatile_cargo",
+        "category": "spaceship_general",
+        "holdable": false
+      },
+      {
+        "action_name": "v_master_mode_cycle",
+        "category": "spaceship_general",
+        "holdable": false
+      },
+      {
+        "action_name": "v_master_mode_set_nav",
+        "category": "spaceship_general",
+        "holdable": false
+      },
+      {
+        "action_name": "v_master_mode_set_scm",
+        "category": "spaceship_general",
         "holdable": false
       },
       {
@@ -29080,7 +30422,52 @@
         "holdable": false
       },
       {
+        "action_name": "v_toggle_all_doorlocks",
+        "category": "spaceship_general",
+        "holdable": false
+      },
+      {
+        "action_name": "v_toggle_all_doors",
+        "category": "spaceship_general",
+        "holdable": false
+      },
+      {
+        "action_name": "v_flight_advanced_hud_toggle",
+        "category": "spaceship_hud",
+        "holdable": false
+      },
+      {
         "action_name": "v_deploy_landing_system",
+        "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_ifcs_proximity_assist_toggle",
+        "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_ifcs_reset_gmeter_max",
+        "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_ifcs_speed_limiter_toggle",
+        "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_ifcs_toggle_esp",
+        "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_ifcs_toggle_gforce_safety",
+        "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_ifcs_vector_decoupling_toggle",
         "category": "spaceship_movement",
         "holdable": false
       },
@@ -29092,6 +30479,36 @@
       {
         "action_name": "v_toggle_landing_system",
         "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_vtol_toggle",
+        "category": "spaceship_movement",
+        "holdable": false
+      },
+      {
+        "action_name": "v_set_flight_mode",
+        "category": "spaceship_operator_modes",
+        "holdable": false
+      },
+      {
+        "action_name": "v_set_guns_mode",
+        "category": "spaceship_operator_modes",
+        "holdable": false
+      },
+      {
+        "action_name": "v_set_mining_mode",
+        "category": "spaceship_operator_modes",
+        "holdable": false
+      },
+      {
+        "action_name": "v_set_salvage_mode",
+        "category": "spaceship_operator_modes",
+        "holdable": false
+      },
+      {
+        "action_name": "v_set_scan_mode",
+        "category": "spaceship_operator_modes",
         "holdable": false
       },
       {
@@ -29110,19 +30527,45 @@
         "holdable": false
       },
       {
+        "action_name": "v_power_set_thrusters_off",
+        "category": "spaceship_power",
+        "holdable": false
+      },
+      {
         "action_name": "v_power_toggle_shields",
         "category": "spaceship_power",
+        "holdable": false
+      },
+      {
+        "action_name": "v_power_toggle_weapons",
+        "category": "spaceship_power",
+        "holdable": false
+      },
+      {
+        "action_name": "v_toggle_qdrive_engagement",
+        "category": "spaceship_quantum",
         "holdable": false
       },
       {
         "action_name": "v_invoke_ping",
         "category": "spaceship_radar",
         "holdable": true
+      },
+      {
+        "action_name": "v_weapon_gimbals_state_toggle",
+        "category": "spaceship_weapons",
+        "holdable": false
+      },
+      {
+        "action_name": "v_weapon_pip_toggle_lead_lag",
+        "category": "spaceship_weapons",
+        "holdable": false
       }
     ],
     "dangerous": [
       "v_eject",
       "v_emergency_exit",
+      "v_jettison_volatile_cargo",
       "v_power_set_off",
       "v_power_set_thrusters_off",
       "v_power_toggle",
@@ -29145,6 +30588,7 @@
     "value": 0.6
   },
   "telemetry_alerts": {
+    "active": [],
     "evaluating": false,
     "recent": [],
     "recent_max": 50,
@@ -29242,20 +30686,20 @@
         "debounce_s": 2.0,
         "default_cooldown_s": 120.0,
         "default_enabled": true,
-        "default_rearm": 0.2,
-        "default_threshold": 0.15,
-        "description": "Quantum fuel at or below 15% (only once quantum fuel has read above 0 on this vehicle)",
+        "default_rearm": 0.25,
+        "default_threshold": 0.2,
+        "description": "Quantum fuel at or below 20% (only once quantum fuel has read above 0 on this vehicle)",
         "enabled": true,
         "id": "quantum_low",
         "kind": "threshold",
         "message": "Quantum fuel {pct}%",
         "op": "<=",
         "path": "vehicle.state.flight.instruments.quantum_fuel",
-        "rearm": 0.2,
+        "rearm": 0.25,
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
-        "threshold": 0.15,
+        "threshold": 0.2,
         "unit": "fraction",
         "verified": false
       },
@@ -29462,6 +30906,28 @@
         "debounce_s": 0.0,
         "default_cooldown_s": 30.0,
         "default_enabled": true,
+        "default_rearm": 60.0,
+        "default_threshold": 50.0,
+        "description": "Player health at or below 50 (of 100) while alive",
+        "enabled": true,
+        "id": "health_half",
+        "kind": "threshold",
+        "message": "Health {value:.0f}",
+        "op": "<=",
+        "path": "actor.vitals.health.current",
+        "rearm": 60.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 50.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
         "default_rearm": 40.0,
         "default_threshold": 30.0,
         "description": "Player health at or below 30 (of 100) while alive (death jumps straight to 0 in one frame: that is the corpse rule's job, not a 'low' callout)",
@@ -29480,24 +30946,222 @@
         "verified": true
       },
       {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.35,
+        "default_threshold": 0.25,
+        "description": "Food at or below 25% (current / max; 100% = full) while alive",
+        "enabled": true,
+        "id": "hunger_low",
+        "kind": "threshold",
+        "message": "Food {pct}%",
+        "op": "<=",
+        "path": "$hunger",
+        "rearm": 0.35,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.25,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.15,
+        "default_threshold": 0.1,
+        "description": "Food at or below 10%",
+        "enabled": true,
+        "id": "hunger_critical",
+        "kind": "threshold",
+        "message": "Food {pct}%",
+        "op": "<=",
+        "path": "$hunger",
+        "rearm": 0.15,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 0.1,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.35,
+        "default_threshold": 0.25,
+        "description": "Hydration at or below 25% (current / max; 100% = full) while alive",
+        "enabled": true,
+        "id": "thirst_low",
+        "kind": "threshold",
+        "message": "Drink {pct}%",
+        "op": "<=",
+        "path": "$thirst",
+        "rearm": 0.35,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.25,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.15,
+        "default_threshold": 0.1,
+        "description": "Hydration at or below 10%",
+        "enabled": true,
+        "id": "thirst_critical",
+        "kind": "threshold",
+        "message": "Drink {pct}%",
+        "op": "<=",
+        "path": "$thirst",
+        "rearm": 0.15,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 0.1,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
         "cooldown_s": 60.0,
         "debounce_s": 2.0,
         "default_cooldown_s": 60.0,
         "default_enabled": true,
-        "default_rearm": 0.0,
-        "default_threshold": 0.0,
-        "description": "Ambient radiation above 0 for 2 s",
+        "default_rearm": 0.2,
+        "default_threshold": 0.3,
+        "description": "Ambient radiation rate at or above 0.3 for 2 s (re-arms below 0.2)",
         "enabled": true,
         "id": "radiation",
         "kind": "threshold",
         "message": "Radiation {value:.2f}",
-        "op": ">",
+        "op": ">=",
         "path": "actor.environment.ambient_radiation_rate",
-        "rearm": 0.0,
+        "rearm": 0.2,
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
-        "threshold": 0.0,
+        "threshold": 0.3,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 60.0,
+        "debounce_s": 2.0,
+        "default_cooldown_s": 60.0,
+        "default_enabled": true,
+        "default_rearm": 0.5,
+        "default_threshold": 0.7,
+        "description": "Ambient radiation rate at or above 0.7 for 2 s (re-arms below 0.5)",
+        "enabled": true,
+        "id": "radiation_critical",
+        "kind": "threshold",
+        "message": "Radiation {value:.2f}",
+        "op": ">=",
+        "path": "actor.environment.ambient_radiation_rate",
+        "rearm": 0.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 0.7,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 35.5,
+        "default_threshold": 35.0,
+        "description": "Body temperature at or below 35.0 °C while alive (re-arms above 35.5; body_temperature.max is always 100, so current is used)",
+        "enabled": true,
+        "id": "body_cold",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": "<=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 35.5,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 35.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 34.5,
+        "default_threshold": 34.0,
+        "description": "Body temperature at or below 34.0 °C while alive",
+        "enabled": true,
+        "id": "body_cold_critical",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": "<=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 34.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 34.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 38.5,
+        "default_threshold": 39.0,
+        "description": "Body temperature at or above 39.0 °C while alive (re-arms below 38.5)",
+        "enabled": true,
+        "id": "body_hot",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": ">=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 38.5,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 39.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 39.5,
+        "default_threshold": 40.0,
+        "description": "Body temperature at or above 40.0 °C while alive",
+        "enabled": true,
+        "id": "body_hot_critical",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": ">=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 39.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 40.0,
         "unit": "value",
         "verified": false
       },
@@ -29566,6 +31230,380 @@
         "threshold": null,
         "unit": null,
         "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 1.0,
+        "default_threshold": 0.0,
+        "description": "Decoy count reaches 0 in the pilot seat (re-arms at 1 or more; gunner and crew seats always read 0, and a ship that lists no decoys stays silent)",
+        "enabled": true,
+        "id": "decoys_empty",
+        "kind": "threshold",
+        "message": "Decoys empty",
+        "op": "<=",
+        "path": "$decoys",
+        "rearm": 1.0,
+        "scope": "pilot",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 1.0,
+        "default_threshold": 0.0,
+        "description": "Noise count reaches 0 in the pilot seat (re-arms at 1 or more; gunner and crew seats always read 0, and a ship that lists no noise stays silent)",
+        "enabled": true,
+        "id": "noise_empty",
+        "kind": "threshold",
+        "message": "Noise empty",
+        "op": "<=",
+        "path": "$noise",
+        "rearm": 1.0,
+        "scope": "pilot",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 0.5,
+        "default_threshold": 1.0,
+        "description": "CrimeStat 1 or higher while in game (re-arms once it is back to 0; a CrimeStat you already have when the game loads is the baseline, not a callout)",
+        "enabled": true,
+        "id": "crimestat_raised",
+        "kind": "threshold",
+        "message": "CrimeStat {value:.0f}",
+        "op": ">=",
+        "path": "actor.state.crime_stat",
+        "rearm": 0.5,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 1.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 2.5,
+        "default_threshold": 3.0,
+        "description": "CrimeStat 3 or higher while in game (re-arms at 2 or lower)",
+        "enabled": true,
+        "id": "crimestat_high",
+        "kind": "threshold",
+        "message": "CrimeStat {value:.0f}",
+        "op": ">=",
+        "path": "actor.state.crime_stat",
+        "rearm": 2.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 3.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 5.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 15.0,
+        "default_threshold": 10.0,
+        "description": "Game.debug: server FPS at or below 10 for 5 s while in game (re-arms above 15; needs the debug display-info cvar, silent without it; 0 means not reported)",
+        "enabled": true,
+        "id": "server_fps_low",
+        "kind": "threshold",
+        "message": "Server FPS {value:.0f}",
+        "op": "<=",
+        "path": "game.debug.server.fps",
+        "rearm": 15.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 10.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 5.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 150.0,
+        "default_threshold": 200.0,
+        "description": "Game.debug: ping at or above 200 ms for 5 s while in game (re-arms below 150 ms; needs the debug display-info cvar, silent without it)",
+        "enabled": true,
+        "id": "ping_high",
+        "kind": "threshold",
+        "message": "Ping {value:.0f} ms",
+        "op": ">=",
+        "path": "game.debug.network.ping_ms",
+        "rearm": 150.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 200.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 5.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 1.0,
+        "default_threshold": 2.0,
+        "description": "Game.debug: packet loss at or above 2% for 5 s while in game (re-arms below 1%; needs the debug display-info cvar, silent without it)",
+        "enabled": true,
+        "id": "packet_loss",
+        "kind": "threshold",
+        "message": "Packet loss {value:.1f}%",
+        "op": ">=",
+        "path": "game.debug.network.packet_loss_percent",
+        "rearm": 1.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 2.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: leaving an armistice zone (the zone notice says leaving, left or exiting an armistice zone)",
+        "enabled": true,
+        "id": "leaving_armistice",
+        "kind": "event",
+        "message": "Leaving armistice",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: joined a shard / shard changed (toast only)",
+        "enabled": true,
+        "id": "session_join",
+        "kind": "event",
+        "message": "Shard: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: disconnected from the game server for a reason other than your own quit (AFK kick, duplicate login, ...)",
+        "enabled": true,
+        "id": "session_dropped",
+        "kind": "event",
+        "message": "Disconnected: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: lost the connection to the backend login hub",
+        "enabled": true,
+        "id": "session_hub_down",
+        "kind": "event",
+        "message": "Backend hub {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: backend login hub reconnected (toast only)",
+        "enabled": true,
+        "id": "session_hub_up",
+        "kind": "event",
+        "message": "Backend hub {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: login queue position changed (toast only)",
+        "enabled": true,
+        "id": "session_queue",
+        "kind": "event",
+        "message": "Login queue: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: your own ship arrived from quantum travel",
+        "enabled": true,
+        "id": "qt_arrived",
+        "kind": "event",
+        "message": "Quantum arrival",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Telemetry: your own death (the frame's game event ACTOR_DEAD; not yet seen in a frame of a current build)",
+        "enabled": true,
+        "id": "you_died",
+        "kind": "event",
+        "message": "You died",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Telemetry: you are downed / incapacitated (the frame's game event ACTOR_DOWNED; not yet seen in a frame of a current build)",
+        "enabled": true,
+        "id": "you_down",
+        "kind": "event",
+        "message": "You are down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: any nearby corpse's item list (no owner in the line, e.g. a player you killed). Not a death signal; off by default.",
+        "enabled": false,
+        "id": "corpse",
+        "kind": "event",
+        "message": "Corpse nearby: {count} items",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": true
       }
     ],
     "settings": {
@@ -29576,6 +31614,7 @@
     "warnings": []
   },
   "telemetry_alerts_configure": {
+    "active": [],
     "evaluating": false,
     "recent": [],
     "recent_max": 50,
@@ -29673,20 +31712,20 @@
         "debounce_s": 2.0,
         "default_cooldown_s": 120.0,
         "default_enabled": true,
-        "default_rearm": 0.2,
-        "default_threshold": 0.15,
-        "description": "Quantum fuel at or below 15% (only once quantum fuel has read above 0 on this vehicle)",
+        "default_rearm": 0.25,
+        "default_threshold": 0.2,
+        "description": "Quantum fuel at or below 20% (only once quantum fuel has read above 0 on this vehicle)",
         "enabled": true,
         "id": "quantum_low",
         "kind": "threshold",
         "message": "Quantum fuel {pct}%",
         "op": "<=",
         "path": "vehicle.state.flight.instruments.quantum_fuel",
-        "rearm": 0.2,
+        "rearm": 0.25,
         "scope": "vehicle",
         "severity": "warn",
         "sound": "warn",
-        "threshold": 0.15,
+        "threshold": 0.2,
         "unit": "fraction",
         "verified": false
       },
@@ -29893,6 +31932,28 @@
         "debounce_s": 0.0,
         "default_cooldown_s": 30.0,
         "default_enabled": true,
+        "default_rearm": 60.0,
+        "default_threshold": 50.0,
+        "description": "Player health at or below 50 (of 100) while alive",
+        "enabled": true,
+        "id": "health_half",
+        "kind": "threshold",
+        "message": "Health {value:.0f}",
+        "op": "<=",
+        "path": "actor.vitals.health.current",
+        "rearm": 60.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 50.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
         "default_rearm": 40.0,
         "default_threshold": 30.0,
         "description": "Player health at or below 30 (of 100) while alive (death jumps straight to 0 in one frame: that is the corpse rule's job, not a 'low' callout)",
@@ -29911,24 +31972,222 @@
         "verified": true
       },
       {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.35,
+        "default_threshold": 0.25,
+        "description": "Food at or below 25% (current / max; 100% = full) while alive",
+        "enabled": true,
+        "id": "hunger_low",
+        "kind": "threshold",
+        "message": "Food {pct}%",
+        "op": "<=",
+        "path": "$hunger",
+        "rearm": 0.35,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.25,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.15,
+        "default_threshold": 0.1,
+        "description": "Food at or below 10%",
+        "enabled": true,
+        "id": "hunger_critical",
+        "kind": "threshold",
+        "message": "Food {pct}%",
+        "op": "<=",
+        "path": "$hunger",
+        "rearm": 0.15,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 0.1,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.35,
+        "default_threshold": 0.25,
+        "description": "Hydration at or below 25% (current / max; 100% = full) while alive",
+        "enabled": true,
+        "id": "thirst_low",
+        "kind": "threshold",
+        "message": "Drink {pct}%",
+        "op": "<=",
+        "path": "$thirst",
+        "rearm": 0.35,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.25,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 0.15,
+        "default_threshold": 0.1,
+        "description": "Hydration at or below 10%",
+        "enabled": true,
+        "id": "thirst_critical",
+        "kind": "threshold",
+        "message": "Drink {pct}%",
+        "op": "<=",
+        "path": "$thirst",
+        "rearm": 0.15,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 0.1,
+        "unit": "fraction",
+        "verified": false
+      },
+      {
         "cooldown_s": 60.0,
         "debounce_s": 2.0,
         "default_cooldown_s": 60.0,
         "default_enabled": true,
-        "default_rearm": 0.0,
-        "default_threshold": 0.0,
-        "description": "Ambient radiation above 0 for 2 s",
+        "default_rearm": 0.2,
+        "default_threshold": 0.3,
+        "description": "Ambient radiation rate at or above 0.3 for 2 s (re-arms below 0.2)",
         "enabled": true,
         "id": "radiation",
         "kind": "threshold",
         "message": "Radiation {value:.2f}",
-        "op": ">",
+        "op": ">=",
         "path": "actor.environment.ambient_radiation_rate",
-        "rearm": 0.0,
+        "rearm": 0.2,
         "scope": "any",
         "severity": "warn",
         "sound": "warn",
-        "threshold": 0.0,
+        "threshold": 0.3,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 60.0,
+        "debounce_s": 2.0,
+        "default_cooldown_s": 60.0,
+        "default_enabled": true,
+        "default_rearm": 0.5,
+        "default_threshold": 0.7,
+        "description": "Ambient radiation rate at or above 0.7 for 2 s (re-arms below 0.5)",
+        "enabled": true,
+        "id": "radiation_critical",
+        "kind": "threshold",
+        "message": "Radiation {value:.2f}",
+        "op": ">=",
+        "path": "actor.environment.ambient_radiation_rate",
+        "rearm": 0.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 0.7,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 35.5,
+        "default_threshold": 35.0,
+        "description": "Body temperature at or below 35.0 °C while alive (re-arms above 35.5; body_temperature.max is always 100, so current is used)",
+        "enabled": true,
+        "id": "body_cold",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": "<=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 35.5,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 35.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 34.5,
+        "default_threshold": 34.0,
+        "description": "Body temperature at or below 34.0 °C while alive",
+        "enabled": true,
+        "id": "body_cold_critical",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": "<=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 34.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 34.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 38.5,
+        "default_threshold": 39.0,
+        "description": "Body temperature at or above 39.0 °C while alive (re-arms below 38.5)",
+        "enabled": true,
+        "id": "body_hot",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": ">=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 38.5,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 39.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 3.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 39.5,
+        "default_threshold": 40.0,
+        "description": "Body temperature at or above 40.0 °C while alive",
+        "enabled": true,
+        "id": "body_hot_critical",
+        "kind": "threshold",
+        "message": "Body temp {value:.1f} °C",
+        "op": ">=",
+        "path": "actor.vitals.body_temperature.current",
+        "rearm": 39.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 40.0,
         "unit": "value",
         "verified": false
       },
@@ -29997,6 +32256,380 @@
         "threshold": null,
         "unit": null,
         "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 1.0,
+        "default_threshold": 0.0,
+        "description": "Decoy count reaches 0 in the pilot seat (re-arms at 1 or more; gunner and crew seats always read 0, and a ship that lists no decoys stays silent)",
+        "enabled": true,
+        "id": "decoys_empty",
+        "kind": "threshold",
+        "message": "Decoys empty",
+        "op": "<=",
+        "path": "$decoys",
+        "rearm": 1.0,
+        "scope": "pilot",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 1.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 1.0,
+        "default_threshold": 0.0,
+        "description": "Noise count reaches 0 in the pilot seat (re-arms at 1 or more; gunner and crew seats always read 0, and a ship that lists no noise stays silent)",
+        "enabled": true,
+        "id": "noise_empty",
+        "kind": "threshold",
+        "message": "Noise empty",
+        "op": "<=",
+        "path": "$noise",
+        "rearm": 1.0,
+        "scope": "pilot",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 0.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 0.5,
+        "default_threshold": 1.0,
+        "description": "CrimeStat 1 or higher while in game (re-arms once it is back to 0; a CrimeStat you already have when the game loads is the baseline, not a callout)",
+        "enabled": true,
+        "id": "crimestat_raised",
+        "kind": "threshold",
+        "message": "CrimeStat {value:.0f}",
+        "op": ">=",
+        "path": "actor.state.crime_stat",
+        "rearm": 0.5,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 1.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": 2.5,
+        "default_threshold": 3.0,
+        "description": "CrimeStat 3 or higher while in game (re-arms at 2 or lower)",
+        "enabled": true,
+        "id": "crimestat_high",
+        "kind": "threshold",
+        "message": "CrimeStat {value:.0f}",
+        "op": ">=",
+        "path": "actor.state.crime_stat",
+        "rearm": 2.5,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": 3.0,
+        "unit": "count",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 5.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 15.0,
+        "default_threshold": 10.0,
+        "description": "Game.debug: server FPS at or below 10 for 5 s while in game (re-arms above 15; needs the debug display-info cvar, silent without it; 0 means not reported)",
+        "enabled": true,
+        "id": "server_fps_low",
+        "kind": "threshold",
+        "message": "Server FPS {value:.0f}",
+        "op": "<=",
+        "path": "game.debug.server.fps",
+        "rearm": 15.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 10.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 5.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 150.0,
+        "default_threshold": 200.0,
+        "description": "Game.debug: ping at or above 200 ms for 5 s while in game (re-arms below 150 ms; needs the debug display-info cvar, silent without it)",
+        "enabled": true,
+        "id": "ping_high",
+        "kind": "threshold",
+        "message": "Ping {value:.0f} ms",
+        "op": ">=",
+        "path": "game.debug.network.ping_ms",
+        "rearm": 150.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 200.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 120.0,
+        "debounce_s": 5.0,
+        "default_cooldown_s": 120.0,
+        "default_enabled": true,
+        "default_rearm": 1.0,
+        "default_threshold": 2.0,
+        "description": "Game.debug: packet loss at or above 2% for 5 s while in game (re-arms below 1%; needs the debug display-info cvar, silent without it)",
+        "enabled": true,
+        "id": "packet_loss",
+        "kind": "threshold",
+        "message": "Packet loss {value:.1f}%",
+        "op": ">=",
+        "path": "game.debug.network.packet_loss_percent",
+        "rearm": 1.0,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": 2.0,
+        "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: leaving an armistice zone (the zone notice says leaving, left or exiting an armistice zone)",
+        "enabled": true,
+        "id": "leaving_armistice",
+        "kind": "event",
+        "message": "Leaving armistice",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: joined a shard / shard changed (toast only)",
+        "enabled": true,
+        "id": "session_join",
+        "kind": "event",
+        "message": "Shard: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: disconnected from the game server for a reason other than your own quit (AFK kick, duplicate login, ...)",
+        "enabled": true,
+        "id": "session_dropped",
+        "kind": "event",
+        "message": "Disconnected: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: lost the connection to the backend login hub",
+        "enabled": true,
+        "id": "session_hub_down",
+        "kind": "event",
+        "message": "Backend hub {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: backend login hub reconnected (toast only)",
+        "enabled": true,
+        "id": "session_hub_up",
+        "kind": "event",
+        "message": "Backend hub {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: login queue position changed (toast only)",
+        "enabled": true,
+        "id": "session_queue",
+        "kind": "event",
+        "message": "Login queue: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: your own ship arrived from quantum travel",
+        "enabled": true,
+        "id": "qt_arrived",
+        "kind": "event",
+        "message": "Quantum arrival",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Telemetry: your own death (the frame's game event ACTOR_DEAD; not yet seen in a frame of a current build)",
+        "enabled": true,
+        "id": "you_died",
+        "kind": "event",
+        "message": "You died",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Telemetry: you are downed / incapacitated (the frame's game event ACTOR_DOWNED; not yet seen in a frame of a current build)",
+        "enabled": true,
+        "id": "you_down",
+        "kind": "event",
+        "message": "You are down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 30.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 30.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: any nearby corpse's item list (no owner in the line, e.g. a player you killed). Not a death signal; off by default.",
+        "enabled": false,
+        "id": "corpse",
+        "kind": "event",
+        "message": "Corpse nearby: {count} items",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": true
       }
     ],
     "settings": {
@@ -30012,6 +32645,89 @@
       "speech": false
     },
     "warnings": []
+  },
+  "telemetry_bridge_configure": {
+    "dangerous": [
+      "v_eject",
+      "v_emergency_exit",
+      "v_jettison_volatile_cargo",
+      "v_power_set_off",
+      "v_power_set_thrusters_off",
+      "v_power_toggle",
+      "v_power_toggle_thrusters",
+      "v_self_destruct",
+      "v_toggle_qdrive_engagement"
+    ],
+    "default_port": 8765,
+    "detail": "Waiting for Live telemetry to be turned on.",
+    "game_actions_on": false,
+    "listening_port": null,
+    "settings": {
+      "enabled": true,
+      "port": 8765
+    },
+    "state": "waiting",
+    "streams": 0,
+    "triggers": {
+      "allow_triggers": false,
+      "approved": []
+    }
+  },
+  "telemetry_bridge_status": {
+    "dangerous": [
+      "v_eject",
+      "v_emergency_exit",
+      "v_jettison_volatile_cargo",
+      "v_power_set_off",
+      "v_power_set_thrusters_off",
+      "v_power_toggle",
+      "v_power_toggle_thrusters",
+      "v_self_destruct",
+      "v_toggle_qdrive_engagement"
+    ],
+    "default_port": 8765,
+    "detail": null,
+    "game_actions_on": false,
+    "listening_port": null,
+    "settings": {
+      "enabled": false,
+      "port": 8765
+    },
+    "state": "off",
+    "streams": 0,
+    "triggers": {
+      "allow_triggers": false,
+      "approved": []
+    }
+  },
+  "telemetry_bridge_triggers": {
+    "dangerous": [
+      "v_eject",
+      "v_emergency_exit",
+      "v_jettison_volatile_cargo",
+      "v_power_set_off",
+      "v_power_set_thrusters_off",
+      "v_power_toggle",
+      "v_power_toggle_thrusters",
+      "v_self_destruct",
+      "v_toggle_qdrive_engagement"
+    ],
+    "default_port": 8765,
+    "detail": "Waiting for Live telemetry to be turned on.",
+    "game_actions_on": false,
+    "listening_port": null,
+    "settings": {
+      "enabled": true,
+      "port": 8765
+    },
+    "state": "waiting",
+    "streams": 0,
+    "triggers": {
+      "allow_triggers": true,
+      "approved": [
+        "v_self_destruct"
+      ]
+    }
   },
   "telemetry_configure": {
     "status": {
@@ -30096,6 +32812,7 @@
       "dangerous": [
         "v_eject",
         "v_emergency_exit",
+        "v_jettison_volatile_cargo",
         "v_power_set_off",
         "v_power_set_thrusters_off",
         "v_power_toggle",
@@ -30104,7 +32821,7 @@
         "v_toggle_qdrive_engagement"
       ],
       "endpoint": "127.0.0.1:50051",
-      "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher:\n\n- LUG Helper or a plain Wine launch script: near the top, before the line that runs wine:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely and start it again the way you just changed. To undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
+      "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher. They count for every channel started that way.\n\n- LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES section near the top, below the other export lines:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n   A Helper update that replaces sc-launch.sh takes them out again: check after updating.\n\n- Another Wine launch script: the same two lines, anywhere before the line that runs wine.\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely (no RSI Launcher or wineserver process left) and start it again the way you just changed.\n\nTo check, start the game and look near the top of Game.log in the channel folder: its startup settings list\n\n    [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n    [Env Var] GRPC_CLIENT_SERVER_PORT=50051\n\nIf they are missing, the launcher was started another way or was not restarted.\n\nTo undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
       "help_os": "linux",
       "link": {
         "state": "disabled"
@@ -30118,6 +32835,7 @@
       "settings": {
         "enabled": true,
         "gamelog": false,
+        "missions": false,
         "people": false,
         "port": 50051,
         "record": false,
@@ -30139,6 +32857,1460 @@
     },
     "warnings": []
   },
+  "telemetry_control_states": {
+    "caps_known": true,
+    "controls": [
+      {
+        "action_name": "v_lights",
+        "available": true,
+        "caution": false,
+        "group": "lights",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_lights_on",
+        "available": true,
+        "caution": false,
+        "group": "lights",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_lights_off",
+        "available": true,
+        "caution": false,
+        "group": "lights",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_toggle_landing_system",
+        "available": true,
+        "caution": false,
+        "group": "gear",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "UP",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_deploy_landing_system",
+        "available": true,
+        "caution": false,
+        "group": "gear",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "UP",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_retract_landing_system",
+        "available": true,
+        "caution": false,
+        "group": "gear",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "UP",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_vtol_toggle",
+        "available": true,
+        "caution": false,
+        "group": "vtol",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_vtol_on",
+        "available": true,
+        "caution": false,
+        "group": "vtol",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_vtol_off",
+        "available": true,
+        "caution": false,
+        "group": "vtol",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_transform_cycle",
+        "available": false,
+        "caution": false,
+        "group": "transform",
+        "lit": false,
+        "on": null,
+        "reason": "absent",
+        "text": "N/A",
+        "tone": "na",
+        "verified": false
+      },
+      {
+        "action_name": "v_transform_deploy",
+        "available": false,
+        "caution": false,
+        "group": "transform",
+        "lit": false,
+        "on": null,
+        "reason": "absent",
+        "text": "N/A",
+        "tone": "na",
+        "verified": false
+      },
+      {
+        "action_name": "v_transform_retract",
+        "available": false,
+        "caution": false,
+        "group": "transform",
+        "lit": false,
+        "on": null,
+        "reason": "absent",
+        "text": "N/A",
+        "tone": "na",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_toggle_gforce_safety",
+        "available": true,
+        "caution": false,
+        "group": "gsafe",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_ifcs_gsafe_on",
+        "available": true,
+        "caution": false,
+        "group": "gsafe",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_ifcs_gsafe_off",
+        "available": true,
+        "caution": false,
+        "group": "gsafe",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_ifcs_toggle_esp",
+        "available": true,
+        "caution": false,
+        "group": "esp",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_ifcs_proximity_assist_toggle",
+        "available": true,
+        "caution": false,
+        "group": "prox",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ARMED",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_proximity_assist_on",
+        "available": true,
+        "caution": false,
+        "group": "prox",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ARMED",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_proximity_assist_off",
+        "available": true,
+        "caution": false,
+        "group": "prox",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ARMED",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_vector_decoupling_toggle",
+        "available": true,
+        "caution": false,
+        "group": "decoupled",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "COUPLED",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_ifcs_vector_decoupling_on",
+        "available": true,
+        "caution": false,
+        "group": "decoupled",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "COUPLED",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_ifcs_vector_decoupling_off",
+        "available": true,
+        "caution": false,
+        "group": "decoupled",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "COUPLED",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_ifcs_speed_limiter_toggle",
+        "available": true,
+        "caution": false,
+        "group": "speed_limiter",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_speed_limiter_on",
+        "available": true,
+        "caution": false,
+        "group": "speed_limiter",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_speed_limiter_off",
+        "available": true,
+        "caution": false,
+        "group": "speed_limiter",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_gravity_compensation_toggle",
+        "available": true,
+        "caution": false,
+        "group": "gravity_comp",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_gravity_compensation_on",
+        "available": true,
+        "caution": false,
+        "group": "gravity_comp",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_gravity_compensation_off",
+        "available": true,
+        "caution": false,
+        "group": "gravity_comp",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_stability_toggle",
+        "available": true,
+        "caution": false,
+        "group": "stability",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_stability_on",
+        "available": true,
+        "caution": false,
+        "group": "stability",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_stability_off",
+        "available": true,
+        "caution": false,
+        "group": "stability",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_core_toggle",
+        "available": true,
+        "caution": false,
+        "group": "ifcs_core",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_core_on",
+        "available": true,
+        "caution": false,
+        "group": "ifcs_core",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_core_off",
+        "available": true,
+        "caution": false,
+        "group": "ifcs_core",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_wind_compensation_toggle",
+        "available": true,
+        "caution": false,
+        "group": "wind_comp",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_wind_compensation_on",
+        "available": true,
+        "caution": false,
+        "group": "wind_comp",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_wind_compensation_off",
+        "available": true,
+        "caution": false,
+        "group": "wind_comp",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_command_toggle",
+        "available": true,
+        "caution": false,
+        "group": "command",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ARMED",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_command_on",
+        "available": true,
+        "caution": false,
+        "group": "command",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ARMED",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_command_off",
+        "available": true,
+        "caution": false,
+        "group": "command",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ARMED",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_master_mode_cycle",
+        "available": true,
+        "caution": false,
+        "group": "master",
+        "lit": false,
+        "on": null,
+        "reason": null,
+        "text": "NAV",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_master_mode_set_nav",
+        "available": true,
+        "caution": false,
+        "group": "master",
+        "lit": true,
+        "on": null,
+        "reason": null,
+        "text": "NAV",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_master_mode_set_scm",
+        "available": true,
+        "caution": false,
+        "group": "master",
+        "lit": false,
+        "on": null,
+        "reason": null,
+        "text": "NAV",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_toggle",
+        "available": true,
+        "caution": false,
+        "group": "power",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_power_set_on",
+        "available": true,
+        "caution": false,
+        "group": "power",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_power_set_off",
+        "available": true,
+        "caution": false,
+        "group": "power",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_power_toggle_shields",
+        "available": true,
+        "caution": false,
+        "group": "power_shields",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_set_shields_on",
+        "available": true,
+        "caution": false,
+        "group": "power_shields",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_set_shields_off",
+        "available": true,
+        "caution": false,
+        "group": "power_shields",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_toggle_thrusters",
+        "available": true,
+        "caution": false,
+        "group": "power_thrusters",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_set_thrusters_on",
+        "available": true,
+        "caution": false,
+        "group": "power_thrusters",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_set_thrusters_off",
+        "available": true,
+        "caution": false,
+        "group": "power_thrusters",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_toggle_weapons",
+        "available": true,
+        "caution": false,
+        "group": "power_weapons",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_set_weapons_on",
+        "available": true,
+        "caution": false,
+        "group": "power_weapons",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_power_set_weapons_off",
+        "available": true,
+        "caution": false,
+        "group": "power_weapons",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_light_amplification_toggle",
+        "available": true,
+        "caution": false,
+        "group": "light_amp",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_light_amplification_on",
+        "available": true,
+        "caution": false,
+        "group": "light_amp",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_light_amplification_off",
+        "available": true,
+        "caution": false,
+        "group": "light_amp",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_flight_advanced_hud_toggle",
+        "available": true,
+        "caution": false,
+        "group": "adv_hud",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_flight_advanced_hud_on",
+        "available": true,
+        "caution": false,
+        "group": "adv_hud",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_flight_advanced_hud_off",
+        "available": true,
+        "caution": false,
+        "group": "adv_hud",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_toggle_all_doors",
+        "available": true,
+        "caution": false,
+        "group": "doors",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "CLOSED",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_open_all_doors",
+        "available": true,
+        "caution": false,
+        "group": "doors",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "CLOSED",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_close_all_doors",
+        "available": true,
+        "caution": false,
+        "group": "doors",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "CLOSED",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_toggle_all_doorlocks",
+        "available": true,
+        "caution": false,
+        "group": "door_locks",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "LOCKED",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_lock_all_doors",
+        "available": true,
+        "caution": false,
+        "group": "door_locks",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "LOCKED",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_unlock_all_doors",
+        "available": true,
+        "caution": false,
+        "group": "door_locks",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "LOCKED",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_ifcs_reset_gmeter_max",
+        "available": true,
+        "caution": false,
+        "group": "gmeter",
+        "lit": false,
+        "on": null,
+        "reason": null,
+        "text": "peak 9.0 G",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_toggle_qdrive_engagement",
+        "available": true,
+        "caution": false,
+        "group": "qdrive",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "NOM",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_invoke_ping",
+        "available": true,
+        "caution": false,
+        "group": "radar",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "NOM",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_gimbals_state_toggle",
+        "available": true,
+        "caution": false,
+        "group": "gimbals",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "FREE",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_weapon_gimbals_state_set_locked",
+        "available": true,
+        "caution": false,
+        "group": "gimbals",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "FREE",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_weapon_gimbals_state_set_unlocked",
+        "available": true,
+        "caution": false,
+        "group": "gimbals",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "FREE",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_weapon_ui_scale_toggle",
+        "available": true,
+        "caution": false,
+        "group": "magnified_ui",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_ui_scale_on",
+        "available": true,
+        "caution": false,
+        "group": "magnified_ui",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_ui_scale_off",
+        "available": true,
+        "caution": false,
+        "group": "magnified_ui",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_staggered_fire_toggle",
+        "available": true,
+        "caution": false,
+        "group": "stagger",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_staggered_fire_on",
+        "available": true,
+        "caution": false,
+        "group": "stagger",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_staggered_fire_off",
+        "available": true,
+        "caution": false,
+        "group": "stagger",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_fade_toggle",
+        "available": true,
+        "caution": false,
+        "group": "pip_fade",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_fade_on",
+        "available": true,
+        "caution": false,
+        "group": "pip_fade",
+        "lit": true,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_fade_off",
+        "available": true,
+        "caution": false,
+        "group": "pip_fade",
+        "lit": false,
+        "on": true,
+        "reason": null,
+        "text": "ON",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_prec_line_toggle",
+        "available": true,
+        "caution": false,
+        "group": "prec_lines",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_prec_line_on",
+        "available": true,
+        "caution": false,
+        "group": "prec_lines",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_prec_line_off",
+        "available": true,
+        "caution": false,
+        "group": "prec_lines",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "OFF",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_toggle_lead_lag",
+        "available": true,
+        "caution": false,
+        "group": "pip_lag",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "LEAD",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_weapon_pip_set_lag",
+        "available": true,
+        "caution": false,
+        "group": "pip_lag",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "LEAD",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_weapon_pip_set_lead",
+        "available": true,
+        "caution": false,
+        "group": "pip_lag",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "LEAD",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_weapon_pip_combination_type_toggle",
+        "available": true,
+        "caution": false,
+        "group": "pip_single",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "GROUP",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_combination_type_set_single",
+        "available": true,
+        "caution": false,
+        "group": "pip_single",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "GROUP",
+        "tone": "muted",
+        "verified": false
+      },
+      {
+        "action_name": "v_weapon_pip_combination_type_set_combined_weapon_group",
+        "available": true,
+        "caution": false,
+        "group": "pip_single",
+        "lit": true,
+        "on": false,
+        "reason": null,
+        "text": "GROUP",
+        "tone": "lit",
+        "verified": false
+      },
+      {
+        "action_name": "v_operator_mode_cycle_forward",
+        "available": true,
+        "caution": false,
+        "group": "operator",
+        "lit": false,
+        "on": null,
+        "reason": null,
+        "text": "FLIGHT",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_operator_mode_cycle_back",
+        "available": true,
+        "caution": false,
+        "group": "operator",
+        "lit": false,
+        "on": null,
+        "reason": null,
+        "text": "FLIGHT",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_set_flight_mode",
+        "available": true,
+        "caution": false,
+        "group": "operator",
+        "lit": true,
+        "on": null,
+        "reason": null,
+        "text": "FLIGHT",
+        "tone": "lit",
+        "verified": true
+      },
+      {
+        "action_name": "v_set_mining_mode",
+        "available": false,
+        "caution": false,
+        "group": "operator",
+        "lit": false,
+        "on": null,
+        "reason": "no mining",
+        "text": "NO MINING",
+        "tone": "na",
+        "verified": true
+      },
+      {
+        "action_name": "v_set_salvage_mode",
+        "available": false,
+        "caution": false,
+        "group": "operator",
+        "lit": false,
+        "on": null,
+        "reason": "no salvage",
+        "text": "NO SALVAGE",
+        "tone": "na",
+        "verified": true
+      },
+      {
+        "action_name": "v_set_refuel_mode",
+        "available": false,
+        "caution": false,
+        "group": "operator",
+        "lit": false,
+        "on": null,
+        "reason": "no refuel",
+        "text": "NO REFUEL",
+        "tone": "na",
+        "verified": true
+      },
+      {
+        "action_name": "v_set_scan_mode",
+        "available": true,
+        "caution": false,
+        "group": "operator",
+        "lit": false,
+        "on": null,
+        "reason": null,
+        "text": "FLIGHT",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_set_quantum_mode",
+        "available": true,
+        "caution": false,
+        "group": "operator",
+        "lit": false,
+        "on": null,
+        "reason": null,
+        "text": "FLIGHT",
+        "tone": "muted",
+        "verified": true
+      },
+      {
+        "action_name": "v_set_guns_mode",
+        "available": true,
+        "caution": false,
+        "group": "operator_guns",
+        "lit": false,
+        "on": false,
+        "reason": null,
+        "text": "NOT GUNS",
+        "tone": "muted",
+        "verified": true
+      }
+    ],
+    "frame_age_s": 0.4,
+    "groups": [
+      {
+        "id": "lights",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "gear",
+        "kind": "enum",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "vtol",
+        "kind": "enum",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "transform",
+        "kind": "enum",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "gsafe",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "esp",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "prox",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "decoupled",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "speed_limiter",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "gravity_comp",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "stability",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "ifcs_core",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "wind_comp",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "command",
+        "kind": "availability",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "master",
+        "kind": "enum",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "power",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "power_shields",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "power_thrusters",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "power_weapons",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "light_amp",
+        "kind": "bool",
+        "known_issue": null,
+        "note": "flight_light_amplification seen changing in a pilot seat (2026-11-21). The turret alt_path was never seen changing.",
+        "verified": true
+      },
+      {
+        "id": "adv_hud",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "doors",
+        "kind": "enum",
+        "known_issue": "PTU 5.0: remote trigger returns FAILED on RSI Perseus although the keyboard binding works. From CL 13461600 (PTU 5.0.205) the doors field is present but stayed at OPENED / UNLOCKED in every frame, even in flight, so it is not proven to track the doors. Older builds have no doors field (N/A). See docs/telemetry/triggerable-actions.md#known-issues",
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "door_locks",
+        "kind": "enum",
+        "known_issue": "PTU 5.0: remote trigger returns FAILED on RSI Perseus although the keyboard binding works. From CL 13461600 (PTU 5.0.205) the doors field is present but stayed at OPENED / UNLOCKED in every frame, even in flight, so it is not proven to track the doors. Older builds have no doors field (N/A). See docs/telemetry/triggerable-actions.md#known-issues",
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "gmeter",
+        "kind": "value",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "qdrive",
+        "kind": "annunciator",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "radar",
+        "kind": "annunciator",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "gimbals",
+        "kind": "bool",
+        "known_issue": null,
+        "note": "Field seen changing in the vehicle (2026-12-18, PTU 5.0.205, RSI Perseus). The action-to-field link is inferred from the names.",
+        "verified": true
+      },
+      {
+        "id": "magnified_ui",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "stagger",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "pip_fade",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "prec_lines",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": false
+      },
+      {
+        "id": "pip_lag",
+        "kind": "bool",
+        "known_issue": null,
+        "note": null,
+        "verified": true
+      },
+      {
+        "id": "pip_single",
+        "kind": "bool",
+        "known_issue": null,
+        "note": "Assumes 'combination type single' is use_single_pips; inferred from the names.",
+        "verified": false
+      },
+      {
+        "id": "operator",
+        "kind": "enum",
+        "known_issue": null,
+        "note": "actor.state.operator_mode exists from PTU 5.0 (CL 13273298); older builds show N/A. Seen live as COMBAT, SCANNING and QUANTUM_NAVIGATION. v_set_guns_mode stays on operator_guns, which also works on builds without this field.",
+        "verified": true
+      },
+      {
+        "id": "operator_guns",
+        "kind": "any_bool",
+        "known_issue": null,
+        "note": "Guns vs not guns from any vehicle gun's ready_to_fire, so it also works on builds without actor.state.operator_mode. The other modes read the `operator` group. Status OK is returned even for modes the ship lacks (Prospector salvage/refuel, Perseus mining), so those buttons are gated by game-data capabilities.",
+        "verified": true
+      }
+    ],
+    "stale": false
+  },
   "telemetry_event": "telemetry",
   "telemetry_event_alert": {
     "alerts": [
@@ -30153,11 +34325,19 @@
         "value": 0.6
       }
     ],
+    "context": {
+      "master": "nav",
+      "mode": "crew",
+      "ship": "MOCK_Gladius",
+      "since": 1795123456.789,
+      "vehicle_type": null
+    },
     "frame": {
       "raw": {
         "actor": {
           "state": {
             "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+            "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
             "seat_name": "Pilot Seat",
             "uec_balance": "1284550"
           },
@@ -30180,7 +34360,15 @@
         },
         "vehicle": {
           "state": {
+            "annunciators": {
+              "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
+              "radr": "ANNUNCIATOR_STATE_NOMINAL"
+            },
             "class_name": "MOCK_Gladius",
+            "doors": {
+              "lock_state": "DOOR_LOCK_STATE_LOCKED",
+              "open_state": "DOOR_OPEN_STATE_CLOSED"
+            },
             "flight": {
               "instruments": {
                 "altitude": 12299.5,
@@ -30199,9 +34387,56 @@
                 "speed": 261.79666,
                 "vertical_speed_indicator": 23.971277
               },
+              "settings": {
+                "advanced_hud_enabled_nav": true,
+                "advanced_hud_enabled_scm": false,
+                "flight_light_amplification": false,
+                "ifcs_command_behaviour": {
+                  "active": false,
+                  "enabled": true
+                },
+                "ifcs_core": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_coupled": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_esp": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_g_safe": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_gravity_compensation": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_proximity_assist": {
+                  "active": false,
+                  "enabled": true
+                },
+                "ifcs_speed_limiter": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_stability": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_wind_compensation": {
+                  "active": false,
+                  "enabled": false
+                }
+              },
               "state": {
                 "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
-                "is_landed": false
+                "is_landed": false,
+                "transformation": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED",
+                "vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED"
               }
             },
             "health": 0.79388905,
@@ -30213,7 +34448,9 @@
             "name": "Mock Gladius",
             "power": {
               "engines": true,
-              "shield_generators": true
+              "powerplants": true,
+              "shield_generators": true,
+              "weapons": true
             },
             "shields": {
               "faces": [
@@ -30225,6 +34462,25 @@
               "level": 0.7397128
             }
           }
+        },
+        "weapons": {
+          "settings": {
+            "gimbals_locked": false,
+            "magnified_ui": false,
+            "precision_lines": false,
+            "staggered_fire": true,
+            "use_fading_pips": true,
+            "use_lag_pips": false,
+            "use_single_pips": false
+          },
+          "weapons": [
+            {
+              "ready_to_fire": false
+            },
+            {
+              "ready_to_fire": false
+            }
+          ]
         }
       },
       "received_ms": 1795123456789,
@@ -30267,11 +34523,19 @@
   },
   "telemetry_event_frame": {
     "alerts": [],
+    "context": {
+      "master": "nav",
+      "mode": "crew",
+      "ship": "MOCK_Gladius",
+      "since": 1795123456.789,
+      "vehicle_type": null
+    },
     "frame": {
       "raw": {
         "actor": {
           "state": {
             "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+            "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
             "seat_name": "Pilot Seat",
             "uec_balance": "1284550"
           },
@@ -30294,7 +34558,15 @@
         },
         "vehicle": {
           "state": {
+            "annunciators": {
+              "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
+              "radr": "ANNUNCIATOR_STATE_NOMINAL"
+            },
             "class_name": "MOCK_Gladius",
+            "doors": {
+              "lock_state": "DOOR_LOCK_STATE_LOCKED",
+              "open_state": "DOOR_OPEN_STATE_CLOSED"
+            },
             "flight": {
               "instruments": {
                 "altitude": 12299.5,
@@ -30313,9 +34585,56 @@
                 "speed": 261.79666,
                 "vertical_speed_indicator": 23.971277
               },
+              "settings": {
+                "advanced_hud_enabled_nav": true,
+                "advanced_hud_enabled_scm": false,
+                "flight_light_amplification": false,
+                "ifcs_command_behaviour": {
+                  "active": false,
+                  "enabled": true
+                },
+                "ifcs_core": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_coupled": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_esp": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_g_safe": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_gravity_compensation": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_proximity_assist": {
+                  "active": false,
+                  "enabled": true
+                },
+                "ifcs_speed_limiter": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_stability": {
+                  "active": true,
+                  "enabled": true
+                },
+                "ifcs_wind_compensation": {
+                  "active": false,
+                  "enabled": false
+                }
+              },
               "state": {
                 "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED",
-                "is_landed": false
+                "is_landed": false,
+                "transformation": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_UNSPECIFIED",
+                "vtol": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED"
               }
             },
             "health": 0.79388905,
@@ -30327,7 +34646,9 @@
             "name": "Mock Gladius",
             "power": {
               "engines": true,
-              "shield_generators": true
+              "powerplants": true,
+              "shield_generators": true,
+              "weapons": true
             },
             "shields": {
               "faces": [
@@ -30339,6 +34660,25 @@
               "level": 0.7397128
             }
           }
+        },
+        "weapons": {
+          "settings": {
+            "gimbals_locked": false,
+            "magnified_ui": false,
+            "precision_lines": false,
+            "staggered_fire": true,
+            "use_fading_pips": true,
+            "use_lag_pips": false,
+            "use_single_pips": false
+          },
+          "weapons": [
+            {
+              "ready_to_fire": false
+            },
+            {
+              "ready_to_fire": false
+            }
+          ]
         }
       },
       "received_ms": 1795123456789,
@@ -30381,102 +34721,156 @@
   },
   "telemetry_event_gamelog": {
     "alerts": [],
+    "context": null,
     "frame": null,
     "gamelog": {
       "events": [
         {
+          "data": null,
           "detail": "Game started",
           "kind": "log_started",
           "seq": 1,
           "t_ms": null
         },
         {
+          "data": null,
           "detail": "mock_use1b_0_001 (US East)",
           "kind": "session_join",
           "seq": 2,
           "t_ms": 1795122596789
         },
         {
+          "data": null,
           "detail": "Stanton",
           "kind": "session_system",
           "seq": 3,
           "t_ms": 1795122616789
         },
         {
+          "data": null,
           "detail": "Spawned",
           "kind": "spawned",
           "seq": 4,
           "t_ms": 1795122626789
         },
         {
+          "data": null,
+          "detail": "Left the pilot seat of AEGS Gladius",
+          "kind": "vehicle_released",
+          "seq": 5,
+          "t_ms": 1795122636789
+        },
+        {
+          "data": {
+            "kind": "monitored",
+            "type": "zone"
+          },
           "detail": "Entered Monitored Space",
           "kind": "zone",
-          "seq": 5,
+          "seq": 6,
           "t_ms": 1795122656789
         },
         {
+          "data": {
+            "kind": "armistice",
+            "type": "zone"
+          },
           "detail": "Entering Armistice Zone - Combat Prohibited",
           "kind": "zone",
-          "seq": 6,
+          "seq": 7,
           "t_ms": 1795122666789
         },
         {
+          "data": {
+            "kind": "other",
+            "type": "zone"
+          },
           "detail": "Leaving Armistice Zone - Caution Advised",
           "kind": "zone",
-          "seq": 7,
+          "seq": 8,
           "t_ms": 1795122856789
         },
         {
+          "data": null,
           "detail": "Quantum route to Mock_Station_Alpha (AEGS Gladius)",
           "kind": "qt_route",
-          "seq": 8,
+          "seq": 9,
           "t_ms": 1795123036789
         },
         {
+          "data": {
+            "class": "AEGS_Gladius",
+            "own": true,
+            "type": "qt_arrived"
+          },
           "detail": "You (AEGS Gladius) arrived at Mock_Station_Alpha",
           "kind": "qt_arrived",
-          "seq": 9,
+          "seq": 10,
           "t_ms": 1795123096789
         },
         {
+          "data": {
+            "class": "MISC_Freelancer",
+            "own": false,
+            "type": "qt_arrived"
+          },
           "detail": "MISC Freelancer arrived from quantum",
           "kind": "qt_arrived",
-          "seq": 10,
+          "seq": 11,
           "t_ms": 1795123156789
         },
         {
+          "data": null,
           "detail": "AEGS Gladius nearby was destroyed (Combat)",
           "kind": "vehicle_destroyed",
-          "seq": 11,
+          "seq": 12,
           "t_ms": 1795123216789
         },
         {
+          "data": null,
           "detail": "Left the pilot seat of AEGS Gladius",
           "kind": "vehicle_released",
-          "seq": 12,
+          "seq": 13,
           "t_ms": 1795123256789
         },
         {
+          "data": {
+            "count": 3,
+            "type": "corpse_items"
+          },
           "detail": "Corpse nearby: 3 items (owner unknown)",
           "kind": "corpse_items",
-          "seq": 13,
+          "seq": 14,
           "t_ms": 1795123306789
         },
         {
+          "data": null,
           "detail": "Respawned after a death (3 items left on the body)",
           "kind": "respawned",
-          "seq": 14,
+          "seq": 15,
           "t_ms": 1795123346789
         },
         {
+          "data": {
+            "class": null,
+            "classes": [
+              "DRAK_Cutlass_Black",
+              "AEGS_Avenger_Titan",
+              "MISC_Freelancer",
+              "RSI_Constellation_Andromeda"
+            ],
+            "count": 5,
+            "type": "nearby_ship"
+          },
           "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
           "kind": "nearby_ship",
-          "seq": 15,
+          "seq": 16,
           "t_ms": 1795123426789
         }
       ],
       "found": true,
       "last_line_ms": 1795123426789,
+      "log_written_ms": null,
       "people": {
         "counts": {
           "crew": 1,
@@ -30568,12 +34962,21 @@
         "build": "0.0.0.0",
         "channel": "PTU",
         "disconnects": 0,
-        "hub": null,
+        "hub": "up",
+        "hub_at_ms": 1795122566789,
+        "hub_status": 0,
         "joined_ms": 1795122596789,
+        "last_disconnect_at_ms": null,
+        "last_disconnect_cause": null,
         "last_disconnect_expected": null,
         "last_disconnect_reason": null,
+        "last_disconnect_uptime_s": null,
+        "last_load_s": 12.0,
         "log_started": "Mon Nov 23 10:00:00 2026",
+        "login_s": 3.25,
+        "queue_at_ms": null,
         "queue_eta_s": null,
+        "queue_name": null,
         "queue_position": null,
         "region_code": "use1b",
         "region_name": "US East",
@@ -30621,7 +35024,8 @@
         "nearby_count": 5,
         "own_ship": {
           "class": "AEGS_Gladius",
-          "display": "AEGS Gladius"
+          "display": "AEGS Gladius",
+          "source": "game_log"
         },
         "qt": {
           "destination": null,
@@ -30664,6 +35068,7 @@
   },
   "telemetry_event_replay": {
     "alerts": [],
+    "context": null,
     "frame": null,
     "gamelog": null,
     "replay": {
@@ -30680,6 +35085,7 @@
   },
   "telemetry_event_status": {
     "alerts": [],
+    "context": null,
     "frame": null,
     "gamelog": null,
     "replay": null,
@@ -30691,98 +35097,151 @@
   "telemetry_gamelog": {
     "events": [
       {
+        "data": null,
         "detail": "Game started",
         "kind": "log_started",
         "seq": 1,
         "t_ms": null
       },
       {
+        "data": null,
         "detail": "mock_use1b_0_001 (US East)",
         "kind": "session_join",
         "seq": 2,
         "t_ms": 1795122596789
       },
       {
+        "data": null,
         "detail": "Stanton",
         "kind": "session_system",
         "seq": 3,
         "t_ms": 1795122616789
       },
       {
+        "data": null,
         "detail": "Spawned",
         "kind": "spawned",
         "seq": 4,
         "t_ms": 1795122626789
       },
       {
+        "data": null,
+        "detail": "Left the pilot seat of AEGS Gladius",
+        "kind": "vehicle_released",
+        "seq": 5,
+        "t_ms": 1795122636789
+      },
+      {
+        "data": {
+          "kind": "monitored",
+          "type": "zone"
+        },
         "detail": "Entered Monitored Space",
         "kind": "zone",
-        "seq": 5,
+        "seq": 6,
         "t_ms": 1795122656789
       },
       {
+        "data": {
+          "kind": "armistice",
+          "type": "zone"
+        },
         "detail": "Entering Armistice Zone - Combat Prohibited",
         "kind": "zone",
-        "seq": 6,
+        "seq": 7,
         "t_ms": 1795122666789
       },
       {
+        "data": {
+          "kind": "other",
+          "type": "zone"
+        },
         "detail": "Leaving Armistice Zone - Caution Advised",
         "kind": "zone",
-        "seq": 7,
+        "seq": 8,
         "t_ms": 1795122856789
       },
       {
+        "data": null,
         "detail": "Quantum route to Mock_Station_Alpha (AEGS Gladius)",
         "kind": "qt_route",
-        "seq": 8,
+        "seq": 9,
         "t_ms": 1795123036789
       },
       {
+        "data": {
+          "class": "AEGS_Gladius",
+          "own": true,
+          "type": "qt_arrived"
+        },
         "detail": "You (AEGS Gladius) arrived at Mock_Station_Alpha",
         "kind": "qt_arrived",
-        "seq": 9,
+        "seq": 10,
         "t_ms": 1795123096789
       },
       {
+        "data": {
+          "class": "MISC_Freelancer",
+          "own": false,
+          "type": "qt_arrived"
+        },
         "detail": "MISC Freelancer arrived from quantum",
         "kind": "qt_arrived",
-        "seq": 10,
+        "seq": 11,
         "t_ms": 1795123156789
       },
       {
+        "data": null,
         "detail": "AEGS Gladius nearby was destroyed (Combat)",
         "kind": "vehicle_destroyed",
-        "seq": 11,
+        "seq": 12,
         "t_ms": 1795123216789
       },
       {
+        "data": null,
         "detail": "Left the pilot seat of AEGS Gladius",
         "kind": "vehicle_released",
-        "seq": 12,
+        "seq": 13,
         "t_ms": 1795123256789
       },
       {
+        "data": {
+          "count": 3,
+          "type": "corpse_items"
+        },
         "detail": "Corpse nearby: 3 items (owner unknown)",
         "kind": "corpse_items",
-        "seq": 13,
+        "seq": 14,
         "t_ms": 1795123306789
       },
       {
+        "data": null,
         "detail": "Respawned after a death (3 items left on the body)",
         "kind": "respawned",
-        "seq": 14,
+        "seq": 15,
         "t_ms": 1795123346789
       },
       {
+        "data": {
+          "class": null,
+          "classes": [
+            "DRAK_Cutlass_Black",
+            "AEGS_Avenger_Titan",
+            "MISC_Freelancer",
+            "RSI_Constellation_Andromeda"
+          ],
+          "count": 5,
+          "type": "nearby_ship"
+        },
         "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
         "kind": "nearby_ship",
-        "seq": 15,
+        "seq": 16,
         "t_ms": 1795123426789
       }
     ],
     "found": true,
     "last_line_ms": 1795123426789,
+    "log_written_ms": null,
     "people": {
       "counts": {
         "crew": 1,
@@ -30874,12 +35333,21 @@
       "build": "0.0.0.0",
       "channel": "PTU",
       "disconnects": 0,
-      "hub": null,
+      "hub": "up",
+      "hub_at_ms": 1795122566789,
+      "hub_status": 0,
       "joined_ms": 1795122596789,
+      "last_disconnect_at_ms": null,
+      "last_disconnect_cause": null,
       "last_disconnect_expected": null,
       "last_disconnect_reason": null,
+      "last_disconnect_uptime_s": null,
+      "last_load_s": 12.0,
       "log_started": "Mon Nov 23 10:00:00 2026",
+      "login_s": 3.25,
+      "queue_at_ms": null,
       "queue_eta_s": null,
+      "queue_name": null,
       "queue_position": null,
       "region_code": "use1b",
       "region_name": "US East",
@@ -30927,7 +35395,8 @@
       "nearby_count": 5,
       "own_ship": {
         "class": "AEGS_Gladius",
-        "display": "AEGS Gladius"
+        "display": "AEGS Gladius",
+        "source": "game_log"
       },
       "qt": {
         "destination": null,
@@ -31017,6 +35486,314 @@
       1795123458000
     ]
   },
+  "telemetry_mission_cooldowns": {
+    "config_timers": 3,
+    "gamedata_timers": 2,
+    "items": [
+      {
+        "basis": "gamedata",
+        "contract": "Mock_Delivery_Easy",
+        "earliest_ms": 1795123676789,
+        "key": "1ad35d608dd7",
+        "last_end_ms": 1795122956789,
+        "latest_ms": 1795124036789,
+        "result": "complete",
+        "title": "Mock Delivery Run"
+      }
+    ],
+    "observed_min_samples": 3
+  },
+  "telemetry_mission_history": {
+    "cleared_ms": null,
+    "error": null,
+    "items": [
+      {
+        "accepted_ms": 1795123001789,
+        "contract": "Mock_Bounty_Medium",
+        "dur_s": 155.0,
+        "ended_ms": 1795123156789,
+        "key": "752c8e5b3c4d",
+        "mission_type": "Bounty",
+        "result": "complete",
+        "shared": true,
+        "title": null
+      },
+      {
+        "accepted_ms": 1795122756789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 200.0,
+        "ended_ms": 1795122956789,
+        "key": "1ad35d608dd7",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": null
+      }
+    ],
+    "max_items": 2000,
+    "path": null,
+    "revision": 1
+  },
+  "telemetry_mission_history_clear": {
+    "cleared_ms": 1795123456789,
+    "error": null,
+    "items": [],
+    "max_items": 2000,
+    "path": null,
+    "revision": 2
+  },
+  "telemetry_missions": {
+    "active": [
+      {
+        "accepted_ms": 1795123256789,
+        "blueprint": true,
+        "contract": "Mock_Salvage_Easy",
+        "expires_basis": "none",
+        "expires_ms": null,
+        "giver": "Salvage",
+        "key": "613513e3d228",
+        "mission_type": "Salvage",
+        "objective": "Reach the wreck",
+        "objectives_done": 0,
+        "objectives_total": 1,
+        "shared": false,
+        "title": "Mock Salvage Job",
+        "tracked": false
+      }
+    ],
+    "backfill_pending": 0,
+    "game_data": false,
+    "health": {
+      "disconnects_1h": 0,
+      "hub_down": false,
+      "inventory_fail_pct": 100.0,
+      "inventory_requests": 1,
+      "level": "ok",
+      "reasons": [],
+      "score": 100
+    },
+    "history_rev": 0,
+    "place": "pu",
+    "recent": [
+      {
+        "accepted_ms": 1795123001789,
+        "contract": "Mock_Bounty_Medium",
+        "dur_s": 155.0,
+        "ended_ms": 1795123156789,
+        "key": "752c8e5b3c4d",
+        "mission_type": "Bounty",
+        "result": "complete",
+        "shared": true,
+        "title": "Mock Bounty"
+      },
+      {
+        "accepted_ms": 1795122756789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 200.0,
+        "ended_ms": 1795122956789,
+        "key": "1ad35d608dd7",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Delivery Run"
+      }
+    ],
+    "runs_held": 2,
+    "session": {
+      "counts": {
+        "abandon": 0,
+        "accepted": 3,
+        "complete": 2,
+        "dropped": 0,
+        "expired": 0,
+        "fail": 0,
+        "inventory_failed": 1,
+        "inventory_ok": 1,
+        "withdrawn": 0
+      },
+      "game_start_ms": null,
+      "start_ms": 1795122596789
+    },
+    "tracked_contract": {
+      "ends_at_ms": null,
+      "has_details": false,
+      "matched": null,
+      "objective": null,
+      "objectives_completed": null,
+      "objectives_total": null,
+      "present": false,
+      "title": null
+    },
+    "version": 25,
+    "wallet": {
+      "income": 12500,
+      "mission_income": 12500,
+      "net": 10900,
+      "partial": true,
+      "payouts": {
+        "1ad35d608dd7": 12500
+      },
+      "series": [
+        [
+          1795122936789,
+          0
+        ],
+        [
+          1795122964789,
+          12500
+        ],
+        [
+          1795123216789,
+          10900
+        ]
+      ],
+      "spent": 1600
+    }
+  },
+  "telemetry_missions_joined": {
+    "active": [
+      {
+        "accepted_ms": 1795123256789,
+        "blueprint": true,
+        "contract": "Mock_Salvage_Easy",
+        "details": {
+          "cooldown_min": {
+            "max": 35.0,
+            "min": 25.0
+          },
+          "crime_stat": {
+            "max": 1.0,
+            "min": 0.0
+          },
+          "item_rewards": 0,
+          "min_standing": null,
+          "once_only": false,
+          "reputation": [
+            {
+              "amount": 150.0,
+              "faction": "factionreputation_mock_salvage",
+              "label": "Mock Salvage"
+            }
+          ],
+          "respawn_min": {
+            "max": 5.0,
+            "min": 5.0
+          },
+          "systems": [
+            "Stanton"
+          ]
+        },
+        "expires_basis": "game",
+        "expires_ms": 1795125256789,
+        "giver": "Salvage",
+        "key": "613513e3d228",
+        "mission_type": "Salvage",
+        "objective": "Reach the wreck",
+        "objectives_done": 0,
+        "objectives_total": 2,
+        "rewards": {
+          "missing": [
+            "Mock Tractor Beam"
+          ],
+          "owned": 1,
+          "owned_known": true,
+          "total": 2,
+          "unsure": 0
+        },
+        "shared": false,
+        "title": "Mock Salvage Job",
+        "tracked": true
+      }
+    ],
+    "backfill_pending": 0,
+    "game_data": true,
+    "health": {
+      "disconnects_1h": 0,
+      "hub_down": false,
+      "inventory_fail_pct": 100.0,
+      "inventory_requests": 1,
+      "level": "ok",
+      "reasons": [],
+      "score": 100
+    },
+    "history_rev": 0,
+    "place": "pu",
+    "recent": [
+      {
+        "accepted_ms": 1795123001789,
+        "contract": "Mock_Bounty_Medium",
+        "dur_s": 155.0,
+        "ended_ms": 1795123156789,
+        "key": "752c8e5b3c4d",
+        "mission_type": "Bounty",
+        "result": "complete",
+        "shared": true,
+        "title": "Mock Bounty"
+      },
+      {
+        "accepted_ms": 1795122756789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 200.0,
+        "ended_ms": 1795122956789,
+        "key": "1ad35d608dd7",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Delivery Run"
+      }
+    ],
+    "runs_held": 2,
+    "session": {
+      "counts": {
+        "abandon": 0,
+        "accepted": 3,
+        "complete": 2,
+        "dropped": 0,
+        "expired": 0,
+        "fail": 0,
+        "inventory_failed": 1,
+        "inventory_ok": 1,
+        "withdrawn": 0
+      },
+      "game_start_ms": null,
+      "start_ms": 1795122596789
+    },
+    "tracked_contract": {
+      "ends_at_ms": 1795125256789,
+      "has_details": true,
+      "matched": "title",
+      "objective": "Reach the wreck",
+      "objectives_completed": 0,
+      "objectives_total": 2,
+      "present": true,
+      "title": "Mock Salvage Job"
+    },
+    "version": 25,
+    "wallet": {
+      "income": 12500,
+      "mission_income": 12500,
+      "net": 10900,
+      "partial": true,
+      "payouts": {
+        "1ad35d608dd7": 12500
+      },
+      "series": [
+        [
+          1795122936789,
+          0
+        ],
+        [
+          1795122964789,
+          12500
+        ],
+        [
+          1795123216789,
+          10900
+        ]
+      ],
+      "spent": 1600
+    }
+  },
   "telemetry_people_clear": null,
   "telemetry_record": {
     "channels": [
@@ -31100,6 +35877,7 @@
     "dangerous": [
       "v_eject",
       "v_emergency_exit",
+      "v_jettison_volatile_cargo",
       "v_power_set_off",
       "v_power_set_thrusters_off",
       "v_power_toggle",
@@ -31108,7 +35886,7 @@
       "v_toggle_qdrive_engagement"
     ],
     "endpoint": "127.0.0.1:50051",
-    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher:\n\n- LUG Helper or a plain Wine launch script: near the top, before the line that runs wine:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely and start it again the way you just changed. To undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
+    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher. They count for every channel started that way.\n\n- LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES section near the top, below the other export lines:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n   A Helper update that replaces sc-launch.sh takes them out again: check after updating.\n\n- Another Wine launch script: the same two lines, anywhere before the line that runs wine.\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely (no RSI Launcher or wineserver process left) and start it again the way you just changed.\n\nTo check, start the game and look near the top of Game.log in the channel folder: its startup settings list\n\n    [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n    [Env Var] GRPC_CLIENT_SERVER_PORT=50051\n\nIf they are missing, the launcher was started another way or was not restarted.\n\nTo undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
     "help_os": "linux",
     "link": {
       "state": "disabled"
@@ -31122,6 +35900,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": true,
@@ -31259,6 +36038,7 @@
     "dangerous": [
       "v_eject",
       "v_emergency_exit",
+      "v_jettison_volatile_cargo",
       "v_power_set_off",
       "v_power_set_thrusters_off",
       "v_power_toggle",
@@ -31267,7 +36047,7 @@
       "v_toggle_qdrive_engagement"
     ],
     "endpoint": "127.0.0.1:50051",
-    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher:\n\n- LUG Helper or a plain Wine launch script: near the top, before the line that runs wine:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely and start it again the way you just changed. To undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
+    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher. They count for every channel started that way.\n\n- LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES section near the top, below the other export lines:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n   A Helper update that replaces sc-launch.sh takes them out again: check after updating.\n\n- Another Wine launch script: the same two lines, anywhere before the line that runs wine.\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely (no RSI Launcher or wineserver process left) and start it again the way you just changed.\n\nTo check, start the game and look near the top of Game.log in the channel folder: its startup settings list\n\n    [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n    [Env Var] GRPC_CLIENT_SERVER_PORT=50051\n\nIf they are missing, the launcher was started another way or was not restarted.\n\nTo undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
     "help_os": "linux",
     "link": {
       "state": "disabled"
@@ -31289,6 +36069,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -31380,6 +36161,7 @@
     "dangerous": [
       "v_eject",
       "v_emergency_exit",
+      "v_jettison_volatile_cargo",
       "v_power_set_off",
       "v_power_set_thrusters_off",
       "v_power_toggle",
@@ -31388,7 +36170,7 @@
       "v_toggle_qdrive_engagement"
     ],
     "endpoint": "127.0.0.1:50051",
-    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher:\n\n- LUG Helper or a plain Wine launch script: near the top, before the line that runs wine:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely and start it again the way you just changed. To undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
+    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher. They count for every channel started that way.\n\n- LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES section near the top, below the other export lines:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n   A Helper update that replaces sc-launch.sh takes them out again: check after updating.\n\n- Another Wine launch script: the same two lines, anywhere before the line that runs wine.\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely (no RSI Launcher or wineserver process left) and start it again the way you just changed.\n\nTo check, start the game and look near the top of Game.log in the channel folder: its startup settings list\n\n    [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n    [Env Var] GRPC_CLIENT_SERVER_PORT=50051\n\nIf they are missing, the launcher was started another way or was not restarted.\n\nTo undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
     "help_os": "linux",
     "link": {
       "state": "disabled"
@@ -31410,6 +36192,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -31592,6 +36375,7 @@
     "dangerous": [
       "v_eject",
       "v_emergency_exit",
+      "v_jettison_volatile_cargo",
       "v_power_set_off",
       "v_power_set_thrusters_off",
       "v_power_toggle",
@@ -31600,7 +36384,7 @@
       "v_toggle_qdrive_engagement"
     ],
     "endpoint": "127.0.0.1:50051",
-    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher:\n\n- LUG Helper or a plain Wine launch script: near the top, before the line that runs wine:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely and start it again the way you just changed. To undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
+    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher. They count for every channel started that way.\n\n- LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES section near the top, below the other export lines:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n   A Helper update that replaces sc-launch.sh takes them out again: check after updating.\n\n- Another Wine launch script: the same two lines, anywhere before the line that runs wine.\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely (no RSI Launcher or wineserver process left) and start it again the way you just changed.\n\nTo check, start the game and look near the top of Game.log in the channel folder: its startup settings list\n\n    [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n    [Env Var] GRPC_CLIENT_SERVER_PORT=50051\n\nIf they are missing, the launcher was started another way or was not restarted.\n\nTo undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
     "help_os": "linux",
     "link": {
       "state": "connecting"
@@ -31618,6 +36402,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -31712,6 +36497,7 @@
     "dangerous": [
       "v_eject",
       "v_emergency_exit",
+      "v_jettison_volatile_cargo",
       "v_power_set_off",
       "v_power_set_thrusters_off",
       "v_power_toggle",
@@ -31720,7 +36506,7 @@
       "v_toggle_qdrive_engagement"
     ],
     "endpoint": "127.0.0.1:50051",
-    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher:\n\n- LUG Helper or a plain Wine launch script: near the top, before the line that runs wine:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely and start it again the way you just changed. To undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
+    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher. They count for every channel started that way.\n\n- LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES section near the top, below the other export lines:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n   A Helper update that replaces sc-launch.sh takes them out again: check after updating.\n\n- Another Wine launch script: the same two lines, anywhere before the line that runs wine.\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely (no RSI Launcher or wineserver process left) and start it again the way you just changed.\n\nTo check, start the game and look near the top of Game.log in the channel folder: its startup settings list\n\n    [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n    [Env Var] GRPC_CLIENT_SERVER_PORT=50051\n\nIf they are missing, the launcher was started another way or was not restarted.\n\nTo undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
     "help_os": "linux",
     "link": {
       "state": "disabled"
@@ -31734,6 +36520,7 @@
     "settings": {
       "enabled": false,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -31825,6 +36612,7 @@
     "dangerous": [
       "v_eject",
       "v_emergency_exit",
+      "v_jettison_volatile_cargo",
       "v_power_set_off",
       "v_power_set_thrusters_off",
       "v_power_toggle",
@@ -31833,7 +36621,7 @@
       "v_toggle_qdrive_engagement"
     ],
     "endpoint": "127.0.0.1:50051",
-    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher:\n\n- LUG Helper or a plain Wine launch script: near the top, before the line that runs wine:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely and start it again the way you just changed. To undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
+    "env_help": "The game reads two environment variables from the RSI Launcher that starts it. Wine passes the Linux environment through, so add them to whatever starts the launcher. They count for every channel started that way.\n\n- LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES section near the top, below the other export lines:\n\n    export GRPC_CLIENT_SERVER_ENABLED=1\n    export GRPC_CLIENT_SERVER_PORT=50051\n\n   A Helper update that replaces sc-launch.sh takes them out again: check after updating.\n\n- Another Wine launch script: the same two lines, anywhere before the line that runs wine.\n\n- Lutris: right-click Star Citizen > Configure > System options > Environment variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = 50051, Save.\n\n- Steam (Proton): Properties > Launch options:\n\n    GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT=50051 %command%\n\n- Anything else: put the two variables in front of the command that starts the launcher.\n\nThen quit the launcher completely (no RSI Launcher or wineserver process left) and start it again the way you just changed.\n\nTo check, start the game and look near the top of Game.log in the channel folder: its startup settings list\n\n    [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n    [Env Var] GRPC_CLIENT_SERVER_PORT=50051\n\nIf they are missing, the launcher was started another way or was not restarted.\n\nTo undo, remove what you added.\n\nNever set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, which has no password, to your whole network.\n",
     "help_os": "linux",
     "link": {
       "state": "disabled"
@@ -31847,6 +36635,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -32162,5 +36951,11 @@
     "build": null,
     "state": "missing",
     "trades": []
+  },
+  "window_settings": {
+    "close_to_tray": false,
+    "minimize_to_tray": false,
+    "start_minimized": false,
+    "tray_available": true
   }
 }

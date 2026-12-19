@@ -23,7 +23,7 @@ export function bannerTitle(r: ReleaseView): string {
   return `StarOrg Codex ${r.version} is available${r.prerelease ? ' (pre-release)' : ''}`;
 }
 
-/** One line for Settings -> Network under "Check for updates". */
+/** One line for Settings -> Online and privacy under "Check for updates". */
 export function checkLine(s: UpdateStatus): { tone: 'muted' | 'success' | 'info' | 'warning'; text: string } {
   if (!s.enabled) return { tone: 'muted', text: 'Off. Nothing is requested.' };
   switch (s.check.state) {

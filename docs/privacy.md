@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-11-29
+updated: 2026-12-19
 ---
 
 # Privacy policy
@@ -21,13 +21,20 @@ no crash upload and no account of its own.**
   (`%APPDATA%\StarOrg Tools\Codex\` and `%LOCALAPPDATA%\StarOrg Tools\Codex\` on Windows,
   `~/.config`, `~/.local/share` and `~/.cache` under `starorg-codex` on Linux).
 - None of this leaves your computer. Removing the app's folders and using **Remove** in the app
-  deletes everything it made. Settings -> Storage lists what is kept where and how much: the
+  deletes everything it made. Settings -> Storage and help lists what is kept where and how much: the
   extracted game data cache, WHERE TO GET datasets, UEX market data, asset exports, temporary
-  extraction folders, live telemetry schemas, recordings and session history (experimental,
-  below) and `global.ini` backups
+  extraction folders, live telemetry schemas, recordings, session history and mission history
+  (experimental, below) and `global.ini` backups
   (gzip-compressed; 5 per channel plus the newest of each of the last 3 game builds). The cache folder is capped (1 GB by default).
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
+- The relay's join link (`starorg-codex://`): the installers register it, and this version
+  ignores such a link. When the relay returns, an AppImage, portable or
+  self-built copy registers it when it starts (this version does not), unless an installed copy handles it already: on
+  Linux the file `~/.local/share/applications/starorg-codex-app-handler.desktop` and one line in
+  `~/.config/mimeapps.list`, on Windows the key `HKEY_CURRENT_USER\Software\Classes\starorg-codex`.
+  Removing the app's folders does not remove these; delete them by hand
+  ([Linux](linux.md#the-join-link-starorg-codex)). The link itself sends nothing.
 - Developer mode (Settings -> Advanced, off by default) only reads: `Data.p4k` (read only, as
   for extraction) and the JSON folders you pick. Record and type exports go only to a file you
   choose in a save dialog. It makes no network request; the folder list is kept in `app.json`.
@@ -45,28 +52,30 @@ no crash upload and no account of its own.**
 ## Network
 
 With the default settings the app's own code makes two kinds of network request: **prebuilt game
-data** (Settings -> Game data, on by default, first row below), and only while it reads game data,
-and **patch repositories** (Settings -> Network, on by default, second row). Turn both off and
+data** (Settings -> Game, on by default, first row below), and only while it reads game data,
+and **patch repositories** (Settings -> Online and privacy, on by default, second row). Turn both off and
 the app's own code makes **no network request**. Each other item below is off until you turn it
-on in Settings -> Network (the setup wizard's Preferences step names the patch repositories
+on in Settings -> Online and privacy (the setup wizard's Preferences step names the patch repositories
 switch and asks about Check for updates and Connect StarOrg Tools, with both off unless you
 switch them on):
 
 | Setting | What is sent, to whom |
 |---|---|
-| Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build (Settings -> Game data, **on** by default) | Only when the app reads game data it has not cached yet (**Read game data**, or a screen that needs a dataset), or, once per app start and in the background, game data it downloaded from there before (one request for the build's tag, `git/ref/tags/<build>`, to see whether that build was published again; only when it was do the requests below follow): `api.github.com` is asked whether the public repo `voidput/sc-gamedata-dumps` has a release for the exact game build you have installed (the request names the game build number, e.g. `4.10.201.48085`, and nothing else about you), then for that tag's commit, its revision tag (e.g. `4.10.201.48085-r3`) and file list, and `raw.githubusercontent.com` for the data files the app can use. These are public files; the requests send only the app name and version as the user agent: no account, token, install id, file path or anything about you or your game. The repository is first checked by its GitHub id (a renamed repository, or another one under its name, is refused) and no redirect is followed. Each file is checked by checksum and shape before it is used; no match, a failed check or no network and the data is read from `Data.p4k` on this computer as before. The game text (`global.ini`) is always read from `Data.p4k`. Turn the switch off (stored as `[data] prebuilt_dumps = false` in `config.toml`) to never make these requests; datasets downloaded before are then read from `Data.p4k` again. The command-line tool and the MCP server never make these requests. The app shows a one-time notice about this after the first Read game data. |
-| Download patches from patch repositories (Settings -> Network, **on** by default) | Text fixes from public GitHub repositories of patch files. Per repository and check: `api.github.com` is asked for the repository's public record (its id and name) and its newest commit; only when that commit is new, for two folder listings (the root and `patches/`), and `raw.githubusercontent.com` for the patch files (`patch-repo.toml` and `patches/*.patch.toml`, nothing else in the repository). When: at app start (in the background; not on the first run, where the setup wizard names the switch), when you open Patches, on **Check now**, on **Fetch** in the Add repository dialog or **Review** of a repository added from the command line, and when you switch a repository on; the automatic checks at most every 6 hours per repository (30 minutes after a failed one); none at all, Check now included, while GitHub's request limit is used up. The requests name only the repository (and, for files, the commit and the file's path) and send only the app name and version as the user agent: no token, no account, no install id and nothing about you or your game. The host is always GitHub, also for a repository you add. Until you add one, the official repository (`voidput/starorg-codex-patches`) is the only one asked; the app shows a one-time notice before its first check after an update. Downloaded files are checked by hash and size and kept in `<data>/patch-repos/`; they hold text only (no code, no game data edits). No redirect is followed. Turn the switch off (stored as `[patch_repos] download = false` in `config.toml`) to never make these requests; patches already downloaded keep applying. A repository's own switch (Patches screen) stops requests for that one only. The command-line tool and the MCP server never make these requests. |
+| Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build (Settings -> Game, **on** by default) | Only when the app reads game data it has not cached yet (**Read game data**, or a screen that needs a dataset), or, once per app start and in the background, game data it downloaded from there before (one request for the build's tag, `git/ref/tags/<build>`, to see whether that build was published again; only when it was do the requests below follow): `api.github.com` is asked whether the public repo `voidput/sc-gamedata-dumps` has a release for the exact game build you have installed (the request names the game build number, e.g. `4.10.201.48085`, and nothing else about you), then for that tag's commit, its revision tag (e.g. `4.10.201.48085-r3`) and file list, and `raw.githubusercontent.com` for the data files the app can use. These are public files; the requests send only the app name and version as the user agent: no account, token, install id, file path or anything about you or your game. The repository is first checked by its GitHub id (a renamed repository, or another one under its name, is refused) and no redirect is followed. Each file is checked by checksum and shape before it is used; no match, a failed check or no network and the data is read from `Data.p4k` on this computer as before. The game text (`global.ini`) is always read from `Data.p4k`. Turn the switch off (stored as `[data] prebuilt_dumps = false` in `config.toml`) to never make these requests; datasets downloaded before are then read from `Data.p4k` again. The command-line tool and the MCP server never make these requests. The app shows a one-time notice about this after the first Read game data. |
+| Download text fixes from patch repositories (Settings -> Online and privacy, **on** by default) | Text fixes from public GitHub repositories of patch files. Per repository and check: `api.github.com` is asked for the repository's public record (its id and name) and its newest commit; only when that commit is new, for two folder listings (the root and `patches/`), and `raw.githubusercontent.com` for the patch files (`patch-repo.toml` and `patches/*.patch.toml`, nothing else in the repository). When: at app start (in the background; not on the first run, where the setup wizard names the switch), when you open Patches, on **Check now**, on **Fetch** in the Add repository dialog or **Review** of a repository added from the command line, and when you switch a repository on; the automatic checks at most every 6 hours per repository (30 minutes after a failed one); none at all, Check now included, while GitHub's request limit is used up. The requests name only the repository (and, for files, the commit and the file's path) and send only the app name and version as the user agent: no token, no account, no install id and nothing about you or your game. The host is always GitHub, also for a repository you add. Until you add one, the official repository (`voidput/starorg-codex-patches`) is the only one asked; the app shows a one-time notice before its first check after an update. Downloaded files are checked by hash and size and kept in `<data>/patch-repos/`; they hold text only (no code, no game data edits). No redirect is followed. Turn the switch off (stored as `[patch_repos] download = false` in `config.toml`) to never make these requests; patches already downloaded keep applying. A repository's own switch (Patches screen) stops requests for that one only. The command-line tool and the MCP server never make these requests. |
 | Check for updates (not in the Microsoft Store version) | One request to `api.github.com` for the list of releases, at most once a day plus when you press Check now. It sends only the app name and version as its user agent: no account, token or install id. Installing an update downloads the release files from `github.com`. |
-| Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
-| Download UEX market data | Nothing until you press **Fetch now** (Settings -> Network, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. |
-| Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets screen asks `api.github.com` for the release list of `voidput/sc-gamedata-dumps`, and **Download** fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
+| Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> Online and privacy -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
+| Download UEX market prices | Nothing until you press **Fetch now** (Settings -> Online and privacy, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. |
+| Share live telemetry with a relay (Live telemetry -> Relay settings, off by default) | Not in this version: release builds contact no relay at all. When it returns: nothing until you turn it on, type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
+| Telemetry bridge (Settings -> Advanced -> Experimental, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
+| Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
 Corp). GitHub's privacy statement covers what GitHub logs; UEX Corp's covers `uexcorp.space`.
 
 ### StarOrg Tools
 
-Settings -> StarOrg Tools -> Environment picks the one host the app talks to: `starorg.tools` or
+Settings -> Online and privacy -> StarOrg Tools -> Environment picks the one host the app talks to: `starorg.tools` or
 `dev.starorg.tools`. Switching signs you out of the other: its token is removed here, and revoked
 there when "Connect StarOrg Tools" is on and the host answers. Changing the environment with
 `starorg-codex sync set` signs the old one out the same way the next time the app opens StarOrg
@@ -84,7 +93,7 @@ Tools.
   stays valid on the server until it expires; the app log says which happened. To end it there,
   sign out again with the switch on, or use "Sign out everywhere" on StarOrg Tools. Signing in
   again revokes the previous token on the server the same way before the new one replaces it.
-- **What to sync** (Settings -> StarOrg Tools), one switch each, also read by the command-line
+- **What to sync** (Settings -> Online and privacy -> StarOrg Tools), one switch each, also read by the command-line
   tool (`starorg-codex sync status`):
 
 | Switch (default) | What is sent, to the chosen host |
@@ -105,12 +114,12 @@ The Microsoft Store version never checks GitHub: the Store installs its updates.
 **Support, Buy me a coffee and Patreon** (footer and Footer -> About) open `discord.gg`,
 `buymeacoffee.com` or `patreon.com` in your browser, only when you click them. The app itself
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
-link next to the UEX token (Settings -> Network) works the same way. The app can open only these
+link next to the UEX token (Settings -> Online and privacy) works the same way. The app can open only these
 four fixed addresses.
 
 ## Local MCP server (experimental, off by default)
 
-Settings -> Experimental -> Local MCP server, and the command `starorg-codex mcp`, let an AI
+Settings -> Advanced -> Experimental -> Local MCP server, and the command `starorg-codex mcp`, let an AI
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
 - It makes no network request, unless you start the command-line server with `--online`
@@ -136,7 +145,7 @@ assistant on your computer ask read-only questions about your game data ([detail
 
 ## Live telemetry (experimental, off by default)
 
-Settings -> Experimental -> Live telemetry reads Star Citizen's own live data (vitals, ship,
+Settings -> Advanced -> Experimental -> Live telemetry reads Star Citizen's own live data (vitals, ship,
 fuel, shields) from the game's local service while you play, for 5.0 builds and newer
 ([details](user-guide.md#live-telemetry)). The app still collects nothing. The screen and its
 Settings section say so in one line: "Live data comes from your own game on this PC, through
@@ -146,15 +155,23 @@ panels (Events, People, Sessions) each say theirs: "Read from the game's own log
 PC. Nothing leaves this PC."
 
 - It talks only to `127.0.0.1` on this computer (any other address is refused) and only while
-  the switch is on and the Live telemetry screen is open. It makes no network request.
+  the switch is on and the Live telemetry screen is open. It makes no network request. The
+  one exception is the **Telemetry bridge** (`[bridge]` in `config.toml`, off by default):
+  while it and Live telemetry are both on, the stream (and, with Read Game.log events on,
+  the Game.log reader) of the channel that carries the telemetry line also runs with the
+  screen closed, from the app's start until you turn either switch off or quit. Its frames
+  stay in memory like the screen's, and a stream that runs only for the bridge is never
+  recorded, even with Record sessions on. What the bridge serves, and to whom, is
+  [below](#telemetry-bridge-off-by-default).
 - Frames are shown and then dropped, unless you turn on **Record sessions** (below): nothing
   is logged or sent anywhere. The screen's graphs keep the last 10 minutes of a few values
   (speed, G, fuel, hull, shields, health, oxygen) in memory while the app runs; they are never
   written to disk. Activity notes only the switch changes (on or off, the port, whether game
-  actions are allowed, Game.log events on or off, People and Shard history on, Record sessions
+  actions are allowed, Game.log events on or off, People, Shard history and Missions on, Record sessions
   on or off), each start and stop, which cached schema a start used or why there was none (that
   reason can name the path of the game's exe), that Game.log events are being read, each
-  replay started and recording deleted (by file name), that the shard history was cleared, and
+  replay started and recording deleted (by file name), that the shard history or the mission
+  history was cleared, and
   the name and result of each game action pressed. None of these lines carries a log line,
   a shard, a handle or an address.
 - **Record sessions** (its own switch, off by default; turning on Metrics never turns it on)
@@ -163,7 +180,7 @@ PC. Nothing leaves this PC."
   `~/.local/share/starorg-codex/`). A file holds what the game sent in those frames: your
   in-game state (vitals, ship, position), the channel and the build's schema name; no account,
   no address. At most 20 files and 256 MB in all (64 MB each); the oldest go first. Settings ->
-  Storage counts them, the Live telemetry screen lists, replays and deletes them, and turning
+  Storage and help counts them, the Live telemetry screen lists, replays and deletes them, and turning
   the switch off ends a recording at once. They never leave the computer: share one only if you
   mean to.
 - Turning it on writes one line to the chosen channel's `USER.cfg`
@@ -173,11 +190,14 @@ PC. Nothing leaves this PC."
   takes them out everywhere. The app never sets the launcher's environment variables; it shows
   you how.
 - To read the stream it reads the layout of the game's service from that channel's own
-  `Bin64/StarCitizen.exe` and keeps it in the app's cache folder (Settings -> Storage, the last
+  `Bin64/StarCitizen.exe` and keeps it in the app's cache folder (Settings -> Storage and help, the last
   3 builds). No game file is shipped with the app.
 - "Metrics + actions" (a separate choice, not the default) lets the app press game inputs the game lists
-  as triggerable, only when you press a button. The first press of each app session asks
-  first, and the dangerous actions (self destruct, eject, power off...) ask every time.
+  as triggerable, only when you press a button, or, with the Telemetry bridge's own **Allow
+  key presses from the bridge** switch on as well (off by default), when a program on this PC
+  asks the bridge to ([below](#telemetry-bridge-off-by-default)). On the screen, the first
+  press of each app session asks first, and the dangerous actions (self destruct, eject, power
+  off...) ask every time.
 - Notifications (alerts on low fuel, shields, hull...) are their own choice, off by default;
   choosing Metrics does not turn them on. They are worked out on this computer from the frames
   above. The last 50 are kept in memory for the screen's Alerts panel and are gone when the app
@@ -187,10 +207,11 @@ PC. Nothing leaves this PC."
   speech service is never used, so with no local voice nothing is spoken. The choice and your
   rule changes are saved in `config.toml`.
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
-  `Game.log` on this computer while the Live telemetry screen is open: read only, the bytes
-  the game added since the last read, twice a second. What it shows (session, shard and
-  region, star system, quantum route, zone notices, ship classes nearby, deaths and respawns)
-  lives in memory and goes when the screen closes; nothing of it is written or sent. The server address, port and session ids in the log are never read into the
+  `Game.log` on this computer while the Live telemetry screen is open (or, with the Telemetry
+  bridge on, while its stream runs; see above): read only, the bytes the game added since the
+  last read, twice a second. What it shows (session, shard and region, star system, quantum
+  route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
+  the stream stops; nothing of it is written or sent. The server address, port and session ids in the log are never read into the
   app at all, and a disconnect line (which also names addresses, a session and your handle) is
   only classified, never kept. This is separate from "Import blueprints from Game.log", which
   reads only the blueprint lines.
@@ -202,8 +223,8 @@ PC. Nothing leaves this PC."
   channel's own `logbackups/*.log` (the newest 40, each once, read only, at most 128 MB of
   each, a few MB at a time, never held open). With it off, no row is written and no backup is
   opened. No address, port, session id, handle or raw log line is in it. At most 2000 rows and
-  2 MB; the oldest go first. Settings -> Storage counts it; **Clear** (in the Sessions panel or
-  Settings -> Storage) empties it for good: the file keeps only when you cleared it, and no
+  2 MB; the oldest go first. Settings -> Storage and help counts it; **Clear** (in the Sessions panel or
+  Settings -> Storage and help) empties it for good: the file keeps only when you cleared it, and no
   session that started before then is added again, even when the same Game.log or one of its
   backups is read again. Activity notes only that it was cleared.
 - **People** (another switch under it, off by default) also keeps the player handles Game.log
@@ -213,6 +234,190 @@ PC. Nothing leaves this PC."
   closing too), are never written to a file, never go into Activity, and every handle held is
   replaced with `<handle>` in a diagnostics report. There is no online lookup of handles or
   orgs.
+- **Missions** (another switch under it, off by default) also follows the contracts Game.log
+  names: accepted, shared by someone else, completed, failed, abandoned or withdrawn, with
+  their title, contract name, giver, type and objectives, and per session how many of each,
+  how many connections dropped and how many inventory requests failed. That view stays in
+  memory while the reader runs (at most 500 finished contracts). The game's mission ids stay
+  inside the reader: each contract is known by a short code made from its id that cannot be
+  turned back into it. The player name the end, comms and inventory lines carry is never
+  read, and no amount or wallet balance is taken from them. A contract's title is kept as the
+  game wrote it, and the game can put a player's name in it (the target of a bounty, for
+  example): titles stay in memory only, for the panel, and are never written to a file. A
+  synthesised row for the tracked contract has no giver. After 5 minutes with Game.log quiet
+  and no live frame the game counts as closed and the open contracts go. None of it goes
+  into Activity or a diagnostics report, and none of it reaches the relay. The telemetry bridge serves only the server health worked out from
+  it (below).
+- **Server health** (with Missions on) is worked out from Game.log only: the share of
+  inventory requests that failed in the last 5 minutes, connections dropped in the last hour
+  and whether the backend hub link is down. It is a level, a score from 0 to 100 and up to
+  three short reasons, kept in memory only. The telemetry bridge serves it (and nothing else
+  of the missions) at `/api/missions`, for a Stream Deck key; no shard name, address or
+  disconnect reason is in it.
+- **Mission history** (written only while Missions is on): each contract that ended is saved
+  as one row in one file in the app's data folder (`telemetry/missions/runs.json`): its short
+  code, contract name and type, when it was accepted and ended, how long it took, the result
+  and whether it was someone else's contract. No mission id, title (the game's title can name
+  a player), player name, giver, shard, address, amount, payout or wallet balance is in it; a
+  title in a file written by an earlier version is dropped when the file is next read. The
+  list shows each row with the contract's in-game title from the channel's game data instead,
+  when that is on this computer. A file that cannot be read is not written over while the app
+  runs. The older logs of the channel in
+  `logbackups` (the newest 40, each read once, at most 128 MB of each) are read in the same way
+  on this computer; the file notes each one read by its name and size only, so it is not read
+  again. The same contract read again (the
+  reader starting over, the same Game.log read again) stays one row; a later end of it
+  replaces the row. At most 2000 rows and 1 MB; the oldest go first. Settings -> Storage and help counts
+  it; **Clear mission history** there empties it for good: the file keeps only when you
+  cleared it and the names and sizes of the older logs already read in, and no contract that
+  ended before then is added again, nor shown again in the running view. A file of a newer
+  format, or one that could not be read, is not cleared: Clear says so. Activity notes only that it was cleared. Missions off writes nothing more and
+  leaves the file as it is.
+- **Mission cooldowns** (with Missions on) are worked out each time they are asked for, from
+  the mission history, the open contracts, the channel's game data already on this computer
+  and your own `[mission_cooldowns]` entries in `config.toml`. Nothing about them is saved,
+  logged, sent to the relay or the telemetry bridge, or looked up online.
+- **Tracked contract and mission details** (with Missions on) are added to the open contracts
+  each time the view is asked for, and nothing about them is saved. The contract you track in
+  the game comes from the latest live telemetry frame (its title, objective, objective counts
+  and end time; never its giver; the game's contract id is only compared, in a one-way code, and never kept or
+  shown). Details and blueprint rewards come from the channel's game data already on this
+  computer and the owned blueprints the app already keeps for that channel: no other program
+  is run and nothing is looked up online. None of it goes into Activity, a diagnostics report,
+  the relay or the telemetry bridge.
+- **Wallet changes and payouts** (with Missions on and the game's live telemetry running) are
+  worked out from the wallet balance in each live frame and kept in memory only, for the
+  current server connection: how much came in, how much went out, the difference over time,
+  and which finished contract a rise belongs to (a rise up to 2 minutes after one of your own
+  completed contracts ended is its payout, each contract once; an estimate, as a sale or
+  refund in that window counts too). The balance itself is used
+  only to work out the next change: it is never saved, shown, logged, put in Activity or a
+  diagnostics report, or sent to the relay or the telemetry bridge. The changes and payouts
+  are not saved either (the mission history has no amount): they are gone when the app
+  closes, Missions is turned off or the reader starts over.
+
+## Telemetry bridge (off by default)
+
+Settings -> Advanced -> Experimental -> **Telemetry bridge** serves your live telemetry over plain HTTP to
+programs on this PC, such as Stream Deck keys (the OpenDeck plugin) and the Edge Dash plugin
+([details](telemetry-bridge.md)). It is off until you turn it on; then the choice and the port
+are saved in `config.toml` (`[bridge]`) and it comes back at the next start.
+
+- It listens on `127.0.0.1` only (port 8765 unless you change it), and only while the bridge
+  switch and Live telemetry are both on. It stops when either goes off and when the app quits.
+  Other computers cannot reach it. It makes no network request of its own.
+- **Any program on this PC can read it, without a password.** The clients it is made for cannot
+  send one. A check on the request's host and origin stops web pages in your browser from
+  reading it through a name of their own, but a program you run can. Settings says this next
+  to the switch.
+- What it serves: the frames the game sends, the stream's state, game events, the debounced
+  context, ship capabilities from game data, the graphs' last 180 s, the alerts (only while
+  Notifications is on), and, with Read Game.log events on, the public session (channel, build,
+  shard and region, star system, queue, hub link, disconnect causes) and the zone and nearby
+  ship classes. A program that reads it may store it or send it on; that is up to that
+  program, not the app.
+- **The frames are served as the game sends them, apart from two fields** (below). So they
+  carry your vitals, ship, position, location, fuel, shields and CrimeStat, and also: the
+  mission you track (its id, title, giver and objective text, which can name another player),
+  your ship's name and your seat's name (which can end in the game's id for that ship or seat,
+  and on newer builds the ship's name can be one you chose), the shard's id and name, and the
+  game's clock.
+- The game protects its telemetry with a passphrase (5.0.203 and newer). The app reads that
+  passphrase only to talk to the game; the bridge never serves it, but serves the data it
+  unlocks to local programs without any secret of their own.
+- Never served: your wallet balance and player name (both removed from every frame, always),
+  the People list of handles Game.log names, the server address, port and session ids (never
+  read into the app), the mission and stats pages, and every mission detail apart from the
+  server health. A name in the tracked mission's text
+  is served, because the frame carries it.
+- While the bridge is on, the game stream keeps running with the Live telemetry screen
+  closed. So, each only if its own switch is on, Telemetry relay sharing, same-PC alerts and
+  shard history keep running with the screen closed too.
+- **Key presses** (`POST /api/trigger`): refused unless **Allow key presses from the bridge**
+  (its own switch, off by default, saved as `[bridge] allow_triggers`) and **Allow game
+  actions** in Live telemetry are both on. Then **any program on this PC can press the game
+  keys the game lists, without a password**; Settings says this under the switch. The
+  dangerous actions (self destruct, eject, emergency exit, power off, thrusters off, quantum
+  drive, jettison cargo) are refused unless you ticked that exact action in Settings (saved as
+  `[bridge] approved`, none by default) and the program confirms each press. Presses go
+  through the same checks as the screen's buttons (only listed actions, one press of an
+  action at a time, at most one a second). With the synthetic stream nothing reaches a game;
+  during a replay nothing is sent.
+- Nothing it serves is written to a file. Activity notes that the bridge started listening
+  (with its loopback port), stopped, or could not start (for example "port in use"), a change
+  of the key-press switch or the ticked actions, and each key press request with the action
+  name and whether it was done or refused. After one refused request, further refusals for
+  10 seconds are counted into one line instead of one line each, so a flood of refused
+  requests (from a web page, say) cannot push your own history out of Activity. It never notes
+  a read, a client or what was read, and no shard, handle or address.
+
+## Telemetry relay (off by default)
+
+**Not in this version:** release builds of this version leave sharing with a relay out (no relay control, nothing sent to a relay, `starorg-codex://relay/join` links ignored; settings or a sign-in kept by a test build stay unused); the rest of this section describes it for when it returns.
+
+A team can host its own relay (a small server, for example sc-tel-relay) so its members see
+each other's ship and vitals. Sharing with one is the only way live telemetry leaves the PC,
+and it needs every one of these, each set by you:
+
+1. Live telemetry is on and is streaming the game itself. The practice stream of the mock and a
+   replay of a recording are never sent. With the Telemetry bridge on, the stream (and so
+   sharing) runs from app start even with the Live telemetry screen closed.
+2. The relay switch is on (stored as `[relay] enabled` in `config.toml`; off by default).
+3. A relay address you typed (empty by default; the app suggests no host). `wss://` or
+   `https://` only; `ws://` and `http://` only for an address on this computer.
+4. A room, with its password or the invite from a join link.
+5. A sign-in to that relay: its Discord sign-in in your browser (others in the room see your
+   Discord user id and the name the relay shows), or a client token you paste from the
+   relay's page.
+6. At least one data group switched on. Every group is off by default.
+
+Miss any one and the app opens no data connection. Turning one off closes the connection at once;
+so do the game stream ending (after about 15 seconds without the game's service) and closing
+the app.
+
+**Signing in** contacts the relay only when you click **Sign in** (this works with the switch
+off): your browser opens `<relay>/auth/login` with a one-time port, state and challenge, and the
+app sends one HTTPS request to that relay to exchange the code the browser hands back for a
+token. While sharing, about 5 minutes before the token expires, the app sends one more request
+to that relay to renew it; that request carries the token. Nothing else goes to the relay
+outside the data connection. Pasting a token instead sends nothing until sharing starts.
+
+**What is sent**: only the fields of the groups you switched on, copied from each live frame
+one by one (Settings lists them next to each switch and shows the next message as it would
+leave the PC):
+
+| Group | Fields |
+|---|---|
+| Ship | ship class, hull, shield level, shield generators and power plants on, hydrogen and quantum fuel, the ship's display name from Game.log |
+| Pilot | health, oxygen, heart rate, crew role, operator mode, breathable atmosphere |
+| Flight (with Ship only) | speed, boost, master mode, landed, gear |
+| Location (needs Game.log events) | the zone text and armistice from Game.log, the star system |
+| Crime, Contract | nothing yet: the relay's page reads neither, so they send nothing even when on |
+
+With each message go the relay protocol's own parts: the room name, the name you show in the
+room (your sign-in's name unless you set one), the list of groups shared and your token (sent
+to that relay only, to sign in).
+
+**Never sent, whatever is on**: other players' handles (People, the names nearby), your wallet
+balance, entity ids, the server address, shard and session ids, the raw frame, game actions.
+
+**Where the secrets are**: the relay's token and the room password or invite live in the OS
+keyring (or, when there is none, files only your user can read in the app's config folder),
+each tied to the relay (and room) it was given for, so a changed address never receives them.
+They are never in `config.toml`, the Activity log, an error, a diagnostics report or the
+window. **Sign out** deletes the token; a renewal or a browser sign-in still under way at that moment is discarded and never brings it back. If the keyring refuses to delete it (for example, it is locked and you dismiss the unlock prompt), Sign out says it could not remove the sign-in rather than pretending it did. **Stop sharing** keeps it, so you can start again without signing in. A join link
+(`starorg-codex://relay/join?...`) only fills in the address, room and invite after you
+confirm; it never turns on Live telemetry, the relay or a group and never carries a token.
+When sharing is on and the link names another relay or room, accepting it turns sharing off:
+nothing goes to the new room until you turn sharing on again.
+
+**Activity** notes when sharing starts and stops (with the relay's host and the groups, never
+the room, password or token), the sign-in and sign-out, connects, refusals and renewals. Each of
+these lines names the relay's host; none names your Discord account or the name in the room.
+A diagnostics report copies the last Activity lines, so it can show the relay's host.
+
+Like any connection, the relay sees your IP address; what it keeps is up to whoever runs it.
+The command-line tool and the MCP server never connect to a relay.
 
 ## Things outside the app
 

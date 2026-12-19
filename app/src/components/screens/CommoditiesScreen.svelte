@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Commodities | Mining: one screen on two tabs (the sidebar's Commodities and Mining entries
-   * open it on either; `?screen=mining` deep-links the second), sharing the search.
+   * Commodities and Mining: one screen for two sidebar entries (`tab` is the screen id, so
+   * `?screen=mining` deep-links the second); there is no switch inside the list. They share the
+   * search, and each detail links to the other (Open in Mining, the commodity from a mineral).
    *
    * Commodities: every tradable resource of the channel's build. Left, the list by group
    * (`Metal > Unrefined Ores`) with a search and group chips, windowed (only the rows in view
@@ -20,6 +21,8 @@
    */
   import { untrack } from 'svelte';
   import Boxes from '@lucide/svelte/icons/boxes';
+  import Gem from '@lucide/svelte/icons/gem';
+  import Settings from '@lucide/svelte/icons/settings';
   import Search from '@lucide/svelte/icons/search';
   import Info from '@lucide/svelte/icons/info';
   import Download from '@lucide/svelte/icons/download';
@@ -31,6 +34,8 @@
   import ReadProgress from '@/components/common/ReadProgress.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
+  import Empty from '@/components/common/Empty.svelte';
+  import FilterChip from '@/components/common/FilterChip.svelte';
   import CommodityDetailView from '@/components/commodities/CommodityDetailView.svelte';
   import MiningDetailView from '@/components/commodities/MiningDetailView.svelte';
   import MiningPlaceView from '@/components/commodities/MiningPlaceView.svelte';
@@ -41,7 +46,8 @@
   import { filterMinerals, filterPlaces, GRADE_LABEL, gradeTone, KINDS, kindLabel, sortMinerals, type MineralSort, type MiningKind } from '@/lib/mining';
   import { pctText } from '@/lib/sources';
   import type { CommoditiesTab } from '@/lib/nav';
-  import { uexAgeDays, uexAgeText } from '@/lib/shops';
+  import { uexAgeDays } from '@/lib/shops';
+  import { priceAgeText, STALE_DAYS } from '@/lib/commodityDetail';
   import { fetchUexNow } from '@/lib/uex';
   import { int } from '@/lib/format';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -52,10 +58,6 @@
 
   /** Fixed row height (px) of the windowed list: headers and rows alike. */
   const ROW = 30;
-  const TABS: { id: CommoditiesTab; label: string; hint: string }[] = [
-    { id: 'commodities', label: 'Commodities', hint: 'Every tradable resource: forms, quality, cargo, kiosk prices' },
-    { id: 'mining', label: 'Mining', hint: 'Every mineable resource: quality by place, best rolls, rock, difficulty' },
-  ];
   const SORTS: { id: MineralSort; label: string; hint: string }[] = [
     { id: 'name', label: 'Name', hint: 'By name' },
     { id: 'quality', label: 'Best quality', hint: 'Highest chance of a roll at 700 or more (best place) first' },
@@ -98,6 +100,9 @@
   let mViewH = $state(480);
 
   const uexOn = $derived(!!app.settings?.network.uex);
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  /** `Metal › Unrefined Ores`: the group path as the list headers show it. */
+  const pathText = (label: string) => label.replaceAll(' > ', ' › ');
   $effect(() => {
     if (tab === 'mining') miningOpened = true;
   });
@@ -245,7 +250,7 @@
   });
 
   const detail = $derived(info?.commodity && info.commodity.id === current ? info.commodity : null);
-  const age = $derived(uexAgeText(dir?.market.fetched));
+  const age = $derived(priceAgeText(dir?.market.fetched));
   const ageDays = $derived(uexAgeDays(dir?.market.fetched));
 
   /** Keep row `id` in view. */
@@ -373,7 +378,13 @@
     }
   }
 
-  const CHIP = 'focus-visible:ring-ring/60 inline-flex h-6 items-center gap-1.5 rounded-full border px-2 text-[12px] outline-none focus-visible:ring-2';
+  /** Inset focus ring of the lists and their rows (the list panel clips an outer ring). */
+  const LIST_FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset';
+  /** A small tag beside a list row's name. */
+  const TAG = 'shrink-0 rounded-full border px-1.5 text-[10.5px] leading-4 font-medium';
+  const stale = $derived(ageDays !== null && ageDays > STALE_DAYS);
+  /** The info line's price-source button: downloads off -> Online settings, else download or update. */
+  const priceAction = $derived<'network' | 'fetch' | null>(!uexOn ? (stale || !dir?.market.loaded ? 'network' : null) : 'fetch');
 </script>
 
 {#if error}
@@ -386,10 +397,10 @@
     <Skeleton class="h-80 w-full" />
   </div>
 {:else if dir.state === 'no-channel'}
-  <FullEmpty icon={Boxes} title="No game channel">Commodities come from a channel's game data. Set up an install on Home first.</FullEmpty>
+  <FullEmpty icon={tab === 'mining' ? Gem : Boxes} title="No game channel yet">Set one up on Home first.</FullEmpty>
 {:else if dir.state === 'not-read'}
-  <FullEmpty icon={Boxes} title="Game data not read yet">
-    The commodities, where they are mined and their quality come from the game data of {app.target?.channel ?? 'the channel'}. Nothing is written to the game; the first read of a build takes a minute or two.
+  <FullEmpty icon={tab === 'mining' ? Gem : Boxes} title="Game data of {app.target?.channel ?? 'this channel'} not read yet">
+    Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target?.channel ?? 'the channel'} on Home first.{/if}
     {#snippet actions()}
       <Button disabled={reading || !app.channel?.set_up} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
@@ -401,55 +412,60 @@
 {:else}
   <div class="grid gap-3">
     {#if tab === 'commodities'}
-      <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" role="note">
-        <Info class="size-3.5 shrink-0" aria-hidden="true" />
-        <span>{int(dir.commodities.length)} commodities{dir.build ? ` · ${dir.build}` : ''}</span>
-        <span aria-hidden="true">·</span>
+      <div class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]" role="note">
+        <span class="inline-flex items-center gap-2 whitespace-nowrap">
+          <Info class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{int(dir.commodities.length)} commodities{#if dir.build}{' · '}{dir.build}{/if}</span>
+        </span>
         {#if dir.market.loaded}
-          {#if age}<span class={cn(ageDays !== null && ageDays > 14 && 'text-warning')} title={dir.market.fetched ?? undefined}>{age}{ageDays !== null && ageDays > 14 ? ` (${ageDays} days old)` : ''}</span>{/if}
-          <span>Kiosk prices are player-reported</span>
+          <span class={cn('whitespace-nowrap', stale && 'text-warning')} title={dir.market.fetched ?? undefined}>{age ? `UEX prices from ${age}` : 'UEX prices'}</span>
         {:else}
-          <span>No UEX kiosk prices{uexOn ? '' : ' (Settings -> Network)'}</span>
+          <span class="whitespace-nowrap">{uexOn ? 'Kiosk prices not downloaded yet' : 'Kiosk prices are off'}</span>
         {/if}
-        {#if uexOn}
-          <Button variant="ghost" size="sm" class="ml-auto h-6" onclick={fetchNow} disabled={fetching}>
+        {#if priceAction === 'network'}
+          <Button variant="outline" size="sm" class="h-7" onclick={networkSettings}><Settings aria-hidden="true" /> Online settings</Button>
+        {:else if priceAction === 'fetch'}
+          <Button variant="outline" size="sm" class="h-7" onclick={fetchNow} disabled={fetching}>
             {#if fetching}<LoaderCircle class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{:else}<Download aria-hidden="true" />{/if}
-            Fetch now
+            {fetching ? 'Updating…' : dir.market.loaded ? 'Update prices' : 'Download prices'}
           </Button>
         {/if}
-      </p>
+        {#if dir.market.loaded}<span class="whitespace-nowrap">Prices are player-reported</span>{/if}
+      </div>
     {:else}
       <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" role="note">
-        <Info class="size-3.5 shrink-0" aria-hidden="true" />
         {#if mdir?.state === 'ready'}
-          <span>{int(mdir.minerals.length)} mineable resources{mdir.build ? ` · ${mdir.build}` : ''}</span>
-          <span aria-hidden="true">·</span>
-          <span>Shares of rolls at 700 or more, difficulty and the ship comparison are estimates, with their inputs</span>
+          <span class="inline-flex items-center gap-2">
+            <Info class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{int(mdir.minerals.length)} mineable resources{mdir.build ? ` · ${mdir.build}` : ''}</span>
+          </span>
+          <span><span aria-hidden="true">·{' '}</span>Quality shares and difficulty are estimates</span>
           {#if notRead.length}
-            <span aria-hidden="true">·</span>
-            <span class="text-warning">Not read yet: {notRead.join(', ')}</span>
+            <span class="text-warning"><span class="text-muted-foreground" aria-hidden="true">·{' '}</span>Not read yet: {notRead.join(', ')}</span>
             <Button variant="ghost" size="sm" class="ml-auto h-6" disabled={reading || !app.channel?.set_up} onclick={readGameData}>
               <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
               {reading ? 'Reading game data…' : 'Read game data'}
             </Button>
           {/if}
         {:else}
-          <span>Mining data</span>
+          <span class="inline-flex items-center gap-2"><Info class="size-3.5 shrink-0" aria-hidden="true" /> Mining data</span>
         {/if}
       </p>
     {/if}
 
-    <div class="grid items-start gap-3 lg:grid-cols-[minmax(15rem,21rem)_minmax(0,1fr)]">
-      <section class="bg-card flex min-h-0 flex-col rounded-lg border" aria-labelledby="commodities-list-title">
+    <!-- List beside the detail from 40rem of content width (a container query, not the window's);
+         narrower they stack and the list is capped so the detail stays near. -->
+    <div class="@container">
+    <div class="grid items-start gap-3 @min-[40rem]:grid-cols-[minmax(13rem,15rem)_minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(15rem,21rem)_minmax(0,1fr)]">
+      <section class="bg-card flex min-h-0 min-w-0 flex-col rounded-lg border @min-[40rem]:sticky @min-[40rem]:top-0" aria-labelledby="commodities-list-title">
         <h2 id="commodities-list-title" class="sr-only">{tab === 'mining' ? 'Mineable resources' : 'Commodities'}</h2>
         <div class="grid gap-2 border-b p-2.5">
-          <Segmented size="sm" ariaLabel="Commodities or mining" class="justify-self-start" options={TABS} value={tab} onchange={setTab} />
           <div class="relative">
             <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden="true" />
             <Input
               type="search"
               aria-label={tab === 'mining' ? 'Search minerals' : 'Search commodities'}
-              placeholder={tab === 'mining' ? 'Search minerals or refined forms' : 'Search commodities or groups'}
+              placeholder={tab === 'mining' ? 'Search minerals or refined forms' : 'Search name or group'}
               class="h-8 pl-8"
               value={query}
               oninput={(e) => (query = (e.currentTarget as HTMLInputElement).value)}
@@ -458,33 +474,17 @@
           </div>
           {#if tab === 'commodities'}
             <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Group">
-              <button
-                type="button"
-                aria-pressed={activeGroup === ''}
-                class={cn(CHIP, activeGroup === '' ? 'border-primary bg-primary/15 text-foreground' : 'border-border hover:bg-muted text-muted-foreground hover:text-foreground')}
-                onclick={() => (group = '')}><span class={cn(activeGroup === '' && 'font-medium')}>All</span></button
-              >
+              <FilterChip pressed={activeGroup === ''} label="All" onclick={() => (group = '')} />
               {#each chips as c (c.group)}
                 {@const on = activeGroup === c.group}
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  class={cn(CHIP, on ? 'border-primary bg-primary/15 text-foreground' : 'border-border hover:bg-muted text-muted-foreground hover:text-foreground')}
-                  onclick={() => (group = on ? '' : c.group)}><span class={cn(on && 'font-medium')}>{c.group}</span><span class="mono text-muted-foreground text-[11px]">{c.count}</span></button
-                >
+                <FilterChip pressed={on} label={c.group} count={c.count} onclick={() => (group = on ? '' : c.group)} />
               {/each}
               <span class="text-muted-foreground ml-auto text-[11.5px]" aria-live="polite">{shown.length} of {dir.commodities.length}</span>
             </div>
           {:else}
             <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Mining kind">
               {#each KINDS as k (k.id)}
-                {@const on = mKind === k.id}
-                <button
-                  type="button"
-                  aria-pressed={on}
-                  class={cn(CHIP, on ? 'border-primary bg-primary/15 text-foreground' : 'border-border hover:bg-muted text-muted-foreground hover:text-foreground')}
-                  onclick={() => (mKind = k.id)}><span class={cn(on && 'font-medium')}>{k.label}</span></button
-                >
+                <FilterChip pressed={mKind === k.id} label={k.label} onclick={() => (mKind = k.id)} />
               {/each}
               <span class="text-muted-foreground ml-auto text-[11.5px]" aria-live="polite">{minerals.length} of {mdir?.minerals.length ?? 0}</span>
             </div>
@@ -494,13 +494,16 @@
         </div>
         {#if tab === 'commodities'}
           {#if !shown.length}
-            <p class="text-muted-foreground px-3 py-6 text-center text-[12px]">No commodity matches.</p>
+            <Empty class="px-3 text-[12px]">
+              No commodity matches.
+              <Button variant="link" size="sm" class="h-auto p-0 text-[12px]" onclick={() => ((query = ''), (group = ''))}>{query && activeGroup ? 'Clear filters' : query ? 'Clear search' : 'Show all groups'}</Button>
+            </Empty>
           {:else}
             <!-- Windowed: only the rows in view (plus a few) are in the DOM. -->
             <div
               bind:this={scroller}
               bind:clientHeight={viewH}
-              class="relative max-h-[calc(100vh-17rem)] min-h-48 overflow-y-auto outline-none"
+              class={cn('relative max-h-[40vh] @min-[40rem]:max-h-[calc(100vh-17rem)] min-h-48 overflow-y-auto', LIST_FOCUS)}
               role="listbox"
               tabindex="0"
               aria-label="Commodities by group"
@@ -513,7 +516,7 @@
                   {@const top = (win.first + k) * ROW}
                   {#if r.kind === 'header'}
                     <div class="eyebrow text-muted-foreground absolute inset-x-0 flex items-end px-3 pb-1" style:top="{top}px" style:height="{ROW}px" role="presentation">
-                      <span class="truncate">{r.label}</span><span class="mono ml-1.5 font-normal">{r.count}</span>
+                      <span class="truncate">{pathText(r.label)}</span><span class="mono ml-1.5 font-normal">{r.count}</span>
                     </div>
                   {:else}
                     {@const on = r.item.id === current}
@@ -529,8 +532,8 @@
                       onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), (picked = r.item.id))}
                     >
                       <span class={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-medium')} title={r.item.name}>{r.item.name}</span>
-                      {#if r.item.volatile}<span class="text-warning shrink-0 text-[10.5px]" title="Volatile cargo">volatile</span>{/if}
-                      {#if r.item.raw}<span class="text-muted-foreground shrink-0 text-[10.5px]" title="Refines into something">raw</span>{/if}
+                      {#if r.item.volatile}<span class={cn(TAG, 'border-warning/40 bg-warning/10 text-warning')} title="Volatile cargo: it can lose value or explode">Volatile</span>{/if}
+                      {#if r.item.raw}<span class={cn(TAG, 'text-muted-foreground')} title="Raw: refine it to get the refined form">Raw</span>{/if}
                     </div>
                   {/if}
                 {/each}
@@ -545,9 +548,16 @@
           </div>
         {:else if mView === 'place'}
           {#if !places.length}
-            <p class="text-muted-foreground px-3 py-6 text-center text-[12px]">{mdir.spawns_read ? 'No place matches.' : 'Not known yet: the mining spawns are not read (Read game data).'}</p>
+            {#if mdir.spawns_read && (query || mKind)}
+              <Empty class="px-3 text-[12px]">
+                No place matches.
+                <Button variant="link" size="sm" class="h-auto p-0 text-[12px]" onclick={() => ((query = ''), (mKind = ''))}>{query ? 'Clear search' : 'Show all kinds'}</Button>
+              </Empty>
+            {:else}
+              <Empty class="px-3 text-[12px]">{mdir.spawns_read ? 'No place in the mining data.' : 'Not known yet: read the game data to see the places.'}</Empty>
+            {/if}
           {:else}
-            <div class="max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto py-1" role="listbox" aria-label="Places">
+            <div class="max-h-[40vh] @min-[40rem]:max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto py-1" role="listbox" aria-label="Places">
               {#each placeGroups as g (g.system)}
                 <div class="eyebrow text-muted-foreground px-3 pt-2 pb-1" role="presentation">{g.system} <span class="mono font-normal">{g.places.length}</span></div>
                 {#each g.places as pl (pl.key)}
@@ -556,7 +566,7 @@
                     type="button"
                     role="option"
                     aria-selected={on}
-                    class={cn('flex w-full items-center gap-2 px-3 py-1 text-left', on ? 'bg-primary/15 text-foreground' : 'hover:bg-muted')}
+                    class={cn('flex w-full items-center gap-2 px-3 py-1 text-left', LIST_FOCUS, on ? 'bg-primary/15 text-foreground' : 'hover:bg-muted')}
                     onclick={() => (mPlace = pl.key)}
                   >
                     <span class={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-medium')}>{pl.place}</span>
@@ -567,13 +577,20 @@
             </div>
           {/if}
         {:else if !minerals.length}
-          <p class="text-muted-foreground px-3 py-6 text-center text-[12px]">{mdir.minerals.length ? 'No mineral matches.' : 'Not known: no mineable resource in this build\'s data.'}</p>
+          {#if mdir.minerals.length}
+            <Empty class="px-3 text-[12px]">
+              No mineral matches.
+              <Button variant="link" size="sm" class="h-auto p-0 text-[12px]" onclick={() => ((query = ''), (mKind = ''))}>{query && mKind ? 'Clear filters' : query ? 'Clear search' : 'Show all kinds'}</Button>
+            </Empty>
+          {:else}
+            <Empty class="px-3 text-[12px]">No mineable resource in this build.</Empty>
+          {/if}
         {:else}
           <!-- Windowed: only the rows in view (plus a few) are in the DOM. -->
           <div
             bind:this={mScroller}
             bind:clientHeight={mViewH}
-            class="relative max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto outline-none"
+            class={cn('relative max-h-[40vh] @min-[40rem]:max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto', LIST_FOCUS)}
             role="listbox"
             tabindex="0"
             aria-label="Mineable resources"
@@ -597,7 +614,7 @@
                   onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pickMineral(r.id))}
                 >
                   <span class={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-medium')} title={r.name}>{r.name}</span>
-                  {#if r.difficulty}<span class={cn('shrink-0 text-[10.5px]', gradeTone(r.difficulty))} title="Hardest place (estimate)">{GRADE_LABEL[r.difficulty].toLowerCase()}</span>{/if}
+                  {#if r.difficulty}<span class={cn('shrink-0 text-[10.5px]', gradeTone(r.difficulty))} title="Difficulty at the hardest place (estimate)">{GRADE_LABEL[r.difficulty]}</span>{/if}
                   <span class="text-muted-foreground shrink-0 text-[10.5px]" title="Mining kinds">{r.kinds.map(kindLabel).join(' ') || '–'}</span>
                   {#if mSort === 'quality'}<span class={cn('shrink-0 text-[10.5px] tabular-nums', r.best_high_uncertain && 'text-muted-foreground')} title={r.best_high_uncertain ? 'Best place: estimated share of rolls at 700 or more; only from places with a quality scale below 1 or an unknown curve, so it may be lower' : 'Best place: estimated share of rolls at 700 or more'}>{pctText(r.best_high)}{r.best_high_uncertain ? '*' : ''}</span>{/if}
                 </div>
@@ -607,7 +624,7 @@
         {/if}
       </section>
 
-      <section class="bg-card grid min-w-0 gap-3 rounded-lg border p-3" aria-busy={tab === 'mining' ? mInfoLoading : infoLoading} aria-live="polite">
+      <section class={cn('bg-card grid min-w-0 gap-3 rounded-lg border', tab === 'commodities' ? 'px-5 pt-4 pb-5' : 'p-3')} aria-busy={tab === 'mining' ? mInfoLoading : infoLoading} aria-label={tab === 'mining' ? 'Mineral details' : 'Commodity details'}>
         {#if tab === 'commodities'}
           {#if infoError}
             <ErrorState title="Could not read this commodity" error={infoError} onretry={() => tick++} />
@@ -635,7 +652,7 @@
             <p class="text-muted-foreground py-6 text-center">Pick a place.</p>
           {/if}
         {:else if mMissing !== null}
-          <p class="text-muted-foreground py-6 text-center text-[12px]">Not found: <span class="mono">{mMissing}</span> is not a mineable resource of this build. Pick one from the list.</p>
+          <p class="text-muted-foreground py-6 text-center text-[12px]">This resource is not mined in this build{#if devOn}{' '}(<span class="mono">{mMissing}</span>){/if}. Pick one from the list.</p>
         {:else if mInfoError}
           <ErrorState title="Could not read this mineral" error={mInfoError} onretry={() => tick++} />
         {:else if mineral && mdir}
@@ -654,6 +671,7 @@
           <p class="text-muted-foreground py-6 text-center">Pick a mineral.</p>
         {/if}
       </section>
+    </div>
     </div>
   </div>
 {/if}

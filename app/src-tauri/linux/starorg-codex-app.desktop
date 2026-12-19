@@ -1,9 +1,12 @@
 [Desktop Entry]
 # Hidden alias so Wayland compositors (KDE, GNOME) can match the window's app_id
 # "starorg-codex-app" to an icon. The visible menu entry is "StarOrg Codex.desktop".
+# Also the handler of the relay's join link (starorg-codex://relay/join?...): the link is the
+# only argument (%u), and it only fills in a dialog the user confirms (docs/user-guide.md).
 Type=Application
 Name=StarOrg Codex
-Exec=starorg-codex-app
+Exec=starorg-codex-app %u
+MimeType=x-scheme-handler/starorg-codex;
 Icon=starorg-codex-app
 StartupWMClass=starorg-codex-app
 NoDisplay=true

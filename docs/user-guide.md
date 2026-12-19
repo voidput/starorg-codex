@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-11-30
+updated: 2026-12-19
 ---
 
 # User guide
@@ -24,7 +24,11 @@ the game back to stock.
    is your consent to write into it; channels you leave out are never touched.
 4. **Source:** where stats and mission details come from: the game data of your own install.
 5. **Enhancements:** pick a starting point, **Recommended**, **Minimal** or **Everything**, and
-   whether to fix known CIG text bugs. You can change every switch later.
+   whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
+   and grade tag goes: after the name (`Bracer [M-S2-C]`, the default) or before it
+   (`[M-S2-C] Bracer`); the preview shows your choice. You can change every switch, and the tag
+   placement, later under Enhancements. The tag placement is not part of a preset: Enhancements
+   still shows the preset you picked, and picking a preset there keeps where the tags go.
 6. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
    them on).
 7. **Review**, then **Apply**. The first apply reads the game data from `Data.p4k`, which takes
@@ -32,7 +36,8 @@ the game back to stock.
 8. Restart the game if it was running: it reads the text file only at start.
 
 **Run setup again** (Settings, or Ctrl+K) to add a channel; channels already set up keep their
-settings.
+settings, so the Enhancements choices (preset, text fixes, tag placement) apply only to the new
+ones. The Enhancements step and Review say which ticked channels keep theirs.
 
 ## Applying and channel status
 
@@ -46,7 +51,26 @@ The channel switcher at the top picks the channel every screen works on, and **A
 | Changed by another tool | Another tool or the launcher replaced the file | Apply again (the other file is backed up first) or leave it |
 | Not applied / Not set up | Nothing of ours is in that channel | Set it up, then apply |
 
-**Dry run** on Home shows what an apply would do and writes nothing. An apply never runs while
+**Home** is built around one box that says what to do now on the current channel: the most
+urgent thing first (game running, not set up, an interrupted apply, another tool's file, a game
+update, never applied, game version not read), each with its own button (**Re-apply now**,
+**Apply again**, **Set up**, **Check again**, ...), and "Nothing to do" when all is well. Other
+things that also need doing show as short lines in the same box. Under it: the game build,
+the build your text was made for, the last apply (strings changed, warnings, edits left out),
+and a folded **Install location** with the game folder. On the right (below on a narrow
+window): **Other channels**, each with its state, build and last apply plus **Re-apply**,
+**Set up** or **Switch to**, and **Recent activity**, the last five things that happened on this
+channel or on all of them, in plain words; open a line for its detail and one action, or
+**All activity** for the full log.
+
+**Older channels are hidden.** A channel other than LIVE whose game version is older than
+LIVE's (an old PTU or TECH-PREVIEW install left behind after LIVE moved on; the build number
+decides when the versions are equal) is left out of the channel switcher, Home's other
+channels, the channel lists and Diff. Nothing is deleted and launch hooks still see it.
+Settings -> Game -> **Show older channels** shows them again; the line under that switch names
+each hidden channel and why ("PTU hidden: older than LIVE (4.9.1 < 4.10.0)").
+
+**Preview changes** on Home shows what an apply would do and writes nothing. An apply never runs while
 the game of that channel is running or while the launcher installs it; it says so and waits for
 you.
 
@@ -54,7 +78,7 @@ you.
 
 A patch replaces `global.ini`, so the enhancements are gone until you apply again. Home shows
 **Game updated**; press **Apply**. On Linux with LUG Helper, the launch hooks do this for you
-before every start ([linux: launch hooks](linux.md#launch-hooks), Settings -> Launch hooks).
+before every start ([linux: launch hooks](linux.md#launch-hooks), Settings -> Game -> Launch hooks).
 From the command line: `starorg-codex apply --all --if-stale`.
 
 ## Enhancements
@@ -79,7 +103,9 @@ data** button. A dataset that could not be read is named there and in Activity.
   the Tag Builder.
 - **Missions:** tags in contract titles (reputation, `[BP]`) and sections in contract
   descriptions: item rewards, spawns, mission details, with colours for headers, labels and
-  rewards.
+  rewards. Missions whose title or description is filled in by the game at run time (the
+  text in the game files is only a `~mission(...)` placeholder, as for many guild-hall Local
+  missions) are left as the game has them: no tags and no sections on that text.
   - The game often uses one description for several contract variants (every difficulty of a
     salvage job, each system it runs in). When the variants pay differently, MISSION DETAILS
     says which pays what instead of only a range, merging variants that pay the same:
@@ -89,6 +115,19 @@ data** button. A dataset that could not be read is named there and in Activity.
     its rank (`Rank 2`), the standing it requires (with the faction when two standings have the
     same name), or the one system it is offered in. When nothing in the data tells the variants
     apart the range stays. A required standing whose name the game files lack reads `not known`.
+  - `Requires:` names the standing and the reputation it starts at
+    (`Requires: Jr. Contractor, 800 rep`); a standing that starts at 0 shows its name only.
+    `CrimeStat:` is the crime-stat range the contract is offered in (`up to 2`, or `1–5`),
+    when the game files set one.
+  - `Cooldown:` is how long you wait to be offered the contract again after completing it
+    (`Cooldown: 1 h ± 5 min`), for contracts the game files give a personal cooldown.
+    `Respawn:` is how long the game takes to generate the offer again once it is taken
+    (`Respawn: 5 ± 2 min`). Both come from the game files, in minutes; the `±` part is the
+    spread the game rolls around the time. In the game log the two add up: a contract with a
+    1 h cooldown and a 5 min respawn came back 65 to 76 minutes after it was completed. A
+    contract a party member shares with you skips your cooldown.
+  - A giver's intro contracts (offered once, before its regular ones) get the same sections,
+    and their item rewards count for the `Reward:` line of WHERE TO GET.
     The faction's in-game name follows `Reputation` when the game data has one.
   - `Systems: Stanton, Pyro, Nyx` lists the systems when the contracts with this description are
     offered in more than one (a single contract offered in two systems gets it too). A shared
@@ -145,7 +184,7 @@ data** button. A dataset that could not be read is named there and in Activity.
   - *Add shops from my UEX files* (off by default): shop stock is in no game file, so shop names
     come from UEX files in the UEX folder (`uex-item-prices.json` and `uex-terminals.json`; the
     tab shows the folder and each file's age). They are downloaded when you turn on Settings ->
-    Network -> *Download UEX market data* and press **Fetch now** (there or on this tab), or you
+    Online and privacy -> *Download UEX market prices* and press **Fetch now** (there or on this tab), or you
     put them there yourself. Names only, never prices.
   - *Add best sell prices for commodities* (off by default, on in Everything): a **Sell** line on
     commodity and resource descriptions with the top 3 commodity kiosks that pay most, from
@@ -204,6 +243,14 @@ minerals' names and, as a second option, mark Carinite (Pure) with `!!`. Changin
 takes effect on the next apply, like a patch switch. Patches with options need app 1.9.0 or
 later; an older app does not list them.
 
+A patch can also **add text the game forgot**: when CIG's file lacks a line the game asks for,
+the game shows the raw key (`@notification_..._Desc`). Such a patch (`op = "add"` in the file)
+adds the missing line, and only while the game's file lacks it: once CIG ships the line, the
+patch reads *not needed* and the game's own text is used. A patch on any other key the game's
+file lacks still reads *missing* and writes nothing, so a typo never adds a line. The added
+line shows in **Strings** as *Patched*, with an empty original; an edit of your own on it
+wins.
+
 ### Patch repositories
 
 Fixes can also come from public GitHub repositories of patch files, so a fix reaches you
@@ -223,7 +270,7 @@ you added (headed `<owner>/<name>`), and *Your own patches*.
 - **Switches.** Each repository has a switch in its header, and each patch keeps its own (per
   channel, as before). A repository that is off is not checked and its patches are not applied;
   what it downloaded is kept. Switching one on checks it at once. Re-apply a channel to use a
-  change. Settings -> Network -> "Download patches from patch repositories" (on by default) is
+  change. Settings -> Online and privacy -> "Download text fixes from patch repositories" (on by default) is
   the switch for asking GitHub at all: with it off nothing is requested, and patches already
   downloaded keep applying.
 - **Adding one.** **Add repository** asks for an address (`https://github.com/<owner>/<name>`,
@@ -281,47 +328,105 @@ the app downloaded.
 
 ## Strings
 
-Every text key of the build, its original and the result, with what each key belongs to
-(**owner**, e.g. "Sample Hull 0 · description"). Search covers keys, owners and text; the
-**Groups** tree on the left narrows to ships, components, missions and more, by type or by
-manufacturer. Filter by source (*Unmodified*, *Enhanced*, *Patched*, *Edited*). Open a key
-(Enter) to edit its result for this channel; edits are checked against the game's rules as you
-type and are written on the next apply.
+Every text in the game, what it says now and what it said before, with what each key belongs
+to (**owner**, e.g. "Sample Hull 0 · description"). One **Text** column shows the text the game
+will show; on a changed row the added words are highlighted and a muted **WAS** line under it
+shows the original with the removed words struck through (the **Original** switch hides that
+line; **Keys** hides the keys). Line breaks show as a small ↵. Search ("/" jumps to it) covers
+names, keys and text; the **Groups** tree on the left narrows to ships, components, missions
+and more (**Group by** type or manufacturer). Filter by **Kind** (*Unmodified*, *Enhanced*,
+*Patched*, *Edited*) and **Sort**; **Clear all** resets every filter. Space opens a row in place
+with the full text and **Edit text**, **Copy key** and the records that use it; Enter opens the
+key's sheet to edit its text for this channel. Edits are checked against the game's rules as you
+type and are written on the next apply. With Developer mode on, the sheet also names the file
+each layer comes from.
 
 ## Blueprints
 
-- **Finder:** every blueprint of the build and who owns it, per character and channel (PTU
-  progress is not LIVE progress). Search (`/`), filters (category, type, manufacturer, size,
-  source, character, missing for, missions, reputation), sort and group; groups and cards can be
-  collapsed. It shows as soon as the build's blueprints are read and does not wait for the
-  character list or StarOrg Tools; it reloads after an import, a pull or a re-scan.
+- **All · Owned · Not owned:** every blueprint of the build, the ones the counted characters
+  own, and the rest. Each shows its count. **Maybe** (a dashed marker with the word) marks a
+  blueprint an owned name could be, when that name fits several; it counts as not owned, so it
+  is listed under Not owned and progress says e.g. *10 owned · 4 maybe*. Ownership is per
+  character and channel (PTU progress is not LIVE progress). The list shows as soon as the
+  build's blueprints are read and reloads after an import, a pull or a re-scan.
+- **Search** (`/` focuses it, Down goes to the list, Escape clears it) matches the name, record,
+  type and maker, and the title, faction and star system of a mission that awards the
+  blueprint: type a mission or faction to see what it can award. Matches are highlighted.
+- **Ownership** (next to the search): whose blueprints count (any of your characters, or one)
+  and, with several channels, this channel or all of them. It is not a filter: **Clear filters**
+  leaves it, and a link to another blueprint keeps it. The **…** menu holds **Import from
+  Smart Citizen**, **Ownership sources** and **Characters** (which character the [Owned] tags
+  use).
+- **Filters** (one row, the same in every view): **Category** and **Where from**
+  (*Guaranteed*, *From a pool*, *By chance*, *No known mission*), each with its count; **Sort**
+  (Blueprint, Type, Owned by, Best way to get it, Missions, Maker, Size / grade, ...) and its
+  direction (Owned by and Acquired start with the most and the newest); **More filters** for
+  type, maker, size, source, character, missing for, channel (with All channels) and
+  reputation. **Clear filters** clears them (not the mode, the search or the Ownership pick).
+  Mode, search, filters, sort and the Plan's list are remembered per channel.
 - **Owned by one, missing for another:** **Owned** with a character picked lists what that
-  character owns; add yourself under **Missing for** and only what you lack stays. The other
-  character can be an alt, or a guild list pulled into a character through StarOrg Tools.
-  Missing for counts any source (a blueprint you have from an import is not missing), and with
-  several characters picked a blueprint must be missing for each of them. Like every filter it
-  is remembered per channel and goes with **Clear filters**.
-- **Earn it:** a blueprint a mission can award shows **Earn it: N missions** under its name;
-  open it for each mission's in-game title (or its contract record when it has none), the
-  reputation it pays (the faction's in-game name when the game data has one; every faction when
-  the title pays several), the star system when the game data names one, the type (Chain, Once
-  only), the standing it requires, and the odds in the words of the in-game MISSION DETAILS
-  line: *Guaranteed*, *Some variants only* (not every contract with that title awards it) or a
-  chance such as *30%*. That line is about the pool: the badge says what it means for this
-  blueprint. **Guaranteed** is a sure pool that holds only this blueprint; **Guaranteed pool, 1
-  of N** is a sure pool it is one draw of (its share of the draws follows when the pool has
-  weights); **Chance** is everything else. With Developer mode on, **Find in Explorer** searches
-  the Explorer for the contract's record. The **Missions** filter keeps guaranteed, from a
-  guaranteed pool, by chance, not from missions or not known; **Reputation** keeps one faction's.
-  In All channels every build's missions are listed, each with its channel when not every build
-  has it, and the Channel filter narrows them too. Contracts come only from a local read of the
-  game data: until a build has been read that way its blueprints say their missions are *not
-  known* rather than none (after this update every build is read once more, for the star
-  systems). The list is worked out once per build with the finder's catalogue.
+  character owns; add yourself under **Missing for** (More filters) and only what you lack
+  stays. The other character can be an alt, or a guild list pulled into a character through
+  StarOrg Tools. With several characters picked a blueprint must be missing for each of them.
+- **Views** (the picker on the right; your choice is remembered as your default; the arrow keys
+  move between its buttons, Enter or Space picks):
+  - **Table:** one row per blueprint with type, size and grade, who owns it, the best way to
+    get it (award badge, mission, system) and how many missions award it. Click a header to
+    sort by it. Click a row (or Enter) to open it in place; arrow keys move.
+  - **Collection:** your progress (owned of total, a bar per category) and the blueprints as
+    tiles by category, each with a tick, an empty ring or the Maybe marker and its best
+    source. Click a category bar to show only it; fold a category to hide it (while you search,
+    a note says how many matches are in folded categories and **Expand** opens them). A tile
+    opens the blueprint in a panel from the right (Escape closes it); coming from another view
+    the selected tile is only marked.
+  - **Plan:** a short list on the left and **How to get it** on the right: the best bet first,
+    then the other missions surest first, then the rest of its type and which you own. With
+    nothing picked it sums up the list. **List: Blueprints | Missions** above the list turns it
+    around:
+    - **Missions** lists the missions that award the listed blueprints, the ones with most
+      still to get first. Each says its faction and system, how many of what it awards you own
+      (*2 of 5 owned*, with a bar) and how many are missing (maybe owned counts as missing).
+      **All** lists every such mission, **Owned** those that award something you own, **Not
+      owned** only those that still award something you lack: Not owned + Missions answers
+      "which mission gives me the most I still lack". The search finds a mission by its title,
+      faction or system (then it lists all it awards) or by a blueprint's name (then only that
+      blueprint); Category and Where from narrow what each mission lists.
+    - Pick a mission to see its facts, then its blueprints split into **Still missing** and
+      **Already owned**, each with its award badge and chance per run. Click one for the usual
+      blueprint detail with **Back to** the mission (Escape goes back too).
+  The selected blueprint, mode, search, filters and sort stay when you switch views; a filter
+  that hides the selected blueprint closes it. **Also awards**, **Could be** and the rest of a
+  type show another blueprint: if the list hides it, only what hides it is cleared (the search,
+  a filter, or the mode; never the Ownership pick).
+- **How to get it:** the missions that award a blueprint, surest first: **Guaranteed** (every
+  completion awards it), **From a pool** (every completion awards one blueprint of a pool it is
+  in; *1 of N*) and **By chance** (only some completions, or some variants of the mission),
+  with the chance per run when the game data gives it. Each mission shows its in-game title
+  (or its contract record when it has none), the faction it pays reputation with, the star
+  system when the game data names one, the type (Chain, Once only), the standing it requires,
+  and the in-game MISSION DETAILS odds with the pool size. A pool mission also says how many of
+  the blueprints the mission awards are still new to you (*3 of the 5 blueprints this mission
+  awards are still new to you*; maybe owned counts as new). That count covers the whole mission,
+  every pool and award of it, so it can be larger than the pool on the card. It is the same
+  count as **N missing** in the Plan's Missions list with no filter and no search; with one on,
+  the Missions list counts only the blueprints they keep and can show fewer. A blueprint you
+  already own has nothing to win, so its detail says **Where it comes from** instead: no best
+  bet and no chance, each mission saying what is left for you there (*Nothing new for you
+  here: you own all 5*), with the pool facts for reference. **Also awards** lists the mission's
+  other blueprints: click one to show it. With Developer mode on, **Find in Explorer**
+  searches the Explorer for the contract's record. A blueprint no mission awards says so;
+  until a build's contracts have been read (a local read of the game data) its missions are
+  *not known*. **Who owns it** lists the characters (source and since when). In All channels
+  every build's missions are listed, each with its channel when not every build has it.
+- **Ownership sources** (the **…** menu; the section below the finder stays open or closed as
+  you left it) holds the character for [Owned] tags, Fix owned blueprints, StarOrg Tools and
+  Markers in game.
 - **Where ownership comes from:**
   - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. Only the game's own
     notification line counts, not the same words inside another line (such as a channel name
-    another player chose). The app reads new lines when you open Blueprints; on Linux the
+    another player chose). It goes to the character the log's login line names; when a log
+    only names one character without marking it current (seen on game build 5.0), that
+    character gets it, and when it names several none does (shown as unattributed). The app reads new lines when you open Blueprints; on Linux the
     post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
     On Windows, a scheduled task can scan and re-apply for you
     ([windows](windows.md#after-playing-blueprints-and-re-apply)).
@@ -350,8 +455,9 @@ type and are written on the next apply.
 
 ## Ships
 
-Import your fleet (RSI+ "Export fleet", FleetYards, FleetView, hangar.link, or a plain list,
-one ship per line), match the rows the app could not place, then put your ships in the order
+Import your fleet from the RSI+ export (Hangar, ships, **Export fleet**, HangarXPLOR JSON):
+that file is the supported one. FleetYards, FleetView and hangar.link files in the same format,
+a CSV, or a plain list (one ship per line) are read too but are not tested. Then match the rows the app could not place, then put your ships in the order
 you want them in game lists and give them names. *Write ship names into the game* adds this to
 the next apply. A new import adds new ships to the end of My ships but never takes any away;
 to start fresh, tick **Remove all ships first** in the import dialog: My ships then keeps only
@@ -361,43 +467,54 @@ the same).
 
 ## Shops
 
-**Shops** (Game group, or Ctrl+K) shows what each shop sells. Shop stock is in no game file, so
-the list is UEX market data (player-reported): turn on *Download UEX market data* in Settings
--> Network and press **Fetch now** (the screen offers both while the files are missing). The
-line at the top says how old the data is ("UEX data from 21 Nov").
+**Shops** (Game group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
+Shop stock is in no game file, so the list is UEX market data (player-reported): turn on
+*Download UEX market prices* in Settings -> Online and privacy and press **Fetch now** (the screen
+offers both while the files are missing, and **Network settings** when downloads are off). The
+line at the top says how old the data is ("Prices from 21 Nov, 27 days old", with a warning
+icon after 14 days).
 
-- **Left:** every shop by star system, then place, with how many items it lists and what it
+The **Items | Shops** switch at the top picks the mode; the screen opens on **Items**.
+
+- **Items** (search first): one search box ("/" jumps to it) over item, UEX name, shop, place,
+  system and category, a system filter and **All / To buy / To sell**. Category chips count the
+  offers. The table has a row per shop offer: **Item**, **Shop**, **Location**, **You pay**,
+  **Shop pays**, **Updated**; every column sorts. When two or more shops quote an item the best
+  rows are tagged **Cheapest** and **Pays most**, and an old price gets a warning icon. Open a row
+  (Enter or click) to compare every shop for that item, where to buy cheapest first and where to
+  sell best first, with **Everything this shop sells** and **Copy name**. Arrow keys move
+  through the rows. Clicking a shop name opens it in Shops mode with the item filtered and a
+  **Back to item results** link. The first time, Items reads every shop's list once ("Reading
+  prices of N shops…"); after that it is quick until the data or the channel changes. Ctrl+K
+  offers **Where to buy "…"** for whatever you type, which opens this search.
+- **Shops, left:** every shop by star system, then place, with how many items it lists and what it
   mostly sells. Search by shop or place name (`grim hex`, `area 18`, `ruin`), or pick a system.
-- **Right:** the picked shop's items by category: FPS weapons, FPS attachments, armour &
+- **Shops, right:** the picked shop's items by category: FPS weapons, FPS attachments, armour &
   clothing, ship weapons, missiles & torpedoes, ship components (shields, coolers, power
   plants, quantum drives, ...), mining & salvage, consumables, other. The chips keep one
-  category; *Filter items* narrows by name. **Buy** is what you pay, **Sell** what the shop pays
-  you, **Updated** the day UEX last confirmed the row (⚠ after 30 days).
+  category; *Filter items* narrows by name. **You pay** is what you pay, **Shop pays** what the
+  shop pays you, **Updated** the day UEX last confirmed the row ("14 Nov"; a warning icon after
+  30 days).
 - An item the game data knows carries the game's name (UEX's name below it when it differs);
   with Developer mode on, the name opens its record in the Explorer. Personal items link once
-  the channel's game data has been read (any apply or dry run). Ship guns, missiles and
+  the channel's game data has been read (any apply or preview). Ship guns, missiles and
   components come from a second dataset: while it is missing the screen says so and offers
   **Read game data** (the same job as in Enhancements; nothing is written to the game, the
   first read of a build takes a minute or two, under the memory limit). Rows no record matches
   still get their category from UEX.
 
-- **Items:** the *Shops | Items* switch above the search turns the left column into an item
-  search. Type part of a name (game or UEX name; small typos are fine, `hornet`, `fs9 lmg`) and
-  pick one of the matches (at most 40; type more to narrow): the right side lists every shop
-  that sells it, cheapest first, with the place, the price and the day UEX confirmed it.
-  *Sell* lists the shops that pay for it instead, best price first. The system filter applies
-  here too. Click a shop to open it in the shop list with *Filter items* set to that item. The
-  screen keeps the mode and the search until the app closes. Ctrl+K offers **Where to buy
-  "…"** for whatever you type, which opens this search.
+
+The screen keeps the mode and the search until the app closes.
 
 To find which shops sell one item you can also open it in the Explorer (Sources card, Buy rows)
 or ask the MCP server (`where_to_buy`); `shop_inventory` lists one shop's items there too.
 
 ## Commodities
 
-**Commodities** and **Mining** (Game group, or Ctrl+K) are one screen with two tabs
-(**Commodities | Mining** at the top of the list); each sidebar entry opens its tab, the search
-box is shared, and both read the same cached game data, once per build.
+**Commodities** and **Mining** (Game group, or Ctrl+K) are one screen with two views; each
+sidebar entry opens its view, **Open in Mining** on a mineable resource goes from one to the
+other, and both read the same cached game data, once per build. List and detail sit side by
+side unless the window is narrow.
 
 ### Commodities tab
 
@@ -409,14 +526,18 @@ game). Ship-system placeholders (heat, power, life support) are left out.
 - **Left:** the resources by group (`Metal`, `Metal > Unrefined Ores`, `Mineral > Raw
   Minerals`, ...), searchable by name, record or group, with a chip per top group. *volatile*
   marks volatile cargo, *raw* a form that refines into something. Arrow keys move the pick.
-- **Right:** the picked resource: what it refines into and what refines into it (both
-  clickable), its quality (range, place overrides and the values the game shows, with
-  estimated shares), volatility and what impacts and explosions do to volatile cargo, the
-  cargo items that hold it (with SCU), where it is mined (bodies and belts, and spots in caves,
-  asteroid bases and events) and the commodity kiosks that buy (**Sell**) and sell (**Buy**)
-  it, per SCU. A refined form points at its raw form for where it is mined.
+- **Right:** the picked resource. Under its name (group, density, Raw / Volatile tags) a row
+  of fact tiles (sells for, buy for, profit per SCU, quality, volatile, mined at N places,
+  refines into / refined from) jumps to the matching section when clicked. Then the prices,
+  **Sell here** and **Buy here** side by side (best kiosk first, old rows marked), the quality
+  (range, place overrides and the values the game shows, with estimated shares), where it is
+  mined (bodies and belts, and spots in caves, asteroid bases and events, with a link to the
+  Mining view), its forms (what it refines into and from, both clickable), volatility and what
+  impacts and explosions do to volatile cargo, and the cargo items that hold it (with SCU).
+  Sections the data has nothing for are left out and named once at the end. A refined form
+  points at its raw form for where it is mined.
 - Kiosk prices are UEX data (player-reported), read from the same UEX files as Shops: with
-  *Download UEX market data* on, **Fetch now** gets them; the top line says how old they are.
+  *Download UEX market prices* on, **Fetch now** gets them; the top line says how old they are.
   Anything the data does not cover shows a quiet "Not known" line.
 - **Trade calculator** (under the kiosk prices, when UEX has any for the resource): type an
   amount in SCU, or pick one of your ships (the fleet the Ships tab lists) to fill in its stock
@@ -638,22 +759,26 @@ drops load when you pick a row.
 ## Wikelo
 
 **Wikelo** (Game group) lists every trade Wikelo offers on the channel, grouped by what you get
-(ships and vehicles, weapons, armour and suits, items, favours). Search finds a trade by its
-title, its reward or anything it asks for (`tiburon`, `metamaterial`, `savrilium`). Pick one to
-see:
+(ships and vehicles, weapons, armour and suits, items, favours), in a list on the left (on a
+narrower window, behind a **Trade** button at the top). Search finds a trade by its title, its
+reward or anything it asks for (`tiburon`, `metamaterial`, `savrilium`); arrow keys move the
+pick, Esc clears the search. Pick one to see:
 
-- **The reward**, by its name in game ("Aegis Tiburon Wikelo War Special"), Wikelo's text and
-  how often one player can do it. For a few older trades the files name no reward item; the
-  reward is then read from the trade's name and the screen says so.
-- **Hand in:** each thing to bring. A hand-in a blueprint makes shows how it is crafted, slot
-  by slot (`SUBSTRATE`, `LATTICE`...), with the amounts for all of them (11 crafts of a
-  material that takes 10 SCU of Savrilium is 110 SCU), down to raw materials, and the
-  crafting time.
-- **Everything you need:** the raw materials of the whole trade summed, with the lowest
-  quality a step asks for. A slot where you pick one of several options (Elespo *or* Valakkar
-  fangs) is listed apart, with the total for each option.
-- **Blueprints the trade awards** and its **reputation**. When in the trade a blueprint is
-  granted is not stated in the files, so the screen does not say.
+- **You get:** the reward by its name in game ("Aegis Tiburon Wikelo War Special"), how often
+  one player can do it, how many hand-ins are crafted, the total crafts and fabricator time,
+  Wikelo's text, and chips for the reward, the blueprints it awards and its reputation. For a
+  few older trades the files name no reward item; the reward is then read from the trade's
+  name and the screen says so. When in the trade a blueprint is granted is not stated in the
+  files, so the screen does not say.
+- **Recipe** (left): one card per crafted hand-in, slot by slot (`SUBSTRATE`, `LATTICE`...),
+  with the amounts for all of them (11 crafts of a material that takes 10 SCU of Savrilium is
+  110 SCU) and the lowest quality a slot asks for. A slot with a choice (Elespo *or* Valakkar
+  fangs) has a button per option: pick the one you will bring. A hand-in that is not crafted
+  is a dashed "hand it in as is" line. **Collapse all / Expand all** folds the cards.
+- **Everything you need** (right): the raw materials of the whole trade summed, your picks
+  included, each with what it is for. Tick what you have gathered; the bar counts it, **Reset**
+  clears it and **Copy list** copies what is left. Picks and ticks are kept per trade on this
+  PC and dropped when a new build changes the recipe.
 
 It reads the channel's cached game data; until a build is read the screen offers **Read game
 data**. Trades marked unreleased or test in the files are left out. The trades come from two
@@ -677,18 +802,19 @@ the game's own log file on this PC. Nothing leaves this PC."
 
 **Each part is its own choice, off by default**, and turning one on never turns on another:
 
-| Choice (Settings -> Experimental -> Live telemetry) | What it adds |
+| Choice (Settings -> Advanced -> Experimental -> Live telemetry) | What it adds |
 |---|---|
 | **Off** / **Metrics** / **Metrics + actions** | the screen itself; actions also press game inputs ([below](#live-telemetry)) |
 | **Record sessions** | a file per stream, for replay |
 | **Read Game.log events** | the Events panel and the shard you are on (memory only) |
 | **People** (under it) | the People panel (handles in memory only) |
 | **Shard history** (under it) | the Sessions panel: a saved history of the shards you join |
+| **Missions** (under it) | the Missions panel (open contracts, cooldowns, earnings, server health) and Mission stats; the ended contracts are saved to a mission history |
 | **Notifications**: Off / In app / In app + sound | toasts, tones and spoken callouts |
 
-The last five sit under **More from Live telemetry** and **Notifications** once Metrics is on.
+The last six sit under **More from Live telemetry** and **Notifications** once Metrics is on.
 
-**Turning it on** (Settings -> Experimental -> Live telemetry):
+**Turning it on** (Settings -> Advanced -> Experimental -> Live telemetry):
 
 1. Choose **Metrics** (or **Metrics + actions**) under **Live telemetry** for a 5.0 channel. The app adds one line to that channel's
    `USER.cfg`, `server.game.telemetry.enabled = 1`, and keeps every other line as it is. If
@@ -700,52 +826,72 @@ The last five sit under **More from Live telemetry** and **Notifications** once 
 3. **Launcher setup**: the game also reads two environment variables from the RSI Launcher,
    `GRPC_CLIENT_SERVER_ENABLED=1` and `GRPC_CLIENT_SERVER_PORT=<port>`. The app never changes
    your environment or registry; Settings shows the steps for your system (Windows: `setx`,
-   then quit the launcher from the tray and start it again; Linux: the LUG Helper or Wine
-   script, Lutris, or Steam launch options) with **Copy steps**. Never set
+   then quit the launcher from the tray and start it again; Linux: the LUG Helper's
+   `sc-launch.sh` or another Wine script, Lutris, or Steam launch options, and how to check
+   them in `Game.log`) with **Copy steps**. Never set
    `GRPC_CLIENT_SERVER_EXTERNAL`: it opens the game's service, which has no password, to your
    whole network.
 
 Then **Live telemetry** appears in the sidebar under Game (marked Exp). Opening it starts
-reading; leaving it stops. It shows the connection (Connecting, Connected, Game not running:
-it retries by itself every few seconds), then once you have spawned, top to bottom:
+reading; leaving it stops. A strip on top shows the connection (Connecting, Connected, Game
+not running: it retries by itself every few seconds), the channel, the frame number and
+**Start** / **Stop**, with the note that nothing leaves this PC under it. Under it six tabs,
+pinned while the page scrolls (arrow keys move between them; the app remembers the last one):
 
-- key readouts (speed, vertical speed, G, master mode, gear),
-- **Pilot**: health, oxygen, heart rate, body temperature, gravity,
-- **Ship**: hull, hydrogen and quantum fuel, boost,
-- **Shields**: the level and each face (labelled F1, F2... while the order is not confirmed
-  for every ship),
-- **Systems** (engines, shield generators, lights, gear, landed, quantum spool, boost) and
-  **Annunciators** (low health, oxygen, hull or fuel, shields off, high G),
+- **Now**: the replay bar, the Cockpit, Alerts and History;
+- **Actions**: game actions;
+- **Missions**: open contracts, cooldowns, earnings and server health;
+- **Events**: Game.log events and People;
+- **Stats**: mission stats and shard history;
+- **Recordings**: recordings, the raw frame, the game's local address and the schema line.
+
+A tab shows a count or a dot for something new you have not looked at (new events, more open
+contracts, cockpit warnings, recording). On every tab but Now a glance bar above it keeps the
+ship (or *On foot*), speed, hull, shields, health and warnings in view, with **Open cockpit**.
+Each tab lists its own **Not active** rows. What the panels show:
+
+- the **Cockpit**, always there. Before the first frame it says what it waits for, with
+  three steps: the **USER.cfg line** (with **Open Settings** when it is missing), **Game
+  running** and **Spawned**. On foot it shows a warning band, health and oxygen large, heart
+  rate, body temperature and gravity, and where you are (with Game.log events on). In a ship:
+  the ship's name and class, master mode, the warning band (low health, oxygen, hull or fuel,
+  shields off, high G; the worst first, *All clear.* when none), speed, vertical speed, G,
+  mode and gear; **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own
+  colour, with a **LOW** tag and outline under its threshold; boost and each shield face
+  (labelled F1, F2... while the order is not confirmed for every ship); the pilot's health
+  and oxygen; and the systems (engines, shield generators, lights, gear, landed, quantum
+  spool, boost) as ON / OFF pills,
 - **Alerts** and **Actions** (both below),
 - **History**: small line graphs of speed, G, hydrogen and quantum fuel, hull, shields,
   health and oxygen over the last 1, 5 or 10 minutes (one sample a second, kept in memory
   while the app runs; a gap in the data breaks the line),
-- **Events**, **People** and **Sessions** from Game.log (below); with Read Game.log events
-  off, one card says so, with a **Settings** button,
+- **Events** and **People**, then **Sessions**, from Game.log (below),
 - **Recordings** (below) and **Raw frame**: everything the game sent, as JSON, once a second
-  while it is open, with Pause and Copy JSON.
+  while it is open, with Pause and Copy JSON,
+- **Not active**: one short row for each of these panels that has nothing to show yet (its
+  switch is off, or no frame came), with a **Settings** button where a switch turns it on,
+- the game's local address (and *synthetic frames (mock)* with the test backend).
 
-Every panel below the live readouts folds to its title (click it); the app remembers which
-are folded. A panel whose switch is off says how to turn it on.
+Side by side pairs stack when the screen is narrow.
 
 The screen updates at most 10 times a second; the graphs once a second. The first time a build is read, the app reads
 the layout of the game's service from that channel's `Bin64/StarCitizen.exe` (a few seconds)
-and keeps it in the cache folder (Settings -> Storage, *Live telemetry schemas*); nothing of
+and keeps it in the cache folder (Settings -> Storage and help, *Live telemetry schemas*); nothing of
 the game is shipped with the app.
 
 **Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a second line,
 `server.game.telemetry.trigger.actions.enabled = 1`, and lets the Actions panel press inputs
 in the game for you: only the ones the game itself lists as triggerable (lights, landing
-gear, shield power, ping...), with **Hold** for the holdable ones. The first press of each app
-session asks first; self destruct, eject, emergency exit and power off ask every time. The app
+gear, shield power, ping...), with **Hold** for the holdable ones. A press is sent at
+once; self destruct, eject, emergency exit and power off ask every time. The app
 also refuses a second press of the same action within a second. With **Metrics** only, the list is
 shown but every button is disabled, and the second line is taken out of every channel's
 `USER.cfg`.
 
-**Record sessions and replay**: a switch of its own under Settings -> Experimental -> Live
+**Record sessions and replay**: a switch of its own under Settings -> Advanced -> Experimental -> Live
 telemetry, off by default (choosing Metrics never turns it on). While it is on, each stream
 is saved from its first frame, 4 frames a second, to a file in the app's data folder
-(`telemetry/recordings/`, *Live telemetry recordings* in Settings -> Storage): at most 20
+(`telemetry/recordings/`, *Live telemetry recordings* in Settings -> Storage and help): at most 20
 files and 256 MB in all, 64 MB each, the oldest go first. The **Recordings** panel lists
 them; **Replay** plays one into the same screen instead of the game (a *Replay* badge, Play
 and Pause, a position slider, speed 0.25x to 16x, **Back to live**). Gaps longer than 5
@@ -803,7 +949,7 @@ newest 40 older logs in the channel's `logbackups` folder (once each, a few MB a
 most 128 MB of each; one that cannot be read right then is tried again the next time) so the
 history starts with your past sessions. With Shard history off nothing is saved and no older
 log is opened. It is one small file in the app's data folder
-(`telemetry/sessions/history.json`, *Live telemetry session history* in Settings -> Storage,
+(`telemetry/sessions/history.json`, *Live telemetry session history* in Settings -> Storage and help,
 which can clear it too): 2000 rows and 2 MB at most, the oldest go first. It holds no server
 address, port, session id or player name.
 
@@ -814,12 +960,260 @@ in ship kills around you). You are shown once as *You*. **Clear** forgets everyo
 handles stay in memory for the current Game.log only; nothing is looked up online
 ([privacy](privacy.md#live-telemetry-experimental-off-by-default)).
 
+**Missions** (under it, off by default) follows the contracts Game.log names: the ones open
+now, the ones you completed, failed, abandoned or that were withdrawn or ran out, and which
+were shared by someone else. Leaving the server (main menu, disconnect, an Arena Commander
+match) drops the open ones; a seamless shard move keeps them. The **Missions** panel shows
+them ([below](#the-missions-panel)). Game
+data has no contract time limits yet, so an open contract is dropped only by Game.log, by
+leaving the server or after 12 hours. Each contract that ends is saved as one row in a small
+file in the app's data folder (`telemetry/missions/runs.json`, *Live telemetry mission
+history* in Settings -> Storage and help): its contract name and type, times and result, 2000 rows and
+1 MB at most, the oldest go first. The same contract read again stays one row. **Clear
+mission history** in Settings -> Storage and help empties it for good: a contract that ended before
+the Clear never comes back, even when the same Game.log is read again. It holds no mission
+id, title, giver, shard or money: a contract's title is kept as the game wrote it and can name
+a player (a bounty target), so titles stay in memory for the panel only, and the history
+shows the in-game title from game data instead
+([privacy](privacy.md#live-telemetry-experimental-off-by-default)). When Game.log has been
+quiet for 5 minutes and no live frame comes, the game counts as closed (a crash leaves no
+leave line): the open contracts go.
+
+With Missions on, the app also works out when each contract you finished comes back on the
+board, from your own last run of it (a contract someone else shared with you gives you no
+wait; one that runs again, or a once-only contract you completed, is not listed), in the
+Missions panel's **Cooldowns**. Where the time comes from:
+
+| Basis | Meaning |
+|---|---|
+| game data | the contract's personal cooldown plus its respawn time, from the channel's game data |
+| config | the app's own list (two contracts), or your own entries in `config.toml` |
+| observed | no time known, but you ran it at least three times: the shortest gap you had |
+| none | nothing known: no time is shown |
+
+Each wait has two times: the *latest* is the firm one, the *earliest* only an estimate (the
+game rolls the wait inside a range, and it is not settled whether it can be shorter than the
+base time). Game data has no cooldown for abandoned contracts yet, so after an abandon the
+time is *observed* or *none*. To add or correct a contract, give minutes in `config.toml`
+(the name is the contract's debug name, without its trailing number):
+
+```toml
+[mission_cooldowns]
+Some_Contract_Name = { cooldown_min = 30, latest_min = 45 }
+```
+
+`cooldown_min` is the earliest, `latest_min` (optional) the latest. Your entries win over the
+game data and the app's list. Nothing about the times is saved or sent anywhere.
+
+The open contracts also carry two things worked out on each look, never saved:
+
+- **Tracked contract.** While live telemetry streams, the contract you track in the game is
+  marked, with the game's own objective, objective count and end time. The game sometimes
+  says only that something is tracked, not what: then no contract is marked and it reads *not
+  known*, rather than a guess. It is found by its title; when only the game's contract id
+  matches, the mark says that match is not verified yet. A tracked contract that Game.log has
+  not named is shown on its own row.
+- **Details and rewards.** From the channel's game data (once Apply or Preview changes has read it):
+  the personal cooldown and respawn time, the CrimeStat range that may take it, the standing it
+  asks for, the reputation it pays, once-only, systems, and the blueprints it can award with
+  how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
+  contract time limits yet, so only the tracked contract has an end time.
+
+**Earnings.** While live telemetry streams with Missions on, the app also follows how your
+wallet changes during the current server connection: how much came in, how much went out, and
+the difference over time. A rise from 5 seconds before to 2 minutes after one of your own
+completed contracts ended counts as that contract's payout (the most recent such contract,
+each one once; a contract someone else shared with you is never paid this way). The sums are
+marked *partial* when the app started watching after the connection began. A payout is an
+estimate: a sale or refund in that window counts too, so the panel says *about*. Only the
+changes are used: your balance itself is never shown, saved or sent anywhere, and the changes
+and payouts are kept in memory only, never saved (they go when the app closes or Missions is
+turned off)
+([privacy](privacy.md#live-telemetry-experimental-off-by-default)).
+
+### The Missions panel
+
+With Read Game.log events and Missions on, the Live telemetry page has a **Missions** card:
+
+- **Server and session:** where you are (a Persistent Universe server, an Arena Commander or
+  Star Marine match, or the main menu), and a health badge: **Server OK**, **Server
+  degraded**, **Server bad** or **Not on a PU server** (and nothing dropped), with a score from 0 to 100 and up to
+  three reasons. It is worked out from Game.log only: the share of inventory requests that
+  failed in the last 5 minutes (once there are at least 8), connections dropped in the last
+  hour (more when one is in the last 10 minutes), and the backend hub link being down. It
+  describes now and predicts nothing. Below it, this session's counts: accepted, complete,
+  failed, abandoned, withdrawn, expired, dropped.
+- **Open contracts:** title, type, giver, since when, objectives, the tracked mark, and the
+  details and blueprint rewards from game data. Game data has no time limits, so only the
+  tracked contract shows an end time.
+- **Cooldowns:** each contract you finished, with *Maybe in ... (estimate)* for the earliest
+  and *back ... at the latest* for the firm time, then *Back on the board* once the latest has
+  passed, and the basis (game data, your config, observed, none).
+- **Earnings this session:** net, income, spent and from contracts (an estimate), with a line
+  of the net over time; *partial* when the stream started late. The balance is never shown.
+- **Recent runs:** the last ten contracts that ended, their time taken and payout (*about*:
+  an estimate).
+
+It is read every 2 seconds while it is on screen and the window is shown.
+
+**Older logs.** With Missions on, the app also reads the channel's older logs in
+`logbackups` (the newest 40, one at a time, at most 128 MB of each) into the mission history,
+once each: the panel says how many are left. A log read is noted by its name and size only.
+**Clear mission history** holds for them too: no contract that ended before the Clear comes
+back from an older log.
+
+**Mission stats** (beside Sessions while Missions is on, or while the history has rows) is
+worked out in the window from the two history files on this computer, no database: time on
+shards, stays and shards, connections dropped (and per 10 hours played), contracts and how
+many completed, the longest and median stay, the last 14 days (play time and runs per local
+day), your contracts (runs, completed, failed, abandoned, median time), regions, and how stays
+ended. Arena Commander matches and seat time are not counted yet.
+
+**Stream Deck.** With the telemetry bridge on, `/api/missions` serves the server health only
+(level and score, for the OpenDeck server key); nothing else of the missions
+([bridge](telemetry-bridge.md)).
+
+### Share with a relay
+
+**Not in this version:** release builds of this version leave sharing with a relay out (no relay control, nothing sent to a relay, `starorg-codex://relay/join` links ignored; settings or a sign-in kept by a test build stay unused); the rest of this section is for when it returns.
+
+**Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
+of your live data you choose, so the team sees each other on the relay's page. It sends
+nothing until all of these are true:
+
+- Live telemetry is on and streaming the game (never the practice stream or a replay);
+- the relay switch is on;
+- a relay address is entered (`wss://relay.example.org`; the field is empty and suggests
+  nothing);
+- a room is set, with its password, or an invite from a join link;
+- you are signed in to that relay (**Sign in** opens the relay's Discord sign-in in your
+  browser; or paste a client token from the relay's page);
+- at least one data group is on.
+
+The relay's settings are on the **Live telemetry** page, not in Settings, because you change
+them while you play: click **Relay settings** (the gear button in the status strip, next to the
+connection state) to open or close the relay drawer. On a wide window it docks on the right and
+the page makes room, so the cockpit stays in view; on a narrower one it covers the page (Esc,
+the X or a click beside it closes it). The drawer starts with the connection state and what is
+still missing, then three numbered steps, **Join** (link or address, room, password, your name),
+**Sign in** and **What is sent**, each ticked when done, and ends with **Start sharing** (grey
+until nothing is missing) or **Stop sharing**. Stopping keeps your sign-in and choices; **Sign
+out** removes the sign-in. Settings → Advanced → Experimental only has a button that takes you there.
+
+**Set up relay sharing** at the top of that panel walks you through it in five steps. Once an
+address and room are saved it reads **Change relay setup**.
+
+1. **Relay**: type the address, or paste a join link and click **Check link**. The link's
+   relay host is shown large with its room; only **Use this relay** fills them in.
+2. **Room**: the room name and its password (not asked when the join link had an invite), and
+   your name in the room if you want another one than your sign-in's.
+3. **Sign in**: **Sign in with Discord** opens your browser (**Cancel** while it waits), or
+   **Paste a token instead**. Skipped when you are signed in to this relay already.
+4. **What to send**: one switch per group, all off at first, each with its exact field list,
+   and what is never sent. You need at least one group that sends.
+5. **Review**: the relay, room, sign-in and groups, each with **Change**, and who can read
+   what you send. **Turn on sharing** is the only button that turns sharing on; **Save without
+   turning on** keeps everything off.
+
+Each step is saved when you click **Next**, which stays greyed out with a sentence saying what
+is missing. **Back** keeps what you typed. Closing the wizard part way keeps what you saved and
+turns nothing on. After the last step it shows the live status (connecting, sharing, or what
+still stops it). Everything stays editable in the section itself.
+
+The section says which of these is missing. The groups, all off at first, each list the exact
+fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
+oxygen, heart rate, role), **Flight** (speed, boost, mode, gear; only together with Ship),
+**Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
+**Contract** (they send nothing yet). A preview shows the next message as it would leave the
+PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
+shard, and game actions are never sent.
+
+The token and the room password stay in your system's keyring, tied to that relay and room.
+**Sign out** forgets the token; **Stop sharing** keeps it. A short loss of the game's
+service keeps the connection for about 15 seconds; longer, or closing the stream or the app,
+ends it.
+
+A **join link** (`starorg-codex://relay/join?...`, from your org) opens a dialog with the
+relay's host and room; **Use this relay** saves the address, room and invite. It never turns on
+Live telemetry, the relay or a group, and never signs you in: you still do each yourself. If
+sharing is on and the link names another relay or room, accepting it turns sharing off (the
+dialog says so first): turn it on again to share in the new room.
+([privacy](privacy.md#telemetry-relay-off-by-default))
+
+How a join link reaches the app:
+
+- Discord does not open `starorg-codex://` links. Your org shares the relay's own page link
+  (`https://<relay>/#room=...&invite=...`); that page has an **Open in Star Org Codex** button.
+- The link starts the app, or goes to the copy that is open already (also from the tray). The
+  window comes to the front with the dialog. Nothing else happens until you click **Use this
+  relay**.
+- The link only fills in the dialog. It carries no sign-in, and nothing is sent because of it:
+  sharing to a new room always waits until you turn sharing on for it.
+- The dialog waits 10 minutes. After that, open the link again.
+- A link that is not a valid join link is ignored. Activity notes it, with its length and the
+  reason only.
+- The installers register the link: deb, rpm, the Windows installer and the Microsoft Store
+  version. The AppImage and a copy you unpacked yourself register it the first time they start,
+  unless an installed copy handles it already. To set it up by hand on Linux, see
+  [Linux](linux.md#the-join-link-starorg-codex).
+
+### Telemetry bridge
+
+**Off by default.** The telemetry bridge lets other programs on this PC read your live
+telemetry, for example Stream Deck keys (the OpenDeck plugin for sc-telemetry) or the Edge
+Dash plugin. It does what sc-telemetry's own bridge does for those plugins, so the two should not
+run on the same port.
+
+Turn it on under Settings → Advanced → Experimental → **Telemetry bridge** with **Serve telemetry to
+programs on this PC**. Your choice and the port are kept for the next start. It works only
+while Live telemetry is on, for the channel set up for it; the Live telemetry screen does not
+need to be open.
+
+- **Port**: 8765, the port both plugins look for. If you choose another one (1024 to 65535,
+  not Live telemetry's own port), set the same port in each plugin.
+- **Status**: **Listening** (with how many programs are reading the live stream), **Waiting
+  for telemetry** (Live telemetry is off, or no channel is set up for it yet), **Port in use**
+  (another program, often sc-telemetry's own bridge, holds the port: close it, or choose
+  another port; the app never picks another port by itself) or **Off**.
+- While it is on, **any program on this PC can read your live telemetry, without a
+  password**. Other computers cannot reach it. Your wallet balance and your player name are
+  never served, nor the People list. Everything else the game sends is, as it sends it: that
+  includes the mission you track (its text can name another player), your ship's name and
+  the shard. The OpenDeck **BALANCE** key shows `N/A` with this bridge, because the balance
+  is not served.
+- **Allow key presses from the bridge** (off by default, its own switch): lets those programs
+  press the game keys the game lists, like the buttons on the Live telemetry screen. It works
+  only while **Allow game actions** in Live telemetry is on too. While it is on, **any program
+  on this PC can press these keys in the game, without a password**; Settings says so under
+  the switch.
+- **Dangerous actions programs may press** (shown with that switch on, none ticked by
+  default): self destruct, eject, emergency exit, power off, thrusters off, quantum drive and
+  jettison cargo. A program is refused each of them unless you tick it here, and must still
+  confirm each press itself. The Live telemetry screen keeps asking you before these, whatever
+  is ticked.
+
+Activity notes when the bridge starts, stops or cannot start, and each key press a program
+asks for (the action, and whether it was done or refused); never a read. After one refused
+key press, the next refused ones for 10 seconds are counted into a single line. While the
+bridge is on, the game stream keeps running with the Live telemetry screen closed, so relay
+sharing, alerts and shard history keep running too when their own switches are on. The routes
+it serves, and the sc-telemetry ones it does not, are listed in [Telemetry
+bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-default))
+
 ## Backups and restore
 
 Before the first write into a channel, and whenever the game file was replaced by someone else,
-the file there is backed up. **Backups** lists them per channel: **Restore** puts one back (a
-backup made for another game build asks first), and **Remove changes** (Home) or
-`starorg-codex remove --all` puts the game back to stock. Uninstalling the app does not do
+the file there is backed up. **Backups** is one timeline per channel, newest first, grouped by
+day: each apply, restore, removal and **Back up now**, with the backup made at that moment
+attached. The card on top says where the channel stands, with **Undo last apply** (hover it to
+see which backup it goes back to) and **Remove StarOrg changes**. **Restore** on an entry puts
+its backup back (a backup made for another game build asks first), **Delete** removes it, and
+the file from before StarOrg Codex is marked **Always kept**. Filter by **Everything / Backups /
+Applies**; **Runs that changed nothing** adds launch checks and skipped runs. On the side: what
+is kept, **Copy folder location**, and the channels with their backup counts. Entries come from
+the backups on disk and from this session's activity log, so after a restart older entries show
+only through their backups. **Remove changes** (Home) or `starorg-codex remove --all` puts the
+game back to stock. Uninstalling the app does not do
 that for you: run Remove first ([uninstall](uninstall.md)).
 
 Kept per channel: the 5 newest backups, the newest one made under each of the last 3 game
@@ -829,7 +1223,7 @@ older versions (plain `global.ini`) restore the same way.
 
 ## Storage
 
-Settings -> Storage shows how much the app keeps and where:
+Settings -> Storage and help shows how much the app keeps and where:
 
 | Area | Where (Linux; Windows: `%LOCALAPPDATA%\StarOrg Tools\Codex\cache\`) | Bound |
 |---|---|---|
@@ -840,7 +1234,8 @@ Settings -> Storage shows how much the app keeps and where:
 | Temporary extraction folders | `~/.cache/starorg-codex/work/` | removed after each read; leftovers older than an hour at the next start |
 | Live telemetry schemas (experimental) | `~/.cache/starorg-codex/telemetry/` | the last 3 game builds, a few hundred KB each |
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
-| Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear session history** |
+| Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear shard history** |
+| Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
 | Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/` | see [Backups](#backups-and-restore) |
 
 **The cache folder's cap** (1 GB by default; `[storage] cache_max_mb` in `config.toml`):
@@ -884,7 +1279,7 @@ extraction code changed are read again; the rest stay. The cache keeps the curre
 the previous one per channel (for Developer mode's Diff), and removes older builds and copies
 written by older app code by itself; Activity says what it removed.
 
-To save that work, while Settings -> Game data -> *Download prebuilt game data from
+To save that work, while Settings -> Game -> *Download prebuilt game data from
 voidput/sc-gamedata-dumps when it matches your game build* is on (the default), the app first
 checks whether the public dumps repo has the **exact** build you have installed. If it does,
 the datasets the app can use are downloaded instead of extracted, each checked by checksum and
@@ -904,13 +1299,34 @@ sent: [privacy](privacy.md#network).
 
 ## Settings worth knowing
 
-- **Appearance:** dark (default) or light theme, accent colour and palette.
-- **Network:** every switch is off by default: *Check for updates* ([updates](updates.md)),
-  *Connect StarOrg Tools*, *Download UEX market data*. With them and *Game data -> Download
+Settings has five categories on the left, one shown at a time: **Game** (install, channels,
+**Show older channels**, launch hooks, game data), **Look and window**, **Online and privacy**
+(every download switch, StarOrg Tools, and a count of what is on), **Storage and help**
+(storage, diagnostics) and **Advanced** (Developer mode, early features, the command line).
+**Find a setting** ("/" jumps to it) searches them all and takes you to the row. Each switch has
+one sentence; the rest sits behind **Details**. Paths, ids and developer-only settings show only
+with Developer mode on (a card says how many it hides). Changes save as you make them.
+
+- **Look and window -> Appearance:** dark (default) or light theme, accent colour and palette, and
+  [Interface size](#interface-size-and-narrow-windows).
+- **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
+  window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
+  showing its window). While one is on, the app has an icon in the system tray: click it to
+  show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
+  Codex* or *Quit*. Starting the app with `--minimized` (for example from an autostart entry)
+  starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
+  (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
+  `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on
+  GNOME that is the AppIndicator extension. Without them Settings says "No system tray found
+  on this desktop", close quits, minimize uses the taskbar and *Start minimized* starts
+  minimized to the taskbar, so the window is never out of reach. On Wayland a desktop may not
+  report minimizing, and then *Minimize to tray* leaves the window in the taskbar.
+- **Online and privacy:** every switch is off by default: *Check for updates* ([updates](updates.md)),
+  *Connect StarOrg Tools*, *Download UEX market prices*. With them and *Game -> Download
   prebuilt game data* off the app makes no network request.
-- **Game data -> Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your
+- **Game -> Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your
   game build** (on by default): see [Reading game data](#reading-game-data).
-- **Download UEX market data:** **Fetch now** downloads where items are sold and what
+- **Download UEX market prices:** **Fetch now** downloads where items are sold and what
   commodity kiosks pay (UEX Corp, player-reported) from `api.uexcorp.space` into the UEX folder
   (`<cache>/mcp/uex`: `uex-item-prices.json`, `uex-commodity-prices.json`, `uex-terminals.json`),
   for the Buy and Sell lines of Where to get, the Shops and Commodities screens, the Explorer Sources card and
@@ -927,7 +1343,7 @@ sent: [privacy](privacy.md#network).
   at 90% of it). **Asset cache:** where decoded sounds, exported models and previews go (1 GB,
   Clear, or a folder you choose).
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
-  ([below](#storage)); **Clear asset cache** (refused while an export runs).
+  ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
 - **Local MCP server** (experimental, off): read-only game data tools for Claude Code or Claude
   Desktop ([mcp](mcp.md)).
 - **Live telemetry** (experimental, off): your vitals, ship and shields while you play, from the
@@ -935,6 +1351,31 @@ sent: [privacy](privacy.md#network).
   Read Game.log events, People, Shard history and Notifications are more choices there, each
   off.
 - **Diagnostics** (Activity): a report with user names and home paths replaced, for bug reports.
+
+## Interface size and narrow windows
+
+**Settings -> Look and window -> Interface size** makes the whole window larger or smaller: 80%,
+90%, 100% (default), 110%, 125%, 150%, 175% or 200%. It changes at once, no restart, and is
+remembered (`ui_scale` under `appearance` in `app.json`; an older file without it means 100%).
+From anywhere: **Ctrl+=** larger, **Ctrl+-** smaller, **Ctrl+0** back to 100%,
+or type "interface" in the command palette (Ctrl+K). It zooms the app's own web view, so
+everything scales together; a larger size leaves less room, and the narrow layouts below take
+over sooner.
+
+The window can be as small as 520 x 480, for a portrait monitor or a column beside the game:
+
+- **Narrow window** (under 768 px at the current size): the sidebar becomes a row of icons
+  (each says its name on hover and to screen readers). The expand button opens it over the page
+  until you pick a screen, press Escape or click beside it; your sidebar width for wide windows
+  stays as you set it. The header drops the page description and wraps its buttons; the footer
+  keeps the link icons and the build.
+- **Live telemetry on a tall window** (portrait): the cockpit stacks into one column with larger
+  numbers, and the waiting screen uses more of the height.
+- **Live telemetry on a very wide page** (1500 px of content and up, at the current size): the
+  flight and pilot columns get more room, the four ship gauges sit in one row, and Actions takes
+  the wider half of its row.
+- Some Developer mode screens (Datasets, Diff, Explorer, Files) are side-by-side panes made for
+  a wide window; give them a wider window or a smaller interface size.
 
 ## Developer mode
 
@@ -987,8 +1428,8 @@ For players who want to look things up in the game data. Read only on the game.
   Items, commodities and ores also get a **Sources** card, closed until you open it. For an
   item it first lists the shops that sell it, cheapest first, with the location, the price and
   the day the price was last confirmed (flagged when older than 30 days). Shop stock is in no
-  game file, so these are UEX (player-reported) prices: turn on Settings -> Network ->
-  *Download UEX market data* and press **Fetch now**, or put `uex-item-prices.json` and
+  game file, so these are UEX (player-reported) prices: turn on Settings -> Online and privacy ->
+  *Download UEX market prices* and press **Fetch now**, or put `uex-item-prices.json` and
   `uex-terminals.json` in the folder the card names (`<cache>/mcp/uex`). Without them the card
   says so. For a commodity or resource (or a cargo box holding one, or a rock whose ore UEX
   lists) a **Sell** section follows: the 3 commodity kiosks that pay most, with the location,
@@ -1016,22 +1457,30 @@ For players who want to look things up in the game data. Read only on the game.
 - **Datasets:** the game data as tables, with group trees; also any folder of JSON files.
 - **Diff:** compare two builds, two dataset folders, or an old LIVE build against a new one;
   or compare a channel's current build with the previous one the app read (kept in the cache).
+  The result is one tree, dataset › table › group › changed record, each with +added,
+  −removed and ~changed counts; unchanged tables fold into one line per dataset. Pick a record
+  to see its field changes on the right (a drawer on a narrow window). Search finds tables and
+  records by name or id ("/" jumps to it), the chips keep added, removed or changed, and
+  **Summary** shows the per-table counts as a table. The arrow keys walk the tree; F6 moves
+  between the panes. Channels hidden as older than LIVE are not offered as A or B.
   That previous build is listed as "<CHANNEL> <version> (cached)" right after the channel's
   build, newest first, and Diff starts with it as **A** and the current build as **B**; only
   the datasets both have are compared, so after a game update use WHERE TO GET once on the
   new build first. It holds the WHERE TO GET datasets that were extracted for it (the last 2 builds per channel are
   kept, see [Storage](#storage)); it is read only and never extracted into, and a build whose
-  cache was cut short shows on Datasets with the reason. To compare LIVE builds: turn on Settings -> Network -> **Download published LIVE builds for
-  Diff**, open **Datasets**, and press **Download** next to two builds under **Published LIVE
-  builds** (about 20-25 MB each, from github.com/voidput/sc-gamedata-dumps, checked by
-  checksum). Then on **Diff** pick the older one as **A** and the newer one as **B** (they are
-  listed as "LIVE <version>") and press **Compare**. Downloaded builds stay usable with the
-  switch off; the trash button deletes one. The list from GitHub is kept for 15 minutes, so
-  opening Datasets again or switching channel asks GitHub nothing; the refresh button next to
-  **Published LIVE builds** asks again now. Applying never uses them: it always reads
+  cache was cut short shows on Datasets with the reason. To compare LIVE builds: turn on Settings -> Online and privacy -> **Download published LIVE builds for
+  Diff**, open **Diff**, and pick the older build as **A** and the newer one as **B**: the
+  published builds not downloaded yet are at the end of both lists ("LIVE <version> ·
+  published, download"), and picking one downloads it first (about 20-25 MB each, from
+  github.com/voidput/sc-gamedata-dumps, checked by checksum; a download drops the comparison
+  on screen). Then press **Compare**. **Download** next to a build under **Published LIVE
+  builds** on **Datasets** does the same. Downloaded builds are listed as "LIVE <version>" and
+  stay usable with the switch off; the trash button on Datasets deletes one. The list from
+  GitHub is kept for 15 minutes, so opening Datasets or Diff again or switching channel asks
+  GitHub nothing; the refresh button next to **Published LIVE builds** asks again now. Applying never uses them: it always reads
   `Data.p4k` on this computer.
 - **Files:** browse `Data.p4k`, preview textures and text, extract files. Long folders and
-  searches scroll smoothly (only the rows in view are drawn); so does the Diff records list.
+  searches scroll smoothly (only the rows in view are drawn); so does the Diff tree.
 
 Explorer and Files read `Data.p4k` in a separate process that uses about 0.5-1 GB of memory
 while open. Opening either screen does not start it: press **Open game data**. After that,

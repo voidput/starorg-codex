@@ -2,7 +2,7 @@
   /**
    * Datasets (addendum 7.5, 7.8): sources (this build's GameData, local folders of `*.json`,
    * downloaded published LIVE builds) and their datasets on the left, with "Published LIVE
-   * builds" below them (addendum §1, Diff only: Download while Settings > Network > "Download
+   * builds" below them (addendum §1, Diff only: Download while Settings > Online and privacy > "Download
    * published LIVE builds for Diff" is on; downloaded builds stay usable with it off); the picked
    * table as a virtualised grid (pages of 200) with search, column filters (value chips, min/max,
    * "has a value"), sort and a column picker remembered per dataset and table; a detail sheet
@@ -36,6 +36,7 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import Empty from '@/components/common/Empty.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import JobProgress from '@/components/common/JobProgress.svelte';
@@ -564,6 +565,22 @@
     const at = stops.findIndex((x) => x === document.activeElement || (x.closest('[data-pane]')?.contains(document.activeElement) ?? false));
     stops[at < 0 ? 0 : (at + (e.shiftKey ? stops.length - 1 : 1)) % stops.length]!.focus();
   }
+  /** `_build` -> `build`: the file's own metadata keys, without the leading underscore. */
+  const metaLabel = (k: string) => k.replace(/^_+/, '');
+  /** A JSON object value as its plain values (`{"channel":"LIVE","version":"4.10"}` -> `LIVE 4.10`). */
+  function metaValue(v: string): string {
+    if (!v.startsWith('{')) return v;
+    try {
+      const o: unknown = JSON.parse(v);
+      if (o && typeof o === 'object' && !Array.isArray(o)) {
+        const parts = Object.values(o).filter((x) => typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean');
+        if (parts.length) return parts.join(' ');
+      }
+    } catch {
+      // Not JSON after all: show it as it is.
+    }
+    return v;
+  }
   const stateTone = { ready: 'success', off: 'muted', missing: 'warning', error: 'destructive' } as const;
   const stateLabel = { ready: 'Ready', off: 'Off', missing: 'Not read', error: 'Error' } as const;
 </script>
@@ -584,12 +601,12 @@
         {:else if srcError}
           <ErrorState title="Could not list sources" error={srcError} onretry={() => void loadSources()} />
         {:else}
-          <ul class="grid gap-2">
+          <ul class="grid grid-cols-[minmax(0,1fr)] gap-2">
             {#each sources as s (s.id)}
-              <li class="grid gap-0.5">
+              <li class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5">
                 <div class="flex items-center gap-1.5 px-1.5">
                   <span class="min-w-0 flex-1 truncate text-[12.5px] font-medium" title={s.detail ?? s.label}>{s.label}</span>
-                  <ToneBadge tone={stateTone[s.state]} label={stateLabel[s.state]} />
+                  {#if s.state !== 'ready'}<ToneBadge tone={stateTone[s.state]} label={stateLabel[s.state]} />{/if}
                   {#if s.kind === 'folder'}
                     <Button variant="ghost" size="icon-xs" aria-label="Remove {s.label}" title="Remove from the list (the folder stays)" onclick={() => void removeSource(s.id)}><Trash aria-hidden="true" /></Button>
                   {:else if s.kind === 'dump'}
@@ -599,7 +616,7 @@
                 {#if s.state !== 'ready' && s.detail}
                   <p class="text-muted-foreground px-1.5 text-[11.5px]">{s.detail}</p>
                 {/if}
-                <ul class="grid">
+                <ul class="grid grid-cols-[minmax(0,1fr)]">
                   {#each s.datasets as d (d.file)}
                     {@const on = pick?.source === s.id && pick?.dataset === d.file}
                     <li>
@@ -619,21 +636,21 @@
             {/each}
           </ul>
         {/if}
-        <section class="mt-3 grid gap-1 border-t pt-2" aria-labelledby="dump-head">
+        <section class="mt-3 grid grid-cols-[minmax(0,1fr)] gap-1 border-t pt-2" aria-labelledby="dump-head">
           <div class="flex items-center gap-1.5 px-1.5">
             <h3 id="dump-head" class="eyebrow text-muted-foreground flex-1">Published LIVE builds</h3>
             {#if !dumpsOn}
-              <ToneBadge tone="muted" label="Off" hint="Settings > Network" />
+              <ToneBadge tone="muted" label="Off" hint="Settings > Online and privacy" />
             {:else}
               <Button variant="ghost" size="icon-xs" aria-label="Refresh the published builds" title="Ask GitHub again (the list is otherwise reused for 15 minutes)" disabled={relLoading} onclick={() => void loadReleases(true)}><RefreshCw aria-hidden="true" class={cn(relLoading && 'animate-spin')} /></Button>
             {/if}
           </div>
           {#if !dumpsOn}
             <p class="text-muted-foreground px-1.5 text-[11.5px]">
-              Off (<button type="button" class="hover:text-foreground underline underline-offset-2" onclick={networkSettings}>Settings &gt; Network</button>). Turn on "Download published LIVE builds for Diff" to compare old and new LIVE builds. Downloaded builds stay usable.
+              Off. Turn it on in <button type="button" class="hover:text-foreground focus-visible:ring-ring/60 rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2" onclick={networkSettings}>Online settings</button> to compare past LIVE builds in Diff.
             </p>
           {:else}
-            <p class="text-muted-foreground px-1.5 text-[11.5px]">Past LIVE builds from github.com/voidput/sc-gamedata-dumps, for Diff only. Checked by checksum.</p>
+            <p class="text-muted-foreground px-1.5 text-[11.5px]" title="github.com/voidput/sc-gamedata-dumps">Past LIVE builds for Diff, from GitHub, checked by checksum.</p>
           {/if}
           {#if downloading && app.job?.kind === 'dev'}<JobProgress job={app.job} compact class="px-1.5" />{/if}
           {#if relLoading && !releases.length}
@@ -713,7 +730,7 @@
         <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 class="mono text-[14px] font-semibold">{info.file}</h2>
           <span class="text-muted-foreground text-[12px]">{bytes(info.bytes)}</span>
-          {#each info.meta as m (m.key)}<span class="text-muted-foreground text-[11.5px]"><span class="mono">{m.key}</span> {m.value}</span>{/each}
+          {#each info.meta as m (m.key)}<span class="text-muted-foreground text-[11.5px]" title="{m.key}: {m.value}">{metaLabel(m.key)}{' '}<span class="text-foreground mono">{metaValue(m.value)}</span></span>{/each}
         </div>
         {#if info.facts.length}
           <dl class="text-muted-foreground flex flex-wrap gap-x-4 gap-y-0.5 text-[11.5px]">
@@ -721,10 +738,10 @@
           </dl>
         {/if}
         <div data-pane="bar" class="flex flex-wrap items-center gap-2" role="search" aria-label="Filter rows">
-          <SelectField ariaLabel="Table" options={tableOptions} value={tableName} onchange={(v) => (tableName = v)} class="min-w-48" />
+          <SelectField ariaLabel="Table" options={tableOptions} value={tableName} onchange={(v) => (tableName = v)} class="min-w-48 text-[13px]" />
           <div class="relative max-w-sm min-w-48 flex-1">
             <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden="true" />
-            <Input type="search" aria-label="Search the shown columns" placeholder="Search names or ids" class="h-8 pl-8" bind:value={search} />
+            <Input type="search" aria-label="Search the shown columns" placeholder="Search names or ids" class="h-7 pl-8 text-[13px]" bind:value={search} />
           </div>
           <div class="relative" bind:this={colEl}>
             <Button variant="outline" size="sm" aria-expanded={colPop} aria-controls="col-pop" onclick={() => (colPop = !colPop)}><Columns aria-hidden="true" /> Columns ({shownCols.length})</Button>
@@ -812,7 +829,7 @@
                   <div role="row" aria-rowindex={1} class="text-muted-foreground grid h-8 items-center gap-3 px-3 text-[12px] font-medium" style={gridCols}>
                     {#each pageCols as c (c)}
                       {@const m = colMeta(c)}
-                      <span role="columnheader" aria-sort={sort?.column === c ? (sort.desc ? 'descending' : 'ascending') : undefined} class="truncate">
+                      <span role="columnheader" aria-sort={sort?.column === c ? (sort.desc ? 'descending' : 'ascending') : undefined} class={cn('truncate', m?.kind === 'number' && 'text-right')}>
                         {#if m && ['text', 'number', 'bool'].includes(m.kind)}
                           <button type="button" class="hover:text-foreground mono truncate" title="Sort by {c}" onclick={() => toggleSort(c)}>{c}{sort?.column === c ? (sort.desc ? ' ↓' : ' ↑') : ''}</button>
                         {:else}<span class="mono">{c}</span>{/if}
@@ -824,7 +841,10 @@
                   {#if total === null}
                     <div class="grid gap-1 p-3">{#each { length: 8 } as _, i (i)}<Skeleton class="h-6 w-full" />{/each}</div>
                   {:else if total === 0}
-                    <p class="text-muted-foreground py-10 text-center">No rows match. Clear the search or the filters.</p>
+                    <Empty class="py-10">
+                      No rows match the search or the filters.
+                      {#snippet action()}<Button variant="outline" size="sm" onclick={() => ((search = ''), (filters = []), selectNode(null))}>Clear search and filters</Button>{/snippet}
+                    </Empty>
                   {:else}
                     <div style="height: {total * ROW}px" class="relative">
                       {#each visible as v (v.i)}

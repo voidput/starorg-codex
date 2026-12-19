@@ -13,6 +13,7 @@
 //! | Live telemetry schemas | `<cache>/telemetry/<key>.fds` ([`telemetry_dir`]) | 3 builds (`starorg_telemetry::schema::KEEP_KEYS`) |
 //! | Live telemetry recordings | `<data>/telemetry/recordings/*.jsonl` ([`telemetry_recordings_dir`]) | 20 files, 256 MiB (`starorg_telemetry::record::Caps`) |
 //! | Live telemetry session history | `<data>/telemetry/sessions/history.json` ([`telemetry_sessions_dir`]) | 2000 rows, 2 MiB (`starorg_telemetry::gamelog::stints`) |
+//! | Live telemetry mission history | `<data>/telemetry/missions/runs.json` ([`telemetry_missions_dir`]) | 2000 rows, 1 MiB (`starorg_telemetry::gamelog::missions::store`) |
 //! | Backups | `<data>/channels/<install>/<CHANNEL>/backups/`, `<data>/hooks/backups/` | [`crate::backup::KEEP_NEWEST`] + builds |
 //!
 //! **One cap for the cache folder** ([`DEFAULT_CAP`], 1 GiB; `[storage] cache_max_mb` in
@@ -59,11 +60,14 @@ pub enum Area {
     /// ("Read Game.log events"), in the data folder ([`telemetry_sessions_dir`]); not part of
     /// the cache or its cap.
     TelemetrySessions,
+    /// Live telemetry (experimental): the finished contracts read from Game.log ("Missions"),
+    /// in the data folder ([`telemetry_missions_dir`]); not part of the cache or its cap.
+    TelemetryMissions,
     Backups,
 }
 
 impl Area {
-    pub const ALL: [Area; 9] = [
+    pub const ALL: [Area; 10] = [
         Area::GameData,
         Area::WhereToGet,
         Area::Uex,
@@ -72,6 +76,7 @@ impl Area {
         Area::Telemetry,
         Area::TelemetryRecordings,
         Area::TelemetrySessions,
+        Area::TelemetryMissions,
         Area::Backups,
     ];
 }
@@ -102,6 +107,13 @@ pub fn telemetry_recordings_dir(dirs: &AppDirs) -> PathBuf {
 /// (`starorg_telemetry::gamelog::stints`), outside the cache folder and its cap.
 pub fn telemetry_sessions_dir(dirs: &AppDirs) -> PathBuf {
     dirs.data.join(TELEMETRY).join("sessions")
+}
+
+/// Where live telemetry keeps the finished contracts read from Game.log
+/// (`<data>/telemetry/missions/`): one small file bounded by its writer
+/// (`starorg_telemetry::gamelog::missions::store`), outside the cache folder and its cap.
+pub fn telemetry_missions_dir(dirs: &AppDirs) -> PathBuf {
+    dirs.data.join(TELEMETRY).join("missions")
 }
 
 /// `[storage] cache_max_mb`, else [`DEFAULT_CAP`].
@@ -235,15 +247,16 @@ impl Report {
     }
 
     /// The cache folder, plus the asset cache when it is elsewhere, plus backups, telemetry
-    /// recordings and the telemetry session history.
+    /// recordings and the telemetry session and mission histories.
     pub fn total(&self, assets_inside_cache: bool) -> Usage {
-        let mut t = add(
-            add(
-                add(self.cache, self.area(Area::Backups)),
-                self.area(Area::TelemetryRecordings),
-            ),
-            self.area(Area::TelemetrySessions),
-        );
+        let mut t = [
+            Area::Backups,
+            Area::TelemetryRecordings,
+            Area::TelemetrySessions,
+            Area::TelemetryMissions,
+        ]
+        .into_iter()
+        .fold(self.cache, |t, a| add(t, self.area(a)));
         if !assets_inside_cache {
             t = add(t, self.area(Area::AssetExports));
         }
@@ -332,6 +345,11 @@ pub fn report(dirs: &AppDirs, assets: &AssetCache) -> Report {
             area: Area::TelemetrySessions,
             path: telemetry_sessions_dir(dirs),
             usage: usage(&telemetry_sessions_dir(dirs)),
+        },
+        AreaUsage {
+            area: Area::TelemetryMissions,
+            path: telemetry_missions_dir(dirs),
+            usage: usage(&telemetry_missions_dir(dirs)),
         },
         AreaUsage {
             area: Area::Backups,
@@ -495,6 +513,7 @@ mod tests {
             13,
         );
         put(&telemetry_sessions_dir(&dirs).join("history.json"), 4);
+        put(&telemetry_missions_dir(&dirs).join("runs.json"), 3);
         let assets = AssetCache::new(crate::assetcache::default_dir(&dirs), 1 << 20);
         let b = "0000000000000000000000b1";
         assets
@@ -512,6 +531,7 @@ mod tests {
         assert_eq!(r.area(Area::Telemetry).bytes, 9, "not game data");
         assert_eq!(r.area(Area::TelemetryRecordings).bytes, 13);
         assert_eq!(r.area(Area::TelemetrySessions).bytes, 4);
+        assert_eq!(r.area(Area::TelemetryMissions).bytes, 3);
         assert_eq!(
             r.area(Area::AssetExports),
             Usage {
@@ -528,8 +548,8 @@ mod tests {
         let marker = crate::assetcache::MARKER;
         let m = std::fs::metadata(assets.root().join(marker)).unwrap().len();
         assert_eq!(r.cache.bytes, 105 + 30 + 7 + 11 + 9 + 50 + m);
-        assert_eq!(r.total(true).bytes, r.cache.bytes + 42 + 13 + 4);
-        assert_eq!(r.total(false).bytes, r.cache.bytes + 42 + 13 + 4 + 50);
+        assert_eq!(r.total(true).bytes, r.cache.bytes + 42 + 13 + 4 + 3);
+        assert_eq!(r.total(false).bytes, r.cache.bytes + 42 + 13 + 4 + 3 + 50);
     }
 
     #[cfg(unix)]

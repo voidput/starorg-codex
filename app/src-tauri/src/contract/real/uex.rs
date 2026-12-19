@@ -1,7 +1,7 @@
-//! UEX market data in the real backend: the token (Settings -> Network) and "Fetch now",
+//! UEX market data in the real backend: the token (Settings -> Online and privacy) and "Fetch now",
 //! over [`starorg_net::uex`].
 //!
-//! - Nothing is sent while "Download UEX market data" is off (`network-off`).
+//! - Nothing is sent while "Download UEX market prices" is off (`network-off`).
 //! - The token lives in [`crate::tokens`] (keyring entry `uex`, or `uex.token`); `app.json`
 //!   keeps only where it is, so the status never touches the keyring. The token is never
 //!   returned, logged or put in an error.
@@ -56,7 +56,7 @@ impl starorg_mcp::worker::Extractor for NoExtract {
 fn uex_off() -> AppError {
     err(
         ErrorCode::NetworkOff,
-        "Turn on \"Download UEX market data\" under Settings -> Network first.",
+        "Turn on \"Download UEX market prices\" under Settings -> Online and privacy first.",
     )
 }
 

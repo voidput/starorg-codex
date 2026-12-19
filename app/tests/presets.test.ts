@@ -25,3 +25,15 @@ test('without a draft both lists start empty', () => {
   assert.deepEqual(out.patches_disabled, []);
   assert.deepEqual(out.patches_enabled, []);
 });
+
+test('a preset keeps where the component name tags go (asked in setup, not part of a preset)', () => {
+  const draft = base();
+  draft.tags.components.placement = 'suffix';
+  const preset = base();
+  preset.tags.components.placement = 'prefix';
+  const out = withPreset(preset, draft);
+  assert.equal(out.tags.components.placement, 'suffix');
+  assert.equal(out.tags.ship_weapons.placement, preset.tags.ship_weapons.placement, 'other tag kinds come from the preset');
+  assert.equal(preset.tags.components.placement, 'prefix', 'the preset is not changed');
+  assert.equal(withPreset(preset, null).tags.components.placement, 'prefix');
+});

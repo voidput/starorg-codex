@@ -23,6 +23,7 @@ pub mod jobfeed;
 mod loot;
 mod memory;
 mod patch_repos;
+mod relay;
 mod starorg;
 mod storage;
 mod table;
@@ -116,7 +117,7 @@ pub trait SourceFactory: Send + Sync {
     fn obtain_hints(&self) -> bool {
         false
     }
-    /// Where prebuilt datasets come from while Settings -> Game data -> "Download prebuilt
+    /// Where prebuilt datasets come from while Settings -> Game -> "Download prebuilt
     /// game data" is on (`starorg_mcp::prebuilt`): GitHub for the real worker, nothing for a
     /// test source (no test reaches the network).
     fn prebuilt_transport(
@@ -131,7 +132,7 @@ pub trait SourceFactory: Send + Sync {
     ) -> Option<Box<dyn starorg_core::source::dump::DumpTransport + Send + Sync>> {
         None
     }
-    /// How patch repos are downloaded while "Download patches from patch repositories" is on
+    /// How patch repos are downloaded while "Download text fixes from patch repositories" is on
     /// (spec patch-repos): GitHub for the real worker; a test source passes an in-memory one
     /// or none (then nothing is ever requested).
     fn patch_repo_transport(
@@ -192,12 +193,15 @@ impl RealConfig {
     pub fn from_env() -> Result<Self, String> {
         let dirs =
             AppDirs::from_env().ok_or("cannot find the home directory for the app folders")?;
+        let mut ctx = Ctx::new(
+            dirs,
+            env!("CARGO_PKG_VERSION"),
+            starorg_data::starbreaker::STARBREAKER_COMMIT,
+        );
+        // A click on Apply waits a little for a background run that is nearly done.
+        ctx.lock_wait = std::time::Duration::from_secs(20);
         Ok(Self {
-            ctx: Ctx::new(
-                dirs,
-                env!("CARGO_PKG_VERSION"),
-                starorg_data::starbreaker::STARBREAKER_COMMIT,
-            ),
+            ctx,
             discovery: DiscoveryRequest::default(),
             env: DiscoveryEnv::from_process(),
             source: Arc::new(WorkerSource),
@@ -215,6 +219,9 @@ struct AppFile {
     network: Option<NetworkSettings>,
     #[serde(default)]
     safe_gpu: bool,
+    /// Settings -> Game -> "Show older channels" (display only).
+    #[serde(default)]
+    show_older_channels: bool,
     /// Per channel: characters ticked for a StarOrg push.
     #[serde(default)]
     sync: BTreeMap<String, Vec<String>>,
@@ -318,6 +325,10 @@ struct LoadedData {
     groups: Arc<starorg_core::groups::GroupIndex>,
     /// Key owners of this build, built on the first Strings table (about 55 ms on LIVE).
     owners: std::sync::OnceLock<Arc<starorg_core::groups::owners::OwnerIndex>>,
+    /// Mission details and blueprint rewards per contract (Live telemetry "Missions"), built
+    /// on the first missions view of this build.
+    missions:
+        std::sync::OnceLock<Arc<starorg_telemetry::gamelog::missions::details::MissionsIndex>>,
     /// Group state and manufacturer names for the Strings query, made once.
     meta: strings_query::GroupMeta,
 }
@@ -333,8 +344,22 @@ impl LoadedData {
             game_data: Arc::new(l.game_data),
             groups: Arc::new(groups),
             owners: std::sync::OnceLock::new(),
+            missions: std::sync::OnceLock::new(),
             meta,
         }
+    }
+
+    fn missions_index(&self) -> Arc<starorg_telemetry::gamelog::missions::details::MissionsIndex> {
+        self.missions
+            .get_or_init(|| {
+                Arc::new(
+                    starorg_telemetry::gamelog::missions::details::MissionsIndex::build(
+                        &self.game_data,
+                        Some(&self.stock),
+                    ),
+                )
+            })
+            .clone()
     }
 
     fn owners(&self) -> &Arc<starorg_core::groups::owners::OwnerIndex> {
@@ -398,6 +423,13 @@ struct Mem {
     table_stamps: HashMap<(String, String), caches::TableStamp>,
     /// Strings queries (sorted rows and facets) per table, so paging only slices.
     strings: caches::StringsCache,
+    /// The owned blueprints the missions view joins (channel data folder, when read, the
+    /// selection): reused for `telemetry::MISSION_OWNED_TTL`.
+    mission_owned: Option<(
+        PathBuf,
+        std::time::Instant,
+        Option<starorg_core::blueprints::Selection>,
+    )>,
     /// The last install discovery, reused for a few seconds.
     installs: Option<caches::InstallsCache<Found>>,
     /// The channel `list_characters` last scanned (install id, channel) and when: the
@@ -435,6 +467,10 @@ pub struct RealBackend {
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
     official_repo_id: Option<u64>,
+    /// The tray icon (Settings -> Look and window), once the app's window exists.
+    tray: crate::tray::TraySlot,
+    /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
+    relay: crate::relay::RelayHost,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -599,7 +635,13 @@ impl RealBackend {
                 &cfg.ctx.dirs,
             )),
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
+            Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
+        let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
+            cfg.ctx.dirs.clone(),
+            cfg.ctx.dirs.config.join("starorg-tokens"),
+        ));
+        telemetry.set_relay_tap(relay.tap());
         Self {
             cfg,
             mem: Mutex::new(Mem::default()),
@@ -617,6 +659,8 @@ impl RealBackend {
             feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
+            tray: crate::tray::TraySlot::default(),
+            relay,
         }
     }
 
@@ -631,6 +675,14 @@ impl RealBackend {
     /// app that does not know the official repo yet).
     pub fn with_official_repo_id(mut self, id: Option<u64>) -> Self {
         self.official_repo_id = id;
+        self
+    }
+
+    /// Swap the relay's config store, keyring, publisher, sign-in and browser (tests: no
+    /// network). The live telemetry stream feeds the new host.
+    pub fn with_relay(mut self, deps: crate::relay::RelayDeps) -> Self {
+        self.relay = crate::relay::RelayHost::new(deps);
+        self.telemetry.set_relay_tap(self.relay.tap());
         self
     }
 
@@ -661,6 +713,11 @@ impl RealBackend {
 
     pub fn update_host(&self) -> crate::update::HostSlot {
         self.update.host()
+    }
+
+    /// Where the app puts its tray icon host once its window exists.
+    pub fn tray_slot(&self) -> crate::tray::TraySlot {
+        self.tray.clone()
     }
 
     fn updates_on(&self) -> bool {
@@ -1152,7 +1209,7 @@ impl RealBackend {
                 return Err(err(
                     ErrorCode::NotFound,
                     format!(
-                        "The game data of {} has not been read for this build yet. Apply (or a dry run) reads it.",
+                        "The game data of {} has not been read for this build yet. Apply (or Preview changes) reads it.",
                         ch.name
                     ),
                 ));
@@ -1497,7 +1554,7 @@ impl RealBackend {
 
     /// Prebuilt datasets for the Sources card's tools ("Read game data" and the screens that
     /// read the dataset cache; never the MCP server): the source's transport, used only
-    /// while Settings -> Game data -> "Download prebuilt game data" is on (read at every
+    /// while Settings -> Game -> "Download prebuilt game data" is on (read at every
     /// fetch, so the switch counts at once). `None` for a test source. One for the process
     /// (every install and channel), so each build's tag is asked once.
     fn prebuilt(&self) -> Option<Arc<dyn starorg_mcp::prebuilt::Prebuilt>> {
@@ -1528,12 +1585,19 @@ impl RealBackend {
     fn settings(&self) -> Settings {
         let a = self.app_file();
         Settings {
-            appearance: a.appearance.unwrap_or(Appearance {
-                theme: Theme::Dark,
-                accent: Accent::Cyan,
-                palette: Palette::Void,
-                reduce_effects: false,
-            }),
+            appearance: a
+                .appearance
+                .map(|mut ap| {
+                    ap.ui_scale = ui_scale_or_default(ap.ui_scale);
+                    ap
+                })
+                .unwrap_or(Appearance {
+                    theme: Theme::Dark,
+                    accent: Accent::Cyan,
+                    palette: Palette::Void,
+                    reduce_effects: false,
+                    ui_scale: DEFAULT_UI_SCALE,
+                }),
             // published_dumps: Developer mode's Diff may download published LIVE builds
             // (addendum §1). An older app.json could only store it off.
             network: NetworkSettings {
@@ -1556,6 +1620,7 @@ impl RealBackend {
             patch_repos: PatchRepoSettings {
                 download: self.config().patch_repos.download,
             },
+            show_older_channels: a.show_older_channels,
         }
     }
 
@@ -1643,6 +1708,18 @@ impl RealBackend {
         }
         if r.disabled {
             return;
+        }
+        if r.claimed > 0 {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &format!(
+                    "Credited {} unattributed blueprint{} to a character (logs read again once)",
+                    r.claimed,
+                    if r.claimed == 1 { "" } else { "s" }
+                ),
+            );
         }
         if !r.new_blueprints.is_empty() {
             self.log(
@@ -2236,9 +2313,12 @@ impl Backend for RealBackend {
         } else {
             convert::builtin_patch_ids(&all)
         };
-        let eprof =
+        let mut eprof =
             starorg_core::enhance::profile::Profile::preset(convert::preset_name(req.preset))
                 .map_err(internal)?;
+        // The same placement setup writes, so the review counts what apply will do.
+        eprof.tags.components.placement =
+            convert::placement_name(req.component_tag_placement).into();
         for c in wanted {
             let ch = f.channel(&c.channel)?;
             let (lang, value) = Self::language(ch);
@@ -2347,9 +2427,12 @@ impl Backend for RealBackend {
             }
             let mut prof = state::Profile::preset(convert::preset_name(req.preset))
                 .ok_or_else(|| internal("unknown preset"))?;
-            if !req.fix_known_bugs {
+            if !req.fix_known_bugs || req.component_tag_placement != TagPlacement::Prefix {
                 let mut p = convert::profile_of(&prof)?;
-                p.patches_disabled = convert::builtin_patch_ids(&all);
+                p.tags.components.placement = req.component_tag_placement;
+                if !req.fix_known_bugs {
+                    p.patches_disabled = convert::builtin_patch_ids(&all);
+                }
                 convert::store_profile(&mut prof, &p)?;
             }
             st.save(&data).map_err(io)?;
@@ -2691,7 +2774,7 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         let profile = match (&req.profile, req.preset) {
             (Some(p), _) => Some(p.clone()),
-            (None, Some(pre)) => Some(convert::preset(pre)),
+            (None, Some(pre)) => Some(convert::setup_preset(pre, req.component_tag_placement)),
             (None, None) => None,
         };
         let eprof = profile.as_ref().map(convert::profile_from);
@@ -3352,6 +3435,7 @@ impl Backend for RealBackend {
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
+        self.relay_to_log();
         let m = self.mem();
         Ok(m.log.iter().rev().take(limit as usize).cloned().collect())
     }
@@ -3361,12 +3445,16 @@ impl Backend for RealBackend {
     }
 
     fn save_settings(&self, req: Settings) -> CmdResult<Settings> {
+        if !UI_SCALES.contains(&req.appearance.ui_scale) {
+            return Err(err(ErrorCode::Invalid, "Pick one of the interface sizes."));
+        }
         let mut a = self.app_file();
         a.appearance = Some(req.appearance.clone());
         // Every network switch is stored as given (check_updates: crate::update;
         // published_dumps: Developer mode's Diff only).
         a.network = Some(req.network.clone());
         a.safe_gpu = req.safe_gpu;
+        a.show_older_channels = req.show_older_channels;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
         a.dev.developer_mode = req.advanced.developer_mode;
         self.save_app_file(&a)?;
@@ -4166,12 +4254,37 @@ impl Backend for RealBackend {
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus> {
         self.storage_clear_asset_cache()
     }
+
+    fn window_settings(&self) -> CmdResult<WindowSettings> {
+        let cfg = Config::load(self.dirs()).unwrap_or_default();
+        Ok(WindowSettings::of(
+            config::window_prefs(&cfg),
+            self.tray.available(),
+        ))
+    }
+
+    fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
+        let prefs = req.prefs();
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        if config::window_prefs(&cfg) != prefs {
+            config::set_window_prefs(&mut cfg, prefs);
+            cfg.save(self.dirs()).map_err(io)?;
+        }
+        let available = self.tray.apply(prefs);
+        Ok(WindowSettings::of(prefs, available))
+    }
 }
 
 impl RealBackend {
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
+        }
+    }
+
+    fn relay_to_log(&self) {
+        for (level, msg) in self.relay.take_log() {
+            self.log(level, None, None, &msg);
         }
     }
 }

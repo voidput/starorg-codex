@@ -42,7 +42,7 @@
   }
 </script>
 
-<Card.Root class="lg:col-span-2">
+<Card.Root class={cn(!open && 'self-start')}>
   <Card.Header>
     <Card.Title>
       <button type="button" class="flex items-center gap-1.5 text-left" aria-expanded={open} aria-controls="tele-raw" onclick={() => (open = !open)}>
@@ -50,7 +50,7 @@
         Raw frame
       </button>
     </Card.Title>
-    <Card.Description>Everything the game sent in the latest frame, field names as the game names them.</Card.Description>
+    <Card.Description class="text-[12px]">Everything the game sent in the latest frame, field names as the game names them.</Card.Description>
   </Card.Header>
   {#if open}
     <Card.Content id="tele-raw" class="grid gap-2">

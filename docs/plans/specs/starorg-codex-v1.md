@@ -2,7 +2,7 @@
 title: StarOrg Codex v1
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-11-15
+updated: 2026-12-19
 ---
 
 # StarOrg Codex v1
@@ -1115,6 +1115,9 @@ Hard rules:
 - A key that is used as a title by any contract never receives a description body.
 - A key equal to `LOC_EMPTY` or missing from stock is skipped.
 - A format key (its stock value has `%s`-style specifiers) is skipped (section 7.3).
+- A key whose stock value is only `~mission(...)` placeholders and whitespace (the game fills
+  it in at run time, e.g. `Local_description = ~mission(Description)`) is left as stock, for
+  every generator (coverage reason `runtime-text`); merge drops any generated value for it.
 - Trailing `\n` escapes and spaces are trimmed from a title before tags are appended.
 
 ### 6.3 Title tags
@@ -1180,6 +1183,13 @@ Sections are joined with `\n\n`, in this order. A section with no content is lef
 - **Requires.** The lowest required standing's display name, when present.
 - **Type.** `Chain` (the contract has linked or prerequisite contracts), `Once only`
   (`onceOnly`), each when every contract of the group has it. Left out when neither applies.
+- **Cooldown, Respawn.** `Cooldown` is `PersonalCooldownTime` (contract override, then the
+  handler's `contractParams`, then `defaultAvailability.personalCooldownTime`) when
+  `HasPersonalCooldown` (same order) is on and the time is above 0. `Respawn` is the
+  contract's `generationParams.respawnTime` when above 0. Minutes, each with its
+  `...Variation` as `±`; shown as days, hours and minutes. Per variant like Reputation, else
+  the shortest and longest wait. A time override on a contract whose `HasPersonalCooldown`
+  is off (76 contracts on LIVE 4.10.201) gives no line: the data does not say the game honours it.
 - Contracts flagged `notForRelease` or `workInProgress` are not used.
 - Section header text and every emphasis tag are profile settings (section 6.6).
 

@@ -1,0 +1,465 @@
+//! The telemetry relay in contract form (docs/plans/specs/telemetry-relay.md): the app
+//! publishes chosen live telemetry to a relay a team hosts itself (sc-tel-relay's protocol,
+//! send only). Self-contained like [`super::telemetry`]: types, the [`RelayBackend`] half of
+//! the backend and the commands live here; both backends implement it over
+//! [`crate::relay::RelayHost`]. Mirrored in `app/src/lib/contract/relay.ts`.
+//!
+//! - Off by default: `config.toml` `[relay]` holds the switch, the address (empty, no
+//!   suggested host), the room, the member name and the data groups (every one off). No
+//!   secret is ever in that file.
+//! - Nothing is sent unless Live telemetry streams the game, the relay switch is on, the
+//!   address is valid, a room and its password or invite are set, the user is signed in to
+//!   that relay and at least one group that sends something is on ([`RelayBlock`] says what
+//!   is missing).
+//! - The client token and the room password or invite live in the OS keyring
+//!   (`crate::tokens`); the webview never receives them: only `{signed_in, name, expires}`
+//!   from the token's claims.
+//! - `relay_parse_link` reads a `starorg-codex://relay/join?...` link for a confirm dialog;
+//!   `relay_accept_join` (called only after the user confirmed) parses the link again, saves
+//!   the address and room and keeps the invite in the keyring. It never turns on telemetry,
+//!   the relay or a data group, and never carries or sets a token.
+//! - Not in every build: without the app's `relay` feature (`crate::relay::RELAY_AVAILABLE`,
+//!   off in release builds) `relay_status` says `available: false` and nothing else, every
+//!   command that would change something fails with `not-implemented`, and a join link is
+//!   refused (`not_available`). The window then shows no relay control.
+
+use super::types::*;
+use super::{BackendState, run};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+pub use starorg_relay::{Group as RelayGroup, Selection as RelayGroups, Status as RelayPublisher};
+
+/// Event name of [`RelayEvent`].
+pub const RELAY_EVENT: &str = "relay";
+
+/// Event name of "a join link is waiting" (no payload): a `starorg-codex://relay/join` link
+/// reached the app (`crate::deeplink`); the UI fetches it with `relay_pending_link` and opens
+/// its confirm dialog.
+pub const RELAY_LINK_EVENT: &str = "relay-link";
+
+/// `config.toml` `[relay]`, as Settings shows and saves it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct RelaySettings {
+    /// The user's own switch for sharing (off by default).
+    pub enabled: bool,
+    /// The relay's address as saved (`https://host[:port]`); empty: none.
+    pub address: String,
+    /// The room; empty: none.
+    pub room: String,
+    /// The name shown in the room; `null`: the name of the sign-in.
+    pub member_name: Option<String>,
+    /// The data groups, every one off by default.
+    pub groups: RelayGroups,
+}
+
+impl RelaySettings {
+    pub fn of(p: &starorg_core::config::RelayPrefs) -> Self {
+        let g = p.groups;
+        Self {
+            enabled: p.enabled,
+            address: p.address.clone(),
+            room: p.room.clone(),
+            member_name: p.member_name.clone(),
+            groups: RelayGroups {
+                ship: g.ship,
+                pilot: g.pilot,
+                flight: g.flight,
+                location: g.location,
+                crime: g.crime,
+                contract: g.contract,
+            },
+        }
+    }
+
+    pub fn prefs(&self) -> starorg_core::config::RelayPrefs {
+        let g = self.groups;
+        starorg_core::config::RelayPrefs {
+            enabled: self.enabled,
+            address: self.address.clone(),
+            room: self.room.clone(),
+            member_name: self.member_name.clone(),
+            groups: starorg_core::config::RelayGroupPrefs {
+                ship: g.ship,
+                pilot: g.pilot,
+                flight: g.flight,
+                location: g.location,
+                crime: g.crime,
+                contract: g.contract,
+            },
+        }
+    }
+}
+
+/// `set_relay_settings`. No `Debug`: it may carry the room password.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelaySettingsRequest {
+    pub settings: RelaySettings,
+    /// The room password: `null` keeps the saved one (or the invite), `""` removes it, any
+    /// other text replaces it (kept in the OS keyring for this relay and room only).
+    pub password: Option<String>,
+}
+
+/// How the app gets into the room (never the value).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayDoorKind {
+    Password,
+    /// An invite code from a join link.
+    Invite,
+}
+
+/// The sign-in, from the token's claims (read without checking the signature; for display
+/// only). Never the token.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct RelaySignIn {
+    /// A token for the relay in Settings is kept.
+    pub signed_in: bool,
+    /// The name in the token.
+    pub name: Option<String>,
+    /// When the token expires, Unix seconds (the app renews it ahead of that).
+    pub expires: Option<u64>,
+    /// The relay a kept token belongs to (it goes only there), also when it is not the one in
+    /// Settings.
+    pub token_relay: Option<String>,
+    /// A browser sign-in is waiting (`relay_cancel_sign_in` stops it).
+    pub in_progress: bool,
+    /// Why the last sign-in or renewal failed.
+    pub error: Option<String>,
+}
+
+/// Why nothing is sent now, in the order the user would fix them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayBlock {
+    /// Settings -> Advanced -> Experimental -> Live telemetry is off.
+    TelemetryOff,
+    /// No live stream of the game is connected (the screen is closed, the game is not
+    /// running, or a replay plays).
+    NotLive,
+    /// The relay switch is off.
+    RelayOff,
+    /// No valid relay address.
+    NoAddress,
+    /// No valid room name.
+    NoRoom,
+    /// No data group that sends something is on.
+    NoGroups,
+    /// No password or invite for this relay and room.
+    NoDoor,
+    /// Not signed in to this relay.
+    SignedOut,
+}
+
+impl RelayBlock {
+    pub const ALL: [RelayBlock; 8] = [
+        RelayBlock::TelemetryOff,
+        RelayBlock::NotLive,
+        RelayBlock::RelayOff,
+        RelayBlock::NoAddress,
+        RelayBlock::NoRoom,
+        RelayBlock::NoGroups,
+        RelayBlock::NoDoor,
+        RelayBlock::SignedOut,
+    ];
+
+    /// A short reason for the Activity log.
+    pub fn describe(self) -> &'static str {
+        match self {
+            RelayBlock::TelemetryOff => "Live telemetry is off",
+            RelayBlock::NotLive => "no live game stream",
+            RelayBlock::RelayOff => "sharing is off",
+            RelayBlock::NoAddress => "no relay address",
+            RelayBlock::NoRoom => "no room",
+            RelayBlock::NoGroups => "no data group is on",
+            RelayBlock::NoDoor => "no room password or invite",
+            RelayBlock::SignedOut => "not signed in to this relay",
+        }
+    }
+}
+
+/// One data group for the "What is sent" list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayGroupInfo {
+    pub group: RelayGroup,
+    /// Its switch.
+    pub on: bool,
+    /// It really sends now: on, able to send in this version, and what it needs is on too.
+    pub sends: bool,
+    /// False for a group the relay's page reads nothing of yet (crime, contract): it sends
+    /// nothing even when on.
+    pub sends_data: bool,
+    /// Another group it sends only together with (flight needs ship).
+    pub requires: Option<RelayGroup>,
+    /// Every field it sends, as `<kind>:<dotted path>`.
+    pub fields: Vec<String>,
+}
+
+/// What the next messages would carry, built by the same filter from the latest live data.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RelayPreview {
+    /// The `data` of the next `frame` message (`null`: nothing would be sent).
+    pub frame: Option<Value>,
+    /// The `data` of the `signals` message (from Game.log).
+    pub signals: Option<Value>,
+    /// The `data` of the `session` message (from Game.log).
+    pub session: Option<Value>,
+}
+
+/// Settings -> Live telemetry -> "Share with a relay".
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RelayStatus {
+    /// Sharing with a relay is part of this build. `false`: every other field is empty and
+    /// the window shows no relay control (`crate::relay::RELAY_AVAILABLE`).
+    pub available: bool,
+    pub settings: RelaySettings,
+    /// Why the saved address cannot be used (`null` when it can, or when it is empty).
+    pub address_error: Option<String>,
+    /// The relay's origin and host, from a valid address.
+    pub origin: Option<String>,
+    pub host: Option<String>,
+    /// A password or invite for this relay and room is kept (never the value).
+    pub door: Option<RelayDoorKind>,
+    pub sign_in: RelaySignIn,
+    /// Live telemetry is on (its own switch).
+    pub telemetry_on: bool,
+    /// A live stream of the game is connected.
+    pub live: bool,
+    /// The connection to the relay: `{"state": "off" | "connecting" | "waiting" |
+    /// "connected" | "needs_sign_in" | "replaced" | "refused" | "unreachable", ...}`.
+    pub publisher: RelayPublisher,
+    /// `frame` messages sent since sharing started.
+    pub frames_sent: u64,
+    /// Why nothing is sent now (empty while sharing).
+    pub blocked_by: Vec<RelayBlock>,
+    /// Every group with its fields, for the "What is sent" list.
+    pub groups: Vec<RelayGroupInfo>,
+    /// The next messages as they would leave the PC (`null` before any live data).
+    pub preview: Option<RelayPreview>,
+    /// What is never sent, whatever is switched on.
+    pub never_sent: Vec<String>,
+}
+
+impl RelayStatus {
+    /// The status of a build without the relay: nothing read, everything off and empty.
+    pub fn unavailable() -> Self {
+        Self {
+            available: false,
+            settings: RelaySettings::default(),
+            address_error: None,
+            origin: None,
+            host: None,
+            door: None,
+            sign_in: RelaySignIn::default(),
+            telemetry_on: false,
+            live: false,
+            publisher: RelayPublisher::Off,
+            frames_sent: 0,
+            blocked_by: Vec::new(),
+            groups: Vec::new(),
+            preview: None,
+            never_sent: Vec::new(),
+        }
+    }
+}
+
+/// Payload of [`RELAY_EVENT`]: the connection changed, or frames went out (at most once a
+/// second).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RelayEvent {
+    pub publisher: RelayPublisher,
+    pub frames_sent: u64,
+}
+
+/// `relay_paste_token`. No `Debug`: it carries the token.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayTokenRequest {
+    pub token: String,
+}
+
+/// `relay_parse_link` and `relay_accept_join`. No `Debug`: the link carries an invite code.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayLinkRequest {
+    pub link: String,
+}
+
+/// A join link as the confirm dialog shows it (never the invite code).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayJoinView {
+    /// The relay's origin (`https://host[:port]`).
+    pub relay: String,
+    pub host: String,
+    pub room: String,
+    pub has_invite: bool,
+    /// The groups that would send once sharing is on (the current switches; the link changes
+    /// none of them).
+    pub sends: Vec<RelayGroup>,
+    /// The relay address in Settings now, when the link would replace a different one.
+    pub replaces: Option<String>,
+    /// Sharing is on now and the link names another relay or room: accepting turns sharing
+    /// off, so nothing goes to the new room until the user turns it on again.
+    pub turns_sharing_off: bool,
+    /// A sign-in for the link's relay is kept already.
+    pub signed_in: bool,
+}
+
+/// Why a join link was refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayLinkRefusal {
+    /// `not_a_join_link`, `unsupported_version`, `missing`, `duplicate`, `bad_relay`,
+    /// `bad_room`, `bad_invite` or `not_available` (a build without the relay).
+    pub reason: String,
+    pub message: String,
+}
+
+impl RelayLinkRefusal {
+    /// Every link, in a build without the relay.
+    pub fn not_available() -> Self {
+        Self {
+            reason: "not_available".into(),
+            message: crate::relay::NOT_AVAILABLE.into(),
+        }
+    }
+
+    pub fn of(e: &starorg_relay::LinkError) -> Self {
+        use starorg_relay::LinkError as E;
+        let reason = match e {
+            E::NotAJoinLink => "not_a_join_link",
+            E::UnsupportedVersion => "unsupported_version",
+            E::Missing(_) => "missing",
+            E::Duplicate(_) => "duplicate",
+            E::BadRelay(_) => "bad_relay",
+            E::BadRoom => "bad_room",
+            E::BadInvite => "bad_invite",
+        };
+        Self {
+            reason: reason.into(),
+            message: e.to_string(),
+        }
+    }
+}
+
+/// `relay_parse_link`: the link for the dialog, or why it was refused (one of the two).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayLinkCheck {
+    pub join: Option<RelayJoinView>,
+    pub refused: Option<RelayLinkRefusal>,
+}
+
+/// `relay_pending_link`: the join link that opened the app, for the confirm dialog. No
+/// `Debug`: the link carries an invite code (it goes back to `relay_accept_join` once the user
+/// clicked Join; the dialog shows `check`, which never has the code).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayPendingLink {
+    pub link: String,
+    pub check: RelayLinkCheck,
+}
+
+/// The telemetry relay half of the backend. Everything runs in the backend's
+/// [`crate::relay::RelayHost`]; a backend says only where it is and whether Live telemetry is
+/// on.
+pub trait RelayBackend {
+    /// The relay host of this backend.
+    fn relay_host(&self) -> &crate::relay::RelayHost;
+    /// Settings -> Advanced -> Experimental -> Live telemetry is on (read once at start; the
+    /// host learns every later change from the telemetry settings command).
+    fn relay_telemetry_on(&self) -> bool;
+
+    /// The host. A relay command never writes the Live telemetry switch into it: a value read
+    /// here could be older than a switch-off the telemetry settings command just gave the
+    /// host (`RelayHost::set_telemetry_on`, the only writer besides the start).
+    fn relay(&self) -> &crate::relay::RelayHost {
+        self.relay_host()
+    }
+    /// Settings, sign-in, connection, what is sent and why not (reads the keyring only once
+    /// an address is set).
+    fn relay_status(&self) -> CmdResult<RelayStatus> {
+        Ok(self.relay().status())
+    }
+    /// Save the switch, address, room, member name, groups and (optionally) the room
+    /// password. Switching off forgets the sign-in.
+    fn set_relay_settings(&self, req: RelaySettingsRequest) -> CmdResult<RelayStatus> {
+        self.relay().set_settings(req)
+    }
+    /// The relay's Discord sign-in in the system browser; waits for it (or
+    /// `relay_cancel_sign_in`).
+    fn relay_sign_in(&self) -> CmdResult<RelayStatus> {
+        self.relay().sign_in()
+    }
+    fn relay_cancel_sign_in(&self) -> CmdResult<RelayStatus> {
+        Ok(self.relay().cancel_sign_in())
+    }
+    /// The fallback: a client token copied from the relay's page, kept for the relay in
+    /// Settings.
+    fn relay_paste_token(&self, req: RelayTokenRequest) -> CmdResult<RelayStatus> {
+        self.relay().paste_token(req)
+    }
+    fn relay_sign_out(&self) -> CmdResult<RelayStatus> {
+        self.relay().sign_out()
+    }
+    /// Connect again now (after a refusal, a replaced connection or during a wait).
+    fn relay_retry(&self) -> CmdResult<RelayStatus> {
+        Ok(self.relay().retry())
+    }
+    /// A join link for the confirm dialog; changes nothing.
+    fn relay_parse_link(&self, req: RelayLinkRequest) -> CmdResult<RelayLinkCheck> {
+        Ok(self.relay().parse_link(&req.link))
+    }
+    /// After the user confirmed: the link again, its address and room saved and its invite
+    /// kept. Turns nothing on.
+    fn relay_accept_join(&self, req: RelayLinkRequest) -> CmdResult<RelayStatus> {
+        self.relay().accept_join(&req.link)
+    }
+    /// The join link that opened the app (`crate::deeplink`), cleared; `null` when none is
+    /// waiting or it is older than 10 minutes. Changes nothing else.
+    fn relay_pending_link(&self) -> CmdResult<Option<RelayPendingLink>> {
+        Ok(crate::deeplink::take_pending(self.relay()))
+    }
+    /// The user closed the dialog without fetching the link: forget it.
+    fn relay_dismiss_link(&self) -> CmdResult<()> {
+        self.relay_host().links().dismiss();
+        Ok(())
+    }
+}
+
+macro_rules! relay_commands {
+    ($( $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty ;)*) => {
+        $(
+            #[tauri::command(rename_all = "snake_case")]
+            pub async fn $name(
+                state: tauri::State<'_, BackendState>,
+                $($arg: $ty),*
+            ) -> CmdResult<$ret> {
+                run(&state, move |b| b.$name($($arg),*)).await
+            }
+        )*
+    };
+}
+
+relay_commands! {
+    relay_status() -> RelayStatus;
+    set_relay_settings(req: RelaySettingsRequest) -> RelayStatus;
+    relay_sign_in() -> RelayStatus;
+    relay_cancel_sign_in() -> RelayStatus;
+    relay_paste_token(req: RelayTokenRequest) -> RelayStatus;
+    relay_sign_out() -> RelayStatus;
+    relay_retry() -> RelayStatus;
+    relay_parse_link(req: RelayLinkRequest) -> RelayLinkCheck;
+    relay_accept_join(req: RelayLinkRequest) -> RelayStatus;
+    relay_pending_link() -> Option<RelayPendingLink>;
+    relay_dismiss_link() -> ();
+}
+
+/// Command names, in handler order (the TS client's `RELAY_COMMANDS` matches).
+pub const RELAY_COMMAND_NAMES: &[&str] = &[
+    "relay_status",
+    "set_relay_settings",
+    "relay_sign_in",
+    "relay_cancel_sign_in",
+    "relay_paste_token",
+    "relay_sign_out",
+    "relay_retry",
+    "relay_parse_link",
+    "relay_accept_join",
+    "relay_pending_link",
+    "relay_dismiss_link",
+];

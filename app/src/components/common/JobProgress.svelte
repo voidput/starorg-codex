@@ -39,7 +39,7 @@
 </script>
 
 {#if job}
-  <div class={cn('flex min-w-0 items-center gap-2', compact ? 'w-60' : 'w-full', className)} data-job={job.job}>
+  <div class={cn('flex min-w-0 items-center gap-2', compact ? 'w-60 lg:w-96' : 'w-full', className)} data-job={job.job}>
     <div class="grid min-w-0 flex-1 grid-cols-1 gap-1">
       <div class="flex items-baseline justify-between gap-2 text-[12px]">
         <span class="truncate" title={job.label}>{job.label}</span>

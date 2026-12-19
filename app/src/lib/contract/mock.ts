@@ -11,7 +11,8 @@
  * States for renders (channel names): `&running=LIVE` (game running), `&interrupted=LIVE`,
  * `&foreign=LIVE` (another tool's file in place), `&builderr=LIVE`, `&channels=5`,
  * `&installs=0` (nothing found), `&fail=overview`, `&log=empty`, `&nobackups=LIVE`,
- * `&accent=<accent>`, `&palette=black`. Slow and failing calls: `&slow=<cmd>:<ms>,...`,
+ * `&accent=<accent>`, `&palette=black`, `&scale=<percent>` (the Interface size value only: no
+ * webview to zoom in a browser). Slow and failing calls: `&slow=<cmd>:<ms>,...`,
  * `&failonce=<cmd>,...` (fails the first call, then works: Retry; plan_setup answers as the real
  * backend does, Ok with a game-data warning and zero counts), `&busy=<n>` (n plan_setup calls
  * find another process reading), `&preview=nodata` (no game data
@@ -27,9 +28,12 @@
  * `&bpnotice=1` (two characters share a name: the notice).
  * Memory limit: `&memory=1.5` (that limit in GB instead of the default).
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
- * (game actions allowed too), `&telemetry=gamelog` (Game.log events and People on too); the
- * stream is the synthetic generator (mock-telemetry.ts).
+ * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
+ * People, Shard history and Missions on too; `&missions=empty|busy|bad` picks a Missions panel
+ * state); the stream is the synthetic generator (mock-telemetry.ts).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
+ * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
+ * `&showolder=1` turns Settings > Game > "Show older channels" on.
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -39,6 +43,7 @@ import type { Args, Command, Result, Transport } from './client';
 import { ContractError } from './client';
 import samples from './samples.gen.json';
 import { serial } from '../loadstate';
+import { isUiScale, normalizeUiScale } from '../uiscale';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
 import { mockFinder, seedOwned } from './mock-finder';
@@ -48,7 +53,8 @@ import { createAssetMock, type AssetMockData } from './mock-assets';
 import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
-import { createTelemetryMock } from './mock-telemetry';
+import { createTelemetryMock, MISSIONS_DEMO_STATES, type MissionsDemo } from './mock-telemetry';
+import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -58,6 +64,8 @@ const builtinRows = (): T.PatchView[] =>
   SAMPLES.list_patches
     .filter((x) => x.origin === 'built-in' || x.replaces_builtin)
     .map((x) => (x.replaces_builtin ? { ...clone(x), origin: 'built-in' as const, repo: null, replaces_builtin: false } : clone(x)));
+/** `?missions=<state>`: one of MISSIONS_DEMO_STATES, else none. */
+const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as MissionsDemo) : null;
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   wikelo_list_missing: T.WikeloList;
@@ -85,6 +93,7 @@ const SAMPLES = samples as unknown as {
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
+  window_settings: T.WindowSettings;
   obtain_status: T.ObtainStatus;
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
@@ -115,6 +124,18 @@ const SAMPLES = samples as unknown as {
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_gamelog: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
+  /** Absent from samples written before the missions command. */
+  telemetry_missions?: T.MissionsView | null;
+  /** The same with a tracked contract and game data joined (absent before that step). */
+  telemetry_missions_joined?: T.MissionsView | null;
+  /** Absent from samples written before the mission cooldowns command. */
+  telemetry_mission_cooldowns?: T.MissionCooldowns | null;
+  /** Absent from samples written before the control-states command. */
+  telemetry_control_states?: T.TelemetryControlStates;
+  relay_status: T.RelayStatus;
+  relay_status_sharing?: T.RelayStatus;
+  /** Absent from samples written before the relay switch (a build without the relay). */
+  relay_status_unavailable?: T.RelayStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -225,6 +246,13 @@ const tagKind = (elements: string[], styles: Record<string, T.TagStyle> = {}): T
   placement: 'prefix',
 });
 
+/** Same as `schema::preset_with_placement` in Rust: a preset with the wizard's component tag
+ *  placement. The placement is not part of a preset's identity, so the profile keeps `preset`. */
+function presetWithPlacement(p: T.Preset, placement: T.TagPlacement = 'prefix'): T.Profile {
+  const prof = presetProfile(p);
+  return { ...prof, tags: { ...prof.tags, components: { ...prof.tags.components, placement } } };
+}
+
 /** Same values as `mock::preset_profile` in Rust (= M2's presets). */
 function presetProfile(p: T.Preset): T.Profile {
   const cats = p !== 'minimal';
@@ -243,6 +271,7 @@ function presetProfile(p: T.Preset): T.Profile {
     obtain_shops: all,
     obtain_prices: all,
     missing_names: true,
+    repair_time: cats,
     lines_off: [],
     stats_above: false,
     header: '--- STATS ---',
@@ -573,6 +602,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   }
   const defaultSync = (): T.StarOrgSettings => ({ environment: 'production', import_game_log: true, push_blueprints: false, pull_blueprints: false, pull_fleet: false, auto_sync: false });
   let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
+  // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
+  settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
   const repoMock = createRepoMock(params);
   const reposView = () => repoMock.view(settings.patch_repos.download);
   /** A channel's Patches list, as the Rust mock's `channel_patches`: built-in and own rows (the official copy of REPLACED in its built-in's row while the official repo is on), then repo patches. */
@@ -588,13 +619,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const starorg: T.StarOrgStatus = { ...clone(SAMPLES.starorg_status), ...signedOut, expired: false, sync_characters: [] };
   const signIn = () =>
     Object.assign(starorg, { ...clone(SAMPLES.set_starorg_guild), sync_characters: starorg.sync_characters, push_count: starorg.push_count, last_sync: starorg.last_sync });
-  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> StarOrg Tools -> What to sync.`);
+  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync.`);
   let hooks: T.HooksStatus = clone(SAMPLES.hooks_status);
   // `&hooks=windows`: no launch hooks (Windows); `&hooks=nolug`: Linux without the LUG Helper.
   if (params.get('hooks') === 'windows') hooks = { supported: false, cli_on_path: false, scripts: [] };
   if (params.get('hooks') === 'nolug') hooks = { ...hooks, scripts: hooks.scripts.map((x) => ({ ...x, path: null, is_link: false, status: { state: 'missing' } })) };
   let mcp: T.McpStatus = clone(params.get('mcp') === 'on' ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status);
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
+  // `?tray=none`: a desktop without a system tray (Settings > Look and window says so).
+  let windowSettings: T.WindowSettings = { ...SAMPLES.window_settings, tray_available: params.get('tray') !== 'none' };
   let memory: T.MemoryStatus = memoryView(SAMPLES.memory_status, Number(params.get('memory')) || null);
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
@@ -607,7 +640,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const cancelled = new Set<string>();
   const patchFiles: [T.PatchView, string][] = [];
   const builtinIds = builtinRows().map((x) => x.id);
-  const setupProfile = (req: T.SetupRequest): T.Profile => ({ ...presetProfile(req.preset), patches_disabled: req.fix_known_bugs ? [] : [...builtinIds] });
+  const setupProfile = (req: T.SetupRequest): T.Profile => ({
+    ...presetWithPlacement(req.preset, req.component_tag_placement ?? 'prefix'),
+    patches_disabled: req.fix_known_bugs ? [] : [...builtinIds],
+  });
 
   const addLog = (level: T.LogLevel, job: T.JobKind | null, channel: string | null, message: string) => log.push({ id: nextLog++, time: NOW, level, job, channel, message });
   addLog('info', null, null, 'Found 2 installs: LUG Helper config, Lutris game entry');
@@ -684,8 +720,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       : (SAMPLES.list_characters.notice ?? null),
   });
   const starorgGuild = (): string => {
-    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Network first.');
-    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> StarOrg Tools).');
+    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
+    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).');
     return starorg.guild!;
   };
   const firstRun = () => !installs.some((i) => i.channels.some((c) => c.set_up));
@@ -840,7 +876,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     fail: (c, m) => fail(c, m),
   });
 
-  /** Settings > Storage: the samples' fixed areas, with the asset cache as it is now. */
+  /** Settings > Storage and help: the samples' fixed areas, with the asset cache as it is now. */
   const storageView = (): T.StorageStatus => {
     const s = clone(SAMPLES.storage_status);
     const a = assets.handlers.asset_cache_status({}) as T.AssetCacheStatus;
@@ -877,20 +913,36 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions },
+    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')) },
     { fail: (c, m) => fail(c, m), log: (m, ch) => addLog('info', null, ch, m) },
   );
+  // `&telemetry=missions` (or `gamelog`) also turns on Game.log events and Missions;
+  // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES).
   const teleParam = params.get('telemetry');
-  if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog') {
+  if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
-    const gamelog = teleParam === 'gamelog';
-    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog }, replace_other: false } });
+    const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
+    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
   }
+
+  // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
+  // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
+  // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
+  // `&relay=unavailable`: a build without the relay (no relay control anywhere).
+  const relay = createRelayMock(
+    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    {
+      fail: (c, m) => fail(c, m),
+      log: (m) => addLog('info', null, null, m),
+      telemetryOn: () => (telemetry.handlers.telemetry_status({}) as T.TelemetryStatus).settings.enabled,
+    },
+  );
 
   const h: Handlers = {
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
+    ...relay.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -1051,6 +1103,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const undo = offers(c).undo_last_apply ?? fail('needs-decision', 'No backup of an earlier apply for this build. Re-apply instead.');
       c.backups = c.backups.filter((b) => b.id !== undo);
       c.summary.status = { state: 'stale', reasons: ['profile'] };
+      addLog('info', 'restore', req.channel, `${req.channel}: restored ${undo}`);
       return { ...emptyReport(c.summary, 'restored'), backup: undo };
     },
     restore_backup: ({ req }) => {
@@ -1063,6 +1116,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       c.summary.status = { state: 'changed-by-another-tool', tool: b.foreign_tool };
       c.summary.foreign_file = b.origin === 'foreign';
       c.summary.foreign_tool = b.foreign_tool;
+      // As the real backend: the restore is logged (the Backups timeline shows it).
+      addLog('info', 'restore', req.target.channel, `${req.target.channel}: restored ${b.id}`);
       return { ...emptyReport(c.summary, 'restored'), backup: b.id };
     },
     list_backups: ({ req }) => {
@@ -1087,7 +1142,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return null;
     },
     // Like the real backend: no game data read for the channel yet -> an empty list.
-    build_preview: ({ req }) => (previewNoData && !dataRead.has(id(req.target)) ? [] : preview(req.profile ?? (req.preset ? presetProfile(req.preset) : chan(req.target).profile))),
+    build_preview: ({ req }) => (previewNoData && !dataRead.has(id(req.target)) ? [] : preview(req.profile ?? (req.preset ? presetWithPlacement(req.preset, req.component_tag_placement) : chan(req.target).profile))),
     // `&preview=nodata`: until this runs (or plan_setup), the preview stays empty.
     read_game_data: async ({ req }) => {
       const c = chan(req.target);
@@ -1111,7 +1166,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No network here: the three files appear with the sample's time.
     fetch_uex: () => {
-      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market data" under Settings -> Network first.');
+      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings -> Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);
       addLog('info', 'uex', null, 'Downloaded UEX market data: 24,146 prices for 2,438 items, 2,598 for 124 commodities, at 826 terminals (7.9 MB)');
       return clone(uex);
@@ -1389,7 +1444,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return reposView();
     },
     preview_patch_repo: ({ req }) => {
-      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download patches from patch repositories" under Settings -> Network first.');
+      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings -> Online and privacy first.');
       return repoMock.preview(req.url);
     },
     cancel_patch_repo_preview: ({ req }) => {
@@ -1439,6 +1494,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     activity: ({ limit }) => clone(log.slice(-limit).reverse()),
     get_settings: () => clone(settings),
     save_settings: ({ req }) => {
+      if (!isUiScale(req.appearance.ui_scale)) fail('invalid', 'Pick one of the interface sizes.');
       // Tokens are per environment: switching signs out (the UI asks first).
       const envChanged = settings.starorg.environment !== req.starorg.environment;
       settings = clone(req);
@@ -1627,7 +1683,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     starorg_status: ({ channel }) => starorgView(channel),
     starorg_login: ({ channel }) => {
-      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Network first.');
+      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
       signIn();
       return starorgView(channel);
     },
@@ -1679,7 +1735,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     starorg_sync: async ({ channel }) => {
       starorgGuild();
       const p = settings.starorg;
-      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> StarOrg Tools -> What to sync.');
+      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');
       const reports: T.SyncReport[] = [];
       const skipped: string[] = [];
       const target = { install: installs[0]!.id, channel };
@@ -1750,6 +1806,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(mcp);
     },
     memory_status: () => clone(memory),
+    window_settings: () => clone(windowSettings),
+    set_window_settings: ({ req }) => {
+      windowSettings = { ...req, tray_available: windowSettings.tray_available };
+      return clone(windowSettings);
+    },
     storage_status: () => storageView(),
     storage_measure: () => storageView(),
     storage_clear_assets: () => {
@@ -1779,6 +1840,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         channels: inst.channels.map((c) => ({ channel: c.channel, consent: c.language === 'english', switch_language: false })),
         preset: 'recommended',
         fix_known_bugs: true,
+        component_tag_placement: 'prefix',
       },
     });
     // A lived-in state for renders: LIVE applied over Smart Citizen's old file, HOTFIX behind a game update.
@@ -1859,6 +1921,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     installs[0]!.channels.push(summary);
     chans.set(`${installs[0]!.id}/${name}`, { ...clone({ ...chans.get(`${installs[0]!.id}/PTU`)!, owned: new Map(), forgotten: new Set<string>() }), summary, owned: new Map(), forgotten: new Set() });
   }
+  // `&older=PTU,...`: those channels' game is older than LIVE's (hidden unless `&showolder=1`).
+  each('older', (c) => (c.summary.build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' }));
+  if (params.get('showolder') === '1') settings.show_older_channels = true;
   if (params.get('installs') === '0') installs.length = 0;
   const failing = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
   // `&busy=<n>`: the first n plan_setup calls find another process reading (code busy).
@@ -1911,8 +1976,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       if (cmd === 'apply') return (await readSerial(async () => (h.apply as Handler<'apply'>)(args as Args<'apply'>))) as Result<K>;
       const hold = slow.get(cmd);
       if (hold) await sleep(hold);
-      if (failOnce.delete(cmd)) fail('internal', `Could not read the game data (${cmd}).`, 'Data.p4k: The process cannot access the file because it is being used by another process. (os error 32)');
-      if (failing.has(cmd)) fail('internal', `Could not read the game folder (${cmd}).`, 'EACCES: permission denied, open .../StarCitizen/LIVE/Data.p4k');
+      if (failOnce.delete(cmd)) fail('internal', 'Could not read the game data.', 'Data.p4k: The process cannot access the file because it is being used by another process. (os error 32)');
+      if (failing.has(cmd)) fail('internal', 'Could not read the game folder.', 'EACCES: permission denied, open .../StarCitizen/LIVE/Data.p4k');
       const fn = h[cmd] as Handler<K>;
       return fn(args);
     },
@@ -1922,6 +1987,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onTelemetry(cb) {
       return telemetry.onTelemetry(cb);
+    },
+    async onRelay(cb) {
+      return relay.onRelay(cb);
+    },
+    async onRelayLink(cb) {
+      return relay.onRelayLink(cb);
     },
   };
 }

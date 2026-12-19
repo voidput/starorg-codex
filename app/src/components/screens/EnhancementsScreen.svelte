@@ -16,13 +16,14 @@
   import Check from '@lucide/svelte/icons/check';
   import Circle from '@lucide/svelte/icons/circle';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Download from '@lucide/svelte/icons/download';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
   import * as Card from '@/components/ui/card';
   import Segmented from '@/components/common/Segmented.svelte';
-  import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import SwitchRow, { SWITCH_INDENT_SM } from '@/components/common/SwitchRow.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import TagBuilder from '@/components/enhancements/TagBuilder.svelte';
@@ -68,7 +69,7 @@
   /** Core refuses %, <, ~, \n and non-ASCII in the header (M2 Profile::validate). */
   const headerError = $derived.by(() => {
     const h = draft?.header ?? '';
-    if (/[^\x20-\x7e]/.test(h)) return 'Use plain ASCII letters, digits and punctuation only.';
+    if (/[^\x20-\x7e]/.test(h)) return 'Use plain English letters, digits and punctuation only.';
     if (/[%<~]/.test(h) || h.includes('\\n')) return 'Not allowed here: %, <, ~ and \\n.';
     if (h.length > 80) return 'At most 80 characters.';
     return null;
@@ -301,6 +302,16 @@
     if (s) uex = s;
     uexFetching = false;
   }
+  /** Raw folder paths only with Developer mode on. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  const UEX_FILE: Record<string, string> = { 'uex-item-prices.json': 'Item prices', 'uex-commodity-prices.json': 'Commodity prices', 'uex-terminals.json': 'Terminals' };
+  /** Prices older than this many days are flagged. */
+  const UEX_OLD_DAYS = 7;
+  const daysOld = (iso: string | null | undefined) => {
+    const t = iso ? Date.parse(iso) : NaN;
+    return Number.isNaN(t) ? null : Math.floor((Date.now() - t) / 86_400_000);
+  };
+  const uexOld = $derived(!!uex && uex.files.some((f) => f.present && (daysOld(f.modified) ?? 0) > UEX_OLD_DAYS));
   function uexSettings() {
     app.settingsSection = 'network';
     app.go('settings');
@@ -325,24 +336,27 @@
     { id: 'everything', label: 'Everything' },
   ];
   // Colour settings: an EM tag number, 0 = none. EM3/EM4 are the looks stock mobiGlas text uses
-  // (seen in game); EM1, EM2 and EM5 exist in stock, their look is not verified yet.
+  // (seen in game); EM1, EM2 and EM5 exist in stock, their look is not verified yet. The labels
+  // keep the EM number: the Colour test line shows the same words in game.
   type EmField = 'header_em' | 'label_em' | 'title_bp_em' | 'title_rep_em' | 'owned_em' | 'missing_em' | 'variant_em' | 'reward_em';
   const emOptions: { id: string; label: string }[] = [
     { id: '0', label: 'None' },
-    { id: '3', label: 'EM3 · underline' },
-    { id: '4', label: 'EM4 · blue' },
-    { id: '1', label: 'EM1 · look not verified' },
-    { id: '2', label: 'EM2 · look not verified' },
-    { id: '5', label: 'EM5 · look not verified' },
+    { id: '3', label: 'Underline (EM3)' },
+    { id: '4', label: 'Blue (EM4)' },
+    { id: '1', label: 'EM1 (untested)' },
+    { id: '2', label: 'EM2 (untested)' },
+    { id: '5', label: 'EM5 (untested)' },
   ];
   const setEm = (f: EmField, v: string) => edit((p) => (p.mission[f] = Number(v)));
+  /** Rows under a small switch line up with its label (shared indent from SwitchRow). */
+  const NEST = SWITCH_INDENT_SM;
   const COLOUR_TEST = 'Please select a contract. Colour test: <EM1>EM1</EM1> <EM2>EM2</EM2> <EM3>EM3</EM3> <EM4>EM4</EM4> <EM5>EM5</EM5>';
 </script>
 
 {#snippet emRow(f: EmField, label: string, disabled: boolean)}
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-    <span class="w-40 text-[12.5px]" id="em-{f}">{label}</span>
-    <SelectField ariaLabel={`${label}: colour`} options={emOptions} value={String(draft?.mission[f] ?? 0)} {disabled} onchange={(v) => setEm(f, v)} class="w-44" />
+  <div class="grid grid-cols-[minmax(0,10rem)_minmax(0,11rem)] items-center gap-x-3">
+    <span class={cn('text-[12.5px]', disabled && 'text-muted-foreground')} id="em-{f}">{label}</span>
+    <SelectField ariaLabel={`${label}: colour`} options={emOptions} value={String(draft?.mission[f] ?? 0)} {disabled} onchange={(v) => setEm(f, v)} class="w-full" />
   </div>
 {/snippet}
 
@@ -353,22 +367,25 @@
 {:else}
   {@const d = draft}
   <div class="@container grid gap-4">
-    <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Enhancement settings">
-      <label class="text-muted-foreground text-[12px]" for="enh-preset">Start from</label>
-      <SelectField id="enh-preset" ariaLabel="Start from a preset (replaces all switches)" options={presets} value={d.preset} placeholder="Custom" onchange={(v) => usePreset(v)} />
-      {#if otherChannels.length}
-        <SelectField ariaLabel="Load the settings of another channel" options={otherChannels} value={null} placeholder="Copy settings from…" onchange={(v) => copyFrom(v)} class="min-w-40" />
-      {/if}
-      <span class="text-muted-foreground text-[12px]">Replaces all switches; not saved until Save.</span>
-      <span class="flex-1"></span>
-      <span class={cn('text-[12px]', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
-      <Button variant="ghost" size="sm" disabled={!dirty || saving} onclick={revert}><Undo2 aria-hidden="true" /> Revert</Button>
-      <Button variant="outline" size="sm" disabled={!dirty || saving || !!headerError} onclick={() => save(false)}><Save aria-hidden="true" /> Save</Button>
-      <Button size="sm" disabled={saving || !!app.blocked || !app.channel?.set_up || !!headerError} title={app.blocked ?? undefined} onclick={() => save(true)}><Check aria-hidden="true" /> Save &amp; apply</Button>
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-2" role="toolbar" aria-label="Enhancement settings">
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="text-muted-foreground text-[12px]" for="enh-preset">Preset</label>
+        <SelectField id="enh-preset" ariaLabel="Preset (sets every switch, keeps where component name tags go; nothing is saved until Save)" options={presets} value={d.preset} placeholder="Custom" onchange={(v) => usePreset(v)} class="w-40" />
+        {#if otherChannels.length}
+          <SelectField ariaLabel="Copy the settings of another channel (nothing is saved until Save)" options={otherChannels} value={null} placeholder="Copy settings from…" onchange={(v) => copyFrom(v)} class="w-48" />
+        {/if}
+        <span class="text-muted-foreground text-[12px]" aria-hidden="true">Replaces all switches; component name tags stay where they are. Not saved until Save.</span>
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <span class={cn('text-[12px] whitespace-nowrap', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
+        <Button variant="ghost" size="sm" disabled={!dirty || saving} onclick={revert}><Undo2 aria-hidden="true" /> Revert</Button>
+        <Button variant="outline" size="sm" disabled={!dirty || saving || !!headerError} onclick={() => save(false)}><Save aria-hidden="true" /> Save</Button>
+        <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={saving || !!app.blocked || !app.channel?.set_up || !!headerError} title={app.blocked ?? undefined} onclick={() => save(true)}><Check aria-hidden="true" /> Save &amp; apply</Button>
+      </div>
     </div>
 
-    <div class="grid grid-cols-[164px_minmax(0,1fr)] gap-4 @min-[880px]:grid-cols-[164px_minmax(0,1fr)_minmax(260px,330px)] @min-[1280px]:grid-cols-[164px_minmax(0,1fr)_minmax(340px,480px)] @min-[1700px]:grid-cols-[164px_minmax(0,1fr)_minmax(420px,620px)]">
-      <div role="tablist" aria-orientation="vertical" aria-label="Categories" class="flex flex-col gap-0.5 self-start">
+    <div class="grid grid-cols-1 gap-4 @min-[600px]:grid-cols-[164px_minmax(0,1fr)] @min-[880px]:grid-cols-[164px_minmax(0,1fr)_minmax(260px,330px)] @min-[1280px]:grid-cols-[164px_minmax(0,1fr)_minmax(340px,480px)] @min-[1700px]:grid-cols-[164px_minmax(0,1fr)_minmax(420px,620px)]">
+      <div role="tablist" aria-orientation="vertical" aria-label="Categories" class="grid grid-cols-2 gap-0.5 self-start @min-[600px]:flex @min-[600px]:flex-col">
         {#each tabs as t, i (t.id)}
           <button
             type="button"
@@ -385,10 +402,8 @@
             onkeydown={(e) => tabKey(e, i)}
           >
             <span class="truncate">{t.label}</span>
-            {#if t.on !== null}
-              <span class={cn('flex items-center gap-1 text-[12px]', t.on ? 'text-success' : 'text-muted-foreground')}>
-                {#if t.on}<CircleCheck class="size-3" aria-hidden="true" />{:else}<Circle class="size-3" aria-hidden="true" />{/if}{t.on ? 'On' : 'Off'}
-              </span>
+            {#if t.on === false}
+              <span class="text-muted-foreground flex items-center gap-1 text-[12px]"><Circle class="size-3" aria-hidden="true" />Off</span>
             {/if}
           </button>
         {/each}
@@ -434,7 +449,7 @@
               <SwitchRow
                 id="fix-bugs"
                 label="Fix known CIG text bugs"
-                hint={!patchesLoaded ? 'Reading the built-in patches…' : fixesOff && fixesOff < builtin.length ? `${fixesOff} of ${builtin.length} fixes are off; see Patches.` : 'Built-in patches; each can be turned off under Patches.'}
+                hint={!patchesLoaded ? 'Reading the built-in fixes…' : fixesOff && fixesOff < builtin.length ? `${fixesOff} of ${builtin.length} fixes are off; see Patches.` : 'Fixes typos and mistakes in the game text. Each fix can be turned off on the Patches page.'}
                 checked={!patchesLoaded || fixesOff < builtin.length}
                 disabled={!patchesLoaded}
                 onchange={setFixes}
@@ -442,9 +457,16 @@
               <SwitchRow
                 id="missing-names"
                 label="Fix missing item names and descriptions"
-                hint="Some items show a code such as @item_Name_… or @item_Desc_… instead of a name or description, because the game's text file lacks it. This adds a name (a sibling variant's, or one made from the code) and a sibling variant's description without its colour line. No existing text changes."
+                hint="Some items show a code such as @item_Name_… instead of a name or description. This fills in the name and description of a near-identical item, such as another colour of it. No existing text changes."
                 checked={d.missing_names}
                 onchange={(v) => edit((p) => (p.missing_names = v))}
+              />
+              <SwitchRow
+                id="repair-time"
+                label="Add self-repair time to ship components and weapons"
+                hint="One line in the stats of power plants, coolers, shields, quantum drives, ship weapons and most other components, such as “Self-repair: 91s”: how long one self-repair takes."
+                checked={d.repair_time}
+                onchange={(v) => edit((p) => (p.repair_time = v))}
               />
               <SwitchRow id="branding" label="Add a small StarOrg Codex stamp" hint="One line at the end of the main menu version text. Off by default." checked={d.branding} onchange={(v) => edit((p) => (p.branding = v))} />
             </Card.Content>
@@ -523,7 +545,7 @@
               <SwitchRow
                 id="cat-on"
                 label={SWITCH_LABEL.obtain}
-                hint="From the game files: loot containers, blueprints, contract rewards, mining places and ore quality. The first apply per game build extracts a few datasets (seconds, cached after that)."
+                hint="From the game files: loot containers, blueprints, contract rewards, mining places and ore quality. The first apply after a game update takes a few seconds longer."
                 checked={d.obtain}
                 onchange={(v) => edit((p) => (p.obtain = v))}
               />
@@ -538,14 +560,12 @@
                     onchange={(v: ObtainMode) => edit((p) => (p.obtain_mode = v))}
                   />
                 </div>
-                <ul class="grid gap-1 text-[12.5px]" aria-label="Examples per mode">
+                <dl class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px]" aria-label="Examples per mode">
                   {#each OBTAIN_MODES as m (m.id)}
-                    <li class={cn('flex flex-wrap gap-x-2', m.id === d.obtain_mode ? 'text-foreground' : 'text-muted-foreground')}>
-                      <span class="w-16 shrink-0 font-medium">{m.label}</span>
-                      <span class="mono min-w-0 break-words">{m.example}</span>
-                    </li>
+                    <dt class={cn('font-medium', m.id === d.obtain_mode ? 'text-foreground' : 'text-muted-foreground')}>{m.label}</dt>
+                    <dd class={cn('mono min-w-0 break-words', m.id === d.obtain_mode ? 'text-foreground' : 'text-muted-foreground')}>{m.example}</dd>
                   {/each}
-                </ul>
+                </dl>
               </div>
               <div class="grid gap-0.5 border-t pt-2 @min-[560px]:grid-cols-2" role="group" aria-label="Where to get: lines">
                 {#each cat.lines.filter((l) => l.key !== 'obtain.shops' && l.key !== 'obtain.sell') as l (l.key)}
@@ -558,13 +578,13 @@
           <Card.Root>
             <Card.Header>
               <Card.Title>Shops and sell prices</Card.Title>
-              <Card.Description>Shop stock and kiosk prices are in no game file: they come from UEX files, downloaded when you turn it on in Settings, or put there yourself. Shops are names only. Sell prices go stale between applies, so they are rounded and stamped with the day they were fetched.</Card.Description>
+              <Card.Description>Shop stock and kiosk prices are not in the game files: they come from UEX, downloaded when you turn it on in Settings. Shops are names only. Prices change over time, so they are rounded and stamped with the day they were fetched.</Card.Description>
             </Card.Header>
             <Card.Content class="grid gap-2">
               <SwitchRow
                 id="obtain-shops"
                 label="Add shops from my UEX files"
-                hint="Off by default. Without the files the Buy line is left out."
+                hint="Without the files the Buy line is left out."
                 disabled={off}
                 checked={d.obtain_shops && (!shopLine || lineOn(d, shopLine.key))}
                 onchange={(v) =>
@@ -576,7 +596,7 @@
               <SwitchRow
                 id="obtain-prices"
                 label="Add best sell prices for commodities"
-                hint="Off by default, on in Everything. The top 3 commodity kiosks, e.g. Sell: ~9.6k aUEC/SCU at HUR-L2, ~9.2k at Rod's Fuel, ~9k at TDD Area 18 (UEX, 21 Nov). Without the files the Sell line is left out."
+                hint="The top 3 commodity kiosks, such as Sell: ~9.6k aUEC/SCU at HUR-L2, ~9.2k at Rod's Fuel, ~9k at TDD Area 18 (UEX, 21 Nov). Without the files the Sell line is left out."
                 disabled={off}
                 checked={d.obtain_prices && (!sellLine || lineOn(d, sellLine.key))}
                 onchange={(v) =>
@@ -591,26 +611,32 @@
                 {:else if !uex}
                   <Skeleton class="h-4 w-64" />
                 {:else}
-                  <span>
-                    UEX folder: <span class="mono select-all break-all">{uex.uex_folder}</span>
-                  </span>
+                  {#if devOn}
+                    <span>
+                      UEX folder: <span class="mono select-all break-all">{uex.uex_folder}</span>
+                    </span>
+                  {/if}
                   <ul class="grid gap-0.5">
                     {#each uex.files as f (f.name)}
+                      {@const old = f.present && (daysOld(f.modified) ?? 0) > UEX_OLD_DAYS}
                       <li class="flex flex-wrap items-center gap-x-2">
-                        {#if f.present}<CircleCheck class="text-success size-3" aria-hidden="true" />{:else}<Circle class="text-muted-foreground size-3" aria-hidden="true" />{/if}
-                        <span class="mono">{f.name}</span>
-                        <span class="text-muted-foreground">{f.present ? (fileAge(f.modified) ?? 'present') : 'missing'}</span>
+                        {#if !f.present}<Circle class="text-muted-foreground size-3" aria-hidden="true" />{:else if old}<TriangleAlert class="text-warning size-3" aria-hidden="true" />{:else}<CircleCheck class="text-success size-3" aria-hidden="true" />{/if}
+                        <span class={cn(devOn && 'mono')}>{devOn ? f.name : (UEX_FILE[f.name] ?? f.name)}</span>
+                        <span class={old ? 'text-warning' : 'text-muted-foreground'}>{f.present ? (fileAge(f.modified) ?? 'present') : 'missing'}</span>
                       </li>
                     {/each}
                   </ul>
+                  {#if uexOld}
+                    <span class="text-warning">Prices older than a week may be off. {uexOn ? 'Fetch now gets fresh ones; then apply again.' : 'Turn on downloads in Online settings to refresh them.'}</span>
+                  {/if}
                   <span class="text-muted-foreground">
-                    {uex.shops_ready && uex.prices_ready ? 'Every file is there; apply again after you replace them.' : uexOn ? 'Fetch now downloads all three, then apply. The Explorer Sources card reads the same files.' : 'Turn on "Download UEX market data" in Settings, or put the files in this folder (item prices and terminals: the sc-gamedata fetch output), then apply. The Explorer Sources card reads the same files.'}
+                    {uex.shops_ready && uex.prices_ready ? 'Every file is there; apply again after you replace them.' : uexOn ? 'Fetch now downloads them, then apply.' : devOn ? 'Turn on "Download UEX market prices" in Settings, or put the files in this folder (the sc-gamedata fetch output), then apply.' : 'Turn on "Download UEX market prices" in Settings, then apply.'}
                   </span>
                   <div class="flex flex-wrap gap-1.5">
                     {#if uexOn}
                       <Button variant="outline" size="sm" disabled={uexFetching} onclick={fetchUex}><Download class={cn(uexFetching && 'animate-pulse')} aria-hidden="true" /> {uexFetching ? 'Downloading…' : 'Fetch now'}</Button>
                     {:else}
-                      <Button variant="outline" size="sm" onclick={uexSettings}>Open Network settings</Button>
+                      <Button variant="outline" size="sm" onclick={uexSettings}>Open Online settings</Button>
                     {/if}
                     <Button variant="ghost" size="sm" onclick={() => uexSeq++}>Check again</Button>
                   </div>
@@ -645,8 +671,8 @@
               <Card.Header><Card.Title>Mission titles</Card.Title><Card.Description>Tags after a contract's title in the mobiGlas list.</Card.Description></Card.Header>
               <Card.Content class="grid gap-1">
                 <SwitchRow id="m-rep" size="sm" disabled={off} label="Reputation reward, such as [150 Rep]" checked={d.mission.title_reputation} onchange={(v) => edit((p) => (p.mission.title_reputation = v))} />
-                <SwitchRow id="m-em" size="sm" disabled={off} label="Highlight title tags" hint="Wraps the tags (reputation and blueprint) in an EM tag so the game draws them in that style. Blue (EM4) by default." checked={d.mission.title_em} onchange={(v) => edit((p) => (p.mission.title_em = v))} />
-                <div class="grid gap-2 pt-1 pl-11">
+                <SwitchRow id="m-em" size="sm" disabled={off} label="Highlight title tags" hint="Shows the reputation and blueprint tags in the colour picked below. Blue by default." checked={d.mission.title_em} onchange={(v) => edit((p) => (p.mission.title_em = v))} />
+                <div class={cn("grid gap-2 pt-1", NEST)}>
                   {@render emRow('title_rep_em', 'Reputation tag', off || !d.mission.title_em || !d.mission.title_reputation)}
                 </div>
               </Card.Content>
@@ -664,9 +690,9 @@
             <Card.Root>
               <Card.Header>
                 <Card.Title>Colours</Card.Title>
-                <Card.Description>EM3 (underline) and EM4 (blue) are what the game uses in contracts. EM1, EM2 and EM5 exist but their look is not verified: try them with the Colour test under General. Blueprint colours are under Blueprints.</Card.Description>
+                <Card.Description>Underline and Blue are the styles the game itself uses in contracts. EM1, EM2 and EM5 are untested: try them with the Colour test under General. Blueprint colours are under Blueprints.</Card.Description>
               </Card.Header>
-              <Card.Content class="grid gap-2 @min-[640px]:grid-cols-2">
+              <Card.Content class="grid gap-2">
                 {@render emRow('header_em', 'Section headers', off)}
                 {@render emRow('label_em', 'Detail and spawn labels', off || (!d.mission.details && !d.mission.spawns))}
                 {@render emRow('reward_em', 'Item reward names', off || !d.mission.item_rewards)}
@@ -690,12 +716,12 @@
             </Card.Header>
             <Card.Content class="grid gap-1">
               <SwitchRow id="m-owned" size="sm" disabled={!pool} label="Mark blueprints you own with [Owned]" checked={d.mission.owned_marker} onchange={(v) => edit((p) => (p.mission.owned_marker = v))} />
-              <div class="grid gap-1 pb-1 pl-11">
+              <div class={cn("grid gap-1 pb-1", NEST)}>
                 {@render emRow('owned_em', '[Owned] colour', !pool || !d.mission.owned_marker)}
                 <SwitchRow id="m-owned-line" size="sm" disabled={!pool || !d.mission.owned_marker || d.mission.owned_em === 0} label="Colour the whole line, not only [Owned]" hint={d.mission.owned_em === 0 ? 'Pick an [Owned] colour first.' : null} checked={d.mission.owned_line} onchange={(v) => edit((p) => (p.mission.owned_line = v))} />
               </div>
               <SwitchRow id="m-missing" size="sm" disabled={!pool} label="Mark blueprints you don't own with [Missing]" hint="Only when an owned set is known; without one nothing is marked." checked={d.mission.missing_marker} onchange={(v) => edit((p) => (p.mission.missing_marker = v))} />
-              <div class="grid gap-1 pl-11">
+              <div class={cn("grid gap-1", NEST)}>
                 {@render emRow('missing_em', '[Missing] colour', !pool || !d.mission.missing_marker)}
               </div>
               {#if !off && !d.mission.blueprints}<p class="text-muted-foreground pt-1 text-[12px]">Turn on the blueprint list below first: the marks go on its lines.</p>{/if}
@@ -735,7 +761,7 @@
             <Card.Content class="grid gap-1">
               <SwitchRow id="m-bp" size="sm" disabled={off} label="[BP] when the contract can reward a blueprint" hint="[BP?] when only some of its variants can." checked={d.mission.title_blueprint} onchange={(v) => edit((p) => (p.mission.title_blueprint = v))} />
               <SwitchRow id="m-bp-owned" size="sm" disabled={off || !d.mission.title_blueprint} label="[BP Owned] when you own every blueprint it can award" hint="In place of [BP] or [BP?]; uses the owned set from Blueprints." checked={d.mission.title_owned} onchange={(v) => edit((p) => (p.mission.title_owned = v))} />
-              <div class="grid gap-1 pt-1 pl-11">
+              <div class={cn("grid gap-1 pt-1", NEST)}>
                 {@render emRow('title_bp_em', '[BP] / [BP Owned] colour', off || !d.mission.title_em || !d.mission.title_blueprint)}
                 {#if !off && !d.mission.title_em}
                   <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 text-[12px]">

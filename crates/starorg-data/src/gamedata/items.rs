@@ -252,6 +252,24 @@ pub fn container_scu(v: &Value) -> Option<f64> {
     Some(((volume / CUBIC_METRES_PER_SCU) * 100.0).round() / 100.0)
 }
 
+/// `ItemResourceComponentParams.selfRepair` as stats: the seconds one self-repair takes, how
+/// many the item has, and the health ratio the record gives with them (the same three
+/// fields `sc-gamedata` writes as `durability.selfRepair`).
+const SELF_REPAIR: [(&str, &str); 3] = [
+    ("selfRepairTime", "selfRepair.timeToRepair"),
+    ("selfRepairCount", "selfRepair.maxRepairCount"),
+    ("selfRepairHealthRatio", "selfRepair.healthRatio"),
+];
+
+/// Seconds one self-repair of a weapon takes; none without a time above zero, or when the
+/// record gives a count of zero.
+fn self_repair_time(entity: &Value) -> Option<f64> {
+    let res = component(entity, "ItemResourceComponentParams")?;
+    let seconds = num_at(res, "selfRepair.timeToRepair").filter(|s| *s > 0.0)?;
+    let none = num_at(res, "selfRepair.maxRepairCount").is_some_and(|n| n <= 0.0);
+    (!none).then_some(seconds)
+}
+
 /// Categorise a ship item and read its stats. `container_scu` resolves a cargo grid's
 /// container short name to SCU. Order is fixed (spec 5.1): missiles before guns,
 /// countermeasures before weapons, quantum fuel tanks before fuel tanks.
@@ -437,6 +455,14 @@ pub fn parse_component(
     } else {
         return None;
     };
+    // Self-repair of the item on the resource network, whatever its category (schema 10).
+    if let Some(res) = component(entity, "ItemResourceComponentParams") {
+        for (stat, field) in SELF_REPAIR {
+            if let Some(x) = num_at(res, field) {
+                stats.insert(stat.to_string(), x);
+            }
+        }
+    }
     let r = resources(entity);
     c.item = item;
     c.category = category.to_string();
@@ -621,6 +647,7 @@ pub fn parse_weapon(
         mass: mass(entity),
         overheat_temperature: heat.and_then(|h| num(h.get("overheatTemperature"))),
         capacitor: capacitor(params),
+        self_repair_time: self_repair_time(entity),
         ammo: link.map(|(a, cap)| WeaponAmmo {
             record_name: a.record_name,
             magazine,

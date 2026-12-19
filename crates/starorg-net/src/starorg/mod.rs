@@ -32,7 +32,6 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::time::{Duration, Instant};
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// Token audience the app asks for and accepts.
 pub const AUDIENCE: &str = "strings";
@@ -309,12 +308,8 @@ impl Client {
                 "refusing StarOrg base {base:?}"
             )));
         }
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
         let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(crate::tls_config())
             .https_only(base.starts_with("https://"))
             .timeout_global(Some(Duration::from_secs(30)))
             .user_agent(user_agent)

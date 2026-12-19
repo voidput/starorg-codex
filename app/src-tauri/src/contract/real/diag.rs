@@ -248,7 +248,7 @@ fn reason(s: PatchState) -> &'static str {
         PatchState::Disabled => "Switched off in this channel's profile.",
         PatchState::Checking => "Checking this build...",
         PatchState::NoData => {
-            "Game data of this build has not been read yet; apply (or a dry run) shows the outcome."
+            "Game data of this build has not been read yet; apply (or Preview changes) shows the outcome."
         }
     }
 }
@@ -262,9 +262,15 @@ pub fn patch_detail(p: &LoadedPatch, t: Option<&Table>) -> PatchDetail {
         .filter_map(|l| {
             let t = t?;
             let (_, r) = t.row(&l.key)?;
+            // A key the patch adds: the game showed the raw key before.
+            let added = l.op == patch::LocOp::Add && r.original.is_empty();
             Some(PatchExample {
                 key: r.key.clone(),
-                before: r.original.clone(),
+                before: if added {
+                    format!("@{}", r.key)
+                } else {
+                    r.original.clone()
+                },
                 after: r.result.clone(),
             })
         })

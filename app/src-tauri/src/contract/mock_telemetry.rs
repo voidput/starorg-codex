@@ -43,6 +43,8 @@ pub fn seed_recordings() -> Vec<TelemetryRecording> {
 
 /// The mock's join history file (shown only; the rows stay in memory).
 pub const SESSIONS_DIR: &str = "/synthetic/data/telemetry/sessions";
+/// Where the mock says the mission run history is (kept in memory, never written).
+pub const MISSIONS_DIR: &str = "/synthetic/data/telemetry/missions";
 
 /// Synthetic join history rows, oldest first (fixed times and fake shard ids, for the samples):
 /// a stint that dropped, a rejoin of the same shard, a shard change and a quit.
@@ -133,6 +135,8 @@ pub struct TelemetryMock {
     pub lines: BTreeMap<String, MockLines>,
     /// Notifications, speech and rule overrides (in memory).
     pub alerts: TelemetryAlertSettings,
+    /// `[bridge]` (in memory; off by default).
+    pub bridge: starorg_core::config::BridgePrefs,
 }
 
 impl Default for TelemetryMock {
@@ -141,6 +145,7 @@ impl Default for TelemetryMock {
             settings: starorg_core::telemetry::Settings::default().into(),
             lines: BTreeMap::new(),
             alerts: TelemetryAlertSettings::default(),
+            bridge: starorg_core::config::BridgePrefs::default(),
         }
     }
 }
@@ -169,8 +174,20 @@ fn version_of(b: &Build) -> Option<starorg_core::build::GameVersion> {
 }
 
 impl MockBackend {
+    /// Live telemetry's switch (the relay counts only while it is on).
+    pub(crate) fn telemetry_settings_enabled(&self) -> bool {
+        self.tele().settings.enabled
+    }
+
     fn tele(&self) -> MutexGuard<'_, TelemetryMock> {
         self.telemetry_cfg.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Tests: the `[bridge]` switches, then the background stream follows them.
+    #[cfg(test)]
+    pub(crate) fn tele_set_bridge(&self, p: starorg_core::config::BridgePrefs) {
+        self.tele().bridge = p;
+        let _ = self.telemetry_bridge_sync();
     }
 
     fn tele_channels(&self) -> Vec<(ChannelRef, Build)> {
@@ -223,8 +240,8 @@ impl MockBackend {
             help_os: os,
             env_help: starorg_core::telemetry::env_help(os, t.settings.port),
             endpoint: starorg_core::telemetry::endpoint(t.settings.port).to_string(),
-            link: self.telemetry.link(),
-            streaming: self.telemetry.target(),
+            link: self.telemetry.screen_link(),
+            streaming: self.telemetry.screen_target(),
             session: self.telemetry.session(),
             schema: self.telemetry.schema(),
             ui_hz: starorg_telemetry::frames::UI_HZ,
@@ -255,6 +272,37 @@ impl MockBackend {
 impl TelemetryBackend for MockBackend {
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
+    }
+
+    /// Synthetic game data for the mock's mission lines: the delivery run has a timer, the
+    /// salvage job is once only, the bounty (shared) none.
+    fn telemetry_contract_timers(
+        &self,
+    ) -> std::collections::BTreeMap<String, starorg_telemetry::gamelog::missions::cooldowns::Timer>
+    {
+        use starorg_core::model::{Contract, Wait};
+        let c = |name: &str, cooldown: Option<Wait>, respawn: Option<Wait>, once_only| Contract {
+            debug_name: name.into(),
+            cooldown,
+            respawn,
+            once_only,
+            ..Contract::default()
+        };
+        starorg_telemetry::gamelog::missions::cooldowns::gamedata_timers(&[
+            c(
+                "Mock_Delivery_Easy",
+                Some(Wait {
+                    minutes: 10.0,
+                    variation: 2.0,
+                }),
+                Some(Wait {
+                    minutes: 5.0,
+                    variation: 1.0,
+                }),
+                false,
+            ),
+            c("Mock_Salvage_Easy", None, None, true),
+        ])
     }
 
     fn telemetry_status(&self) -> CmdResult<TelemetryStatus> {
@@ -334,11 +382,19 @@ impl TelemetryBackend for MockBackend {
         };
         if s.enabled {
             let src = s.gamelog_active().then_some(GameLogSource::Mock);
-            self.telemetry
-                .set_gamelog(src, s.people_active(), s.sessions_active());
+            self.telemetry.set_gamelog(
+                src,
+                s.people_active(),
+                s.sessions_active(),
+                s.missions_active(),
+            );
         } else {
             self.telemetry.stop();
             self.telemetry.set_record(false);
+        }
+        {
+            use crate::contract::relay::RelayBackend;
+            self.relay_host().set_telemetry_on(s.enabled);
         }
         self.log(
             LogLevel::Info,
@@ -354,6 +410,8 @@ impl TelemetryBackend for MockBackend {
                 "Live telemetry off; its USER.cfg lines were released".into()
             },
         );
+        // The telemetry bridge's stream follows Live telemetry's switch and channel.
+        let _ = self.telemetry_bridge_sync();
         Ok(TelemetryConfigureResult {
             status: self.tele_status(),
             telemetry_line: tl,
@@ -366,7 +424,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
             ));
         }
         self.tele_offered(&req)?;
@@ -374,21 +432,45 @@ impl TelemetryBackend for MockBackend {
         self.telemetry.set_record(rec);
         let alerts = self.tele().alerts.clone();
         self.telemetry.set_alerts(&alerts);
-        self.telemetry.start_mock(req, sink);
-        let s = self.tele().settings;
-        if s.gamelog_active() {
-            self.telemetry.set_gamelog(
-                Some(GameLogSource::Mock),
-                s.people_active(),
-                s.sessions_active(),
-            );
+        // The stream already running for the telemetry bridge: the screen takes it over.
+        if !self.telemetry.attach(&req, sink.clone()) {
+            self.telemetry.start_mock(req, sink);
         }
+        let s = self.tele().settings;
+        self.telemetry.set_gamelog(
+            s.gamelog_active().then_some(GameLogSource::Mock),
+            s.people_active(),
+            s.sessions_active(),
+            s.missions_active(),
+        );
         Ok(self.tele_status())
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
-        self.telemetry.stop();
+        // With the telemetry bridge on, its channel's stream goes on without the screen.
+        if !self.telemetry.detach() {
+            self.telemetry.stop();
+            let _ = self.telemetry_bridge_sync();
+        }
         Ok(self.tele_status())
+    }
+
+    fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs {
+        self.tele().bridge.clone()
+    }
+
+    fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
+        let level = if warn { LogLevel::Warn } else { LogLevel::Info };
+        self.log(level, None, None, line);
+    }
+
+    fn telemetry_triggers_active(&self) -> bool {
+        self.tele().settings.triggers_active()
+    }
+
+    fn telemetry_bridge_save(&self, prefs: starorg_core::config::BridgePrefs) -> CmdResult<()> {
+        self.tele().bridge = prefs;
+        Ok(())
     }
 
     fn telemetry_actions(&self) -> CmdResult<TelemetryActions> {
@@ -461,7 +543,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
             ));
         }
         self.telemetry

@@ -1,0 +1,129 @@
+// Home: the one "what to do now" box per channel state, other-channel row buttons, and Recent
+// activity lines in plain words. Run: npm test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { activityLine, appliedBadge, homeBoxes, otherAction, recentLines, whenText } from '../src/lib/home.ts';
+import type { ChannelSummary, LogEntry } from '../src/lib/contract/types.ts';
+
+const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
+const base: ChannelSummary = {
+  ...structuredClone(samples.overview_first_run.installs[0].channels[0]),
+  foreign_file: false,
+  foreign_tool: null,
+  set_up: true,
+  status: { state: 'applied' },
+};
+base.applied_build = structuredClone(base.build);
+const ch = (over: Partial<ChannelSummary>): ChannelSummary => ({ ...structuredClone(base), ...over });
+
+test('applied channel: nothing to do', () => {
+  const b = homeBoxes(ch({}));
+  assert.equal(b.length, 1);
+  assert.equal(b[0]!.kind, 'ok');
+  assert.match(b[0]!.body, /Apply to LIVE/);
+  assert.equal(b[0]!.buttons.length, 0);
+});
+
+test('game updated: one re-apply button, build named in words', () => {
+  const c = ch({ status: { state: 'stale', reasons: ['build'] }, applied_build: { ...base.build, change: 13_150_002 } });
+  const [b] = homeBoxes(c);
+  assert.equal(b!.kind, 'stale');
+  assert.equal(b!.title, `Re-apply for build ${base.build.change}`);
+  assert.match(b!.body, /4\.10\.0 \(build 13150002\)/);
+  assert.deepEqual(b!.buttons.map((x) => x.action), ['apply']);
+  assert.equal(appliedBadge(c)?.label, 'Made for another build');
+});
+
+test('stale for settings: reasons in words', () => {
+  const [b] = homeBoxes(ch({ status: { state: 'stale', reasons: ['profile', 'overrides'] } }));
+  assert.match(b!.body, /your settings, your edits/);
+});
+
+test('not set up: setup box first, no apply', () => {
+  const b = homeBoxes(ch({ set_up: false, status: { state: 'not-applied' }, applied_build: null }));
+  assert.equal(b[0]!.kind, 'setup');
+  assert.ok(!b.some((x) => x.buttons.some((y) => y.writes)));
+});
+
+test("other tool's file: replace button, never 'Matches the game'", () => {
+  const c = ch({ foreign_file: true, foreign_tool: 'Smart Citizen', status: { state: 'changed-by-another-tool', tool: 'Smart Citizen' } });
+  const b = homeBoxes(c);
+  assert.equal(b[0]!.kind, 'foreign');
+  assert.equal(b[0]!.buttons[0]!.action, 'replace');
+  assert.match(b[0]!.buttons[0]!.label, /Smart Citizen's file/);
+  assert.ok(b[0]!.note);
+  assert.equal(appliedBadge(c)?.label, 'Not in use');
+});
+
+test('game running comes first; interrupted and build error stay listed', () => {
+  const b = homeBoxes(ch({ game_running: true, interrupted_apply: true, build_error: 'Data.p4k: Branch record not found' }));
+  assert.deepEqual(b.map((x) => x.kind), ['running', 'interrupted', 'build-error']);
+  assert.deepEqual(b[1]!.buttons.map((x) => x.action), ['apply', 'backups']);
+  // The raw reason is kept for Developer mode only, never in the body.
+  assert.equal(b[2]!.detail, 'Data.p4k: Branch record not found');
+  assert.ok(!b[2]!.body.includes('p4k'));
+});
+
+test('other channel rows', () => {
+  assert.equal(otherAction(ch({ status: { state: 'stale', reasons: ['build'] } }))?.label, 'Re-apply');
+  assert.equal(otherAction(ch({ set_up: false }))?.action, 'setup');
+  assert.equal(otherAction(ch({})), null);
+});
+
+const e = (id: number, level: LogEntry['level'], job: LogEntry['job'], channel: string | null, message: string): LogEntry => ({ id, time: '2026-11-14T19:41:12Z', level, job, channel, message });
+
+test('activity: mock apply lines in plain words', () => {
+  const a = activityLine(e(1, 'warn', 'apply', 'LIVE', 'Applied: 11,254 strings changed, 1 warning(s): syn-moved-key target changed'));
+  assert.equal(a.title, 'Applied 11,254 strings, 1 warning');
+  assert.equal(a.meta, 'Apply · LIVE');
+  assert.match(a.detail ?? '', /no longer matches the game text/);
+  assert.ok(!a.title.includes('syn-'));
+  assert.equal(activityLine(e(2, 'info', 'apply', 'LIVE', 'Applied: 11,102 strings changed, 0 warning(s)')).title, 'Applied 11,102 strings, no warnings');
+  assert.equal(activityLine(e(2, 'info', 'apply', 'LIVE', 'Applied: 11,102 strings changed, 0 warning(s)')).tone, 'ok');
+});
+
+test('activity: core result lines lose the channel prefix', () => {
+  const a = activityLine(e(1, 'warn', 'apply', 'HOTFIX', 'HOTFIX: applied with 2 warnings: launcher running (+1 more)'));
+  assert.equal(a.title, 'Applied, 2 warnings');
+  assert.equal(a.detail, 'Launcher running');
+  assert.equal(activityLine(e(1, 'info', 'remove', 'LIVE', 'LIVE: removed')).title, 'Removed StarOrg changes');
+  assert.equal(activityLine(e(1, 'info', 'restore', 'LIVE', 'LIVE: restored 0003-before-apply')).title, 'Restored a backup');
+  assert.equal(activityLine(e(1, 'warn', 'apply', 'LIVE', 'LIVE: skipped (the game is running)')).detail, 'The game is running.');
+});
+
+test('activity: hook prefixes and long lines', () => {
+  const a = activityLine(e(1, 'info', 'hook', 'LIVE', 'prelaunch: LIVE is up to date (0.2 s, no apply)'));
+  assert.match(a.title, /^Before launch: /);
+  assert.ok(a.raw);
+  const b = activityLine(e(1, 'error', 'apply', 'PTU', 'PTU is not set up. Run setup for this channel first.'));
+  assert.equal(b.title, 'PTU is not set up');
+  assert.equal(b.detail, 'Run setup for this channel first.');
+});
+
+test('activity: the way out depends on the channel now', () => {
+  const chans = [ch({ channel: 'PTU', set_up: false }), ch({ channel: 'HOTFIX', status: { state: 'stale', reasons: ['build'] } })];
+  assert.equal(activityLine(e(1, 'error', 'apply', 'PTU', 'PTU is not set up. Run setup for this channel first.'), chans).action?.kind, 'setup');
+  const hook = e(2, 'warn', 'hook', 'HOTFIX', 'prelaunch: HOTFIX game build changed (13150002 -> 13172004); data cache missing, apply skipped');
+  assert.equal(activityLine(hook, chans).action?.label, 'Re-apply to HOTFIX');
+  assert.equal(activityLine(e(3, 'info', 'apply', 'LIVE', 'LIVE: applied'), chans).action, null);
+  assert.equal(activityLine(e(4, 'warn', 'apply', 'LIVE', 'LIVE: applied with 1 warning: x'), chans).action?.kind, 'activity');
+});
+
+test('recent lines: scope and limit', () => {
+  const list = [e(5, 'info', 'apply', 'LIVE', 'LIVE: applied'), e(4, 'info', null, null, 'Saved diagnostics'), e(3, 'info', 'apply', 'HOTFIX', 'HOTFIX: applied'), e(2, 'info', 'apply', 'LIVE', 'LIVE: applied')];
+  assert.deepEqual(recentLines(list, 'LIVE').map((l) => l.id), [5, 2]);
+  assert.deepEqual(recentLines(list, null, 3).map((l) => l.id), [5, 4, 3]);
+});
+
+test('when: year only for other years', () => {
+  const now = new Date('2026-12-19T12:00:00Z');
+  assert.ok(!whenText('2026-11-14T19:41:12Z', now).includes('2026'));
+  assert.ok(whenText('2025-11-14T19:41:12Z', now).includes('2025'));
+});
+
+test('activity: launch hook build change in words', () => {
+  const a = activityLine(e(1, 'warn', 'hook', 'HOTFIX', 'prelaunch: HOTFIX game build changed (13150002 -> 13172004); data cache missing, apply skipped (time budget 20 s)'));
+  assert.equal(a.title, 'Before launch: the game was updated, apply skipped');
+  assert.equal(a.detail, 'Build 13150002 became 13172004. The game data was not read yet, so there was no time to re-apply.');
+});

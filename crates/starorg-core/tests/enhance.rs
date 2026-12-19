@@ -466,7 +466,7 @@ fn mission_descriptions() {
             "<EM4>Blueprint reward:</EM4> Guaranteed",
             "<EM4>Reputation:</EM4> 150",
             "<EM4>Failure:</EM4> -1,000",
-            "<EM4>Requires:</EM4> Filler Junior",
+            "<EM4>Requires:</EM4> Filler Junior, 1,000 rep",
             "<EM4>Type:</EM4> Chain, Once only",
         ]
         .join("\\n")
@@ -482,7 +482,7 @@ fn mission_descriptions() {
         bounty.contains("<EM4>[Hard]</EM4>\\n- Filler lmg\\n- [E-S3] Filler Scatter\\n"),
         "{bounty}"
     );
-    assert!(bounty.contains("<EM4>Blueprint reward:</EM4> Some variants only\\n<EM4>Reputation:</EM4> 100–300\\n<EM4>Requires:</EM4> Filler Senior"));
+    assert!(bounty.contains("<EM4>Blueprint reward:</EM4> Some variants only\\n<EM4>Reputation:</EM4> 100–300\\n<EM4>Requires:</EM4> Filler Senior, 9,000 rep"));
     // A key used as a title never gets a body; LOC_EMPTY is skipped.
     assert!(!added(&g, &stock, "zeta_patrol_title").contains("MISSION DETAILS"));
     assert_eq!(
@@ -977,6 +977,11 @@ mod variants {
             "var_ship_b=Filler Hornetfly",
             "var_ship_c=Filler Moth",
             "var_ship_d=Filler Barge",
+            "var_rt_title=~mission(Contractor|FillerTitle)",
+            "var_rt_title2=  ~mission(title) ",
+            "var_rt_desc,P=~mission(Description)",
+            "var_rt_desc2=~mission(Title)~mission(Item)",
+            "var_mixed_title=~mission(Contractor|FillerTitle) - ~mission(Reward)",
         ] {
             bytes.extend_from_slice(format!("{l}\r\n").as_bytes());
         }
@@ -1101,7 +1106,7 @@ mod variants {
             "{b}"
         );
         assert!(
-            b.contains("<EM4>Requires:</EM4> Filler Junior (Easy) · Filler Senior (Hard)\\n"),
+            b.contains("<EM4>Requires:</EM4> Filler Junior, 1,000 rep (Easy) · Filler Senior, 9,000 rep (Hard)\\n"),
             "{b}"
         );
     }
@@ -1258,6 +1263,77 @@ mod variants {
         );
     }
 
+    /// The crime-stat range: one value when the variants agree, per variant when they
+    /// differ, and no line for contracts that have none.
+    #[test]
+    fn crime_stat_range() {
+        let stat = |min, max| Some(starorg_core::model::CrimeStat { min, max });
+        let mut e = contract("Var_C_Easy", "var_shared", 100.0);
+        e.crime_stat = stat(0.0, 2.0);
+        let mut h = contract("Var_C_Hard", "var_shared", 100.0);
+        h.crime_stat = stat(0.0, 2.0);
+        let (g, stock) = run_with(vec![e.clone(), h.clone()]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(b.contains("<EM4>CrimeStat:</EM4> up to 2\\n"), "{b}");
+
+        h.crime_stat = stat(1.0, 5.0);
+        let (g, stock) = run_with(vec![e, h]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains("<EM4>CrimeStat:</EM4> up to 2 (Easy) · 1–5 (Hard)\\n"),
+            "{b}"
+        );
+
+        let (g, stock) = run_with(vec![contract("Var_C_None", "var_shared", 100.0)]);
+        assert!(!added(&g, &stock, "var_shared").contains("CrimeStat"));
+    }
+
+    /// Cooldown and respawn: one value when the variants agree, per variant when they
+    /// differ, long waits in hours and days, and no line for contracts without one.
+    #[test]
+    fn cooldown_and_respawn() {
+        let wait = |minutes, variation| Some(starorg_core::model::Wait { minutes, variation });
+        let mut e = contract("Var_W_Easy", "var_shared", 100.0);
+        e.cooldown = wait(5.0, 5.0);
+        e.respawn = wait(5.0, 2.0);
+        let mut h = contract("Var_W_Hard", "var_shared", 100.0);
+        h.cooldown = wait(5.0, 5.0);
+        h.respawn = wait(5.0, 2.0);
+        let (g, stock) = run_with(vec![e.clone(), h.clone()]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(b.contains("<EM4>Cooldown:</EM4> 5 ± 5 min\\n"), "{b}");
+        assert!(b.contains("<EM4>Respawn:</EM4> 5 ± 2 min\\n"), "{b}");
+
+        h.cooldown = wait(60.0, 5.0);
+        h.respawn = wait(2880.0, 0.0);
+        let (g, stock) = run_with(vec![e, h]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains("<EM4>Cooldown:</EM4> 5 ± 5 min (Easy) · 1 h ± 5 min (Hard)\\n"),
+            "{b}"
+        );
+        assert!(
+            b.contains("<EM4>Respawn:</EM4> 5 ± 2 min (Easy) · 2 d (Hard)\\n"),
+            "{b}"
+        );
+
+        // No label tells these two apart: the shortest and longest wait.
+        let mut x = contract("Var_W_X", "var_shared", 100.0);
+        x.cooldown = wait(15.0, 0.0);
+        let mut y = contract("Var_W_Y", "var_shared", 100.0);
+        y.cooldown = wait(105.0, 0.0);
+        let (g, stock) = run_with(vec![x, y]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains("<EM4>Cooldown:</EM4> 15 min–1 h 45 min\\n"),
+            "{b}"
+        );
+
+        let (g, stock) = run_with(vec![contract("Var_W_None", "var_shared", 100.0)]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(!b.contains("Cooldown") && !b.contains("Respawn"), "{b}");
+    }
+
     #[test]
     fn unresolved_standing_is_not_known() {
         let mut e = contract("Var_R_Easy", "var_shared", 100.0);
@@ -1267,7 +1343,9 @@ mod variants {
         let (g, stock) = run_with(vec![e, h]);
         let b = added(&g, &stock, "var_shared");
         assert!(
-            b.contains("<EM4>Requires:</EM4> not known (Easy) · Filler Senior (Hard)\\n"),
+            b.contains(
+                "<EM4>Requires:</EM4> not known (Easy) · Filler Senior, 9,000 rep (Hard)\\n"
+            ),
             "{b}"
         );
     }
@@ -1285,6 +1363,49 @@ mod variants {
             |_| {},
         );
         assert!(!added(&g, &stock, "var_shared").contains("MISSION DETAILS"));
+    }
+
+    /// A title or description that is only `~mission(...)` placeholders is filled in by the
+    /// game at run time (guild-hall Local missions): it renders byte-identical to stock, with
+    /// no title tag and no MISSION DETAILS, while a normal title still gets its tags.
+    #[test]
+    fn runtime_mission_values_stay_stock() {
+        let with = |name: &str, title: &str, desc: &str| {
+            let mut c = contract(name, desc, 100.0);
+            c.title_key = Some(format!("@{title}"));
+            c
+        };
+        let (g, stock) = run_with(vec![
+            with("Var_Rt_A", "var_rt_title", "var_rt_desc"),
+            with("Var_Rt_B", "var_rt_title2", "var_rt_desc2"),
+            with("Var_Mixed", "var_mixed_title", "var_none"),
+            contract("Var_Plain", "var_shared", 150.0),
+        ]);
+        let out = StockIni::parse(render(&stock, &g).unwrap());
+        for key in [
+            "var_rt_title",
+            "var_rt_title2",
+            "var_rt_desc",
+            "var_rt_desc2",
+        ] {
+            assert_eq!(added(&g, &stock, key), "", "{key}");
+            let line = stock.find(key).unwrap();
+            assert_eq!(out.key_at(line), stock.key_at(line), "{key}");
+            assert_eq!(out.value_at(line), stock.value_at(line), "{key}");
+        }
+        let titles = g.coverage.get(Category::MissionTitles);
+        assert_eq!(titles.left_for(Reason::RuntimeText), 2);
+        let descs = g.coverage.get(Category::MissionDescriptions);
+        assert_eq!(descs.left_for(Reason::RuntimeText), 2);
+        // A normal title and description keep their text.
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[150 Rep]</EM4>");
+        assert!(added(&g, &stock, "var_shared").contains("MISSION DETAILS"));
+        // Text around the placeholders (" - ") is not a runtime value: unchanged behaviour.
+        assert_eq!(
+            added(&g, &stock, "var_mixed_title"),
+            " <EM4>[100 Rep]</EM4>"
+        );
+        assert!(added(&g, &stock, "var_none").contains("MISSION DETAILS"));
     }
 
     mod spawns {

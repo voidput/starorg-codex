@@ -48,6 +48,7 @@ fn set_up(b: &MockBackend) {
         ],
         preset: Preset::Recommended,
         fix_known_bugs: true,
+        component_tag_placement: TagPlacement::Prefix,
     })
     .unwrap();
 }
@@ -92,6 +93,7 @@ fn samples() -> Value {
             ],
             preset: Preset::Recommended,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     set_up(&b);
@@ -188,7 +190,7 @@ fn samples() -> Value {
         "list_overrides": b.list_overrides(live()).unwrap(),
         "add_user_patch": user_patch,
         "export_user_patch": exported,
-        "build_preview": b.build_preview(PreviewRequest { target: live(), profile: None, preset: Some(Preset::Everything) }).unwrap(),
+        "build_preview": b.build_preview(PreviewRequest { target: live(), profile: None, preset: Some(Preset::Everything), component_tag_placement: TagPlacement::Prefix }).unwrap(),
         "get_profile": b.get_profile(live()).unwrap(),
         "query_strings": b.query_strings(query("cooler")).unwrap(),
         "query_strings_by_size": b.query_strings(StringsQuery { group_by: GroupBy::Size, sizes: vec![2], sort: StringSort::Group, ..query("cooler") }).unwrap(),
@@ -308,6 +310,7 @@ fn samples() -> Value {
         .into_iter()
         .chain(super::tests_loot::loot_samples())
         .chain(super::tests_loot::wikelo_samples())
+        .chain(super::tests_relay::relay_samples())
     {
         v[k] = x;
     }
@@ -323,6 +326,16 @@ fn samples() -> Value {
     for (k, x) in patch_repo_samples() {
         v[k] = x;
     }
+    let w = MockBackend::default();
+    v["window_settings"] = json!(w.window_settings().unwrap());
+    v["set_window_settings"] = json!(
+        w.set_window_settings(WindowSettingsRequest {
+            close_to_tray: true,
+            minimize_to_tray: false,
+            start_minimized: true,
+        })
+        .unwrap()
+    );
     v
 }
 
@@ -487,7 +500,7 @@ fn mock_patch_repos_add_review_accept_remove() {
     );
 }
 
-/// Settings > Storage on the mock: with a played sound in the asset cache, then cleared.
+/// Settings > Storage and help on the mock: with a played sound in the asset cache, then cleared.
 fn storage_samples() -> (StorageStatus, StorageStatus) {
     let m = MockBackend::default();
     m.asset_state().cached.push(("sound:1".into(), 48_000_000));
@@ -511,6 +524,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::Telemetry,
             StorageAreaId::TelemetryRecordings,
             StorageAreaId::TelemetrySessions,
+            StorageAreaId::TelemetryMissions,
             StorageAreaId::Backups,
         ]
     );
@@ -545,10 +559,60 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
         .find(|a| a.id == StorageAreaId::TelemetrySessions)
         .unwrap();
     assert!(!sessions.in_cache && sessions.files == 1);
+    let missions = s
+        .areas
+        .iter()
+        .find(|a| a.id == StorageAreaId::TelemetryMissions)
+        .unwrap();
+    assert!(
+        !missions.in_cache && missions.files == 0,
+        "nothing written yet"
+    );
     assert_eq!(
         s.total_bytes,
-        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes
+        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes
     );
+}
+
+#[test]
+fn window_settings_are_off_by_default_and_round_trip_on_the_mock() {
+    let b = MockBackend::default();
+    let s = b.window_settings().unwrap();
+    assert!(!s.close_to_tray && !s.minimize_to_tray && !s.start_minimized);
+    // No window in tests: an empty tray slot counts as available.
+    assert!(s.tray_available);
+    let req = WindowSettingsRequest {
+        close_to_tray: false,
+        minimize_to_tray: true,
+        start_minimized: false,
+    };
+    let s = b.set_window_settings(req).unwrap();
+    assert!(s.minimize_to_tray && !s.close_to_tray && !s.start_minimized);
+    assert_eq!(b.window_settings().unwrap(), s);
+}
+
+#[test]
+fn ui_scale_defaults_to_100_takes_the_steps_and_refuses_the_rest() {
+    // Saved settings from before the key: 100%.
+    let old =
+        json!({"theme": "dark", "accent": "cyan", "palette": "void", "reduce_effects": false});
+    let a: Appearance = serde_json::from_value(old).unwrap();
+    assert_eq!(a.ui_scale, DEFAULT_UI_SCALE);
+    assert_eq!(ui_scale_or_default(130), 100);
+    assert_eq!(ui_scale_or_default(175), 175);
+    let b = MockBackend::default();
+    let mut s = b.get_settings().unwrap();
+    assert_eq!(s.appearance.ui_scale, 100);
+    for p in UI_SCALES {
+        s.appearance.ui_scale = p;
+        assert_eq!(b.save_settings(s.clone()).unwrap().appearance.ui_scale, p);
+    }
+    for p in [0, 79, 1001, 120, 300] {
+        s.appearance.ui_scale = p;
+        let e = b.save_settings(s.clone()).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid);
+    }
+    assert_eq!(b.get_settings().unwrap().appearance.ui_scale, 200);
 }
 
 #[test]
@@ -1522,7 +1586,8 @@ fn ts_client_lists_every_command() {
             src.contains(&format!("$crate::contract::{name},"))
                 || src.contains(&format!("$crate::contract::dev::{name},"))
                 || src.contains(&format!("$crate::contract::assets::{name},"))
-                || src.contains(&format!("$crate::contract::telemetry::{name},")),
+                || src.contains(&format!("$crate::contract::telemetry::{name},"))
+                || src.contains(&format!("$crate::contract::relay::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -1533,11 +1598,16 @@ fn ts_client_lists_every_command() {
 // ---------------------------------------------------------------------------------------
 
 pub(super) fn ipc(cmd: &str, body: Value) -> Result<Value, Value> {
+    ipc_on(MockBackend::default(), cmd, body)
+}
+
+/// [`ipc`] on the given mock backend.
+pub(super) fn ipc_on(b: MockBackend, cmd: &str, body: Value) -> Result<Value, Value> {
     use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
     let app = crate::builder(
         mock_builder(),
         crate::commands::DiscoveryConfig::default(),
-        BackendState::new(MockBackend::default()),
+        BackendState::new(b),
     )
     .build(mock_context(noop_assets()))
     .unwrap();
@@ -1616,6 +1686,7 @@ fn setup_asks_when_the_language_is_not_english() {
             }],
             preset: Preset::Minimal,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::NeedsDecision);
@@ -1975,6 +2046,7 @@ fn preview_follows_profile_switches() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     assert!(with[0].result.contains("--- STATS ---"));
@@ -1984,6 +2056,7 @@ fn preview_follows_profile_switches() {
             target: live(),
             profile: Some(p),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     assert_eq!(without[0].result, without[0].original);
@@ -1997,6 +2070,7 @@ fn preview_has_where_to_get_samples_that_follow_mode_and_lines() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap()
         .into_iter()
@@ -2592,17 +2666,25 @@ fn preview_shows_marker_colours_and_the_colour_test() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap()
         .into_iter()
         .find(|i| i.key == key)
     };
+    // Recommended colours the [Owned] marker (owned_em 4, as in the core preset).
+    let desc = get(&p, "mission_DescSYN_Recovery").unwrap();
+    assert!(
+        desc.result
+            .contains("\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n")
+    );
+    assert!(get(&p, "mG_ContractsMgr_Select").is_none());
+    p.mission.owned_em = 0;
     let desc = get(&p, "mission_DescSYN_Recovery").unwrap();
     assert!(
         desc.result
             .contains("\\n- Sample Rifle [Owned]\\n- Sample Pistol\\n")
     );
-    assert!(get(&p, "mG_ContractsMgr_Select").is_none());
     p.mission.owned_em = 4;
     p.mission.missing_marker = true;
     p.mission.missing_em = 2;
@@ -2627,6 +2709,7 @@ fn preview_title_shows_bp_owned_when_it_is_on() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap()
         .into_iter()
@@ -2915,6 +2998,7 @@ fn fix_known_bugs_off_disables_every_built_in_patch() {
         }],
         preset: Preset::Minimal,
         fix_known_bugs: false,
+        component_tag_placement: TagPlacement::Prefix,
     })
     .unwrap();
     let p = b.get_profile(hotfix()).unwrap();
@@ -2927,6 +3011,88 @@ fn fix_known_bugs_off_disables_every_built_in_patch() {
         .map(|p| p.id)
         .collect();
     assert_eq!(p.patches_disabled, ids);
+}
+
+#[test]
+fn setup_writes_the_chosen_component_tag_placement() {
+    let b = MockBackend::default();
+    let req = |placement| SetupRequest {
+        install: "inst-7f3a".into(),
+        channels: vec![ChannelConsent {
+            channel: "HOTFIX".into(),
+            consent: true,
+            switch_language: false,
+        }],
+        preset: Preset::Recommended,
+        fix_known_bugs: true,
+        component_tag_placement: placement,
+    };
+    // The review counts the same profile setup writes.
+    assert_eq!(
+        b.plan_setup(req(TagPlacement::Suffix))
+            .unwrap()
+            .channels
+            .len(),
+        1
+    );
+    b.setup(req(TagPlacement::Suffix)).unwrap();
+    let p = b.get_profile(hotfix()).unwrap();
+    assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
+    // Only the component tags move; the rest is the preset, which the profile still names
+    // (the placement is not part of a preset).
+    assert_eq!(p.tags.ship_weapons.placement, TagPlacement::Prefix);
+    assert_eq!(p.preset, Some(Preset::Recommended));
+    let mut back = p.clone();
+    back.tags.components.placement = TagPlacement::Prefix;
+    assert_eq!(back, super::schema::preset_profile(Preset::Recommended));
+
+    // An older caller leaves the field out: prefix, the preset unchanged.
+    let old: SetupRequest = serde_json::from_value(json!({
+        "install": "inst-7f3a",
+        "channels": [{ "channel": "LIVE", "consent": true, "switch_language": false }],
+        "preset": "recommended",
+        "fix_known_bugs": true,
+    }))
+    .unwrap();
+    assert_eq!(old.component_tag_placement, TagPlacement::Prefix);
+    b.setup(old).unwrap();
+    let live_p = b.get_profile(live()).unwrap();
+    assert_eq!(live_p, super::schema::preset_profile(Preset::Recommended));
+}
+
+#[test]
+fn wizard_preview_follows_the_component_tag_placement() {
+    let b = MockBackend::default();
+    let name = |placement| {
+        let v: PreviewRequest = serde_json::from_value(json!({
+            "target": live(),
+            "profile": null,
+            "preset": "recommended",
+            "component_tag_placement": placement,
+        }))
+        .unwrap();
+        b.build_preview(v)
+            .unwrap()
+            .into_iter()
+            .find(|i| i.key == "item_NameSYN_Cooler_S2")
+            .unwrap()
+            .result
+    };
+    let before = name("prefix");
+    let after = name("suffix");
+    assert!(before.starts_with('['), "{before}");
+    assert!(
+        after.starts_with("Sample Cooler") && after.ends_with(']'),
+        "{after}"
+    );
+    // Left out: prefix.
+    let old: PreviewRequest = serde_json::from_value(json!({
+        "target": live(),
+        "profile": null,
+        "preset": "recommended",
+    }))
+    .unwrap();
+    assert_eq!(old.component_tag_placement, TagPlacement::Prefix);
 }
 
 #[test]

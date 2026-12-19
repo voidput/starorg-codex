@@ -9,7 +9,7 @@
 //! - A worker crash is a `failed` status with the reason; the next request starts a new one.
 //! - The webview never sends a path: exports and folders go through native dialogs here.
 //! - Published LIVE builds (addendum §1, Diff only): listed and downloaded through a
-//!   [`DumpTransport`] only while Settings > Network > "Download published LIVE builds for
+//!   [`DumpTransport`] only while Settings > Online and privacy > "Download published LIVE builds for
 //!   Diff" is on, verified and cached by `starorg_core::source::dump` below the app cache;
 //!   a downloaded build is the `dump:<tag>` source with the switch off too.
 
@@ -1086,6 +1086,13 @@ impl RealBackend {
                 tables,
                 rows,
             });
+        }
+        if datasets.is_empty() {
+            // Files are there, but none carries this app version's stamp (`cache_files`).
+            problem.get_or_insert(
+                "its data was saved by another version of the app and cannot be read by this one"
+                    .to_string(),
+            );
         }
         DevSource {
             id: format!("cached:{channel}:{folder}"),

@@ -93,3 +93,8 @@ license = "MIT"
 [[starbreaker-wwise.clarify.git]]
 path = "LICENSE"
 checksum = "1bc6eda2576a558fb0d5ed81b6d806d4f9e757f28b434e35fa5826be74638b82"
+
+# tiny-keccak is CC0-1.0 (deny.toml [[licenses.exceptions]]): const-random's proc macro, via the
+# deep-link plugin on Linux.
+[tiny-keccak]
+accepted = ["CC0-1.0"]
