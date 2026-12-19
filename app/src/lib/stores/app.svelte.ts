@@ -14,7 +14,7 @@ import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
 import { findNav, isScreen, type ScreenId } from '@/lib/nav';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
-import { blockedReason } from '@/lib/messages';
+import { blockedReason, warningText } from '@/lib/messages';
 
 function initialScreen(): ScreenId {
   try {
@@ -278,7 +278,9 @@ class AppState {
     if (this.busy) return null;
     this.busy = true;
     try {
-      const o = describeOutcome(await run(), action);
+      // Warnings in plain words (no raw codes such as a patch id) before they reach a toast.
+      const r = await run();
+      const o = describeOutcome({ ...r, warnings: r.warnings.map((w) => ({ ...w, detail: warningText(w) })) }, action);
       if (!o.done && opts.inline) throw new ContractError({ code: 'needs-decision', message: o.title, detail: o.detail });
       this.report(o);
       return o;

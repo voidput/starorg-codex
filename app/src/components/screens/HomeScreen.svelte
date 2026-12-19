@@ -2,8 +2,9 @@
   /**
    * Home (spec 9.4): the current channel's status card (applied build vs game build, last apply,
    * warnings), quick actions, stat tiles from the last apply, and other channels as rows.
-   * The one Apply button is in the header; the card offers only the action the status calls for
-   * (re-apply after a game update, replace another tool's file, set up the channel).
+   * The one filled Apply button is in the header; the card offers, as an outline button, only the
+   * action the status calls for (re-apply after a game update, replace another tool's file), or
+   * Set up for a channel that is not set up yet.
    */
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
@@ -36,6 +37,8 @@
   const others = $derived(app.channels.filter((c) => c.channel !== ch?.channel));
   let removing = $state(false);
   const disabledWhy = $derived(app.blocked ?? undefined);
+  // One name column for all rows, wide enough for TECH-PREVIEW without wrapping.
+  const nameW = $derived(others.some((o) => o.channel.length > 7) ? 'w-36' : 'w-24');
 </script>
 
 {#if app.loading && !app.overview}
@@ -72,10 +75,17 @@
       </Alert.Root>
     {/if}
     {#if ch.interrupted_apply}
-      <Alert.Root variant="destructive" role="alert">
+      <!-- Nothing was written, so the card below still shows the earlier apply: a warning, not an error. -->
+      <Alert.Root variant="warning" role="alert">
         <CircleAlert aria-hidden="true" />
         <Alert.Title>The last apply did not finish</Alert.Title>
-        <Alert.Description>The game file was left as it was before. Apply again, or restore a backup.</Alert.Description>
+        <Alert.Description>
+          <p>Nothing was changed: the game still has the text from the apply before. Apply again to bring in your newest changes.</p>
+          <div class="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" disabled={!!app.blocked || !ch.set_up} title={disabledWhy} onclick={() => app.requestApply()}><RotateCw aria-hidden="true" /> Apply again</Button>
+            <Button variant="outline" size="sm" onclick={() => app.go('backups')}><Archive aria-hidden="true" /> Open Backups</Button>
+          </div>
+        </Alert.Description>
       </Alert.Root>
     {/if}
     {#if ch.build_error}
@@ -96,12 +106,14 @@
       </div>
       <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 px-5 py-4">
         <dt class="text-muted-foreground">Game build</dt>
-        <dd class="mono">{ch.build.branch ?? '—'} · {ch.build.version ?? '—'} · {ch.build.change ?? 'unknown'}</dd>
+        <dd class="mono" title={`${ch.build.branch ?? '—'} · ${ch.build.version ?? '—'} · ${ch.build.change ?? 'unknown'}`}>{buildLabel(ch.build)}</dd>
         <dt class="text-muted-foreground">Applied build</dt>
         <dd class="flex flex-wrap items-center gap-2">
           {#if ch.applied_build}
             <span class="mono">{buildLabel(ch.applied_build)}</span>
-            {#if sameBuild(ch.applied_build, ch.build)}
+            {#if fc}
+              <ToneBadge tone="muted" label="Not in use" hint={`${fc.tool ?? 'Another tool'}'s file is in place of ours`} />
+            {:else if sameBuild(ch.applied_build, ch.build)}
               <ToneBadge tone="success" label="Matches the game" />
             {:else}
               <ToneBadge tone="warning" label="Made for another build" hint="Re-apply to match the build the game has now" />
@@ -123,7 +135,7 @@
         </dd>
         <dt class="text-muted-foreground">Install</dt>
         <dd class="min-w-0"><PathText path={app.install.root} /></dd>
-        <dt class="text-muted-foreground">Data.p4k</dt>
+        <dt class="text-muted-foreground">Game files updated</dt>
         <dd class="mono">{fmtDateTime(ch.p4k_time)}</dd>
 
       </dl>
@@ -136,15 +148,15 @@
         {#if ch.set_up}
           <div class="flex flex-wrap items-center gap-2">
             {#if ch.status.state === 'stale'}
-              <Button size="sm" disabled={!!app.blocked} title={disabledWhy} onclick={() => app.requestApply()}>
+              <Button variant="outline" size="sm" disabled={!!app.blocked} title={disabledWhy} onclick={() => app.requestApply()}>
                 <RotateCw aria-hidden="true" /> {ch.status.reasons.includes('build') ? 'Re-apply for the new build' : 'Re-apply with your changes'}
               </Button>
             {:else if ch.status.state === 'changed-by-another-tool'}
-              <Button size="sm" disabled={!!app.blocked} title={disabledWhy} onclick={() => app.requestApply()}>
+              <Button variant="outline" size="sm" disabled={!!app.blocked} title={disabledWhy} onclick={() => app.requestApply()}>
                 <Replace aria-hidden="true" /> Replace {ch.foreign_tool ? `${ch.foreign_tool}'s` : 'the other'} file with ours
               </Button>
             {/if}
-            <Button variant="outline" size="sm" disabled={!!app.blocked} title={disabledWhy} onclick={() => app.apply(true)}><FlaskConical aria-hidden="true" /> Dry run</Button>
+            <Button variant="outline" size="sm" disabled={!!app.blocked} title={disabledWhy} onclick={() => app.apply(true)}><FlaskConical aria-hidden="true" /> Preview changes</Button>
             {#if ch.status.state !== 'not-applied'}
               <Button variant="outline" size="sm" disabled={!!app.blocked} title={disabledWhy} onclick={() => (removing = true)}><Eraser aria-hidden="true" /> Remove changes</Button>
             {/if}
@@ -175,7 +187,7 @@
         <ul class="bg-card divide-y rounded-lg border">
           {#each others as o (o.channel)}
             <li class="flex items-center gap-3 px-4 py-2">
-              <span class="flex w-24 items-center gap-2 font-semibold"><ChannelBadge channel={o.channel} variant="swatch" />{o.channel}</span>
+              <span class={['flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap', nameW]}><ChannelBadge channel={o.channel} variant="swatch" />{o.channel}</span>
               <span class="mono text-muted-foreground min-w-0 flex-1 truncate">{buildLabel(o.build)}</span>
               <span class="text-muted-foreground hidden text-[12px] lg:inline">{o.last_apply ? `Applied ${fmtDateTime(o.last_apply.time)}` : 'Never applied'}</span>
               <ApplyStatusPill channel={o} />

@@ -114,10 +114,10 @@
 <svelte:window bind:innerWidth={vw} />
 
 {#if overlay}
-  <!-- The rail's place stays taken while the sidebar is open over the page; a click beside it closes it. -->
+  <!-- The rail's place stays taken while the sidebar is open over the page; the page is dimmed and a click beside it closes it. -->
   <div class="w-[52px] shrink-0" aria-hidden="true"></div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="fixed inset-0 z-30" aria-hidden="true" onclick={() => closePeek(false)}></div>
+  <div class="fixed inset-0 z-30 bg-black/40" aria-hidden="true" onclick={() => closePeek(false)}></div>
 {/if}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside

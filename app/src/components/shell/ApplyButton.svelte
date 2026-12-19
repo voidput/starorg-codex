@@ -1,5 +1,8 @@
 <script lang="ts">
-  /** The primary Apply action (spec 9.1: one of the three chamfer + glow places). */
+  /**
+   * The primary Apply action (spec 9.1: one of the three chamfer + glow places). The focus ring is
+   * drawn inside (a dark line 2px in from the edge): the chamfer clip-path would cut an outer ring away.
+   */
   import Rocket from '@lucide/svelte/icons/rocket';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { cn } from '@/lib/utils';
@@ -18,7 +21,7 @@
 <button
   type="button"
   class={cn(
-    'bg-primary text-primary-foreground chamfer-sm shadow-glow-sm hover:shadow-glow-md focus-visible:ring-ring inline-flex h-9 items-center gap-2 px-4 text-[13px] font-semibold outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50',
+    'bg-primary text-primary-foreground chamfer-sm shadow-glow-sm hover:shadow-glow-md inline-flex h-9 items-center gap-2 px-4 text-[13px] font-semibold outline-none transition-shadow focus-visible:shadow-[inset_0_0_0_2px_var(--primary),inset_0_0_0_4px_var(--primary-foreground)] disabled:pointer-events-none disabled:opacity-50',
     className,
   )}
   disabled={disabled || busy}

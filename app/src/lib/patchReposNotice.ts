@@ -36,9 +36,9 @@ export function patchReposAtStart(): void {
     markSeen,
     notify: () => {
       toast(
-        'warning',
-        'Text fixes may now be downloaded from GitHub',
-        'New fixes for the game\'s text come from the official repository on github.com between app releases (the request names only the repository). Repositories you add are asked too. Turn this off in Settings → Network; patches already downloaded keep applying.',
+        'info',
+        'Text fixes now come from GitHub',
+        'The app checks github.com for fixes between releases. It sends nothing about you. You can turn this off in Settings.',
         {
           label: 'Settings',
           run: () => {

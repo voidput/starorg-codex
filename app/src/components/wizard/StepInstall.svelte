@@ -68,7 +68,8 @@
 {/if}
 
 <div class="flex flex-wrap gap-2">
-  <Button variant="outline" size="sm" onclick={onbrowse}><FolderOpen aria-hidden="true" /> Browse…</Button>
+  <!-- With nothing found, Browse is the way on: the filled button. -->
+  <Button variant={!scanning && !error && !installs.length ? 'default' : 'outline'} size="sm" onclick={onbrowse}><FolderOpen aria-hidden="true" /> Browse…</Button>
   <Button variant="ghost" size="sm" onclick={() => onscan(false)} disabled={scanning}><RefreshCw class={scanning ? 'animate-spin' : ''} aria-hidden="true" /> Scan again</Button>
   <Button variant="ghost" size="sm" onclick={() => onscan(true)} disabled={scanning}><ScanSearch aria-hidden="true" /> Deep scan</Button>
 </div>

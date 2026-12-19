@@ -46,7 +46,7 @@
         aria-checked={on}
         tabindex={on ? 0 : -1}
         class={cn(
-          'focus-visible:ring-ring/60 inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-semibold outline-none focus-visible:ring-2',
+          'focus-visible:ring-foreground focus-visible:ring-offset-background inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[12.5px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
           on ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
         )}
         title={`${c.channel}: ${s.label}`}

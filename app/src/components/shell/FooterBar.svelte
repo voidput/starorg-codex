@@ -2,8 +2,8 @@
   /**
    * Footer bar (spec 9.3): 24 px mono — build, Data.p4k date, cache state, running job, Support, Coffee, Patreon, Privacy, About.
    * Narrow window: the Data.p4k date and cache state are dropped (Home has them), the links keep
-   * their icon (the name stays for screen readers and as the tooltip) and "No job running" is
-   * left out; a running job still shows.
+   * their icon (the name stays for screen readers and as the tooltip). A running job shows at
+   * every width; with none running the spot stays empty.
    */
   import { app } from '@/lib/stores/app.svelte';
   import { fmtDate } from '@/lib/format';
@@ -20,7 +20,7 @@
   let about = $state(false);
 
   const ch = $derived(app.channel);
-  const cache = $derived(ch ? { fresh: 'cache ready', missing: 'no cache', stale: 'cache stale' }[ch.cache] : '');
+  const cache = $derived(ch ? `Game data: ${{ fresh: 'ready', missing: 'not read', stale: 'out of date' }[ch.cache]}` : '');
 </script>
 
 <footer class="bg-sidebar text-muted-foreground mono flex h-6 shrink-0 items-center gap-4 overflow-hidden border-t px-3 text-[11px] whitespace-nowrap max-md:gap-3">
@@ -33,7 +33,7 @@
   {/if}
   <span class="flex-1"></span>
   <span role="status" aria-live="polite" class="min-w-0 truncate">
-    {#if app.job}{app.job.label} ({app.job.step}/{app.job.steps}){:else}<span class="max-md:sr-only">No job running</span>{/if}
+    {#if app.job}{app.job.label} ({app.job.step}/{app.job.steps}){/if}
   </span>
   <button
     type="button"
