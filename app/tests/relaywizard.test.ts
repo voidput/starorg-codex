@@ -97,6 +97,7 @@ test('room: a password, or a kept password or invite for this relay and room', (
 
 test('sign-in: waiting gates Next; the step is skipped forward when signed in, never backward', () => {
   assert.match(missingFor('sign_in', { ...sharing, sign_in: { ...sharing.sign_in, signed_in: false, in_progress: true } }, initialDraft(sharing))!, /browser/);
+  assert.match(missingFor('sign_in', { ...sharing, sign_in: { ...sharing.sign_in, signed_in: false, checking: true } }, initialDraft(sharing))!, /unlock prompt/);
   assert.equal(missingFor('sign_in', sharing, initialDraft(sharing)), null);
   assert.equal(nextStep('room', off), 'sign_in');
   assert.equal(nextStep('room', sharing), 'groups');

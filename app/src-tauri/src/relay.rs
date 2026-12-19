@@ -18,7 +18,8 @@
 //! 7. at least one data group that sends something is on (every group is off by default).
 //!
 //! The keyring is read only once 1 to 5 and 7 hold (or when Settings asks for the status
-//! with an address set). The token and the room password or invite live in the OS keyring
+//! with an address set, and no other caller reads it now: the status never waits for a
+//! keyring unlock prompt). The token and the room password or invite live in the OS keyring
 //! ([`crate::tokens`]), each with the relay (and room) it belongs to, so a changed address
 //! never receives them. They never reach the webview, the Activity log, an error or a
 //! `Debug` dump. Activity lines name the relay's host and the groups, nothing else.
@@ -514,6 +515,9 @@ pub struct RelayHost {
     inner: Arc<Inner>,
 }
 
+/// Reads a relay keyring entry ([`RelayHost::read_slot`], or with the cache's lock held).
+type Read<'a> = dyn FnMut(Slot) -> Option<Secret> + 'a;
+
 /// What a reconcile found: the plan to publish, or why not.
 struct Plan {
     relay: RelayAddress,
@@ -549,6 +553,35 @@ fn turns_sharing_off(prefs: &RelayPrefs, j: &starorg_relay::JoinRequest) -> bool
     let same_room = starorg_relay::normalize_label(&prefs.room)
         .is_some_and(|r| Some(r) == starorg_relay::normalize_label(&j.room));
     prefs.enabled && !(same_relay && same_room)
+}
+
+/// Why a publisher stopped for new settings.
+const SETTINGS_CHANGED: &str = "the relay settings changed";
+
+/// Saving `after` (and `password`, when one is given) over `before` changes where or what is
+/// shared beyond adding to it: another relay, room or name in the room, a new room password,
+/// a group turned off. Such a save stops the publisher before it waits.
+fn moves_or_narrows(before: &RelayPrefs, after: &RelayPrefs, password: Option<&str>) -> bool {
+    let origin = |p: &RelayPrefs| {
+        RelayAddress::parse_setting(&p.address)
+            .ok()
+            .map(|r| r.origin().to_string())
+    };
+    let room = |p: &RelayPrefs| starorg_relay::normalize_label(&p.room);
+    let member = |p: &RelayPrefs| {
+        p.member_name
+            .as_deref()
+            .and_then(starorg_relay::normalize_label)
+    };
+    let (was, now) = (selection_of(before), selection_of(after));
+    let narrowed = Group::ALL
+        .into_iter()
+        .any(|g| was.is_on(g) && !now.is_on(g));
+    origin(before) != origin(after)
+        || room(before) != room(after)
+        || member(before) != member(after)
+        || password.is_some_and(|p| !p.is_empty())
+        || narrowed
 }
 
 fn names(groups: &[Group]) -> String {
@@ -978,14 +1011,20 @@ impl RelayHost {
         })
     }
 
-    fn kept_token(&self) -> Option<KeptToken> {
-        Self::parse_kept(&self.read_slot(Slot::RelayToken)?)
+    /// The token kept now, read with `read`.
+    fn kept_in(read: &mut Read<'_>) -> Option<KeptToken> {
+        Self::parse_kept(&read(Slot::RelayToken)?)
+    }
+
+    /// The token kept for `relay`, read with `read`.
+    fn token_in(read: &mut Read<'_>, relay: &RelayAddress) -> Option<ClientToken> {
+        Self::kept_in(read)
+            .filter(|k| k.token.is_for(relay))
+            .map(|k| k.token)
     }
 
     fn token_for(&self, relay: &RelayAddress) -> Option<ClientToken> {
-        self.kept_token()
-            .filter(|k| k.token.is_for(relay))
-            .map(|k| k.token)
+        Self::token_in(&mut |slot| self.read_slot(slot), relay)
     }
 
     fn store_token(&self, token: &ClientToken, relay: &RelayAddress) -> CmdResult<()> {
@@ -1035,8 +1074,9 @@ impl RelayHost {
         Ok(true)
     }
 
-    fn door_for(&self, relay: &RelayAddress, room: &str) -> Option<Door> {
-        let raw = self.read_slot(Slot::RelayDoor)?;
+    /// The door kept for `relay` and `room`, read with `read`.
+    fn door_in(read: &mut Read<'_>, relay: &RelayAddress, room: &str) -> Option<Door> {
+        let raw = read(Slot::RelayDoor)?;
         let rec: DoorRecord = serde_json::from_str(raw.expose_secret()).ok()?;
         if rec.origin != relay.origin() || rec.room != room {
             return None;
@@ -1076,9 +1116,17 @@ impl RelayHost {
 
     // -- the decision ---------------------------------------------------------------------
 
-    /// What is missing for sharing, and the plan when nothing is. The keyring is read only
-    /// when everything else is there, or when `secrets` asks for it (the status).
-    fn evaluate(&self, telemetry_on: bool, live: bool, prefs: &RelayPrefs, secrets: bool) -> Eval {
+    /// What is missing for sharing, and the plan when nothing is. The keyring is read (with
+    /// `read`) only when everything else is there, or when `secrets` asks for it (the status).
+    /// No `read`: the secrets cannot be looked at now (the status while another caller reads
+    /// the keyring); neither their absence nor a plan is reported.
+    fn evaluate(
+        telemetry_on: bool,
+        live: bool,
+        prefs: &RelayPrefs,
+        secrets: bool,
+        read: Option<&mut Read<'_>>,
+    ) -> Eval {
         let mut blocks = Vec::new();
         if !telemetry_on {
             blocks.push(RelayBlock::TelemetryOff);
@@ -1104,9 +1152,12 @@ impl RelayHost {
         if !(blocks.is_empty() || secrets) {
             return Eval { blocks, plan: None };
         }
+        let Some(read) = read else {
+            return Eval { blocks, plan: None };
+        };
         let (door, token) = match (&relay, &room) {
-            (Some(r), Some(room)) => (self.door_for(r, room), self.token_for(r)),
-            (Some(r), None) => (None, self.token_for(r)),
+            (Some(r), Some(room)) => (Self::door_in(read, r, room), Self::token_in(read, r)),
+            (Some(r), None) => (None, Self::token_in(read, r)),
             _ => (None, None),
         };
         if room.is_some() && relay.is_some() && door.is_none() {
@@ -1206,7 +1257,13 @@ impl RelayHost {
                 (s.inputs, s.telemetry_on, s.live_ok())
             };
             let prefs = self.load_prefs();
-            let eval = self.evaluate(telemetry_on, live, &prefs, false);
+            let eval = Self::evaluate(
+                telemetry_on,
+                live,
+                &prefs,
+                false,
+                Some(&mut |slot| self.read_slot(slot)),
+            );
             #[cfg(test)]
             {
                 let hook = lock(&self.inner.after_eval).clone();
@@ -1274,7 +1331,7 @@ impl RelayHost {
             return None;
         }
         if s.run.is_some() {
-            self.stop_locked(s, "the relay settings changed");
+            self.stop_locked(s, SETTINGS_CHANGED);
         }
         let config = PublisherConfig {
             relay: p.relay.clone(),
@@ -1337,7 +1394,7 @@ impl RelayHost {
     fn watch_once(&self, epoch: u64, last_count: &mut Instant) -> bool {
         let mut events = Vec::new();
         let mut refresh = None;
-        let mut grace_over = false;
+        let grace_over;
         {
             let mut s = self.state();
             let Some(run) = s.run.as_mut().filter(|r| r.epoch == epoch) else {
@@ -1398,15 +1455,21 @@ impl RelayHost {
                 *last_count = Instant::now();
                 events.push((s.status.clone(), sent));
             }
-            if !s.live && s.lost_at.is_some_and(|t| t.elapsed() >= LINK_GRACE) {
-                grace_over = true;
+            // The end of the grace time stops here, under the state lock: never behind a
+            // reconcile in flight (which may sit in a keyring unlock prompt). A reconcile that
+            // read the link as live reads again ([`Self::reconcile_locked`]).
+            grace_over = !s.live && s.lost_at.is_some_and(|t| t.elapsed() >= LINK_GRACE);
+            if grace_over {
+                s.inputs += 1;
+                self.stop_locked(&mut s, RelayBlock::NotLive.describe());
+                events.push((Status::Off, 0));
             }
         }
         for (st, n) in events {
             self.emit(st, n);
         }
         if grace_over {
-            self.reconcile();
+            return false;
         }
         // On its own thread: a renewal blocks (up to the sign-in's HTTP timeout), and the
         // watcher must keep looking meanwhile (the end of the grace time never waits for it).
@@ -1505,16 +1568,37 @@ impl RelayHost {
         let parsed = RelayAddress::parse_setting(&prefs.address);
         let relay = parsed.as_ref().ok();
         // Secrets only once an address is set.
-        let eval = self.evaluate(telemetry_on, live, &prefs, relay.is_some());
-        let kept = relay.and_then(|_| self.kept_token());
         let room = starorg_relay::normalize_label(&prefs.room);
-        let door = match (relay, &room) {
-            (Some(r), Some(room)) => self.door_for(r, room).map(|d| match d {
-                Door::Password(_) => RelayDoorKind::Password,
-                Door::Invite(_) => RelayDoorKind::Invite,
-            }),
-            _ => None,
+        // Secrets only once an address is set, and never by waiting for another caller that
+        // reads the keyring now (a reconcile in its unlock prompt): "checking" instead.
+        let held = match self.inner.secrets.try_lock() {
+            Ok(c) => Some(c),
+            Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => None,
         };
+        let (eval, kept, door, checking) = match held {
+            Some(mut c) => {
+                let mut read = |slot| self.read_slot_locked(&mut c, slot);
+                let eval =
+                    Self::evaluate(telemetry_on, live, &prefs, relay.is_some(), Some(&mut read));
+                let kept = relay.and_then(|_| Self::kept_in(&mut read));
+                let door = match (relay, &room) {
+                    (Some(r), Some(room)) => Self::door_in(&mut read, r, room),
+                    _ => None,
+                };
+                (eval, kept, door, false)
+            }
+            None => (
+                Self::evaluate(telemetry_on, live, &prefs, relay.is_some(), None),
+                None,
+                None,
+                relay.is_some(),
+            ),
+        };
+        let door = door.map(|d| match d {
+            Door::Password(_) => RelayDoorKind::Password,
+            Door::Invite(_) => RelayDoorKind::Invite,
+        });
         let this = kept
             .as_ref()
             .filter(|k| relay.is_some_and(|r| k.token.is_for(r)));
@@ -1560,6 +1644,7 @@ impl RelayHost {
                 expires: claims.as_ref().map(|c| c.exp).filter(|e| *e > 0),
                 token_relay: kept.as_ref().map(|k| k.origin.clone()),
                 in_progress,
+                checking,
                 error,
             },
             telemetry_on,
@@ -1633,18 +1718,23 @@ impl RelayHost {
         };
         let write =
             || self.save_settings(&prefs, relay.as_ref(), room.as_deref(), password.as_deref());
-        // Sharing off, no group, the password removed: stopped before the wait.
+        // Sharing off, no group, the password removed: stopped before the wait. So is a change
+        // of where or what is shared (the address, the room, the name in it, the password, a
+        // group turned off): the publisher never keeps sending under the old values while a
+        // reconcile in flight sits in a keyring unlock prompt.
         let stops = if !prefs.enabled {
-            Some(RelayBlock::RelayOff)
+            Some(RelayBlock::RelayOff.describe())
         } else if !selection_of(&prefs).sends_anything() {
-            Some(RelayBlock::NoGroups)
+            Some(RelayBlock::NoGroups.describe())
         } else if password.as_deref() == Some("") {
-            Some(RelayBlock::NoDoor)
+            Some(RelayBlock::NoDoor.describe())
+        } else if moves_or_narrows(&self.load_prefs(), &prefs, password.as_deref()) {
+            Some(SETTINGS_CHANGED)
         } else {
             None
         };
         match stops {
-            Some(b) => self.change_stopping(b.describe(), write)?,
+            Some(why) => self.change_stopping(why, write)?,
             None => self.change(write)?,
         }
         Ok(self.status())
@@ -1953,7 +2043,20 @@ impl RelayHost {
         // The settings are read, changed and saved in one step ([`Self::change`]): a Stop
         // sharing while the invite is written to the keyring is never undone by a stale copy.
         // On a failure the invite may be kept already: the publisher follows the keyring.
-        self.change(|| self.save_join(&j))?;
+        // While sharing is on, the link changes the door (and maybe the relay or room) of the
+        // running publisher: stopped before the wait, never sending under the old values.
+        let prefs = self.load_prefs();
+        let write = || self.save_join(&j);
+        if prefs.enabled {
+            let why = if turns_sharing_off(&prefs, &j) {
+                RelayBlock::RelayOff.describe()
+            } else {
+                SETTINGS_CHANGED
+            };
+            self.change_stopping(why, write)?;
+        } else {
+            self.change(write)?;
+        }
         Ok(self.status())
     }
 

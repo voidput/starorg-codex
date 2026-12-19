@@ -22011,6 +22011,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": null,
       "in_progress": false,
@@ -22137,6 +22138,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": 4102444800,
       "in_progress": false,
@@ -22306,6 +22308,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": 4102444800,
       "in_progress": false,
@@ -22449,6 +22452,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": 4102444800,
       "in_progress": false,
@@ -22575,6 +22579,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": 4102444800,
       "in_progress": false,
@@ -22705,6 +22710,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": null,
       "in_progress": false,
@@ -22835,6 +22841,7 @@
       "room": ""
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": null,
       "in_progress": false,
@@ -22999,6 +23006,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": 4102444800,
       "in_progress": false,
@@ -23837,6 +23845,7 @@
       "room": "alpha"
     },
     "sign_in": {
+      "checking": false,
       "error": null,
       "expires": null,
       "in_progress": false,

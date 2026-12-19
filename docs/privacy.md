@@ -370,7 +370,10 @@ and it needs every one of these, each set by you:
 
 Miss any one and the app opens no data connection. Turning one off closes the connection at once;
 so do the game stream ending (after about 15 seconds without the game's service) and closing
-the app.
+the app. Changing where or what is shared (the address, the room, your name in it, the room
+password, a group turned off, a join link accepted while sharing) also closes it at once, even
+while the system keyring is waiting for you to unlock it; it reconnects only with the new
+settings.
 
 **Signing in** contacts the relay only when you click **Sign in** (this works with the switch
 off): your browser opens `<relay>/auth/login` with a one-time port, state and challenge, and the

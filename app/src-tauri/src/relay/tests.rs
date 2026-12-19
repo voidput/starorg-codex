@@ -989,6 +989,170 @@ fn a_stop_never_waits_for_a_keyring_prompt_in_flight() {
     }
 }
 
+#[test]
+fn a_change_of_where_or_what_is_shared_never_waits_for_a_keyring_prompt_in_flight() {
+    // As above, for the changes that move or narrow what is shared: the publisher stops at
+    // once, before the wait, and never keeps sending under the old values while the prompt is
+    // open. `restarts`: the new values hold every condition, so the publisher comes back.
+    type Change = fn(&RelayHost);
+    let changes: Vec<(&str, Change, bool)> = vec![
+        (
+            "address",
+            |h| {
+                save(
+                    h,
+                    settings(true, "wss://other.example.org", "alpha", ship()),
+                    None,
+                );
+            },
+            false,
+        ),
+        (
+            "room",
+            |h| {
+                save(h, settings(true, RELAY, "bravo", ship()), None);
+            },
+            false,
+        ),
+        (
+            "a group off",
+            |h| {
+                save(h, settings(true, RELAY, "alpha", ship()), None);
+            },
+            true,
+        ),
+        (
+            "name in the room",
+            |h| {
+                let mut s = settings(true, RELAY, "alpha", ship().with(Group::Pilot));
+                s.member_name = Some("Wingman".into());
+                save(h, s, None);
+            },
+            true,
+        ),
+        (
+            "new room password",
+            |h| {
+                save(
+                    h,
+                    settings(true, RELAY, "alpha", ship().with(Group::Pilot)),
+                    Some("another-synthetic-pass"),
+                );
+            },
+            true,
+        ),
+        (
+            "join link to another room",
+            |h| {
+                h.accept_join(&join_link("https://relay.example.org", "bravo"))
+                    .unwrap();
+            },
+            false,
+        ),
+        (
+            "join link to this room",
+            |h| {
+                h.accept_join(&join_link("https://relay.example.org", "alpha"))
+                    .unwrap();
+            },
+            true,
+        ),
+    ];
+    for (name, change, restarts) in changes {
+        let (h, relay, tokens, _, bad) = gated_host();
+        ready(&h);
+        // Two groups shared, so one can be turned off.
+        save(
+            &h,
+            settings(true, RELAY, "alpha", ship().with(Group::Pilot)),
+            None,
+        );
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        assert_eq!(relay.seen().spawned, 1, "{name}");
+        let (prompt, answer) = tokens.get.arm();
+        let me = h.clone();
+        let retry = std::thread::spawn(move || me.retry());
+        prompt.recv().unwrap();
+        let me = h.clone();
+        let changing = std::thread::spawn(move || change(&me));
+        until(&format!("{name}: stopped while the prompt is open"), || {
+            !h.is_running()
+        });
+        assert_eq!(
+            relay.seen().spawned,
+            1,
+            "{name}: started while the prompt is open"
+        );
+        answer.send(()).unwrap();
+        retry.join().unwrap();
+        changing.join().unwrap();
+        assert_eq!(h.is_running(), restarts, "{name}");
+        assert_eq!(
+            relay.seen().spawned,
+            1 + u32::from(restarts),
+            "{name}: started again on the new values only"
+        );
+        assert!(!bad.load(Ordering::Relaxed), "{name}");
+        assert_eq!(h.state().holds, 0, "{name}");
+    }
+}
+
+#[test]
+fn the_end_of_the_grace_time_never_waits_for_a_keyring_prompt_in_flight() {
+    let (h, relay, tokens, _, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let retry = std::thread::spawn(move || me.retry());
+    prompt.recv().unwrap();
+    // The link was lost longer ago than the grace time: the watcher stops it at once.
+    {
+        let mut s = h.state();
+        s.live = false;
+        s.lost_at = Some(
+            Instant::now()
+                .checked_sub(LINK_GRACE + Duration::from_secs(1))
+                .expect("an instant before the grace time"),
+        );
+    }
+    until("the grace time's stop while the prompt is open", || {
+        !h.is_running()
+    });
+    answer.send(()).unwrap();
+    retry.join().unwrap();
+    assert!(!h.is_running(), "restarted on a link lost too long");
+    assert_eq!(relay.seen().spawned, 1);
+}
+
+#[test]
+fn the_status_poll_never_waits_for_a_keyring_prompt_in_flight() {
+    let (h, _, tokens, _, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let retry = std::thread::spawn(move || me.retry());
+    prompt.recv().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let me = h.clone();
+    let poll = std::thread::spawn(move || tx.send(me.status()).unwrap());
+    let s = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the status waited for the keyring prompt");
+    assert!(s.sign_in.checking, "the sign-in is being checked");
+    assert!(!s.sign_in.signed_in);
+    assert!(!s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert!(!s.blocked_by.contains(&RelayBlock::NoDoor));
+    answer.send(()).unwrap();
+    retry.join().unwrap();
+    poll.join().unwrap();
+    let s = h.status();
+    assert!(!s.sign_in.checking && s.sign_in.signed_in);
+}
+
 /// A [`TokenStore`] whose delete removes the entry, then fails (the keyring entry went, the
 /// fallback file could not be removed).
 #[derive(Default)]

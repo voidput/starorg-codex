@@ -191,8 +191,15 @@ must be checked before anything ships, because the relay already emits this name
   entries runs with its reconcile as one step under the host's reconciling lock (a reconcile in
   flight never acts on a token or switch it read before the write). Stop sharing, Sign out, a
   save with no group or without the door, and Live telemetry off drop the publisher at once,
-  before they wait for a reconcile in flight (which may sit in a keyring unlock prompt). The
-  end of the link's grace time stops before a token renewal runs, and a renewal runs on its own
+  before they wait for a reconcile in flight (which may sit in a keyring unlock prompt). So do
+  the changes of where or what is shared (changed 2026-12-19): a save that changes the address,
+  the room, the name in the room or the room password, or turns a group off, and a join link
+  accepted while sharing is on (it replaces the door, and may turn sharing off); the publisher
+  never keeps sending under the old values while the prompt is open, and the change's own
+  reconcile starts it again on the new ones. The end of the link's grace time is a stop under
+  the state lock in the watcher, never queued behind a reconcile. The status poll does not wait
+  for a keyring read in flight either: it reports `sign_in.checking` (the sign-in and door
+  unknown for now) instead. The end of the link's grace time stops before a token renewal runs, and a renewal runs on its own
   thread (`starorg-relay-renew`), so one that hangs up to the HTTP timeout never keeps the
   watcher from stopping the publisher when the grace time ends; what it brings back is kept
   only through the token compare-and-store and the publisher epoch check.

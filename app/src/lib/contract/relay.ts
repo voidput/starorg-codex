@@ -63,6 +63,8 @@ export interface RelaySignIn {
   token_relay: string | null;
   /** A browser sign-in is waiting. */
   in_progress: boolean;
+  /** The keyring is being read for another step now (it may show an unlock prompt): the sign-in and room door are not known yet. */
+  checking: boolean;
   /** Why the last sign-in or renewal failed. */
   error: string | null;
 }

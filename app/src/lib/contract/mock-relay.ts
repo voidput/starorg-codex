@@ -211,6 +211,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
         expires: signed ? token!.expires : null,
         token_relay: a && token ? token.origin : null,
         in_progress: false,
+        checking: false,
         error: signInError,
       },
       telemetry_on: telemetryOn,

@@ -89,6 +89,7 @@ export function missingFor(step: WizardStep, s: WizardStatus | null, d: WizardDr
       return null;
     case 'sign_in':
       if (s.sign_in.in_progress) return 'Finish signing in in your browser, or cancel it.';
+      if (s.sign_in.checking) return 'Checking the sign-in: answer the keyring\'s unlock prompt if one is open.';
       if (!s.sign_in.signed_in) return 'Sign in to this relay, with Discord or a pasted token.';
       return null;
     case 'groups':

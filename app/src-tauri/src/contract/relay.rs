@@ -119,6 +119,10 @@ pub struct RelaySignIn {
     pub token_relay: Option<String>,
     /// A browser sign-in is waiting (`relay_cancel_sign_in` stops it).
     pub in_progress: bool,
+    /// The keyring is being read for another step now (it may show an unlock prompt): the
+    /// sign-in and the room door are not known yet. Ask again shortly.
+    #[serde(default)]
+    pub checking: bool,
     /// Why the last sign-in or renewal failed.
     pub error: Option<String>,
 }
