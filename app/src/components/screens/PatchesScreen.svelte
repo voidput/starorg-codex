@@ -251,9 +251,10 @@
 
   /** Raw ids and file locations only with Developer mode on. */
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
-  /** The detail's reason without a leading "Not needed:" / "Target changed:": the badge beside it says that already. */
+  /** The detail's reason without a leading "Not needed:" / "Target changed:" (state words the
+   *  badge beside it says already). Only those exact words, so a name before a colon stays. */
   function plainReason(r: string | null): string {
-    const t = (r ?? '').replace(/^[A-Za-z][\w ]{0,30}:\s+/, '');
+    const t = (r ?? '').trim().replace(/^(?:Not needed|Target changed):\s+/, '');
     return t ? t[0]!.toUpperCase() + t.slice(1) : '';
   }
 

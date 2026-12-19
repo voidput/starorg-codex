@@ -55,6 +55,12 @@
         {/if}
         <ApplyStatusPill channel={c} />
       </div>
+      {#if c.build_error && !devOn}
+        <details class="text-muted-foreground text-[12px]">
+          <summary class="w-fit cursor-pointer select-none">Technical details</summary>
+          <p class="mono mt-1 break-words">{c.build_error}</p>
+        </details>
+      {/if}
       {#if f}
         {@const t = foreignBefore(f)}
         <Alert.Root variant={choice.consent ? 'warning' : 'default'}>

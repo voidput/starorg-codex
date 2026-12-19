@@ -193,7 +193,7 @@
       {/if}
       <RelayIndicator />
       <span class="flex-1"></span>
-      {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Seat: ${gameContext.hint}`}><span class="text-muted-foreground">Seat:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
+      {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
       {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
       {#if !replay}
         <Button size="sm" variant="outline" onclick={toggle} disabled={!target || telemetry.starting}>

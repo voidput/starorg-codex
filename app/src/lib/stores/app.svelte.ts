@@ -278,9 +278,10 @@ class AppState {
     if (this.busy) return null;
     this.busy = true;
     try {
-      // Warnings in plain words (no raw codes such as a patch id) before they reach a toast.
+      // Warnings in plain words (with the key or patch they are about) in the toast; the report
+      // keeps its raw detail.
       const r = await run();
-      const o = describeOutcome({ ...r, warnings: r.warnings.map((w) => ({ ...w, detail: warningText(w) })) }, action);
+      const o = describeOutcome(r, action, warningText);
       if (!o.done && opts.inline) throw new ContractError({ code: 'needs-decision', message: o.title, detail: o.detail });
       this.report(o);
       return o;

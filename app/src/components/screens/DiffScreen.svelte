@@ -516,7 +516,7 @@
       {#if summary}<span class="text-muted-foreground text-[12px]">{label(summary.a)} → {label(summary.b)} · {int(summary.tables.length)} tables · {summary.ms} ms</span>{/if}
     </div>
     {#if sources.length < 2}
-      <p class="text-muted-foreground text-[12.5px]">Two sources are needed: read another channel's game data (apply or a dry run), use WHERE TO GET again after a game update (the build before stays in the cache), download two published LIVE builds, or add a dataset folder on the Datasets screen.</p>
+      <p class="text-muted-foreground text-[12.5px]">Two sources are needed: read another channel's game data (Apply or Preview changes), use WHERE TO GET again after a game update (the build before stays in the cache), download two published LIVE builds, or add a dataset folder on the Datasets screen.</p>
     {/if}
     {#if !dumpsOn}
       <p class="text-muted-foreground text-[12.5px]">

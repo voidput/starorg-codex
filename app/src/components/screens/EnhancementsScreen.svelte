@@ -374,6 +374,7 @@
         {#if otherChannels.length}
           <SelectField ariaLabel="Copy the settings of another channel (nothing is saved until Save)" options={otherChannels} value={null} placeholder="Copy settings from…" onchange={(v) => copyFrom(v)} class="w-48" />
         {/if}
+        <span class="text-muted-foreground text-[12px]" aria-hidden="true">Replaces all switches; not saved until Save.</span>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-2">
         <span class={cn('text-[12px] whitespace-nowrap', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>

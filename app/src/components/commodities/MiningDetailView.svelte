@@ -133,7 +133,7 @@
     {#if m.elements.length}
       {#each m.elements as e (e.ore)}
         <p class="m-0 text-[12.5px]">
-          {#if m.elements.length > 1 && devOn}<span class="mono text-muted-foreground text-[11px]">{e.ore}</span>{' · '}{/if}
+          {#if m.elements.length > 1}<span class="mono text-muted-foreground text-[11px]">{e.ore}</span>{' · '}{/if}
           resistance {numText(e.resistance, 3)} · instability {numText(e.instability, 2)} · optimal window at {e.window_midpoint !== null ? pctText(e.window_midpoint) : '–'}{e.window_randomness
             ? ` (± ${pctText(e.window_randomness)})`
             : ''}, thinness {numText(e.window_thinness, 3)}

@@ -108,7 +108,7 @@
   </div>
   <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2">
     <dt class="text-muted-foreground">Game data</dt>
-    <dd class="col-span-2">Read from your game files on this computer. Nothing is downloaded.</dd>
+    <dd class="col-span-2">Read from your game files on this computer.</dd>
   </div>
   <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2">
     <dt class="text-muted-foreground">Enhancements</dt>

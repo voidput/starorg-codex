@@ -75,12 +75,12 @@
       </Alert.Root>
     {/if}
     {#if ch.interrupted_apply}
-      <!-- Nothing was written, so the card below still shows the earlier apply: a warning, not an error. -->
+      <!-- The core either undid the half-written file or recorded the finished one (apply::recover); either way one more apply makes sure. -->
       <Alert.Root variant="warning" role="alert">
         <CircleAlert aria-hidden="true" />
         <Alert.Title>The last apply did not finish</Alert.Title>
         <Alert.Description>
-          <p>Nothing was changed: the game still has the text from the apply before. Apply again to bring in your newest changes.</p>
+          <p>The last apply was interrupted. Apply again to make sure the game text matches your settings.</p>
           <div class="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" disabled={!!app.blocked || !ch.set_up} title={disabledWhy} onclick={() => app.requestApply()}><RotateCw aria-hidden="true" /> Apply again</Button>
             <Button variant="outline" size="sm" onclick={() => app.go('backups')}><Archive aria-hidden="true" /> Open Backups</Button>

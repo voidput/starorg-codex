@@ -416,13 +416,13 @@
   {#if missionsUnread && !notRead.length}
     <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]" role="note">
       <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      <span>The missions of {missionsUnread} blueprint{missionsUnread === 1 ? '' : 's'} are not known: that build's contracts have not been read (only a local read of the game data has them). Apply (or a dry run) reads them.</span>
+      <span>The missions of {missionsUnread} blueprint{missionsUnread === 1 ? '' : 's'} are not known: that build's contracts have not been read (only a local read of the game data has them). Apply (or Preview changes) reads them.</span>
     </p>
   {/if}
   {#if notRead.length}
     <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]" role="note">
       <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      <span>The game data of {notRead.join(', ')} has not been read for this build yet, so only blueprints owned there are listed. Apply (or a dry run) reads it.</span>
+      <span>The game data of {notRead.join(', ')} has not been read for this build yet, so only blueprints owned there are listed. Apply (or Preview changes) reads it.</span>
     </p>
   {/if}
 

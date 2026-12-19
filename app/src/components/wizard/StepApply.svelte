@@ -85,7 +85,7 @@
         {#if rep && rep.result === 'applied'}
           <span class="text-success flex items-center gap-1.5"><Check class="size-4" aria-hidden="true" /> {int(rep.counts.changed)} strings changed</span>
         {:else if rep}
-          <span class="text-warning flex items-center gap-1.5"><TriangleAlert class="size-4" aria-hidden="true" /> {describeOutcome(rep, 'apply').title}</span>
+          <span class="text-warning flex items-center gap-1.5"><TriangleAlert class="size-4" aria-hidden="true" /> {describeOutcome(rep, 'apply', warningText).title}</span>
         {:else if job}
           <span class="text-muted-foreground flex items-center gap-2">
             {job.label}
@@ -113,8 +113,8 @@
         {#if rep && rep.result !== 'applied'}
           <Alert.Root variant="warning">
             <TriangleAlert aria-hidden="true" />
-            <Alert.Title>{describeOutcome(rep, 'apply').title}</Alert.Title>
-            <Alert.Description>{describeOutcome(rep, 'apply').detail}</Alert.Description>
+            <Alert.Title>{describeOutcome(rep, 'apply', warningText).title}</Alert.Title>
+            <Alert.Description>{describeOutcome(rep, 'apply', warningText).detail}</Alert.Description>
           </Alert.Root>
         {:else if rep}
           {#if rep.recovered}<p class="text-muted-foreground text-[12px]">{rep.recovered}</p>{/if}

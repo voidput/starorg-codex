@@ -59,42 +59,86 @@ export function logText(message: string): { text: string; raw: string | null } {
   return { text, raw: text === message ? null : message };
 }
 
-/** Core warning kinds (`Warning.kind`) as one plain sentence each. Kinds whose detail is
- *  already plain (or carries the only useful fact) are left out and keep their detail. */
+/** Core warning kinds (`Warning.kind`) as one plain sentence each, said the way the core means
+ *  it. Kinds whose detail names a key, line or patch get that subject from `warningText`; kinds
+ *  left out here keep their detail. */
 const WARNING_TEXT: Record<string, string> = {
   'patch-target-changed': 'A text fix no longer matches the game text, so it was left out.',
-  'launcher-running': 'The RSI Launcher is running. Close it before you start the game, or it may put the stock text back.',
-  'obtain-hints': 'Some "Where to get" lines were left out: the game data is too old. Read the game data again.',
+  'launcher-running': 'The RSI Launcher is running.',
   cache: 'The game data could not be saved for next time; the next apply reads it again.',
   'owned-ambiguous': 'Some owned blueprint names match more than one blueprint, so they are not marked as owned.',
-  'dropped-edit': 'One of your text edits breaks a game text rule and was left out.',
-  'override-ignored': 'One of your text edits was left out.',
-  'key-collision': 'Two changes wrote the same text; only one was kept.',
-  'long-value': 'A text is longer than the game shows.',
   'link-kept': 'The game text file is a link. It was kept, and the game shows its stock text until the next apply.',
   'user-cfg': 'The game language line was changed by hand, so it was left alone.',
-  'profile-unknown-key': 'Some saved settings are unknown to this version and were ignored.',
-  'ship-names': 'Some ship names could not be used.',
 };
 
+const cap = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+/** `Sentence (subject)`, or the sentence alone when the core named no subject. */
+const withSubject = (sentence: string, subject: string | null | undefined) => (subject ? `${sentence} (${subject})` : sentence);
+
+/** `dropped-edit`: `{key}: {override|generated|added|<category>} [value ]dropped ({rule})`. */
+function droppedText(detail: string): string {
+  const m = /^(\S+): (.+?) (?:value )?dropped \(([^)]+)\)$/.exec(detail);
+  if (!m) return withSubject('A text change breaks a game text rule and was left out.', detail);
+  const [, key, layer, rule] = m as unknown as [string, string, string, string];
+  if (rule === 'in-stock') return `${key} was not added: the game text already has it.`;
+  const why = ruleText(rule).label.toLowerCase();
+  if (layer === 'override') return `Your text edit for ${key} was left out: ${why}.`;
+  if (layer === 'added') return `The added text ${key} was left out: ${why}.`;
+  return `StarOrg's text for ${key} was left out: ${why}.`;
+}
+
 /**
- * A core warning in plain words. A patch warning whose detail says the target changed (the core's
+ * A core warning in plain words, with the key, patch or line it is about (that subject is the
+ * only way to find it). A patch warning whose detail says the target changed (the core's
  * `TargetChanged` state) gets the same sentence as the mock's `patch-target-changed`. Unknown
- * kinds keep their detail, without a leading `<id>:` code.
+ * kinds keep their detail as written.
  */
 export function warningText(w: Warning): string {
-  if (w.kind === 'patch' && /target ?changed/i.test(w.detail)) return WARNING_TEXT['patch-target-changed']!;
-  if (w.kind === 'patch') return 'A text fix could not be used on this game version, so it was left out.';
-  if (w.kind === 'foreign-file') {
-    const tool = /from (.+?) \((?:kept|backed)/.exec(w.detail)?.[1]?.trim();
-    const its = tool && tool !== 'another tool' ? `${tool}'s` : "Another tool's";
-    const done = w.detail.startsWith('removed') ? 'removed' : 'replaced';
-    return `${its} text file was ${done}; a copy is kept in Backups.`;
+  const d = w.detail;
+  switch (w.kind) {
+    case 'patch': {
+      const id = /^(\S+)/.exec(d)?.[1];
+      if (/target ?changed/i.test(d)) return withSubject(WARNING_TEXT['patch-target-changed']!, id && `patch ${id}`);
+      return withSubject('A text fix could not be used on this game version, so it was left out.', id && `patch ${id}`);
+    }
+    case 'patch-target-changed':
+    {
+      const id = /^(\S+):/.exec(d)?.[1];
+      return withSubject(WARNING_TEXT['patch-target-changed']!, id && `patch ${id}`);
+    }
+    case 'foreign-file': {
+      const tool = /from (.+?) \((?:kept|backed)/.exec(d)?.[1]?.trim();
+      const its = tool && tool !== 'another tool' ? `${tool}'s` : "Another tool's";
+      const done = d.startsWith('removed') ? 'removed' : 'replaced';
+      return `${its} text file was ${done}; a copy is kept in Backups.`;
+    }
+    case 'dropped-edit':
+      return droppedText(d);
+    case 'key-collision': {
+      const m = /^(\S+) folds to the same key on lines (.+?); left out/.exec(d);
+      return m ? `The game text has ${m[1]} on more than one line (${m[2]}), so StarOrg does not change it.` : withSubject('The game text has a key on more than one line, so StarOrg does not change it.', d);
+    }
+    case 'obtain-hints':
+      if (d.includes('left for the next run')) return '"Where to get" lines are not ready yet; the next apply adds them.';
+      if (d.includes('no description keys')) return '"Where to get" lines were left out: the game data is too old. Read the game data again.';
+      return withSubject('Some "Where to get" lines were left out.', d);
+    case 'long-value': {
+      const m = /^(\S+): (\d+) bytes/.exec(d);
+      return m ? `${m[1]} is ${m[2]} bytes long. The game's length limit is not known; check that it shows in full.` : withSubject('A text is long; the game may not show all of it.', d);
+    }
+    case 'override-ignored':
+      return withSubject('One of your text edits was left out.', d);
+    case 'profile-unknown-key': {
+      const key = /^profile\.toml: (\S+) is not known/.exec(d)?.[1];
+      return withSubject('A saved setting is unknown to this version and was ignored.', key ?? d);
+    }
+    case 'ship-names':
+      return withSubject('A ship name could not be used.', d);
   }
   const known = WARNING_TEXT[w.kind];
   if (known) return known;
-  const text = w.detail.replace(/^[a-z0-9]+(?:-[a-z0-9]+)+:\s*/, '').trim();
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : w.detail;
+  return cap(d.trim()) || d;
 }
 
 /** Why writing to the game is blocked right now, or null. */

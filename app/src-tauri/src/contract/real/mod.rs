@@ -1206,7 +1206,7 @@ impl RealBackend {
                 return Err(err(
                     ErrorCode::NotFound,
                     format!(
-                        "The game data of {} has not been read for this build yet. Apply (or a dry run) reads it.",
+                        "The game data of {} has not been read for this build yet. Apply (or Preview changes) reads it.",
                         ch.name
                     ),
                 ));

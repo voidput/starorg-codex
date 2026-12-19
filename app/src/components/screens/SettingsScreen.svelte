@@ -195,7 +195,7 @@
       <Card.Content class="grid gap-1">
         <UpdatesSection checked={s.network.check_updates} onchange={(v) => patch((x) => (x.network.check_updates = v))} />
         <PatchReposSection checked={s.patch_repos?.download ?? true} onchange={(v) => patch((x) => (x.patch_repos = { ...x.patch_repos, download: v }))} />
-        {#if s.advanced.developer_mode}
+        {#if s.advanced.developer_mode || s.network.published_dumps}
           <SwitchRow id="net-dumps" label="Download published LIVE builds for Diff" hint="Developer mode only: downloads the data of past LIVE builds from github.com/voidput/sc-gamedata-dumps so Diff can compare old vs new. Checked by checksum, read as data only. Applying always reads Data.p4k on this computer." checked={s.network.published_dumps} onchange={(v) => patch((x) => (x.network.published_dumps = v))} />
         {/if}
         <SwitchRow id="net-starorg" label="Connect StarOrg Tools" hint="Lets you sign in to StarOrg Tools (starorg.tools, or dev.starorg.tools below) in your browser. Nothing is sent until you sign in, and then only what you turn on under StarOrg Tools -> What to sync." checked={s.network.starorg} onchange={(v) => patch((x) => (x.network.starorg = v))} />
