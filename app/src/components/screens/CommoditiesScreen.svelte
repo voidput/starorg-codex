@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Commodities | Mining: one screen on two tabs (the sidebar's Commodities and Mining entries
-   * open it on either; `?screen=mining` deep-links the second), sharing the search.
+   * Commodities and Mining: one screen for two sidebar entries (`tab` is the screen id, so
+   * `?screen=mining` deep-links the second); there is no switch inside the list. They share the
+   * search, and each detail links to the other (Open in Mining, the commodity from a mineral).
    *
    * Commodities: every tradable resource of the channel's build. Left, the list by group
    * (`Metal > Unrefined Ores`) with a search and group chips, windowed (only the rows in view
@@ -45,7 +46,8 @@
   import { filterMinerals, filterPlaces, GRADE_LABEL, gradeTone, KINDS, kindLabel, sortMinerals, type MineralSort, type MiningKind } from '@/lib/mining';
   import { pctText } from '@/lib/sources';
   import type { CommoditiesTab } from '@/lib/nav';
-  import { uexAgeDays, uexAgeText } from '@/lib/shops';
+  import { uexAgeDays } from '@/lib/shops';
+  import { priceAgeText, STALE_DAYS } from '@/lib/commodityDetail';
   import { fetchUexNow } from '@/lib/uex';
   import { int } from '@/lib/format';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -56,10 +58,6 @@
 
   /** Fixed row height (px) of the windowed list: headers and rows alike. */
   const ROW = 30;
-  const TABS: { id: CommoditiesTab; label: string; hint: string }[] = [
-    { id: 'commodities', label: 'Commodities', hint: 'Every tradable resource: forms, quality, cargo, kiosk prices' },
-    { id: 'mining', label: 'Mining', hint: 'Every mineable resource: quality by place, best rolls, rock, difficulty' },
-  ];
   const SORTS: { id: MineralSort; label: string; hint: string }[] = [
     { id: 'name', label: 'Name', hint: 'By name' },
     { id: 'quality', label: 'Best quality', hint: 'Highest chance of a roll at 700 or more (best place) first' },
@@ -252,7 +250,7 @@
   });
 
   const detail = $derived(info?.commodity && info.commodity.id === current ? info.commodity : null);
-  const age = $derived(uexAgeText(dir?.market.fetched));
+  const age = $derived(priceAgeText(dir?.market.fetched));
   const ageDays = $derived(uexAgeDays(dir?.market.fetched));
 
   /** Keep row `id` in view. */
@@ -383,8 +381,10 @@
   /** Inset focus ring of the lists and their rows (the list panel clips an outer ring). */
   const LIST_FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset';
   /** A small tag beside a list row's name. */
-  const TAG = 'shrink-0 rounded-sm border px-1 text-[10.5px] leading-4';
-  const stale = $derived(ageDays !== null && ageDays > 14);
+  const TAG = 'shrink-0 rounded-full border px-1.5 text-[10.5px] leading-4 font-medium';
+  const stale = $derived(ageDays !== null && ageDays > STALE_DAYS);
+  /** The info line's price-source button: downloads off -> Network settings, else download or update. */
+  const priceAction = $derived<'network' | 'fetch' | null>(!uexOn ? (stale || !dir?.market.loaded ? 'network' : null) : 'fetch');
 </script>
 
 {#if error}
@@ -412,27 +412,26 @@
 {:else}
   <div class="grid gap-3">
     {#if tab === 'commodities'}
-      <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" role="note">
-        <span class="inline-flex items-center gap-2">
+      <div class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]" role="note">
+        <span class="inline-flex items-center gap-2 whitespace-nowrap">
           <Info class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{int(dir.commodities.length)} commodities{dir.build ? ` · ${dir.build}` : ''}</span>
+          <span>{int(dir.commodities.length)} commodities{#if dir.build}{' · '}{dir.build}{/if}</span>
         </span>
         {#if dir.market.loaded}
-          {#if age}<span class={cn(stale && 'text-warning')} title={dir.market.fetched ?? undefined}><span class="text-muted-foreground" aria-hidden="true">·{' '}</span>{age}{stale ? ` (${ageDays} days old)` : ''}</span>{/if}
-          <span><span aria-hidden="true">·{' '}</span>Kiosk prices are reported by players</span>
+          <span class={cn('whitespace-nowrap', stale && 'text-warning')} title={dir.market.fetched ?? undefined}>{age ? `UEX prices from ${age}` : 'UEX prices'}</span>
         {:else}
-          <span><span aria-hidden="true">·{' '}</span>No kiosk prices yet</span>
+          <span class="whitespace-nowrap">{uexOn ? 'Kiosk prices not downloaded yet' : 'Kiosk prices are off'}</span>
         {/if}
-        {#if !uexOn && (stale || !dir.market.loaded)}
-          <Button variant="ghost" size="sm" class="ml-auto h-6" onclick={networkSettings}><Settings aria-hidden="true" /> Network settings</Button>
-        {/if}
-        {#if uexOn}
-          <Button variant="ghost" size="sm" class="ml-auto h-6" onclick={fetchNow} disabled={fetching}>
+        {#if priceAction === 'network'}
+          <Button variant="outline" size="sm" class="h-7" onclick={networkSettings}><Settings aria-hidden="true" /> Network settings</Button>
+        {:else if priceAction === 'fetch'}
+          <Button variant="outline" size="sm" class="h-7" onclick={fetchNow} disabled={fetching}>
             {#if fetching}<LoaderCircle class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{:else}<Download aria-hidden="true" />{/if}
-            Fetch now
+            {fetching ? 'Updating…' : dir.market.loaded ? 'Update prices' : 'Download prices'}
           </Button>
         {/if}
-      </p>
+        {#if dir.market.loaded}<span class="whitespace-nowrap">Prices are player-reported</span>{/if}
+      </div>
     {:else}
       <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" role="note">
         {#if mdir?.state === 'ready'}
@@ -454,17 +453,19 @@
       </p>
     {/if}
 
-    <div class="grid items-start gap-3 lg:grid-cols-[minmax(15rem,21rem)_minmax(0,1fr)]">
-      <section class="bg-card flex min-h-0 flex-col rounded-lg border" aria-labelledby="commodities-list-title">
+    <!-- List beside the detail from 40rem of content width (a container query, not the window's);
+         narrower they stack and the list is capped so the detail stays near. -->
+    <div class="@container">
+    <div class="grid items-start gap-3 @min-[40rem]:grid-cols-[minmax(13rem,15rem)_minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(15rem,21rem)_minmax(0,1fr)]">
+      <section class="bg-card flex min-h-0 min-w-0 flex-col rounded-lg border @min-[40rem]:sticky @min-[40rem]:top-0" aria-labelledby="commodities-list-title">
         <h2 id="commodities-list-title" class="sr-only">{tab === 'mining' ? 'Mineable resources' : 'Commodities'}</h2>
         <div class="grid gap-2 border-b p-2.5">
-          <Segmented size="sm" ariaLabel="Commodities or mining" class="justify-self-start" options={TABS} value={tab} onchange={setTab} />
           <div class="relative">
             <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden="true" />
             <Input
               type="search"
               aria-label={tab === 'mining' ? 'Search minerals' : 'Search commodities'}
-              placeholder={tab === 'mining' ? 'Search minerals or refined forms' : 'Search commodities or groups'}
+              placeholder={tab === 'mining' ? 'Search minerals or refined forms' : 'Search name or group'}
               class="h-8 pl-8"
               value={query}
               oninput={(e) => (query = (e.currentTarget as HTMLInputElement).value)}
@@ -502,7 +503,7 @@
             <div
               bind:this={scroller}
               bind:clientHeight={viewH}
-              class={cn('relative max-h-[calc(100vh-17rem)] min-h-48 overflow-y-auto', LIST_FOCUS)}
+              class={cn('relative max-h-[40vh] @min-[40rem]:max-h-[calc(100vh-17rem)] min-h-48 overflow-y-auto', LIST_FOCUS)}
               role="listbox"
               tabindex="0"
               aria-label="Commodities by group"
@@ -531,7 +532,7 @@
                       onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), (picked = r.item.id))}
                     >
                       <span class={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-medium')} title={r.item.name}>{r.item.name}</span>
-                      {#if r.item.volatile}<span class={cn(TAG, 'border-warning/40 text-warning')} title="Volatile cargo: it can lose value or explode">Volatile</span>{/if}
+                      {#if r.item.volatile}<span class={cn(TAG, 'border-warning/40 bg-warning/10 text-warning')} title="Volatile cargo: it can lose value or explode">Volatile</span>{/if}
                       {#if r.item.raw}<span class={cn(TAG, 'text-muted-foreground')} title="Raw: refine it to get the refined form">Raw</span>{/if}
                     </div>
                   {/if}
@@ -556,7 +557,7 @@
               <Empty class="px-3 text-[12px]">{mdir.spawns_read ? 'No place in the mining data.' : 'Not known yet: read the game data to see the places.'}</Empty>
             {/if}
           {:else}
-            <div class="max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto py-1" role="listbox" aria-label="Places">
+            <div class="max-h-[40vh] @min-[40rem]:max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto py-1" role="listbox" aria-label="Places">
               {#each placeGroups as g (g.system)}
                 <div class="eyebrow text-muted-foreground px-3 pt-2 pb-1" role="presentation">{g.system} <span class="mono font-normal">{g.places.length}</span></div>
                 {#each g.places as pl (pl.key)}
@@ -589,7 +590,7 @@
           <div
             bind:this={mScroller}
             bind:clientHeight={mViewH}
-            class={cn('relative max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto', LIST_FOCUS)}
+            class={cn('relative max-h-[40vh] @min-[40rem]:max-h-[calc(100vh-19rem)] min-h-48 overflow-y-auto', LIST_FOCUS)}
             role="listbox"
             tabindex="0"
             aria-label="Mineable resources"
@@ -623,7 +624,7 @@
         {/if}
       </section>
 
-      <section class="bg-card grid min-w-0 gap-3 rounded-lg border p-3" aria-busy={tab === 'mining' ? mInfoLoading : infoLoading} aria-live="polite">
+      <section class={cn('bg-card grid min-w-0 gap-3 rounded-lg border', tab === 'commodities' ? 'px-5 pt-4 pb-5' : 'p-3')} aria-busy={tab === 'mining' ? mInfoLoading : infoLoading} aria-label={tab === 'mining' ? 'Mineral details' : 'Commodity details'}>
         {#if tab === 'commodities'}
           {#if infoError}
             <ErrorState title="Could not read this commodity" error={infoError} onretry={() => tick++} />
@@ -670,6 +671,7 @@
           <p class="text-muted-foreground py-6 text-center">Pick a mineral.</p>
         {/if}
       </section>
+    </div>
     </div>
   </div>
 {/if}

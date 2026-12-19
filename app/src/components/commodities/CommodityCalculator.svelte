@@ -15,11 +15,11 @@
   import type { CommodityDetail } from '@/lib/contract/types';
   import { latest, type Load } from '@/lib/loadstate';
   import { priceText } from '@/lib/sources';
+  import { kioskOption } from '@/lib/commodityDetail';
   import { app } from '@/lib/stores/app.svelte';
   import {
     fleetShips,
     kioskKey,
-    kioskLabel,
     loadCalcPrefs,
     marginText,
     parseScu,
@@ -35,7 +35,7 @@
   interface Props {
     c: CommodityDetail;
   }
-  // The price source (UEX, fetched when) is said once, above in the Buy and sell heading.
+  // The price source (UEX, fetched when) is said once, above in the Prices heading.
   let { c }: Props = $props();
 
   const prefs = loadCalcPrefs();
@@ -91,80 +91,85 @@
     remember();
   }
 
-  const buyOptions = $derived(c.market.buy.map((k) => ({ id: kioskKey(k), label: kioskLabel(k) })));
-  const sellOptions = $derived(c.market.sell.map((k) => ({ id: kioskKey(k), label: kioskLabel(k) })));
+  const buyOptions = $derived(c.market.buy.map((k) => ({ id: kioskKey(k), label: kioskOption(k) })));
+  const sellOptions = $derived(c.market.sell.map((k) => ({ id: kioskKey(k), label: kioskOption(k) })));
   const scuText = (v: number) => `${v.toLocaleString('en-US', { maximumFractionDigits: 3 })} SCU`;
 </script>
 
-<section class="grid gap-2" aria-labelledby="c-calc" onfocusin={loadFleet}>
-  <h3 id="c-calc" class="eyebrow text-muted-foreground">Trade calculator</h3>
-  <div class="grid gap-2 text-[12.5px] sm:grid-cols-[8rem_minmax(0,1fr)]">
-    <label class="text-muted-foreground self-center text-[12px]" for="calc-amount">Amount (SCU)</label>
-    <div class="flex flex-wrap items-center gap-2">
-      <Input
-        id="calc-amount"
-        type="text"
-        inputmode="decimal"
-        autocomplete="off"
-        class="h-8 w-28 tabular-nums"
-        placeholder="e.g. 96"
-        aria-invalid={amount.trim() !== '' && scu === null}
-        value={amount}
-        oninput={(e) => typeAmount((e.currentTarget as HTMLInputElement).value)}
-      />
-      <SelectField
-        options={shipOptions}
-        value={ships.some((s) => s.hull === hull) ? hull : null}
-        onchange={pickShip}
-        ariaLabel="Fill the amount from one of your ships' cargo"
-        placeholder={shipPlaceholder}
-        disabled={fleet.state === 'loading'}
-        class="max-w-64 min-w-40"
-      />
-      {#if fleet.state === 'error'}<span class="text-muted-foreground text-[11.5px]">Could not read your fleet: {fleet.error.message}</span>{/if}
+<section class="bg-muted/20 @container/calc grid gap-2.5 rounded-lg border px-3 pt-2.5 pb-3" aria-labelledby="cd-calc" onfocusin={loadFleet}>
+  <h4 id="cd-calc" tabindex="-1" class="focus-visible:ring-ring/60 m-0 flex scroll-mt-3 flex-wrap items-baseline gap-x-2 rounded-sm text-[13px] font-semibold outline-none focus-visible:ring-2">
+    Trade calculator <span class="text-muted-foreground text-[11.5px] font-normal">uses the prices above</span>
+  </h4>
+  <div class="grid gap-2 text-[12.5px] @2xl/calc:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)] @2xl/calc:items-end">
+    <div class="grid min-w-0 gap-1">
+      <label class="text-muted-foreground text-[11px]" for="calc-amount">Amount (SCU)</label>
+      <div class="flex min-w-0 items-center gap-1.5">
+        <Input
+          id="calc-amount"
+          type="text"
+          inputmode="decimal"
+          autocomplete="off"
+          class="h-8 w-24 shrink-0 tabular-nums"
+          placeholder="e.g. 96"
+          aria-invalid={amount.trim() !== '' && scu === null}
+          value={amount}
+          oninput={(e) => typeAmount((e.currentTarget as HTMLInputElement).value)}
+        />
+        <SelectField
+          options={shipOptions}
+          value={ships.some((s) => s.hull === hull) ? hull : null}
+          onchange={pickShip}
+          ariaLabel="Fill the amount from one of your ships' cargo"
+          placeholder={shipPlaceholder}
+          disabled={fleet.state === 'loading'}
+          size="default" class="w-full min-w-0 flex-1"
+        />
+      </div>
     </div>
-
-    <span class="text-muted-foreground self-center text-[12px]">Buy at</span>
-    {#if buyRow}
-      <SelectField options={buyOptions} value={kioskKey(buyRow)} onchange={(k) => pick('buy', k)} ariaLabel="Kiosk to buy {c.name} at" class="w-full max-w-md" />
-    {:else}
-      <span class="text-muted-foreground text-[12px]">No kiosk sells it in the UEX data.</span>
-    {/if}
-
-    <span class="text-muted-foreground self-center text-[12px]">Sell at</span>
-    {#if sellRow}
-      <SelectField options={sellOptions} value={kioskKey(sellRow)} onchange={(k) => pick('sell', k)} ariaLabel="Kiosk to sell {c.name} at" class="w-full max-w-md" />
-    {:else}
-      <span class="text-muted-foreground text-[12px]">No kiosk buys it in the UEX data.</span>
-    {/if}
+    <div class="grid min-w-0 gap-1">
+      <span class="text-muted-foreground text-[11px]">Buy at</span>
+      {#if buyRow}
+        <SelectField options={buyOptions} value={kioskKey(buyRow)} onchange={(k) => pick('buy', k)} ariaLabel="Kiosk to buy {c.name} at" size="default" class="w-full min-w-0" />
+      {:else}
+        <span class="text-muted-foreground flex h-8 items-center truncate rounded-md border border-dashed px-2 text-[12px]">No kiosk sells it</span>
+      {/if}
+    </div>
+    <div class="grid min-w-0 gap-1">
+      <span class="text-muted-foreground text-[11px]">Sell at</span>
+      {#if sellRow}
+        <SelectField options={sellOptions} value={kioskKey(sellRow)} onchange={(k) => pick('sell', k)} ariaLabel="Kiosk to sell {c.name} at" size="default" class="w-full min-w-0" />
+      {:else}
+        <span class="text-muted-foreground flex h-8 items-center truncate rounded-md border border-dashed px-2 text-[12px]">No kiosk buys it</span>
+      {/if}
+    </div>
   </div>
+  {#if fleet.state === 'error'}<p class="text-muted-foreground m-0 text-[11.5px]">Could not read your fleet: {fleet.error.message}</p>{/if}
 
   {#if r.scu > 0}
-    <dl class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-2 text-[12.5px]" aria-live="polite">
+    <dl class="m-0 grid grid-cols-2 gap-2 text-[12.5px] @md/calc:grid-cols-3 @2xl/calc:grid-cols-5" aria-live="polite">
       <div class="grid gap-0.5">
         <dt class="text-muted-foreground text-[11px]">Cost</dt>
-        <dd class="m-0 font-medium tabular-nums">{r.cost !== null ? priceText(r.cost) : '–'}</dd>
+        <dd class="m-0 font-semibold whitespace-nowrap tabular-nums">{r.cost !== null ? priceText(r.cost) : '–'}</dd>
       </div>
       <div class="grid gap-0.5">
         <dt class="text-muted-foreground text-[11px]">Revenue</dt>
-        <dd class="m-0 font-medium tabular-nums">{r.revenue !== null ? priceText(r.revenue) : '–'}</dd>
+        <dd class="m-0 font-semibold whitespace-nowrap tabular-nums">{r.revenue !== null ? priceText(r.revenue) : '–'}</dd>
       </div>
       <div class="grid gap-0.5">
         <dt class="text-muted-foreground text-[11px]">Profit</dt>
-        <dd class={cn('m-0 font-semibold tabular-nums', r.profit !== null && r.profit < 0 && 'text-destructive')}>{signedAuec(r.profit)}</dd>
+        <dd class={cn('m-0 font-semibold whitespace-nowrap tabular-nums', r.profit !== null && (r.profit < 0 ? 'text-destructive' : 'text-success'))}>{signedAuec(r.profit)}</dd>
       </div>
       <div class="grid gap-0.5">
         <dt class="text-muted-foreground text-[11px]">Profit per SCU</dt>
-        <dd class="m-0 tabular-nums">{r.perScu !== null ? `${signedAuec(r.perScu, 2)}/SCU` : '–'}</dd>
+        <dd class="m-0 font-semibold whitespace-nowrap tabular-nums">{r.perScu !== null ? `${signedAuec(r.perScu, 2)}/SCU` : '–'}</dd>
       </div>
       <div class="grid gap-0.5">
         <dt class="text-muted-foreground text-[11px]" title="Profit as a share of the cost">Margin</dt>
-        <dd class="m-0 tabular-nums">{marginText(r.margin)}</dd>
+        <dd class="m-0 font-semibold whitespace-nowrap tabular-nums">{marginText(r.margin)}</dd>
       </div>
     </dl>
     <p class="text-muted-foreground m-0 text-[11px]">
-      For {scuText(r.scu)}. {#if !buyRow || !sellRow}Profit needs both a buy and a sell kiosk.{/if}
-      Not capped: the UEX data has no stock to buy or demand to sell. Prices change; check the kiosk.
+      For {scuText(r.scu)}.{#if !buyRow || !sellRow}{' '}Profit needs both a buy and a sell kiosk.{/if}{' '}Not capped: the UEX data has no stock to buy or demand to sell. Prices change; check the kiosk.
     </p>
   {:else}
     <p class="text-muted-foreground m-0 text-[12px]">{amount.trim() && scu === null ? 'Type an amount above 0 SCU, like 96 or 0.5.' : 'Type an amount or pick a ship to see cost and profit.'}</p>
