@@ -30,7 +30,7 @@
   import Replace from '@lucide/svelte/icons/replace';
   import Eraser from '@lucide/svelte/icons/eraser';
   import { foreignBeforeApply, foreignOf } from '@/lib/foreign';
-  import { buildLabel, fmtDateTime, fmtMs, int, sameBuild, statusView } from '@/lib/format';
+  import { buildText, fmtDateTime, fmtMs, int, sameBuild, statusView } from '@/lib/format';
   import ChannelBadge from '@/components/common/ChannelBadge.svelte';
 
   const ch = $derived(app.channel);
@@ -70,7 +70,7 @@
         <RefreshCw aria-hidden="true" />
         <Alert.Title>The game was updated</Alert.Title>
         <Alert.Description>
-          The text in place was made for {ch.applied_build ? buildLabel(ch.applied_build) : 'an older build'}. Re-apply so it matches build {buildLabel(ch.build)}; until then new items show stock text.
+          The text in place was made for {ch.applied_build ? buildText(ch.applied_build) : 'an older build'}. Re-apply so it matches {buildText(ch.build)}; until then new items show stock text.
         </Alert.Description>
       </Alert.Root>
     {/if}
@@ -106,11 +106,11 @@
       </div>
       <dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 px-5 py-4">
         <dt class="text-muted-foreground">Game build</dt>
-        <dd class="mono" title={`${ch.build.branch ?? '—'} · ${ch.build.version ?? '—'} · ${ch.build.change ?? 'unknown'}`}>{buildLabel(ch.build)}</dd>
+        <dd class="mono" title={`${ch.build.branch ?? '—'} · ${ch.build.version ?? '—'} · ${ch.build.change ?? 'unknown'}`}>{buildText(ch.build)}</dd>
         <dt class="text-muted-foreground">Applied build</dt>
         <dd class="flex flex-wrap items-center gap-2">
           {#if ch.applied_build}
-            <span class="mono">{buildLabel(ch.applied_build)}</span>
+            <span class="mono">{buildText(ch.applied_build)}</span>
             {#if fc}
               <ToneBadge tone="muted" label="Not in use" hint={`${fc.tool ?? 'Another tool'}'s file is in place of ours`} />
             {:else if sameBuild(ch.applied_build, ch.build)}
@@ -188,7 +188,7 @@
           {#each others as o (o.channel)}
             <li class="flex items-center gap-3 px-4 py-2">
               <span class={['flex shrink-0 items-center gap-2 font-semibold whitespace-nowrap', nameW]}><ChannelBadge channel={o.channel} variant="swatch" />{o.channel}</span>
-              <span class="mono text-muted-foreground min-w-0 flex-1 truncate">{buildLabel(o.build)}</span>
+              <span class="mono text-muted-foreground min-w-0 flex-1 truncate">{buildText(o.build)}</span>
               <span class="text-muted-foreground hidden text-[12px] lg:inline">{o.last_apply ? `Applied ${fmtDateTime(o.last_apply.time)}` : 'Never applied'}</span>
               <ApplyStatusPill channel={o} />
               <Button variant="ghost" size="sm" aria-label={`Open ${o.channel}`} onclick={() => app.selectChannel(o.channel)}>Open</Button>

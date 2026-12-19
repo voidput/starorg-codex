@@ -1954,8 +1954,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       if (cmd === 'apply') return (await readSerial(async () => (h.apply as Handler<'apply'>)(args as Args<'apply'>))) as Result<K>;
       const hold = slow.get(cmd);
       if (hold) await sleep(hold);
-      if (failOnce.delete(cmd)) fail('internal', `Could not read the game data (${cmd}).`, 'Data.p4k: The process cannot access the file because it is being used by another process. (os error 32)');
-      if (failing.has(cmd)) fail('internal', `Could not read the game folder (${cmd}).`, 'EACCES: permission denied, open .../StarCitizen/LIVE/Data.p4k');
+      if (failOnce.delete(cmd)) fail('internal', 'Could not read the game data.', 'Data.p4k: The process cannot access the file because it is being used by another process. (os error 32)');
+      if (failing.has(cmd)) fail('internal', 'Could not read the game folder.', 'EACCES: permission denied, open .../StarCitizen/LIVE/Data.p4k');
       const fn = h[cmd] as Handler<K>;
       return fn(args);
     },

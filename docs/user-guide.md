@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # User guide
@@ -46,7 +46,7 @@ The channel switcher at the top picks the channel every screen works on, and **A
 | Changed by another tool | Another tool or the launcher replaced the file | Apply again (the other file is backed up first) or leave it |
 | Not applied / Not set up | Nothing of ours is in that channel | Set it up, then apply |
 
-**Dry run** on Home shows what an apply would do and writes nothing. An apply never runs while
+**Preview changes** on Home shows what an apply would do and writes nothing. An apply never runs while
 the game of that channel is running or while the launcher installs it; it says so and waits for
 you.
 
@@ -397,11 +397,12 @@ line at the top says how old the data is ("UEX data from 21 Nov").
 - **Right:** the picked shop's items by category: FPS weapons, FPS attachments, armour &
   clothing, ship weapons, missiles & torpedoes, ship components (shields, coolers, power
   plants, quantum drives, ...), mining & salvage, consumables, other. The chips keep one
-  category; *Filter items* narrows by name. **Buy** is what you pay, **Sell** what the shop pays
-  you, **Updated** the day UEX last confirmed the row (⚠ after 30 days).
+  category; *Filter items* narrows by name. **You pay** is what you pay, **Shop pays** what the
+  shop pays you, **Updated** the day UEX last confirmed the row ("14 Nov"; a warning icon after
+  30 days).
 - An item the game data knows carries the game's name (UEX's name below it when it differs);
   with Developer mode on, the name opens its record in the Explorer. Personal items link once
-  the channel's game data has been read (any apply or dry run). Ship guns, missiles and
+  the channel's game data has been read (any apply or preview). Ship guns, missiles and
   components come from a second dataset: while it is missing the screen says so and offers
   **Read game data** (the same job as in Enhancements; nothing is written to the game, the
   first read of a build takes a minute or two, under the memory limit). Rows no record matches
@@ -902,7 +903,7 @@ The open contracts also carry two things worked out on each look, never saved:
   known*, rather than a guess. It is found by its title; when only the game's contract id
   matches, the mark says that match is not verified yet. A tracked contract that Game.log has
   not named is shown on its own row.
-- **Details and rewards.** From the channel's game data (once Apply or a dry run has read it):
+- **Details and rewards.** From the channel's game data (once Apply or Preview changes has read it):
   the personal cooldown and respawn time, the CrimeStat range that may take it, the standing it
   asks for, the reputation it pays, once-only, systems, and the blueprints it can award with
   how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no

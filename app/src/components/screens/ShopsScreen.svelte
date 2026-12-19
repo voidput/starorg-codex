@@ -30,7 +30,7 @@
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { ShopCategory, ShopDirectory, ShopItemSearch, ShopItems } from '@/lib/contract/types';
   import { priceText } from '@/lib/sources';
-  import { int } from '@/lib/format';
+  import { fmtShortDate, int } from '@/lib/format';
   import {
     CATEGORY_LABEL,
     categoryChips,
@@ -476,7 +476,7 @@
                       </span>
                       <span role="cell" class="text-right font-medium tabular-nums">{price !== null ? priceText(price) : '–'}</span>
                       <span role="cell" class="text-muted-foreground inline-flex items-center justify-end gap-1 tabular-nums" title={o.stale ? 'Not confirmed for over 30 days' : undefined}
-                        >{#if o.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{o.updated ?? '–'}</span
+                        >{#if o.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{o.updated ? fmtShortDate(o.updated) : '–'}</span
                       >
                     </div>
                   {/each}
@@ -496,7 +496,7 @@
           <header class="grid gap-0.5">
             <h2 id="shop-title" class="text-[16px] font-semibold">{s.name}</h2>
             <p class="text-muted-foreground text-[12px]">
-              {s.location}{s.system ? ` · ${s.system}` : ''} · {s.items} item{s.items === 1 ? '' : 's'}{s.updated ? ` · last confirmed ${s.updated}` : ''}
+              {s.location}{s.system ? ` · ${s.system}` : ''} · {s.items} item{s.items === 1 ? '' : 's'}{s.updated ? ` · last confirmed ${fmtShortDate(s.updated)}` : ''}
               {#if s.not_on_live}<span class="text-warning"> · UEX marks it not on LIVE</span>{/if}
             </p>
           </header>
@@ -553,7 +553,7 @@
                       <span role="cell" class="text-right font-medium tabular-nums">{i.price_buy !== null ? priceText(i.price_buy) : '–'}</span>
                       <span role="cell" class="text-muted-foreground text-right tabular-nums">{i.price_sell !== null ? priceText(i.price_sell) : '–'}</span>
                       <span role="cell" class="text-muted-foreground inline-flex items-center justify-end gap-1 tabular-nums" title={i.stale ? 'Not confirmed for over 30 days' : undefined}
-                        >{#if i.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{i.updated ?? '–'}</span
+                        >{#if i.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{i.updated ? fmtShortDate(i.updated) : '–'}</span
                       >
                     </div>
                   {/each}

@@ -23,7 +23,7 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import * as Card from '@/components/ui/card';
   import Segmented from '@/components/common/Segmented.svelte';
-  import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import SwitchRow, { SWITCH_INDENT_SM } from '@/components/common/SwitchRow.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import TagBuilder from '@/components/enhancements/TagBuilder.svelte';
@@ -348,8 +348,8 @@
     { id: '5', label: 'EM5 (untested)' },
   ];
   const setEm = (f: EmField, v: string) => edit((p) => (p.mission[f] = Number(v)));
-  /** Rows under a small switch line up with its label: switch width (24px) plus the row's gap (10px). */
-  const NEST = 'pl-[34px]';
+  /** Rows under a small switch line up with its label (shared indent from SwitchRow). */
+  const NEST = SWITCH_INDENT_SM;
   const COLOUR_TEST = 'Please select a contract. Colour test: <EM1>EM1</EM1> <EM2>EM2</EM2> <EM3>EM3</EM3> <EM4>EM4</EM4> <EM5>EM5</EM5>';
 </script>
 

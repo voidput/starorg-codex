@@ -30,9 +30,9 @@ export function prebuiltNoticeOnce(): void {
   if (seen() || !(app.settings?.data?.prebuilt_dumps ?? true)) return;
   markSeen();
   toast(
-    'warning',
-    'Prebuilt game data may now be downloaded from GitHub',
-    'When voidput/sc-gamedata-dumps has your exact game build, Read game data downloads the datasets it can use instead of extracting them (the request names only the build number). Turn this off in Settings → Game data.',
+    'info',
+    'Game data can now come from GitHub',
+    'When your game version is already prepared there, Read game data downloads it instead of reading the game files. It sends only the build number. You can turn this off in Settings.',
     {
       label: 'Settings',
       run: () => {

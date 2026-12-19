@@ -23,7 +23,7 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
-  import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import SwitchRow, { SWITCH_INDENT_SM } from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { inTauri, toContractError } from '@/lib/contract/client';
   import type { RelayGroup, RelayLinkCheck } from '@/lib/contract/relay';
@@ -435,9 +435,9 @@
             {#each rows as r (r.group)}
               <div class="grid gap-0.5">
                 <SwitchRow id="{uid}-g-{r.group}" size="sm" label={r.label} hint={r.hint} checked={r.on && !r.disabled} disabled={saving || r.disabled} onchange={(v) => setGroup(r.group, v)} />
-                {#if r.note}<p class={['pl-[34px] text-[12px]', r.warn ? 'text-warning' : 'text-muted-foreground']}>{r.note}</p>{/if}
+                {#if r.note}<p class={[SWITCH_INDENT_SM, 'text-[12px]', r.warn ? 'text-warning' : 'text-muted-foreground']}>{r.note}</p>{/if}
                 {#if r.fields.length}
-                  <details class="pl-[34px] text-[12px]" open={r.on}>
+                  <details class={[SWITCH_INDENT_SM, 'text-[12px]']} open={r.on}>
                     <summary class="text-muted-foreground w-fit cursor-pointer">Fields sent ({r.fields.length})</summary>
                     <ul class="mono grid gap-0.5 pt-1">
                       {#each r.fields as f (f)}

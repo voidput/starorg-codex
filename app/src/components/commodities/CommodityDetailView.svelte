@@ -12,6 +12,7 @@
   import type { CommodityDetail, KioskPrice } from '@/lib/contract/types';
   import { beltBars, beltPlace, fetchedText, pctText, qualityText, scuPriceText, slotsText, spotPlace } from '@/lib/sources';
   import { explosionText, numText, scuText } from '@/lib/commodities';
+  import { fmtShortDate } from '@/lib/format';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
   import CommodityCalculator from './CommodityCalculator.svelte';
@@ -72,7 +73,7 @@
           <span role="cell" class="text-muted-foreground min-w-0 truncate" title={o.location}>{o.location}</span>
           <span role="cell" class="text-right font-medium tabular-nums" title={o.scu_stock !== null ? `Holds ${o.scu_stock} SCU` : undefined}>{scuPriceText(o.price)}</span>
           <span role="cell" class="text-muted-foreground inline-flex items-center justify-end gap-1 tabular-nums" title={o.stale ? 'Not confirmed for over 30 days' : undefined}
-            >{#if o.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{o.updated ?? '–'}</span
+            >{#if o.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{o.updated ? fmtShortDate(o.updated) : '–'}</span
           >
         </div>
       {/each}
