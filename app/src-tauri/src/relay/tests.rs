@@ -775,6 +775,172 @@ impl TokenStore for CountingStore {
     }
 }
 
+/// A [`TokenStore`] whose next room-password write and next token delete (each once armed)
+/// are done, then wait at a [`Gate`]: the command that made them has not reconciled yet.
+#[derive(Default)]
+struct GatedStore {
+    inner: crate::tokens::MemoryStore,
+    set_door: Gate,
+    delete_token: Gate,
+}
+
+impl TokenStore for GatedStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        let r = self.inner.set(slot, token);
+        if slot == Slot::RelayDoor {
+            self.set_door.pass();
+        }
+        r
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        let r = self.inner.delete(slot);
+        if slot == Slot::RelayToken {
+            self.delete_token.pass();
+        }
+        r
+    }
+}
+
+/// A [`MemoryConfig`] whose next save (once armed) is done, then waits at a [`Gate`].
+#[derive(Default)]
+struct SaveGatedConfig {
+    inner: MemoryConfig,
+    gate: Gate,
+}
+
+impl RelayConfigStore for SaveGatedConfig {
+    fn load(&self) -> Result<RelayPrefs, String> {
+        self.inner.load()
+    }
+    fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
+        let r = self.inner.save(prefs);
+        self.gate.pass();
+        r
+    }
+}
+
+/// A host over a [`GatedStore`] and a [`SaveGatedConfig`] whose publishers note any start
+/// while the token is gone or sharing is off (`bad`).
+fn gated_host() -> (
+    RelayHost,
+    FakeRelay,
+    Arc<GatedStore>,
+    Arc<SaveGatedConfig>,
+    Arc<AtomicBool>,
+) {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(GatedStore::default());
+    let config = Arc::new(SaveGatedConfig::default());
+    let bad = Arc::new(AtomicBool::new(false));
+    let spawn = relay.spawn();
+    let (t, c, b) = (tokens.clone(), config.clone(), bad.clone());
+    let h = RelayHost::new(RelayDeps {
+        tokens: tokens.clone(),
+        config: config.clone(),
+        spawn: Arc::new(move |cfg, token, sel| {
+            let signed_out = t.inner.get(Slot::RelayToken).unwrap().is_none();
+            let off = !c.inner.load().unwrap().enabled;
+            if signed_out || off {
+                b.store(true, Ordering::Relaxed);
+            }
+            spawn(cfg, token, sel)
+        }),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    (h, relay, tokens, config, bad)
+}
+
+#[test]
+fn a_reconcile_in_flight_never_starts_after_a_sign_out_or_sharing_off() {
+    // A reconcile has read the settings and the token (all there) and is about to act; then
+    // Sign out or Stop sharing writes, and is held before its own reconcile. The reconcile in
+    // flight must not start a publisher on the token just deleted or with sharing just off.
+    type Stop = fn(&RelayHost);
+    let stops: Vec<(&str, Stop)> = vec![
+        ("sign out", |h| {
+            h.sign_out().unwrap();
+        }),
+        ("sharing off", |h| {
+            save(h, settings(false, RELAY, "alpha", ship()), None);
+        }),
+    ];
+    for (name, stop) in stops {
+        let (h, relay, tokens, config, bad) = gated_host();
+        ready(&h);
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        h.drop_publisher();
+        // The reconcile in flight: past its reads, before its act.
+        let gate = Arc::new(Gate::default());
+        let (evaluated, release_eval) = gate.arm();
+        *lock(&h.inner.after_eval) = Some(Arc::new(move || gate.pass()));
+        let me = h.clone();
+        let in_flight = std::thread::spawn(move || me.reconcile());
+        evaluated.recv().unwrap();
+        *lock(&h.inner.after_eval) = None;
+        // The stop, held right after its write.
+        let (deleted, release_delete) = tokens.delete_token.arm();
+        let (saved, release_save) = config.gate.arm();
+        let me = h.clone();
+        let stopping = std::thread::spawn(move || stop(&me));
+        until(
+            &format!("{name}: written or waiting for the reconcile"),
+            || {
+                deleted.try_recv().is_ok()
+                    || saved.try_recv().is_ok()
+                    || h.inner.waiting.load(Ordering::SeqCst) > 0
+            },
+        );
+        release_eval.send(()).unwrap();
+        in_flight.join().unwrap();
+        // Let the write through whenever it comes (after the reconcile, with the fix).
+        let _ = release_delete.send(());
+        let _ = release_save.send(());
+        stopping.join().unwrap();
+        assert!(
+            !bad.load(Ordering::Relaxed),
+            "{name}: a publisher started after the stop was written"
+        );
+        assert!(!h.is_running(), "{name}: still running");
+        drop(relay);
+    }
+}
+
+#[test]
+fn a_join_link_saved_late_never_undoes_a_stop_sharing() {
+    // The join link of the room shared now is accepted; its invite goes to the keyring (slow,
+    // it may prompt) while Stop sharing is saved. The link's copy of the settings, read
+    // before, must not turn sharing back on.
+    let (h, relay, tokens, config, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let (written, release) = tokens.set_door.arm();
+    let me = h.clone();
+    let accept = std::thread::spawn(move || {
+        me.accept_join(&join_link("https://relay.example.org", "alpha"))
+    });
+    written.recv().unwrap();
+    let me = h.clone();
+    let stop = std::thread::spawn(move || save(&me, settings(false, RELAY, "alpha", ship()), None));
+    until("Stop sharing saved or waiting", || {
+        !config.inner.load().unwrap().enabled || h.inner.waiting.load(Ordering::SeqCst) > 0
+    });
+    release.send(()).unwrap();
+    accept.join().unwrap().unwrap();
+    stop.join().unwrap();
+    assert!(
+        !config.inner.load().unwrap().enabled,
+        "Stop sharing was undone"
+    );
+    assert!(!h.is_running(), "sharing again after Stop sharing");
+    assert_eq!(h.status().door, Some(RelayDoorKind::Invite));
+    drop(relay);
+}
+
 /// A [`TokenStore`] whose delete removes the entry, then fails (the keyring entry went, the
 /// fallback file could not be removed).
 #[derive(Default)]

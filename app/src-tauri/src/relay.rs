@@ -428,6 +428,12 @@ struct Inner {
     /// Tests: the `starorg-relay-start` threads, joined by [`RelayHost::join_starts`].
     #[cfg(test)]
     starts: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    /// Tests: called by a reconcile between its reads and its act.
+    #[cfg(test)]
+    after_eval: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// Tests: the commands waiting for the reconciling lock in [`RelayHost::change`].
+    #[cfg(test)]
+    waiting: std::sync::atomic::AtomicU32,
 }
 
 /// The telemetry relay of one backend. Cheap to clone (shared state).
@@ -512,6 +518,10 @@ impl RelayHost {
                 secrets: Mutex::new(SecretCache::default()),
                 #[cfg(test)]
                 starts: Mutex::default(),
+                #[cfg(test)]
+                after_eval: Mutex::default(),
+                #[cfg(test)]
+                waiting: Default::default(),
             }),
         }
     }
@@ -942,7 +952,29 @@ impl RelayHost {
     pub fn reconcile(&self) {
         // Asked for after a change: a reconcile in flight reads again.
         self.state().inputs += 1;
-        let _one = lock(&self.inner.reconciling);
+        let one = lock(&self.inner.reconciling);
+        self.reconcile_locked(&one);
+    }
+
+    /// A change of `config.toml` or the relay keyring entries (`write`) and the reconcile
+    /// after it, as one step against every other reconcile: none can read the settings or the
+    /// keyring before the write and act after it (start a publisher on a token just deleted,
+    /// with sharing just turned off), and two read-change-saves of the settings never undo
+    /// each other. Always reconciles, whatever `write` returns (a write that failed half way
+    /// may have changed the keyring). Lock order: reconciling, then secrets, then state.
+    fn change<T>(&self, write: impl FnOnce() -> T) -> T {
+        #[cfg(test)]
+        self.inner.waiting.fetch_add(1, Ordering::SeqCst);
+        let one = lock(&self.inner.reconciling);
+        #[cfg(test)]
+        self.inner.waiting.fetch_sub(1, Ordering::SeqCst);
+        let out = write();
+        self.reconcile_locked(&one);
+        out
+    }
+
+    /// [`Self::reconcile`] with the reconciling lock held (`_one`).
+    fn reconcile_locked(&self, _one: &MutexGuard<'_, ()>) {
         let mut tries = 0;
         let event = loop {
             tries += 1;
@@ -957,6 +989,13 @@ impl RelayHost {
             };
             let prefs = self.load_prefs();
             let eval = self.evaluate(telemetry_on, live, &prefs, false);
+            #[cfg(test)]
+            {
+                let hook = lock(&self.inner.after_eval).clone();
+                if let Some(f) = hook {
+                    f();
+                }
+            }
             let mut s = self.state();
             if s.closed {
                 break self
@@ -1351,7 +1390,6 @@ impl RelayHost {
                 "Enter the relay address and the room before the room password.",
             ));
         }
-        let before = self.load_prefs();
         let prefs = RelayPrefs {
             enabled: s.enabled,
             address: relay
@@ -1367,8 +1405,24 @@ impl RelayHost {
             .prefs()
             .groups,
         };
+        self.change(|| {
+            self.save_settings(&prefs, relay.as_ref(), room.as_deref(), password.as_deref())
+        })?;
+        Ok(self.status())
+    }
+
+    /// The write of [`Self::set_settings`], under [`Self::change`]: what it replaces is read
+    /// there too, so the Activity lines describe the change that was made.
+    fn save_settings(
+        &self,
+        prefs: &RelayPrefs,
+        relay: Option<&RelayAddress>,
+        room: Option<&str>,
+        password: Option<&str>,
+    ) -> CmdResult<()> {
+        let before = self.load_prefs();
         let saved = (|| {
-            match password.as_deref() {
+            match password {
                 Some("") => {
                     self.delete_slot(Slot::RelayDoor).map_err(|_| {
                         err(
@@ -1378,7 +1432,7 @@ impl RelayHost {
                     })?;
                 }
                 Some(p) => {
-                    let (Some(r), Some(room)) = (&relay, &room) else {
+                    let (Some(r), Some(room)) = (relay, room) else {
                         unreachable!("refused above");
                     };
                     self.store_door(r, room, &Door::Password(Secret::new(p)))?;
@@ -1387,15 +1441,12 @@ impl RelayHost {
             }
             self.deps()
                 .config
-                .save(&prefs)
+                .save(prefs)
                 .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))
         })();
-        if let Err(e) = saved {
-            // The keyring may have changed before the failure: the publisher follows it
-            // (a removed password stops it).
-            self.reconcile();
-            return Err(e);
-        }
+        // On a failure the keyring may have changed before it: the reconcile of
+        // [`Self::change`] has the publisher follow it (a removed password stops it).
+        saved?;
         let mut lines = Vec::new();
         if before.enabled && !prefs.enabled {
             // Stopping keeps the sign-in (sharing is started and stopped often; only Sign out
@@ -1415,7 +1466,7 @@ impl RelayHost {
                 }
             ));
         }
-        if password.as_deref().is_some_and(|p| !p.is_empty()) {
+        if password.is_some_and(|p| !p.is_empty()) {
             lines.push("Telemetry relay: room password saved".to_string());
         }
         {
@@ -1424,8 +1475,7 @@ impl RelayHost {
                 st.note(LogLevel::Info, l);
             }
         }
-        self.reconcile();
-        Ok(self.status())
+        Ok(())
     }
 
     /// The browser sign-in to the relay in Settings. Blocks until the browser comes back,
@@ -1470,21 +1520,7 @@ impl RelayHost {
             )),
             other => other,
         };
-        let out = match res {
-            Ok(grant) => {
-                match self.store_token_if(&grant.token, &relay, |c, _| c.token_writes == writes) {
-                    Ok(true) => Ok(grant),
-                    Ok(false) => Err(err(
-                        ErrorCode::Cancelled,
-                        "Sign-in cancelled: signed out or another token was kept meanwhile.",
-                    )),
-                    Err(e) => Err(e),
-                }
-            }
-            Err(SignInFail::Cancelled) => Err(err(ErrorCode::Cancelled, "Sign-in cancelled.")),
-            Err(SignInFail::Failed(m)) => Err(err(ErrorCode::Internal, m)),
-        };
-        {
+        let finish = |out: &CmdResult<TokenGrant>| {
             let mut s = self.state();
             s.signin_active = false;
             match &out {
@@ -1511,9 +1547,33 @@ impl RelayHost {
                     );
                 }
             }
-        }
+        };
+        let out = match res {
+            // Kept and acted on in one step ([`Self::change`]).
+            Ok(grant) => self.change(|| {
+                let out = match self
+                    .store_token_if(&grant.token, &relay, |c, _| c.token_writes == writes)
+                {
+                    Ok(true) => Ok(grant),
+                    Ok(false) => Err(err(
+                        ErrorCode::Cancelled,
+                        "Sign-in cancelled: signed out or another token was kept meanwhile.",
+                    )),
+                    Err(e) => Err(e),
+                };
+                finish(&out);
+                out
+            }),
+            Err(fail) => {
+                let out = Err(match fail {
+                    SignInFail::Cancelled => err(ErrorCode::Cancelled, "Sign-in cancelled."),
+                    SignInFail::Failed(m) => err(ErrorCode::Internal, m),
+                });
+                finish(&out);
+                out
+            }
+        };
         out?;
-        self.reconcile();
         Ok(self.status())
     }
 
@@ -1544,8 +1604,8 @@ impl RelayHost {
             ));
         }
         let token = token.for_relay(&relay);
-        self.store_token(&token, &relay)?;
-        {
+        self.change(|| {
+            self.store_token(&token, &relay)?;
             let mut s = self.state();
             s.signin_error = None;
             s.refresh_tried = false;
@@ -1553,46 +1613,44 @@ impl RelayHost {
                 LogLevel::Info,
                 format!("Telemetry relay: token for {} saved", relay.host()),
             );
-        }
-        self.reconcile();
+            Ok::<_, AppError>(())
+        })?;
         Ok(self.status())
     }
 
     /// Forget the token (sharing stops).
     pub fn sign_out(&self) -> CmdResult<RelayStatus> {
         self.state().cancel.store(true, Ordering::Relaxed);
-        if self.delete_slot(Slot::RelayToken).is_err() {
-            // Part of it may be gone (the keyring entry, not the file): the publisher follows
-            // what is left, read again.
-            self.reconcile();
-            return Err(err(
-                ErrorCode::Internal,
-                "the relay sign-in could not be removed",
-            ));
-        }
-        {
+        // A failure may leave part of it gone (the keyring entry, not the file): the reconcile
+        // of [`Self::change`] has the publisher follow what is left, read again.
+        self.change(|| {
+            self.delete_slot(Slot::RelayToken).map_err(|_| {
+                err(
+                    ErrorCode::Internal,
+                    "the relay sign-in could not be removed",
+                )
+            })?;
             let mut s = self.state();
             s.signin_error = None;
             s.note(LogLevel::Info, "Telemetry relay: signed out".into());
-        }
-        self.reconcile();
+            Ok::<_, AppError>(())
+        })?;
         Ok(self.status())
     }
 
     /// Connect again now. Reads the keyring again too (a locked keyring unlocked since).
     pub fn retry(&self) -> RelayStatus {
-        {
-            let mut c = lock(&self.inner.secrets);
-            c.token = None;
-            c.door = None;
-        }
-        {
+        self.change(|| {
+            {
+                let mut c = lock(&self.inner.secrets);
+                c.token = None;
+                c.door = None;
+            }
             let s = self.state();
             if let Some(r) = &s.run {
                 r.port.retry();
             }
-        }
-        self.reconcile();
+        });
         self.status()
     }
 
@@ -1636,25 +1694,27 @@ impl RelayHost {
     pub fn accept_join(&self, link: &str) -> CmdResult<RelayStatus> {
         let j = starorg_relay::parse_join_link(link)
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
+        // The settings are read, changed and saved in one step ([`Self::change`]): a Stop
+        // sharing while the invite is written to the keyring is never undone by a stale copy.
+        // On a failure the invite may be kept already: the publisher follows the keyring.
+        self.change(|| self.save_join(&j))?;
+        Ok(self.status())
+    }
+
+    /// The write of [`Self::accept_join`], under [`Self::change`].
+    fn save_join(&self, j: &starorg_relay::JoinRequest) -> CmdResult<()> {
         let mut prefs = self.load_prefs();
-        let paused = turns_sharing_off(&prefs, &j);
+        let paused = turns_sharing_off(&prefs, j);
         prefs.address = j.relay.origin().to_string();
         prefs.room = j.room.clone();
         if paused {
             prefs.enabled = false;
         }
-        let saved =
-            self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))
-                .and_then(|()| {
-                    self.deps().config.save(&prefs).map_err(|e| {
-                        err(ErrorCode::Internal, format!("config.toml not saved: {e}"))
-                    })
-                });
-        if let Err(e) = saved {
-            // The invite may be kept already: the publisher follows the keyring.
-            self.reconcile();
-            return Err(e);
-        }
+        self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))?;
+        self.deps()
+            .config
+            .save(&prefs)
+            .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))?;
         self.state().note(
             LogLevel::Info,
             if paused {
@@ -1670,8 +1730,7 @@ impl RelayHost {
                 )
             },
         );
-        self.reconcile();
-        Ok(self.status())
+        Ok(())
     }
 }
 
