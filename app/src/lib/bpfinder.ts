@@ -1,7 +1,8 @@
 /**
- * Blueprint finder (addendum §7.19): search, facet filters with counts, sort and group over the
- * rows of `blueprint_finder` (the build's catalogue with every channel's owners). Pure: the screen
- * keeps the prefs (per channel, in localStorage) and renders the view.
+ * Blueprint finder (addendum §7.19): search, facet filters with counts, sort and the Collection's
+ * grouping by category over the rows of `blueprint_finder` (the build's catalogue with every
+ * channel's owners). Pure: the screen keeps the prefs (per channel, in localStorage) and renders
+ * the view.
  *
  * Facet counts follow the usual rule: a facet's numbers apply every other filter but its own, so
  * a count says what you get when you add that value. "Owned" / "Missing" mean owned / not owned
@@ -14,19 +15,16 @@
  * Missing-for count is what the view gives with that character added. "Missions" sorts rows by
  * how missions award them (guaranteed, from a guaranteed pool, by chance, not from missions, not
  * known) and "Reputation" by the factions those missions pay. Both only count the missions of the
- * channels in view (or picked).
- *
- * Group by "Mission" turns the table around: one group per mission with the blueprints it can
- * award (a blueprint sits under each of its missions), and each header says how many of them
- * are owned and how many are still needed. Those two numbers ignore the owned toggle, so
- * "Missing" + Mission lists the missions worth running with what each still has for you.
+ * channels in view (or picked). The Plan's mission list (one entry per mission, what it still
+ * has for you) is in `bpmissions.ts`.
  */
 import type { BlueprintEarn, BlueprintFinder, BlueprintKind, BlueprintMission, BlueprintOwner, BlueprintRow } from './contract/types';
 
 export type OwnedFilter = 'all' | 'owned' | 'missing';
-export type SortKey = 'name' | 'kind' | 'manufacturer' | 'size' | 'acquired' | 'source' | 'owners';
-export type GroupKey = 'none' | 'kind' | 'manufacturer' | 'character' | 'mission';
+export type SortKey = 'name' | 'kind' | 'manufacturer' | 'size' | 'acquired' | 'source' | 'owners' | 'best' | 'missions';
 export type Scope = 'channel' | 'all';
+/** The Plan view's list: blueprints, or the missions that award them. */
+export type PlanList = 'blueprints' | 'missions';
 export type FacetId = 'kind' | 'type' | 'manufacturer' | 'size' | 'source' | 'character' | 'missing' | 'channel' | 'earn' | 'faction';
 
 /** Owner id of the unattributed set (core `finder::UNATTRIBUTED`; also in mock-finder.ts). */
@@ -53,7 +51,8 @@ export interface FinderPrefs {
   faction: string[];
   sort: SortKey;
   desc: boolean;
-  group: GroupKey;
+  /** The Plan view's list. */
+  plan: PlanList;
 }
 
 export const DEFAULT_PREFS: FinderPrefs = {
@@ -72,26 +71,28 @@ export const DEFAULT_PREFS: FinderPrefs = {
   faction: [],
   sort: 'name',
   desc: false,
-  group: 'none',
+  plan: 'blueprints',
 };
 
+/**
+ * Sort orders. The labels are the Blueprints table's column headers where a column sorts by it
+ * (Blueprint, Type, Owned by, Best way to get it, Missions), so the Sort control and the headers
+ * name one sort the same way.
+ */
 export const SORTS: { id: SortKey; label: string }[] = [
-  { id: 'name', label: 'Name' },
-  { id: 'kind', label: 'Category' },
-  { id: 'manufacturer', label: 'Manufacturer' },
+  { id: 'name', label: 'Blueprint' },
+  { id: 'kind', label: 'Type' },
+  { id: 'owners', label: 'Owned by' },
+  { id: 'best', label: 'Best way to get it' },
+  { id: 'missions', label: 'Missions' },
+  { id: 'manufacturer', label: 'Maker' },
   { id: 'size', label: 'Size / grade' },
   { id: 'acquired', label: 'Acquired' },
   { id: 'source', label: 'Source' },
-  { id: 'owners', label: 'Owned by' },
 ];
 
-export const GROUPS: { id: GroupKey; label: string }[] = [
-  { id: 'none', label: 'No groups' },
-  { id: 'kind', label: 'Category' },
-  { id: 'manufacturer', label: 'Manufacturer' },
-  { id: 'character', label: 'Character' },
-  { id: 'mission', label: 'Mission' },
-];
+/** Sorts whose first click lists the most first (most owners, newest acquired). */
+export const firstDesc = (k: SortKey) => k === 'owners' || k === 'acquired';
 
 export const KINDS: { id: BlueprintKind; label: string }[] = [
   { id: 'ship-component', label: 'Ship component' },
@@ -159,6 +160,35 @@ export function earnId(list: BlueprintEarn[] | null): string {
   if (list.some((e) => e.award === 'guaranteed')) return 'guaranteed';
   return list.some((e) => e.award === 'guaranteed-pool') ? 'pool' : 'chance';
 }
+/** A `25%` / `17%` wording as 0..1; null for anything else (`Some variants only`). */
+export function pctOf(s: string | null | undefined): number | null {
+  const m = s ? /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(s) : null;
+  return m ? Math.min(1, Number(m[1]) / 100) : null;
+}
+/**
+ * The chance one completion awards this blueprint, 0..1, when the data says it: guaranteed is
+ * 1; a pool is the pool's odds (`Guaranteed` or `25%`) times this blueprint's share of the draws
+ * (`pick`, else 1 of the pool's size when that is one number). Null when either is not known
+ * (`Some variants only`, a `4–6` pool without weights).
+ */
+export function perRun(e: Pick<BlueprintEarn, 'award' | 'odds' | 'pool' | 'pick'>): number | null {
+  if (e.award === 'guaranteed') return 1;
+  const odds = /^guaranteed$/i.test(e.odds.trim()) ? 1 : pctOf(e.odds);
+  const size = /^\d+$/.test(e.pool.trim()) ? Number(e.pool) : null;
+  const share = pctOf(e.pick) ?? (size ? 1 / size : null);
+  return odds === null || share === null ? null : odds * share;
+}
+const AWARD_RANK: Record<BlueprintEarn['award'], number> = { guaranteed: 3, 'guaranteed-pool': 2, chance: 1 };
+/** How sure one entry is, higher = surer: the kind of award first, then the chance per run. */
+export const earnRank = (e: BlueprintEarn) => AWARD_RANK[e.award] + (perRun(e) ?? 0) * 0.999;
+/** A row's surest entry as a number (the "Best way to get it" sort): -1 none, -2 not known. */
+export function earnScore(list: BlueprintEarn[] | null): number {
+  if (list === null) return -2;
+  if (!list.length) return -1;
+  return Math.max(...list.map(earnRank));
+}
+/** Missions (distinct) of these entries; null when not known. */
+export const missionCount = (list: BlueprintEarn[] | null): number | null => (list === null ? null : new Set(list.map((e) => e.mission)).size);
 /** The mission an earn entry names (null when the index is off the table). */
 export const missionOf = (data: Pick<BlueprintFinder, 'missions'>, e: BlueprintEarn): BlueprintMission | null => (Array.isArray(data.missions) ? (data.missions[e.mission] ?? null) : null);
 /** Reputation facet ids of a mission: its factions, or `none`. */
@@ -200,19 +230,9 @@ export function parsePrefs(raw: string | null): FinderPrefs {
     faction: strings(o.faction),
     sort: oneOf(o.sort, SORTS.map((s) => s.id), d.sort),
     desc: o.desc === true,
-    group: oneOf(o.group, GROUPS.map((g) => g.id), d.group),
+    // An older stored `group` is ignored.
+    plan: oneOf(o.plan, ['blueprints', 'missions'] as const, d.plan),
   };
-}
-
-/** Number of active filters (search, owned toggle and every facet value). */
-/** Channel picks only count in the All channels view (the one-channel view ignores them). */
-export function activeFilters(p: FinderPrefs, allChannels = true): number {
-  return (p.search.trim() ? 1 : 0) + (p.owned !== DEFAULT_PREFS.owned ? 1 : 0) + FACETS.reduce((n, f) => n + (f === 'channel' && !allChannels ? 0 : p[f].length), 0);
-}
-
-/** Every filter back to its default; sort, group and scope stay. */
-export function clearFilters(p: FinderPrefs): FinderPrefs {
-  return { ...p, search: '', owned: DEFAULT_PREFS.owned, kind: [], type: [], manufacturer: [], size: [], source: [], character: [], missing: [], channel: [], earn: [], faction: [] };
 }
 
 export function toggle(p: FinderPrefs, f: FacetId, id: string): FinderPrefs {
@@ -237,19 +257,40 @@ function subsequence(needle: string, hay: string): boolean {
   return i === needle.length;
 }
 
+// Rows are replaced whole on every load, so the folded text of one row object never goes stale.
+const ownCache = new WeakMap<BlueprintRow, { hay: string; compact: string }>();
+/** A row's own search text (name, record, type, maker), folded and padded: ` words `. */
+export function ownText(r: BlueprintRow): { hay: string; compact: string } {
+  let t = ownCache.get(r);
+  if (!t) ownCache.set(r, (t = { hay: ` ${fold([r.name, r.record ?? '', r.type_label ?? '', r.manufacturer_name ?? '', r.manufacturer ?? ''].join(' '))} `, compact: fold(r.name).replace(/ /g, '') }));
+  return t;
+}
+
+// Missions are replaced whole with the payload too.
+const missionCache = new WeakMap<BlueprintMission, string>();
+/** A mission's search text (`missionWords`), folded and padded: ` words `. Cached per mission. */
+export function missionFold(m: BlueprintMission): string {
+  let t = missionCache.get(m);
+  if (t === undefined) missionCache.set(m, (t = ` ${fold(missionWords(m))} `));
+  return t;
+}
+
 /**
- * 2 = every word found as text (name, record, type, maker), 1 = fuzzy (a word of 4+ letters
- * found in order in the name, gaps allowed: `scnn` finds "Synthetic Cannon"), 0 = no match.
- * `query` keeps fuzzy hits only when no row matches as text.
+ * 3 = every word found in the blueprint's own text (name, record, type, maker); 2 = every word
+ * found as text, some only in `more` (the folded text of the missions that award it, so a
+ * mission's name finds its blueprints); 1 = fuzzy (a word of 4+ letters found in order in the
+ * name, gaps allowed: `scnn` finds "Synthetic Cannon"); 0 = no match. While searching, higher
+ * scores list first, so the blueprint typed comes before the ones only its mission's title
+ * names. `query` keeps fuzzy hits only when no row matches as text.
  */
-export function matchScore(r: BlueprintRow, words: string[]): number {
-  if (!words.length) return 2;
-  const hay = ` ${fold([r.name, r.record ?? '', r.type_label ?? '', r.manufacturer_name ?? '', r.manufacturer ?? ''].join(' '))} `;
-  const compact = fold(r.name).replace(/ /g, '');
-  let score = 2;
+export function matchScore(r: BlueprintRow, words: string[], more = ''): number {
+  if (!words.length) return 3;
+  const { hay, compact } = ownText(r);
+  let score = 3;
   for (const w of words) {
     if (hay.includes(w)) continue;
-    if (w.length >= 4 && subsequence(w, compact)) score = 1;
+    if (more.includes(w)) score = Math.min(score, 2);
+    else if (w.length >= 4 && subsequence(w, compact)) score = 1;
     else return 0;
   }
   return score;
@@ -268,29 +309,18 @@ export interface Group {
   id: string;
   label: string;
   rows: BlueprintRow[];
-  /**
-   * Mission groups: of the blueprints the mission awards that pass every filter but the owned
-   * toggle, how many the characters in view own and how many they lack.
-   */
-  have?: number;
-  need?: number;
 }
 
-/** Group ids of the rows no mission awards, and of those whose missions are not known. */
-export const NO_MISSION = 'none';
-export const MISSION_UNKNOWN = 'unknown';
-/** Group id of a mission: by what it is, not its index (collapsed groups outlive a build). */
+/** Id of a mission: by what it is, not its index (a selection outlives a reload). */
 export const missionGroupId = (m: BlueprintMission) => `m:${m.title ?? ''}|${m.record}|${m.generator}`;
 
 export interface FinderView {
   /** Matching rows, sorted. */
   rows: BlueprintRow[];
-  /** With a group-by: the rows per group (a row can sit in several character groups). */
+  /** With `byKind`: the rows per category. */
   groups: Group[] | null;
   facets: Record<FacetId, FacetValue[]>;
   owned: Record<OwnedFilter, number>;
-  /** Of the "missing" ones: maybe owned (an ambiguous owned name could be this blueprint). */
-  maybe: number;
   /** Rows in view before any filter. */
   total: number;
 }
@@ -299,58 +329,115 @@ export interface ViewCtx {
   /** Channels in view (the current one, or all). */
   channels: string[];
   characterName: (id: string) => string;
+  /** Group the rows by category (the Collection). */
+  byKind?: boolean;
 }
+
+/** A mission's search text: its title, the factions it pays reputation with and its systems. */
+export const missionWords = (m: BlueprintMission): string => [missionTitle(m), ...m.reputation, ...m.systems].join(' ');
+
+/** The folded search text of the missions of these earn entries (titles, factions, systems). */
+export const missionText = (data: Pick<BlueprintFinder, 'missions'>, earn: BlueprintEarn[] | null): string =>
+  (earn ?? [])
+    .map((e) => missionOf(data, e))
+    .filter((m): m is BlueprintMission => m !== null)
+    .map(missionFold)
+    .join('');
 
 /** Owners on the channels in view and (when set) the picked channels. */
 function scoped(r: BlueprintRow, chans: Set<string>): BlueprintOwner[] {
   return r.owners.filter((o) => chans.has(o.channel));
 }
 
-export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): FinderView {
+/** The rows of these channels: in one of their builds, or owned on one of them. */
+export function rowsInView(data: Pick<BlueprintFinder, 'rows'>, chans: ReadonlySet<string>): BlueprintRow[] {
+  return (Array.isArray(data.rows) ? data.rows : []).filter((r) => r.channels.some((c) => chans.has(c)) || r.owners.some((o) => chans.has(o.channel)));
+}
+
+interface Eval {
+  r: BlueprintRow;
+  score: number;
+  own: BlueprintOwner[];
+  owners: Set<string>;
+  earn: BlueprintEarn[] | null;
+  factions: Set<string>;
+  byChars: BlueprintOwner[];
+  pass: Record<FacetId, boolean>;
+  ownedOk: boolean;
+  ownedAny: boolean;
+}
+
+/** The prefs read once per query: channels, characters, search words. */
+function scope(p: FinderPrefs, ctx: ViewCtx) {
   const inView = new Set(ctx.channels);
   const picked = new Set(p.channel.filter((c) => inView.has(c)));
-  const chans = picked.size ? picked : inView;
-  const chars = new Set(p.character);
-  const lacking = new Set(p.missing);
-  const words = fold(p.search).split(' ').filter(Boolean);
-  // Missions count on the channels in view (or picked), like ownership.
-  const factionsOf = (list: BlueprintEarn[] | null) => new Set((list ?? []).flatMap((e) => factionIds(missionOf(data, e))));
-  const rows = (Array.isArray(data.rows) ? data.rows : []).filter((r) => r.channels.some((c) => inView.has(c)) || r.owners.some((o) => inView.has(o.channel)));
+  return { inView, picked, chans: picked.size ? picked : inView, chars: new Set(p.character), lacking: new Set(p.missing), words: fold(p.search).split(' ').filter(Boolean) };
+}
 
-  type Eval = { r: BlueprintRow; score: number; own: BlueprintOwner[]; owners: Set<string>; earn: BlueprintEarn[] | null; factions: Set<string>; byChars: BlueprintOwner[]; pass: Record<FacetId, boolean>; ownedOk: boolean; ownedAny: boolean; maybe: boolean };
+/** One row against the prefs: its search score, each facet's verdict and the owned toggle's. */
+function evaluate(data: BlueprintFinder, p: FinderPrefs, s: ReturnType<typeof scope>, r: BlueprintRow): Eval {
+  const { picked, chans, chars, lacking, words } = s;
+  // Missions count on the channels in view (or picked), like ownership.
+  const earn = earnFor(r, chans);
+  const score = matchScore(r, words, words.length ? missionText(data, earn) : '');
+  const own = scoped(r, chans);
+  const byChars = chars.size ? own.filter((o) => chars.has(o.character)) : own;
+  const ownedAny = byChars.length > 0;
+  const srcs = new Set(byChars.flatMap((o) => o.sources.map(sourceId)));
+  const inChan = r.channels.some((c) => chans.has(c)) || own.length > 0;
+  const owners = new Set(own.map((o) => o.character));
+  const factions = new Set((earn ?? []).flatMap((e) => factionIds(missionOf(data, e))));
+  const pass: Record<FacetId, boolean> = {
+    kind: !p.kind.length || p.kind.includes(r.kind),
+    type: !p.type.length || (r.type_label !== null && p.type.includes(r.type_label)),
+    manufacturer: !p.manufacturer.length || p.manufacturer.includes(makerId(r)),
+    size: !p.size.length || p.size.includes(sizeId(r)),
+    source: !p.source.length || p.source.some((s) => srcs.has(s)),
+    // Characters say whose ownership counts; the owned toggle filters by it.
+    character: true,
+    // Missing for: none of these characters owns it (any source).
+    missing: ![...lacking].some((c) => owners.has(c)),
+    channel: !picked.size || inChan,
+    earn: !p.earn.length || p.earn.includes(earnId(earn)),
+    faction: !p.faction.length || [...factions].some((g) => p.faction.includes(g)),
+  };
+  // Maybe owned counts as not owned.
+  const ownedOk = p.owned === 'all' || (p.owned === 'owned' ? ownedAny : !ownedAny);
+  return { r, score, own, owners, earn, factions, byChars, pass, ownedOk, ownedAny };
+}
+
+const passAll = (e: Eval, except?: FacetId) => FACETS.every((f) => f === except || e.pass[f]);
+
+/**
+ * Prefs that show the row `key` (a jump to another blueprint): only what hides it is cleared,
+ * the search, a facet, the owned toggle or Missing for; the characters whose ownership counts
+ * stay. The same prefs when it is listed already (or not in view at all).
+ */
+export function revealPrefs(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx, key: string): FinderPrefs {
+  const shows = (q: FinderPrefs) => query(data, q, ctx).rows.some((r) => r.key === key);
+  const r = (Array.isArray(data.rows) ? data.rows : []).find((x) => x.key === key);
+  if (!r || shows(p)) return p;
+  const e = evaluate(data, p, scope(p, ctx), r);
+  let q: FinderPrefs = { ...p };
+  if (!e.score) q.search = '';
+  for (const f of FACETS) if (!e.pass[f]) q = { ...q, [f]: [] };
+  if (!e.ownedOk) q.owned = 'all';
+  // A fuzzy hit hidden by text hits: the search goes too.
+  if (!shows(q) && q.search) q.search = '';
+  return q;
+}
+
+export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): FinderView {
+  const s = scope(p, ctx);
+  const { inView, chars } = s;
+  const rows = rowsInView(data, inView);
   let evals: Eval[] = [];
   for (const r of rows) {
-    const score = matchScore(r, words);
-    if (!score) continue;
-    const own = scoped(r, chans);
-    const byChars = chars.size ? own.filter((o) => chars.has(o.character)) : own;
-    const ownedAny = byChars.length > 0;
-    const srcs = new Set(byChars.flatMap((o) => o.sources.map(sourceId)));
-    const inChan = r.channels.some((c) => chans.has(c)) || own.length > 0;
-    const owners = new Set(own.map((o) => o.character));
-    const earn = earnFor(r, chans);
-    const factions = factionsOf(earn);
-    const pass: Record<FacetId, boolean> = {
-      kind: !p.kind.length || p.kind.includes(r.kind),
-      type: !p.type.length || (r.type_label !== null && p.type.includes(r.type_label)),
-      manufacturer: !p.manufacturer.length || p.manufacturer.includes(makerId(r)),
-      size: !p.size.length || p.size.includes(sizeId(r)),
-      source: !p.source.length || p.source.some((s) => srcs.has(s)),
-      // Characters say whose ownership counts; the owned toggle filters by it.
-      character: true,
-      // Missing for: none of these characters owns it (any source).
-      missing: ![...lacking].some((c) => owners.has(c)),
-      channel: !picked.size || inChan,
-      earn: !p.earn.length || p.earn.includes(earnId(earn)),
-      faction: !p.faction.length || [...factions].some((g) => p.faction.includes(g)),
-    };
-    const ownedOk = p.owned === 'all' || (p.owned === 'owned' ? ownedAny : !ownedAny);
-    const maybe = !ownedAny && r.maybe.some((o) => chans.has(o.channel) && (!chars.size || chars.has(o.character)));
-    evals.push({ r, score, own, owners, earn, factions, byChars, pass, ownedOk, ownedAny, maybe });
+    const e = evaluate(data, p, s, r);
+    if (e.score) evals.push(e);
   }
   // Letters-in-order matches only when nothing matches as text.
-  if (evals.some((e) => e.score === 2)) evals = evals.filter((e) => e.score === 2);
-  const passAll = (e: Eval, except?: FacetId) => FACETS.every((f) => f === except || e.pass[f]);
+  if (evals.some((e) => e.score >= 2)) evals = evals.filter((e) => e.score >= 2);
 
   // Facet counts: every other filter applies (the owned toggle too).
   const counts: Record<FacetId, Map<string, number>> = Object.fromEntries(FACETS.map((f) => [f, new Map()])) as Record<FacetId, Map<string, number>>;
@@ -397,13 +484,11 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
     }
   }
   const owned: Record<OwnedFilter, number> = { all: 0, owned: 0, missing: 0 };
-  let maybeN = 0;
   for (const e of evals) {
     if (!passAll(e)) continue;
     owned.all++;
     if (e.ownedAny) owned.owned++;
     else owned.missing++;
-    if (e.maybe) maybeN++;
   }
 
   const labels: Record<FacetId, (id: string) => string> = {
@@ -446,8 +531,8 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
   }
 
   const hits = evals.filter((e) => e.ownedOk && passAll(e));
-  const sorted = sortRows(hits, p, words.length > 0);
-  return { rows: sorted.map((e) => e.r), groups: groupRows(sorted, p, ctx, data, evals.filter((e) => passAll(e))), facets, owned, maybe: maybeN, total: rows.length };
+  const sorted = sortRows(hits, p, s.words.length > 0);
+  return { rows: sorted.map((e) => e.r), groups: ctx.byKind ? byKind(sorted) : null, facets, owned, total: rows.length };
 }
 
 const cmp = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
@@ -462,7 +547,6 @@ interface Sortable {
   byChars: BlueprintOwner[];
   /** Its missions on the channels in view; null = not known. */
   earn: BlueprintEarn[] | null;
-  ownedAny: boolean;
 }
 
 /** Earliest acquired time over the owners in view. */
@@ -498,128 +582,23 @@ function sortRows<E extends Sortable>(list: E[], p: FinderPrefs, searching: bool
       return nulls(s(a), s(b), (x, y) => x - y) || name(a, b);
     },
     owners: (a, b) => dir * (ownerCount(a.byChars) - ownerCount(b.byChars)) || name(a, b),
+    // Surest first (desc: least sure first); not known last in both directions.
+    best: (a, b) => nulls(a.earn === null ? null : earnScore(a.earn), b.earn === null ? null : earnScore(b.earn), (x, y) => y - x) || name(a, b),
+    // Most missions first.
+    missions: (a, b) => nulls(missionCount(a.earn), missionCount(b.earn), (x, y) => y - x) || name(a, b),
   };
   const f = by[p.sort];
-  // While searching, word hits come before fuzzy ones.
+  // While searching, the blueprint's own text first, then mission-title hits, then fuzzy ones.
   return [...list].sort((a, b) => (searching ? b.score - a.score : 0) || f(a, b));
 }
 
-/** The mission groups of a row: its missions, or the one "none" / "not known" group. */
-function missionGroups(data: Pick<BlueprintFinder, 'missions'>, earn: BlueprintEarn[] | null): { id: string; label: string }[] {
-  if (earn === null) return [{ id: MISSION_UNKNOWN, label: 'Missions not known' }];
-  const out = new Map<string, string>();
-  for (const e of earn) {
-    const mi = missionOf(data, e);
-    if (mi) out.set(missionGroupId(mi), missionTitle(mi));
-  }
-  if (!out.size) return [{ id: NO_MISSION, label: 'Not from missions' }];
-  return [...out].map(([id, label]) => ({ id, label }));
-}
-
-/** `all`: the rows that pass every filter but the owned toggle (mission have / need counts). */
-function groupRows(list: Sortable[], p: FinderPrefs, ctx: ViewCtx, data: Pick<BlueprintFinder, 'missions'>, all: Sortable[]): Group[] | null {
-  if (p.group === 'none') return null;
+/** The rows per category, in the categories' usual order (each in the list's order). */
+function byKind(list: Sortable[]): Group[] {
   const m = new Map<string, Group>();
-  const add = (id: string, label: string, r: BlueprintRow) => {
-    let g = m.get(id);
-    if (!g) m.set(id, (g = { id, label, rows: [] }));
+  for (const { r } of list) {
+    let g = m.get(r.kind);
+    if (!g) m.set(r.kind, (g = { id: r.kind, label: kindLabel(r.kind), rows: [] }));
     g.rows.push(r);
-  };
-  if (p.group === 'mission') {
-    for (const e of list) for (const g of missionGroups(data, e.earn)) add(g.id, g.label, e.r);
-    for (const g of m.values()) [g.have, g.need] = [0, 0];
-    for (const e of all) {
-      for (const { id } of missionGroups(data, e.earn)) {
-        const g = m.get(id);
-        if (!g) continue;
-        if (e.ownedAny) g.have = (g.have ?? 0) + 1;
-        else g.need = (g.need ?? 0) + 1;
-      }
-    }
-    const last = (g: Group) => (g.id === MISSION_UNKNOWN ? 2 : g.id === NO_MISSION ? 1 : 0);
-    return [...m.values()].sort((a, b) => last(a) - last(b) || cmp(a.label, b.label) || cmp(a.id, b.id));
   }
-  for (const e of list) {
-    if (p.group === 'kind') add(e.r.kind, kindLabel(e.r.kind), e.r);
-    else if (p.group === 'manufacturer') add(makerId(e.r), makerLabel(e.r), e.r);
-    else {
-      const who = [...new Set(e.byChars.map((o) => o.character))];
-      if (!who.length) add('', 'Not owned', e.r);
-      for (const c of who) add(c, ctx.characterName(c), e.r);
-    }
-  }
-  const groups = [...m.values()];
-  if (p.group === 'kind') groups.sort((a, b) => (KIND_RANK.get(a.id as BlueprintKind) ?? 99) - (KIND_RANK.get(b.id as BlueprintKind) ?? 99));
-  else groups.sort((a, b) => (a.id === '' || a.id === 'none' ? 1 : 0) - (b.id === '' || b.id === 'none' ? 1 : 0) || cmp(a.label, b.label));
-  return groups;
-}
-
-// Paging ------------------------------------------------------------------------------------
-
-/** A line of the finder table: a group header (`row` null) or a blueprint. */
-export interface ShownRow {
-  group: string | null;
-  label: string | null;
-  /** Rows of the group (headers only). */
-  count: number;
-  /** The group is collapsed (headers only). */
-  collapsed: boolean;
-  row: BlueprintRow | null;
-  /** Mission group headers: blueprints of the mission owned / still needed. */
-  have?: number;
-  need?: number;
-}
-
-/**
- * The first `limit` rows of the view ("Show 200 more" pages them). With groups, every group in
- * reach gets its header; a collapsed group shows only its header and its rows neither count
- * toward the limit nor toward `total`, so the paging button only counts what expanding it shows.
- */
-export function pageRows(v: Pick<FinderView, 'rows' | 'groups'>, limit: number, collapsed: ReadonlySet<string> = new Set()): { lines: ShownRow[]; total: number } {
-  const lines: ShownRow[] = [];
-  if (!v.groups) return { lines: v.rows.slice(0, limit).map((row) => ({ group: null, label: null, count: 0, collapsed: false, row })), total: v.rows.length };
-  let n = 0;
-  let total = 0;
-  // Once a row is cut off, later groups wait for "Show more" (headers included).
-  let cut = false;
-  for (const g of v.groups) {
-    const shut = collapsed.has(g.id);
-    if (!shut) total += g.rows.length;
-    if (cut || (!shut && n >= limit)) {
-      cut ||= !shut && g.rows.length > 0;
-      continue;
-    }
-    lines.push({ group: g.id, label: g.label, count: g.rows.length, collapsed: shut, row: null, ...(g.have === undefined ? {} : { have: g.have, need: g.need ?? 0 }) });
-    if (shut) continue;
-    for (const r of g.rows) {
-      if (n >= limit) {
-        cut = true;
-        break;
-      }
-      n++;
-      lines.push({ group: g.id, label: null, count: 0, collapsed: false, row: r });
-    }
-  }
-  return { lines, total };
-}
-
-/**
- * Matches only in collapsed groups (a row in an expanded group too is in view), and the
- * collapsed groups that hold them: a search or filter can then say "N matches in collapsed
- * groups" and expand just those.
- */
-export function hiddenMatches(v: Pick<FinderView, 'groups'>, collapsed: ReadonlySet<string>): { count: number; groups: string[] } {
-  if (!v.groups) return { count: 0, groups: [] };
-  const seen = new Set<string>();
-  for (const g of v.groups) if (!collapsed.has(g.id)) for (const r of g.rows) seen.add(r.key);
-  const hidden = new Set<string>();
-  const groups: string[] = [];
-  for (const g of v.groups) {
-    if (!collapsed.has(g.id)) continue;
-    const mine = g.rows.filter((r) => !seen.has(r.key));
-    if (!mine.length) continue;
-    groups.push(g.id);
-    for (const r of mine) hidden.add(r.key);
-  }
-  return { count: hidden.size, groups };
+  return [...m.values()].sort((a, b) => (KIND_RANK.get(a.id as BlueprintKind) ?? 99) - (KIND_RANK.get(b.id as BlueprintKind) ?? 99));
 }

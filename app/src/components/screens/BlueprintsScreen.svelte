@@ -1,15 +1,16 @@
 <script lang="ts">
   /**
-   * Blueprints (addendum §3-5, §7.19): which character's set drives the [Owned] tags (auto / one
-   * character / any of them), the blueprint finder (the build's catalogue with every character's
-   * ownership, per channel or all channels side by side), Smart Citizen import, and StarOrg
-   * pull/push (disabled with the reason when StarOrg is off or not signed in). The finder and the
-   * markers load on their own: they need neither the characters nor the StarOrg status, so they
-   * do not wait for the log scan. The finder reloads after an import, pull or rescan (`tick`).
+   * Blueprints (addendum §3-5, §7.19): the blueprint finder owns the page (All, Owned and Not
+   * owned; search; Table, Collection and Plan views). Its "…" menu opens the Smart Citizen import
+   * and the ownership sources, one section below the finder, closed unless this viewer opened it
+   * (remembered): which character's set drives the [Owned] tags (auto / one character / any of
+   * them), re-scan and re-import, StarOrg pull/push (disabled with the reason when StarOrg is off
+   * or not signed in) and the in-game markers. The finder and the markers load on their own:
+   * they need neither the characters nor the StarOrg status, so they do not wait for the log
+   * scan. The finder reloads after an import, pull or rescan (`tick`).
    */
   import Upload from '@lucide/svelte/icons/upload';
   import Download from '@lucide/svelte/icons/download';
-  import FileInput from '@lucide/svelte/icons/file-input';
   import CloudOff from '@lucide/svelte/icons/cloud-off';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
@@ -29,9 +30,29 @@
   import CollapsibleCard from '@/components/common/CollapsibleCard.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { CharacterMode, CharactersView, StarOrgStatus, SyncReport } from '@/lib/contract/types';
+  import { loadOpen, saveOpen } from '@/lib/cardopen';
   import { fmtDateTime } from '@/lib/format';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
+  import { cn } from '@/lib/utils';
+  import { tick as nextTick } from 'svelte';
+
+  /** The ownership sources section: closed unless this viewer opened it. */
+  const SOURCES_KEY = 'starorg.blueprints.sources.open';
+  const store = typeof localStorage === 'undefined' ? null : localStorage;
+  let sourcesOpen = $state(loadOpen(store, SOURCES_KEY, false));
+  let sourcesEl = $state<HTMLElement | null>(null);
+  function setSources(open: boolean) {
+    sourcesOpen = open;
+    saveOpen(store, SOURCES_KEY, open);
+  }
+  /** Opens the section and brings it (or its character card) into view: the finder's "…" menu and empty Owned list point here. */
+  async function showSources(at: 'top' | 'characters' = 'top') {
+    setSources(true);
+    await nextTick();
+    const el = at === 'characters' ? (document.getElementById('bp-characters') ?? sourcesEl) : sourcesEl;
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
 
   let view = $state<CharactersView | null>(null);
   let starorg = $state<StarOrgStatus | null>(null);
@@ -129,17 +150,17 @@
 </script>
 
 {#if !app.target}
-  <div class="grid gap-3"><Skeleton class="h-28 w-full" /><Skeleton class="h-64 w-full" /></div>
+  <div class="grid gap-3"><Skeleton class="h-10 w-full" /><Skeleton class="h-96 w-full" /></div>
 {:else}
   {@const v = view}
   {@const hint = v && v.active.mode === 'auto' ? (fallbackHint(v.characters, v.active.resolved, v.active.fallback_from) ?? largerHint(v.characters, v.active.resolved, v.active.larger)) : null}
-  <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+  <div class="grid gap-3">
     {#if error}
-      <div class="xl:col-span-2"><ErrorState title="Could not read characters" {error} onretry={() => tick++} /></div>
+      <ErrorState title="Could not read characters" {error} onretry={() => tick++} />
     {/if}
-    <!-- Warnings sit outside every card: they stay in view when the cards are collapsed. -->
+    <!-- Warnings sit above the finder: they stay in view whatever is open. -->
     {#if v?.notice}
-      <Alert.Root variant="warning" class="xl:col-span-2">
+      <Alert.Root variant="warning">
         <TriangleAlert aria-hidden="true" />
         <Alert.Title>Two characters, one name</Alert.Title>
         <Alert.Description>
@@ -149,7 +170,7 @@
       </Alert.Root>
     {/if}
     {#if hint}
-      <Alert.Root variant="warning" class="xl:col-span-2">
+      <Alert.Root variant="warning">
         <Info aria-hidden="true" />
         <Alert.Title>Check whose blueprints are marked</Alert.Title>
         <Alert.Description>
@@ -158,23 +179,28 @@
         </Alert.Description>
       </Alert.Root>
     {/if}
-    <CollapsibleCard key="blueprints.finder" class="min-w-0 xl:col-span-2">
-      <Card.Header>
-        <Card.Title>Blueprints</Card.Title>
-        <Card.Description>Every blueprint of the build and who owns it. Kept per character and per channel; PTU progress is not LIVE progress.</Card.Description>
-        <Card.Action>
-          <Button variant="outline" size="sm" disabled={!v} onclick={() => (importing = true)}><FileInput aria-hidden="true" /> Import from Smart Citizen</Button>
-        </Card.Action>
-      </Card.Header>
-      <Card.Content>
-        <BlueprintFinder target={app.target} channels={channelNames} rev={finderRev} bind:picked />
-      </Card.Content>
-    </CollapsibleCard>
 
+    <BlueprintFinder
+      target={app.target}
+      channels={channelNames}
+      rev={finderRev}
+      bind:picked
+      tagsUse={v ? `${v.active.mode === 'union' ? `any of ${v.characters.length} characters` : name(v.active.resolved)} on ${v.channel}` : null}
+      onimport={v ? () => (importing = true) : undefined}
+      onsources={() => showSources()}
+      oncharacters={() => showSources('characters')}
+    />
+
+    <section id="bp-sources" bind:this={sourcesEl} aria-label="Ownership sources" class={cn('grid scroll-mt-3 gap-3 xl:grid-cols-2', !sourcesOpen && 'hidden')}>
+      <h2 class="text-muted-foreground flex items-center justify-between text-[11.5px] font-medium tracking-wide uppercase xl:col-span-2">
+        Ownership sources
+        <Button variant="ghost" size="sm" class="normal-case" onclick={() => setSources(false)}>Hide</Button>
+      </h2>
+      {#if v}<p class="text-muted-foreground text-[12px] xl:col-span-2">[Owned] tags on <ChannelBadge channel={v.channel} /> use <span class="text-foreground font-medium">{v.active.mode === 'union' ? `any of ${v.characters.length} characters` : name(v.active.resolved)}</span> · kept per character and channel; PTU progress is not LIVE progress.</p>{/if}
     {#if !v}
       {#if !error}<Skeleton class="h-28 w-full" /><Skeleton class="h-28 w-full" />{/if}
     {:else}
-      <CollapsibleCard key="blueprints.character" class="min-w-0">
+      <CollapsibleCard key="blueprints.character" class="min-w-0 scroll-mt-3" id="bp-characters">
         <Card.Header>
           <Card.Title class="flex items-center gap-2">Character for [Owned] tags <ChannelBadge channel={v.channel} /></Card.Title>
           <Card.Description>Which character's blueprints are marked as owned on {v.channel}. Characters come from the game logs (last scan {fmtDateTime(v.last_scan)}).</Card.Description>
@@ -201,7 +227,6 @@
       </CollapsibleCard>
 
       <CollapsibleCard key="blueprints.reimport" bare><ReimportCard target={app.target} view={v} shown={picked ?? v.active.resolved} ondone={() => tick++} /></CollapsibleCard>
-
 
       <CollapsibleCard key="blueprints.starorg">
         <Card.Header>
@@ -250,6 +275,7 @@
     {/if}
 
     <MarkersCard target={app.target} />
+    </section>
   </div>
   {#if v}
     <ImportDialog bind:open={importing} target={app.target} characters={v.characters} initial={picked ?? v.active.resolved} ondone={() => tick++} />
