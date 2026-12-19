@@ -2,8 +2,9 @@
   /**
    * The one filter row every view shares: category chips and "where from" chips (how missions
    * award it), each with what it would give; then the sort (the Table's column names) and its
-   * direction, More filters (maker, size, source, character, missing for, channel, reputation)
-   * and Clear filters.
+   * direction (or, in the Plan's Missions list, a note: that list has its own order), More
+   * filters (type, maker, size, source, character, missing for, channel, reputation) and Clear
+   * filters. Whose ownership counts (Character) is not a filter: it is not counted or cleared.
    */
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -13,7 +14,8 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import ChannelBadge from '@/components/common/ChannelBadge.svelte';
   import { TONE_VAR } from './AwardBadge.svelte';
-  import { FACETS, SORTS, type FacetId, type FinderPrefs, type FinderView } from '@/lib/bpfinder';
+  import { FACETS, SORTS, firstDesc, type FacetId, type FinderPrefs, type FinderView } from '@/lib/bpfinder';
+  import { filterCount } from '@/lib/bpdetail';
   import { WHERE_FROM } from '@/lib/bpviews';
   import type { BlueprintFinderCharacter } from '@/lib/contract/types';
   import { cn } from '@/lib/utils';
@@ -27,6 +29,7 @@
     characters,
     nFilters,
     onclear,
+    sortNote = null,
   }: {
     v: FinderView | null;
     prefs: FinderPrefs;
@@ -37,12 +40,14 @@
     /** Every facet value picked (the chips' and More filters'). */
     nFilters: number;
     onclear: () => void;
+    /** Instead of the sort: what orders the list (the Plan's Missions list). */
+    sortNote?: string | null;
   } = $props();
 
   let showMore = $state(false);
   let more = $state<Record<string, boolean>>({});
   const MORE: FacetId[] = FACETS.filter((f) => f !== 'kind' && f !== 'earn');
-  const nMore = $derived(MORE.reduce((n, f) => n + (f === 'channel' && !scopeAll ? 0 : prefs[f].length), 0));
+  const nMore = $derived(filterCount(prefs, scopeAll, MORE));
   const FACET_LABEL: Record<FacetId, string> = {
     kind: 'Category',
     type: 'Type',
@@ -65,7 +70,7 @@
 
 <div class="grid gap-2">
   <div class="flex flex-wrap items-center gap-x-1 gap-y-1.5">
-    <span class="text-muted-foreground mr-1 font-mono text-[10.5px] font-semibold tracking-[0.08em] uppercase" id="bp-f-cat">Type</span>
+    <span class="text-muted-foreground mr-1 font-mono text-[10.5px] font-semibold tracking-[0.08em] uppercase" id="bp-f-cat">Category</span>
     <div class="contents" role="group" aria-labelledby="bp-f-cat">
       {#each chips('kind') as x (x.id)}
         <button type="button" aria-pressed={x.on} class={cn(chipCls, x.on ? 'border-primary/70 bg-primary/14 text-foreground' : 'border-border text-foreground/80 hover:border-input hover:text-foreground', !x.count && !x.on && 'opacity-45')} onclick={() => flip('kind', x.id)}>
@@ -93,11 +98,15 @@
     </div>
 
     <div class="ml-auto flex items-center gap-1.5 pl-2 text-[12px]">
-      <span class="text-muted-foreground" aria-hidden="true">Sort</span>
-      <SelectField ariaLabel="Sort by" options={SORTS} value={prefs.sort} onchange={(s) => set({ sort: s, desc: false })} class="w-44" />
-      <Button variant="outline" size="icon-sm" aria-label={prefs.desc ? 'Reversed order, switch back' : 'Usual order, reverse it'} title={prefs.desc ? 'Reversed' : 'Reverse the order'} onclick={() => set({ desc: !prefs.desc })}>
-        {#if prefs.desc}<ArrowUp aria-hidden="true" />{:else}<ArrowDown aria-hidden="true" />{/if}
-      </Button>
+      {#if sortNote}
+        <span class="text-muted-foreground px-1 whitespace-nowrap">{sortNote}</span>
+      {:else}
+        <span class="text-muted-foreground" aria-hidden="true">Sort</span>
+        <SelectField ariaLabel="Sort by" options={SORTS} value={prefs.sort} onchange={(s) => set({ sort: s, desc: firstDesc(s) })} class="w-44" />
+        <Button variant="outline" size="icon-sm" aria-label={prefs.desc ? 'Reversed order, switch back' : 'Usual order, reverse it'} title={prefs.desc ? 'Reversed' : 'Reverse the order'} onclick={() => set({ desc: !prefs.desc })}>
+          {#if prefs.desc}<ArrowUp aria-hidden="true" />{:else}<ArrowDown aria-hidden="true" />{/if}
+        </Button>
+      {/if}
       <Button variant="ghost" size="sm" aria-expanded={showMore} aria-controls="bp-facets" onclick={() => (showMore = !showMore)}>
         <ListFilter aria-hidden="true" /> More filters{nMore ? ` (${nMore})` : ''}
       </Button>

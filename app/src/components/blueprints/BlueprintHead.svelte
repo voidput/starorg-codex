@@ -21,6 +21,7 @@
   const owners = $derived(ownersOf(r, ctx));
   /** "Missing for" characters who maybe own it. */
   const lacking = $derived(ctx.missing.length ? owners.filter((o) => o.maybe && ctx.missing.includes(o.id)) : []);
+  const fav = $derived(owners.some((o) => o.favorite && !o.maybe));
   const onlyIn = $derived(ctx.scopeAll && r.channels.length && r.channels.length < ctx.readChannels.length ? r.channels : []);
 </script>
 
@@ -34,6 +35,7 @@
 
 {#if inline}
   <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px]">
+    {#if fav}<Star class="text-accent-2 size-3.5" aria-label="Favourite" />{/if}
     {@render badges()}
     <span class="text-muted-foreground min-w-0"><Hl text={rowMeta(r)} q={ctx.search} /></span>
     {#if r.record}<span class="text-muted-foreground/70 min-w-0 truncate font-mono text-[10.5px]" title={r.record}>{r.record}</span>{/if}
@@ -43,7 +45,7 @@
   <header class="flex items-start gap-3">
     <div class="grid min-w-0 flex-1 gap-1">
       <div class="flex flex-wrap items-center gap-2">
-        {#if owners.some((o) => o.favorite && !o.maybe)}<Star class="text-accent-2 size-4" aria-label="Favourite" />{/if}
+        {#if fav}<Star class="text-accent-2 size-4" aria-label="Favourite" />{/if}
         <h2 {id} class={cn('text-[17px] leading-tight font-bold')}><Hl text={r.name} q={ctx.search} /></h2>
         {@render badges()}
       </div>

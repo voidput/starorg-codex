@@ -6,7 +6,7 @@
  * Pure, so `npm test` covers it (tests/bpviews.test.ts). The components stay thin.
  */
 import type { BlueprintFinder, BlueprintKind, BlueprintOwner, BlueprintRow } from './contract/types.ts';
-import { KINDS, SORTS, acquired, earnFor, earnId, earnScore, kindLabel, type FinderPrefs, type OwnedFilter, type SortKey } from './bpfinder.ts';
+import { KINDS, SORTS, acquired, earnFor, earnId, earnScore, firstDesc, fold, kindLabel, type FinderPrefs, type OwnedFilter, type SortKey } from './bpfinder.ts';
 import { AWARD_TEXT, routes, searchEntry, type Route } from './bpdetail.ts';
 
 // Views -----------------------------------------------------------------------------------------
@@ -188,8 +188,8 @@ export function missionsOf(r: BlueprintRow, chans: ReadonlySet<string>): number 
 
 // The selection ---------------------------------------------------------------------------------
 
-/** One selected blueprint for every view: kept while the list holds it, else none (never kept hidden). */
-export const keepSelection = (rows: readonly Pick<BlueprintRow, 'key'>[], sel: string | null): string | null => (sel !== null && rows.some((r) => r.key === sel) ? sel : null);
+/** One selected blueprint for every view: kept while the list holds its key, else none (never kept hidden). */
+export const keepSelection = (keys: ReadonlySet<string>, sel: string | null): string | null => (sel !== null && keys.has(sel) ? sel : null);
 
 /** Arrow keys in a list: the next / previous key (from none: the first / last), clamped. */
 export function stepKey(rows: readonly Pick<BlueprintRow, 'key'>[], from: string | null, delta: number): string | null {
@@ -214,8 +214,8 @@ export const sortLabel = (k: SortKey) => SORTS.find((s) => s.id === k)?.label ??
 /** aria-sort of a column. */
 export const ariaSort = (p: Pick<FinderPrefs, 'sort' | 'desc'>, k: SortKey): 'ascending' | 'descending' | 'none' => (p.sort !== k ? 'none' : p.desc ? 'descending' : 'ascending');
 
-/** A header click: the same column flips the direction, another sorts by it (first direction). */
-export const sortBy = (p: Pick<FinderPrefs, 'sort' | 'desc'>, k: SortKey): Pick<FinderPrefs, 'sort' | 'desc'> => (p.sort === k ? { sort: k, desc: !p.desc } : { sort: k, desc: false });
+/** A header click: the same column flips the direction, another sorts by it (most first for Owned by and Acquired). */
+export const sortBy = (p: Pick<FinderPrefs, 'sort' | 'desc'>, k: SortKey): Pick<FinderPrefs, 'sort' | 'desc'> => (p.sort === k ? { sort: k, desc: !p.desc } : { sort: k, desc: firstDesc(k) });
 
 /**
  * A windowed list of `rowH` rows where the row at `gapAfter` is followed by `gapH` more pixels
@@ -285,19 +285,36 @@ export function listSummary(rows: readonly BlueprintRow[], c: OwnCtx, earnChans:
 
 // Search highlight ------------------------------------------------------------------------------
 
-/** Words of a search for highlighting: letters and digits, lower case. */
-const words = (search: string) => search.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/**
+ * `text` folded as the search folds it (accents dropped, lower case, other signs a space), with
+ * where in `text` each folded character starts and ends, so a hit maps back onto the text.
+ */
+function foldMap(text: string): { low: string; at: number[]; to: number[] } {
+  let low = '';
+  const at: number[] = [];
+  const to: number[] = [];
+  let i = 0;
+  for (const ch of text) {
+    for (const c of fold(ch) || ' ') {
+      low += c;
+      at.push(i);
+      to.push(i + ch.length);
+    }
+    i += ch.length;
+  }
+  return { low, at, to };
+}
 
 /**
- * `text` cut into plain and matching pieces for the search's words (case-insensitive, merged
- * where they overlap). Text whose lower case changes length is returned whole (no highlight).
+ * `text` cut into plain and matching pieces for the search's words, folded the way the search
+ * folds them (case and accents ignored: "seve" marks "Sève"), merged where they overlap.
  */
 export function highlight(text: string, search: string): { t: string; hit: boolean }[] {
-  const ws = words(search);
-  const low = text.toLowerCase();
-  if (!ws.length || !text || low.length !== text.length) return [{ t: text, hit: false }];
+  const ws = fold(search).split(' ').filter(Boolean);
+  if (!ws.length || !text) return [{ t: text, hit: false }];
+  const { low, at: from, to } = foldMap(text);
   const spans: [number, number][] = [];
-  for (const w of ws) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) spans.push([i, i + w.length]);
+  for (const w of ws) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) spans.push([from[i]!, to[i + w.length - 1]!]);
   if (!spans.length) return [{ t: text, hit: false }];
   spans.sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];

@@ -4,8 +4,10 @@
    * list) and one section per category with its progress and the blueprints as tiles (owned
    * tick, empty ring or the Maybe badge, and the best way to get it). Sections fold (remembered
    * per channel) and draw their first tiles only until asked for the rest, so a catalogue of
-   * hundreds stays quick. The selected blueprint opens in a slide-over: a modal dialog that keeps
-   * the focus inside and gives it back to the tile; closing it clears the selection.
+   * hundreds stays quick. A tile (click, Enter) opens its blueprint in a slide-over: a modal
+   * dialog that keeps the focus inside and gives it back to the tile; closing it clears the
+   * selection. Coming from another view with a selection only marks its tile (no dialog opens on
+   * its own). While searching, a note offers to unfold the folded sections that hold matches.
    */
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Columns2 from '@lucide/svelte/icons/columns-2';
@@ -74,16 +76,34 @@
   let opener: HTMLElement | null = null;
   let lastKey: string | null = null;
   let root = $state<HTMLElement | null>(null);
+  /** The slide-over: opened by a tile only, never by a selection made in another view. */
+  let sliding = $state(false);
   function open(r: BlueprintRow, el: HTMLElement) {
     opener = el;
+    sliding = true;
     onselect(r.key);
   }
   $effect(() => {
     if (selected) lastKey = selected;
+    else sliding = false;
   });
-  /** The first tile (Down from the search). */
+  const tile = (key: string) => root?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
+  /** The selected tile, else the first (Down from the search, or after another view's link). */
   export function focusFirst() {
-    root?.querySelector<HTMLElement>('[data-key]')?.focus();
+    const el = (selected ? tile(selected) : null) ?? root?.querySelector<HTMLElement>('[data-key]');
+    el?.focus();
+  }
+  /** One blueprint's tile (after a close). */
+  export function focusItem(key: string) {
+    tile(key)?.focus();
+  }
+  // Folded sections that hold matches of the search.
+  const hidden = $derived(ctx.search.trim() ? groups.filter((g) => folded.includes(g.id) && g.rows.length) : []);
+  function unfold() {
+    let list = folded;
+    for (const g of hidden) list = withCollapsed(list, g.id, false);
+    changed = { key: storeKey, list };
+    writeCollapsed(storeKey, list);
   }
   const spec = (r: BlueprintRow) => [r.type_label, r.size !== null ? `S${r.size}` : r.class, r.grade, r.manufacturer ? makerLabel(r) : null].filter(Boolean).join(' · ');
 </script>
@@ -126,6 +146,14 @@
       {/each}
     </div>
   </div>
+
+  {#if hidden.length}
+    {@const n = hidden.reduce((k, g) => k + g.rows.length, 0)}
+    <p class="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-2 text-[12px]" role="status">
+      {n} match{n === 1 ? '' : 'es'} in folded section{hidden.length === 1 ? '' : 's'} ({hidden.map((g) => g.label).join(', ')}) ·
+      <button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2" onclick={unfold}>Expand</button>
+    </p>
+  {/if}
 
   {#each groups as g (g.id)}
     {@const shut = folded.includes(g.id)}
@@ -192,8 +220,8 @@
   {/each}
 </div>
 
-<Dialog.Root open={cur !== null} onOpenChange={(o) => !o && onselect(null)}>
-  {#if cur}
+<Dialog.Root open={sliding && cur !== null} onOpenChange={(o) => !o && onselect(null)}>
+  {#if sliding && cur}
     <Dialog.Content
       class="data-open:slide-in-from-right-8 top-0 right-0 left-auto flex h-full w-[min(540px,calc(100vw-48px))] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-l p-0 sm:max-w-none data-closed:zoom-out-100 data-open:zoom-in-100"
       onCloseAutoFocus={(e: Event) => {

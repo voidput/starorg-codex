@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_PREFS, MAYBE_GROUP, query, type FinderPrefs } from '../src/lib/bpfinder.ts';
-import { clearFacets, earnSections, earnSummary, filterCount, missionFacts, missionHit, missionIndex, oddsText, ownedIn, routes, rowMeta, searchEntry, siblings, unfiltered } from '../src/lib/bpdetail.ts';
+import { DEFAULT_PREFS, missionTitle, query, type FinderPrefs } from '../src/lib/bpfinder.ts';
+import { clearFacets, filterCount, missionFacts, missionIndex, oddsText, routes, rowMeta, searchEntry, siblings } from '../src/lib/bpdetail.ts';
 import type { BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintOwner, BlueprintRow } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -13,33 +13,23 @@ const sample: BlueprintFinder = samples.blueprint_finder;
 const chars = samples.list_characters.characters;
 const nameOf = (id: string) => chars.find((c: { id: string }) => c.id === id)?.name ?? id;
 const P = (over: Partial<FinderPrefs> = {}): FinderPrefs => ({ ...DEFAULT_PREFS, ...over });
-const view = (p: FinderPrefs, maybeOwned = true) => query(sample, p, { channels: ['LIVE'], characterName: nameOf, maybeOwned });
+const view = (p: FinderPrefs) => query(sample, p, { channels: ['LIVE'], characterName: nameOf });
+/** The title of the mission a search found a row by. */
+const missionHit = (data: BlueprintFinder, r: BlueprintRow, search: string) => {
+  const hit = searchEntry(data, r, search, LIVE);
+  return hit ? missionTitle(hit.mission) : null;
+};
 const names = (rows: { name: string }[]) => rows.map((r) => r.name);
 const LIVE = new Set(['LIVE']);
 const row = (name: string) => sample.rows.find((r) => r.name === name)!;
 
-test('three modes: maybe owned counts as Not owned (the page queries without the flag)', () => {
-  const v = view(P({ owned: 'all' }), false);
-  assert.deepEqual([v.owned.all, v.owned.owned, v.owned.missing, v.maybe], [40, 10, 30, 2]);
-  const missing = view(P({ owned: 'missing' }), false);
+test('three modes: maybe owned counts as Not owned', () => {
+  const v = view(P({ owned: 'all' }));
+  assert.deepEqual([v.owned.all, v.owned.owned, v.owned.missing], [40, 10, 30]);
+  const missing = view(P({ owned: 'missing' }));
   assert.equal(missing.rows.length, 30);
   assert.equal(missing.rows.filter((r) => r.maybe.length > 0 && !r.owners.some((o) => o.channel === 'LIVE')).length, 2, 'the maybe rows are in Not owned');
-  assert.ok(view(P({ owned: 'owned' }), false).rows.every((r) => r.owners.some((o) => o.channel === 'LIVE')));
-});
-
-test('Owned keeps "maybe owned" rows and counts them; without the flag it does not', () => {
-  const strict = view(P({ owned: 'owned' }), false);
-  const loose = view(P({ owned: 'owned' }));
-  assert.equal(strict.owned.owned, 10);
-  // The two blueprints an ambiguous owned name could be.
-  assert.equal(loose.owned.owned, 12);
-  assert.equal(loose.rows.length, 12);
-  const extra = loose.rows.filter((r) => !strict.rows.includes(r));
-  assert.equal(extra.length, 2);
-  assert.ok(extra.every((r) => r.maybe.length > 0));
-  // All and Missing are unchanged: Missing still lists them, flagged.
-  assert.equal(loose.owned.all, 40);
-  assert.equal(view(P({ owned: 'missing' })).rows.length, 30);
+  assert.ok(view(P({ owned: 'owned' })).rows.every((r) => r.owners.some((o) => o.channel === 'LIVE')));
 });
 
 test('search finds blueprints by the title of a mission that awards them', () => {
@@ -47,44 +37,30 @@ test('search finds blueprints by the title of a mission that awards them', () =>
   assert.equal(v.rows.length, 4);
   assert.ok(v.rows.every((r) => r.earn.some((e) => sample.missions[e.mission]!.title === 'Eliminate the Sample Warlord')));
   // The list says which mission matched; a name match needs no reason.
-  assert.equal(missionHit(sample, v.rows[0]!, 'warlord', LIVE), 'Eliminate the Sample Warlord');
-  assert.equal(missionHit(sample, row('Synthetic Rifle Mk2'), 'rifle', LIVE), null);
-  assert.equal(missionHit(sample, row('Synthetic Rifle Mk2'), '', LIVE), null);
+  assert.equal(missionHit(sample, v.rows[0]!, 'warlord'), 'Eliminate the Sample Warlord');
+  assert.equal(missionHit(sample, row('Synthetic Rifle Mk2'), 'rifle'), null);
+  assert.equal(missionHit(sample, row('Synthetic Rifle Mk2'), ''), null);
 });
 
-test('filter count and clear leave the mode and the search alone', () => {
-  const p = P({ owned: 'missing', kind: ['armor'], channel: ['PTU'], search: 'x' });
+test('filter count and clear leave the mode, the search and the Ownership pick alone', () => {
+  const p = P({ owned: 'missing', kind: ['armor'], channel: ['PTU'], search: 'x', character: ['1000000000001'] });
   assert.equal(filterCount(p, false), 1);
   assert.equal(filterCount(p, true), 2);
   assert.equal(filterCount(P({ owned: 'missing' }), false), 0, 'Not owned is a mode, not a filter');
+  assert.equal(filterCount(P({ character: ['1000000000001'] }), false), 0, 'whose ownership counts is not a filter');
   const c = clearFacets(p);
-  assert.deepEqual([c.owned, c.kind, c.channel, c.search], ['missing', [], [], 'x']);
+  assert.deepEqual([c.owned, c.kind, c.channel, c.search, c.character], ['missing', [], [], 'x', ['1000000000001']]);
   assert.equal(clearFacets(P({ owned: 'owned', earn: ['chance'] })).owned, 'owned');
-  assert.ok(unfiltered(P({ owned: 'missing' }), true));
-  assert.ok(!unfiltered(P({ search: ' rifle ' }), true));
 });
 
-test('where to get it: surest first, with plain wording and the mission facts', () => {
+test('where to get it: plain wording and the mission facts', () => {
   const mk2 = row('Synthetic Rifle Mk2');
-  const s = earnSections(sample, mk2, LIVE)!;
-  assert.deepEqual(
-    s.map((x) => [x.award, x.entries.map((e) => e.mission?.title)]),
-    [
-      ['guaranteed-pool', ['Eliminate the Sample Warlord']],
-      ['chance', ['Recover the Cargo near [Location]']],
-    ],
-  );
-  assert.equal(earnSummary(s), '2 missions: 1 from a pool, 1 by chance');
-  const e = s[0]!.entries[0]!;
+  const e = routes(sample, mk2, LIVE)![0]!;
   assert.equal(oddsText(e.earn, e.mission!.contracts), 'Blueprint reward: Guaranteed · pool of 5, 17% of the draws');
   const facts = missionFacts(e.mission!);
   assert.ok(facts.some((f) => f.label === 'System'));
   assert.ok(facts.every((f) => f.value.length > 0));
-  // Not known (contracts not read) is null; read but awarded by none is empty.
-  const visor = sample.rows.find((r) => r.record === null)!;
-  assert.equal(earnSections(sample, visor, LIVE), null);
-  assert.deepEqual(earnSections(sample, row('Synthetic Rifle Mk1'), LIVE), []);
-  assert.equal(earnSections(sample, row('Synthetic Rifle Mk1'), new Set(['PTU']))![0]!.award, 'guaranteed');
+  assert.equal(routes(sample, row('Synthetic Rifle Mk1'), new Set(['PTU']))![0]!.earn.award, 'guaranteed');
 });
 
 test('from a mission: the other blueprints it awards, surest first, to jump to', () => {
@@ -103,9 +79,6 @@ test('from a mission: the other blueprints it awards, surest first, to jump to',
 
 test('row text and ownership', () => {
   assert.match(rowMeta(row('Synthetic Cannon S3')), /^Ship weapon · .*S3/);
-  const rifle = row('Synthetic Rifle Mk1');
-  assert.ok(ownedIn(rifle, LIVE, []));
-  assert.ok(!ownedIn(rifle, LIVE, ['nobody']));
   assert.ok(names(view(P({ owned: 'owned' })).rows).includes('Synthetic Rifle Mk1'));
 });
 
@@ -145,29 +118,20 @@ test('search ranks the blueprint typed above ones only a mission title names', (
 test('"via <mission>" names the mission that has the words the blueprint lacks', () => {
   const data = synth([mk('Zulu Rifle', { earn: [earnOf(0), earnOf(1)] })], [mission('Mock Rifle Range'), mission('Falcon Hunt')]);
   const r = data.rows[0]!;
-  assert.equal(missionHit(data, r, 'falcon rifle', LIVE), 'Falcon Hunt');
-  assert.equal(missionHit(data, r, 'zulu rifle', LIVE), null, 'its own text has every word');
-  assert.equal(missionHit(data, r, 'range', LIVE), 'Mock Rifle Range');
+  assert.equal(missionHit(data, r, 'falcon rifle'), 'Falcon Hunt');
+  assert.equal(missionHit(data, r, 'zulu rifle'), null, 'its own text has every word');
+  assert.equal(missionHit(data, r, 'range'), 'Mock Rifle Range');
   // A fuzzy own-text match is no reason: a mission title with the word is.
-  assert.equal(missionHit(data, r, 'zlrf', LIVE), null);
+  assert.equal(missionHit(data, r, 'zlrf'), null);
 });
 
-test('Owned with maybe rows: grouped as maybe owned, counted in the character and channel chips', () => {
+test('Owned leaves maybe-owned rows out, and so do the character and channel numbers', () => {
   const data = synth([mk('Owned Thing', { owners: [owner('1000000000001')] }), mk('Mock Pistol', { maybe: [owner('1000000000001')] })], []);
-  const ctx = { channels: ['LIVE'], characterName: nameOf, maybeOwned: true };
-  const v = query(data, P({ owned: 'owned', group: 'character' }), ctx);
-  assert.deepEqual(
-    v.groups!.map((g) => [g.id, names(g.rows)]),
-    [
-      ['1000000000001', ['Owned Thing']],
-      [MAYBE_GROUP, ['Mock Pistol']],
-    ],
-  );
-  assert.equal(v.owned.owned, 2);
-  assert.equal(v.facets.character.find((c) => c.id === '1000000000001')!.count, 2);
-  assert.equal(v.facets.channel.find((c) => c.id === 'LIVE')!.count, 2);
-  const picked = query(data, P({ owned: 'owned', channel: ['LIVE'] }), ctx);
-  assert.equal(picked.rows.length, 2);
+  const v = query(data, P({ owned: 'owned' }), { channels: ['LIVE'], characterName: nameOf });
+  assert.deepEqual(names(v.rows), ['Owned Thing']);
+  assert.equal(v.owned.owned, 1);
+  assert.equal(v.facets.character.find((c) => c.id === '1000000000001')!.count, 1);
+  assert.equal(v.facets.channel.find((c) => c.id === 'LIVE')!.count, 1);
 });
 
 test('how to get it: one list, surest first, with the chance per completion', () => {
@@ -193,5 +157,5 @@ test('search also finds a blueprint by the faction or the system of a mission th
   assert.deepEqual(by('nyx'), ['Zulu Rifle']);
   assert.deepEqual(by('mock guild'), ['Zulu Rifle']);
   assert.equal(searchEntry(data, data.rows[0]!, 'nyx', LIVE)?.mission.title, 'Quiet Job');
-  assert.equal(missionHit(data, data.rows[0]!, 'nyx', LIVE), 'Quiet Job');
+  assert.equal(missionHit(data, data.rows[0]!, 'nyx'), 'Quiet Job');
 });

@@ -6,21 +6,25 @@
  * Plan) and the shared selection are in `bpviews.ts`.
  */
 import type { BlueprintAward, BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintRow } from './contract/types.ts';
-import { FACETS, earnFor, fold, kindLabel, makerLabel, missionOf, missionTitle, missionWords, ownText, perRun, type FinderPrefs } from './bpfinder.ts';
+import { FACETS, earnFor, fold, kindLabel, makerLabel, missionFold, missionOf, missionTitle, ownText, perRun, type FacetId, type FinderPrefs } from './bpfinder.ts';
 
 // Filters ---------------------------------------------------------------------------------------
 
+/** The facets that filter: every one but `character` (whose ownership counts, the top bar's pick). */
+export const FILTERS: FacetId[] = FACETS.filter((f) => f !== 'character');
+
 /**
- * Filters the More filters button counts: every facet value. Not the mode (All, Owned, Not
- * owned), not the search. Channel picks only count in the All channels view.
+ * Filters picked (Clear filters shows with any): every filtering facet value. Not the mode (All,
+ * Owned, Not owned), not the search, not the Ownership pick. Channel picks only count in the
+ * All channels view.
  */
-export function filterCount(p: FinderPrefs, allChannels: boolean): number {
-  return FACETS.reduce((n, f) => n + (f === 'channel' && !allChannels ? 0 : p[f].length), 0);
+export function filterCount(p: FinderPrefs, allChannels: boolean, facets: readonly FacetId[] = FILTERS): number {
+  return facets.reduce((n, f) => n + (f === 'character' || (f === 'channel' && !allChannels) ? 0 : p[f].length), 0);
 }
 
-/** Every facet back to empty; the mode, the search, sort and scope stay. */
+/** Every filtering facet back to empty; the mode, the search, the Ownership pick, sort and scope stay. */
 export function clearFacets(p: FinderPrefs): FinderPrefs {
-  return { ...p, kind: [], type: [], manufacturer: [], size: [], source: [], character: [], missing: [], channel: [], earn: [], faction: [] };
+  return { ...p, kind: [], type: [], manufacturer: [], size: [], source: [], missing: [], channel: [], earn: [], faction: [] };
 }
 
 /** "FPS weapon · Rifle · S2 · Mock Dynamics": what a list row says under the name. */
@@ -46,17 +50,11 @@ export function searchEntry(data: Pick<BlueprintFinder, 'missions'>, r: Blueprin
   for (const e of earnFor(r, chans) ?? []) {
     const m = missionOf(data, e);
     if (!m) continue;
-    const t = ` ${fold(missionWords(m))} `;
+    const t = missionFold(m);
     const n = lacking.filter((w) => t.includes(w)).length;
     if (n > most) [best, most] = [{ earn: e, mission: m }, n];
   }
   return best;
-}
-
-/** The title of the mission `searchEntry` finds. */
-export function missionHit(data: Pick<BlueprintFinder, 'missions'>, r: BlueprintRow, search: string, chans: ReadonlySet<string>): string | null {
-  const hit = searchEntry(data, r, search, chans);
-  return hit ? missionTitle(hit.mission) : null;
 }
 
 // Where to get it --------------------------------------------------------------------------------
@@ -73,31 +71,6 @@ export const AWARD_TEXT: Record<BlueprintAward, { title: string; short: string; 
 export interface EarnEntry {
   earn: BlueprintEarn;
   mission: BlueprintMission | null;
-}
-
-export interface EarnSection {
-  award: BlueprintAward;
-  entries: EarnEntry[];
-}
-
-/**
- * The missions that award a blueprint on these channels, surest first, each section by mission
- * title. Null when none of the channels' builds had their contracts read (missions not known);
- * empty when they were and no mission awards it.
- */
-export function earnSections(data: Pick<BlueprintFinder, 'missions'>, r: BlueprintRow, chans: ReadonlySet<string>): EarnSection[] | null {
-  const list = earnFor(r, chans);
-  if (list === null) return null;
-  const title = (x: EarnEntry) => (x.mission ? missionTitle(x.mission) : '');
-  const out: EarnSection[] = [];
-  for (const award of AWARD_ORDER) {
-    const entries = list
-      .filter((e) => e.award === award)
-      .map((earn) => ({ earn, mission: missionOf(data, earn) }))
-      .sort((a, b) => title(a).localeCompare(title(b), 'en', { sensitivity: 'base', numeric: true }));
-    if (entries.length) out.push({ award, entries });
-  }
-  return out;
 }
 
 /** One way to get a blueprint: a mission entry and its chance per completion (null = not known). */
@@ -117,13 +90,6 @@ export function routes(data: Pick<BlueprintFinder, 'missions'>, r: BlueprintRow,
   return list
     .map((earn) => ({ earn, mission: missionOf(data, earn), chance: perRun(earn) }))
     .sort((a, b) => AWARD_ORDER.indexOf(a.earn.award) - AWARD_ORDER.indexOf(b.earn.award) || (b.chance ?? -1) - (a.chance ?? -1) || title(a).localeCompare(title(b), 'en', { sensitivity: 'base', numeric: true }));
-}
-
-/** "3 missions: 1 guaranteed, 2 by chance". */
-export function earnSummary(sections: readonly EarnSection[]): string {
-  const n = sections.reduce((k, s) => k + s.entries.length, 0);
-  const parts = sections.map((s) => `${s.entries.length} ${s.award === 'guaranteed' ? 'guaranteed' : s.award === 'guaranteed-pool' ? 'from a pool' : 'by chance'}`);
-  return `${n} mission${n === 1 ? '' : 's'}: ${parts.join(', ')}`;
 }
 
 /** The odds line of one entry: the in-game MISSION DETAILS wording, variants, pool and share. */
@@ -181,12 +147,3 @@ export function siblings(index: ReadonlyMap<number, readonly string[]>, mission:
   const rank = (a: BlueprintAward) => AWARD_ORDER.indexOf(a);
   return out.sort((a, b) => rank(a.award) - rank(b.award) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
 }
-
-/** Whether a row is owned by the picked characters (every character when none) on these channels. */
-export function ownedIn(r: BlueprintRow, chans: ReadonlySet<string>, chars: readonly string[]): boolean {
-  return r.owners.some((o) => chans.has(o.channel) && (!chars.length || chars.includes(o.character)));
-}
-
-/** Whether nothing narrows the list (no search, no facet). */
-export const unfiltered = (p: FinderPrefs, allChannels: boolean) => !p.search.trim() && filterCount(p, allChannels) === 0;
-

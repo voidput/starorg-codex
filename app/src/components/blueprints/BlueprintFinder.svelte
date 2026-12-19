@@ -5,13 +5,15 @@
    * picker) and the filter row (category and "where from" chips, sort, More filters) are the same
    * in every view, and so are the mode, search, filters, sort and the one selected blueprint:
    * Table (a sortable table whose selected row expands), Collection (progress by category, tiles,
-   * a slide-over) and Plan (a list and "How to get it"). Maybe owned counts as not owned. The
-   * filters are remembered per channel (localStorage, validated on read), the view per viewer.
+   * a slide-over) and Plan (a list of blueprints or of missions, and "How to get it"). Maybe owned
+   * counts as not owned. The filters are remembered per channel (localStorage, validated on
+   * read), the view per viewer. When a control that has the focus goes (a detail closes, another
+   * view opens) the focus moves to the selected row, never to the page.
    */
   import { characterLabel } from '@/lib/characters';
   import Info from '@lucide/svelte/icons/info';
   import FileInput from '@lucide/svelte/icons/file-input';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
   import ErrorState from '@/components/common/ErrorState.svelte';
@@ -24,8 +26,9 @@
   import OwnMark from './OwnMark.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { BlueprintFinder, BlueprintKind, ChannelRef } from '@/lib/contract/types';
-  import { PREFS_KEY, earnFor, parsePrefs, query, rowsInView, toggle, UNATTRIBUTED, type FacetId, type FinderPrefs, type OwnedFilter } from '@/lib/bpfinder';
+  import { PREFS_KEY, earnFor, parsePrefs, query, revealPrefs, rowsInView, toggle, UNATTRIBUTED, type FacetId, type FinderPrefs, type OwnedFilter, type ViewCtx } from '@/lib/bpfinder';
   import { clearFacets, filterCount, missionIndex } from '@/lib/bpdetail';
+  import { missionKeys, missionList } from '@/lib/bpmissions';
   import { keepSelection, loadView, progress, saveView, type BpView, type FinderCtx } from '@/lib/bpviews';
   import { GROUPS_KEY } from '@/lib/collapse';
   import { app } from '@/lib/stores/app.svelte';
@@ -89,30 +92,47 @@
   const store = typeof localStorage === 'undefined' ? null : localStorage;
   let savedView = $state<BpView>(loadView(store));
   let view = $state<BpView>(untrack(() => savedView));
-  /** The view picker: show it and make it the default. */
+  /** The view picker: show it and make it the default (the focus stays on the picker). */
   function pickView(v: BpView) {
     view = v;
     savedView = v;
     saveView(store, v);
   }
   const remember = () => pickView(view);
+  /** A link to another view ("Open in Plan", "Show in Table"): its button goes, so the focus moves to the selected item there. */
+  async function goView(v: BpView) {
+    view = v;
+    await tick();
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    viewRef()?.focusFirst();
+  }
 
   // Data ------------------------------------------------------------------------------------------
   // Raw: the payload is replaced whole on every load, never changed in place (no deep proxy).
-  let data = $state.raw<BlueprintFinder | null>(null);
+  let loaded = $state.raw<BlueprintFinder | null>(null);
   let failed = $state<ContractError | null>(null);
   let retry = $state(0);
   const scopeAll = $derived(prefs.scope === 'all' && channels.length > 1);
-  const fetchKey = $derived(prefsFor === tkey ? `${tkey}/${scopeAll ? '*' : target.channel}/${rev}/${retry}` : '');
+  /** Which install, channel and scope a payload is for (a reload after an import keeps it). */
+  const dataKey = $derived(prefsFor === tkey ? `${tkey}/${scopeAll ? '*' : target.channel}` : '');
+  const fetchKey = $derived(dataKey ? `${dataKey}/${rev}/${retry}` : '');
+  let loadedFor = $state('');
+  // Another channel's payload is never shown while this one loads (the skeleton shows).
+  const data = $derived(loadedFor === dataKey ? loaded : null);
   $effect(() => {
     if (!fetchKey) return;
     // Keyed on `fetchKey` only: `target` is a new object after every app refresh.
     const req = untrack(() => ({ install: target.install, channels: scopeAll ? [] : [target.channel] }));
+    const key = untrack(() => dataKey);
     let stale = false;
     failed = null;
     api
       .blueprintFinder(req)
-      .then((d) => !stale && (data = d))
+      .then((d) => {
+        if (stale) return;
+        loaded = d;
+        loadedFor = key;
+      })
       .catch((e) => !stale && (failed = toContractError(e)));
     return () => (stale = true);
   });
@@ -124,7 +144,8 @@
     return c ? characterLabel(c, data?.characters ?? []) : '—';
   };
   // Collection groups by category; the others are flat. Maybe owned counts as Not owned.
-  const v = $derived(data ? query(data, { ...prefs, group: view === 'collection' ? 'kind' : 'none' }, { channels: inView, characterName: charName, maybeOwned: false }) : null);
+  const qctx = $derived<ViewCtx>({ channels: inView, characterName: charName });
+  const v = $derived(data ? query(data, prefs, { ...qctx, byKind: view === 'collection' }) : null);
   const rows = $derived(v?.rows ?? []);
   const notRead = $derived((data?.channels ?? []).filter((c) => c.catalog === null && inView.includes(c.channel)).map((c) => c.channel));
   const nFilters = $derived(filterCount(prefs, scopeAll));
@@ -164,32 +185,55 @@
       : null,
   );
   const prog = $derived(ctx ? progress(inViewRows, ctx) : null);
+
+  // The Plan's Missions list: every filter but the mode and the search picks the blueprints; the
+  // list applies those two per mission.
+  const byMission = $derived(view === 'plan' && prefs.plan === 'missions');
+  const missions = $derived(
+    data && ctx && byMission ? missionList(data, query(data, { ...prefs, owned: 'all', search: '' }, qctx).rows, ctx, earnChans, prefs.search, prefs.owned) : [],
+  );
   const characters = $derived((data?.characters ?? []).filter((c) => c.channels.some((x) => inView.includes(x))).map((c) => ({ id: c.id, label: characterLabel(c, data?.characters ?? []) })));
 
   // The one selection ------------------------------------------------------------------------------
   let selected = $state<string | null>(null);
+  /** The Missions list's pick (a mission id); a blueprint picked in it is `selected` on top. */
+  let selMission = $state<string | null>(null);
+  /** What can be selected: the listed blueprints, and with the Missions list every blueprint of the listed missions. */
+  const pool = $derived(byMission ? new Set([...missionKeys(missions), ...rows.map((r) => r.key)]) : new Set(rows.map((r) => r.key)));
   // A selection the list no longer holds (a filter, the search, the mode) is cleared, not kept hidden.
   $effect(() => {
     if (!v) return;
-    const k = keepSelection(v.rows, untrack(() => selected));
-    if (k !== untrack(() => selected)) selected = k;
+    const s = untrack(() => selected);
+    if (keepSelection(pool, s) !== s) selected = null;
+    const m = untrack(() => selMission);
+    if (m !== null && byMission && !missions.some((x) => x.id === m)) selMission = null;
   });
   const selectedName = $derived(selected ? (byKey.get(selected)?.name ?? null) : null);
-  /** Another blueprint (Also awards, Could be, the rest of a type): show it, widening the list if it hides it. */
+  /** Another blueprint (Also awards, Could be, the rest of a type): show it; only what hides it is cleared. */
   function jump(key: string) {
-    if (!rows.some((r) => r.key === key)) prefs = { ...clearFacets(prefs), owned: 'all', search: '' };
+    if (data && !pool.has(key)) {
+      const q = revealPrefs(data, prefs, qctx, key);
+      if (q !== prefs) prefs = q;
+    }
     selected = key;
   }
 
-  /** Which blueprints the list holds (a primitive: mode, search, filters, channels; not the sort). */
-  const listKey = $derived(`${tkey}|${scopeAll ? '*' : ''}|${JSON.stringify({ ...prefs, sort: null, desc: null, group: null })}`);
+  /** Which blueprints the list holds (a primitive: mode, search, filters, channels, Plan list; not the sort). */
+  const listKey = $derived(`${tkey}|${scopeAll ? '*' : ''}|${JSON.stringify({ ...prefs, sort: null, desc: null })}`);
   const foldKey = $derived(GROUPS_KEY(target.install, target.channel, scopeAll ? 'all' : 'channel', 'kind'));
 
   // Keyboard: `/` focuses the search; Escape clears the selection.
   let searchEl = $state<HTMLInputElement | null>(null);
-  let tableRef = $state<{ focusFirst: () => void } | null>(null);
-  let collectionRef = $state<{ focusFirst: () => void } | null>(null);
-  let planRef = $state<{ focusFirst: () => void } | null>(null);
+  let tableRef = $state<{ focusFirst: () => void; focusItem: (key: string) => void } | null>(null);
+  let collectionRef = $state<{ focusFirst: () => void; focusItem: (key: string) => void } | null>(null);
+  let planRef = $state<{ focusFirst: () => void; focusItem: (key: string) => void; focusMission: (id: string) => void } | null>(null);
+  const viewRef = () => (view === 'table' ? tableRef : view === 'collection' ? collectionRef : planRef);
+  /** After a close: when the focus went with the closed control, to that item's row. */
+  async function refocus(to: () => void) {
+    await tick();
+    const a = document.activeElement;
+    if (!a || a === document.body || !a.isConnected) to();
+  }
   function onKey(e: KeyboardEvent) {
     const t = e.target as HTMLElement | null;
     const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
@@ -197,11 +241,16 @@
       e.preventDefault();
       searchEl?.focus();
       searchEl?.select();
-    } else if (e.key === 'Escape' && selected && !typing && !e.defaultPrevented && !document.querySelector('[role="dialog"],[role="menu"]')) {
-      selected = null;
+    } else if (e.key === 'Escape' && (selected || (byMission && selMission)) && !typing && !e.defaultPrevented && !document.querySelector('[role="dialog"],[role="menu"]')) {
+      // A blueprint first (in the Missions list: back to its mission), then the mission.
+      const k = selected;
+      const m = selMission;
+      if (k) selected = null;
+      else selMission = null;
+      void refocus(() => (byMission && m ? planRef?.focusMission(m) : k ? viewRef()?.focusItem(k) : undefined));
     }
   }
-  const toList = () => (view === 'table' ? tableRef : view === 'collection' ? collectionRef : planRef)?.focusFirst();
+  const toList = () => viewRef()?.focusFirst();
   const onkind = (k: BlueprintKind) => (prefs = { ...prefs, kind: prefs.kind.length === 1 && prefs.kind[0] === k ? [] : [k] });
   const STAGE = 'h-[max(24rem,calc(100vh-18.75rem))]';
 </script>
@@ -233,7 +282,7 @@
     onview={pickView}
     onremember={remember}
   />
-  <FinderFilters {v} {prefs} {set} {flip} {scopeAll} characters={data?.characters ?? []} {nFilters} onclear={() => set(clearFacets(prefs))} />
+  <FinderFilters {v} {prefs} {set} {flip} {scopeAll} characters={data?.characters ?? []} {nFilters} onclear={() => set(clearFacets(prefs))} sortNote={byMission ? 'Missions: most still to get first' : null} />
 
   {#if skipped}
     <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]" role="note">
@@ -296,17 +345,36 @@
       {/if}
     </div>
   {:else if view === 'table'}
-    <BlueprintTable bind:this={tableRef} {ctx} {rows} {prefs} {set} {selected} onselect={(k) => (selected = k)} onjump={jump} onplan={() => (view = 'plan')} {listKey} class={STAGE} />
+    <BlueprintTable bind:this={tableRef} {ctx} {rows} {prefs} {set} {selected} onselect={(k) => (selected = k)} onjump={jump} onplan={() => goView('plan')} {listKey} class={STAGE} />
   {:else if view === 'collection'}
-    <BlueprintCollection bind:this={collectionRef} {ctx} groups={v.groups ?? []} {prog} {prefs} {onkind} {selected} onselect={(k) => (selected = k)} onjump={jump} onview={(x) => (view = x)} storeKey={foldKey} {listKey} class={STAGE} />
+    <BlueprintCollection bind:this={collectionRef} {ctx} groups={v.groups ?? []} {prog} {prefs} {onkind} {selected} onselect={(k) => (selected = k)} onjump={jump} onview={goView} storeKey={foldKey} {listKey} class={STAGE} />
   {:else}
-    <BlueprintPlan bind:this={planRef} {ctx} {rows} inView={inViewRows} {selected} onselect={(k) => (selected = k)} onjump={jump} onview={(x) => (view = x)} {listKey} class={STAGE} />
+    <BlueprintPlan
+      bind:this={planRef}
+      {ctx}
+      {rows}
+      inView={inViewRows}
+      list={prefs.plan}
+      onlist={(l) => set({ plan: l })}
+      {missions}
+      {selMission}
+      onmission={(id) => {
+        selMission = id;
+        selected = null;
+      }}
+      {selected}
+      onselect={(k) => (selected = k)}
+      onjump={jump}
+      onview={goView}
+      {listKey}
+      class={STAGE}
+    />
   {/if}
 
   {#if v}
     <div class="text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11.5px]">
       <p role="status" aria-live="polite" class="min-w-0">
-        <b class="text-foreground">{rows.length}</b> of {v.total}{prefs.search.trim() ? ` matching “${prefs.search.trim()}”` : ''} · ownership counted for <b class="text-foreground font-medium">{whose}</b><span class="sr-only">{selectedName ? ` · ${selectedName} selected` : ''}</span>
+        {#if byMission}<b class="text-foreground">{missions.length}</b> mission{missions.length === 1 ? '' : 's'}{' · '}{/if}<b class="text-foreground">{rows.length}</b> of {v.total} blueprints{prefs.search.trim() ? ` matching “${prefs.search.trim()}”` : ''} · ownership counted for <b class="text-foreground font-medium">{whose}</b><span class="sr-only">{selectedName ? ` · ${selectedName} selected` : ''}</span>
       </p>
       <div class="hidden items-center gap-1.5 lg:flex" aria-label="Legend">
         <AwardBadge tone="guaranteed" label="Guaranteed" hint="Every completion awards it" />

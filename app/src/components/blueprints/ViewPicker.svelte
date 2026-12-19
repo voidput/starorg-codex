@@ -1,9 +1,11 @@
 <script lang="ts">
   /**
-   * Table · Collection · Plan: a radio group (arrow keys move and pick, one tab stop), visibly
-   * apart from the All / Owned / Not owned mode. The words hide before the search shrinks (the
-   * top bar is a size container); each option keeps its name and a tooltip. Picking a view
-   * makes it the default; a view reached through a link ("Open in Plan") offers "Make default".
+   * Table · Collection · Plan: a toolbar of pressed / not pressed buttons, visibly apart from
+   * the All / Owned / Not owned mode, with one tab stop. Arrow keys (Home, End) only move the
+   * focus; Enter, Space or a click picks, so passing over a view never opens it or saves it. The
+   * words hide before the search shrinks (the top bar is a size container); each option keeps
+   * its name and a tooltip. Picking a view makes it the default; a view reached through a link
+   * ("Open in Plan") offers "Make default".
    */
   import Table from '@lucide/svelte/icons/table';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -16,12 +18,13 @@
   let root = $state<HTMLElement | null>(null);
 
   function onkeydown(e: KeyboardEvent) {
+    const btns = [...(root?.querySelectorAll<HTMLElement>('button[data-view]') ?? [])];
+    const at = Math.max(0, btns.indexOf(document.activeElement as HTMLElement));
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    const to = e.key === 'Home' ? 0 : e.key === 'End' ? VIEWS.length - 1 : step ? (VIEWS.findIndex((v) => v.id === value) + step + VIEWS.length) % VIEWS.length : -1;
-    if (to < 0) return;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : step ? (at + step + btns.length) % btns.length : -1;
+    if (to < 0 || !btns.length) return;
     e.preventDefault();
-    onpick(VIEWS[to]!.id);
-    root?.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
+    btns[to]?.focus();
   }
 </script>
 
@@ -34,15 +37,14 @@
       <button type="button" class="text-primary text-[11px] whitespace-nowrap underline underline-offset-2" onclick={onremember}>Make default</button>
     {/if}
   </div>
-  <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div bind:this={root} role="radiogroup" aria-label="View" class="flex gap-1" {onkeydown}>
+  <div bind:this={root} role="toolbar" aria-label="View" tabindex="-1" class="flex gap-1" {onkeydown}>
     {#each VIEWS as v (v.id)}
       {@const Icon = ICON[v.id]}
       {@const on = v.id === value}
       <button
         type="button"
-        role="radio"
-        aria-checked={on}
+        data-view={v.id}
+        aria-pressed={on}
         aria-label={v.label}
         title={v.hint}
         tabindex={on ? 0 : -1}

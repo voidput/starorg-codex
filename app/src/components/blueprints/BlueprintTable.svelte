@@ -125,9 +125,18 @@
     e.preventDefault();
     void focusRow(Math.max(0, Math.min(rows.length - 1, to)));
   }
-  /** The first row's name button (Down from the search). */
+  /** The selected row's name button, else the first (Down from the search, or after another view's link). */
   export function focusFirst() {
     void focusRow(selIdx >= 0 ? selIdx : 0);
+  }
+  /** One blueprint's row (after its detail closes). */
+  export function focusItem(key: string) {
+    void focusRow(rows.findIndex((r) => r.key === key));
+  }
+  /** Collapse: the X goes with the detail, so the focus moves to the row. */
+  function collapse(key: string) {
+    onselect(null);
+    focusItem(key);
   }
 
   const sizeBits = (r: BlueprintRow) => [r.size !== null ? `S${r.size}` : r.class, r.grade].filter((x): x is string => !!x);
@@ -232,7 +241,7 @@
                 <BlueprintHead {ctx} row={r} inline>
                   {#snippet actions()}
                     <Button variant="outline" size="sm" onclick={onplan}><Columns2 aria-hidden="true" /> Open in Plan</Button>
-                    <Button variant="ghost" size="icon-sm" aria-label="Collapse" title="Collapse (Esc)" onclick={() => onselect(null)}><X aria-hidden="true" /></Button>
+                    <Button variant="ghost" size="icon-sm" aria-label="Collapse" title="Collapse (Esc)" onclick={() => collapse(r.key)}><X aria-hidden="true" /></Button>
                   {/snippet}
                 </BlueprintHead>
                 <BlueprintDetail {ctx} row={r} wide {onjump} />

@@ -170,9 +170,9 @@ test('the shown way: the best bet, or while searching the mission the search fou
 
 test('one selection for every view: kept while listed, cleared when a filter hides it', () => {
   const rows = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
-  assert.equal(keepSelection(rows, 'b'), 'b');
-  assert.equal(keepSelection(rows.slice(0, 1), 'b'), null);
-  assert.equal(keepSelection(rows, null), null);
+  assert.equal(keepSelection(new Set(rows.map((r) => r.key)), 'b'), 'b');
+  assert.equal(keepSelection(new Set(rows.slice(0, 1).map((r) => r.key)), 'b'), null);
+  assert.equal(keepSelection(new Set(rows.map((r) => r.key)), null), null);
   assert.equal(stepKey(rows, 'b', 1), 'c');
   assert.equal(stepKey(rows, 'c', 1), 'c');
   assert.equal(stepKey(rows, 'a', -1), 'a');
@@ -193,6 +193,10 @@ test('table columns sort as the Sort control says, with aria-sort', () => {
   assert.equal(ariaSort({ sort: 'best', desc: true }, 'name'), 'none');
   assert.deepEqual(sortBy({ sort: 'name', desc: false }, 'name'), { sort: 'name', desc: true });
   assert.deepEqual(sortBy({ sort: 'name', desc: true }, 'best'), { sort: 'best', desc: false });
+  // Owned by and Acquired start with the most / newest.
+  assert.deepEqual(sortBy({ sort: 'name', desc: false }, 'owners'), { sort: 'owners', desc: true });
+  assert.deepEqual(sortBy({ sort: 'owners', desc: true }, 'owners'), { sort: 'owners', desc: false });
+  assert.deepEqual(sortBy({ sort: 'name', desc: false }, 'acquired'), { sort: 'acquired', desc: true });
 });
 
 test('table windowing: the expanded row adds its height after it', () => {
@@ -244,4 +248,18 @@ test('search highlight: every word, case-insensitive, overlaps merged', () => {
   assert.deepEqual(highlight('aaa', 'aa a'), [{ t: 'aaa', hit: true }]);
   assert.deepEqual(highlight('Nothing', ''), [{ t: 'Nothing', hit: false }]);
   assert.deepEqual(highlight('Nothing', 'zz'), [{ t: 'Nothing', hit: false }]);
+  // Accents fold both ways, as the search folds them.
+  assert.deepEqual(highlight('Sève Rifle', 'seve'), [
+    { t: 'Sève', hit: true },
+    { t: ' Rifle', hit: false },
+  ]);
+  assert.deepEqual(highlight('Seve Rifle', 'sève'), [
+    { t: 'Seve', hit: true },
+    { t: ' Rifle', hit: false },
+  ]);
+  // Text whose lower case changes length still marks the right letters.
+  assert.deepEqual(highlight('İx Mark', 'mark'), [
+    { t: 'İx ', hit: false },
+    { t: 'Mark', hit: true },
+  ]);
 });

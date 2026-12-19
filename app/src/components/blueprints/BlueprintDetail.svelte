@@ -68,7 +68,7 @@
           title={`${b.name}: ${AWARD_TEXT[b.award].short}${st === 'owned' ? ', owned' : st === 'maybe' ? ', maybe owned' : ''}`}
           onclick={() => onjump(b.key)}
         >
-          {#if st === 'owned'}<OwnMark state="owned" class="[&_svg]:size-3" />{:else if st === 'maybe'}<span class="sr-only">Maybe owned:</span>{/if}
+          {#if st === 'owned'}<OwnMark state="owned" class="[&_svg]:size-3" />{:else if st === 'maybe'}<OwnMark state="maybe" class="h-4 px-1 text-[10px]" />{/if}
           <span>{b.name}</span>
         </button>
       {/each}
