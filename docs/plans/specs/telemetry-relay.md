@@ -170,8 +170,15 @@ must be checked before anything ships, because the relay already emits this name
   `Slot::RelayToken`, `Slot::RelayDoor`), each a JSON record bound to the relay origin (and
   room). Stopping sharing keeps the token and the door; Sign out deletes the token (a renewal
   or sign-in exchange in flight is kept only if the token slot did not change meanwhile). A
-  keyring that refuses the delete (a locked item whose unlock prompt was dismissed) makes Sign
-  out fail instead of reporting a sign-out over a token that comes back at the next read.
+  keyring that refuses or does not answer the delete (a locked item whose unlock prompt was
+  dismissed, a Secret Service daemon down) makes Sign out report that the token could not be
+  removed instead of a clean sign-out; only `Ok`, `NoEntry` or a read proving `NoEntry` count as
+  gone, and the fallback file is deleted whatever the keyring answers. Sign out first writes a
+  signed-out mark per relay origin (`RelayDeps::signed_out`, `relay-signed-out.json` in the
+  data folder, origins only; `*` when the token's relay is unknown): while it is set a token for
+  that relay found in the keyring is ignored and its delete is tried again at each keyring
+  read (Retry, the next start). Only a new sign-in or pasted token clears it, a renewal never.
+  Sharing stops either way (changed 2026-12-19).
 - `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
   on, a live game stream is connected, the switch is on, the address is valid, a room and its
   door are kept, a token for that relay is kept and a sending group is on. The room door was

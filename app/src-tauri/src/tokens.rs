@@ -172,19 +172,37 @@ impl TokenStore for KeyringOrFile {
     }
 
     fn delete(&self, slot: Slot) -> Result<(), String> {
-        if let Ok(e) = Self::entry(slot) {
-            keyring_gone(e.delete_credential(), || e.get_password())?;
-        }
-        self.file.delete(slot)
+        delete_everywhere(
+            || match Self::entry(slot) {
+                Ok(e) => keyring_gone(e.delete_credential(), || e.get_password()),
+                // No entry can be made for the slot: `set` could never have put it there.
+                Err(_) => Ok(()),
+            },
+            &self.file,
+            slot,
+        )
     }
+}
+
+/// The delete of [`KeyringOrFile`]: the keyring entry (`keyring`), then the file, always both.
+/// A keyring that keeps the entry never leaves a fallback copy in the file behind; the
+/// keyring's error, if any, is the answer.
+fn delete_everywhere(
+    keyring: impl FnOnce() -> Result<(), String>,
+    file: &FileStore,
+    slot: Slot,
+) -> Result<(), String> {
+    let keyring = keyring();
+    let file = file.delete(slot);
+    keyring.and(file)
 }
 
 /// Whether a keyring entry is gone after `deleted`, the answer of its delete. Only a delete
 /// that worked or found nothing says so. A keyring that refused access (a locked item whose
 /// unlock prompt was dismissed) still holds it: an error, never "signed out" over a token that
-/// comes back at the next read. Any other platform failure is checked with one read
-/// (`probe`): no entry is gone; an entry, or a refused access, is not; a read that fails the
-/// same way means no usable keyring (none installed or running), where nothing can be kept.
+/// comes back at the next read. Any other failure is checked with one read (`probe`): only
+/// "no entry" proves it gone. A read that fails too (the keyring daemon not answering now)
+/// proves nothing: the entry may be back when the daemon is, so it is an error as well.
 fn keyring_gone(
     deleted: Result<(), keyring::Error>,
     probe: impl FnOnce() -> Result<String, keyring::Error>,
@@ -192,11 +210,10 @@ fn keyring_gone(
     match deleted {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(err @ keyring::Error::NoStorageAccess(_)) => Err(format!("keyring: {err}")),
-        Err(err @ keyring::Error::PlatformFailure(_)) => match probe() {
-            Err(keyring::Error::NoEntry) | Err(keyring::Error::PlatformFailure(_)) => Ok(()),
+        Err(err) => match probe() {
+            Err(keyring::Error::NoEntry) => Ok(()),
             Ok(_) | Err(_) => Err(format!("keyring: {err}")),
         },
-        Err(err) => Err(format!("keyring: {err}")),
     }
 }
 
@@ -302,8 +319,30 @@ mod tests {
         assert!(keyring_gone(Err(platform()), || Ok("kept".into())).is_err());
         assert!(keyring_gone(Err(platform()), || Err(locked())).is_err());
         assert!(keyring_gone(Err(platform()), || Err(K::NoEntry)).is_ok());
-        // No usable keyring at all (none running): nothing can be kept there.
-        assert!(keyring_gone(Err(platform()), || Err(platform())).is_ok());
+        // The daemon not answering the delete nor the read: nothing proves it gone (it may be
+        // back with the daemon, and the token with it).
+        assert!(keyring_gone(Err(platform()), || Err(platform())).is_err());
+    }
+
+    #[test]
+    fn a_keyring_that_keeps_the_entry_never_keeps_the_file_copy_too() {
+        let t = tempfile::tempdir().unwrap();
+        let file = FileStore::new(t.path().join("starorg-tokens"));
+        file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
+        let r = delete_everywhere(
+            || Err("keyring: the item is locked".into()),
+            &file,
+            Slot::RelayToken,
+        );
+        assert!(r.is_err(), "the keyring's refusal is reported");
+        assert!(
+            file.get(Slot::RelayToken).unwrap().is_none(),
+            "the file copy was left behind"
+        );
+        // Both gone: done.
+        file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
+        assert!(delete_everywhere(|| Ok(()), &file, Slot::RelayToken).is_ok());
+        assert!(file.get(Slot::RelayToken).unwrap().is_none());
     }
 
     #[test]

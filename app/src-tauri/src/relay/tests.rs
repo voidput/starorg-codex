@@ -1028,6 +1028,154 @@ fn a_sign_out_that_fails_half_way_still_stops_on_the_token_gone() {
     assert_eq!(relay.seen().spawned, 1);
 }
 
+/// A [`TokenStore`] whose deletes, while `refuse` is set, fail and keep the entry (a keyring
+/// daemon that does not answer, then comes back with the token). Counts the deletes.
+#[derive(Default)]
+struct KeepingStore {
+    inner: crate::tokens::MemoryStore,
+    refuse: AtomicBool,
+    deletes: std::sync::atomic::AtomicU32,
+}
+
+impl TokenStore for KeepingStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        self.deletes.fetch_add(1, Ordering::SeqCst);
+        if self.refuse.load(Ordering::SeqCst) {
+            return Err("keyring: platform failure: no reply".into());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+/// The keyring record of [`TOKEN`] for [`ORIGIN`], as the host keeps it.
+fn token_record() -> String {
+    serde_json::to_string(&TokenRecord {
+        origin: ORIGIN.into(),
+        token: TOKEN.into(),
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
+    let relay = FakeRelay::default();
+    let config = Arc::new(MemoryConfig::default());
+    let tokens = Arc::new(KeepingStore::default());
+    let marks = Arc::new(MemorySignedOut::default());
+    let start = || {
+        RelayHost::new(RelayDeps {
+            config: config.clone(),
+            tokens: tokens.clone(),
+            signed_out: marks.clone(),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        })
+    };
+    let h = start();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let kept = |t: &KeepingStore| t.inner.get(Slot::RelayToken).unwrap().is_some();
+
+    // The keyring does not answer Sign out: said plainly, sharing stops all the same.
+    tokens.refuse.store(true, Ordering::SeqCst);
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(e.message.contains("could not be removed"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.is_running());
+    assert!(kept(&tokens), "the stand-in keyring kept it");
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not be removed"))
+    );
+
+    // The keyring answers reads again, with the token: Retry reads it, and it is no sign-in.
+    let deletes = tokens.deletes.load(Ordering::SeqCst);
+    h.retry();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in, "Retry undid the Sign out");
+    assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert!(!h.is_running(), "sharing resumed on a token signed out of");
+    assert!(
+        tokens.deletes.load(Ordering::SeqCst) > deletes,
+        "the removal was not tried again"
+    );
+
+    // The app starts again, the switch still on: still signed out, nothing shared.
+    h.shutdown();
+    let h = start();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    h.reconcile();
+    assert!(
+        !h.status().sign_in.signed_in,
+        "a restart undid the Sign out"
+    );
+    assert!(!h.is_running(), "sharing resumed after a restart");
+    assert_eq!(relay.seen().spawned, 1);
+
+    // The keyring answers deletes again: the next read removes it for good.
+    tokens.refuse.store(false, Ordering::SeqCst);
+    h.retry();
+    assert!(!kept(&tokens), "the removal was not retried");
+
+    // Only a new sign-in (or a pasted token) signs in again.
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert!(h.status().sign_in.signed_in);
+    assert!(h.is_running());
+    assert!(!lock(&marks.0).iter().any(|m| m == ORIGIN || m == "*"));
+}
+
+#[test]
+fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out() {
+    let t = tempfile::tempdir().unwrap();
+    let f = SignedOutFile(t.path().join("data").join("relay-signed-out.json"));
+    assert_eq!(f.load().unwrap(), Vec::<String>::new());
+    f.save(&[ORIGIN.to_string()]).unwrap();
+    assert_eq!(f.load().unwrap(), vec![ORIGIN.to_string()]);
+    std::fs::write(&f.0, "{not json").unwrap();
+    assert!(f.load().is_err());
+    // A host over marks that cannot be read: no kept token is a sign-in.
+    struct Broken;
+    impl SignedOutStore for Broken {
+        fn load(&self) -> Result<Vec<String>, String> {
+            Err("unreadable".into())
+        }
+        fn save(&self, _: &[String]) -> Result<(), String> {
+            Err("read-only".into())
+        }
+    }
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = RelayHost::new(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: Arc::new(Broken),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    save(&h, settings(false, RELAY, "alpha", ship()), None);
+    tokens.set(Slot::RelayToken, &token_record()).unwrap();
+    assert!(!h.status().sign_in.signed_in);
+    // A paste cannot clear marks it cannot save: an error, and still signed out.
+    let e = h
+        .paste_token(RelayTokenRequest {
+            token: TOKEN.into(),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!h.status().sign_in.signed_in);
+}
+
 #[test]
 fn the_status_poll_reads_the_keyring_once_not_every_second() {
     let relay = FakeRelay::default();
@@ -1080,6 +1228,7 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
     let h = RelayHost::new(RelayDeps {
         config: Arc::new(TomlConfig(dirs.clone())),
         tokens: tokens.clone(),
+        signed_out: Arc::new(MemorySignedOut::default()),
         spawn: relay.spawn(),
         auth: Arc::new(FakeAuth::default()),
         browser: Arc::new(|_| Ok(())),
