@@ -2105,6 +2105,13 @@ fn token_record_for(address: &str) -> String {
     .unwrap()
 }
 
+fn origin_of(address: &str) -> String {
+    RelayAddress::parse_setting(address)
+        .unwrap()
+        .origin()
+        .to_string()
+}
+
 /// A locked keyring as [`crate::tokens::KeyringOrFile`] sees it while `locked`: a read is
 /// refused and reads as nothing, a delete is refused and keeps the entry.
 #[derive(Default)]
@@ -2169,6 +2176,162 @@ fn a_sign_out_over_a_token_whose_relay_was_never_read_is_never_undone() {
         tokens.inner.get(Slot::RelayToken).unwrap().is_none(),
         "not removed once the keyring answered"
     );
+}
+
+/// A [`crate::tokens::MemoryStore`] that notes the signed-out marks at each token delete.
+struct MarksAtDelete {
+    inner: crate::tokens::MemoryStore,
+    marks: Arc<MemorySignedOut>,
+    seen: Mutex<Vec<Vec<String>>>,
+}
+
+impl TokenStore for MarksAtDelete {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        if slot == Slot::RelayToken {
+            lock(&self.seen).push(lock(&self.marks.0).clone());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+fn marks_at_delete_host(
+    config: Arc<MemoryConfig>,
+    tokens: Option<Arc<MarksAtDelete>>,
+) -> (RelayHost, Arc<MarksAtDelete>, Arc<MemorySignedOut>) {
+    let relay = FakeRelay::default();
+    let tokens = tokens.unwrap_or_else(|| {
+        Arc::new(MarksAtDelete {
+            inner: crate::tokens::MemoryStore::default(),
+            marks: Arc::new(MemorySignedOut::default()),
+            seen: Mutex::default(),
+        })
+    });
+    let marks = tokens.marks.clone();
+    let h = on(RelayDeps {
+        config,
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    (h, tokens, marks)
+}
+
+#[test]
+fn sign_out_before_the_token_was_read_marks_every_relay_before_the_delete() {
+    // Signed in; the app starts again and Sign out comes before anything read the token.
+    let config = Arc::new(MemoryConfig::default());
+    let (h, tokens, _) = marks_at_delete_host(config.clone(), None);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    h.shutdown();
+    let (h, tokens, marks) = marks_at_delete_host(config, Some(tokens));
+    h.sign_out().unwrap();
+    let at = lock(&tokens.seen).last().cloned().expect("deleted");
+    assert!(at.iter().any(|m| m == ANY_RELAY), "{at:?}");
+    assert!(lock(&marks.0).iter().any(|m| m == ANY_RELAY));
+
+    // Sign out right after Retry over a keyring that refuses the read and the delete.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(LockedStore::default());
+    let marks = Arc::new(MemorySignedOut::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    tokens.locked.store(true, Ordering::SeqCst);
+    h.retry();
+    assert!(h.sign_out().is_err());
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+}
+
+#[test]
+fn sign_out_marks_the_relay_of_the_kept_token_and_the_one_in_settings() {
+    let (h, tokens, marks) = marks_at_delete_host(Arc::default(), None);
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    // The status reads the token: it is for the other relay.
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert_eq!(
+        s.sign_in.token_relay.as_deref(),
+        Some(origin_of(OTHER).as_str())
+    );
+    h.sign_out().unwrap();
+    let at = lock(&tokens.seen).last().cloned().expect("deleted");
+    for m in [&at, &*lock(&marks.0)] {
+        assert!(m.contains(&origin_of(OTHER)), "{m:?}");
+        assert!(m.contains(&origin_of(RELAY)), "{m:?}");
+        assert!(!m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    }
+}
+
+/// Signed-out marks that count their saves.
+#[derive(Default)]
+struct CountingMarks {
+    inner: MemorySignedOut,
+    saves: std::sync::atomic::AtomicU32,
+}
+
+impl SignedOutStore for CountingMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        self.inner.load()
+    }
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        self.saves.fetch_add(1, Ordering::SeqCst);
+        self.inner.save(origins)
+    }
+}
+
+#[test]
+fn a_renewal_leaves_the_signed_out_marks_as_they_are() {
+    let relay = FakeRelay::default();
+    let marks = Arc::new(CountingMarks::default());
+    let h = on(RelayDeps {
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // Another relay signed out of (and so every relay but this one, let in again).
+    *lock(&marks.inner.0) = vec![
+        origin_of(OTHER),
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{}", origin_of(RELAY)),
+    ];
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let before = lock(&marks.inner.0).clone();
+    let saves = marks.saves.load(Ordering::SeqCst);
+    let (epoch, addr, token) = {
+        let s = h.state();
+        let r = s.run.as_ref().unwrap();
+        (r.epoch, r.relay.clone(), r.token.clone())
+    };
+    h.renew(epoch, &addr, &token);
+    assert!(
+        h.take_log().iter().any(|(_, l)| l.contains("renewed")),
+        "not renewed"
+    );
+    assert_eq!(*lock(&marks.inner.0), before);
+    assert_eq!(marks.saves.load(Ordering::SeqCst), saves, "marks written");
 }
 
 /// Signed-out marks that can be read but never saved (a read-only data folder).
