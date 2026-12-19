@@ -177,31 +177,46 @@ fn all_conditions_start_and_each_missing_one_stops() {
     }
 }
 
-/// A [`MemoryConfig`] whose next `load` (once armed) reports that it was entered and waits
-/// until released: it holds a reconcile between its read of the stream state and its start.
+/// A one-shot gate: once armed, the next [`Gate::pass`] reports that it was entered and
+/// waits until released.
 #[derive(Default)]
-struct GatedConfig {
-    inner: MemoryConfig,
-    gate: Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
-}
+struct Gate(Mutex<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>>);
 
-impl GatedConfig {
+impl Gate {
     /// Arms the gate: returns (entered, release).
     fn arm(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
         let (entered_tx, entered_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
-        *lock(&self.gate) = Some((entered_tx, release_rx));
+        *lock(&self.0) = Some((entered_tx, release_rx));
         (entered_rx, release_tx)
+    }
+
+    fn pass(&self) {
+        let armed = lock(&self.0).take();
+        if let Some((entered, release)) = armed {
+            entered.send(()).unwrap();
+            release.recv().unwrap();
+        }
+    }
+}
+
+/// A [`MemoryConfig`] whose next `load` (once armed) waits at a [`Gate`]: it holds a
+/// reconcile between its read of the stream state and its start.
+#[derive(Default)]
+struct GatedConfig {
+    inner: MemoryConfig,
+    gate: Gate,
+}
+
+impl GatedConfig {
+    fn arm(&self) -> (std::sync::mpsc::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        self.gate.arm()
     }
 }
 
 impl RelayConfigStore for GatedConfig {
     fn load(&self) -> Result<RelayPrefs, String> {
-        let gate = lock(&self.gate).take();
-        if let Some((entered, release)) = gate {
-            entered.send(()).unwrap();
-            release.recv().unwrap();
-        }
+        self.gate.pass();
         self.inner.load()
     }
     fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
@@ -816,6 +831,109 @@ fn browser_sign_in_opens_only_the_relays_login_page() {
     );
     // Sign out forgets it.
     assert!(!h.sign_out().unwrap().sign_in.signed_in);
+}
+
+/// A [`FakeAuth`] whose next sign-in or renewal (once armed) has its answer and then waits at
+/// a [`Gate`]: the exchange is in flight.
+#[derive(Default)]
+struct GatedAuth {
+    inner: FakeAuth,
+    gate: Gate,
+}
+
+impl RelayAuth for GatedAuth {
+    fn sign_in(
+        &self,
+        relay: &RelayAddress,
+        open: &dyn Fn(&str) -> Result<(), String>,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<TokenGrant, SignInFail> {
+        let r = self.inner.sign_in(relay, open, cancel);
+        self.gate.pass();
+        r
+    }
+
+    fn refresh(&self, relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, String> {
+        let r = self.inner.refresh(relay, token);
+        self.gate.pass();
+        r
+    }
+}
+
+fn gated_auth_host() -> (
+    RelayHost,
+    FakeRelay,
+    Arc<GatedAuth>,
+    Arc<crate::tokens::MemoryStore>,
+) {
+    let relay = FakeRelay::default();
+    let auth = Arc::new(GatedAuth::default());
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = RelayHost::new(RelayDeps {
+        tokens: tokens.clone(),
+        auth: auth.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    (h, relay, auth, tokens)
+}
+
+#[test]
+fn a_renewal_in_flight_never_undoes_a_sign_out() {
+    let (h, relay, auth, tokens) = gated_auth_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let (epoch, addr, token) = {
+        let s = h.state();
+        let r = s.run.as_ref().unwrap();
+        (r.epoch, r.relay.clone(), r.token.clone())
+    };
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    // The relay answered the renewal; Sign out lands before it is kept.
+    h.sign_out().unwrap();
+    release.send(()).unwrap();
+    renewal.join().unwrap();
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_none(),
+        "the renewal put the sign-in back"
+    );
+    h.retry();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert!(!h.is_running());
+    assert_eq!(
+        relay.seen().tokens,
+        0,
+        "the renewed token went to no publisher"
+    );
+}
+
+#[test]
+fn a_sign_in_exchange_in_flight_never_undoes_a_sign_out() {
+    let (h, relay, auth, tokens) = gated_auth_host();
+    h.note_telemetry_on(true);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let sign_in = std::thread::spawn(move || me.sign_in());
+    entered.recv().unwrap();
+    h.sign_out().unwrap();
+    release.send(()).unwrap();
+    let e = sign_in.join().unwrap().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Cancelled);
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_none(),
+        "the sign-in was kept after Sign out"
+    );
+    h.retry();
+    assert!(!h.status().sign_in.signed_in);
+    assert_eq!(relay.seen().spawned, 0);
+    // A sign-in with nothing in between is kept.
+    assert!(h.sign_in().unwrap().sign_in.signed_in);
 }
 
 #[test]

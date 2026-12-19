@@ -330,6 +330,10 @@ struct KeptToken {
 struct SecretCache {
     token: Option<Option<Secret>>,
     door: Option<Option<Secret>>,
+    /// Counts the writes and deletes of [`Slot::RelayToken`] (kept by [`RelayHost::retry`]):
+    /// a sign-in whose exchange was in flight meanwhile (a Sign out, a pasted token) keeps
+    /// nothing.
+    token_writes: u64,
 }
 
 impl SecretCache {
@@ -717,11 +721,16 @@ impl RelayHost {
     /// A relay keyring entry: from [`SecretCache`], read from the store only the first time
     /// (a failed read is not kept, so the next look tries again).
     fn read_slot(&self, slot: Slot) -> Option<Secret> {
+        // Read under the cache's lock: two callers never open the keyring at once.
         let mut c = lock(&self.inner.secrets);
+        self.read_slot_locked(&mut c, slot)
+    }
+
+    /// [`Self::read_slot`] with the cache's lock held.
+    fn read_slot_locked(&self, c: &mut SecretCache, slot: Slot) -> Option<Secret> {
         if let Some(v) = c.slot(slot) {
             return v.clone();
         }
-        // Read under the cache's lock: two callers never open the keyring at once.
         let v = self
             .deps()
             .tokens
@@ -734,6 +743,13 @@ impl RelayHost {
 
     fn write_slot(&self, slot: Slot, text: &str) -> Result<(), String> {
         let mut c = lock(&self.inner.secrets);
+        self.write_slot_locked(&mut c, slot, text)
+    }
+
+    fn write_slot_locked(&self, c: &mut SecretCache, slot: Slot, text: &str) -> Result<(), String> {
+        if slot == Slot::RelayToken {
+            c.token_writes += 1;
+        }
         let r = self.deps().tokens.set(slot, text).map(|_| ());
         *c.slot(slot) = r.is_ok().then(|| Some(Secret::new(text)));
         r
@@ -741,13 +757,15 @@ impl RelayHost {
 
     fn delete_slot(&self, slot: Slot) -> Result<(), String> {
         let mut c = lock(&self.inner.secrets);
+        if slot == Slot::RelayToken {
+            c.token_writes += 1;
+        }
         let r = self.deps().tokens.delete(slot);
         *c.slot(slot) = r.is_ok().then_some(None);
         r
     }
 
-    fn kept_token(&self) -> Option<KeptToken> {
-        let raw = self.read_slot(Slot::RelayToken)?;
+    fn parse_kept(raw: &Secret) -> Option<KeptToken> {
         let rec: TokenRecord = serde_json::from_str(raw.expose_secret()).ok()?;
         let relay = RelayAddress::parse_setting(&rec.origin).ok()?;
         let token = ClientToken::parse(&rec.token).ok()?.for_relay(&relay);
@@ -757,6 +775,10 @@ impl RelayHost {
         })
     }
 
+    fn kept_token(&self) -> Option<KeptToken> {
+        Self::parse_kept(&self.read_slot(Slot::RelayToken)?)
+    }
+
     fn token_for(&self, relay: &RelayAddress) -> Option<ClientToken> {
         self.kept_token()
             .filter(|k| k.token.is_for(relay))
@@ -764,18 +786,39 @@ impl RelayHost {
     }
 
     fn store_token(&self, token: &ClientToken, relay: &RelayAddress) -> CmdResult<()> {
+        self.store_token_if(token, relay, |_, _| true).map(drop)
+    }
+
+    /// Keep `token` for `relay` only when `keep(cache, kept)` holds, checked under the
+    /// cache's lock with the token kept now: nothing can write or delete the token between
+    /// the check and the write. `Ok(false)`: not kept.
+    fn store_token_if(
+        &self,
+        token: &ClientToken,
+        relay: &RelayAddress,
+        keep: impl FnOnce(&SecretCache, Option<KeptToken>) -> bool,
+    ) -> CmdResult<bool> {
         let rec = TokenRecord {
             origin: relay.origin().to_string(),
             token: token.expose_secret().to_string(),
         };
         let text = serde_json::to_string(&rec)
             .map_err(|_| err(ErrorCode::Internal, "the sign-in could not be kept"))?;
-        self.write_slot(Slot::RelayToken, &text).map_err(|_| {
-            err(
-                ErrorCode::Internal,
-                "the sign-in could not be kept in the keyring or the app folder",
-            )
-        })
+        let mut c = lock(&self.inner.secrets);
+        let kept = self
+            .read_slot_locked(&mut c, Slot::RelayToken)
+            .and_then(|raw| Self::parse_kept(&raw));
+        if !keep(&c, kept) {
+            return Ok(false);
+        }
+        self.write_slot_locked(&mut c, Slot::RelayToken, &text)
+            .map(|()| true)
+            .map_err(|_| {
+                err(
+                    ErrorCode::Internal,
+                    "the sign-in could not be kept in the keyring or the app folder",
+                )
+            })
     }
 
     fn door_for(&self, relay: &RelayAddress, room: &str) -> Option<Door> {
@@ -1068,12 +1111,26 @@ impl RelayHost {
         true
     }
 
-    /// One renewal of `token`; the new token goes to publisher `epoch` and the keyring.
+    /// One renewal of `token`; the new token goes to publisher `epoch` and the keyring, but
+    /// only while the keyring still holds `token`: a Sign out (or another token) that landed
+    /// while the renewal was on its way is never undone.
     fn renew(&self, epoch: u64, relay: &RelayAddress, token: &ClientToken) {
         match self.deps().auth.refresh(relay, token) {
             Ok(grant) => {
-                let stored = self.store_token(&grant.token, relay);
+                let stored = self.store_token_if(&grant.token, relay, |_, kept| {
+                    kept.is_some_and(|k| k.token == *token)
+                });
                 let mut s = self.state();
+                if matches!(stored, Ok(false)) {
+                    s.note(
+                        LogLevel::Info,
+                        format!(
+                            "Telemetry relay: renewed sign-in to {} dropped (signed out or replaced meanwhile)",
+                            relay.host()
+                        ),
+                    );
+                    return;
+                }
                 if let Some(run) = s.run.as_mut().filter(|r| r.epoch == epoch) {
                     run.port.set_token(grant.token.clone());
                     run.token = grant.token;
@@ -1081,7 +1138,7 @@ impl RelayHost {
                 s.refresh_tried = false;
                 s.signin_error = None;
                 match stored {
-                    Ok(()) => s.note(
+                    Ok(_) => s.note(
                         LogLevel::Info,
                         format!("Telemetry relay: sign-in to {} renewed", relay.host()),
                     ),
@@ -1327,6 +1384,8 @@ impl RelayHost {
                 "Enter the relay address before signing in.",
             )
         })?;
+        // A Sign out or another token while the browser and the exchange run wins.
+        let writes = lock(&self.inner.secrets).token_writes;
         let cancel = {
             let mut s = self.state();
             if s.signin_active {
@@ -1358,7 +1417,16 @@ impl RelayHost {
             other => other,
         };
         let out = match res {
-            Ok(grant) => self.store_token(&grant.token, &relay).map(|()| grant),
+            Ok(grant) => {
+                match self.store_token_if(&grant.token, &relay, |c, _| c.token_writes == writes) {
+                    Ok(true) => Ok(grant),
+                    Ok(false) => Err(err(
+                        ErrorCode::Cancelled,
+                        "Sign-in cancelled: signed out or another token was kept meanwhile.",
+                    )),
+                    Err(e) => Err(e),
+                }
+            }
             Err(SignInFail::Cancelled) => Err(err(ErrorCode::Cancelled, "Sign-in cancelled.")),
             Err(SignInFail::Failed(m)) => Err(err(ErrorCode::Internal, m)),
         };
@@ -1456,7 +1524,11 @@ impl RelayHost {
 
     /// Connect again now. Reads the keyring again too (a locked keyring unlocked since).
     pub fn retry(&self) -> RelayStatus {
-        *lock(&self.inner.secrets) = SecretCache::default();
+        {
+            let mut c = lock(&self.inner.secrets);
+            c.token = None;
+            c.door = None;
+        }
         {
             let s = self.state();
             if let Some(r) = &s.run {
