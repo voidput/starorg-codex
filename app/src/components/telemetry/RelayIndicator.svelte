@@ -8,10 +8,8 @@
   import { untrack } from 'svelte';
   import Radio from '@lucide/svelte/icons/radio';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
-  import { RELAY_SECTION, indicatorView } from '@/lib/relay';
-  import { entryLabel } from '@/lib/relaywizard';
+  import { indicatorView } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
-  import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
   // Read again when the game link changes (live or not is part of the relay's start conditions);
@@ -31,9 +29,9 @@
     destructive: 'border-destructive/40 text-destructive',
   } as const;
 
+  /** The relay's settings are a panel of this page: the pill opens and closes it. */
   function open() {
-    app.settingsSection = RELAY_SECTION;
-    app.go('settings');
+    relay.panelOpen = !relay.panelOpen;
   }
 </script>
 
@@ -42,7 +40,8 @@
     type="button"
     class={cn('focus-visible:ring-ring/60 inline-flex min-h-5 items-center gap-1 rounded-full border px-2 text-left text-[11.5px] font-medium outline-none hover:underline focus-visible:ring-2', cls[view.tone])}
     title={view.hint}
-    aria-label={`${view.label}. ${view.hint} Open the relay settings.`}
+    aria-label={`${view.label}. ${view.hint} ${relay.panelOpen ? 'Close' : 'Open'} the relay settings.`}
+    aria-expanded={relay.panelOpen}
     onclick={open}
   >
     <Radio class="size-3 shrink-0" aria-hidden="true" />
@@ -52,9 +51,10 @@
   <button
     type="button"
     class="focus-visible:ring-ring/60 border-border text-muted-foreground hover:text-foreground inline-flex min-h-5 items-center gap-1 rounded-full border border-dashed px-2 text-left text-[11.5px] font-medium outline-none hover:underline focus-visible:ring-2"
-    onclick={() => relay.openWizard()}
+    aria-expanded={relay.panelOpen}
+    onclick={open}
   >
     <Radio class="size-3 shrink-0" aria-hidden="true" />
-    {entryLabel(relay.status)}
+    Relay: off
   </button>
 {/if}

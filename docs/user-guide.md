@@ -977,10 +977,13 @@ nothing until all of these are true:
   browser; or paste a client token from the relay's page);
 - at least one data group is on.
 
-**Set up relay sharing** walks you through it in five steps. Find it at the top of the Relay
-section (Settings → Experimental, with Live telemetry on), and on the Live telemetry page's
-status strip while sharing is off. Once an address and room are saved it reads **Change relay
-setup**.
+The relay's settings are on the **Live telemetry** page, not in Settings, because you change
+them while you play: click the **Relay** pill in the status strip (it reads *Relay: off*, or
+the connection state) to open or close the Relay panel. Settings → Experimental only has a
+button that takes you there.
+
+**Set up relay sharing** at the top of that panel walks you through it in five steps. Once an
+address and room are saved it reads **Change relay setup**.
 
 1. **Relay**: type the address, or paste a join link and click **Check link**. The link's
    relay host is shown large with its room; only **Use this relay** fills them in.

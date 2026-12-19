@@ -49,6 +49,8 @@
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
+  import RelaySection from '@/components/settings/RelaySection.svelte';
+  import { relay } from '@/lib/stores/relay.svelte';
   import { telemetryApi, type TelemetryChannel } from '@/lib/contract/telemetry';
   import { contextWord, linkView, pagePhase, sectionPlan, statusHero, telemetryTarget, whereText, TELEMETRY_LOCAL, type SectionId } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -196,7 +198,18 @@
         </Button>
       {/if}
     </div>
-    <p class="max-w-[90ch] text-[12px]" role="note">{TELEMETRY_LOCAL}</p>
+    <p class="max-w-[90ch] text-[12px]" role="note">
+      {#if relay.status?.settings.enabled}
+        Live data comes from your own game on this PC. Relay sharing is on: the data you chose below goes to {relay.status.host ?? 'your relay'}, and nothing else leaves this PC.
+      {:else}
+        {TELEMETRY_LOCAL}
+      {/if}
+    </p>
+    {#if relay.panelOpen}
+      <div class="bg-card rounded-xl border px-4 pb-4">
+        <RelaySection onpage />
+      </div>
+    {/if}
     <p class={cn('text-muted-foreground max-w-[90ch] text-[12px]', !statusLine && 'sr-only')} aria-live="polite">{statusLine}</p>
 
     <div class="grid">

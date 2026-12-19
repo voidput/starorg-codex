@@ -32,6 +32,8 @@
 
   const st = $derived(relay.status);
   const uid = $props.id();
+  /** On the Live telemetry page (its own panel) instead of inside a Settings card. */
+  let { onpage = false }: { onpage?: boolean } = $props();
 
   // The fields show what is saved until the user edits them; keyed on the saved primitives.
   let address = $state('');
@@ -130,7 +132,7 @@
   const blocks = $derived(status?.blocked ?? []);
 </script>
 
-<section class="grid gap-3 border-t pt-3" id={RELAY_SECTION} aria-labelledby="{uid}-title">
+<section class={onpage ? 'grid gap-3 pt-3' : 'grid gap-3 border-t pt-3'} id={RELAY_SECTION} aria-labelledby="{uid}-title">
   <div class="grid gap-0.5">
     <h3 id="{uid}-title" data-slot="card-title" tabindex="-1" class="focus-visible:ring-ring/60 rounded-sm text-[13px] font-medium outline-none focus-visible:ring-2">Relay</h3>
     <p class="text-muted-foreground text-[12px]">Share the live data you choose with your team's own relay. Off until you turn it on, and nothing is chosen for you.</p>

@@ -209,6 +209,8 @@ class RelayState {
 
   /** The "Set up relay sharing" wizard (RelayWizard.svelte, mounted once in App.svelte). */
   wizardOpen = $state(false);
+  /** The relay panel on the Live telemetry page (the relay's settings live there). */
+  panelOpen = $state(false);
 
   openWizard(): void {
     if (!this.status) void this.load(true);

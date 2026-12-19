@@ -13,7 +13,7 @@
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import { toContractError } from '@/lib/contract/client';
-  import { JOIN_ONLY_FILLS, RELAY_SECTION, joinModel } from '@/lib/relay';
+  import { JOIN_ONLY_FILLS, joinModel } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -47,10 +47,15 @@
           ? 'Sharing stays on for this room.'
           : teleOn
             ? 'Nothing is shared until you turn sharing on and choose what to send.'
-            : 'Nothing is shared. Turn on Live telemetry to see the relay settings.';
+            : 'Nothing is shared. Turn on Live telemetry to use the relay.';
       toast('success', 'Relay address and room filled in', detail);
-      app.settingsSection = teleOn ? RELAY_SECTION : 'experimental';
-      app.go('settings');
+      if (teleOn) {
+        relay.panelOpen = true;
+        app.go('telemetry');
+      } else {
+        app.settingsSection = 'experimental';
+        app.go('settings');
+      }
     } catch (e) {
       error = toContractError(e).message;
     } finally {

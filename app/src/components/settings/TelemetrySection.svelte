@@ -35,8 +35,7 @@
   import { GAMELOG_LOCAL, TELEMETRY_LOCAL, telemetryTarget } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
-  import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { entryLabel } from '@/lib/relaywizard';
+  import Radio from '@lucide/svelte/icons/radio';
   import { relay } from '@/lib/stores/relay.svelte';
 
   $effect(() => {
@@ -57,6 +56,11 @@
   const target = $derived<TelemetryChannel | null>(telemetryTarget(offered, telemetry.picked, st?.streaming ?? null, app.targetKey));
 
   /** Another channel picked while on: its USER.cfg gets the lines now, the old one's go. */
+  function openRelay() {
+    relay.panelOpen = true;
+    app.go('telemetry');
+  }
+
   function pick(v: string) {
     telemetry.picked = v;
     if (st?.settings.enabled) void save({});
@@ -271,9 +275,9 @@
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2">
           <div class="grid min-w-48 flex-1 gap-0.5">
             <span class="text-[12.5px] font-medium">Share with your team's relay</span>
-            <span class="text-muted-foreground text-[12px]">Off until you set it up. A short setup asks for the relay, the room, a sign-in and what to send, and turns nothing on until the last step.</span>
+            <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page (the Relay pill at the top), so you can change room, sign-in and what is sent while you play.</span>
           </div>
-          <Button size="sm" variant="outline" onclick={() => relay.openWizard()}><Wand aria-hidden="true" /> {entryLabel(relay.status)}</Button>
+          <Button size="sm" variant="outline" onclick={openRelay}><Radio aria-hidden="true" /> Open relay settings</Button>
         </div>
         {#if st.settings.triggers}
           <p class="text-muted-foreground text-[12px]">Presses are sent at once; self destruct, eject, emergency exit and power off ask every time.</p>
