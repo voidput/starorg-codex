@@ -2,7 +2,7 @@
 // and when the drawer docks beside the page. Synthetic values only. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAWER_DOCK_MIN, drawerMode, needsText, relaySteps, setupNeeds, signOutFailure } from '../src/lib/relay.ts';
+import { DRAWER_DOCK_MIN, drawerMode, keyringChecking, needsText, relaySteps, setupNeeds, signOutFailure } from '../src/lib/relay.ts';
 
 test('setupNeeds keeps only what the user fills in, in backend order', () => {
   assert.deepEqual(setupNeeds(['telemetry_off', 'not_live', 'relay_off', 'no_address', 'no_room', 'signed_out', 'no_groups']), ['no_address', 'no_room', 'signed_out', 'no_groups']);
@@ -27,6 +27,20 @@ test('relaySteps', () => {
   const u = { origin: 'wss://relay.example.org', settings: { room: '' }, door: 'password', sign_in: { signed_in: false }, groups: null } as never;
   assert.equal(relaySteps(u).join, false);
   assert.equal(relaySteps(u).data, false);
+});
+
+test('relaySteps while the keyring is being read: neither done nor to do', () => {
+  const checking = { origin: 'wss://relay.example.org', settings: { room: 'alpha' }, door: null, sign_in: { signed_in: false, checking: true }, groups: groups(true) } as never;
+  assert.equal(keyringChecking(checking), true);
+  assert.deepEqual(relaySteps(checking), { join: null, signIn: null, data: true });
+  // What is known stays known: a door or a sign-in read before.
+  const known = { origin: 'wss://relay.example.org', settings: { room: 'alpha' }, door: 'password', sign_in: { signed_in: true, checking: true }, groups: groups(false) } as never;
+  assert.deepEqual(relaySteps(known), { join: true, signIn: true, data: false });
+  // No room or address: step 1 is not done, whatever the keyring holds.
+  const noRoom = { origin: 'wss://relay.example.org', settings: { room: '' }, door: null, sign_in: { signed_in: false, checking: true }, groups: null } as never;
+  assert.equal(relaySteps(noRoom).join, false);
+  assert.equal(relaySteps(noRoom).signIn, null);
+  assert.equal(keyringChecking(null), false);
 });
 
 test('drawerMode docks only in a wide area', () => {

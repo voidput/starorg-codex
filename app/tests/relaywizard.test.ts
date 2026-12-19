@@ -19,6 +19,7 @@ import {
   nextStep,
   prevStep,
   reviewRows,
+  KEYRING_CHECKING,
   sendingGroups,
   stepDone,
   stepLabel,
@@ -152,6 +153,18 @@ test('done marks come from what is saved; the review never says sharing is on be
   assert.equal(finishLabel(true), 'Keep sharing on');
   assert.match(closeText(false), /was not turned on/);
   assert.match(closeText(true), /stays on/);
+});
+
+test('the review never says "not signed in" or "no password" while the keyring is being read', () => {
+  const checking = { ...off, door: null, sign_in: { ...off.sign_in, signed_in: false, checking: true } };
+  const rows = reviewRows(checking);
+  assert.equal(rows.find((r) => r.label === 'Signed in as')!.value, KEYRING_CHECKING);
+  assert.equal(rows.find((r) => r.label === 'Entry')!.value, KEYRING_CHECKING);
+  assert.ok(!rows.some((r) => r.value === 'Not signed in' || r.value === 'No password or invite'));
+  // Known before: shown as known.
+  const known = reviewRows({ ...checking, door: 'password', sign_in: { ...checking.sign_in, signed_in: true, name: 'Test Pilot' } });
+  assert.equal(known.find((r) => r.label === 'Signed in as')!.value, 'Test Pilot');
+  assert.match(known.find((r) => r.label === 'Entry')!.value, /Room password/);
 });
 
 test('entry button words, join link detection and the mock switch', () => {

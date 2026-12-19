@@ -145,12 +145,26 @@ export function signOutFailure(e: { code: string; message: string }): { tone: 'w
   return { tone: 'warning', title: 'Signed out, but the sign-in is still in the keyring', detail: e.message };
 }
 
-/** The drawer's three steps, each done or not: join (address, room, password or invite), sign in, data chosen. */
-export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean; signIn: boolean; data: boolean } {
+/**
+ * The sign-in and the room's password or invite are not known yet: the backend is reading the
+ * keyring for another step (`sign_in.checking`; an unlock prompt may be open). Nothing may say
+ * "not signed in" or "no password" meanwhile.
+ */
+export function keyringChecking(s: Pick<RelayStatus, 'sign_in'> | null | undefined): boolean {
+  return !!s?.sign_in.checking;
+}
+
+/**
+ * The drawer's three steps, each done or not: join (address, room, password or invite), sign in,
+ * data chosen. `null`: not known while the keyring is being read ([`keyringChecking`]).
+ */
+export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean | null; signIn: boolean | null; data: boolean } {
   if (!s) return { join: false, signIn: false, data: false };
+  const checking = keyringChecking(s);
+  const placed = !!s.origin && !!s.settings.room;
   return {
-    join: !!s.origin && !!s.settings.room && !!s.door,
-    signIn: !!s.sign_in.signed_in,
+    join: placed && !!s.door ? true : placed && checking ? null : false,
+    signIn: s.sign_in.signed_in ? true : checking ? null : false,
     data: Array.isArray(s.groups) && s.groups.some((g) => g.sends),
   };
 }

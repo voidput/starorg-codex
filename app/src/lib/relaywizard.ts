@@ -151,6 +151,9 @@ export function entryLabel(s: Pick<RelayStatus, 'origin' | 'settings'> | null): 
   return isSetUp(s) ? 'Change relay setup' : 'Set up relay sharing';
 }
 
+/** A review value while the keyring is being read (`sign_in.checking`): not known yet. */
+export const KEYRING_CHECKING = 'Checking the keyring…';
+
 export interface ReviewRow {
   label: string;
   value: string;
@@ -161,12 +164,18 @@ export interface ReviewRow {
 /** The review step's summary, from what is saved. */
 export function reviewRows(s: WizardStatus): ReviewRow[] {
   const sending = sendingGroups(s.groups, s.settings.groups);
+  // The sign-in and the door are not known while the keyring is read for another step.
+  const checking = !!s.sign_in.checking;
   return [
     { label: 'Relay', value: s.host ?? 'Not set', step: 'relay' },
     { label: 'Room', value: s.settings.room || 'Not set', step: 'room' },
-    { label: 'Entry', value: s.door === 'invite' ? 'Invite from a join link' : s.door === 'password' ? 'Room password, kept in your system keyring' : 'No password or invite', step: 'room' },
+    {
+      label: 'Entry',
+      value: s.door === 'invite' ? 'Invite from a join link' : s.door === 'password' ? 'Room password, kept in your system keyring' : checking ? KEYRING_CHECKING : 'No password or invite',
+      step: 'room',
+    },
     { label: 'Your name in the room', value: s.settings.member_name ?? 'The name from your sign-in', step: 'room' },
-    { label: 'Signed in as', value: s.sign_in.signed_in ? (s.sign_in.name ?? 'unknown') : 'Not signed in', step: 'sign_in' },
+    { label: 'Signed in as', value: s.sign_in.signed_in ? (s.sign_in.name ?? 'unknown') : checking ? KEYRING_CHECKING : 'Not signed in', step: 'sign_in' },
     { label: 'Sent', value: sending.length ? sending.map((g) => GROUP_LABEL[g] ?? g).join(', ') : 'Nothing', step: 'groups' },
   ];
 }
