@@ -961,7 +961,10 @@ impl RelayHost {
 
     /// [`Self::read_slot`] with the cache's lock held. A token for a relay signed out of
     /// ([`SignedOutStore`]) is not there: a keyring that did not answer Sign out's delete and
-    /// holds it again is never a sign-in. Its removal is tried again at each read of the store.
+    /// holds it again is never a sign-in. Its removal is tried again at each read of the store
+    /// (the first look, a Retry, a restart; never at each status poll: a removal that fails
+    /// keeps the token in the cache, filtered), and only when the marks were read: marks that
+    /// cannot be read now ignore the token and leave it where it is.
     fn read_slot_locked(&self, c: &mut SecretCache, slot: Slot) -> Option<Secret> {
         // Without the relay the keyring is never opened for it (no unlock prompt).
         if !self.available() {
@@ -980,9 +983,13 @@ impl RelayHost {
             && let Some(raw) = &v
             && self.signed_out_of(c, raw)
         {
-            // Signed out: removal again; whatever it answers, it stays signed out.
-            let gone = self.deps().tokens.delete(slot).is_ok();
-            *c.slot(slot) = gone.then_some(None);
+            // Signed out: removal again, only on marks read (a read error is no sign-out);
+            // whatever it answers, it stays signed out.
+            if c.signed_out.is_some() && self.deps().tokens.delete(slot).is_ok() {
+                *c.slot(slot) = Some(None);
+            } else {
+                *c.slot(slot) = Some(v);
+            }
             return None;
         }
         *c.slot(slot) = Some(v.clone());
@@ -990,7 +997,7 @@ impl RelayHost {
     }
 
     /// The signed-out marks; when they cannot be read, every relay counts as signed out (a
-    /// new sign-in writes them again).
+    /// new sign-in writes them again). Whether they were read: `c.signed_out` is set.
     fn signed_out_marks(&self, c: &mut SecretCache) -> Vec<String> {
         // Without the relay the marks file is never opened: every relay counts as signed out.
         if !self.available() {

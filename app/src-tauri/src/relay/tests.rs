@@ -2088,3 +2088,79 @@ fn gamelog_feed_carries_only_what_the_filter_reads() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------
+// Sign out's marks, its messages, and the renewal thread
+// ---------------------------------------------------------------------------------------
+
+/// Signed-out marks whose reads fail while `fail` is set (a file another process holds).
+#[derive(Default)]
+struct FlakyMarks {
+    inner: MemorySignedOut,
+    fail: AtomicBool,
+}
+
+impl SignedOutStore for FlakyMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err("sharing violation (synthetic)".into());
+        }
+        self.inner.load()
+    }
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        self.inner.save(origins)
+    }
+}
+
+#[test]
+fn marks_that_cannot_be_read_ignore_the_token_and_leave_it() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let marks = Arc::new(FlakyMarks::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    tokens.set(Slot::RelayToken, &token_record()).unwrap();
+    marks.fail.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in, "used over unreadable marks");
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_some(),
+        "a valid sign-in removed over a read error"
+    );
+    // The marks can be read again (and name nothing): the sign-in is there.
+    marks.fail.store(false, Ordering::SeqCst);
+    assert!(h.status().sign_in.signed_in);
+}
+
+#[test]
+fn a_failing_removal_is_tried_again_at_retry_not_at_each_status_poll() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(KeepingStore::default());
+    let marks = Arc::new(MemorySignedOut(Mutex::new(vec![ORIGIN.to_string()])));
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks,
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    tokens.inner.set(Slot::RelayToken, &token_record()).unwrap();
+    tokens.refuse.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    for _ in 0..3 {
+        assert!(!h.status().sign_in.signed_in);
+    }
+    assert_eq!(
+        tokens.deletes.load(Ordering::SeqCst),
+        1,
+        "a delete per poll"
+    );
+    h.retry();
+    assert!(!h.status().sign_in.signed_in);
+    assert_eq!(
+        tokens.deletes.load(Ordering::SeqCst),
+        2,
+        "not tried at Retry"
+    );
+}
