@@ -24,7 +24,7 @@
 import type { BlueprintEarn, BlueprintFinder, BlueprintKind, BlueprintMission, BlueprintOwner, BlueprintRow } from './contract/types';
 
 export type OwnedFilter = 'all' | 'owned' | 'missing';
-export type SortKey = 'name' | 'kind' | 'manufacturer' | 'size' | 'acquired' | 'source' | 'owners';
+export type SortKey = 'name' | 'kind' | 'manufacturer' | 'size' | 'acquired' | 'source' | 'owners' | 'best' | 'missions';
 export type GroupKey = 'none' | 'kind' | 'manufacturer' | 'character' | 'mission';
 export type Scope = 'channel' | 'all';
 export type FacetId = 'kind' | 'type' | 'manufacturer' | 'size' | 'source' | 'character' | 'missing' | 'channel' | 'earn' | 'faction';
@@ -75,14 +75,21 @@ export const DEFAULT_PREFS: FinderPrefs = {
   group: 'none',
 };
 
+/**
+ * Sort orders. The labels are the Blueprints table's column headers where a column sorts by it
+ * (Blueprint, Type, Owned by, Best way to get it, Missions), so the Sort control and the headers
+ * name one sort the same way.
+ */
 export const SORTS: { id: SortKey; label: string }[] = [
-  { id: 'name', label: 'Name' },
-  { id: 'kind', label: 'Category' },
-  { id: 'manufacturer', label: 'Manufacturer' },
+  { id: 'name', label: 'Blueprint' },
+  { id: 'kind', label: 'Type' },
+  { id: 'owners', label: 'Owned by' },
+  { id: 'best', label: 'Best way to get it' },
+  { id: 'missions', label: 'Missions' },
+  { id: 'manufacturer', label: 'Maker' },
   { id: 'size', label: 'Size / grade' },
   { id: 'acquired', label: 'Acquired' },
   { id: 'source', label: 'Source' },
-  { id: 'owners', label: 'Owned by' },
 ];
 
 export const GROUPS: { id: GroupKey; label: string }[] = [
@@ -159,6 +166,35 @@ export function earnId(list: BlueprintEarn[] | null): string {
   if (list.some((e) => e.award === 'guaranteed')) return 'guaranteed';
   return list.some((e) => e.award === 'guaranteed-pool') ? 'pool' : 'chance';
 }
+/** A `25%` / `17%` wording as 0..1; null for anything else (`Some variants only`). */
+export function pctOf(s: string | null | undefined): number | null {
+  const m = s ? /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(s) : null;
+  return m ? Math.min(1, Number(m[1]) / 100) : null;
+}
+/**
+ * The chance one completion awards this blueprint, 0..1, when the data says it: guaranteed is
+ * 1; a pool is the pool's odds (`Guaranteed` or `25%`) times this blueprint's share of the draws
+ * (`pick`, else 1 of the pool's size when that is one number). Null when either is not known
+ * (`Some variants only`, a `4–6` pool without weights).
+ */
+export function perRun(e: Pick<BlueprintEarn, 'award' | 'odds' | 'pool' | 'pick'>): number | null {
+  if (e.award === 'guaranteed') return 1;
+  const odds = /^guaranteed$/i.test(e.odds.trim()) ? 1 : pctOf(e.odds);
+  const size = /^\d+$/.test(e.pool.trim()) ? Number(e.pool) : null;
+  const share = pctOf(e.pick) ?? (size ? 1 / size : null);
+  return odds === null || share === null ? null : odds * share;
+}
+const AWARD_RANK: Record<BlueprintEarn['award'], number> = { guaranteed: 3, 'guaranteed-pool': 2, chance: 1 };
+/** How sure one entry is, higher = surer: the kind of award first, then the chance per run. */
+export const earnRank = (e: BlueprintEarn) => AWARD_RANK[e.award] + (perRun(e) ?? 0) * 0.999;
+/** A row's surest entry as a number (the "Best way to get it" sort): -1 none, -2 not known. */
+export function earnScore(list: BlueprintEarn[] | null): number {
+  if (list === null) return -2;
+  if (!list.length) return -1;
+  return Math.max(...list.map(earnRank));
+}
+/** Missions (distinct) of these entries; null when not known. */
+export const missionCount = (list: BlueprintEarn[] | null): number | null => (list === null ? null : new Set(list.map((e) => e.mission)).size);
 /** The mission an earn entry names (null when the index is off the table). */
 export const missionOf = (data: Pick<BlueprintFinder, 'missions'>, e: BlueprintEarn): BlueprintMission | null => (Array.isArray(data.missions) ? (data.missions[e.mission] ?? null) : null);
 /** Reputation facet ids of a mission: its factions, or `none`. */
@@ -321,17 +357,25 @@ export interface ViewCtx {
   maybeOwned?: boolean;
 }
 
-/** Titles of the missions of these earn entries, as one search text. */
+/** A mission's search text: its title, the factions it pays reputation with and its systems. */
+export const missionWords = (m: BlueprintMission): string => [missionTitle(m), ...m.reputation, ...m.systems].join(' ');
+
+/** The search text of the missions of these earn entries (titles, factions, systems), as one text. */
 export const missionText = (data: Pick<BlueprintFinder, 'missions'>, earn: BlueprintEarn[] | null): string =>
   (earn ?? [])
     .map((e) => missionOf(data, e))
     .filter((m): m is BlueprintMission => m !== null)
-    .map((m) => missionTitle(m))
+    .map(missionWords)
     .join(' ');
 
 /** Owners on the channels in view and (when set) the picked channels. */
 function scoped(r: BlueprintRow, chans: Set<string>): BlueprintOwner[] {
   return r.owners.filter((o) => chans.has(o.channel));
+}
+
+/** The rows of these channels: in one of their builds, or owned on one of them. */
+export function rowsInView(data: Pick<BlueprintFinder, 'rows'>, chans: ReadonlySet<string>): BlueprintRow[] {
+  return (Array.isArray(data.rows) ? data.rows : []).filter((r) => r.channels.some((c) => chans.has(c)) || r.owners.some((o) => chans.has(o.channel)));
 }
 
 export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): FinderView {
@@ -343,7 +387,7 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
   const words = fold(p.search).split(' ').filter(Boolean);
   // Missions count on the channels in view (or picked), like ownership.
   const factionsOf = (list: BlueprintEarn[] | null) => new Set((list ?? []).flatMap((e) => factionIds(missionOf(data, e))));
-  const rows = (Array.isArray(data.rows) ? data.rows : []).filter((r) => r.channels.some((c) => inView.has(c)) || r.owners.some((o) => inView.has(o.channel)));
+  const rows = rowsInView(data, inView);
 
   type Eval = { r: BlueprintRow; score: number; own: BlueprintOwner[]; owners: Set<string>; earn: BlueprintEarn[] | null; factions: Set<string>; byChars: BlueprintOwner[]; pass: Record<FacetId, boolean>; ownedOk: boolean; ownedAny: boolean; maybe: boolean; maybeBy: string[] };
   let evals: Eval[] = [];
@@ -537,6 +581,10 @@ function sortRows<E extends Sortable>(list: E[], p: FinderPrefs, searching: bool
       return nulls(s(a), s(b), (x, y) => x - y) || name(a, b);
     },
     owners: (a, b) => dir * (ownerCount(a.byChars) - ownerCount(b.byChars)) || name(a, b),
+    // Surest first (desc: least sure first); not known last in both directions.
+    best: (a, b) => nulls(a.earn === null ? null : earnScore(a.earn), b.earn === null ? null : earnScore(b.earn), (x, y) => y - x) || name(a, b),
+    // Most missions first.
+    missions: (a, b) => nulls(missionCount(a.earn), missionCount(b.earn), (x, y) => y - x) || name(a, b),
   };
   const f = by[p.sort];
   // While searching, the blueprint's own text first, then mission-title hits, then fuzzy ones.
@@ -596,74 +644,4 @@ function groupRows(list: Sortable[], p: FinderPrefs, ctx: ViewCtx, data: Pick<Bl
     groups.sort((a, b) => last(a) - last(b) || cmp(a.label, b.label));
   }
   return groups;
-}
-
-// Paging ------------------------------------------------------------------------------------
-
-/** A line of the finder table: a group header (`row` null) or a blueprint. */
-export interface ShownRow {
-  group: string | null;
-  label: string | null;
-  /** Rows of the group (headers only). */
-  count: number;
-  /** The group is collapsed (headers only). */
-  collapsed: boolean;
-  row: BlueprintRow | null;
-  /** Mission group headers: blueprints of the mission owned / still needed. */
-  have?: number;
-  need?: number;
-}
-
-/**
- * The first `limit` rows of the view ("Show 200 more" pages them). With groups, every group in
- * reach gets its header; a collapsed group shows only its header and its rows neither count
- * toward the limit nor toward `total`, so the paging button only counts what expanding it shows.
- */
-export function pageRows(v: Pick<FinderView, 'rows' | 'groups'>, limit: number, collapsed: ReadonlySet<string> = new Set()): { lines: ShownRow[]; total: number } {
-  const lines: ShownRow[] = [];
-  if (!v.groups) return { lines: v.rows.slice(0, limit).map((row) => ({ group: null, label: null, count: 0, collapsed: false, row })), total: v.rows.length };
-  let n = 0;
-  let total = 0;
-  // Once a row is cut off, later groups wait for "Show more" (headers included).
-  let cut = false;
-  for (const g of v.groups) {
-    const shut = collapsed.has(g.id);
-    if (!shut) total += g.rows.length;
-    if (cut || (!shut && n >= limit)) {
-      cut ||= !shut && g.rows.length > 0;
-      continue;
-    }
-    lines.push({ group: g.id, label: g.label, count: g.rows.length, collapsed: shut, row: null, ...(g.have === undefined ? {} : { have: g.have, need: g.need ?? 0 }) });
-    if (shut) continue;
-    for (const r of g.rows) {
-      if (n >= limit) {
-        cut = true;
-        break;
-      }
-      n++;
-      lines.push({ group: g.id, label: null, count: 0, collapsed: false, row: r });
-    }
-  }
-  return { lines, total };
-}
-
-/**
- * Matches only in collapsed groups (a row in an expanded group too is in view), and the
- * collapsed groups that hold them: a search or filter can then say "N matches in collapsed
- * groups" and expand just those.
- */
-export function hiddenMatches(v: Pick<FinderView, 'groups'>, collapsed: ReadonlySet<string>): { count: number; groups: string[] } {
-  if (!v.groups) return { count: 0, groups: [] };
-  const seen = new Set<string>();
-  for (const g of v.groups) if (!collapsed.has(g.id)) for (const r of g.rows) seen.add(r.key);
-  const hidden = new Set<string>();
-  const groups: string[] = [];
-  for (const g of v.groups) {
-    if (!collapsed.has(g.id)) continue;
-    const mine = g.rows.filter((r) => !seen.has(r.key));
-    if (!mine.length) continue;
-    groups.push(g.id);
-    for (const r of mine) hidden.add(r.key);
-  }
-  return { count: hidden.size, groups };
 }

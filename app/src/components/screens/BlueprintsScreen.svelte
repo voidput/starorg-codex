@@ -1,21 +1,17 @@
 <script lang="ts">
   /**
-   * Blueprints (addendum §3-5, §7.19): the blueprint finder owns the page (two modes, All
-   * blueprints and Owned; search; a list and the detail with the missions that award each
-   * blueprint). Above it a compact row says whose blueprints count and opens the ownership
-   * sources; those sit in one section below the finder, closed unless this viewer opened it
+   * Blueprints (addendum §3-5, §7.19): the blueprint finder owns the page (All, Owned and Not
+   * owned; search; Table, Collection and Plan views). Its "…" menu opens the Smart Citizen import
+   * and the ownership sources, one section below the finder, closed unless this viewer opened it
    * (remembered): which character's set drives the [Owned] tags (auto / one character / any of
    * them), re-scan and re-import, StarOrg pull/push (disabled with the reason when StarOrg is off
-   * or not signed in) and the in-game markers. Smart Citizen import stays one click away. The
-   * finder and the markers load on their own: they need neither the characters nor the StarOrg
-   * status, so they do not wait for the log scan. The finder reloads after an import, pull or
-   * rescan (`tick`).
+   * or not signed in) and the in-game markers. The finder and the markers load on their own:
+   * they need neither the characters nor the StarOrg status, so they do not wait for the log
+   * scan. The finder reloads after an import, pull or rescan (`tick`).
    */
   import Upload from '@lucide/svelte/icons/upload';
   import Download from '@lucide/svelte/icons/download';
-  import FileInput from '@lucide/svelte/icons/file-input';
   import CloudOff from '@lucide/svelte/icons/cloud-off';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
@@ -50,11 +46,12 @@
     sourcesOpen = open;
     saveOpen(store, SOURCES_KEY, open);
   }
-  /** Opens the section and brings it into view (the empty Owned list points here). */
-  async function showSources() {
+  /** Opens the section and brings it (or its character card) into view: the finder's "…" menu and empty Owned list point here. */
+  async function showSources(at: 'top' | 'characters' = 'top') {
     setSources(true);
     await nextTick();
-    sourcesEl?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const el = at === 'characters' ? (document.getElementById('bp-characters') ?? sourcesEl) : sourcesEl;
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   let view = $state<CharactersView | null>(null);
@@ -183,31 +180,27 @@
       </Alert.Root>
     {/if}
 
-    <!-- Whose blueprints are marked, and the ways ownership gets known: one compact row. -->
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px]">
-      <p class="text-muted-foreground flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5" aria-live="polite">
-        {#if v}
-          <span>[Owned] tags on <ChannelBadge channel={v.channel} /> use</span>
-          <span class="text-foreground font-medium">{v.active.mode === 'union' ? `any of ${v.characters.length} characters` : name(v.active.resolved)}</span>
-          <span>· kept per character and channel; PTU progress is not LIVE progress.</span>
-        {:else if !error}
-          <span>Reading characters…</span>
-        {/if}
-      </p>
-      <Button variant="outline" size="sm" disabled={!v} onclick={() => (importing = true)}><FileInput aria-hidden="true" /> Import from Smart Citizen</Button>
-      <Button variant="ghost" size="sm" aria-expanded={sourcesOpen} aria-controls="bp-sources" onclick={() => (sourcesOpen ? setSources(false) : showSources())}>
-        <ChevronRight class={cn('transition-transform motion-reduce:transition-none', sourcesOpen && 'rotate-90')} aria-hidden="true" /> Ownership sources
-      </Button>
-    </div>
-
-    <BlueprintFinder target={app.target} channels={channelNames} rev={finderRev} bind:picked onimport={v ? () => (importing = true) : undefined} onsources={showSources} />
+    <BlueprintFinder
+      target={app.target}
+      channels={channelNames}
+      rev={finderRev}
+      bind:picked
+      tagsUse={v ? `${v.active.mode === 'union' ? `any of ${v.characters.length} characters` : name(v.active.resolved)} on ${v.channel}` : null}
+      onimport={v ? () => (importing = true) : undefined}
+      onsources={() => showSources()}
+      oncharacters={() => showSources('characters')}
+    />
 
     <section id="bp-sources" bind:this={sourcesEl} aria-label="Ownership sources" class={cn('grid scroll-mt-3 gap-3 xl:grid-cols-2', !sourcesOpen && 'hidden')}>
-      <h2 class="text-muted-foreground text-[11.5px] font-medium tracking-wide uppercase xl:col-span-2">Ownership sources</h2>
+      <h2 class="text-muted-foreground flex items-center justify-between text-[11.5px] font-medium tracking-wide uppercase xl:col-span-2">
+        Ownership sources
+        <Button variant="ghost" size="sm" class="normal-case" onclick={() => setSources(false)}>Hide</Button>
+      </h2>
+      {#if v}<p class="text-muted-foreground text-[12px] xl:col-span-2">[Owned] tags on <ChannelBadge channel={v.channel} /> use <span class="text-foreground font-medium">{v.active.mode === 'union' ? `any of ${v.characters.length} characters` : name(v.active.resolved)}</span> · kept per character and channel; PTU progress is not LIVE progress.</p>{/if}
     {#if !v}
       {#if !error}<Skeleton class="h-28 w-full" /><Skeleton class="h-28 w-full" />{/if}
     {:else}
-      <CollapsibleCard key="blueprints.character" class="min-w-0">
+      <CollapsibleCard key="blueprints.character" class="min-w-0 scroll-mt-3" id="bp-characters">
         <Card.Header>
           <Card.Title class="flex items-center gap-2">Character for [Owned] tags <ChannelBadge channel={v.channel} /></Card.Title>
           <Card.Description>Which character's blueprints are marked as owned on {v.channel}. Characters come from the game logs (last scan {fmtDateTime(v.last_scan)}).</Card.Description>
