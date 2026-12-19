@@ -193,12 +193,15 @@ impl RealConfig {
     pub fn from_env() -> Result<Self, String> {
         let dirs =
             AppDirs::from_env().ok_or("cannot find the home directory for the app folders")?;
+        let mut ctx = Ctx::new(
+            dirs,
+            env!("CARGO_PKG_VERSION"),
+            starorg_data::starbreaker::STARBREAKER_COMMIT,
+        );
+        // A click on Apply waits a little for a background run that is nearly done.
+        ctx.lock_wait = std::time::Duration::from_secs(20);
         Ok(Self {
-            ctx: Ctx::new(
-                dirs,
-                env!("CARGO_PKG_VERSION"),
-                starorg_data::starbreaker::STARBREAKER_COMMIT,
-            ),
+            ctx,
             discovery: DiscoveryRequest::default(),
             env: DiscoveryEnv::from_process(),
             source: Arc::new(WorkerSource),
