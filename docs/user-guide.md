@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # User guide
@@ -321,32 +321,51 @@ type and are written on the next apply.
   type and maker, and the title, faction and star system of a mission that awards the
   blueprint: type a mission or faction to see what it can award. Matches are highlighted.
 - **Ownership** (next to the search): whose blueprints count (any of your characters, or one)
-  and, with several channels, this channel or all of them. The **…** menu holds **Import from
+  and, with several channels, this channel or all of them. It is not a filter: **Clear filters**
+  leaves it, and a link to another blueprint keeps it. The **…** menu holds **Import from
   Smart Citizen**, **Ownership sources** and **Characters** (which character the [Owned] tags
   use).
-- **Filters** (one row, the same in every view): the categories and **Where from**
+- **Filters** (one row, the same in every view): **Category** and **Where from**
   (*Guaranteed*, *From a pool*, *By chance*, *No known mission*), each with its count; **Sort**
   (Blueprint, Type, Owned by, Best way to get it, Missions, Maker, Size / grade, ...) and its
-  direction; **More filters** for manufacturer, size, source, character, missing for, channel,
-  missions and faction. **Clear filters** clears them (not the mode or the search). Mode,
-  search, filters and sort are remembered per channel.
+  direction (Owned by and Acquired start with the most and the newest); **More filters** for
+  type, maker, size, source, character, missing for, channel (with All channels) and
+  reputation. **Clear filters** clears them (not the mode, the search or the Ownership pick).
+  Mode, search, filters, sort and the Plan's list are remembered per channel.
 - **Owned by one, missing for another:** **Owned** with a character picked lists what that
   character owns; add yourself under **Missing for** (More filters) and only what you lack
   stays. The other character can be an alt, or a guild list pulled into a character through
   StarOrg Tools. With several characters picked a blueprint must be missing for each of them.
-- **Views** (the picker on the right; your choice is remembered as your default):
+- **Views** (the picker on the right; your choice is remembered as your default; the arrow keys
+  move between its buttons, Enter or Space picks):
   - **Table:** one row per blueprint with type, size and grade, who owns it, the best way to
     get it (award badge, mission, system) and how many missions award it. Click a header to
     sort by it. Click a row (or Enter) to open it in place; arrow keys move.
   - **Collection:** your progress (owned of total, a bar per category) and the blueprints as
     tiles by category, each with a tick, an empty ring or the Maybe marker and its best
-    source. Click a category bar to show only it; fold a category to hide it. A tile opens the
-    blueprint in a panel from the right (Escape closes it).
+    source. Click a category bar to show only it; fold a category to hide it (while you search,
+    a note says how many matches are in folded categories and **Expand** opens them). A tile
+    opens the blueprint in a panel from the right (Escape closes it); coming from another view
+    the selected tile is only marked.
   - **Plan:** a short list on the left and **How to get it** on the right: the best bet first,
     then the other missions surest first, then the rest of its type and which you own. With
-    nothing picked it sums up the list.
+    nothing picked it sums up the list. **List: Blueprints | Missions** above the list turns it
+    around:
+    - **Missions** lists the missions that award the listed blueprints, the ones with most
+      still to get first. Each says its faction and system, how many of what it awards you own
+      (*2 of 5 owned*, with a bar) and how many are missing (maybe owned counts as missing).
+      **All** lists every such mission, **Owned** those that award something you own, **Not
+      owned** only those that still award something you lack: Not owned + Missions answers
+      "which mission gives me the most I still lack". The search finds a mission by its title,
+      faction or system (then it lists all it awards) or by a blueprint's name (then only that
+      blueprint); Category and Where from narrow what each mission lists.
+    - Pick a mission to see its facts, then its blueprints split into **Still missing** and
+      **Already owned**, each with its award badge and chance per run. Click one for the usual
+      blueprint detail with **Back to** the mission (Escape goes back too).
   The selected blueprint, mode, search, filters and sort stay when you switch views; a filter
-  that hides the selected blueprint closes it.
+  that hides the selected blueprint closes it. **Also awards**, **Could be** and the rest of a
+  type show another blueprint: if the list hides it, only what hides it is cleared (the search,
+  a filter, or the mode; never the Ownership pick).
 - **How to get it:** the missions that award a blueprint, surest first: **Guaranteed** (every
   completion awards it), **From a pool** (every completion awards one blueprint of a pool it is
   in; *1 of N*) and **By chance** (only some completions, or some variants of the mission),
