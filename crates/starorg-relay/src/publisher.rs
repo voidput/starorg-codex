@@ -1291,7 +1291,7 @@ mod tests {
         assert!(r.out.try_recv().is_err(), "something was sent");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_publisher_dropped_while_connecting_never_says_hello() {
         use tokio::sync::oneshot;
         let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
@@ -1330,11 +1330,16 @@ mod tests {
         }));
         entered.await.unwrap();
         assert_eq!(*status.borrow_and_update(), Status::Connecting);
-        // The app drops the publisher (sharing stopped); then the connection completes.
+        // The app drops the publisher (sharing stopped): the run ends with the connection
+        // still pending, abandoned half way (paused time: a run that waits for it times out at
+        // once). Only then could the connection have completed.
         drop(tx);
-        let _ = release.send(());
-        task.await.unwrap();
+        tokio::time::timeout(Duration::from_secs(30), task)
+            .await
+            .expect("the run waited for the connection after the stop")
+            .unwrap();
         assert_eq!(*status.borrow(), Status::Off);
+        let _ = release.send(());
         assert!(out.try_recv().is_err(), "the hello went out after the stop");
         drop(inp);
     }
