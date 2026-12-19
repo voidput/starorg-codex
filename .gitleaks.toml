@@ -27,3 +27,12 @@ regexTarget = "secret"
 condition = "AND"
 regexes = ['''^sekrit-0123456789$''']
 paths = ['''crates/starorg-net/src/uex\.rs''']
+
+[[allowlists]]
+description = "Fake relay client tokens in the relay tests (HS256, sub 100000000000000001, name 'Test Pilot', made-up signature); not credentials"
+targetRules = ["jwt"]
+regexTarget = "secret"
+condition = "AND"
+# The payload starts with {"sub":"100000000000000001","name":"Test Pilot" in base64url.
+regexes = ['''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIxMDAwMDAwMDAwMDAwMDAwMDEiLCJuYW1lIjoiVGVzdCBQaWxvdCI''']
+paths = ['''app/src-tauri/src/relay\.rs''', '''app/tests/relay\.test\.ts''']
