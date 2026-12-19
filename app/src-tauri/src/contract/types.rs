@@ -213,7 +213,7 @@ pub enum JobKind {
     Dev,
     /// The experimental local MCP server (started, stopped, a dataset extracted for it).
     Mcp,
-    /// UEX market data downloaded (Settings -> Network -> "Download UEX market data").
+    /// UEX market data downloaded (Settings -> Online and privacy -> "Download UEX market prices").
     Uex,
 }
 
@@ -735,7 +735,7 @@ pub struct UexFile {
 }
 
 /// Where the shop names and sell prices of WHERE TO GET come from (spec obtain-hints): UEX
-/// files in `uex_folder`, downloaded by `fetch_uex` while "Download UEX market data" is on
+/// files in `uex_folder`, downloaded by `fetch_uex` while "Download UEX market prices" is on
 /// or put there by the user. Shops are names only; the sell line has rounded prices.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObtainStatus {
@@ -1438,7 +1438,7 @@ pub struct PatchRepoView {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PatchReposView {
-    /// The master switch, "Download patches from patch repositories".
+    /// The master switch, "Download text fixes from patch repositories".
     pub download: bool,
     pub repos: Vec<PatchRepoView>,
     /// While GitHub's request limit is used up (RFC 3339): no repo is requested before then,
@@ -1652,7 +1652,7 @@ pub struct NetworkSettings {
     /// LIVE builds from voidput/sc-gamedata-dumps (addendum §1). Never used by apply.
     pub published_dumps: bool,
     pub starorg: bool,
-    /// "Download UEX market data": "Fetch now" may download the two UEX files WHERE TO GET's
+    /// "Download UEX market prices": "Fetch now" may download the two UEX files WHERE TO GET's
     /// shop line reads from api.uexcorp.space. Missing in older saved settings = off.
     #[serde(default)]
     pub uex: bool,
@@ -1662,7 +1662,7 @@ pub struct NetworkSettings {
 pub struct Settings {
     pub appearance: Appearance,
     pub network: NetworkSettings,
-    /// Settings -> Game data. Missing in older saved settings = the defaults.
+    /// Settings -> Game. Missing in older saved settings = the defaults.
     #[serde(default)]
     pub data: DataSettings,
     pub default_channel: Option<String>,
@@ -1670,11 +1670,11 @@ pub struct Settings {
     /// Missing in older saved settings = all off.
     #[serde(default)]
     pub advanced: AdvancedSettings,
-    /// Settings -> StarOrg Tools: environment and "What to sync". Stored in `config.toml`
+    /// Settings -> Online and privacy -> StarOrg Tools: environment and "What to sync". Stored in `config.toml`
     /// (`[sync]`), so the CLI and the launch hooks follow the same switches.
     #[serde(default)]
     pub starorg: StarOrgSettings,
-    /// Settings -> Network -> "Download patches from patch repositories". Stored in
+    /// Settings -> Online and privacy -> "Download text fixes from patch repositories". Stored in
     /// `config.toml` (`[patch_repos]`). Missing in older saved settings = the default.
     #[serde(default)]
     pub patch_repos: PatchRepoSettings,
@@ -1730,7 +1730,7 @@ impl Default for StarOrgSettings {
     }
 }
 
-/// Settings > Game data.
+/// Settings > Game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataSettings {
     /// "Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game
@@ -2396,7 +2396,7 @@ pub enum TokenStoreKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StarOrgStatus {
-    /// The network switch (Settings -> Network). Off: login is refused.
+    /// The network switch (Settings -> Online and privacy). Off: login is refused.
     pub enabled: bool,
     pub connected: bool,
     pub environment: StarOrgEnv,
@@ -2711,7 +2711,7 @@ pub struct McpRequest {
     pub millis: u64,
 }
 
-/// Settings -> Experimental -> "Local MCP server". Off at every start of the app.
+/// Settings -> Advanced -> Experimental -> "Local MCP server". Off at every start of the app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpStatus {
     pub running: bool,
@@ -2860,7 +2860,7 @@ impl MemoryStatus {
     }
 }
 
-/// Settings > Window: the tray switches (`config.toml` `[window]`, all off by default).
+/// Settings > Look and window: the tray switches (`config.toml` `[window]`, all off by default).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowSettingsRequest {
     /// Closing the window hides it to the tray instead of quitting.
@@ -2871,7 +2871,7 @@ pub struct WindowSettingsRequest {
     pub start_minimized: bool,
 }
 
-/// Settings > Window: the saved switches and whether this desktop has a tray.
+/// Settings > Look and window: the saved switches and whether this desktop has a tray.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowSettings {
     pub close_to_tray: bool,
@@ -2912,7 +2912,7 @@ impl WindowSettings {
     }
 }
 
-/// One area of what the app keeps on this PC (Settings > Storage).
+/// One area of what the app keeps on this PC (Settings > Storage and help).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StorageAreaId {
@@ -2954,7 +2954,7 @@ pub struct StorageArea {
     pub in_cache: bool,
 }
 
-/// Settings > Storage: what the app keeps on this PC and the cache folder's cap.
+/// Settings > Storage and help: what the app keeps on this PC and the cache folder's cap.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StorageStatus {
     /// The app's cache folder.

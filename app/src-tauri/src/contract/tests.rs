@@ -498,7 +498,7 @@ fn mock_patch_repos_add_review_accept_remove() {
     );
 }
 
-/// Settings > Storage on the mock: with a played sound in the asset cache, then cleared.
+/// Settings > Storage and help on the mock: with a played sound in the asset cache, then cleared.
 fn storage_samples() -> (StorageStatus, StorageStatus) {
     let m = MockBackend::default();
     m.asset_state().cached.push(("sound:1".into(), 48_000_000));

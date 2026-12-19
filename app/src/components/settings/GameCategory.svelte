@@ -23,6 +23,13 @@
   const dev = $derived(app.settings?.advanced.developer_mode ?? false);
   /** Channels older than LIVE, hidden or not (the note under "Show older channels"). */
   const older = $derived(hiddenOlder(app.allChannels));
+  /** Set-up channels for "Default channel"; a saved default that is hidden as older stays listed, marked. */
+  const defaultOptions = $derived.by(() => {
+    const opts = app.channels.filter((c) => c.set_up).map((c) => ({ id: c.channel, label: c.channel }));
+    const d = app.settings?.default_channel;
+    if (d && !opts.some((o) => o.id === d) && app.allChannels.some((c) => c.channel === d && c.set_up)) opts.push({ id: d, label: `${d} (hidden: older than LIVE)` });
+    return opts;
+  });
 
   let rescanning = $state(false);
   /** Re-scan looks for installs again (discover_installs), then reloads the overview. */
@@ -66,7 +73,7 @@
           <span class="w-32">Default channel</span>
           <SelectField
             ariaLabel="Default channel"
-            options={app.channels.filter((c) => c.set_up).map((c) => ({ id: c.channel, label: c.channel }))}
+            options={defaultOptions}
             value={s.default_channel}
             placeholder="First set-up channel"
             onchange={(v) => patchSettings((x) => (x.default_channel = v))}

@@ -15,7 +15,10 @@
   import DevBadge from '@/components/settings/DevBadge.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
+  import { onMount } from 'svelte';
   import { downloadRows } from '@/lib/settings';
+  import { relaySendsTo } from '@/lib/relay';
+  import { relay } from '@/lib/stores/relay.svelte';
   import { patchSettings } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { updates } from '@/lib/stores/update.svelte';
@@ -24,6 +27,11 @@
   let privacy = $state(false);
   const rows = $derived(app.settings ? downloadRows(app.settings, { storeManaged: storeManaged(updates.status) }) : []);
   const on = $derived(rows.filter((r) => r.on).length);
+  /** Relay sharing is not a download switch, but it sends data while on: say so here. */
+  const relayHost = $derived(relaySendsTo(relay.status));
+  onMount(() => {
+    if (!relay.status) void relay.load(true);
+  });
 </script>
 
 {#if app.settings}
@@ -33,7 +41,11 @@
     <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <ShieldCheck class="text-success size-4 shrink-0" aria-hidden="true" />
       <b class="font-semibold">{on} of {rows.length} downloads on.</b>
-      <span>Nothing else leaves this PC: the app has no telemetry, crash upload or analytics.</span>
+      {#if relayHost}
+        <span>Relay sharing is also on: the live data you chose under Live telemetry → Relay settings goes to {relayHost}. Nothing else leaves this PC: the app has no telemetry, crash upload or analytics.</span>
+      {:else}
+        <span>Nothing else leaves this PC: the app has no telemetry, crash upload or analytics.</span>
+      {/if}
       <DetailsToggle controls="privacy-details" bind:open={privacy} />
     </p>
     <DetailsPanel id="privacy-details" open={privacy}>

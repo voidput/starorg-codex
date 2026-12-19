@@ -256,7 +256,7 @@ drops there; [user guide](user-guide.md#loot)), from the same cached datasets
 Shop stock is server-side and in no game file. Prices come only from UEX (player-reported)
 files in the cache folder, `<cache>/mcp/uex/uex-item-prices.json` and `uex-terminals.json`
 (the `status` tool prints the folder). The app downloads them when Settings -> Online and privacy ->
-*Download UEX market data* is on and you press **Fetch now**; or put the files
+*Download UEX market prices* is on and you press **Fetch now**; or put the files
 `sc-gamedata fetch uex-item-prices uex-terminals` writes there yourself (same shape). The MCP
 server itself never downloads anything; it reads a file again once it changed, and answers
 built from the files (shop rows, the app's WHERE TO GET hints) are rebuilt then too. Without them,
@@ -338,7 +338,7 @@ The string table is cheap anyway (it reads `global.ini` only).
 
 ### Prebuilt datasets
 
-In the app, while Settings -> Game data -> "Download prebuilt game data" is on (the default,
+In the app, while Settings -> Game -> "Download prebuilt game data" is on (the default,
 for people updating too; stored as `[data] prebuilt_dumps` in `config.toml`), a dataset the
 cache lacks for build `B` of channel `C` is first looked for in
 [voidput/sc-gamedata-dumps](https://github.com/voidput/sc-gamedata-dumps), which publishes one

@@ -1,6 +1,6 @@
 /**
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
- * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, and Live telemetry while Settings > Experimental >
+ * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, and Live telemetry while Settings > Advanced > Experimental >
  * Live telemetry is on) · Dev (Explorer, Datasets, Diff, Files; only with Settings > Advanced > Developer
  * mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9 opens the Explorer and
  * Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).

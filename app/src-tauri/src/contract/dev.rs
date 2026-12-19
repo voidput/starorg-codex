@@ -562,7 +562,7 @@ pub fn disabled() -> AppError {
 pub fn dumps_off() -> AppError {
     AppError::new(
         ErrorCode::NetworkOff,
-        "Turn on Settings > Network > \"Download published LIVE builds for Diff\" first.",
+        "Turn on Settings > Online and privacy > \"Download published LIVE builds for Diff\" first.",
     )
 }
 

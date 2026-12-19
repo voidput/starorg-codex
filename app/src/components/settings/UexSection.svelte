@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Network -> Download UEX market data (spec obtain-hints). The switch is the
+   * Settings -> Online and privacy -> Download UEX market prices (spec obtain-hints). The switch is the
    * consent; with it on: the optional UEX token (saved in the keyring or a private file, never
    * shown again), "Fetch now" and the age of the three files in the UEX folder.
    */

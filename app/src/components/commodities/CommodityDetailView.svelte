@@ -169,7 +169,7 @@
               {fetching ? 'Downloading…' : 'Download prices'}
             </Button>
           {:else}
-            <Button size="sm" variant="outline" onclick={onnetwork}><Settings aria-hidden="true" /> Network settings</Button>
+            <Button size="sm" variant="outline" onclick={onnetwork}><Settings aria-hidden="true" /> Online settings</Button>
           {/if}
         </div>
       </section>

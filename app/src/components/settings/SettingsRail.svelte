@@ -1,6 +1,9 @@
 <script lang="ts">
   /** Settings, wide windows: "Online right now" (each download switch, on or off, with its host) and the Live telemetry state. */
+  import { onMount } from 'svelte';
   import { downloadRows } from '@/lib/settings';
+  import { relaySendsTo } from '@/lib/relay';
+  import { relay } from '@/lib/stores/relay.svelte';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -12,7 +15,11 @@
   const tele = $derived.by(() => {
     const s = telemetry.status?.settings;
     if (!s?.enabled) return 'Off. Nothing is read from the game service.';
-    return `${s.triggers ? 'Metrics + actions' : 'Metrics'} · on this PC only`;
+    const host = relaySendsTo(relay.status);
+    return `${s.triggers ? 'Metrics + actions' : 'Metrics'} · ${host ? `relay sharing to ${host}` : 'on this PC only'}`;
+  });
+  onMount(() => {
+    if (!relay.status) void relay.load(true);
   });
 </script>
 

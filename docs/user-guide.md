@@ -73,7 +73,7 @@ you.
 
 A patch replaces `global.ini`, so the enhancements are gone until you apply again. Home shows
 **Game updated**; press **Apply**. On Linux with LUG Helper, the launch hooks do this for you
-before every start ([linux: launch hooks](linux.md#launch-hooks), Settings -> Launch hooks).
+before every start ([linux: launch hooks](linux.md#launch-hooks), Settings -> Game -> Launch hooks).
 From the command line: `starorg-codex apply --all --if-stale`.
 
 ## Enhancements
@@ -177,7 +177,7 @@ data** button. A dataset that could not be read is named there and in Activity.
   - *Add shops from my UEX files* (off by default): shop stock is in no game file, so shop names
     come from UEX files in the UEX folder (`uex-item-prices.json` and `uex-terminals.json`; the
     tab shows the folder and each file's age). They are downloaded when you turn on Settings ->
-    Network -> *Download UEX market data* and press **Fetch now** (there or on this tab), or you
+    Online and privacy -> *Download UEX market prices* and press **Fetch now** (there or on this tab), or you
     put them there yourself. Names only, never prices.
   - *Add best sell prices for commodities* (off by default, on in Everything): a **Sell** line on
     commodity and resource descriptions with the top 3 commodity kiosks that pay most, from
@@ -263,7 +263,7 @@ you added (headed `<owner>/<name>`), and *Your own patches*.
 - **Switches.** Each repository has a switch in its header, and each patch keeps its own (per
   channel, as before). A repository that is off is not checked and its patches are not applied;
   what it downloaded is kept. Switching one on checks it at once. Re-apply a channel to use a
-  change. Settings -> Online and privacy -> "Download patches from patch repositories" (on by default) is
+  change. Settings -> Online and privacy -> "Download text fixes from patch repositories" (on by default) is
   the switch for asking GitHub at all: with it off nothing is requested, and patches already
   downloaded keep applying.
 - **Adding one.** **Add repository** asks for an address (`https://github.com/<owner>/<name>`,
@@ -414,7 +414,7 @@ the same).
 
 **Shops** (Game group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
 Shop stock is in no game file, so the list is UEX market data (player-reported): turn on
-*Download UEX market data* in Settings -> Online and privacy and press **Fetch now** (the screen
+*Download UEX market prices* in Settings -> Online and privacy and press **Fetch now** (the screen
 offers both while the files are missing, and **Network settings** when downloads are off). The
 line at the top says how old the data is ("Prices from 21 Nov, 27 days old", with a warning
 icon after 14 days).
@@ -482,7 +482,7 @@ game). Ship-system placeholders (heat, power, life support) are left out.
   Sections the data has nothing for are left out and named once at the end. A refined form
   points at its raw form for where it is mined.
 - Kiosk prices are UEX data (player-reported), read from the same UEX files as Shops: with
-  *Download UEX market data* on, **Fetch now** gets them; the top line says how old they are.
+  *Download UEX market prices* on, **Fetch now** gets them; the top line says how old they are.
   Anything the data does not cover shows a quiet "Not known" line.
 - **Trade calculator** (under the kiosk prices, when UEX has any for the resource): type an
   amount in SCU, or pick one of your ships (the fleet the Ships tab lists) to fill in its stock
@@ -821,7 +821,7 @@ Side by side pairs stack when the screen is narrow.
 
 The screen updates at most 10 times a second; the graphs once a second. The first time a build is read, the app reads
 the layout of the game's service from that channel's `Bin64/StarCitizen.exe` (a few seconds)
-and keeps it in the cache folder (Settings -> Storage, *Live telemetry schemas*); nothing of
+and keeps it in the cache folder (Settings -> Storage and help, *Live telemetry schemas*); nothing of
 the game is shipped with the app.
 
 **Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a second line,
@@ -836,7 +836,7 @@ shown but every button is disabled, and the second line is taken out of every ch
 **Record sessions and replay**: a switch of its own under Settings -> Advanced -> Experimental -> Live
 telemetry, off by default (choosing Metrics never turns it on). While it is on, each stream
 is saved from its first frame, 4 frames a second, to a file in the app's data folder
-(`telemetry/recordings/`, *Live telemetry recordings* in Settings -> Storage): at most 20
+(`telemetry/recordings/`, *Live telemetry recordings* in Settings -> Storage and help): at most 20
 files and 256 MB in all, 64 MB each, the oldest go first. The **Recordings** panel lists
 them; **Replay** plays one into the same screen instead of the game (a *Replay* badge, Play
 and Pause, a position slider, speed 0.25x to 16x, **Back to live**). Gaps longer than 5
@@ -894,7 +894,7 @@ newest 40 older logs in the channel's `logbackups` folder (once each, a few MB a
 most 128 MB of each; one that cannot be read right then is tried again the next time) so the
 history starts with your past sessions. With Shard history off nothing is saved and no older
 log is opened. It is one small file in the app's data folder
-(`telemetry/sessions/history.json`, *Live telemetry session history* in Settings -> Storage,
+(`telemetry/sessions/history.json`, *Live telemetry session history* in Settings -> Storage and help,
 which can clear it too): 2000 rows and 2 MB at most, the oldest go first. It holds no server
 address, port, session id or player name.
 
@@ -913,9 +913,9 @@ them ([below](#the-missions-panel)). Game
 data has no contract time limits yet, so an open contract is dropped only by Game.log, by
 leaving the server or after 12 hours. Each contract that ends is saved as one row in a small
 file in the app's data folder (`telemetry/missions/runs.json`, *Live telemetry mission
-history* in Settings -> Storage): its contract name and type, times and result, 2000 rows and
+history* in Settings -> Storage and help): its contract name and type, times and result, 2000 rows and
 1 MB at most, the oldest go first. The same contract read again stays one row. **Clear
-mission history** in Settings -> Storage empties it for good: a contract that ended before
+mission history** in Settings -> Storage and help empties it for good: a contract that ended before
 the Clear never comes back, even when the same Game.log is read again. It holds no mission
 id, title, giver, shard or money: a contract's title is kept as the game wrote it and can name
 a player (a bounty target), so titles stay in memory for the panel only, and the history
@@ -1166,7 +1166,7 @@ older versions (plain `global.ini`) restore the same way.
 
 ## Storage
 
-Settings -> Storage shows how much the app keeps and where:
+Settings -> Storage and help shows how much the app keeps and where:
 
 | Area | Where (Linux; Windows: `%LOCALAPPDATA%\StarOrg Tools\Codex\cache\`) | Bound |
 |---|---|---|
@@ -1177,7 +1177,7 @@ Settings -> Storage shows how much the app keeps and where:
 | Temporary extraction folders | `~/.cache/starorg-codex/work/` | removed after each read; leftovers older than an hour at the next start |
 | Live telemetry schemas (experimental) | `~/.cache/starorg-codex/telemetry/` | the last 3 game builds, a few hundred KB each |
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
-| Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear session history** |
+| Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear shard history** |
 | Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
 | Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/` | see [Backups](#backups-and-restore) |
 
@@ -1222,7 +1222,7 @@ extraction code changed are read again; the rest stay. The cache keeps the curre
 the previous one per channel (for Developer mode's Diff), and removes older builds and copies
 written by older app code by itself; Activity says what it removed.
 
-To save that work, while Settings -> Game data -> *Download prebuilt game data from
+To save that work, while Settings -> Game -> *Download prebuilt game data from
 voidput/sc-gamedata-dumps when it matches your game build* is on (the default), the app first
 checks whether the public dumps repo has the **exact** build you have installed. If it does,
 the datasets the app can use are downloaded instead of extracted, each checked by checksum and
@@ -1265,11 +1265,11 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   minimized to the taskbar, so the window is never out of reach. On Wayland a desktop may not
   report minimizing, and then *Minimize to tray* leaves the window in the taskbar.
 - **Online and privacy:** every switch is off by default: *Check for updates* ([updates](updates.md)),
-  *Connect StarOrg Tools*, *Download UEX market data*. With them and *Game data -> Download
+  *Connect StarOrg Tools*, *Download UEX market prices*. With them and *Game -> Download
   prebuilt game data* off the app makes no network request.
-- **Game data -> Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your
+- **Game -> Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your
   game build** (on by default): see [Reading game data](#reading-game-data).
-- **Download UEX market data:** **Fetch now** downloads where items are sold and what
+- **Download UEX market prices:** **Fetch now** downloads where items are sold and what
   commodity kiosks pay (UEX Corp, player-reported) from `api.uexcorp.space` into the UEX folder
   (`<cache>/mcp/uex`: `uex-item-prices.json`, `uex-commodity-prices.json`, `uex-terminals.json`),
   for the Buy and Sell lines of Where to get, the Shops and Commodities screens, the Explorer Sources card and
@@ -1286,7 +1286,7 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   at 90% of it). **Asset cache:** where decoded sounds, exported models and previews go (1 GB,
   Clear, or a folder you choose).
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
-  ([below](#storage)); **Clear asset cache** (refused while an export runs).
+  ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
 - **Local MCP server** (experimental, off): read-only game data tools for Claude Code or Claude
   Desktop ([mcp](mcp.md)).
 - **Live telemetry** (experimental, off): your vitals, ship and shields while you play, from the
@@ -1372,7 +1372,7 @@ For players who want to look things up in the game data. Read only on the game.
   item it first lists the shops that sell it, cheapest first, with the location, the price and
   the day the price was last confirmed (flagged when older than 30 days). Shop stock is in no
   game file, so these are UEX (player-reported) prices: turn on Settings -> Online and privacy ->
-  *Download UEX market data* and press **Fetch now**, or put `uex-item-prices.json` and
+  *Download UEX market prices* and press **Fetch now**, or put `uex-item-prices.json` and
   `uex-terminals.json` in the folder the card names (`<cache>/mcp/uex`). Without them the card
   says so. For a commodity or resource (or a cargo box holding one, or a rock whose ore UEX
   lists) a **Sell** section follows: the 3 commodity kiosks that pay most, with the location,

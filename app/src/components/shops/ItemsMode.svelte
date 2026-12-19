@@ -6,7 +6,7 @@
    * opens the shop in Shops mode with that item filtered. The search text lasts for the session
    * (`shopsState.itemQuery`, which the palette's "Where to buy …" sets).
    */
-  import type { Snippet } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
   import { Input } from '@/components/ui/input';
@@ -68,7 +68,8 @@
   let category = $state<ShopCategory | null>(null);
   let sort = $state<OfferSort>('item');
   let dir = $state<1 | -1>(1);
-  let openId = $state<string | null>(null);
+  // Back from a shop: the comparison that was open stays open.
+  let openId = $state<string | null>(shopsState.back?.open ?? null);
   let input = $state<HTMLInputElement | null>(null);
   let table = $state<OffersTable | null>(null);
 
@@ -132,6 +133,17 @@
     clearFilters();
     clearSearch();
   }
+
+  /** To the shop's own list; "Back to item results" returns to this row. */
+  function handOff(terminal: number, item: string, row: string) {
+    shopsState.back = { row, open: openId };
+    onopenshop(terminal, item);
+  }
+  onMount(() => {
+    const b = shopsState.back;
+    shopsState.back = null;
+    if (b) void tick().then(() => table?.focusId(b.row));
+  });
 
   function onSearchKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && shopsState.itemQuery) {
@@ -236,11 +248,11 @@
       {resetKey}
       onsort={setSort}
       ontoggle={(id) => (openId = id)}
-      onshop={(r) => onopenshop(r.terminal, r.name)}
+      onshop={(r) => handOff(r.terminal, r.name, r.id)}
       onexit={() => input?.focus()}
     >
       {#snippet detail(r)}
-        <OfferCompare row={r} rows={inSystem} {system} {devOn} onshop={onopenshop} {onrecord} />
+        <OfferCompare row={r} rows={inSystem} {system} {devOn} onshop={(t, item) => handOff(t, item, r.id)} {onrecord} />
       {/snippet}
     </OffersTable>
   {/if}

@@ -1,5 +1,5 @@
 /**
- * Telemetry relay (experimental) state, shared by Settings → Experimental → Share with a relay,
+ * Telemetry relay (experimental) state, shared by Settings → Advanced → Experimental → Share with a relay,
  * the join dialog (mounted once in App.svelte) and the Live telemetry status strip.
  *
  * The status comes from `relay_status` and every command's answer; the `relay` event updates

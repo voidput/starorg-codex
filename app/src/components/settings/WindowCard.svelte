@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings > Window: close to tray, minimize to tray, start minimized (`config.toml`
+   * Settings > Look and window: close to tray, minimize to tray, start minimized (`config.toml`
    * `[window]`, all off by default). The tray icon exists only while one of them is on. The
    * Rust side handles the window; without a system tray it closes, minimizes and starts as
    * usual, and this card says so.

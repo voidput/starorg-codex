@@ -2,7 +2,7 @@
   /**
    * Datasets (addendum 7.5, 7.8): sources (this build's GameData, local folders of `*.json`,
    * downloaded published LIVE builds) and their datasets on the left, with "Published LIVE
-   * builds" below them (addendum §1, Diff only: Download while Settings > Network > "Download
+   * builds" below them (addendum §1, Diff only: Download while Settings > Online and privacy > "Download
    * published LIVE builds for Diff" is on; downloaded builds stay usable with it off); the picked
    * table as a virtualised grid (pages of 200) with search, column filters (value chips, min/max,
    * "has a value"), sort and a column picker remembered per dataset and table; a detail sheet
@@ -640,14 +640,14 @@
           <div class="flex items-center gap-1.5 px-1.5">
             <h3 id="dump-head" class="eyebrow text-muted-foreground flex-1">Published LIVE builds</h3>
             {#if !dumpsOn}
-              <ToneBadge tone="muted" label="Off" hint="Settings > Network" />
+              <ToneBadge tone="muted" label="Off" hint="Settings > Online and privacy" />
             {:else}
               <Button variant="ghost" size="icon-xs" aria-label="Refresh the published builds" title="Ask GitHub again (the list is otherwise reused for 15 minutes)" disabled={relLoading} onclick={() => void loadReleases(true)}><RefreshCw aria-hidden="true" class={cn(relLoading && 'animate-spin')} /></Button>
             {/if}
           </div>
           {#if !dumpsOn}
             <p class="text-muted-foreground px-1.5 text-[11.5px]">
-              Off. Turn it on in <button type="button" class="hover:text-foreground focus-visible:ring-ring/60 rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2" onclick={networkSettings}>Network settings</button> to compare past LIVE builds in Diff.
+              Off. Turn it on in <button type="button" class="hover:text-foreground focus-visible:ring-ring/60 rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2" onclick={networkSettings}>Online settings</button> to compare past LIVE builds in Diff.
             </p>
           {:else}
             <p class="text-muted-foreground px-1.5 text-[11.5px]" title="github.com/voidput/sc-gamedata-dumps">Past LIVE builds for Diff, from GitHub, checked by checksum.</p>

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Live telemetry -> People (Settings > Experimental > "People", off by default): players
+   * Live telemetry -> People (Settings > Advanced > Experimental > "People", off by default): players
    * Game.log names, grouped by how they relate to you. Memory only, for the current Game.log;
    * never written to a file, the Activity log or a diagnostics report, and never looked up
    * anywhere. Clear forgets everyone listed.

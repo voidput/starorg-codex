@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings > Storage: what the app keeps on this PC per area (game data cache, WHERE TO GET
+   * Settings > Storage and help: what the app keeps on this PC per area (game data cache, WHERE TO GET
    * datasets, UEX, asset exports, temporary folders, backups), the cache folder's cap
    * (least recently used goes first above it), "Clear asset cache" (refused while an asset
    * job runs) and the live telemetry session history's own Clear. Sizes are measured on the

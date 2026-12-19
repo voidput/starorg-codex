@@ -1,4 +1,4 @@
-//! Settings -> Experimental -> "Local MCP server" (docs/mcp.md): the app's side of the
+//! Settings -> Advanced -> Experimental -> "Local MCP server" (docs/mcp.md): the app's side of the
 //! `starorg-mcp` server, shared by both backends.
 //!
 //! Off by default and never switched on by itself: the switch is not saved, so every start

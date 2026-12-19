@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Live telemetry -> Missions (Settings > Experimental > "Missions", under "Read Game.log
+   * Live telemetry -> Missions (Settings > Advanced > Experimental > "Missions", under "Read Game.log
    * events"; docs/telemetry-missions.md): the contracts the channel's Game.log names, read from
    * the host's missions fold. Five parts, each with its own heading, in two columns where the
    * screen is wide (contracts, cooldowns and runs left; earnings and the server right):

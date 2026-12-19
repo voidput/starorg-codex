@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Experimental -> Live telemetry -> Notifications (docs/user-guide.md#live-telemetry):
+   * Settings -> Advanced -> Experimental -> Live telemetry -> Notifications (docs/user-guide.md#live-telemetry):
    * alerts over the live frames (low fuel, shields, hull, G, health, oxygen...). Their own
    * choice, Off by default: Metrics never turns them on. In app = toasts and the screen's Alerts
    * panel; In app + sound adds a short tone made in the app, and spoken callouts are a further

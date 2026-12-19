@@ -7,7 +7,7 @@
 //! Storage counts it; three builds are kept). Only `127.0.0.1` is ever contacted.
 //!
 //! With "Record sessions" on, streams are recorded to `<data>/telemetry/recordings/`
-//! (`starorg_core::storage::telemetry_recordings_dir`, Settings > Storage counts it, capped by
+//! (`starorg_core::storage::telemetry_recordings_dir`, Settings > Storage and help counts it, capped by
 //! `starorg_telemetry::record::Caps`) and can be replayed into the screen.
 //!
 //! "Read Game.log events" follows the streamed channel's own `Game.log` (read only, the
@@ -18,7 +18,7 @@
 //! Storage counts it), with the channel's `logbackups/` read in. "Missions" (its own switch)
 //! writes the contracts that ended to `<data>/telemetry/missions/runs.json` (a one-way key,
 //! the contract's name, title and type, times, result; no mission id, handle or amount;
-//! Settings > Storage counts it).
+//! Settings > Storage and help counts it).
 
 use super::convert::{err, path_text};
 use super::{Found, RealBackend, io};
@@ -511,7 +511,7 @@ impl TelemetryBackend for RealBackend {
         if !s.enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
@@ -715,7 +715,7 @@ impl TelemetryBackend for RealBackend {
         if !self.telemetry_settings().enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
             ));
         }
         self.telemetry

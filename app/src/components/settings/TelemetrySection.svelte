@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Experimental -> Live telemetry (docs/user-guide.md#live-telemetry): off by
+   * Settings -> Advanced -> Experimental -> Live telemetry (docs/user-guide.md#live-telemetry): off by
    * default. Offered only for a channel whose build is 5.0 or newer (each channel says why
    * not). One choice: Off, Metrics (read only) or Metrics + actions. Metrics writes one line to
    * that channel's USER.cfg, actions a second; the launcher needs two environment variables, which the app never
@@ -174,7 +174,7 @@
         {#each st.channels as c (key(c))}
           <li class="col-span-full grid grid-cols-subgrid items-center justify-items-start">
             <span class="font-medium">{c.channel}</span>
-            {#if multi}<span class="text-muted-foreground truncate" title={c.install}>{installName(c.install)}</span>{/if}
+            {#if multi}<span class="text-muted-foreground max-w-full truncate" title={c.install}>{installName(c.install)}</span>{/if}
             <span class="mono text-muted-foreground">{c.game_version ?? '?'}</span>
             {#if c.offered}
               <ToneBadge tone="success" label="Offered" />

@@ -3,7 +3,7 @@
    * Live telemetry -> Sessions: the server and shard join history from Game.log ("Shard
    * history" under "Read Game.log events", each off by default), one row per shard stint, newest
    * first, with the stint you are on now on top (or the last one, once it disconnected). Filters by channel and region; marks a drop and a rejoin of the shard you were
-   * on before. The file lives in the app's data folder (Settings > Storage counts it); it holds
+   * on before. The file lives in the app's data folder (Settings > Storage and help counts it); it holds
    * no server address, port, session id or handle. The list is read again only when its
    * revision moves, at most once a second (a backfill moves it many times), never per frame.
    */

@@ -87,7 +87,7 @@ class AppState {
    * empty while "Show older channels" is on. Words: `hiddenReason` in lib/channelvis.ts. */
   hiddenChannels = $derived<HiddenChannel[]>(this.showOlderChannels ? [] : hiddenOlder(this.allChannels));
   /** A hidden current channel falls back to LIVE (then the first shown one). */
-  channel = $derived(this.channels.find((c) => c.channel === this.channelName) ?? this.channels.find((c) => c.channel === 'LIVE') ?? this.channels[0] ?? null);
+  channel = $derived(this.channels.find((c) => c.channel === this.channelName) ?? this.channels.find((c) => c.channel.trim().toUpperCase() === 'LIVE') ?? this.channels[0] ?? null);
   target = $derived<T.ChannelRef | null>(this.install && this.channel ? { install: this.install.id, channel: this.channel.channel } : null);
   /** Stable key of the target, for effects that must not re-run on every refresh. */
   targetKey = $derived(this.install && this.channel ? `${this.install.id}/${this.channel.channel}` : '');

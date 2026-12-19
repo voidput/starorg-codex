@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Experimental (docs/mcp.md): the local MCP server switch. Off at every start;
+   * Settings -> Advanced -> Experimental (docs/mcp.md): the local MCP server switch. Off at every start;
    * when on, shows the loopback URL, this run's token and ready-to-paste client configs. Below
    * it, Live telemetry (TelemetrySection), and the
    * telemetry bridge (BridgeSection; shown always, it waits for Live telemetry).

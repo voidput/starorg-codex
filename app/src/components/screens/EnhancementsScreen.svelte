@@ -627,16 +627,16 @@
                     {/each}
                   </ul>
                   {#if uexOld}
-                    <span class="text-warning">Prices older than a week may be off. {uexOn ? 'Fetch now gets fresh ones; then apply again.' : 'Turn on downloads in Network settings to refresh them.'}</span>
+                    <span class="text-warning">Prices older than a week may be off. {uexOn ? 'Fetch now gets fresh ones; then apply again.' : 'Turn on downloads in Online settings to refresh them.'}</span>
                   {/if}
                   <span class="text-muted-foreground">
-                    {uex.shops_ready && uex.prices_ready ? 'Every file is there; apply again after you replace them.' : uexOn ? 'Fetch now downloads them, then apply.' : devOn ? 'Turn on "Download UEX market data" in Settings, or put the files in this folder (the sc-gamedata fetch output), then apply.' : 'Turn on "Download UEX market data" in Settings, then apply.'}
+                    {uex.shops_ready && uex.prices_ready ? 'Every file is there; apply again after you replace them.' : uexOn ? 'Fetch now downloads them, then apply.' : devOn ? 'Turn on "Download UEX market prices" in Settings, or put the files in this folder (the sc-gamedata fetch output), then apply.' : 'Turn on "Download UEX market prices" in Settings, then apply.'}
                   </span>
                   <div class="flex flex-wrap gap-1.5">
                     {#if uexOn}
                       <Button variant="outline" size="sm" disabled={uexFetching} onclick={fetchUex}><Download class={cn(uexFetching && 'animate-pulse')} aria-hidden="true" /> {uexFetching ? 'Downloading…' : 'Fetch now'}</Button>
                     {:else}
-                      <Button variant="outline" size="sm" onclick={uexSettings}>Open Network settings</Button>
+                      <Button variant="outline" size="sm" onclick={uexSettings}>Open Online settings</Button>
                     {/if}
                     <Button variant="ghost" size="sm" onclick={() => uexSeq++}>Check again</Button>
                   </div>

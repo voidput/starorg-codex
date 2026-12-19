@@ -80,7 +80,13 @@
       category = null;
       selected = focus.terminal;
       itemQuery = focus.item;
-      void flushDom().then(() => shopList?.querySelector(`[data-shop-id="${focus.terminal}"]`)?.scrollIntoView({ block: 'nearest' }));
+      const t = focus.terminal;
+      // Focus follows the hand-off, so the keyboard carries on from the shop picked.
+      void flushDom().then(() => {
+        const b = shopList?.querySelector<HTMLElement>(`[data-shop-id="${t}"]`);
+        b?.scrollIntoView({ block: 'nearest' });
+        b?.focus({ preventScroll: true });
+      });
     });
   });
 
@@ -272,6 +278,8 @@
                       <span class="block truncate" title={devOn ? 'Not linked to a game record' : i.name}>{i.name}</span>
                     {/if}
                     {#if i.uex_name}<span class="text-muted-foreground block truncate text-[11px]">UEX: {i.uex_name}</span>{/if}
+                    <!-- Narrow: the Updated column is folded away, so its old-price warning shows here. -->
+                    {#if i.stale}<span class="text-warning hidden items-center gap-1 text-[11px] @max-2xl:flex" title="Not confirmed by a player for over 30 days"><TriangleAlert class="size-3 shrink-0" aria-hidden="true" />Old price{i.updated ? `, ${fmtShortDate(i.updated)}` : ''}</span>{/if}
                   </span>
                   <span role="cell" class="text-right font-medium tabular-nums">{i.price_buy !== null ? priceText(i.price_buy) : '–'}</span>
                   <span role="cell" class="text-muted-foreground text-right tabular-nums">{i.price_sell !== null ? priceText(i.price_sell) : '–'}</span>

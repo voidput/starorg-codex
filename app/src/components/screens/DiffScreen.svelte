@@ -642,7 +642,7 @@
   }
   function treeKey(e: KeyboardEvent) {
     const el = e.target as HTMLElement;
-    if (el !== treeEl) return;
+    if (el !== treeEl && el.getAttribute('role') !== 'treeitem') return;
     const i = activeIndex;
     const r = rows[i];
     if (!r) return;
@@ -780,7 +780,7 @@
     {#if !dumpsOn}
       <p class="text-muted-foreground m-0 text-[12.5px]">
         Older LIVE builds can be downloaded and compared here: turn on "Download published LIVE builds for Diff" in
-        <button type="button" class="hover:text-foreground underline underline-offset-2" onclick={() => ((app.settingsSection = 'network'), app.go('settings'))}>Settings &gt; Network</button>.
+        <button type="button" class="hover:text-foreground underline underline-offset-2" onclick={() => ((app.settingsSection = 'network'), app.go('settings'))}>Settings &gt; Online and privacy</button>.
       </p>
     {:else if toFetch}
       <p class="text-muted-foreground m-0 text-[12.5px]">The A and B lists also hold {toFetch} published LIVE {toFetch === 1 ? 'build' : 'builds'} from GitHub: picking one downloads it first.</p>
@@ -920,7 +920,11 @@
                         (r.kind === 'tb' || r.kind === 'samesum' || (r.kind === 'same' && i > 0 && rows[i - 1]?.kind !== 'same')) && 'border-t border-border/70',
                       )}
                       style="{pos} {indent(r.depth)}"
-                      onclick={() => activate(i)}
+                      onclick={() => {
+                        // The tree keeps focus (active descendant), so the arrow keys work after a click.
+                        treeEl?.focus({ preventScroll: true });
+                        activate(i);
+                      }}
                     >
                       {#if r.kind === 'ds'}
                         {@render chev(r)}
@@ -1035,8 +1039,8 @@
           )}
           style={narrow ? '' : `min-width: ${DETAIL_MIN}px`}
           aria-label="Field changes"
-          role={narrow ? 'dialog' : undefined}
-          aria-modal={narrow ? 'true' : undefined}
+          role={narrow && drawer ? 'dialog' : undefined}
+          aria-modal={narrow && drawer ? 'true' : undefined}
           data-stop
           tabindex="-1"
         >

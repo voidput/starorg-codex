@@ -133,11 +133,24 @@ test('filters, counts and runs that changed nothing', () => {
   );
 });
 
+test('restore names the exact backup, not one whose id is a prefix', () => {
+  const b = [bk('20261114-200000-manual', '2026-11-14T20:00:00Z', 'manual'), bk('20261114-200000-manual-2', '2026-11-14T20:00:00Z', 'manual')];
+  const l = [line('2026-11-14T20:10:00Z', 'restore', 'LIVE', 'LIVE: restored 20261114-200000-manual-2')];
+  const tl = buildTimeline({ channel: 'LIVE', backups: b, log: l });
+  assert.equal(tl.find((e) => e.kind === 'restore')!.restored?.id, '20261114-200000-manual-2');
+});
+
 test('classifyLine reads hook and app wording', () => {
   const c = (m: string, job: LogEntry['job'] = 'apply', level: LogEntry['level'] = 'info') => classifyLine(line('2026-01-01T00:00:00Z', job, 'LIVE', m, level), 'LIVE');
   assert.deepEqual(c('LIVE: applied with 2 warnings: a (+1 more)'), { kind: 'apply', outcome: null });
   assert.deepEqual(c('Apply skipped: the game is running', 'apply', 'warn'), { kind: 'noop', outcome: 'skipped' });
   assert.deepEqual(c('LIVE: nothing-to-do', 'remove'), { kind: 'noop', outcome: 'skipped' });
+  // The result word decides, not a warning's or reason's text.
+  assert.deepEqual(c('LIVE: applied with 1 warning: skipped-lines e1: TargetChanged stock text differs', 'apply', 'warn'), { kind: 'apply', outcome: null });
+  assert.deepEqual(c('LIVE: applied with 2 warnings: bad.toml: failed to parse (+1 more)', 'apply', 'warn'), { kind: 'apply', outcome: null });
+  assert.deepEqual(c('LIVE: skipped (the game is running)', 'apply', 'warn'), { kind: 'noop', outcome: 'skipped' });
+  assert.deepEqual(c('LIVE: needs-setup', 'apply', 'warn'), { kind: 'noop', outcome: 'failed' });
+  assert.deepEqual(c('LIVE: dry-run'), { kind: null, outcome: null });
   assert.deepEqual(c('prelaunch: HOTFIX game build changed; apply skipped', 'hook'), { kind: 'noop', outcome: 'check' });
   assert.deepEqual(c('postexit: re-applied', 'hook'), { kind: 'apply', outcome: null });
   assert.deepEqual(classifyLine(line('2026-01-01T00:00:00Z', null, null, 'Set up HOTFIX (skipped: )'), 'LIVE'), { kind: null, outcome: null });
@@ -148,6 +161,7 @@ test('warningFrom', () => {
   assert.equal(warningFrom('Applied: 3 strings changed, 0 warning(s)'), null);
   assert.equal(warningFrom('LIVE: applied with 1 warning: syn-x: the target text changed in this build'), 'A text fix no longer matches the game text');
   assert.equal(warningFrom('LIVE: applied with 3 warnings: cache (+2 more)'), '3 warnings');
+  assert.equal(warningFrom('LIVE: applied with 1 warning: skipped-lines e1: TargetChanged stock text differs'), 'A text fix no longer matches the game text');
 });
 
 test('groupByDay keeps order and joins runs of one day', () => {

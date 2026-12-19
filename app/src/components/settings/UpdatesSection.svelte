@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Network -> Check for updates (docs/updates.md). The switch is the consent
+   * Settings -> Online and privacy -> Check for updates (docs/updates.md). The switch is the consent
    * (spec 11); with it on: pre-releases, the repo (a public mirror works), the last result and
    * "Check now". Requests and the 24 h throttle are decided in Rust. The Microsoft Store build
    * shows only a line saying the Store updates it: no switch, no check, nothing to install.

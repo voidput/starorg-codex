@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Live telemetry -> Events (Settings > Experimental > "Read Game.log events"): what the
+   * Live telemetry -> Events (Settings > Advanced > Experimental > "Read Game.log events"): what the
    * channel's own Game.log says that the telemetry API does not: session, where you are,
    * quantum travel, nearby ships, deaths and respawns. The view arrives at most twice a second
    * as one value; the list shows the newest 100 (the host keeps 200).

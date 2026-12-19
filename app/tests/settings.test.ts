@@ -60,6 +60,15 @@ test('sections other screens jump to land in the right category', () => {
   assert.equal(categoryOfSection(null), null);
 });
 
+test('search: the old section names still find the settings', () => {
+  assert.ok(searchSettings('network', false).hits.some((e) => e.id === 'uex'));
+  assert.ok(searchSettings('privacy', false).hits.some((e) => e.id === 'updates'));
+  assert.deepEqual(
+    searchSettings('market data', false).hits.map((e) => e.id),
+    ['uex'],
+  );
+});
+
 test('search: every word must match, label hits first, case and accents ignored', () => {
   const r = searchSettings('TRAY', false);
   assert.deepEqual(

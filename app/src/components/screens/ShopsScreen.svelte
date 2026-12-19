@@ -5,7 +5,7 @@
    * shop, place and system, filters, and one sortable, windowed table with a row per shop offer
    * (`shops/ItemsMode`). Shops: every shop by system and place, and the picked shop's items
    * (`shops/ShopBrowser`). A shop name in Items opens it in Shops with the item filtered. Shop
-   * stock is in no game file: every row is UEX data (Settings -> Network -> Download UEX market
+   * stock is in no game file: every row is UEX data (Settings -> Online and privacy -> Download UEX market
    * data, Fetch now). Items mode reads every shop once per channel and data change.
    */
   import { untrack } from 'svelte';
@@ -119,7 +119,8 @@
     fromItems = true;
     shopsState.mode = 'shops';
   }
-  function setMode(m: ShopsMode) {
+  function setMode(m: ShopsMode, keepBack = false) {
+    if (!keepBack) shopsState.back = null;
     shopsState.mode = m;
     fromItems = false;
     focus = null;
@@ -165,8 +166,8 @@
   <Skeleton class="h-96 w-full" />
 {:else if dir.state === 'missing'}
   <FullEmpty icon={Store} title="No shop data yet">
-    Shop stock is not in the game files. This page shows the prices players report to UEX. Turn on "Download UEX market data" in
-    Network settings, then press Fetch now.
+    Shop stock is not in the game files. This page shows the prices players report to UEX. Turn on "Download UEX market prices" in
+    Online settings, then press Fetch now.
     {#if dir.folder && devOn}<span class="mt-2 block text-[12px]">Or put <span class="mono">uex-item-prices.json</span> and <span class="mono">uex-terminals.json</span> in <span class="mono select-all break-all">{dir.folder}</span>.</span>{/if}
     {#snippet actions()}
       {#if uexOn}
@@ -175,7 +176,7 @@
           Fetch now
         </Button>
       {/if}
-      <Button variant={uexOn ? 'outline' : 'default'} onclick={networkSettings}><Settings aria-hidden="true" /> Network settings</Button>
+      <Button variant={uexOn ? 'outline' : 'default'} onclick={networkSettings}><Settings aria-hidden="true" /> Online settings</Button>
     {/snippet}
   </FullEmpty>
 {:else}
@@ -186,7 +187,7 @@
           >{#if old}<TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />{/if}{age}{#if ageDays !== null && old}, {ageDays} days old{/if}</span
         >
       {/if}
-      <span class="whitespace-nowrap">{#if age}<span class="text-muted-foreground/50" aria-hidden="true">·{' '}</span>{/if}{int(dir.shop_count)} shops, {int(dir.item_count)} items</span>
+      <span class="whitespace-nowrap">{#if age}<span class="text-muted-foreground/50" aria-hidden="true">·{' '}</span>{/if}{int(dir.shop_count)} shops, {int(dir.item_count)} prices</span>
       <span class="whitespace-nowrap"><span class="text-muted-foreground/50" aria-hidden="true">·{' '}</span>Prices are reported by players</span>
       <span class="ml-auto flex items-center gap-1.5">
         {#if uexOn}
@@ -195,7 +196,7 @@
             Fetch now
           </Button>
         {:else if old}
-          <Button variant="outline" size="sm" class="h-7" title="Downloads are off. Turn on UEX market data to refresh prices" onclick={networkSettings}><Settings aria-hidden="true" /> Network settings</Button>
+          <Button variant="outline" size="sm" class="h-7" title="Downloads are off. Turn on UEX market prices to refresh prices" onclick={networkSettings}><Settings aria-hidden="true" /> Online settings</Button>
         {/if}
       </span>
     </div>
@@ -243,7 +244,7 @@
         {modeSwitch}
         {focus}
         onsystem={(s) => (system = s)}
-        onback={fromItems ? () => setMode('items') : null}
+        onback={fromItems ? () => setMode('items', true) : null}
         onrecord={openRecord}
         onretry={() => tick++}
       />

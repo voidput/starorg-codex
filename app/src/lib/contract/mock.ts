@@ -610,14 +610,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const starorg: T.StarOrgStatus = { ...clone(SAMPLES.starorg_status), ...signedOut, expired: false, sync_characters: [] };
   const signIn = () =>
     Object.assign(starorg, { ...clone(SAMPLES.set_starorg_guild), sync_characters: starorg.sync_characters, push_count: starorg.push_count, last_sync: starorg.last_sync });
-  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> StarOrg Tools -> What to sync.`);
+  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync.`);
   let hooks: T.HooksStatus = clone(SAMPLES.hooks_status);
   // `&hooks=windows`: no launch hooks (Windows); `&hooks=nolug`: Linux without the LUG Helper.
   if (params.get('hooks') === 'windows') hooks = { supported: false, cli_on_path: false, scripts: [] };
   if (params.get('hooks') === 'nolug') hooks = { ...hooks, scripts: hooks.scripts.map((x) => ({ ...x, path: null, is_link: false, status: { state: 'missing' } })) };
   let mcp: T.McpStatus = clone(params.get('mcp') === 'on' ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status);
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
-  // `?tray=none`: a desktop without a system tray (Settings > Window says so).
+  // `?tray=none`: a desktop without a system tray (Settings > Look and window says so).
   let windowSettings: T.WindowSettings = { ...SAMPLES.window_settings, tray_available: params.get('tray') !== 'none' };
   let memory: T.MemoryStatus = memoryView(SAMPLES.memory_status, Number(params.get('memory')) || null);
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
@@ -708,8 +708,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       : (SAMPLES.list_characters.notice ?? null),
   });
   const starorgGuild = (): string => {
-    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Network first.');
-    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> StarOrg Tools).');
+    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
+    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).');
     return starorg.guild!;
   };
   const firstRun = () => !installs.some((i) => i.channels.some((c) => c.set_up));
@@ -864,7 +864,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     fail: (c, m) => fail(c, m),
   });
 
-  /** Settings > Storage: the samples' fixed areas, with the asset cache as it is now. */
+  /** Settings > Storage and help: the samples' fixed areas, with the asset cache as it is now. */
   const storageView = (): T.StorageStatus => {
     const s = clone(SAMPLES.storage_status);
     const a = assets.handlers.asset_cache_status({}) as T.AssetCacheStatus;
@@ -1153,7 +1153,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No network here: the three files appear with the sample's time.
     fetch_uex: () => {
-      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market data" under Settings -> Network first.');
+      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings -> Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);
       addLog('info', 'uex', null, 'Downloaded UEX market data: 24,146 prices for 2,438 items, 2,598 for 124 commodities, at 826 terminals (7.9 MB)');
       return clone(uex);
@@ -1431,7 +1431,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return reposView();
     },
     preview_patch_repo: ({ req }) => {
-      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download patches from patch repositories" under Settings -> Network first.');
+      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings -> Online and privacy first.');
       return repoMock.preview(req.url);
     },
     cancel_patch_repo_preview: ({ req }) => {
@@ -1670,7 +1670,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     starorg_status: ({ channel }) => starorgView(channel),
     starorg_login: ({ channel }) => {
-      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Network first.');
+      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
       signIn();
       return starorgView(channel);
     },
@@ -1722,7 +1722,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     starorg_sync: async ({ channel }) => {
       starorgGuild();
       const p = settings.starorg;
-      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> StarOrg Tools -> What to sync.');
+      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');
       const reports: T.SyncReport[] = [];
       const skipped: string[] = [];
       const target = { install: installs[0]!.id, channel };

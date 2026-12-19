@@ -43,15 +43,20 @@
   let search = $state('');
   let reading = $state(false);
   const detailGuard = guard();
+  const listGuard = guard();
 
   async function loadList() {
     const target = untrack(() => app.target);
+    const current = listGuard.next();
     listError = null;
     try {
-      list = await api.wikeloList(target ? $state.snapshot(target) : null);
-      if (list.trades.length && !list.trades.some((t) => t.id === picked)) picked = list.trades[0].id;
+      const l = await api.wikeloList(target ? $state.snapshot(target) : null);
+      // An answer for a channel left meanwhile is dropped.
+      if (!current()) return;
+      list = l;
+      if (l.trades.length && !l.trades.some((t) => t.id === picked)) picked = l.trades[0].id;
     } catch (e) {
-      listError = toContractError(e);
+      if (current()) listError = toContractError(e);
     }
   }
 
@@ -67,6 +72,8 @@
   $effect(() => {
     const id = picked;
     void detailRetry;
+    // Again after a channel switch (the channel effect clears the detail).
+    void app.targetKey;
     const target = untrack(() => app.target);
     if (!id || !target) return;
     const current = detailGuard.next();

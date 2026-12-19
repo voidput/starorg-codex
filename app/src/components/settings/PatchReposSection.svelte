@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Network -> Download patches from patch repositories (spec patch-repos,
+   * Settings -> Online and privacy -> Download text fixes from patch repositories (spec patch-repos,
    * Settings and storage): the master switch, on by default, and the repositories it covers
    * (the official one and every added one), as plain text. Pinned patches keep applying with
    * it off; the Patches screen has each repository's own switch.

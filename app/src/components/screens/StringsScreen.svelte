@@ -265,24 +265,38 @@
     });
   });
   /** Measures the expanded row; its height beyond the normal row goes into the layout. */
+  function measureRow(el: HTMLElement) {
+    const i = Number(el.dataset.row);
+    const r = rowAt(i);
+    if (i !== exp || !r) return;
+    const extra = Math.max(0, el.getBoundingClientRect().height - rowHeight(r, showKeys, showOrig));
+    if (Math.abs(extra - expH) > 0.5) expH = extra;
+  }
   function measureExp(el: HTMLElement, on: boolean) {
     let ro: ResizeObserver | null = null;
     const set = (v: boolean) => {
       ro?.disconnect();
       ro = null;
       if (!v) return;
-      ro = new ResizeObserver(() => {
-        const i = Number(el.dataset.row);
-        const r = rowAt(i);
-        if (i !== exp || !r) return;
-        const extra = Math.max(0, el.offsetHeight - rowHeight(r, showKeys, showOrig));
-        if (Math.abs(extra - expH) > 0.5) expH = extra;
-      });
-      ro.observe(el);
+      ro = new ResizeObserver(() => measureRow(el));
+      // Border box: the expanded row's top padding counts too.
+      ro.observe(el, { box: 'border-box' });
     };
     set(on);
     return { update: set, destroy: () => ro?.disconnect() };
   }
+  // Keys or Original change the normal row's height while a row stays expanded, and the
+  // expanded row itself may not resize: measure it again after the DOM update.
+  $effect(() => {
+    void showKeys;
+    void showOrig;
+    const i = exp;
+    if (i < 0) return;
+    void tick().then(() => {
+      const el = scroller?.querySelector<HTMLElement>(`[data-row="${i}"]`);
+      if (el) untrack(() => measureRow(el));
+    });
+  });
   function toggleExp(i: number) {
     expH = 0;
     exp = exp === i ? -1 : i;
@@ -369,10 +383,13 @@
 
   function onKey(e: KeyboardEvent) {
     if (total === null) return;
-    // Keys on a button in a row (owners, copy, expand, the expanded row's actions) are that button's.
-    if ((e.target as HTMLElement).closest?.('button')) return;
     const per = Math.max(1, Math.floor(viewH / est) - 1);
     const map: Record<string, number> = { ArrowDown: active + 1, ArrowUp: active - 1, PageDown: active + per, PageUp: active - per, Home: 0, End: total - 1 };
+    // Keys on a button in a row (owners, copy, expand, the expanded row's actions) are that
+    // button's; only moving between rows passes through a mouse-only one (tabindex -1, focused
+    // by a click), so the arrows keep working after clicking the expand chevron.
+    const btn = (e.target as HTMLElement).closest?.('button');
+    if (btn && !(btn.tabIndex < 0 && e.key in map)) return;
     if (e.key in map) {
       e.preventDefault();
       void focusRow(map[e.key]!);

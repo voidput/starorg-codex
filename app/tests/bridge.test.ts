@@ -1,4 +1,4 @@
-// Telemetry bridge card (Settings -> Experimental): its words (src/lib/bridge.ts) and the TS
+// Telemetry bridge card (Settings -> Advanced -> Experimental): its words (src/lib/bridge.ts) and the TS
 // mock (mock-telemetry.ts) against the Rust mock's samples. Off by default, saved with its
 // port, waiting until Live telemetry is on, and never Live telemetry's own port. Synthetic
 // values only. Run: npm test.

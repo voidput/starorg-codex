@@ -1,8 +1,8 @@
 /**
  * The start of patch repos at app start (spec patch-repos, Settings and storage): with
- * "Download patches from patch repositories" on (the default, also for people updating from a
+ * "Download text fixes from patch repositories" on (the default, also for people updating from a
  * version without it), a one-time notice before the first check, with a way to the switch
- * (Settings -> Network); then a background check of the repos that are due. With the switch
+ * (Settings -> Online and privacy); then a background check of the repos that are due. With the switch
  * off nothing is requested; on a first run the setup wizard names the switch instead. The order
  * is in patchrepos.ts (`startPatchRepos`).
  */

@@ -2,7 +2,7 @@
  * One-time notice after the first "Read game data" with prebuilt game data on (the default,
  * also for people updating from a version without it): datasets of the exact installed
  * build may now come from GitHub. Shown once per installation of the UI, dismissible, with a
- * way to the switch (Settings -> Game data).
+ * way to the switch (Settings -> Game).
  */
 import { app } from '@/lib/stores/app.svelte';
 import { toast } from '@/lib/stores/toast.svelte';

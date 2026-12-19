@@ -117,7 +117,7 @@ pub trait SourceFactory: Send + Sync {
     fn obtain_hints(&self) -> bool {
         false
     }
-    /// Where prebuilt datasets come from while Settings -> Game data -> "Download prebuilt
+    /// Where prebuilt datasets come from while Settings -> Game -> "Download prebuilt
     /// game data" is on (`starorg_mcp::prebuilt`): GitHub for the real worker, nothing for a
     /// test source (no test reaches the network).
     fn prebuilt_transport(
@@ -132,7 +132,7 @@ pub trait SourceFactory: Send + Sync {
     ) -> Option<Box<dyn starorg_core::source::dump::DumpTransport + Send + Sync>> {
         None
     }
-    /// How patch repos are downloaded while "Download patches from patch repositories" is on
+    /// How patch repos are downloaded while "Download text fixes from patch repositories" is on
     /// (spec patch-repos): GitHub for the real worker; a test source passes an in-memory one
     /// or none (then nothing is ever requested).
     fn patch_repo_transport(
@@ -467,7 +467,7 @@ pub struct RealBackend {
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
     official_repo_id: Option<u64>,
-    /// The tray icon (Settings -> Window), once the app's window exists.
+    /// The tray icon (Settings -> Look and window), once the app's window exists.
     tray: crate::tray::TraySlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
@@ -1554,7 +1554,7 @@ impl RealBackend {
 
     /// Prebuilt datasets for the Sources card's tools ("Read game data" and the screens that
     /// read the dataset cache; never the MCP server): the source's transport, used only
-    /// while Settings -> Game data -> "Download prebuilt game data" is on (read at every
+    /// while Settings -> Game -> "Download prebuilt game data" is on (read at every
     /// fetch, so the switch counts at once). `None` for a test source. One for the process
     /// (every install and channel), so each build's tag is asked once.
     fn prebuilt(&self) -> Option<Arc<dyn starorg_mcp::prebuilt::Prebuilt>> {

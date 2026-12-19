@@ -6,7 +6,7 @@
 import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkCheck, RelayPendingLink, RelayPreview, RelayPublisher, RelayStatus } from './contract/relay';
 import type { StatusTone } from './format';
 
-/** The Settings card's anchor (Settings → Experimental → Share with a relay). */
+/** The Settings card's anchor (Settings → Advanced → Experimental → Share with a relay). */
 export const RELAY_SECTION = 'telemetry-relay';
 
 export const RELAY_GROUPS: RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract'];
@@ -134,6 +134,15 @@ export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' |
     signIn: !!s.sign_in.signed_in,
     data: Array.isArray(s.groups) && s.groups.some((g) => g.sends),
   };
+}
+
+/**
+ * The relay host live data goes to while sharing is on with at least one kind of data chosen,
+ * else null (nothing leaves the PC through the relay). For Settings' privacy lines.
+ */
+export function relaySendsTo(s: Pick<RelayStatus, 'settings' | 'groups' | 'host'> | null | undefined): string | null {
+  if (!s?.settings.enabled || !Array.isArray(s.groups) || !s.groups.some((g) => g.sends)) return null;
+  return s.host || 'your relay';
 }
 
 /** Docked beside the page from this width of the screen's area (px), else over it with a dimmed page. */

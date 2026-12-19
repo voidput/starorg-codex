@@ -1,4 +1,4 @@
-//! Settings -> Experimental -> "Live telemetry" (docs/user-guide.md#live-telemetry): the app's
+//! Settings -> Advanced -> Experimental -> "Live telemetry" (docs/user-guide.md#live-telemetry): the app's
 //! side of `starorg-telemetry`, shared by both backends.
 //!
 //! Star Citizen 5.0 can host a local gRPC service on `127.0.0.1:<port>`. When the user has
@@ -315,7 +315,7 @@ pub fn alert_test(
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
-            "Turn on Notifications under Settings -> Experimental first.".into(),
+            "Turn on Notifications under Settings -> Advanced -> Experimental first.".into(),
         ));
     }
     let (rules, _) = alerts::apply_overrides(&alerts::defaults(), &a.overrides);

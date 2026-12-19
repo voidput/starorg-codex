@@ -62,6 +62,9 @@ const ms = (iso: string) => {
   return Number.isNaN(t) ? 0 : t;
 };
 
+/** The result words the desktop app writes after "{channel}: " (ApplyResult, kebab-case). */
+const RESULTS: ReadonlySet<string> = new Set(['applied', 'up-to-date', 'skipped', 'failed', 'dry-run', 'needs-setup', 'needs-decision', 'removed', 'restored', 'nothing-to-do']);
+
 /** What a log line says happened to the game text. Covers the desktop app's lines and the hook lines. */
 export function classifyLine(e: LogEntry, channel: string): Pick<Line, 'kind' | 'outcome'> {
   const m = e.message;
@@ -75,6 +78,17 @@ export function classifyLine(e: LogEntry, channel: string): Pick<Line, 'kind' | 
   if (e.channel !== channel) return none;
   if (/\bdry[- ]run\b/.test(low)) return none;
   if (e.job === null && /^backed up\b/.test(low)) return { kind: 'manual', outcome: null };
+  // Desktop lines are "{channel}: {result}[ (reason)][ with N warnings: …]": judge on the result
+  // word alone, since a reason or a warning's text can say "skipped" or "failed".
+  const tok = /^[^:\s]+:\s*([a-z-]+)\b/.exec(m)?.[1];
+  const res = tok && RESULTS.has(tok) ? tok : null;
+  if (res && e.job && e.job !== 'hook') {
+    if (res === 'dry-run') return none;
+    if (e.level === 'error' || res === 'failed' || res === 'needs-setup') return { kind: 'noop', outcome: 'failed' };
+    if (res === 'skipped' || res === 'needs-decision') return { kind: 'noop', outcome: 'skipped' };
+    if (res === 'nothing-to-do' || res === 'up-to-date') return { kind: 'noop', outcome: e.job === 'apply' ? 'up-to-date' : 'skipped' };
+    if (e.job === 'apply' || e.job === 'remove' || e.job === 'restore') return { kind: e.job, outcome: null };
+  }
   if (e.job === 'remove') {
     if (e.level === 'error' || /\bfailed\b/.test(low)) return { kind: 'noop', outcome: 'failed' };
     if (/\b(nothing-to-do|skipped|needs-decision)\b/.test(low)) return { kind: 'noop', outcome: 'skipped' };
@@ -100,6 +114,16 @@ export function classifyLine(e: LogEntry, channel: string): Pick<Line, 'kind' | 
   return none;
 }
 
+/** The message names this backup id as a whole word ("X" must not match "X-2"). */
+function namesId(m: string, id: string): boolean {
+  for (let i = m.indexOf(id); i >= 0; i = m.indexOf(id, i + 1)) {
+    const before = i === 0 ? '' : m[i - 1]!;
+    const after = m[i + id.length] ?? '';
+    if (!/[\w-]/.test(before) && !/[\w-]/.test(after)) return true;
+  }
+  return false;
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 /** "11,254 strings changed" (mock) / nothing (desktop): the count, when the line says it. */
@@ -113,7 +137,7 @@ export function warningFrom(m: string): string | null {
   const w = /(\d+)\s+warning(?:\(s\)|s)?/i.exec(m);
   const n = w ? Number(w[1]) : 0;
   if (!n) return null;
-  if (/target(?: text)? changed|no longer matches/i.test(m)) return n === 1 ? 'A text fix no longer matches the game text' : `${plural(n, 'warning')}, a text fix no longer matches the game text`;
+  if (/target[- ]?(?:text )?changed|no longer matches/i.test(m)) return n === 1 ? 'A text fix no longer matches the game text' : `${plural(n, 'warning')}, a text fix no longer matches the game text`;
   return plural(n, 'warning');
 }
 
@@ -206,7 +230,7 @@ export function buildTimeline({ channel, backups, log, lastApply = null, fmt = (
       case 'remove':
         return { ...base, title: 'Removed StarOrg changes', detail: 'The game shows its stock text' };
       case 'restore': {
-        const restored = backups.find((b) => m.includes(b.id) && b !== backup) ?? null;
+        const restored = backups.find((b) => b !== backup && namesId(m, b.id)) ?? null;
         return {
           ...base,
           restored,

@@ -2,7 +2,7 @@
   /**
    * Preferences: a few app settings worth deciding at setup, all existing Settings fields
    * (Network, Appearance). Network switches stay off unless turned on here (docs/privacy.md),
-   * except "Download patches from patch repositories", which is on by default as in Settings.
+   * except "Download text fixes from patch repositories", which is on by default as in Settings.
    * The update question is not asked in the Microsoft Store build (the Store updates it).
    * The theme is previewed at once; nothing is saved until Apply. One short line per switch; the
    * full account of what each request sends is in the Privacy dialog, linked below.
@@ -53,7 +53,7 @@
     />
     <SwitchRow
       id="prefs-patch-repos"
-      label="Download patches from patch repositories"
+      label="Download text fixes from patch repositories"
       hint="Gets new text fixes from github.com. Sends nothing about you or your game."
       checked={prefs.patch_repos ?? true}
       onchange={(v) => (prefs.patch_repos = v)}

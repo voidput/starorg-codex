@@ -109,6 +109,12 @@
     scroller.querySelector<HTMLElement>(`[data-row="${i}"] [data-toggle]`)?.focus({ preventScroll: true });
   }
 
+  /** Focus the row with this id (back from a shop), if it is listed. */
+  export function focusId(id: string) {
+    const i = rows.findIndex((r) => r.id === id);
+    if (i >= 0) void focusRow(i);
+  }
+
   /** Called by the screen (arrow down in the search box). */
   export function focusFirst() {
     if (rows.length) void focusRow(0);
@@ -138,8 +144,28 @@
 
   function toggle(r: OfferRow, i: number) {
     active = i;
-    ontoggle(openId === r.id ? null : r.id);
-    void tick().then(() => scroller?.querySelector<HTMLElement>(`[data-row="${i}"] [data-toggle]`)?.focus({ preventScroll: true }));
+    const opening = openId !== r.id;
+    ontoggle(opening ? r.id : null);
+    void tick().then(() => {
+      scroller?.querySelector<HTMLElement>(`[data-row="${i}"] [data-toggle]`)?.focus({ preventScroll: true });
+      // Once the comparison is measured, scroll so it shows (a row near the bottom opens below the fold).
+      if (opening) requestAnimationFrame(() => revealOpen(i));
+    });
+  }
+  function revealOpen(i: number) {
+    if (!scroller || open !== i) return;
+    const view = scroller.clientHeight - 34;
+    const bottom = rowTop(i) + ROW_H + extra;
+    if (bottom <= scroller.scrollTop + view) return;
+    scroller.scrollTop = Math.min(rowTop(i), bottom - view);
+    top = scroller.scrollTop;
+  }
+  /** Escape inside the open comparison closes it and goes back to its row. */
+  function detailKey(e: KeyboardEvent, i: number) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    ontoggle(null);
+    void focusRow(i);
   }
 
   const SYS_DOT: Record<string, string> = { stanton: 'bg-sky-400', pyro: 'bg-orange-400', nyx: 'bg-violet-400' };
@@ -303,7 +329,8 @@
         </span>
       </div>
       {#if isOpen}
-        <div role="row" class="bg-primary/[0.04] border-input border-b shadow-[inset_3px_0_0_var(--primary)]" bind:offsetHeight={extra}>
+        <!-- svelte-ignore a11y_interactive_supports_focus -->
+        <div role="row" class="bg-primary/[0.04] border-input border-b shadow-[inset_3px_0_0_var(--primary)]" bind:offsetHeight={extra} onkeydown={(e) => detailKey(e, i)}>
           <div role="cell" aria-colspan={ncols} class="py-1 pr-4 pb-4 pl-11 max-[1100px]:pl-4">
             {@render detail(r)}
           </div>

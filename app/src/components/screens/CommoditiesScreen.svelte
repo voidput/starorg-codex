@@ -383,7 +383,7 @@
   /** A small tag beside a list row's name. */
   const TAG = 'shrink-0 rounded-full border px-1.5 text-[10.5px] leading-4 font-medium';
   const stale = $derived(ageDays !== null && ageDays > STALE_DAYS);
-  /** The info line's price-source button: downloads off -> Network settings, else download or update. */
+  /** The info line's price-source button: downloads off -> Online settings, else download or update. */
   const priceAction = $derived<'network' | 'fetch' | null>(!uexOn ? (stale || !dir?.market.loaded ? 'network' : null) : 'fetch');
 </script>
 
@@ -423,7 +423,7 @@
           <span class="whitespace-nowrap">{uexOn ? 'Kiosk prices not downloaded yet' : 'Kiosk prices are off'}</span>
         {/if}
         {#if priceAction === 'network'}
-          <Button variant="outline" size="sm" class="h-7" onclick={networkSettings}><Settings aria-hidden="true" /> Network settings</Button>
+          <Button variant="outline" size="sm" class="h-7" onclick={networkSettings}><Settings aria-hidden="true" /> Online settings</Button>
         {:else if priceAction === 'fetch'}
           <Button variant="outline" size="sm" class="h-7" onclick={fetchNow} disabled={fetching}>
             {#if fetching}<LoaderCircle class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{:else}<Download aria-hidden="true" />{/if}

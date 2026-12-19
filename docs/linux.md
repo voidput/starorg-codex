@@ -33,7 +33,7 @@ x86_64 only. The summary for all platforms is in the
 | .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good` and `libayatana-appindicator-gtk3` (Fedora) or `gstreamer-plugins-good` and `libayatana-appindicator3-1` (openSUSE) |
 | CLI tarball | Nothing: a static binary |
 
-For Settings -> Window (close or minimize to tray, start minimized) only: the tray icon needs
+For Settings -> Look and window (close or minimize to tray, start minimized) only: the tray icon needs
 `libayatana-appindicator3` (or the older `libappindicator3`): Arch/CachyOS
 `libayatana-appindicator`, Debian/Ubuntu `libayatana-appindicator3-1`, Fedora
 `libayatana-appindicator-gtk3`, openSUSE `libayatana-appindicator3-1`. The panel must show tray
@@ -104,7 +104,7 @@ Until 0.3.0 everything was called `starorg-strings`: the CLI, the app binary
   `starorg-strings` link to `starorg-codex`; called by that name it works the same and prints
   one deprecation line. The link goes away in the release after 0.3.
 - **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) show as
-  *Outdated* in Settings -> Launch hooks and in `starorg-codex hook status`. Install them again
+  *Outdated* in Settings -> Game -> Launch hooks and in `starorg-codex hook status`. Install them again
   (the button, or `starorg-codex hook install --bin ~/.local/bin/starorg-codex`): the old block
   is replaced in place, with a backup, and calls `starorg-codex`.
 - **Packages:** the .deb/.rpm replace `/usr/bin/starorg-strings-app` with
@@ -279,7 +279,7 @@ starorg-codex hook install --bin ~/.local/bin/starorg-codex
 starorg-codex hook status
 ```
 
-Without `--bin`, `hook install` and the app's **Install** button (Settings -> Launch hooks)
+Without `--bin`, `hook install` and the app's **Install** button (Settings -> Game -> Launch hooks)
 both write the absolute path of the `starorg-codex` found on `PATH` (absolute `PATH` folders
 only, executable files only), so the app and `hook status` agree; they fall back to a `PATH`
 lookup at launch only when none is found. A block written by an older version (a `PATH`

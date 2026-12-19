@@ -16,7 +16,7 @@
   let { list, channels, current, devOn, oncopy }: { list: BackupList; channels: ChannelSummary[]; current: string; devOn: boolean; oncopy: () => void } = $props();
 
   const r = $derived(retention(list));
-  let counts = $state<Record<string, number | null>>({});
+  let counts = $state<Record<string, number | 'failed'>>({});
   const install = $derived(app.install?.id ?? '');
   const others = $derived(channels.filter((c) => c.set_up).map((c) => c.channel).join('|'));
 
@@ -30,7 +30,7 @@
       names.map((channel) =>
         api.listBackups({ install, channel }).then(
           (l) => [channel, l.backups.length] as const,
-          () => [channel, null] as const,
+          () => [channel, 'failed'] as const,
         ),
       ),
     ).then((rows) => {
@@ -41,6 +41,7 @@
   const countText = (c: ChannelSummary) => {
     if (!c.set_up) return 'not set up';
     const n = counts[c.channel];
+    if (n === 'failed') return 'count not read';
     return n == null ? '…' : `${n} backup${n === 1 ? '' : 's'}`;
   };
 </script>

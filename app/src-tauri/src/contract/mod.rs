@@ -104,7 +104,7 @@ pub trait Backend:
     /// Save the UEX token; `null` or empty removes it.
     fn set_uex_token(&self, req: UexTokenRequest) -> CmdResult<UexTokenStatus>;
     /// "Fetch now": download both UEX files into the UEX folder (`network-off` while
-    /// "Download UEX market data" is off).
+    /// "Download UEX market prices" is off).
     fn fetch_uex(&self) -> CmdResult<ObtainStatus>;
     /// The Loot screen's list: every loot area or every item that drops in one, summaries
     /// only (`state: missing` while the channel's loot data is not cached). Built once per
@@ -283,7 +283,7 @@ pub trait Backend:
     /// Save the limit (`config.toml` `[dev] memory_limit_gb`); `gb: None` resets it.
     fn set_memory_limit(&self, req: MemoryLimitRequest) -> CmdResult<MemoryStatus>;
 
-    // Storage (Settings > Storage; docs/user-guide.md#storage).
+    // Storage (Settings > Storage and help; docs/user-guide.md#storage).
     /// Sizes per area and the cache folder's cap. Walks the folders (read only); the real
     /// backend keeps the sizes until something may have changed them (or 5 minutes).
     fn storage_status(&self) -> CmdResult<StorageStatus>;
@@ -292,7 +292,7 @@ pub trait Backend:
     /// "Clear asset cache": `busy` while an asset export or preview is running.
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus>;
 
-    // Settings > Window: tray switches (`config.toml` `[window]`; crate::tray).
+    // Settings > Look and window: tray switches (`config.toml` `[window]`; crate::tray).
     fn window_settings(&self) -> CmdResult<WindowSettings>;
     /// Save the switches; the tray icon is added or removed at once.
     fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings>;

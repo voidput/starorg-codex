@@ -126,7 +126,7 @@
           </p>
           {#if !b.loaded}
             <p class="text-muted-foreground m-0 text-[11.5px]">
-              No shop data: shop stock is in no game file. Turn on "Download UEX market data" in Settings -> Network and
+              No shop data: shop stock is in no game file. Turn on "Download UEX market prices" in Settings -> Online and privacy and
               press Fetch now, or put <span class="mono">uex-item-prices.json</span> and <span class="mono">uex-terminals.json</span> in
               <span class="mono select-all">{b.folder ?? 'the UEX folder'}</span>.
             </p>
@@ -171,7 +171,7 @@
           </p>
           {#if !s.loaded}
             <p class="text-muted-foreground m-0 text-[11.5px]">
-              No kiosk prices: they are in no game file. Turn on "Download UEX market data" in Settings -> Network and press Fetch now, or put
+              No kiosk prices: they are in no game file. Turn on "Download UEX market prices" in Settings -> Online and privacy and press Fetch now, or put
               <span class="mono">uex-commodity-prices.json</span> and <span class="mono">uex-terminals.json</span> in
               <span class="mono select-all">{s.folder ?? 'the UEX folder'}</span>.
             </p>

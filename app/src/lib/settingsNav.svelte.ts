@@ -25,6 +25,16 @@ export function patchSettings(f: (s: Settings) => void): Promise<boolean> {
 
 const FOCUSABLE = 'button:not([disabled]), [role=switch]:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="-1"], [data-slot=card-title]';
 
+/** Focus the first of `el` and its matching descendants that takes focus (hidden or disabled ones do not); true when one did. */
+function focusIn(el: HTMLElement, sel: string): boolean {
+  const list = [...(el.matches(sel) ? [el] : []), ...el.querySelectorAll<HTMLElement>(sel)];
+  for (const c of list) {
+    c.focus({ preventScroll: true });
+    if (document.activeElement === c) return true;
+  }
+  return false;
+}
+
 /** Opens `cat`, clears the search, then scrolls to `anchor` (an element id or an index entry id) and flashes it. */
 export async function revealSetting(cat: SettingsCat, anchor?: string | null): Promise<void> {
   settingsNav.cat = cat;
@@ -49,6 +59,9 @@ export async function revealSetting(cat: SettingsCat, anchor?: string | null): P
   void row.offsetWidth;
   row.classList.add('setting-flash');
   setTimeout(() => row.classList.remove('setting-flash'), 1700);
-  const target = el.matches(FOCUSABLE) ? el : (el.querySelector<HTMLElement>(FOCUSABLE) ?? null);
-  target?.focus({ preventScroll: true });
+  if (focusIn(el, FOCUSABLE)) return;
+  // Nothing in it takes focus (all disabled or still loading): the setting itself does, so
+  // focus never drops to the page.
+  if (!row.hasAttribute('tabindex')) row.setAttribute('tabindex', '-1');
+  row.focus({ preventScroll: true });
 }

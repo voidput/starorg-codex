@@ -424,7 +424,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
             ));
         }
         self.tele_offered(&req)?;
@@ -543,7 +543,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
             ));
         }
         self.telemetry

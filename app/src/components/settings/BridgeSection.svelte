@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Experimental -> Telemetry bridge (docs/telemetry-bridge.md,
+   * Settings -> Advanced -> Experimental -> Telemetry bridge (docs/telemetry-bridge.md,
    * docs/plans/specs/sc-telemetry-port.md D5): a loopback HTTP server that serves the live
    * telemetry to programs on this PC (Stream Deck keys, the Edge Dash plugin). Off by default;
    * the switch and port are saved. It listens only while Live telemetry is on too, on
@@ -117,7 +117,7 @@
         <p>Your wallet balance, player name and the People list are never served. Everything else the game sends is served as it is, including the mission you track (its text can name another player), your ship's name and the shard.</p>
       {/snippet}
     </SwitchRow>
-    {#if st.settings.enabled}<p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {BRIDGE_WARNING}</p>{/if}
+    <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {BRIDGE_WARNING}</p>
     <div class="grid gap-1.5 pl-[42px]">
       <SwitchRow
         id="{uid}-keys"
@@ -129,7 +129,7 @@
       >
         {#snippet details()}<p>Off by default. Only actions the game lists can be pressed, like the buttons on the Live telemetry screen. Each press is noted in Activity.</p>{/snippet}
       </SwitchRow>
-      {#if st.triggers.allow_triggers}<p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {TRIGGERS_WARNING}</p>{/if}
+      <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {TRIGGERS_WARNING}</p>
       {#if triggerNote}<p class="text-muted-foreground text-[12px]">{triggerNote}</p>{/if}
     {#if st.triggers.allow_triggers}
       <fieldset class="grid gap-1.5 text-[12px]" aria-describedby="{uid}-danger-hint">

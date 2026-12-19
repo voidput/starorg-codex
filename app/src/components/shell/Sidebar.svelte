@@ -36,7 +36,7 @@
     version = '',
     dev = false,
     telemetry = false,
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Settings > Experimental). */ telemetry?: boolean } = $props();
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Settings > Advanced > Experimental). */ telemetry?: boolean } = $props();
 
   const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const NAV = $derived(navGroups(dev, telemetry));

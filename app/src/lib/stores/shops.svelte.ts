@@ -9,6 +9,11 @@ class ShopsState {
   mode = $state<ShopsMode>('items');
   /** The item search box. */
   itemQuery = $state('');
+  /**
+   * Items -> Shops hand-off: the offer row it came from and the comparison open then, so "Back
+   * to item results" reopens it and focuses that row. Cleared when the mode is switched by hand.
+   */
+  back: { row: string; open: string | null } | null = null;
 
   /** Palette "Where to buy …": the item search with that text, then the screen. */
   findItem(q: string, go: () => void): void {
