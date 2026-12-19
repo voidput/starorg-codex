@@ -262,9 +262,15 @@ pub fn patch_detail(p: &LoadedPatch, t: Option<&Table>) -> PatchDetail {
         .filter_map(|l| {
             let t = t?;
             let (_, r) = t.row(&l.key)?;
+            // A key the patch adds: the game showed the raw key before.
+            let added = l.op == patch::LocOp::Add && r.original.is_empty();
             Some(PatchExample {
                 key: r.key.clone(),
-                before: r.original.clone(),
+                before: if added {
+                    format!("@{}", r.key)
+                } else {
+                    r.original.clone()
+                },
                 after: r.result.clone(),
             })
         })

@@ -217,6 +217,14 @@ minerals' names and, as a second option, mark Carinite (Pure) with `!!`. Changin
 takes effect on the next apply, like a patch switch. Patches with options need app 1.9.0 or
 later; an older app does not list them.
 
+A patch can also **add text the game forgot**: when CIG's file lacks a line the game asks for,
+the game shows the raw key (`@notification_..._Desc`). Such a patch (`op = "add"` in the file)
+adds the missing line, and only while the game's file lacks it: once CIG ships the line, the
+patch reads *not needed* and the game's own text is used. A patch on any other key the game's
+file lacks still reads *missing* and writes nothing, so a typo never adds a line. The added
+line shows in **Strings** as *Patched*, with an empty original; an edit of your own on it
+wins.
+
 ### Patch repositories
 
 Fixes can also come from public GitHub repositories of patch files, so a fix reaches you
