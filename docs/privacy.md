@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-11-28
+updated: 2026-12-18
 ---
 
 # Privacy policy
@@ -63,6 +63,7 @@ for updates and Connect StarOrg Tools, with both off unless you switch them on):
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market data | Nothing until you press **Fetch now** (Settings -> Network, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space`. **Remove** deletes it. |
 | Share live telemetry with a relay (Settings -> Live telemetry, off by default) | Nothing until you turn it on, type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
+| Telemetry bridge (Settings -> Experimental, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets screen asks `api.github.com` for the release list of `voidput/sc-gamedata-dumps`, and **Download** fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only. It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -137,7 +138,14 @@ panels (Events, People, Sessions) each say theirs: "Read from the game's own log
 PC. Nothing leaves this PC."
 
 - It talks only to `127.0.0.1` on this computer (any other address is refused) and only while
-  the switch is on and the Live telemetry screen is open. It makes no network request.
+  the switch is on and the Live telemetry screen is open. It makes no network request. The
+  one exception is the **Telemetry bridge** (`[bridge]` in `config.toml`, off by default):
+  while it and Live telemetry are both on, the stream (and, with Read Game.log events on,
+  the Game.log reader) of the channel that carries the telemetry line also runs with the
+  screen closed, from the app's start until you turn either switch off or quit. Its frames
+  stay in memory like the screen's, and a stream that runs only for the bridge is never
+  recorded, even with Record sessions on. What the bridge serves, and to whom, is
+  [below](#telemetry-bridge-off-by-default).
 - Frames are shown and then dropped, unless you turn on **Record sessions** (below): nothing
   is logged or sent anywhere. The screen's graphs keep the last 10 minutes of a few values
   (speed, G, fuel, hull, shields, health, oxygen) in memory while the app runs; they are never
@@ -167,8 +175,11 @@ PC. Nothing leaves this PC."
   `Bin64/StarCitizen.exe` and keeps it in the app's cache folder (Settings -> Storage, the last
   3 builds). No game file is shipped with the app.
 - "Metrics + actions" (a separate choice, not the default) lets the app press game inputs the game lists
-  as triggerable, only when you press a button. The first press of each app session asks
-  first, and the dangerous actions (self destruct, eject, power off...) ask every time.
+  as triggerable, only when you press a button, or, with the Telemetry bridge's own **Allow
+  key presses from the bridge** switch on as well (off by default), when a program on this PC
+  asks the bridge to ([below](#telemetry-bridge-off-by-default)). On the screen, the first
+  press of each app session asks first, and the dangerous actions (self destruct, eject, power
+  off...) ask every time.
 - Notifications (alerts on low fuel, shields, hull...) are their own choice, off by default;
   choosing Metrics does not turn them on. They are worked out on this computer from the frames
   above. The last 50 are kept in memory for the screen's Alerts panel and are gone when the app
@@ -178,10 +189,11 @@ PC. Nothing leaves this PC."
   speech service is never used, so with no local voice nothing is spoken. The choice and your
   rule changes are saved in `config.toml`.
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
-  `Game.log` on this computer while the Live telemetry screen is open: read only, the bytes
-  the game added since the last read, twice a second. What it shows (session, shard and
-  region, star system, quantum route, zone notices, ship classes nearby, deaths and respawns)
-  lives in memory and goes when the screen closes; nothing of it is written or sent. The server address, port and session ids in the log are never read into the
+  `Game.log` on this computer while the Live telemetry screen is open (or, with the Telemetry
+  bridge on, while its stream runs; see above): read only, the bytes the game added since the
+  last read, twice a second. What it shows (session, shard and region, star system, quantum
+  route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
+  the stream stops; nothing of it is written or sent. The server address, port and session ids in the log are never read into the
   app at all, and a disconnect line (which also names addresses, a session and your handle) is
   only classified, never kept. This is separate from "Import blueprints from Game.log", which
   reads only the blueprint lines.
@@ -205,6 +217,60 @@ PC. Nothing leaves this PC."
   replaced with `<handle>` in a diagnostics report. There is no online lookup of handles or
   orgs.
 
+## Telemetry bridge (off by default)
+
+Settings -> Experimental -> **Telemetry bridge** serves your live telemetry over plain HTTP to
+programs on this PC, such as Stream Deck keys (the OpenDeck plugin) and the Edge Dash plugin
+([details](telemetry-bridge.md)). It is off until you turn it on; then the choice and the port
+are saved in `config.toml` (`[bridge]`) and it comes back at the next start.
+
+- It listens on `127.0.0.1` only (port 8765 unless you change it), and only while the bridge
+  switch and Live telemetry are both on. It stops when either goes off and when the app quits.
+  Other computers cannot reach it. It makes no network request of its own.
+- **Any program on this PC can read it, without a password.** The clients it is made for cannot
+  send one. A check on the request's host and origin stops web pages in your browser from
+  reading it through a name of their own, but a program you run can. Settings says this next
+  to the switch.
+- What it serves: the frames the game sends, the stream's state, game events, the debounced
+  context, ship capabilities from game data, the graphs' last 180 s, the alerts (only while
+  Notifications is on), and, with Read Game.log events on, the public session (channel, build,
+  shard and region, star system, queue, hub link, disconnect causes) and the zone and nearby
+  ship classes. A program that reads it may store it or send it on; that is up to that
+  program, not the app.
+- **The frames are served as the game sends them, apart from two fields** (below). So they
+  carry your vitals, ship, position, location, fuel, shields and CrimeStat, and also: the
+  mission you track (its id, title, giver and objective text, which can name another player),
+  your ship's name and your seat's name (which can end in the game's id for that ship or seat,
+  and on newer builds the ship's name can be one you chose), the shard's id and name, and the
+  game's clock.
+- The game protects its telemetry with a passphrase (5.0.203 and newer). The app reads that
+  passphrase only to talk to the game; the bridge never serves it, but serves the data it
+  unlocks to local programs without any secret of their own.
+- Never served: your wallet balance and player name (both removed from every frame, always),
+  the People list of handles Game.log names, the server address, port and session ids (never
+  read into the app), and the mission and stats pages. A name in the tracked mission's text
+  is served, because the frame carries it.
+- While the bridge is on, the game stream keeps running with the Live telemetry screen
+  closed. So, each only if its own switch is on, Telemetry relay sharing, same-PC alerts and
+  shard history keep running with the screen closed too.
+- **Key presses** (`POST /api/trigger`): refused unless **Allow key presses from the bridge**
+  (its own switch, off by default, saved as `[bridge] allow_triggers`) and **Allow game
+  actions** in Live telemetry are both on. Then **any program on this PC can press the game
+  keys the game lists, without a password**; Settings says this under the switch. The
+  dangerous actions (self destruct, eject, emergency exit, power off, thrusters off, quantum
+  drive, jettison cargo) are refused unless you ticked that exact action in Settings (saved as
+  `[bridge] approved`, none by default) and the program confirms each press. Presses go
+  through the same checks as the screen's buttons (only listed actions, one press of an
+  action at a time, at most one a second). With the synthetic stream nothing reaches a game;
+  during a replay nothing is sent.
+- Nothing it serves is written to a file. Activity notes that the bridge started listening
+  (with its loopback port), stopped, or could not start (for example "port in use"), a change
+  of the key-press switch or the ticked actions, and each key press request with the action
+  name and whether it was done or refused. After one refused request, further refusals for
+  10 seconds are counted into one line instead of one line each, so a flood of refused
+  requests (from a web page, say) cannot push your own history out of Activity. It never notes
+  a read, a client or what was read, and no shard, handle or address.
+
 ## Telemetry relay (off by default)
 
 A team can host its own relay (a small server, for example sc-tel-relay) so its members see
@@ -212,7 +278,8 @@ each other's ship and vitals. Sharing with one is the only way live telemetry le
 and it needs every one of these, each set by you:
 
 1. Live telemetry is on and is streaming the game itself. The practice stream of the mock and a
-   replay of a recording are never sent.
+   replay of a recording are never sent. With the Telemetry bridge on, the stream (and so
+   sharing) runs from app start even with the Live telemetry screen closed.
 2. The relay switch is on (stored as `[relay] enabled` in `config.toml`; off by default).
 3. A relay address you typed (empty by default; the app suggests no host). `wss://` or
    `https://` only; `ws://` and `http://` only for an address on this computer.

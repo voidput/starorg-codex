@@ -62,7 +62,13 @@ export interface TelemetryHandlers {
   telemetry_sessions: H<Record<string, never>, L.TelemetrySessions>;
   telemetry_sessions_clear: H<Record<string, never>, L.TelemetrySessions>;
   telemetry_control_states: H<Record<string, never>, L.TelemetryControlStates>;
+  telemetry_bridge_status: H<Record<string, never>, L.TelemetryBridgeStatus>;
+  telemetry_bridge_configure: H<{ req: L.TelemetryBridgeSettings }, L.TelemetryBridgeStatus>;
+  telemetry_bridge_triggers: H<{ req: L.TelemetryBridgeTriggers }, L.TelemetryBridgeStatus>;
 }
+
+/** The port the telemetry bridge uses unless set otherwise (`BRIDGE_PORT` in starorg-core). */
+export const BRIDGE_DEFAULT_PORT = 8765;
 
 const SERIES_KEYS: readonly L.TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen'];
 const HISTORY_LEN = 600;
@@ -448,7 +454,58 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     return fired;
   }
 
+  /** `[bridge]`, off by default. No socket here: "listening" is only shown, as the host would. */
+  let bridge: L.TelemetryBridgeSettings = { enabled: false, port: BRIDGE_DEFAULT_PORT };
+  let bridgeListening: number | null = null;
+  /** Key presses from the bridge, off and empty by default (no socket, so no press ever comes). */
+  let bridgeKeys: L.TelemetryBridgeTriggers = { allow_triggers: false, approved: [] };
+  function bridgeStatus(): L.TelemetryBridgeStatus {
+    const channelReady = status().channels.some((c) => c.offered && c.telemetry_line.state === 'set');
+    const want = bridge.enabled && settings.enabled && channelReady ? bridge.port : null;
+    if (want !== bridgeListening) {
+      if (bridgeListening !== null) ctx.log(`Telemetry bridge: stopped (127.0.0.1:${bridgeListening})`, null);
+      if (want !== null) ctx.log(`Telemetry bridge: listening on 127.0.0.1:${want}`, null);
+      bridgeListening = want;
+    }
+    let state: L.TelemetryBridgeState = 'off';
+    let detail: string | null = null;
+    if (bridge.enabled && want !== null) state = 'listening';
+    else if (bridge.enabled) {
+      state = 'waiting';
+      detail = settings.enabled ? 'Waiting for a game channel set up for Live telemetry.' : 'Waiting for Live telemetry to be turned on.';
+    }
+    return {
+      settings: clone(bridge),
+      default_port: BRIDGE_DEFAULT_PORT,
+      state,
+      listening_port: want,
+      detail,
+      streams: 0,
+      triggers: clone(bridgeKeys),
+      game_actions_on: triggersOn(),
+      dangerous: [...data.actions.dangerous].sort(),
+    };
+  }
+
   const handlers: TelemetryHandlers = {
+    telemetry_bridge_status: () => bridgeStatus(),
+    telemetry_bridge_configure: ({ req }) => {
+      if (!Number.isInteger(req.port) || req.port < 1024 || req.port > 65535) ctx.fail('invalid', 'Choose a bridge port from 1024 to 65535.');
+      if (req.port === settings.port) ctx.fail('invalid', `Port ${req.port} is the one Live telemetry gives the game. Choose another port for the bridge.`);
+      bridge = { enabled: req.enabled, port: req.port };
+      return bridgeStatus();
+    },
+    telemetry_bridge_triggers: ({ req }) => {
+      const bad = req.approved.find((a) => !data.actions.dangerous.includes(a));
+      if (bad !== undefined) ctx.fail('invalid', `Only dangerous actions need approving; "${bad.slice(0, 64)}" is not one of them.`);
+      const approved = [...new Set(req.approved)].sort();
+      if (req.allow_triggers !== bridgeKeys.allow_triggers)
+        ctx.log(`Telemetry bridge: key presses from programs on this PC ${req.allow_triggers ? 'allowed' : 'turned off'}`, null);
+      if (approved.join() !== bridgeKeys.approved.join())
+        ctx.log(`Telemetry bridge: dangerous actions approved: ${approved.length ? approved.join(', ') : 'none'}`, null);
+      bridgeKeys = { allow_triggers: req.allow_triggers, approved };
+      return bridgeStatus();
+    },
     telemetry_status: () => status(),
     telemetry_configure: ({ req }) => {
       const s = req.settings;

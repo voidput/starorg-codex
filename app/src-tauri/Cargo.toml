@@ -44,6 +44,10 @@ starorg-telemetry.workspace = true
 # user switched on to the address the user typed. Only this crate may depend on it: the CLI
 # and the MCP server never link a WebSocket client.
 starorg-relay.workspace = true
+# The telemetry bridge (docs/plans/specs/sc-telemetry-port.md, src/bridge.rs): off by default,
+# a std::net HTTP server on 127.0.0.1 only for local key-deck clients. Only this crate may
+# depend on it: the CLI and the MCP server never link it (ci.yml cli-deps).
+starorg-bridge.workspace = true
 # The `starorg-codex://relay/join` link (docs/plans/specs/telemetry-relay.md, src/deeplink.rs):
 # single-instance first, so a link opened while the app runs reaches the open window, and its
 # `deep-link` feature hands such a link to the deep-link plugin. Both are used from Rust only

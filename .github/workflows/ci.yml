@@ -79,14 +79,20 @@ jobs:
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The CLI and the MCP server (its HTTP transport included) never carry the app's
+      # telemetry, relay or bridge code, a GUI toolkit or an HTTP client crate.
       - name: cargo tree
         run: |
-          tree=$(cargo tree -p starorg-cli --locked -e normal --prefix none)
-          if echo "$tree" | grep -Eiq '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|tungstenite|tokio-tungstenite) '; then
-            echo "forbidden dependency in the CLI tree:"
-            echo "$tree" | grep -Ei '^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|tungstenite|tokio-tungstenite) '
-            exit 1
-          fi
+          forbidden='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          for spec in "starorg-cli" "starorg-mcp --features http"; do
+            # shellcheck disable=SC2086 # the spec is a package plus its flags
+            tree=$(cargo tree -p $spec --locked -e normal --prefix none)
+            if echo "$tree" | grep -Eiq "$forbidden"; then
+              echo "forbidden dependency in the $spec tree:"
+              echo "$tree" | grep -Ei "$forbidden"
+              exit 1
+            fi
+          done
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through
       # dev-dependencies; a release build of the CLI or the app must never carry them.
       - name: No test hooks in release builds

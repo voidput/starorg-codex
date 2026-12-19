@@ -272,7 +272,23 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
             Some(&caps),
         )
     };
+    let bridge_off = fresh.telemetry_bridge_status().unwrap();
+    let bridge_on = fresh
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: starorg_core::config::BRIDGE_PORT,
+        })
+        .unwrap();
+    let bridge_keys = fresh
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_self_destruct".into()],
+        })
+        .unwrap();
     vec![
+        ("telemetry_bridge_status", json!(bridge_off)),
+        ("telemetry_bridge_configure", json!(bridge_on)),
+        ("telemetry_bridge_triggers", json!(bridge_keys)),
         ("telemetry_control_states", json!(control_states)),
         ("telemetry_sessions", json!(sessions)),
         ("telemetry_sessions_clear", json!(sessions_cleared)),
@@ -778,12 +794,18 @@ fn ts_mirror_lists_every_variant_and_command() {
         R::NotListed,
         R::HoldNotAllowed,
         R::NeedsConfirm,
+        R::InFlight,
         R::Debounced,
     ]
     .iter()
     .map(|r| TelemetryRefusal::of(r).reason)
     .collect();
     assert_eq!(ts_union(&ts, "RefusalReason"), refusals);
+    use TelemetryBridgeState as B;
+    assert_eq!(
+        ts_union(&ts, "TelemetryBridgeState"),
+        names(&[B::Off, B::Waiting, B::Listening, B::PortInUse, B::Failed])
+    );
     use TelemetryNotifications as N;
     assert_eq!(
         ts_union(&ts, "TelemetryNotifications"),
@@ -1099,5 +1121,312 @@ fn control_state_unions_list_every_variant() {
             K::Value,
             K::AnyBool
         ])
+    );
+}
+
+/// Wait up to 5 s for `f`.
+fn until(what: &str, mut f: impl FnMut() -> bool) {
+    let t0 = std::time::Instant::now();
+    while !f() {
+        assert!(t0.elapsed() < Duration::from_secs(5), "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn bridge(enabled: bool) -> starorg_core::config::BridgePrefs {
+    starorg_core::config::BridgePrefs {
+        enabled,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_bridge_stream_runs_with_the_screen_closed_only_while_both_switches_are_on() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    let hub = host.hub();
+    // The bridge on, Live telemetry off: no stream.
+    b.tele_set_bridge(bridge(true));
+    assert!(host.target().is_none() && host.background().is_none());
+    // Live telemetry on (with Game.log events), the bridge off: none either.
+    b.tele_set_bridge(bridge(false));
+    configure(&b, ptu(), with_gamelog(false));
+    assert!(host.target().is_none());
+    // Both on: the channel carrying the telemetry line streams, no screen attached.
+    b.tele_set_bridge(bridge(true));
+    assert_eq!(host.target(), Some(ptu()));
+    assert_eq!(host.background(), Some(ptu()));
+    assert!(!host.attached());
+    until("frames in the hub", || {
+        hub.snapshot(|_| None).frames_total > 2
+    });
+    until("the Game.log view in the hub", || hub.gamelog().is_some());
+    let snap = hub.snapshot(|_| None);
+    assert_eq!(
+        (snap.status.as_str(), snap.source.as_str()),
+        ("streaming", "mock")
+    );
+    assert!(!snap.stale && snap.frame.is_some());
+    assert!(hub.gamelog().unwrap().people.is_none());
+    // The screen sees no stream of its own.
+    let st = b.telemetry_status().unwrap();
+    assert!(st.streaming.is_none());
+    assert_eq!(st.link, starorg_telemetry::live::LinkStatus::Disabled);
+    // The screen opens: it takes the running stream over (same session, no restart).
+    let session = host.session();
+    let (s, rx) = sink();
+    let st = b.telemetry_start(ptu(), s).unwrap();
+    assert_eq!(st.streaming, Some(ptu()));
+    assert_eq!(host.session(), session, "not started again");
+    let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        first.status.is_some() && first.context.is_some(),
+        "the state at once"
+    );
+    assert!(first.gamelog.is_some_and(|g| g.people.is_none()));
+    let _ = next_frame(&rx);
+    // The screen closes: the stream goes on for the bridge.
+    let st = b.telemetry_stop().unwrap();
+    assert!(st.streaming.is_none());
+    assert_eq!(host.target(), Some(ptu()));
+    assert!(!host.attached());
+    let n = hub.snapshot(|_| None).frames_total;
+    until("frames go on", || hub.snapshot(|_| None).frames_total > n);
+    // The bridge off: the stream stops.
+    b.tele_set_bridge(bridge(false));
+    assert!(host.target().is_none());
+    assert_eq!(hub.snapshot(|_| None).status, "stream ended");
+    assert!(hub.gamelog().is_none());
+    // On again, then Live telemetry off: it stops too.
+    b.tele_set_bridge(bridge(true));
+    assert_eq!(host.target(), Some(ptu()));
+    configure(&b, ptu(), off());
+    assert!(host.target().is_none() && host.background().is_none());
+    // The app quits: nothing starts again.
+    configure(&b, ptu(), on(false));
+    assert_eq!(host.target(), Some(ptu()));
+    b.telemetry_shutdown();
+    assert!(host.target().is_none());
+    b.telemetry_bridge_sync().unwrap();
+    assert!(host.target().is_none() && host.background().is_none());
+    let (s, _rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    assert!(!host.detach(), "nothing is kept for the bridge once closed");
+    b.telemetry_stop().unwrap();
+    assert!(host.target().is_none());
+}
+
+#[test]
+fn without_the_bridge_closing_the_screen_stops_the_stream_and_the_hub_still_hears_it() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    let hub = host.hub();
+    configure(&b, ptu(), on(false));
+    assert!(host.target().is_none(), "no stream before the screen opens");
+    let (s, rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    let _ = next_frame(&rx);
+    assert!(hub.snapshot(|_| None).frames_total > 0);
+    b.telemetry_stop().unwrap();
+    assert!(host.target().is_none());
+    assert_eq!(hub.snapshot(|_| None).status, "stream ended");
+}
+
+#[test]
+fn a_replay_ends_into_the_bridge_stream_and_another_channel_hands_back() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    configure(&b, ptu(), on(false));
+    b.tele_set_bridge(bridge(true));
+    assert_eq!(host.target(), Some(ptu()));
+    // A replay replaces the stream while the screen plays it.
+    let name = b.telemetry_recordings().unwrap().items[0].name.clone();
+    let (s, _rx) = sink();
+    b.telemetry_replay_start(TelemetryRecordingRef { name: name.clone() }, s)
+        .unwrap();
+    assert!(host.target().is_none() && host.replay_state().is_some());
+    until("the hub serves the replay", || {
+        host.hub().snapshot(|_| None).source == format!("replay {name}")
+    });
+    // Stopped: the bridge's stream comes back without the screen.
+    b.telemetry_stop().unwrap();
+    assert!(host.replay_state().is_none());
+    assert_eq!(host.target(), Some(ptu()));
+    assert!(!host.attached());
+    // The screen on another channel that is not offered is refused; the stream stays.
+    let (s, _rx) = sink();
+    assert!(b.telemetry_start(live(), s).is_err());
+    assert_eq!(host.target(), Some(ptu()));
+}
+
+#[test]
+fn the_bridge_switch_is_off_by_default_and_saved_with_its_port() {
+    let b = MockBackend::default();
+    let st = b.telemetry_bridge_status().unwrap();
+    assert_eq!(st.state, TelemetryBridgeState::Off);
+    assert!(!st.settings.enabled);
+    assert_eq!(st.settings.port, starorg_core::config::BRIDGE_PORT);
+    assert_eq!(st.default_port, starorg_core::config::BRIDGE_PORT);
+    assert_eq!((st.listening_port, st.streams, st.detail), (None, 0, None));
+    // On with Live telemetry off: waiting, and saved with the port chosen.
+    let st = b
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: 8766,
+        })
+        .unwrap();
+    assert_eq!(st.state, TelemetryBridgeState::Waiting);
+    assert!(st.detail.as_deref().unwrap().contains("Live telemetry"));
+    let saved = b.telemetry_bridge_prefs();
+    assert!(saved.enabled && saved.port == 8766);
+    // Key presses from the bridge are not this command's to change.
+    b.tele_set_bridge(starorg_core::config::BridgePrefs {
+        allow_triggers: true,
+        ..saved
+    });
+    b.telemetry_bridge_configure(TelemetryBridgeSettings {
+        enabled: false,
+        port: 8766,
+    })
+    .unwrap();
+    let saved = b.telemetry_bridge_prefs();
+    assert!(!saved.enabled && saved.allow_triggers);
+}
+
+#[test]
+fn bridge_key_presses_are_off_and_approve_only_dangerous_actions() {
+    let b = MockBackend::default();
+    let st = b.telemetry_bridge_status().unwrap();
+    assert!(!st.triggers.allow_triggers && st.triggers.approved.is_empty());
+    assert!(!st.game_actions_on);
+    assert_eq!(st.dangerous.len(), 9);
+    // Only dangerous actions can be approved; nothing is saved otherwise.
+    let e = b
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_eject".into(), "v_lights".into()],
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    assert!(e.message.contains("v_lights"));
+    assert_eq!(b.telemetry_bridge_prefs(), Default::default());
+    // Saved sorted and without repeats; the bridge's switch and port stay as they were.
+    b.telemetry_bridge_configure(TelemetryBridgeSettings {
+        enabled: true,
+        port: 8766,
+    })
+    .unwrap();
+    let st = b
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_self_destruct".into(), "v_eject".into(), "v_eject".into()],
+        })
+        .unwrap();
+    assert_eq!(
+        st.triggers,
+        TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_eject".into(), "v_self_destruct".into()],
+        }
+    );
+    assert!(st.settings.enabled && st.settings.port == 8766);
+    // The port command keeps them.
+    let st = b
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: false,
+            port: 8766,
+        })
+        .unwrap();
+    assert!(st.triggers.allow_triggers && st.triggers.approved.len() == 2);
+    // Game actions on: the status says so.
+    configure(&b, ptu(), on(true));
+    assert!(b.telemetry_bridge_status().unwrap().game_actions_on);
+    // Activity notes the switch and the approvals, by action name only.
+    let log: Vec<String> = b
+        .activity(50)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    assert!(
+        log.iter()
+            .any(|m| m.contains("key presses from programs on this PC allowed"))
+    );
+    assert!(
+        log.iter()
+            .any(|m| m.ends_with("dangerous actions approved: v_eject, v_self_destruct"))
+    );
+    // The webview still asks for its own confirmation, approvals or not.
+    let (s, rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    let _ = next_frame(&rx);
+    let r = b
+        .telemetry_trigger(TelemetryTriggerRequest {
+            action: "v_power_set_off".into(),
+            hold_ms: None,
+            confirmed: false,
+        })
+        .unwrap();
+    assert_eq!(r.refused.unwrap().reason, "needs_confirm");
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn the_bridge_port_must_be_free_of_telemetrys_own_and_not_privileged() {
+    let b = MockBackend::default();
+    for port in [0, 80, 1023, starorg_core::telemetry::DEFAULT_PORT] {
+        let e = b
+            .telemetry_bridge_configure(TelemetryBridgeSettings {
+                enabled: true,
+                port,
+            })
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid, "{port}");
+    }
+    assert!(!b.telemetry_bridge_prefs().enabled, "nothing saved");
+}
+
+#[test]
+fn the_bridge_status_reads_listening_port_in_use_and_failed() {
+    use crate::bridge::BridgeStatus;
+    let on = starorg_core::config::BridgePrefs {
+        enabled: true,
+        ..Default::default()
+    };
+    let listening = BridgeStatus {
+        port: Some(8765),
+        streams: 2,
+        ..Default::default()
+    };
+    let v = bridge_status_view(&on, &listening, true, false);
+    assert_eq!(v.state, TelemetryBridgeState::Listening);
+    assert_eq!(
+        (v.listening_port, v.streams, v.detail),
+        (Some(8765), 2, None)
+    );
+    let taken = BridgeStatus {
+        error: Some("Port 8765 is already in use by another program.".into()),
+        port_in_use: true,
+        ..Default::default()
+    };
+    let v = bridge_status_view(&on, &taken, true, false);
+    assert_eq!(v.state, TelemetryBridgeState::PortInUse);
+    assert!(v.detail.unwrap().contains("already in use"));
+    let other = BridgeStatus {
+        error: Some("The bridge could not listen".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        bridge_status_view(&on, &other, true, false).state,
+        TelemetryBridgeState::Failed
+    );
+    let waiting = bridge_status_view(&on, &BridgeStatus::default(), true, false);
+    assert_eq!(waiting.state, TelemetryBridgeState::Waiting);
+    assert!(waiting.detail.unwrap().contains("game channel"));
+    // The switch off wins over a stale error.
+    let off = starorg_core::config::BridgePrefs::default();
+    assert_eq!(
+        bridge_status_view(&off, &taken, true, false).state,
+        TelemetryBridgeState::Off
     );
 }

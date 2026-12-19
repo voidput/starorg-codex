@@ -1,5 +1,6 @@
 //! StarOrg Codex desktop app: a thin Tauri 2 shell over `starorg-core` (spec 3.1, 9).
 
+pub mod bridge;
 pub mod commands;
 pub mod contract;
 pub mod deeplink;
@@ -7,6 +8,7 @@ pub mod gpu;
 pub mod mcp;
 pub mod relay;
 pub mod telemetry;
+pub mod telemetry_hub;
 pub mod tokens;
 pub mod tray;
 pub mod uiscale;
@@ -165,6 +167,21 @@ pub fn run() {
             ));
             b.relay_host().set_telemetry_on(b.relay_telemetry_on());
         }
+        // The telemetry bridge's stream with the screen closed (off by default): starts here
+        // only when Live telemetry and the bridge switch were both left on. Off the start-up
+        // path (a first stream of a build reads the schema from the exe).
+        {
+            let b = app.state::<BackendState>().0.clone();
+            // The bridge's routes read through the backend (game data, alert settings); a
+            // weak link, so the server never keeps the backend alive.
+            let weak: crate::bridge::BackendRef = std::sync::Arc::downgrade(&b) as _;
+            b.telemetry_host().bridge().attach_backend(weak);
+            let _ = std::thread::Builder::new()
+                .name("starorg-telemetry-bridge-sync".into())
+                .spawn(move || {
+                    let _ = b.telemetry_bridge_sync();
+                });
+        }
         // The `starorg-codex://relay/join` link (crate::deeplink): the one this process was
         // started with, later ones, and the scheme's registration for dev and portable runs.
         // After the tray, so a link brings a window that started hidden to the front.
@@ -181,6 +198,9 @@ pub fn run() {
             let b = app.state::<BackendState>().0.clone();
             let _ = b.set_mcp_enabled(contract::types::McpToggle { enabled: false });
             contract::relay::RelayBackend::relay_host(b.as_ref()).shutdown();
+            // For good: the telemetry bridge's own stream and its loopback server stop too,
+            // and neither starts again.
+            b.telemetry_shutdown();
             let _ = b.telemetry_stop();
         }
     });

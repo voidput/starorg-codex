@@ -1,0 +1,22 @@
+[package]
+name = "starorg-bridge"
+description = "Telemetry bridge plumbing for the desktop app: a loopback-only HTTP and server-sent events server (std::net, no HTTP crate; off by default, opt-in; only the app may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri may depend on this crate: the CLI and the MCP server must never listen on
+# a socket for the bridge (crates/starorg-cli/tests/no_http.rs and ci.yml's cli-deps job).
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+# ETag: sha256 of the canonical JSON body, first 32 hex digits (as sc-telemetry does).
+sha2.workspace = true
+
+[lints]
+workspace = true

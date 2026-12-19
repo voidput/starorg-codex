@@ -241,6 +241,9 @@ interface Samples {
   telemetry_sessions: T.TelemetrySessions;
   telemetry_sessions_clear: T.TelemetrySessions;
   telemetry_control_states: T.TelemetryControlStates;
+  telemetry_bridge_status: T.TelemetryBridgeStatus;
+  telemetry_bridge_configure: T.TelemetryBridgeStatus;
+  telemetry_bridge_triggers: T.TelemetryBridgeStatus;
   telemetry_event_gamelog: T.TelemetryEvent;
   relay_event: string;
   relay_status: T.RelayStatus;

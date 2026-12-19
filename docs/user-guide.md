@@ -263,8 +263,9 @@ type and are written on the next apply.
 
 ## Ships
 
-Import your fleet (RSI+ "Export fleet", FleetYards, FleetView, hangar.link, or a plain list,
-one ship per line), match the rows the app could not place, then put your ships in the order
+Import your fleet from the RSI+ export (Hangar, ships, **Export fleet**, HangarXPLOR JSON):
+that file is the supported one. FleetYards, FleetView and hangar.link files in the same format,
+a CSV, or a plain list (one ship per line) are read too but are not tested. Then match the rows the app could not place, then put your ships in the order
 you want them in game lists and give them names. *Write ship names into the game* adds this to
 the next apply. A new import adds new ships to the end of My ships but never takes any away;
 to start fresh, tick **Remove all ships first** in the import dialog: My ships then keeps only
@@ -740,6 +741,49 @@ How a join link reaches the app:
   version. The AppImage and a copy you unpacked yourself register it the first time they start,
   unless an installed copy handles it already. To set it up by hand on Linux, see
   [Linux](linux.md#the-join-link-starorg-codex).
+
+### Telemetry bridge
+
+**Off by default.** The telemetry bridge lets other programs on this PC read your live
+telemetry, for example Stream Deck keys (the OpenDeck plugin for sc-telemetry) or the Edge
+Dash plugin. It does what sc-telemetry's own bridge does for those plugins, so the two should not
+run on the same port.
+
+Turn it on under Settings → Experimental → **Telemetry bridge** with **Serve telemetry to
+programs on this PC**. Your choice and the port are kept for the next start. It works only
+while Live telemetry is on, for the channel set up for it; the Live telemetry screen does not
+need to be open.
+
+- **Port**: 8765, the port both plugins look for. If you choose another one (1024 to 65535,
+  not Live telemetry's own port), set the same port in each plugin.
+- **Status**: **Listening** (with how many programs are reading the live stream), **Waiting
+  for telemetry** (Live telemetry is off, or no channel is set up for it yet), **Port in use**
+  (another program, often sc-telemetry's own bridge, holds the port: close it, or choose
+  another port; the app never picks another port by itself) or **Off**.
+- While it is on, **any program on this PC can read your live telemetry, without a
+  password**. Other computers cannot reach it. Your wallet balance and your player name are
+  never served, nor the People list. Everything else the game sends is, as it sends it: that
+  includes the mission you track (its text can name another player), your ship's name and
+  the shard. The OpenDeck **BALANCE** key shows `N/A` with this bridge, because the balance
+  is not served.
+- **Allow key presses from the bridge** (off by default, its own switch): lets those programs
+  press the game keys the game lists, like the buttons on the Live telemetry screen. It works
+  only while **Allow game actions** in Live telemetry is on too. While it is on, **any program
+  on this PC can press these keys in the game, without a password**; Settings says so under
+  the switch.
+- **Dangerous actions programs may press** (shown with that switch on, none ticked by
+  default): self destruct, eject, emergency exit, power off, thrusters off, quantum drive and
+  jettison cargo. A program is refused each of them unless you tick it here, and must still
+  confirm each press itself. The Live telemetry screen keeps asking you before these, whatever
+  is ticked.
+
+Activity notes when the bridge starts, stops or cannot start, and each key press a program
+asks for (the action, and whether it was done or refused); never a read. After one refused
+key press, the next refused ones for 10 seconds are counted into a single line. While the
+bridge is on, the game stream keeps running with the Live telemetry screen closed, so relay
+sharing, alerts and shard history keep running too when their own switches are on. The routes
+it serves, and the sc-telemetry ones it does not, are listed in [Telemetry
+bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-default))
 
 ## Backups and restore
 

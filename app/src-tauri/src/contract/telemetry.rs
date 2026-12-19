@@ -566,6 +566,124 @@ pub struct TelemetryAlertTestRequest {
     pub rule: String,
 }
 
+/// `telemetry_bridge_configure`: the telemetry bridge's switch and port (`[bridge]` in
+/// `config.toml`; saved). "Allow key presses from the bridge" is not part of it
+/// ([`TelemetryBridgeTriggers`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryBridgeSettings {
+    /// Serve the telemetry to programs on this PC (off by default).
+    pub enabled: bool,
+    /// The loopback port, 1024 to 65535 (not Live telemetry's own port).
+    pub port: u16,
+}
+
+/// `telemetry_bridge_triggers`: key presses from programs using the bridge
+/// (`POST /api/trigger`; `[bridge] allow_triggers` and `approved`, saved). Off and empty by
+/// default; counts only with "Allow game actions" on as well.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryBridgeTriggers {
+    /// "Allow key presses from the bridge".
+    pub allow_triggers: bool,
+    /// Dangerous actions a bridge client may press (with its own confirmation), sorted.
+    /// Every other dangerous action is refused over the bridge (`409`).
+    pub approved: Vec<String>,
+}
+
+/// Where the telemetry bridge stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryBridgeState {
+    /// The switch is off.
+    Off,
+    /// The switch is on, but Live telemetry is off or no channel carries the telemetry line.
+    Waiting,
+    /// Listening on `127.0.0.1:<port>`.
+    Listening,
+    /// Another program holds the port; the bridge stays off (never another port).
+    PortInUse,
+    /// The start failed for another reason (`error` says which).
+    Failed,
+}
+
+/// `telemetry_bridge_status`: the telemetry bridge for Settings -> Experimental.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryBridgeStatus {
+    pub settings: TelemetryBridgeSettings,
+    /// The port the bridge uses unless set otherwise (the one its clients expect).
+    pub default_port: u16,
+    pub state: TelemetryBridgeState,
+    /// Listening on this port (`state` is `listening`).
+    pub listening_port: Option<u16>,
+    /// Why it waits or failed, in plain words.
+    pub detail: Option<String>,
+    /// Programs reading the live event stream now.
+    pub streams: u32,
+    /// Key presses from the bridge (saved).
+    pub triggers: TelemetryBridgeTriggers,
+    /// "Allow game actions" in Live telemetry (key presses from the bridge need it too).
+    pub game_actions_on: bool,
+    /// The dangerous actions, sorted (the ones that can be approved).
+    pub dangerous: Vec<String>,
+}
+
+/// The Settings view of the bridge from its saved switches, the server's state and whether
+/// Live telemetry is on.
+pub fn bridge_status_view(
+    prefs: &starorg_core::config::BridgePrefs,
+    st: &crate::bridge::BridgeStatus,
+    telemetry_on: bool,
+    game_actions_on: bool,
+) -> TelemetryBridgeStatus {
+    let (state, detail) = if !prefs.enabled {
+        (TelemetryBridgeState::Off, None)
+    } else if st.port.is_some() {
+        (TelemetryBridgeState::Listening, None)
+    } else if let Some(e) = &st.error {
+        let state = if st.port_in_use {
+            TelemetryBridgeState::PortInUse
+        } else {
+            TelemetryBridgeState::Failed
+        };
+        (state, Some(e.clone()))
+    } else if !telemetry_on {
+        (
+            TelemetryBridgeState::Waiting,
+            Some("Waiting for Live telemetry to be turned on.".to_owned()),
+        )
+    } else {
+        (
+            TelemetryBridgeState::Waiting,
+            Some("Waiting for a game channel set up for Live telemetry.".to_owned()),
+        )
+    };
+    TelemetryBridgeStatus {
+        settings: TelemetryBridgeSettings {
+            enabled: prefs.enabled,
+            port: prefs.port,
+        },
+        default_port: starorg_core::config::BRIDGE_PORT,
+        state,
+        listening_port: st.port,
+        detail,
+        streams: u32::try_from(st.streams).unwrap_or(u32::MAX),
+        triggers: TelemetryBridgeTriggers {
+            allow_triggers: prefs.allow_triggers,
+            approved: approved_dangerous(&prefs.approved),
+        },
+        game_actions_on,
+        dangerous: crate::telemetry::dangerous(),
+    }
+}
+
+/// The saved approvals that name a dangerous action (anything else in the file is ignored).
+pub fn approved_dangerous(approved: &[String]) -> Vec<String> {
+    approved
+        .iter()
+        .filter(|a| starorg_telemetry::trigger::is_dangerous(a))
+        .cloned()
+        .collect()
+}
+
 /// `ok` when the build of `version` is offered, else the reason.
 pub fn offer(version: Option<starorg_core::build::GameVersion>) -> Result<(), String> {
     starorg_core::telemetry::eligible_version(version).map_err(|e| e.to_string())
@@ -645,8 +763,204 @@ pub trait TelemetryBackend {
     fn telemetry_ship_caps(&self, _class_name: &str) -> Option<TelemetryShipCaps> {
         None
     }
+    /// Every ship class the streamed channel's game data knows, sorted (the telemetry
+    /// bridge's `/api/ships`); empty while none is loaded.
+    fn telemetry_ship_classes(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The stream host of this backend.
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
+    /// `[bridge]`: the telemetry bridge's switches (off by default).
+    fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs;
+    /// Start, keep or stop the stream the telemetry bridge wants with the Live telemetry
+    /// screen closed (docs/plans/specs/sc-telemetry-port.md, D3): only while Live telemetry
+    /// and the bridge switch are both on, for the offered channel that carries the telemetry
+    /// line (the one streaming now first). A stream the screen holds is left alone: its stop
+    /// hands it over ([`crate::telemetry::TelemetryHost::detach`]). The bridge's loopback
+    /// server ([`crate::bridge`]) listens on the `[bridge]` port under the same conditions
+    /// and stops otherwise. Called after every change of either switch, after a stop and at
+    /// start-up.
+    fn telemetry_bridge_sync(&self) -> CmdResult<()> {
+        let host = self.telemetry_host();
+        if host.closed() {
+            return Ok(());
+        }
+        let st = self.telemetry_status()?;
+        let prefs = self.telemetry_bridge_prefs();
+        // A port Settings would refuse (only a hand-edited `config.toml` has one): the
+        // bridge shows as failed with the reason, and no stream runs for it. `0` never comes
+        // from `config.toml` (it reads as the default port); tests pass it so the system
+        // picks a free port.
+        let bad_port = (prefs.port != 0)
+            .then(|| bridge_port_problem(prefs.port, st.settings.port))
+            .flatten();
+        let want = st.settings.enabled && prefs.enabled;
+        let target = (want && bad_port.is_none())
+            .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
+            .flatten();
+        host.set_background(target.clone());
+        let changes = match &bad_port {
+            Some(reason) if want => host.bridge().refuse(reason),
+            _ => host.bridge().sync(target.as_ref().map(|_| prefs.port)),
+        };
+        if !changes.is_empty() {
+            self.telemetry_bridge_changed(&changes);
+        }
+        if host.attached() {
+            return Ok(());
+        }
+        let running = host.target();
+        match target {
+            // A stream run for the bridge alone goes once the bridge no longer wants it.
+            None if running.is_some() => host.stop(),
+            None => {}
+            // The bridge's channel already streams (with a schema): kept, no gap.
+            Some(t) if running.as_ref() == Some(&t) && host.schema().is_some() => {}
+            Some(t) => {
+                self.telemetry_start(t, std::sync::Arc::new(|_| {}))?;
+                if !host.detach() {
+                    // Not the stream wanted after all (a switch changed meanwhile).
+                    host.stop();
+                }
+            }
+        }
+        Ok(())
+    }
+    /// The bridge server started, stopped or failed to start (the real backend notes it in
+    /// Activity; nothing per request or stream tick).
+    fn telemetry_bridge_changed(&self, _changes: &[crate::bridge::BridgeChange]) {}
+    /// Save `[bridge]` (the whole section; the caller keeps the fields it does not change).
+    fn telemetry_bridge_save(&self, prefs: starorg_core::config::BridgePrefs) -> CmdResult<()>;
+    /// The telemetry bridge's switch, port and state for Settings (polled while shown).
+    fn telemetry_bridge_status(&self) -> CmdResult<TelemetryBridgeStatus> {
+        let prefs = self.telemetry_bridge_prefs();
+        let st = self.telemetry_host().bridge().status();
+        let settings = self.telemetry_status()?.settings;
+        Ok(bridge_status_view(
+            &prefs,
+            &st,
+            settings.enabled,
+            settings.triggers_active(),
+        ))
+    }
+    /// "Allow game actions" with Live telemetry on (the gate's switch). The real backend
+    /// reads its saved settings without looking at any `USER.cfg`.
+    fn telemetry_triggers_active(&self) -> bool {
+        self.telemetry_status()
+            .is_ok_and(|s| s.settings.triggers_active())
+    }
+    /// Save "Allow key presses from the bridge" and the approved dangerous actions (the
+    /// bridge's switch and port stay as saved). An approval that is not a dangerous action
+    /// refuses the whole request. Activity notes what changed (action names only).
+    fn telemetry_bridge_triggers(
+        &self,
+        req: TelemetryBridgeTriggers,
+    ) -> CmdResult<TelemetryBridgeStatus> {
+        if let Some(bad) = req
+            .approved
+            .iter()
+            .find(|a| !starorg_telemetry::trigger::is_dangerous(a))
+        {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                format!(
+                    "Only dangerous actions need approving; \"{}\" is not one of them.",
+                    bad.chars().take(64).collect::<String>()
+                ),
+            ));
+        }
+        let mut approved = req.approved;
+        approved.sort_unstable();
+        approved.dedup();
+        let old = self.telemetry_bridge_prefs();
+        let prefs = starorg_core::config::BridgePrefs {
+            allow_triggers: req.allow_triggers,
+            approved: approved.clone(),
+            ..old.clone()
+        };
+        self.telemetry_bridge_save(prefs)?;
+        if old.allow_triggers != req.allow_triggers {
+            self.telemetry_bridge_activity(
+                if req.allow_triggers {
+                    "Telemetry bridge: key presses from programs on this PC allowed"
+                } else {
+                    "Telemetry bridge: key presses from programs on this PC turned off"
+                },
+                false,
+            );
+        }
+        let before = approved_dangerous(&old.approved);
+        if before != approved {
+            let list = if approved.is_empty() {
+                "none".to_owned()
+            } else {
+                approved.join(", ")
+            };
+            self.telemetry_bridge_activity(
+                &format!("Telemetry bridge: dangerous actions approved: {list}"),
+                false,
+            );
+        }
+        self.telemetry_bridge_status()
+    }
+    /// One line for Activity from the telemetry bridge (a key press request, refusals
+    /// included; a change of its key-press settings). `warn` for a refusal. The real and
+    /// the mock backend log it; nothing per GET or stream tick.
+    fn telemetry_bridge_activity(&self, _line: &str, _warn: bool) {}
+    /// A key press from a bridge client, through the same gate as the Live telemetry
+    /// screen's (switch, allowlist, hold, in flight, debounce). `confirmed` only for a
+    /// dangerous action the user approved and the client confirmed. Mock and replay never
+    /// reach the game (the synthetic stream answers itself; a replay has no game).
+    fn telemetry_bridge_press(
+        &self,
+        action: &str,
+        hold_ms: Option<u32>,
+        confirmed: bool,
+    ) -> TelemetryTriggerResult {
+        let on = self.telemetry_triggers_active();
+        self.telemetry_host()
+            .trigger(action, hold_ms, confirmed, on)
+    }
+    /// Save the bridge's switch and port, then start, move or stop the server to match.
+    /// "Allow key presses from the bridge" stays as saved.
+    fn telemetry_bridge_configure(
+        &self,
+        req: TelemetryBridgeSettings,
+    ) -> CmdResult<TelemetryBridgeStatus> {
+        let st = self.telemetry_status()?;
+        if let Some(problem) = bridge_port_problem(req.port, st.settings.port) {
+            return Err(AppError::new(ErrorCode::Invalid, problem));
+        }
+        let prefs = starorg_core::config::BridgePrefs {
+            enabled: req.enabled,
+            port: req.port,
+            ..self.telemetry_bridge_prefs()
+        };
+        self.telemetry_bridge_save(prefs)?;
+        self.telemetry_bridge_sync()?;
+        self.telemetry_bridge_status()
+    }
+    /// The app quits: the stream stops for good and the bridge starts nothing any more.
+    fn telemetry_shutdown(&self) {
+        self.telemetry_host().shutdown();
+    }
+}
+
+/// Why `port` cannot be the bridge's (`None`: it can): below 1024, or Live telemetry's own
+/// port (`live_port`, the one the game listens on). Checked when Settings saves the port and
+/// again whenever the bridge would start, for a port typed into `config.toml` by hand.
+pub fn bridge_port_problem(port: u16, live_port: u16) -> Option<String> {
+    if port < 1024 {
+        return Some(format!(
+            "Port {port} cannot be used for the bridge. Choose a bridge port from 1024 to 65535."
+        ));
+    }
+    (port == live_port).then(|| {
+        format!(
+            "Port {port} is the one Live telemetry gives the game. Choose another port for the \
+             bridge."
+        )
+    })
 }
 
 macro_rules! telemetry_commands {
@@ -682,6 +996,9 @@ telemetry_commands! {
     telemetry_sessions() -> TelemetrySessions;
     telemetry_sessions_clear() -> TelemetrySessions;
     telemetry_control_states() -> TelemetryControlStates;
+    telemetry_bridge_status() -> TelemetryBridgeStatus;
+    telemetry_bridge_configure(req: TelemetryBridgeSettings) -> TelemetryBridgeStatus;
+    telemetry_bridge_triggers(req: TelemetryBridgeTriggers) -> TelemetryBridgeStatus;
 }
 
 /// The stream's events go to the window as [`TELEMETRY_EVENT`].
@@ -738,4 +1055,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_sessions",
     "telemetry_sessions_clear",
     "telemetry_control_states",
+    "telemetry_bridge_status",
+    "telemetry_bridge_configure",
+    "telemetry_bridge_triggers",
 ];

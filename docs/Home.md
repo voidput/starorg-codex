@@ -15,6 +15,7 @@ updated: 2026-11-29
 - [[mcp|Local MCP server (experimental)]] ([plain](mcp.md))
 - [[telemetry-alerts|Live telemetry alerts: rules, when they fire, what differs from sc-telemetry]] ([plain](telemetry-alerts.md))
 - [[telemetry-controls|Live telemetry control states: the action-state map, what a button shows, ship capabilities]] ([plain](telemetry-controls.md))
+- [[telemetry-bridge|Telemetry bridge: the local HTTP routes the app serves, and the ones it does not]] ([plain](telemetry-bridge.md))
 - [[uninstall|Uninstall: back to stock, remove, delete data]] ([plain](uninstall.md))
 
 ## Maintainers

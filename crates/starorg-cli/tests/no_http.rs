@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 const FORBIDDEN: &[&str] = &[
     "starorg-net",
     "starorg-relay",
+    "starorg-bridge",
     "tungstenite",
     "tokio-tungstenite",
     "ureq",

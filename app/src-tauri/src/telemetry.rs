@@ -15,7 +15,9 @@
 //!
 //! Pressing a game input goes through a [`TriggerGate`]: off unless the user's
 //! "Allow game actions" switch is on, only actions the game lists as triggerable, a
-//! confirmation for the dangerous ones and a 1 s debounce per action.
+//! confirmation for the dangerous ones, one press in flight per action and a 1 s debounce
+//! per action counted from the game's answer. The Live telemetry screen and the telemetry
+//! bridge's `POST /api/trigger` share the one gate.
 //!
 //! Around the stream (sc-telemetry `server.py` `history`, `--record`, `--replay`):
 //! - every frame handed to the UI also goes into a 10-minute [`History`] (one sample a second)
@@ -50,6 +52,7 @@ use crate::contract::telemetry::{
     TelemetryRefusal, TelemetryReplayState, TelemetrySchemaInfo, TelemetryTriggerResult,
 };
 use crate::contract::types::ChannelRef;
+use crate::telemetry_hub::{self, BridgeHub};
 use starorg_telemetry::alerts::EventInput;
 use starorg_telemetry::alerts::{self, Alert, AlertEngine, AlertSettings, Notifications, Trigger};
 use starorg_telemetry::client::{LoopbackAddr, Passphrase, TelemetryClient};
@@ -224,10 +227,16 @@ struct Running {
     /// What the history holds (`live <install>/<CHANNEL>` or `replay <name>`).
     history_of: Option<String>,
     alerts: AlertHub,
-    /// Where the stream's events go (the Game.log reader sends there too).
+    /// Where the stream's events go (the Game.log reader sends there too); `None` while no
+    /// screen is attached (a stream run for the bridge alone, [`TelemetryHost::detach`]).
     sink: Option<Sink>,
     gamelog: Option<GameLogTask>,
     context: LiveContext,
+    /// The channel the telemetry bridge wants streamed with the screen closed
+    /// ([`TelemetryHost::set_background`]); `None`: no stream without the screen.
+    background: Option<ChannelRef>,
+    /// The app is quitting: nothing starts or stays for the bridge any more.
+    closed: bool,
 }
 
 /// The live stream's game context ([`starorg_telemetry::context`]) and the frames' own game
@@ -426,6 +435,8 @@ impl Default for Running {
             sink: None,
             gamelog: None,
             context: LiveContext::default(),
+            background: None,
+            closed: false,
         }
     }
 }
@@ -513,6 +524,11 @@ pub struct TelemetryHost {
     latest: Arc<Mutex<Option<Kept>>>,
     /// The telemetry relay's input (live game streams only).
     relay: Arc<Mutex<Option<RelayTap>>>,
+    /// The telemetry bridge's latest state: every stream's frames and link changes, and the
+    /// Game.log reader's view.
+    hub: BridgeHub,
+    /// The telemetry bridge's loopback server (crate::bridge), serving `hub`.
+    bridge: crate::bridge::BridgeHost,
 }
 
 impl Default for TelemetryHost {
@@ -690,6 +706,28 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
     }
 }
 
+/// The channel the telemetry bridge streams with the screen closed: an offered channel whose
+/// `USER.cfg` carries the telemetry line (the app keeps the line in one channel only),
+/// `running` first when it is one of them.
+pub fn background_target(
+    channels: &[crate::contract::telemetry::TelemetryChannel],
+    running: Option<&ChannelRef>,
+) -> Option<ChannelRef> {
+    use crate::contract::telemetry::CvarState;
+    let ok: Vec<ChannelRef> = channels
+        .iter()
+        .filter(|c| c.offered && c.telemetry_line.state == CvarState::Set)
+        .map(|c| ChannelRef {
+            install: c.install.clone(),
+            channel: c.channel.clone(),
+        })
+        .collect();
+    running
+        .filter(|r| ok.contains(r))
+        .cloned()
+        .or_else(|| ok.into_iter().next())
+}
+
 /// The dangerous actions, sorted (they always need a confirmation).
 pub fn dangerous() -> Vec<String> {
     let mut v: Vec<String> = DANGEROUS.iter().map(|s| (*s).to_owned()).collect();
@@ -705,6 +743,7 @@ impl TelemetryHost {
 
     /// Recordings in `recordings`, the join history in `sessions` (`None`: memory only).
     pub fn with_dirs(recordings: Option<PathBuf>, sessions: Option<PathBuf>) -> Self {
+        let hub = BridgeHub::default();
         Self {
             state: Arc::default(),
             history: Arc::default(),
@@ -712,7 +751,19 @@ impl TelemetryHost {
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
             latest: Arc::default(),
             relay: Arc::default(),
+            bridge: crate::bridge::BridgeHost::new(hub.clone()),
+            hub,
         }
+    }
+
+    /// The telemetry bridge's view of the streams (shared: a clone reads the same state).
+    pub fn hub(&self) -> BridgeHub {
+        self.hub.clone()
+    }
+
+    /// The telemetry bridge's server (shared: a clone drives the same one).
+    pub fn bridge(&self) -> &crate::bridge::BridgeHost {
+        &self.bridge
     }
 
     /// Where a live game stream's link state, frames and Game.log values go for the
@@ -827,6 +878,7 @@ impl TelemetryHost {
         target: Option<ChannelRef>,
         history_of: String,
         sink: &Sink,
+        hub_source: &str,
     ) -> u64 {
         if let Some(t) = r.task.take() {
             t.stop();
@@ -841,6 +893,7 @@ impl TelemetryHost {
         }
         r.sink = Some(sink.clone());
         r.session += 1;
+        self.hub.begin(hub_source, telemetry_hub::status::STARTING);
         r.target = target;
         r.source = None;
         r.replay = None;
@@ -858,14 +911,19 @@ impl TelemetryHost {
         format!("live {}/{}", target.install, target.channel)
     }
 
-    /// Hand an event of `session` on (dropped when a newer stream started; then false). A
-    /// frame of a live stream also goes into the history, with "Record sessions" on the
+    /// Hand an event of `session` on (dropped when a newer stream started; then false) to the
+    /// bridge hub and to the window's sink while one is attached. A frame of a live stream
+    /// also goes into the history, with "Record sessions" on and the screen attached the
     /// recording, and through the alerts (none while Notifications is Off).
-    fn forward(&self, sink: &Sink, session: u64, ev: LiveEvent) -> bool {
-        let (meta, alerts, context, live_game) = {
+    fn forward(&self, session: u64, ev: LiveEvent) -> bool {
+        let (meta, alerts, context, live_game, sink) = {
             let mut r = lock(&self.state);
             if r.session != session {
                 return false;
+            }
+            match &ev {
+                LiveEvent::Status(s) => self.hub.set_link(s),
+                LiveEvent::Frame(f) => self.hub.push_frame(&f.raw),
             }
             // The game itself, not the mock generator (a replay never comes through here).
             let live_game = matches!(r.source, Some(Source::Game { .. }));
@@ -878,6 +936,8 @@ impl TelemetryHost {
             };
             let (context, more) = live_context(&mut r, &ev);
             alerts.extend(more);
+            // The bridge serves the same alerts (none while Notifications is Off).
+            self.hub.push_alerts(&alerts);
             // The frame's vehicle is an own-ship source for the Game.log reader (a no-op unless
             // it changed; its name stays inside the reader).
             if let LiveEvent::Frame(f) = &ev
@@ -889,7 +949,7 @@ impl TelemetryHost {
             }
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
-            ((channel, key), alerts, context, live_game)
+            ((channel, key), alerts, context, live_game, r.sink.clone())
         };
         if live_game {
             self.relay_feed(match &ev {
@@ -900,14 +960,18 @@ impl TelemetryHost {
         if let LiveEvent::Frame(f) = &ev {
             lock(&self.history).push(f.received_ms, &f.snapshot);
             self.keep_latest(f, None);
-            if let (Some(channel), Some(key)) = meta {
+            // Recordings are of what the screen shows: none while the stream runs for the
+            // bridge alone.
+            if let (Some(channel), Some(key), true) = (meta.0, meta.1, sink.is_some()) {
                 self.record_frame(session, &channel, &key, f);
             }
         }
-        let mut e = TelemetryEvent::of(session, ev);
-        e.alerts = alerts;
-        e.context = Some(context);
-        sink(e);
+        if let Some(sink) = sink {
+            let mut e = TelemetryEvent::of(session, ev);
+            e.alerts = alerts;
+            e.context = Some(context);
+            sink(e);
+        }
         true
     }
 
@@ -1157,10 +1221,10 @@ impl TelemetryHost {
         let session = {
             let mut r = lock(&self.state);
             let key = Self::live_key(&target);
-            self.begin(&mut r, Some(target), key, sink)
+            self.begin(&mut r, Some(target), key, sink, "game")
         };
         let ev = LiveEvent::Status(LinkStatus::NoSchema { reason });
-        self.forward(sink, session, ev);
+        self.forward(session, ev);
     }
 
     /// Stream the game's service at `addr` (Tauri's runtime).
@@ -1174,7 +1238,7 @@ impl TelemetryHost {
     ) {
         let mut r = lock(&self.state);
         let key = Self::live_key(&target);
-        let session = self.begin(&mut r, Some(target), key, &sink);
+        let session = self.begin(&mut r, Some(target), key, &sink, &format!("grpc {addr}"));
         r.source = Some(Source::Game {
             schema: schema.clone(),
             addr,
@@ -1186,20 +1250,17 @@ impl TelemetryHost {
             passphrase: pass,
             ..LiveOptions::default()
         };
-        let watch_sink = sink.clone();
-        let fut = live::run(schema, addr, opts, move |ev| {
-            host.forward(&sink, session, ev)
-        });
+        let fut = live::run(schema, addr, opts, move |ev| host.forward(session, ev));
         r.task = Some(Task::Live(tauri::async_runtime::spawn(fut)));
         drop(r);
-        self.watch_stale(session, watch_sink);
+        self.watch_stale(session);
     }
 
     /// While stream `session` runs: every [`STALE_CHECK`], a stream with no recent frame
     /// empties `active_now` and advances the context without a frame ([`stale_context`]),
     /// sending the context when it differs from the last one sent from here. Ends with the
     /// session.
-    fn watch_stale(&self, session: u64, sink: Sink) {
+    fn watch_stale(&self, session: u64) {
         let state = self.state.clone();
         // Without the thread, reads (`alerts_view`) still empty `active_now`.
         let _ = std::thread::Builder::new()
@@ -1208,12 +1269,15 @@ impl TelemetryHost {
                 let mut sent = None;
                 loop {
                     std::thread::sleep(STALE_CHECK);
-                    let ctx = {
+                    let (ctx, sink) = {
                         let mut r = lock(&state);
                         if r.session != session {
                             return;
                         }
-                        stale_context(&mut r, now_ms() as f64 / 1000.0)
+                        (
+                            stale_context(&mut r, now_ms() as f64 / 1000.0),
+                            r.sink.clone(),
+                        )
                     };
                     let Some(ctx) = ctx else {
                         // Fresh frames carry the context; after them it is sent again.
@@ -1224,6 +1288,8 @@ impl TelemetryHost {
                         continue;
                     }
                     sent = Some(ctx.clone());
+                    // No screen attached: nothing to send (it gets the context on attach).
+                    let Some(sink) = sink else { continue };
                     sink(TelemetryEvent {
                         session,
                         status: None,
@@ -1246,7 +1312,7 @@ impl TelemetryHost {
         let session = {
             let mut r = lock(&self.state);
             let key = Self::live_key(&target);
-            let session = self.begin(&mut r, Some(target), key, &sink);
+            let session = self.begin(&mut r, Some(target), key, &sink, "mock");
             r.source = Some(Source::Mock {
                 schema: schema.clone(),
                 game: game.clone(),
@@ -1260,7 +1326,7 @@ impl TelemetryHost {
             .name("starorg-telemetry-mock".into())
             .spawn(move || {
                 let t0 = Instant::now();
-                let send = |ev| !stop.load(Ordering::Relaxed) && host.forward(&sink, session, ev);
+                let send = |ev| !stop.load(Ordering::Relaxed) && host.forward(session, ev);
                 if !send(LiveEvent::Status(LinkStatus::Connecting))
                     || !send(LiveEvent::Status(LinkStatus::Connected))
                 {
@@ -1294,7 +1360,7 @@ impl TelemetryHost {
     pub(crate) fn test_live_game(&self, target: ChannelRef, sink: &Sink) -> u64 {
         let mut r = lock(&self.state);
         let key = Self::live_key(&target);
-        let session = self.begin(&mut r, Some(target), key, sink);
+        let session = self.begin(&mut r, Some(target), key, sink, "grpc 127.0.0.1:50051");
         r.source = Some(Source::Game {
             schema: Arc::new(mock::schema()),
             addr: LoopbackAddr::new("127.0.0.1", 50051).expect("loopback"),
@@ -1306,8 +1372,8 @@ impl TelemetryHost {
 
     /// Tests: one event of stream `session`, as the live task hands it on.
     #[cfg(test)]
-    pub(crate) fn test_forward(&self, sink: &Sink, session: u64, ev: LiveEvent) -> bool {
-        self.forward(sink, session, ev)
+    pub(crate) fn test_forward(&self, _sink: &Sink, session: u64, ev: LiveEvent) -> bool {
+        self.forward(session, ev)
     }
 
     /// Stop the stream or replay (if any). The gate keeps its switch; its action list goes.
@@ -1337,6 +1403,114 @@ impl TelemetryHost {
         r.gate.clear_actions();
         r.alerts.engine.reset();
         r.context = LiveContext::default();
+        drop(r);
+        self.hub.set_gamelog(None, &[]);
+        self.hub.end();
+    }
+
+    /// The channel the telemetry bridge wants streamed with the screen closed (`None`: none).
+    /// Only records the wish: the backend starts or stops the stream
+    /// (`TelemetryBackend::telemetry_bridge_sync`). Ignored once the app is quitting.
+    pub fn set_background(&self, target: Option<ChannelRef>) {
+        let mut r = lock(&self.state);
+        if !r.closed {
+            r.background = target;
+        }
+    }
+
+    /// The channel the bridge wants streamed with the screen closed.
+    pub fn background(&self) -> Option<ChannelRef> {
+        lock(&self.state).background.clone()
+    }
+
+    /// A screen is attached to the running stream or replay (its sink gets the events).
+    pub fn attached(&self) -> bool {
+        lock(&self.state).sink.is_some()
+    }
+
+    /// The channel streamed to the screen (`None` while none is attached).
+    pub fn screen_target(&self) -> Option<ChannelRef> {
+        let r = lock(&self.state);
+        r.sink.as_ref().and(r.target.clone())
+    }
+
+    /// The link state as the screen sees it (`Disabled` while none is attached).
+    pub fn screen_link(&self) -> LinkStatus {
+        let r = lock(&self.state);
+        if r.sink.is_some() {
+            r.link.clone()
+        } else {
+            LinkStatus::Disabled
+        }
+    }
+
+    /// The screen lets go of the stream, which goes on for the bridge: only when the live
+    /// stream of the bridge's channel ([`Self::set_background`]) runs, not a replay. Its
+    /// events then reach the hub (and the history, alerts and relay) but no window, and its
+    /// recording, if any, ends. False (nothing changed) otherwise; the caller stops it then.
+    pub fn detach(&self) -> bool {
+        let mut r = lock(&self.state);
+        let keep = !r.closed
+            && r.replay.is_none()
+            && r.source.is_some()
+            && r.target.is_some()
+            && r.target == r.background;
+        if !keep {
+            return false;
+        }
+        r.sink = None;
+        lock(&self.rec).finish();
+        true
+    }
+
+    /// The screen takes over the stream of `target` already running for the bridge alone,
+    /// instead of starting it again (the bridge's clients see no gap). The sink gets the link
+    /// state, the context and the Game.log view at once. False when no such stream runs (a
+    /// stream without a schema is started again: the schema may be there now).
+    pub fn attach(&self, target: &ChannelRef, sink: Sink) -> bool {
+        let (session, link, context, gamelog) = {
+            let mut r = lock(&self.state);
+            let ok = !r.closed
+                && r.sink.is_none()
+                && r.replay.is_none()
+                && r.source.is_some()
+                && r.target.as_ref() == Some(target);
+            if !ok {
+                return false;
+            }
+            r.sink = Some(sink.clone());
+            let now = now_ms() as f64 / 1000.0;
+            let context = stale_context(&mut r, now).unwrap_or_else(|| r.context.tracker.view());
+            let rev = lock(&self.sessions).revision;
+            let gamelog = r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev));
+            (r.session, r.link.clone(), context, gamelog)
+        };
+        sink(TelemetryEvent {
+            session,
+            status: Some(link),
+            frame: None,
+            replay: None,
+            alerts: Vec::new(),
+            gamelog: gamelog.map(Box::new),
+            context: Some(context),
+        });
+        true
+    }
+
+    /// The app quits: everything stops for good, the bridge's wish and its server included.
+    pub fn shutdown(&self) {
+        {
+            let mut r = lock(&self.state);
+            r.closed = true;
+            r.background = None;
+        }
+        self.bridge.shutdown();
+        self.stop();
+    }
+
+    /// The app is quitting ([`Self::shutdown`]).
+    pub fn closed(&self) -> bool {
+        lock(&self.state).closed
     }
 
     /// Play recording `name` into `sink` in place of a stream (from the start, playing, at
@@ -1384,7 +1558,13 @@ impl TelemetryHost {
         let stop = Arc::new(AtomicBool::new(false));
         let session = {
             let mut r = lock(&self.state);
-            let session = self.begin(&mut r, None, format!("replay {name}"), &sink);
+            let session = self.begin(
+                &mut r,
+                None,
+                format!("replay {name}"),
+                &sink,
+                &format!("replay {name}"),
+            );
             // A replay always starts on an empty history (its own times).
             lock(&self.history).clear();
             r.link = LinkStatus::Disabled;
@@ -1470,6 +1650,10 @@ impl TelemetryHost {
     ) -> bool {
         if lock(&self.state).session != session {
             return false;
+        }
+        // The bridge serves a replay as the source does (`replay <name>`, streaming).
+        if let Some(f) = &frame {
+            self.hub.push_frame(&f.raw);
         }
         sink(TelemetryEvent {
             session,
@@ -1607,8 +1791,9 @@ impl TelemetryHost {
         }
         if let Some(g) = r.gamelog.take() {
             g.stop();
+            self.hub.set_gamelog(None, &[]);
         }
-        let (Some(source), Some(sink)) = (source, r.sink.clone()) else {
+        let Some(source) = source else {
             return;
         };
         if r.target.is_none() {
@@ -1629,12 +1814,13 @@ impl TelemetryHost {
         let state = self.state.clone();
         let store = self.sessions.clone();
         let relay = self.relay.clone();
+        let hub = self.hub.clone();
         let (sh, st, src) = (shared.clone(), stop.clone(), source.clone());
         let started = std::thread::Builder::new()
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
-                    &state, &sh, &st, session, &sink, src, people, sessions, &store, &relay,
+                    &state, &sh, &st, session, src, people, sessions, &store, &relay, &hub,
                 )
             });
         if started.is_ok() {
@@ -1649,7 +1835,8 @@ impl TelemetryHost {
     }
 
     /// The reader thread: poll, fold, send the view when it changed (at most every
-    /// [`GAMELOG_EMIT`]); ends when stopped or when a newer stream started. With `sessions`
+    /// [`GAMELOG_EMIT`]) to the screen's sink while one is attached and to the bridge hub;
+    /// ends when stopped or when a newer stream started. With `sessions`
     /// ("Shard history" on), shard stints that end go to the join history, and one chunk of a
     /// `logbackups/` file is read in per poll until the newest backups are all in; without it
     /// nothing is written and no backup is opened.
@@ -1659,12 +1846,12 @@ impl TelemetryHost {
         shared: &Mutex<GameLogShared>,
         stop: &AtomicBool,
         session: u64,
-        sink: &Sink,
         source: GameLogSource,
         people: bool,
         sessions: bool,
         store: &Mutex<Store>,
         relay: &Mutex<Option<RelayTap>>,
+        hub: &BridgeHub,
     ) {
         let now = || now_ms() as i64;
         let mut tail = match &source {
@@ -1743,31 +1930,35 @@ impl TelemetryHost {
                 // New events through the event rules (an old one, of a log read from its
                 // start, fires nothing; nothing at all while Notifications is Off).
                 let newest = view.events.last().map_or(0, |e| e.seq);
-                let fresh: Vec<EventInput> = if newest < last_seq {
+                let fresh: Vec<&gamelog::LogEvent> = if newest < last_seq {
                     Vec::new()
                 } else {
-                    view.events
-                        .iter()
-                        .filter(|e| e.seq > last_seq)
-                        .map(EventInput::from_log)
-                        .collect()
+                    view.events.iter().filter(|e| e.seq > last_seq).collect()
                 };
                 last_seq = newest;
-                let (alerts, live_game): (Vec<Alert>, bool) = {
+                let (alerts, live_game, sink): (Vec<Alert>, bool, Option<Sink>) = {
                     let mut r = lock(state);
                     if stop.load(Ordering::Relaxed) || r.session != session {
                         return;
                     }
                     let at = now_ms();
+                    hub.set_gamelog(
+                        Some(&view),
+                        &fresh.iter().map(|e| (*e).clone()).collect::<Vec<_>>(),
+                    );
+                    let alerts: Vec<Alert> = fresh
+                        .iter()
+                        .map(|e| EventInput::from_log(e))
+                        .flat_map(|e| r.alerts.event(&e, at as f64 / 1000.0, at))
+                        .collect();
+                    hub.push_alerts(&alerts);
                     (
-                        fresh
-                            .iter()
-                            .flat_map(|e| r.alerts.event(e, at as f64 / 1000.0, at))
-                            .collect(),
+                        alerts,
                         // The channel's own Game.log beside a stream of the game: never the
                         // synthetic lines, never a session without the game's stream.
                         matches!(source, GameLogSource::Channel(_))
                             && matches!(r.source, Some(Source::Game { .. })),
+                        r.sink.clone(),
                     )
                 };
                 // The relay gets only the few values its filter reads, built here.
@@ -1777,9 +1968,11 @@ impl TelemetryHost {
                 });
                 sent = Some(v);
                 last_emit = Some(Instant::now());
-                let mut e = TelemetryEvent::gamelog(session, view);
-                e.alerts = alerts;
-                sink(e);
+                if let Some(sink) = sink {
+                    let mut e = TelemetryEvent::gamelog(session, view);
+                    e.alerts = alerts;
+                    sink(e);
+                }
                 if let Some(feed) = feed {
                     let tap = lock(relay).clone();
                     if let Some(tap) = tap {
@@ -1887,7 +2080,9 @@ impl TelemetryHost {
     }
 
     /// One press, through the gate. `triggers_active`: the user's switches (telemetry and
-    /// "Allow game actions" both on).
+    /// "Allow game actions" both on). Callers: the Live telemetry screen (`telemetry_trigger`)
+    /// and the telemetry bridge (`telemetry_bridge_press`); a press of an action still in
+    /// flight from either is refused (`in_flight`).
     pub fn trigger(
         &self,
         action: &str,
@@ -1925,6 +2120,15 @@ impl TelemetryHost {
             }
             r.source.clone()
         };
+        // In flight until answered (from any client: the webview and the bridge share this
+        // gate); the debounce then counts from the answer. Released on every path out.
+        struct Release<'a>(&'a Mutex<Running>, &'a str);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                lock(self.0).gate.finish(self.1, Instant::now());
+            }
+        }
+        let _release = Release(&self.state, action);
         let sent = match source {
             None => Err("live telemetry is not running; open the Live telemetry screen".to_owned()),
             Some(Source::Mock { game, .. }) => {
@@ -2225,6 +2429,42 @@ mod tests {
     }
 
     #[test]
+    fn a_stream_kept_for_the_bridge_records_nothing_until_the_screen_takes_it_back() {
+        let host = TelemetryHost::default();
+        host.set_caps(fast_caps());
+        host.set_record(true);
+        host.start_mock(target("PTU"), quiet());
+        until("a recording", || host.recording().is_some());
+        assert!(
+            !host.detach(),
+            "not the bridge's channel: the caller stops it"
+        );
+        host.set_background(Some(target("PTU")));
+        assert!(host.detach());
+        assert!(!host.attached() && host.screen_target().is_none());
+        assert_eq!(host.screen_link(), LinkStatus::Disabled);
+        assert_eq!(host.recording(), None, "its recording ended");
+        let n = host.hub().snapshot(|_| None).frames_total;
+        until("frames still reach the hub", || {
+            host.hub().snapshot(|_| None).frames_total > n + 2
+        });
+        assert_eq!(host.recording(), None, "none while detached");
+        assert!(!host.attach(&target("LIVE"), quiet()), "another channel");
+        let (sink, rx) = channel();
+        let session = host.session();
+        assert!(host.attach(&target("PTU"), sink));
+        assert_eq!(host.session(), session);
+        let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(first.status, Some(LinkStatus::Connected));
+        until("recorded again", || host.recording().is_some());
+        assert_eq!(host.screen_target(), Some(target("PTU")));
+        host.shutdown();
+        assert!(host.target().is_none() && host.background().is_none());
+        host.set_background(Some(target("PTU")));
+        assert!(host.background().is_none(), "closed");
+    }
+
+    #[test]
     fn triggers_off_refuses_before_any_request() {
         let host = TelemetryHost::default();
         // A game source on a closed loopback port: any request would come back as an error.
@@ -2366,8 +2606,9 @@ mod tests {
             Arc::new(move |e| got.lock().unwrap().push(e))
         };
         let ev = || LiveEvent::Frame(Box::new(boost(0.2, 1)));
-        assert!(!host.forward(&sink, session + 1, ev()));
-        assert!(host.forward(&sink, session, ev()));
+        lock(&host.state).sink = Some(sink);
+        assert!(!host.forward(session + 1, ev()));
+        assert!(host.forward(session, ev()));
         let got = got.lock().unwrap();
         assert_eq!(got.len(), 1, "the stale event is dropped");
         assert!(got[0].alerts.is_empty(), "the first frame is a baseline");

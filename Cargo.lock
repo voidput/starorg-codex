@@ -4966,6 +4966,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "starorg-bridge"
+version = "1.5.0"
+dependencies = [
+ "serde_json",
+ "sha2 0.11.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "starorg-cli"
 version = "1.5.0"
 dependencies = [
@@ -4990,6 +4999,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "starorg-bridge",
  "starorg-core",
  "starorg-data",
  "starorg-mcp",

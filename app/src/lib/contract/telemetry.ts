@@ -210,7 +210,8 @@ export interface TelemetryTriggerRequest {
   confirmed: boolean;
 }
 
-export type RefusalReason = 'disabled' | 'invalid_name' | 'invalid_hold' | 'not_listed' | 'hold_not_allowed' | 'needs_confirm' | 'debounced';
+/** `in_flight`: the last press of this action (from this screen or a bridge client) still waits for the game. */
+export type RefusalReason = 'disabled' | 'invalid_name' | 'invalid_hold' | 'not_listed' | 'hold_not_allowed' | 'needs_confirm' | 'in_flight' | 'debounced';
 
 export interface TelemetryRefusal {
   reason: RefusalReason;
@@ -624,6 +625,48 @@ export interface TelemetryControlStates {
   caps_known: boolean;
 }
 
+/** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */
+export interface TelemetryBridgeSettings {
+  /** Serve the telemetry to programs on this PC (off by default). */
+  enabled: boolean;
+  /** Loopback port, 1024 to 65535, not Live telemetry's own port. */
+  port: number;
+}
+
+/**
+ * `telemetry_bridge_triggers`: key presses from programs using the bridge (saved; off and empty
+ * by default; count only with "Allow game actions" on as well).
+ */
+export interface TelemetryBridgeTriggers {
+  /** "Allow key presses from the bridge". */
+  allow_triggers: boolean;
+  /** Dangerous actions a bridge client may press (with its own confirmation), sorted. */
+  approved: string[];
+}
+
+/** Where the telemetry bridge stands. */
+export type TelemetryBridgeState = 'off' | 'waiting' | 'listening' | 'port_in_use' | 'failed';
+
+/** `telemetry_bridge_status`: the telemetry bridge for Settings -> Experimental. */
+export interface TelemetryBridgeStatus {
+  settings: TelemetryBridgeSettings;
+  /** The port the bridge uses unless set otherwise. */
+  default_port: number;
+  state: TelemetryBridgeState;
+  /** Listening on this port (`state` is `listening`). */
+  listening_port: number | null;
+  /** Why it waits or failed, in plain words. */
+  detail: string | null;
+  /** Programs reading the live event stream now. */
+  streams: number;
+  /** Key presses from the bridge (saved). */
+  triggers: TelemetryBridgeTriggers;
+  /** "Allow game actions" in Live telemetry (key presses from the bridge need it too). */
+  game_actions_on: boolean;
+  /** The dangerous actions, sorted (the ones that can be approved). */
+  dangerous: string[];
+}
+
 export interface TelemetryCommandMap {
   telemetry_status: [Record<string, never>, TelemetryStatus];
   telemetry_configure: [{ req: TelemetryConfigureRequest }, TelemetryConfigureResult];
@@ -645,6 +688,9 @@ export interface TelemetryCommandMap {
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
   telemetry_sessions_clear: [Record<string, never>, TelemetrySessions];
   telemetry_control_states: [Record<string, never>, TelemetryControlStates];
+  telemetry_bridge_status: [Record<string, never>, TelemetryBridgeStatus];
+  telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
+  telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -669,6 +715,9 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_sessions',
   'telemetry_sessions_clear',
   'telemetry_control_states',
+  'telemetry_bridge_status',
+  'telemetry_bridge_configure',
+  'telemetry_bridge_triggers',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -704,4 +753,10 @@ export const telemetryApi = {
   clearSessions: () => call('telemetry_sessions_clear', none),
   /** Every mapped action's state on the latest frame (poll while the Actions panel shows). */
   controlStates: () => call('telemetry_control_states', none),
+  /** The telemetry bridge's switch, port and state (poll while its card shows). */
+  bridgeStatus: () => call('telemetry_bridge_status', none),
+  /** Save the bridge's switch and port; the server starts, moves or stops to match. */
+  configureBridge: (req: TelemetryBridgeSettings) => call('telemetry_bridge_configure', { req }),
+  /** Save key presses from the bridge and the approved dangerous actions. */
+  bridgeTriggers: (req: TelemetryBridgeTriggers) => call('telemetry_bridge_triggers', { req }),
 };

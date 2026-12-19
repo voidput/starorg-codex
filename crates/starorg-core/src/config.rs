@@ -444,9 +444,194 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
     }
 }
 
+/// The port the telemetry bridge listens on unless `[bridge] port` says otherwise (the one the
+/// sc-telemetry bridge and its two consumers use).
+pub const BRIDGE_PORT: u16 = 8765;
+
+/// `[bridge]` in `config.toml`: Settings -> Experimental -> "Telemetry bridge" in the app
+/// (docs/plans/specs/sc-telemetry-port.md, track D). The app reads it; the command-line tool
+/// and the MCP server never do. An absent section is the bridge off on [`BRIDGE_PORT`] with
+/// key presses refused. Defaults are stored as no key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgePrefs {
+    /// `enabled`: the user's own switch (off unless set to true). Saved once turned on.
+    pub enabled: bool,
+    /// `port`: the loopback port (1-65535; a missing, zero or mistyped value is
+    /// [`BRIDGE_PORT`]).
+    pub port: u16,
+    /// `allow_triggers`: key presses from bridge clients (off unless set to true; the game
+    /// actions switch must be on as well).
+    pub allow_triggers: bool,
+    /// `approved`: the dangerous actions the user lets bridge clients press (each still sent
+    /// with the client's own confirmation). Empty unless set; sorted, no repeats, only names
+    /// of 1-64 characters of a-z, 0-9 and _ (the app keeps only its dangerous ones).
+    pub approved: Vec<String>,
+}
+
+impl Default for BridgePrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: BRIDGE_PORT,
+            allow_triggers: false,
+            approved: Vec::new(),
+        }
+    }
+}
+
+/// A game action name as the game spells them (`^[a-z0-9_]{1,64}$`).
+fn action_name_ok(n: &str) -> bool {
+    (1..=64).contains(&n.len())
+        && n.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Sorted, without repeats or names that are not action names.
+fn clean_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut v: Vec<String> = names
+        .into_iter()
+        .filter(|n| action_name_ok(n))
+        .map(str::to_owned)
+        .collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The `[bridge]` settings (a missing or mistyped key is its default).
+pub fn bridge_prefs(cfg: &Config) -> BridgePrefs {
+    let t = cfg.extra.get("bridge").and_then(|t| t.as_table());
+    let get = |k: &str| t.and_then(|t| t.get(k));
+    let on = |k: &str| get(k).and_then(toml::Value::as_bool).unwrap_or(false);
+    BridgePrefs {
+        enabled: on("enabled"),
+        port: get("port")
+            .and_then(toml::Value::as_integer)
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|p| *p != 0)
+            .unwrap_or(BRIDGE_PORT),
+        allow_triggers: on("allow_triggers"),
+        approved: clean_names(
+            get("approved")
+                .and_then(toml::Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(toml::Value::as_str),
+        ),
+    }
+}
+
+/// Set the `[bridge]` settings. Defaults are stored as no key (a port of 0 is the default);
+/// keys the app does not know stay; a section left empty is removed.
+pub fn set_bridge_prefs(cfg: &mut Config, p: &BridgePrefs) {
+    let t = cfg
+        .extra
+        .entry("bridge")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    for (k, on) in [("enabled", p.enabled), ("allow_triggers", p.allow_triggers)] {
+        if on {
+            t.insert(k.into(), toml::Value::Boolean(true));
+        } else {
+            t.remove(k);
+        }
+    }
+    let approved = clean_names(p.approved.iter().map(String::as_str));
+    if approved.is_empty() {
+        t.remove("approved");
+    } else {
+        t.insert(
+            "approved".into(),
+            toml::Value::Array(approved.into_iter().map(toml::Value::String).collect()),
+        );
+    }
+    if p.port == BRIDGE_PORT || p.port == 0 {
+        t.remove("port");
+    } else {
+        t.insert("port".into(), toml::Value::Integer(i64::from(p.port)));
+    }
+    if t.is_empty() {
+        cfg.extra.remove("bridge");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bridge_prefs_are_off_on_8765_unless_set() {
+        let mut c = Config::default();
+        let d = bridge_prefs(&c);
+        assert_eq!(d, BridgePrefs::default());
+        assert!(!d.enabled && !d.allow_triggers && d.port == 8765);
+        let p = BridgePrefs {
+            enabled: true,
+            port: 8766,
+            allow_triggers: false,
+            approved: Vec::new(),
+        };
+        set_bridge_prefs(&mut c, &p);
+        assert_eq!(bridge_prefs(&c), p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[bridge]")
+                && text.contains("enabled = true")
+                && text.contains("port = 8766")
+                && !text.contains("allow_triggers"),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(bridge_prefs(&back), p);
+        let all = BridgePrefs {
+            allow_triggers: true,
+            approved: vec!["v_eject".into(), "v_self_destruct".into()],
+            ..p.clone()
+        };
+        set_bridge_prefs(&mut c, &all);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains(r#"approved = ["v_eject", "v_self_destruct"]"#),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(bridge_prefs(&back), all);
+        // Approvals are cleaned on the way in and out: sorted, no repeats, no odd names.
+        let hand: Config = toml::from_str(
+            "[bridge]\napproved = [\"v_self_destruct\", \"V-Eject\", 5, \"v_eject\", \"v_eject\"]\n",
+        )
+        .unwrap();
+        assert_eq!(bridge_prefs(&hand).approved, ["v_eject", "v_self_destruct"]);
+        let hand: Config = toml::from_str("[bridge]\napproved = \"v_eject\"\n").unwrap();
+        assert!(bridge_prefs(&hand).approved.is_empty());
+        // Defaults: no section at all (the default port is no key).
+        set_bridge_prefs(&mut c, &BridgePrefs::default());
+        assert!(c.extra.is_empty(), "{:?}", c.extra);
+        set_bridge_prefs(
+            &mut c,
+            &BridgePrefs {
+                port: 0,
+                ..BridgePrefs::default()
+            },
+        );
+        assert!(c.extra.is_empty(), "port 0 is the default");
+        // Hand edits: a mistyped or out-of-range value is its default, an unknown key stays.
+        for bad in ["port = 0", "port = 70000", "port = -1", "port = \"8770\""] {
+            let hand: Config =
+                toml::from_str(&format!("[bridge]\nenabled = \"yes\"\n{bad}\n")).unwrap();
+            assert_eq!(bridge_prefs(&hand), BridgePrefs::default(), "{bad}");
+        }
+        let mut hand: Config =
+            toml::from_str("[bridge]\nenabled = true\nport = 9000\nfuture = 1\n").unwrap();
+        assert_eq!(bridge_prefs(&hand).port, 9000);
+        set_bridge_prefs(&mut hand, &BridgePrefs::default());
+        let t = hand.extra["bridge"].as_table().unwrap();
+        assert_eq!(t.keys().collect::<Vec<_>>(), ["future"], "{t:?}");
+    }
 
     #[test]
     fn relay_prefs_are_off_and_empty_unless_set() {

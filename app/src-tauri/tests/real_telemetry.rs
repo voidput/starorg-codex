@@ -676,3 +676,97 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     assert!(v.items.is_empty(), "cleared rows came back: {v:?}");
     f.backend.telemetry_stop().unwrap();
 }
+
+#[test]
+fn the_bridge_switch_and_port_are_saved_in_config_and_off_by_default() {
+    let f = fake();
+    let st = f.backend.telemetry_bridge_status().unwrap();
+    assert_eq!(st.state, TelemetryBridgeState::Off);
+    assert_eq!(st.settings.port, 8765);
+    let e = f
+        .backend
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: 50051,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid, "Live telemetry's own port");
+    assert!(!f.dirs.config_toml().exists(), "nothing saved");
+    let st = f
+        .backend
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: 8766,
+        })
+        .unwrap();
+    assert_eq!(
+        st.state,
+        TelemetryBridgeState::Waiting,
+        "Live telemetry is off"
+    );
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    assert!(
+        toml.contains("[bridge]")
+            && toml.contains("enabled = true")
+            && toml.contains("port = 8766"),
+        "{toml}"
+    );
+    f.backend
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: false,
+            port: 8765,
+        })
+        .unwrap();
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    assert!(!toml.contains("[bridge]"), "defaults are no key: {toml}");
+    // Nothing listened, so Activity has no bridge line.
+    let activity = f.backend.activity(500).unwrap();
+    assert!(
+        activity
+            .iter()
+            .all(|e| !e.message.starts_with("Telemetry bridge")),
+        "{activity:?}"
+    );
+}
+
+#[test]
+fn bridge_key_presses_and_approvals_are_saved_in_config_and_noted() {
+    let f = fake();
+    let st = f.backend.telemetry_bridge_status().unwrap();
+    assert!(!st.triggers.allow_triggers && st.triggers.approved.is_empty());
+    let st = f
+        .backend
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_self_destruct".into(), "v_eject".into()],
+        })
+        .unwrap();
+    assert_eq!(st.triggers.approved, ["v_eject", "v_self_destruct"]);
+    assert!(!st.settings.enabled, "the bridge's own switch stays off");
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    assert!(
+        toml.contains("allow_triggers = true")
+            && toml.contains("approved = [")
+            && toml.contains("\"v_eject\"")
+            && toml.find("\"v_eject\"") < toml.find("\"v_self_destruct\""),
+        "{toml}"
+    );
+    let lines: Vec<String> = f
+        .backend
+        .activity(500)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.starts_with("Telemetry bridge"))
+        .collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    // Off again: no key left.
+    f.backend
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: false,
+            approved: Vec::new(),
+        })
+        .unwrap();
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    assert!(!toml.contains("[bridge]"), "defaults are no key: {toml}");
+}

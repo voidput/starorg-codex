@@ -82,8 +82,8 @@ impl RealBackend {
             help_os: os,
             env_help: gate::env_help(os, s.port),
             endpoint: gate::endpoint(s.port).to_string(),
-            link: self.telemetry.link(),
-            streaming: self.telemetry.target(),
+            link: self.telemetry.screen_link(),
+            streaming: self.telemetry.screen_target(),
             session: self.telemetry.session(),
             schema: self.telemetry.schema(),
             ui_hz: starorg_telemetry::frames::UI_HZ,
@@ -219,6 +219,27 @@ impl TelemetryBackend for RealBackend {
             .filter(|s| class_of(&s.record_name) == Some(class_name))
             .map(|s| (s, role(s)));
         CapTable::build(ships).get(class_name).copied()
+    }
+
+    /// Same source as [`Self::telemetry_ship_caps`]: loaded or cached game data only.
+    fn telemetry_ship_classes(&self) -> Vec<String> {
+        use starorg_telemetry::shipcaps::class_of;
+        let Some(target) = self.telemetry.target() else {
+            return Vec::new();
+        };
+        let Ok((f, ch)) = self.telemetry_target(&target) else {
+            return Vec::new();
+        };
+        let Ok(d) = self.loaded(&f, &ch, false) else {
+            return Vec::new();
+        };
+        let set: std::collections::BTreeSet<&str> = d
+            .game_data
+            .ships
+            .iter()
+            .filter_map(|s| class_of(&s.record_name))
+            .collect();
+        set.into_iter().map(str::to_owned).collect()
     }
 
     fn telemetry_sessions_cleared(&self) {
@@ -358,6 +379,15 @@ impl TelemetryBackend for RealBackend {
         for w in &warnings {
             self.log(LogLevel::Warn, None, None, w);
         }
+        // The telemetry bridge's stream follows Live telemetry's switch and channel.
+        if let Err(e) = self.telemetry_bridge_sync() {
+            self.log(
+                LogLevel::Warn,
+                None,
+                None,
+                &format!("Telemetry bridge: stream not started: {}", e.message),
+            );
+        }
         Ok(TelemetryConfigureResult {
             status: self.telemetry_view(),
             telemetry_line: tl,
@@ -385,6 +415,12 @@ impl TelemetryBackend for RealBackend {
                 None,
                 &format!("Alert rule override skipped: {w}"),
             );
+        }
+        // The stream already running for the telemetry bridge: the screen takes it over (no
+        // second start, no gap for the bridge's clients).
+        if self.telemetry.attach(&req, sink.clone()) {
+            self.telemetry_gamelog_sync(&s);
+            return Ok(self.telemetry_view());
         }
         match self.telemetry_schema(&ch) {
             Ok(schema) => {
@@ -432,6 +468,11 @@ impl TelemetryBackend for RealBackend {
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
+        // With the telemetry bridge on, its channel's stream goes on without the screen.
+        if self.telemetry.detach() {
+            self.sizes_changed();
+            return Ok(self.telemetry_view());
+        }
         if let Some(t) = self.telemetry.target() {
             self.log(
                 LogLevel::Info,
@@ -442,7 +483,45 @@ impl TelemetryBackend for RealBackend {
         }
         self.telemetry.stop();
         self.sizes_changed();
+        // A replay or another channel's stream ended: the bridge's own stream starts again.
+        if let Err(e) = self.telemetry_bridge_sync() {
+            self.log(
+                LogLevel::Warn,
+                None,
+                None,
+                &format!("Telemetry bridge: stream not started: {}", e.message),
+            );
+        }
         Ok(self.telemetry_view())
+    }
+
+    fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs {
+        starorg_core::config::bridge_prefs(&self.config())
+    }
+
+    fn telemetry_bridge_save(&self, prefs: starorg_core::config::BridgePrefs) -> CmdResult<()> {
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        starorg_core::config::set_bridge_prefs(&mut cfg, &prefs);
+        cfg.save(self.dirs()).map_err(io)
+    }
+
+    fn telemetry_bridge_changed(&self, changes: &[crate::bridge::BridgeChange]) {
+        for c in changes {
+            let level = match c {
+                crate::bridge::BridgeChange::Failed { .. } => LogLevel::Warn,
+                _ => LogLevel::Info,
+            };
+            self.log(level, None, None, &c.activity_line());
+        }
+    }
+
+    fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
+        let level = if warn { LogLevel::Warn } else { LogLevel::Info };
+        self.log(level, None, None, line);
+    }
+
+    fn telemetry_triggers_active(&self) -> bool {
+        self.telemetry_settings().triggers_active()
     }
 
     fn telemetry_actions(&self) -> CmdResult<TelemetryActions> {
