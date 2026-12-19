@@ -390,7 +390,7 @@ export interface Profile {
   obtain_prices: boolean;
   /** Names (and sibling descriptions) for items whose name (description) key stock lacks; only placeholder stock lines are replaced. */
   missing_names: boolean;
-  /** `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. Off by default, on in Everything. */
+  /** `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On in Recommended and Everything, off in Minimal. */
   repair_time: boolean;
   /** `<category>.<line>` keys from ProfileSchema. */
   lines_off: string[];

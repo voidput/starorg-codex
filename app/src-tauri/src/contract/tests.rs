@@ -2660,12 +2660,19 @@ fn preview_shows_marker_colours_and_the_colour_test() {
         .into_iter()
         .find(|i| i.key == key)
     };
+    // Recommended colours the [Owned] marker (owned_em 4, as in the core preset).
+    let desc = get(&p, "mission_DescSYN_Recovery").unwrap();
+    assert!(
+        desc.result
+            .contains("\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n")
+    );
+    assert!(get(&p, "mG_ContractsMgr_Select").is_none());
+    p.mission.owned_em = 0;
     let desc = get(&p, "mission_DescSYN_Recovery").unwrap();
     assert!(
         desc.result
             .contains("\\n- Sample Rifle [Owned]\\n- Sample Pistol\\n")
     );
-    assert!(get(&p, "mG_ContractsMgr_Select").is_none());
     p.mission.owned_em = 4;
     p.mission.missing_marker = true;
     p.mission.missing_em = 2;

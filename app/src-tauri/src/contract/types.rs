@@ -694,8 +694,8 @@ pub struct Profile {
     /// description key stock lacks (spec missing-names): adds keys; only placeholder stock
     /// lines are replaced.
     pub missing_names: bool,
-    /// `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. Off
-    /// by default, on in Everything.
+    /// `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On
+    /// in Recommended and Everything, off in Minimal.
     pub repair_time: bool,
     /// Stat lines switched off, as `<category>.<line>` (keys from [`ProfileSchema`]).
     pub lines_off: Vec<String>,

@@ -168,8 +168,8 @@ test('marker summary of the sample profile: one line, every marker', () => {
   assert.equal(emWord(2), 'EM2');
   const s = markerSummary(p);
   assert.deepEqual(s.map((x) => x.label), ['[Owned]', '[Missing]', '[BP Owned]']);
-  // samples: blueprint list on, [Owned] on and plain, [Missing] off, [BP Owned] off.
-  assert.equal(markerLine(p), '[Owned] plain · [Missing] off · [BP Owned] off');
+  // samples (Recommended): blueprint list on, [Owned] on and blue (EM4), [Missing] off, [BP Owned] off.
+  assert.equal(markerLine(p), '[Owned] blue · [Missing] off · [BP Owned] off');
 });
 
 test('marker summary follows the switches and says why a marker is off', () => {
