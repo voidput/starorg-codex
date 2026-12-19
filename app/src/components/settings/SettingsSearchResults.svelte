@@ -6,9 +6,10 @@
   import { SETTINGS_CATEGORIES, hiddenDevMatchText, markParts, resultsTitle, searchSettings } from '@/lib/settings';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import { relay } from '@/lib/stores/relay.svelte';
 
   let { query, onclear }: { query: string; onclear: () => void } = $props();
-  const r = $derived(searchSettings(query, app.settings?.advanced.developer_mode ?? false));
+  const r = $derived(searchSettings(query, app.settings?.advanced.developer_mode ?? false, relay.available));
   const catName = (id: string) => SETTINGS_CATEGORIES.find((c) => c.id === id)?.name ?? id;
 </script>
 

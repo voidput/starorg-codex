@@ -35,6 +35,7 @@
   import { GAMELOG_LOCAL, TELEMETRY_LOCAL, telemetryTarget } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
+  import { untrack } from 'svelte';
   import Radio from '@lucide/svelte/icons/radio';
   import { relay } from '@/lib/stores/relay.svelte';
   import { cn } from '@/lib/utils';
@@ -46,6 +47,10 @@
 
   $effect(() => {
     if (!telemetry.status) void telemetry.load();
+  });
+  // Whether the relay row shows (a build without the relay has none).
+  $effect(() => {
+    if (!relay.status) untrack(() => void relay.load(true));
   });
 
   const st = $derived(telemetry.status);
@@ -298,13 +303,15 @@
             {/snippet}
           </SwitchRow>
         </div>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-relay" data-setting-row>
-          <div class="grid min-w-48 flex-1 gap-0.5">
-            <span class="text-[12.5px] font-medium">Share with your team's relay</span>
-            <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page, so you can change them while you play.</span>
+        {#if relay.available}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-relay" data-setting-row>
+            <div class="grid min-w-48 flex-1 gap-0.5">
+              <span class="text-[12.5px] font-medium">Share with your team's relay</span>
+              <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page, so you can change them while you play.</span>
+            </div>
+            <Button size="sm" variant="outline" onclick={openRelay}><Radio aria-hidden="true" /> Open relay settings</Button>
           </div>
-          <Button size="sm" variant="outline" onclick={openRelay}><Radio aria-hidden="true" /> Open relay settings</Button>
-        </div>
+        {/if}
         {#if st.settings.triggers}
           <p class="text-muted-foreground text-[12px]">Presses are sent at once; self destruct, eject, emergency exit and power off ask every time.</p>
           <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> A press acts in your game at once, as if you pressed the key. Use it only while you can see the game.</p>

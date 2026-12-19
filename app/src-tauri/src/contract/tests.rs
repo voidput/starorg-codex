@@ -1598,11 +1598,16 @@ fn ts_client_lists_every_command() {
 // ---------------------------------------------------------------------------------------
 
 pub(super) fn ipc(cmd: &str, body: Value) -> Result<Value, Value> {
+    ipc_on(MockBackend::default(), cmd, body)
+}
+
+/// [`ipc`] on the given mock backend.
+pub(super) fn ipc_on(b: MockBackend, cmd: &str, body: Value) -> Result<Value, Value> {
     use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
     let app = crate::builder(
         mock_builder(),
         crate::commands::DiscoveryConfig::default(),
-        BackendState::new(MockBackend::default()),
+        BackendState::new(b),
     )
     .build(mock_context(noop_assets()))
     .unwrap();

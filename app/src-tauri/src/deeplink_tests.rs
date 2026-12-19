@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::contract::mock::MockBackend;
-use crate::contract::relay::{RelayBackend, RelayGroups, RelaySettings};
+use crate::contract::relay::{RelayBackend, RelayGroups, RelayLinkRequest, RelaySettings};
 use crate::contract::telemetry::TelemetryBackend;
 use std::path::Path;
 
@@ -107,7 +107,10 @@ fn oversize_input_is_refused_before_parsing() {
 
 #[test]
 fn the_activity_line_gives_length_and_reason_only() {
-    let host = MockBackend::default().relay_host().clone();
+    let host = MockBackend::default()
+        .with_relay_available(true)
+        .relay_host()
+        .clone();
     let bad = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Fsecret-host.example.org&room=secret-room&invite=nothex";
     assert!(!receive_at(&host, bad, Instant::now()));
     let huge = format!("{LINK}&pad={}", "y".repeat(4000));
@@ -146,7 +149,7 @@ fn the_activity_line_gives_length_and_reason_only() {
 
 #[test]
 fn a_link_enables_nothing_and_needs_the_users_confirmation() {
-    let b = MockBackend::default();
+    let b = MockBackend::default().with_relay_available(true);
     let host = b.relay_host().clone();
     assert!(receive_at(&host, LINK, Instant::now()));
     // Held only: settings, door, sign-in and Live telemetry as before.
@@ -428,4 +431,30 @@ fn no_webview_permission_for_the_link_plugins() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let caps = std::fs::read_to_string(root.join("capabilities/default.json")).unwrap();
     assert!(!caps.contains("deep-link") && !caps.contains("single-instance"));
+}
+
+// ---------------------------------------------------------------------------------------
+// A build without the relay
+// ---------------------------------------------------------------------------------------
+
+#[test]
+fn without_the_relay_a_link_is_ignored_with_one_line() {
+    let b = MockBackend::default().with_relay_available(false);
+    let host = b.relay_host().clone();
+    assert!(!receive_at(&host, LINK, Instant::now()), "not held");
+    assert!(!host.links().is_pending_at(Instant::now()));
+    let lines: Vec<String> = host.take_log().into_iter().map(|(_, l)| l).collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("not available in this version"));
+    assert!(lines[0].contains(&format!("({} characters)", LINK.len())));
+    assert!(!lines[0].contains(INVITE) && !lines[0].contains("alpha"));
+    // Nothing for the dialog, nothing changed.
+    assert!(b.relay_pending_link().unwrap().is_none());
+    let s = b.relay_status().unwrap();
+    assert!(!s.available);
+    assert_eq!(s.settings, RelaySettings::default());
+    assert!(
+        b.relay_accept_join(RelayLinkRequest { link: LINK.into() })
+            .is_err()
+    );
 }

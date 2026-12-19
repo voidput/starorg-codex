@@ -7,6 +7,14 @@ updated: 2026-12-19
 
 # Telemetry relay: share chosen live data with a team's own relay
 
+**Release switch (2026-12-19):** left out of release builds until the stop and sign-out races
+are fixed. The app crate's `relay` cargo feature (`crate::relay::RELAY_AVAILABLE`) is not in
+`default`: without it the host starts nothing, makes no relay or sign-in request, never opens
+the keyring for the relay, ignores join links, and `relay_status` says `available: false`, so
+the window shows no relay control. To bring it back, add `relay` to `default` in
+`app/src-tauri/Cargo.toml` and drop the "Not in this version" sentences from
+[user guide](../../user-guide.md) and [privacy](../../privacy.md).
+
 Active, 2026-12-18. Built so far: the publisher core (`crates/starorg-relay`) and the app's
 backend host and contract, and the `starorg-codex://` link handler (see "Build status" below).
 Not built yet: the Settings UI. Originally drafted 2026-12-18. Asked for by the owner: a way to give the app a relay

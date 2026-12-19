@@ -18,7 +18,7 @@
  */
 import { api, toContractError } from '@/lib/contract/client';
 import { relayApi, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
-import { StatusGate, cleanLink, watchJoinLinks } from '@/lib/relay';
+import { StatusGate, cleanLink, relayAvailable, watchJoinLinks } from '@/lib/relay';
 import { toast } from './toast.svelte';
 
 /** How often the open Settings card reads the status (and so the preview) again. */
@@ -33,6 +33,11 @@ class RelayState {
   join = $state.raw<{ link: string; check: RelayLinkCheck } | null>(null);
 
   enabled = $derived(!!this.status?.settings.enabled);
+  /**
+   * Sharing with a relay is part of this build (`relayAvailable`). False until the status says so:
+   * every relay control, sentence, search entry, the wizard and the join dialog stay hidden.
+   */
+  available = $derived(relayAvailable(this.status));
 
   private unlisten: Promise<() => void> | null = null;
   private gate = new StatusGate();
@@ -176,6 +181,7 @@ class RelayState {
    * nothing: a refused link shows its reason in the dialog.
    */
   async openJoinLink(text: string): Promise<void> {
+    if (!this.available) return;
     const link = cleanLink(text);
     if (!link) return;
     try {
@@ -193,14 +199,24 @@ class RelayState {
    * returns the stop function. Showing the dialog changes nothing.
    */
   startJoinLinks(): () => void {
-    return watchJoinLinks(
-      { pendingLink: () => relayApi.pendingLink(), onRelayLink: (cb) => api.onRelayLink(cb) },
-      (p) => {
-        if (!this.status) void this.load(true);
-        this.join = { link: p.link, check: p.check };
-      },
-      (e) => toast('error', 'Could not read the join link', toContractError(e).message),
-    );
+    // A build without the relay never watches (its backend holds no link either).
+    let stop: (() => void) | null = null;
+    let stopped = false;
+    void this.load(true).then((s) => {
+      if (stopped || !relayAvailable(s)) return;
+      stop = watchJoinLinks(
+        { pendingLink: () => relayApi.pendingLink(), onRelayLink: (cb) => api.onRelayLink(cb) },
+        (p) => {
+          if (!this.available) return;
+          this.join = { link: p.link, check: p.check };
+        },
+        (e) => toast('error', 'Could not read the join link', toContractError(e).message),
+      );
+    });
+    return () => {
+      stopped = true;
+      stop?.();
+    };
   }
 
   closeJoin(): void {
@@ -213,6 +229,7 @@ class RelayState {
   panelOpen = $state(false);
 
   openWizard(): void {
+    if (this.status && !this.available) return;
     if (!this.status) void this.load(true);
     this.wizardOpen = true;
   }

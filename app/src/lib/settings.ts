@@ -39,6 +39,8 @@ export interface SettingEntry {
   words?: string;
   /** Shown only with Developer mode on. */
   dev?: boolean;
+  /** Shown only in a build with the relay (`RelayStatus.available`; off in release builds for now). */
+  relay?: boolean;
   anchor: string;
   fallback?: string;
 }
@@ -91,7 +93,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'notifications', cat: 'advanced', sec: 'Experimental', label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules', anchor: 'telemetry-notifications', fallback: 'experimental' },
   { id: 'tele-record', cat: 'advanced', sec: 'Experimental', label: 'Record sessions', one: 'Saves each live stream so you can replay it.', words: 'recording replay', anchor: 'tele-record', fallback: 'telemetry-on' },
   { id: 'tele-gamelog', cat: 'advanced', sec: 'Experimental', label: 'Read Game.log events', one: 'Adds where you are, your shard, quantum travel and deaths to Live telemetry.', words: 'people shard history missions log', anchor: 'tele-gamelog', fallback: 'telemetry-on' },
-  { id: 'relay', cat: 'advanced', sec: 'Experimental', label: "Share with your team's relay", one: 'Its settings are on the Live telemetry page.', words: 'relay team share', anchor: 'tele-relay', fallback: 'telemetry-on' },
+  { id: 'relay', cat: 'advanced', sec: 'Experimental', label: "Share with your team's relay", one: 'Its settings are on the Live telemetry page.', words: 'relay team share', relay: true, anchor: 'tele-relay', fallback: 'telemetry-on' },
   { id: 'bridge', cat: 'advanced', sec: 'Experimental', label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck edge dash port 8765 key presses', anchor: 'telemetry-bridge', fallback: 'experimental' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
@@ -127,11 +129,15 @@ export function categoryOfSection(id: string | null | undefined): SettingsCat | 
 
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
 
-/** Every word of the query must appear in the entry's label, sentence, section or extra words. Label hits rank first. */
-export function searchSettings(query: string, devMode: boolean): { hits: SettingEntry[]; hiddenDev: number } {
+/**
+ * Every word of the query must appear in the entry's label, sentence, section or extra words. Label
+ * hits rank first. Relay entries only with `relay` (the relay is in this build; off by default).
+ */
+export function searchSettings(query: string, devMode: boolean, relay = false): { hits: SettingEntry[]; hiddenDev: number } {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return { hits: [], hiddenDev: 0 };
   const matches = SETTINGS_INDEX.filter((e) => {
+    if (e.relay && !relay) return false;
     const hay = fold(`${e.label} ${e.one} ${e.sec} ${e.words ?? ''}`);
     return words.every((w) => hay.includes(w));
   });
