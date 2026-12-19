@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-11-15
+updated: 2026-12-19
 ---
 
 # Windows
@@ -13,7 +13,7 @@ get it, from the same code:
 |---|---|---|
 | Files | `StarOrg.Codex_<v>_x64-setup.exe` (NSIS, per user), `..._x64_en-US.msi`, CLI `starorg-codex-v<v>-windows-x86_64.zip` | Store listing (the release also carries the `.msix` sent to the Store) |
 | Signed | Yes, with Azure Artifact Signing since 0.0.2: the app exe, both installers and the CLI exe ([Code signing](#code-signing)). Prereleases (`X.Y.Z-beta.1` ...) are unsigned | Signed by Microsoft when published |
-| Updates | In the app (Settings -> Network -> Check for updates, off by default), signed with the updater key ([updates](updates.md)) | Only through the Store. The app never checks GitHub and never installs an update ("Updates come from the Microsoft Store.") |
+| Updates | In the app (Settings -> Online and privacy -> Check for updates, off by default), signed with the updater key ([updates](updates.md)) | Only through the Store. The app never checks GitHub and never installs an update ("Updates come from the Microsoft Store.") |
 | App data | `%APPDATA%\StarOrg Tools\Codex\` (config, data), `%LOCALAPPDATA%\StarOrg Tools\Codex\cache\` (extracted game text; the Developer mode asset cache in `assets\`, 1 GB by default or a folder you choose; MCP datasets in `mcp\`) | The same paths as the app sees them, but Windows redirects them into the package folder (`%LOCALAPPDATA%\Packages\<package>\LocalCache\...`), see [Store notes](#store-notes) |
 | CLI | In the zip | Not included |
 | Uninstall | Settings -> Apps. **Run Remove in the app first**: the uninstaller option that puts the game back to stock (spec 2) is not built yet | Settings -> Apps. **Run Remove in the app first**: a Store package cannot run code when it is uninstalled |
@@ -172,7 +172,7 @@ the Store app, use the in-app steps above.
 
 ## Updates per flavour
 
-- **Direct download:** off until you turn on Settings -> Network -> Check for updates. Then the
+- **Direct download:** off until you turn on Settings -> Online and privacy -> Check for updates. Then the
   NSIS and MSI installs update in the app (download, signature check against our key, install,
   restart). The portable CLI is updated by downloading the new zip. Details: [updates](updates.md).
 - **Microsoft Store:** Settings shows "Updates come from the Microsoft Store." and nothing else;
@@ -300,7 +300,7 @@ Owner setup:
    folder the user chooses."
 7. Certification notes for the tester: "Needs a Star Citizen install to apply. Without one, the
    setup wizard shows 'No Star Citizen install found'; the app makes no network request unless
-   a switch under Settings -> Network is turned on."
+   a switch under Settings -> Online and privacy is turned on."
 
 Age rating (IARC questionnaire): a utility, not a game; no violence, sexual content, gambling or
 drugs shown by the app itself; no user-to-user communication, no sharing of location or personal

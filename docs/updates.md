@@ -1,7 +1,7 @@
 ---
 title: "Updates: check, install, signing"
 tags: [docs]
-updated: 2026-11-15
+updated: 2026-12-19
 ---
 
 # Updates: check, install, signing
@@ -11,7 +11,7 @@ and 12 (release, updater); this note is the as-built reference and the owner's c
 
 ## What the user sees
 
-- **Settings -> Network -> Check for updates**, off by default. The setup wizard's
+- **Settings -> Online and privacy -> Check for updates**, off by default. The setup wizard's
   **Preferences** step asks the same question (off unless switched on, with the same "what is
   sent" text); Apply saves it before setup runs and, if it was turned on, runs the first check.
   With it off the app requests nothing and keeps whatever it last knew.
