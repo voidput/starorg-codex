@@ -207,6 +207,35 @@ class RelayState {
     this.join = null;
   }
 
+  /** The "Set up relay sharing" wizard (RelayWizard.svelte, mounted once in App.svelte). */
+  wizardOpen = $state(false);
+
+  openWizard(): void {
+    if (!this.status) void this.load(true);
+    this.wizardOpen = true;
+  }
+
+  closeWizard(): void {
+    this.wizardOpen = false;
+  }
+
+  /** The wizard's link check: `relay_parse_link` only, so nothing changes. Throws with the reason. */
+  async checkLink(text: string): Promise<{ link: string; check: RelayLinkCheck } | null> {
+    const link = cleanLink(text);
+    if (!link) return null;
+    return { link, check: await relayApi.parseLink(link) };
+  }
+
+  /** "Use this relay" in the wizard, after it showed the link's host: fills in the address, room and invite only. Throws with the reason. */
+  async acceptLink(link: string): Promise<RelayStatus> {
+    this.busy = true;
+    try {
+      return await this.change(() => relayApi.acceptJoin(link));
+    } finally {
+      this.busy = false;
+    }
+  }
+
   /** "Use this relay" in the dialog: fills in the address and room only. Throws with the reason. */
   async acceptJoin(): Promise<RelayStatus> {
     const j = this.join;

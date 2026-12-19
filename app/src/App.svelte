@@ -29,6 +29,7 @@
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
   import RelayJoinDialog from '@/components/settings/RelayJoinDialog.svelte';
+  import RelayWizard from '@/components/settings/RelayWizard.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
@@ -183,6 +184,7 @@
   <UnsavedDialog />
   <ReplaceDialog />
   <RelayJoinDialog />
+  <RelayWizard />
   <Toaster />
   <span class="sr-only" aria-live="polite">{app.scaleNote}</span>
 </Tooltip.Provider>

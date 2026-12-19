@@ -682,6 +682,28 @@ nothing until all of these are true:
   browser; or paste a client token from the relay's page);
 - at least one data group is on.
 
+**Set up relay sharing** walks you through it in five steps. Find it at the top of the Relay
+section (Settings → Experimental, with Live telemetry on), and on the Live telemetry page's
+status strip while sharing is off. Once an address and room are saved it reads **Change relay
+setup**.
+
+1. **Relay**: type the address, or paste a join link and click **Check link**. The link's
+   relay host is shown large with its room; only **Use this relay** fills them in.
+2. **Room**: the room name and its password (not asked when the join link had an invite), and
+   your name in the room if you want another one than your sign-in's.
+3. **Sign in**: **Sign in with Discord** opens your browser (**Cancel** while it waits), or
+   **Paste a token instead**. Skipped when you are signed in to this relay already.
+4. **What to send**: one switch per group, all off at first, each with its exact field list,
+   and what is never sent. You need at least one group that sends.
+5. **Review**: the relay, room, sign-in and groups, each with **Change**, and who can read
+   what you send. **Turn on sharing** is the only button that turns sharing on; **Save without
+   turning on** keeps everything off.
+
+Each step is saved when you click **Next**, which stays greyed out with a sentence saying what
+is missing. **Back** keeps what you typed. Closing the wizard part way keeps what you saved and
+turns nothing on. After the last step it shows the live status (connecting, sharing, or what
+still stops it). Everything stays editable in the section itself.
+
 The section says which of these is missing. The groups, all off at first, each list the exact
 fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
 oxygen, heart rate, role), **Flight** (speed, boost, mode, gear; only together with Ship),

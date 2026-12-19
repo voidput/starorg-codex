@@ -23,6 +23,8 @@
   import { toContractError } from '@/lib/contract/client';
   import type { RelayGroup } from '@/lib/contract/relay';
   import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, previewBlocks, statusSentence } from '@/lib/relay';
+  import Wand from '@lucide/svelte/icons/wand-sparkles';
+  import { entryLabel } from '@/lib/relaywizard';
   import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -132,6 +134,7 @@
   <div class="grid gap-0.5">
     <h3 id="{uid}-title" data-slot="card-title" tabindex="-1" class="focus-visible:ring-ring/60 rounded-sm text-[13px] font-medium outline-none focus-visible:ring-2">Relay</h3>
     <p class="text-muted-foreground text-[12px]">Share the live data you choose with your team's own relay. Off until you turn it on, and nothing is chosen for you.</p>
+    <Button size="sm" variant="outline" class="mt-1 w-fit" onclick={() => relay.openWizard()}><Wand aria-hidden="true" /> {entryLabel(st)}</Button>
   </div>
   {#if !st}
     <Skeleton class="h-12 w-full" />
