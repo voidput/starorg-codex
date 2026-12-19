@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # User guide
@@ -79,7 +79,9 @@ data** button. A dataset that could not be read is named there and in Activity.
   the Tag Builder.
 - **Missions:** tags in contract titles (reputation, `[BP]`) and sections in contract
   descriptions: item rewards, spawns, mission details, with colours for headers, labels and
-  rewards.
+  rewards. Missions whose title or description is filled in by the game at run time (the
+  text in the game files is only a `~mission(...)` placeholder, as for many guild-hall Local
+  missions) are left as the game has them: no tags and no sections on that text.
   - The game often uses one description for several contract variants (every difficulty of a
     salvage job, each system it runs in). When the variants pay differently, MISSION DETAILS
     says which pays what instead of only a range, merging variants that pay the same:

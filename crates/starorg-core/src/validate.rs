@@ -394,6 +394,35 @@ pub fn is_format_value(stock: &str) -> bool {
     !tokens(stock).formats.is_empty()
 }
 
+/// A stock value the game fills in at run time: nothing but one or more `~mission(...)`
+/// placeholders and whitespace (`~mission(Description)`, `~mission(Contractor|Title)`).
+/// The game resolves such a value from the mission itself; text added next to it breaks that
+/// (a blank title, objectives with empty items), so no generator may touch one. Text around
+/// a placeholder (`Salvage: ~mission(Ship)`, `~mission(A) - ~mission(B)`) is not this.
+/// `~Mission(` and `~mission (` count too: stock spells them that way in a few lines.
+pub fn is_runtime_mission_value(stock: &str) -> bool {
+    let mut rest = stock.trim_start();
+    if rest.is_empty() {
+        return false;
+    }
+    while !rest.is_empty() {
+        if !rest
+            .get(..8)
+            .is_some_and(|h| h.eq_ignore_ascii_case("~mission"))
+        {
+            return false;
+        }
+        let Some(args) = rest[8..].trim_start().strip_prefix('(') else {
+            return false;
+        };
+        let Some(close) = args.find(')') else {
+            return false;
+        };
+        rest = args[close + 1..].trim_start();
+    }
+    true
+}
+
 /// A whole-file failure: a bug in our writer. Nothing is written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum FileError {
@@ -697,5 +726,39 @@ mod tests {
         assert!(percent_rule_ok("25%", true));
         assert!(!percent_rule_ok("25%", false));
         assert!(percent_rule_ok("%s and 100%%", false));
+    }
+
+    #[test]
+    fn runtime_mission_values() {
+        for v in [
+            "~mission(Description)",
+            "~mission(title)",
+            "~mission(Contractor|AssassinationTitle)",
+            "~mission(Title)~mission(Item)",
+            "~mission(A) ~mission(B|c)",
+            "  ~mission(Contractor|X)  ",
+            "\t~mission(X)\n",
+            "~Mission(MissionPickupType|PickupType)",
+            "~mission (description)",
+        ] {
+            assert!(is_runtime_mission_value(v), "{v:?}");
+        }
+        for v in [
+            "",
+            "   ",
+            "Serious Salvage Offer: ~mission(Ship)",
+            "~mission(A) - ~mission(Reward)",
+            "~mission(Title) (~mission(Item))",
+            "~mission(Item).",
+            "#~mission(item|serialNumber)",
+            "~mission(Location) <EM4>x</EM4>",
+            "~mission(Description)\\n",
+            "~mission(unclosed",
+            "~missionary(X)",
+            "~mission",
+            "plain text",
+        ] {
+            assert!(!is_runtime_mission_value(v), "{v:?}");
+        }
     }
 }
