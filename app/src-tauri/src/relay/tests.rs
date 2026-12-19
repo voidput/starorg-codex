@@ -1594,6 +1594,33 @@ fn the_end_of_the_grace_time_stops_before_a_renewal_runs() {
 }
 
 #[test]
+fn a_renewal_that_hangs_never_keeps_the_publisher_past_the_grace_time() {
+    let (h, relay, auth, _) = gated_auth_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    // The relay asks for a sign-in; the watcher's renewal reaches the relay and hangs there
+    // (an HTTP request that takes its full timeout).
+    let (entered, release) = auth.gate.arm();
+    relay.set_status(Status::NeedsSignIn);
+    entered.recv().unwrap();
+    // Meanwhile the link was lost longer ago than the grace time.
+    {
+        let mut s = h.state();
+        s.live = false;
+        s.lost_at = Some(
+            Instant::now()
+                .checked_sub(LINK_GRACE + Duration::from_secs(1))
+                .expect("an instant before the grace time"),
+        );
+    }
+    until("the grace time's stop while the renewal hangs", || {
+        !h.is_running()
+    });
+    release.send(()).unwrap();
+}
+
+#[test]
 fn events_carry_the_publisher_status() {
     let (h, relay, _) = host();
     let got = Arc::new(Mutex::new(Vec::<RelayEvent>::new()));

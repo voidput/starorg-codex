@@ -192,7 +192,10 @@ must be checked before anything ships, because the relay already emits this name
   flight never acts on a token or switch it read before the write). Stop sharing, Sign out, a
   save with no group or without the door, and Live telemetry off drop the publisher at once,
   before they wait for a reconcile in flight (which may sit in a keyring unlock prompt). The
-  end of the link's grace time stops before a token renewal runs.
+  end of the link's grace time stops before a token renewal runs, and a renewal runs on its own
+  thread (`starorg-relay-renew`), so one that hangs up to the HTTP timeout never keeps the
+  watcher from stopping the publisher when the grace time ends; what it brings back is kept
+  only through the token compare-and-store and the publisher epoch check.
 - Contract: `relay_status`, `set_relay_settings`, `relay_sign_in`, `relay_cancel_sign_in`,
   `relay_paste_token`, `relay_sign_out`, `relay_retry`, `relay_parse_link`,
   `relay_accept_join`, event `relay` (`app/src-tauri/src/contract/relay.rs`,

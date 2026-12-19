@@ -1405,15 +1405,19 @@ impl RelayHost {
         for (st, n) in events {
             self.emit(st, n);
         }
-        // The end of the grace time first: a renewal blocks (up to the sign-in's HTTP timeout)
-        // and must not keep a publisher up past it.
         if grace_over {
             self.reconcile();
         }
+        // On its own thread: a renewal blocks (up to the sign-in's HTTP timeout), and the
+        // watcher must keep looking meanwhile (the end of the grace time never waits for it).
+        // What it brings back is kept only through the checks of [`Self::renew`].
         if let Some((relay, token)) = refresh
             && self.state().run.as_ref().is_some_and(|r| r.epoch == epoch)
         {
-            self.renew(epoch, &relay, &token);
+            let me = self.clone();
+            let _ = std::thread::Builder::new()
+                .name("starorg-relay-renew".into())
+                .spawn(move || me.renew(epoch, &relay, &token));
         }
         true
     }
