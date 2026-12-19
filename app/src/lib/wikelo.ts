@@ -56,3 +56,16 @@ export function limitText(n: number | null | undefined): string {
   if (n === null || n === undefined) return '';
   return n === 1 ? 'Once per player' : `${n} times per player`;
 }
+
+/** Lower-case letters and digits only, for comparing names. */
+const bare = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/**
+ * The trade's title adds nothing beside the reward name: it is the same, or the reward name
+ * with a word in front (`Vehicles Polaris` beside `Polaris`). Then the title is not repeated.
+ */
+export function repeatsName(title: string, name: string): boolean {
+  const t = bare(title);
+  const n = bare(name);
+  return !t || (!!n && (t === n || t.endsWith(n) || n.endsWith(t)));
+}

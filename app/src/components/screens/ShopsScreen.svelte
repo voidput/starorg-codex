@@ -17,6 +17,7 @@
   import DatabaseZap from '@lucide/svelte/icons/database-zap';
   import Info from '@lucide/svelte/icons/info';
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
@@ -25,6 +26,7 @@
   import Segmented from '@/components/common/Segmented.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
+  import FilterChip from '@/components/common/FilterChip.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { ShopCategory, ShopDirectory, ShopItemSearch, ShopItems } from '@/lib/contract/types';
   import { priceText } from '@/lib/sources';
@@ -203,6 +205,21 @@
     await flushDom();
     shopList?.querySelector(`[data-shop-id="${terminal}"]`)?.scrollIntoView({ block: 'nearest' });
   }
+  /** Arrow keys in the shop list: the next or previous shop, picked and focused. */
+  function onShopKey(e: KeyboardEvent) {
+    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!by || !shopList) return;
+    const buttons = [...shopList.querySelectorAll<HTMLButtonElement>('[data-shop-id]')];
+    if (!buttons.length) return;
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const from = at >= 0 ? at : buttons.findIndex((b) => Number(b.dataset.shopId) === current);
+    const next = buttons[Math.min(buttons.length - 1, Math.max(0, from + by))];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    next.scrollIntoView({ block: 'nearest' });
+    pick(Number(next.dataset.shopId));
+  }
   function openRecord(guid: string) {
     dev.openRecord(guid, () => app.go('explorer'));
   }
@@ -244,9 +261,9 @@
   <Skeleton class="h-96 w-full" />
 {:else if dir.state === 'missing'}
   <FullEmpty icon={Store} title="No shop data yet">
-    Shop stock is in no game file: this screen lists the UEX market data (player-reported). Turn on "Download UEX market data" in
-    Settings -> Network, then press Fetch now.
-    {#if dir.folder}<span class="mt-2 block text-[12px]">Or put <span class="mono">uex-item-prices.json</span> and <span class="mono">uex-terminals.json</span> in <span class="mono select-all break-all">{dir.folder}</span>.</span>{/if}
+    Shop stock is not in the game files. This page shows the prices players report to UEX. Turn on "Download UEX market data" in
+    Network settings, then press Fetch now.
+    {#if dir.folder && devOn}<span class="mt-2 block text-[12px]">Or put <span class="mono">uex-item-prices.json</span> and <span class="mono">uex-terminals.json</span> in <span class="mono select-all break-all">{dir.folder}</span>.</span>{/if}
     {#snippet actions()}
       {#if uexOn}
         <Button onclick={fetchNow} disabled={fetching}>
@@ -260,11 +277,15 @@
 {:else}
   <div class="grid gap-3">
     <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" role="note">
-      <Info class="size-3.5 shrink-0" aria-hidden="true" />
-      {#if age}<span class={cn(ageDays !== null && ageDays > 14 && 'text-warning')} title={dir.fetched ?? undefined}>{age}{ageDays !== null && ageDays > 14 ? ` (${ageDays} days old)` : ''}</span><span aria-hidden="true">·</span>{/if}
-      <span>{int(dir.shop_count)} shops, {int(dir.item_count)} items</span>
-      <span aria-hidden="true">·</span>
-      <span>Prices are player-reported; a date is the day UEX last confirmed the row</span>
+      <span class="inline-flex items-center gap-2">
+        <Info class="size-3.5 shrink-0" aria-hidden="true" />
+        {#if age}<span class={cn(ageDays !== null && ageDays > 14 && 'text-warning')} title={dir.fetched ?? undefined}>{age}{ageDays !== null && ageDays > 14 ? ` (${ageDays} days old)` : ''}</span>{:else}<span>{int(dir.shop_count)} shops, {int(dir.item_count)} items</span>{/if}
+      </span>
+      {#if age}<span><span aria-hidden="true">·{' '}</span>{int(dir.shop_count)} shops, {int(dir.item_count)} items</span>{/if}
+      <span><span aria-hidden="true">·{' '}</span>Prices are reported by players; a date is the day UEX last confirmed the price</span>
+      {#if !uexOn && ageDays !== null && ageDays > 14}
+        <Button variant="ghost" size="sm" class="ml-auto h-6" onclick={networkSettings}><Settings aria-hidden="true" /> Network settings</Button>
+      {/if}
       {#if uexOn}
         <Button variant="ghost" size="sm" class="ml-auto h-6" onclick={fetchNow} disabled={fetching}>
           {#if fetching}<LoaderCircle class="animate-spin motion-reduce:animate-none" aria-hidden="true" />{:else}<Download aria-hidden="true" />{/if}
@@ -277,11 +298,12 @@
         <DatabaseZap class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
         <span class="min-w-0 flex-1">
           {#if dir.linked}
-            Ship weapons, missiles and components keep UEX's names and do not link to their records until the ship item data of {app.target.channel} is read.
+            Ship weapons, missiles and components show UEX's names until the ship data of {app.target.channel} is read{devOn ? ' (until then they do not link to their records)' : ''}.
           {:else}
-            Item names are UEX's and nothing links to its record until the game data of {app.target.channel} is read.
+            <span class="font-medium">Game data of {app.target.channel} not read yet.</span>
+            Until then item names come from UEX{devOn ? ' and nothing links to its record' : ''}.
           {/if}
-          {#if !app.channel?.set_up}Set up {app.target.channel} first.{:else}Nothing is written to the game; the first read of a build takes a minute or two.{/if}
+          {#if !app.channel?.set_up}Set up {app.target.channel} on Home first.{:else}Reading takes a minute or two and changes nothing in the game.{/if}
         </span>
         <Button size="sm" variant="outline" disabled={reading || !app.channel?.set_up} onclick={readGameData}>
           <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
@@ -366,7 +388,9 @@
         {:else if !groups.length}
           <p class="text-muted-foreground px-3 py-6 text-center text-[12px]">No shop matches.</p>
         {:else}
-          <nav bind:this={shopList} class="max-h-[calc(100vh-15rem)] overflow-y-auto py-1" aria-label="Shops by system and place">
+          <!-- Arrow keys move between the shop buttons inside (handled once here). -->
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <nav bind:this={shopList} class="max-h-[calc(100vh-15rem)] overflow-y-auto py-1" aria-label="Shops by system and place" onkeydown={onShopKey}>
             {#each groups as g (g.system)}
               <h3 class="eyebrow text-muted-foreground px-3 pt-2.5 pb-1">{g.system} <span class="mono font-normal">{g.count}</span></h3>
               {#each g.places as p (p.name)}
@@ -417,7 +441,7 @@
                   {:else}{picked.name}{/if}
                 </h2>
                 <p class="text-muted-foreground text-[12px]">
-                  {CATEGORY_LABEL[picked.category]}{picked.uex_name ? ` · UEX: ${picked.uex_name}` : ''}{picked.record ? '' : ' · not linked to a game record'}
+                  {CATEGORY_LABEL[picked.category]}{picked.uex_name ? ` · UEX: ${picked.uex_name}` : ''}{picked.record || !devOn ? '' : ' · not linked to a game record'}
                 </p>
               </div>
               <Segmented size="sm" ariaLabel="Buy or sell" options={deals} bind:value={shopsState.deal} />
@@ -431,7 +455,7 @@
                 <div role="rowgroup">
                   <div role="row" class={cn(OFFER_ROW, 'text-muted-foreground border-b py-1 text-[11px]')}>
                     <span role="columnheader" class="eyebrow text-foreground">Shop <span class="mono text-muted-foreground font-normal">{offers.length}</span></span>
-                    <span role="columnheader" class="text-right" title={shopsState.deal === 'buy' ? 'What you pay' : 'What the shop pays'}>{shopsState.deal === 'buy' ? 'Buy' : 'Sell'}</span>
+                    <span role="columnheader" class="text-right">{shopsState.deal === 'buy' ? 'You pay' : 'Shop pays'}</span>
                     <span role="columnheader" class="text-right" title="Day UEX last confirmed the row">Updated</span>
                   </div>
                 </div>
@@ -451,8 +475,8 @@
                         >
                       </span>
                       <span role="cell" class="text-right font-medium tabular-nums">{price !== null ? priceText(price) : '–'}</span>
-                      <span role="cell" class={cn('text-right tabular-nums', o.stale ? 'text-muted-foreground/70' : 'text-muted-foreground')} title={o.stale ? 'Not confirmed for over 30 days' : undefined}
-                        >{o.updated ?? '–'}{o.stale ? ' ⚠' : ''}</span
+                      <span role="cell" class="text-muted-foreground inline-flex items-center justify-end gap-1 tabular-nums" title={o.stale ? 'Not confirmed for over 30 days' : undefined}
+                        >{#if o.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{o.updated ?? '–'}</span
                       >
                     </div>
                   {/each}
@@ -477,28 +501,12 @@
             </p>
           </header>
           <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Category">
-            <button
-              type="button"
-              aria-pressed={activeCategory === null}
-              class={cn(
-                'focus-visible:ring-ring/60 inline-flex h-6 items-center gap-1.5 rounded-full border px-2 text-[12px] outline-none focus-visible:ring-2',
-                activeCategory === null ? 'border-primary bg-primary/15 text-foreground' : 'border-border hover:bg-muted text-muted-foreground hover:text-foreground',
-              )}
-              onclick={() => (category = null)}><span class={cn(activeCategory === null && 'font-medium')}>All</span><span class="mono text-muted-foreground text-[11px]">{textRows.length}</span></button
-            >
+            <FilterChip pressed={activeCategory === null} label="All" count={textRows.length} onclick={() => (category = null)} />
             {#each chips as c (c.category)}
               {@const on = activeCategory === c.category}
-              <button
-                type="button"
-                aria-pressed={on}
-                class={cn(
-                  'focus-visible:ring-ring/60 inline-flex h-6 items-center gap-1.5 rounded-full border px-2 text-[12px] outline-none focus-visible:ring-2',
-                  on ? 'border-primary bg-primary/15 text-foreground' : 'border-border hover:bg-muted text-muted-foreground hover:text-foreground',
-                )}
-                onclick={() => (category = on ? null : c.category)}><span class={cn(on && 'font-medium')}>{c.label}</span><span class="mono text-muted-foreground text-[11px]">{c.count}</span></button
-              >
+              <FilterChip pressed={on} label={c.label} count={c.count} onclick={() => (category = on ? null : c.category)} />
             {/each}
-            <div class="relative ml-auto min-w-44">
+            <div class="relative min-w-44 flex-1 basis-44">
               <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden="true" />
               <Input
                 type="search"
@@ -519,8 +527,8 @@
                 <div role="rowgroup">
                   <div role="row" class={cn(ROW, 'text-muted-foreground border-b py-1 text-[11px]')}>
                     <span role="columnheader" class="eyebrow text-foreground">{g.label} <span class="mono text-muted-foreground font-normal">{g.items.length}</span></span>
-                    <span role="columnheader" class="text-right">Buy</span>
-                    <span role="columnheader" class="text-right" title="What the shop pays for it">Sell</span>
+                    <span role="columnheader" class="text-right">You pay</span>
+                    <span role="columnheader" class="text-right">Shop pays</span>
                     <span role="columnheader" class="text-right" title="Day UEX last confirmed the row">Updated</span>
                   </div>
                 </div>
@@ -538,14 +546,14 @@
                             <span class="truncate">{i.name}</span><ExternalLink class="size-3 shrink-0" aria-hidden="true" />
                           </button>
                         {:else}
-                          <span class="truncate" title={i.record ? `${i.record.class_name} (turn on Developer mode in Settings -> Advanced to open records in the Explorer)` : 'Not linked to a game record'}>{i.name}</span>
+                          <span class="truncate" title={devOn ? 'Not linked to a game record' : i.name}>{i.name}</span>
                         {/if}
                         {#if i.uex_name}<span class="text-muted-foreground block truncate text-[11px]">UEX: {i.uex_name}</span>{/if}
                       </span>
                       <span role="cell" class="text-right font-medium tabular-nums">{i.price_buy !== null ? priceText(i.price_buy) : '–'}</span>
                       <span role="cell" class="text-muted-foreground text-right tabular-nums">{i.price_sell !== null ? priceText(i.price_sell) : '–'}</span>
-                      <span role="cell" class={cn('text-right tabular-nums', i.stale ? 'text-muted-foreground/70' : 'text-muted-foreground')} title={i.stale ? 'Not confirmed for over 30 days' : undefined}
-                        >{i.updated ?? '–'}{i.stale ? ' ⚠' : ''}</span
+                      <span role="cell" class="text-muted-foreground inline-flex items-center justify-end gap-1 tabular-nums" title={i.stale ? 'Not confirmed for over 30 days' : undefined}
+                        >{#if i.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{i.updated ?? '–'}</span
                       >
                     </div>
                   {/each}

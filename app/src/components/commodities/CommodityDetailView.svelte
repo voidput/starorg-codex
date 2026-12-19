@@ -7,10 +7,12 @@
   import Download from '@lucide/svelte/icons/download';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Settings from '@lucide/svelte/icons/settings';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
   import type { CommodityDetail, KioskPrice } from '@/lib/contract/types';
   import { beltBars, beltPlace, fetchedText, pctText, qualityText, scuPriceText, slotsText, spotPlace } from '@/lib/sources';
   import { explosionText, numText, scuText } from '@/lib/commodities';
+  import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
   import CommodityCalculator from './CommodityCalculator.svelte';
 
@@ -26,8 +28,12 @@
   }
   let { c, uexOn, fetching, onpick, onfetch, onnetwork, onmining }: Props = $props();
 
+  /** Raw ids and class names show only with Developer mode on. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
   const KIOSK_GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_7.5rem_5.5rem] gap-x-2';
-  const BELT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_3.5rem_4rem_minmax(0,1fr)_minmax(4rem,6rem)] gap-x-2';
+  const BELT_GRID = $derived(
+    devOn ? 'grid grid-cols-[minmax(0,1.3fr)_3.5rem_4rem_minmax(0,1fr)_minmax(4rem,6rem)] gap-x-2' : 'grid grid-cols-[minmax(0,1.3fr)_3.5rem_5rem_minmax(4rem,8rem)] gap-x-2',
+  );
   const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem_4.5rem] gap-x-2';
   const STEP_GRID = 'grid grid-cols-[4rem_6rem_minmax(4rem,1fr)_3.5rem] gap-x-2';
 
@@ -65,8 +71,8 @@
           <span role="cell" class="min-w-0 truncate" title={o.terminal}>{o.terminal}</span>
           <span role="cell" class="text-muted-foreground min-w-0 truncate" title={o.location}>{o.location}</span>
           <span role="cell" class="text-right font-medium tabular-nums" title={o.scu_stock !== null ? `Holds ${o.scu_stock} SCU` : undefined}>{scuPriceText(o.price)}</span>
-          <span role="cell" class={cn('text-right tabular-nums', o.stale ? 'text-muted-foreground/70' : 'text-muted-foreground')} title={o.stale ? 'Not confirmed for over 30 days' : undefined}
-            >{o.updated ?? '–'}{o.stale ? ' ⚠' : ''}</span
+          <span role="cell" class="text-muted-foreground inline-flex items-center justify-end gap-1 tabular-nums" title={o.stale ? 'Not confirmed for over 30 days' : undefined}
+            >{#if o.stale}<TriangleAlert class="text-warning size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Old price:</span>{/if}{o.updated ?? '–'}</span
           >
         </div>
       {/each}
@@ -83,7 +89,7 @@
   <header class="grid gap-1">
     <h2 id="commodity-title" class="text-[16px] font-semibold">{c.name}</h2>
     <p class="text-muted-foreground text-[12px]">
-      {c.group}{c.subgroup ? ` > ${c.subgroup}` : ''} · <span class="mono select-all">{c.id}</span>{c.density !== null ? ` · density ${numText(c.density, 2)} g/cm³` : ''}
+      {c.group}{c.subgroup ? ` › ${c.subgroup}` : ''}{#if devOn}{' · '}<span class="mono select-all">{c.id}</span>{/if}{c.density !== null ? ` · density ${numText(c.density, 2)} g/cm³` : ''}
     </p>
     {#if c.description}<p class="text-[12.5px] leading-relaxed">{c.description}</p>{/if}
   </header>
@@ -107,7 +113,7 @@
     {#if c.quality}
       {@const q = c.quality}
       <p class="m-0 text-[12.5px]">
-        {#if q.tier}<span class="font-medium">{q.tier}</span> · {/if}Rolls {qualityText(q.range)}
+        {#if q.tier}<span class="font-medium">{q.tier}</span>{' · '}{/if}Rolls {qualityText(q.range)}
         {#each q.overrides as o (o.location)}<span class="text-muted-foreground"> · {o.location}: {qualityText(o.range)}</span>{/each}
       </p>
       {#if q.steps.length}
@@ -145,10 +151,10 @@
       </p>
       {#each c.damage as d (d.configs.join())}
         {@const boom = explosionText(d)}
-        <p class="text-muted-foreground m-0 text-[12px]" title={d.configs.join(', ')}>
+        <p class="text-muted-foreground m-0 text-[12px]" title={devOn ? d.configs.join(', ') : undefined}>
           {#if d.minimum_speed !== null}Impacts above {numText(d.minimum_speed, 1)} m/s damage it{d.grace_period !== null ? ` (after ${numText(d.grace_period, 1)} s)` : ''}.{/if}
           {#if boom}Explodes: {boom}.{/if}
-          <span class="text-[11px]">({d.configs.length} config{d.configs.length === 1 ? '' : 's'})</span>
+          {#if devOn}<span class="text-[11px]">({d.configs.length} config{d.configs.length === 1 ? '' : 's'})</span>{/if}
         </p>
       {/each}
     {:else}
@@ -163,7 +169,7 @@
         {#each c.cargo as i (i.class_name)}
           <li class="flex flex-wrap items-baseline gap-x-2">
             <span>{i.name}</span>
-            <span class="mono text-muted-foreground text-[11px]">{i.class_name}</span>
+            {#if devOn}<span class="mono text-muted-foreground text-[11px]">{i.class_name}</span>{/if}
             <span class="text-muted-foreground ml-auto tabular-nums">{i.kind ? `${i.kind} · ` : ''}{scuText(i.capacity_scu)}</span>
           </li>
         {/each}
@@ -180,7 +186,7 @@
         <button
           type="button"
           class="text-primary focus-visible:ring-ring/60 ml-auto rounded-sm text-[12px] underline-offset-2 outline-none hover:underline focus-visible:ring-2"
-          onclick={() => onmining(c.id)}>Mining details: quality by place, rock, difficulty, laser</button
+          onclick={() => onmining(c.id)}>Mining details: quality by place, rock, difficulty</button
         >
       {/if}
     </div>
@@ -198,14 +204,14 @@
       {#each mined as m (m.ore)}
         {@const bars = beltBars(m.belts)}
         <div class="grid gap-1 text-[12.5px]">
-          <p class="m-0 font-medium">{m.name} <span class="text-muted-foreground mono text-[11px] font-normal">{m.ore}</span></p>
+          <p class="m-0 font-medium">{m.name}{#if devOn}{' '}<span class="text-muted-foreground mono text-[11px] font-normal">{m.ore}</span>{/if}</p>
           {#if m.belts.length}
             <div role="table" aria-label="Bodies and belts that spawn {m.name}">
               <div role="row" class={cn(BELT_GRID, 'text-muted-foreground border-b py-1 text-[11px]')}>
                 <span role="columnheader">Body or belt</span>
                 <span role="columnheader">Mining</span>
                 <span role="columnheader">Tier</span>
-                <span role="columnheader">Rock</span>
+                {#if devOn}<span role="columnheader">Rock</span>{/if}
                 <span role="columnheader" title="Spawn weight against the heaviest row of the same mining kind">Spawn weight</span>
               </div>
               {#each m.belts as b, i (i)}
@@ -213,7 +219,7 @@
                   <span role="cell" class="min-w-0 truncate" title={b.location}>{beltPlace(b)}</span>
                   <span role="cell" class="text-muted-foreground">{b.kind ?? '–'}</span>
                   <span role="cell">{b.tier ?? '–'}</span>
-                  <span role="cell" class="mono text-muted-foreground min-w-0 truncate text-[11px]" title={b.rock}>{b.rock}</span>
+                  {#if devOn}<span role="cell" class="mono text-muted-foreground min-w-0 truncate text-[11px]" title={b.rock}>{b.rock}</span>{/if}
                   <span role="cell" class="flex items-center gap-1" title={b.spawn_share === null ? 'No weight' : String(b.spawn_share)}>
                     <span class="bg-muted h-1.5 flex-1 overflow-hidden rounded-full" aria-hidden="true">
                       <span class="bg-primary/70 block h-full rounded-full" style:width="{Math.round((bars[i] ?? 0) * 100)}%"></span>
@@ -250,12 +256,12 @@
 
   <section class="grid gap-2" aria-labelledby="c-market">
     <h3 id="c-market" class="eyebrow text-muted-foreground">
-      Buy and sell <span class="font-normal normal-case">· UEX, player-reported{when ? `, ${when}` : ''}</span>
+      Buy and sell <span class="font-normal normal-case">· UEX prices reported by players{when ? `, ${when}` : ''}</span>
     </h3>
     {#if !c.market.loaded}
       <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-[12px]">
         <span class="min-w-0 flex-1">
-          Not known: kiosk prices are in no game file. {uexOn ? 'Fetch the UEX market data to see them.' : 'Turn on "Download UEX market data" in Settings -> Network to see them.'}
+          Kiosk prices are not in the game files. {uexOn ? 'Fetch the UEX market data to see them.' : 'Turn on "Download UEX market data" in Network settings to see them.'}
         </span>
         {#if uexOn}
           <Button size="sm" variant="outline" onclick={onfetch} disabled={fetching}>
@@ -268,17 +274,17 @@
       </div>
     {:else}
       <div class="grid gap-1">
-        <p class="m-0 text-[12.5px] font-medium">Sell <span class="text-muted-foreground text-[11px] font-normal">kiosks that pay for it, best first</span></p>
-        {@render kiosks(c.market.sell, c.market.sell_total, `Kiosks that buy ${c.name}, best price first`, 'Pays', 'kiosks paying less')}
+        <p class="m-0 text-[12.5px] font-medium">Where to sell <span class="text-muted-foreground text-[11px] font-normal">best price first</span></p>
+        {@render kiosks(c.market.sell, c.market.sell_total, `Kiosks that buy ${c.name}, best price first`, 'Shop pays', 'kiosks paying less')}
       </div>
       <div class="grid gap-1">
-        <p class="m-0 text-[12.5px] font-medium">Buy <span class="text-muted-foreground text-[11px] font-normal">kiosks that sell it, cheapest first</span></p>
-        {@render kiosks(c.market.buy, c.market.buy_total, `Kiosks that sell ${c.name}, cheapest first`, 'Asks', 'dearer kiosks')}
+        <p class="m-0 text-[12.5px] font-medium">Where to buy <span class="text-muted-foreground text-[11px] font-normal">cheapest first</span></p>
+        {@render kiosks(c.market.buy, c.market.buy_total, `Kiosks that sell ${c.name}, cheapest first`, 'You pay', 'dearer kiosks')}
       </div>
     {/if}
   </section>
 
   {#if c.market.loaded && (c.market.buy.length || c.market.sell.length)}
-    <CommodityCalculator {c} {when} />
+    <CommodityCalculator {c} />
   {/if}
 </article>

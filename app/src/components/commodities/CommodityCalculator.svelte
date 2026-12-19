@@ -34,10 +34,9 @@
 
   interface Props {
     c: CommodityDetail;
-    /** "fetched 21 Nov 2026", as the price sections show it. */
-    when: string | null;
   }
-  let { c, when }: Props = $props();
+  // The price source (UEX, fetched when) is said once, above in the Buy and sell heading.
+  let { c }: Props = $props();
 
   const prefs = loadCalcPrefs();
   let amount = $state(prefs.amount);
@@ -98,9 +97,7 @@
 </script>
 
 <section class="grid gap-2" aria-labelledby="c-calc" onfocusin={loadFleet}>
-  <h3 id="c-calc" class="eyebrow text-muted-foreground">
-    Trade calculator <span class="font-normal normal-case">· UEX, player-reported{when ? `, ${when}` : ''}</span>
-  </h3>
+  <h3 id="c-calc" class="eyebrow text-muted-foreground">Trade calculator</h3>
   <div class="grid gap-2 text-[12.5px] sm:grid-cols-[8rem_minmax(0,1fr)]">
     <label class="text-muted-foreground self-center text-[12px]" for="calc-amount">Amount (SCU)</label>
     <div class="flex flex-wrap items-center gap-2">

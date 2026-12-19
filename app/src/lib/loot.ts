@@ -4,12 +4,15 @@
  */
 import type { LootDrop, LootDropKind, LootGroupBy, LootSummary, LootView } from './contract/types';
 
-/** Rough odds per spawned box as a percentage, as the WHERE TO GET line writes them (`pct` in where_.rs). */
+/**
+ * Rough odds per spawned box as a short percentage: whole numbers from 10% (`51%`, `100%`),
+ * one decimal from 1% (`8.9%`, `4%`), two significant digits below (`0.1%`, `0.012%`).
+ */
 export function oddsText(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '0%';
   const p = n * 100;
-  if (n >= 0.1) return `${p.toFixed(1)}%`;
-  if (n >= 0.001) return `${p.toFixed(2)}%`;
+  if (p >= 9.95) return `${Math.round(p)}%`;
+  if (p >= 0.995) return `${Number(p.toFixed(1))}%`;
   return `${Number(p.toPrecision(2))}%`;
 }
 

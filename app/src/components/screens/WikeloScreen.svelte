@@ -17,10 +17,11 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
+  import Empty from '@/components/common/Empty.svelte';
   import ReadProgress from '@/components/common/ReadProgress.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { WikeloDetail, WikeloList, WikeloNeed } from '@/lib/contract/types';
-  import { amountText, durationText, filterTrades, groupTrades, limitText } from '@/lib/wikelo';
+  import { amountText, durationText, filterTrades, groupTrades, limitText, repeatsName } from '@/lib/wikelo';
   import { guard } from '@/lib/loadstate';
   import { toast } from '@/lib/stores/toast.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -30,6 +31,10 @@
   let listError = $state<ContractError | null>(null);
   let picked = $state<string | null>(null);
   let detail = $state<WikeloDetail | null>(null);
+  /** The trade `detail` answers for: an older trade's answer never shows under another pick. */
+  let detailFor = $state<string | null>(null);
+  let detailError = $state<ContractError | null>(null);
+  let detailRetry = $state(0);
   let detailLoading = $state(false);
   let search = $state('');
   let reading = $state(false);
@@ -51,22 +56,27 @@
     void app.targetKey;
     list = null;
     detail = null;
+    detailFor = null;
     void loadList();
   });
 
   $effect(() => {
     const id = picked;
+    void detailRetry;
     const target = untrack(() => app.target);
     if (!id || !target) return;
     const current = detailGuard.next();
     detailLoading = true;
+    detailError = null;
     api
       .wikeloDetail($state.snapshot(target), id)
       .then((d) => {
-        if (current()) detail = d;
+        if (!current()) return;
+        detail = d;
+        detailFor = id;
       })
       .catch((e) => {
-        if (current()) toast('error', 'Could not load the trade', toContractError(e).message);
+        if (current()) detailError = toContractError(e);
       })
       .finally(() => {
         if (current()) detailLoading = false;
@@ -89,7 +99,26 @@
 
   const shown = $derived(list ? filterTrades(list.trades, search) : []);
   const groups = $derived(groupTrades(shown));
-  const trade = $derived(detail?.trade ?? null);
+  const trade = $derived(detailFor === picked ? (detail?.trade ?? null) : null);
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  const title = (t: { rewards: string[]; title: string }) => (t.rewards.length ? t.rewards.join(', ') : t.title);
+
+  let listEl = $state<HTMLElement | null>(null);
+  /** Arrow keys in the trade list: the next or previous trade, picked and focused. */
+  function onListKey(e: KeyboardEvent) {
+    const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!by || !listEl) return;
+    const buttons = [...listEl.querySelectorAll<HTMLButtonElement>('[data-trade-id]')];
+    if (!buttons.length) return;
+    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const from = at >= 0 ? at : buttons.findIndex((b) => b.dataset.tradeId === picked);
+    const next = buttons[Math.min(buttons.length - 1, Math.max(0, from + by))];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    next.scrollIntoView({ block: 'nearest' });
+    picked = next.dataset.tradeId ?? picked;
+  }
 </script>
 
 {#snippet need(n: WikeloNeed, depth: number)}
@@ -133,7 +162,7 @@
 {/snippet}
 
 {#if !app.target}
-  <FullEmpty icon={Gift} title="No game channel">Wikelo's trades come from a channel's game data. Set up an install on Home first.</FullEmpty>
+  <FullEmpty icon={Gift} title="No game channel yet">Set one up on Home first.</FullEmpty>
 {:else if listError}
   <ErrorState title="Could not read Wikelo's trades" error={listError} onretry={loadList} />
 {:else if !list}
@@ -142,8 +171,8 @@
     <Skeleton class="h-80 w-full" />
   </div>
 {:else if list.state === 'missing'}
-  <FullEmpty icon={Gift} title="Wikelo's trades not read yet">
-    The trades, what each gives and what to bring come from the game data of {app.target.channel}. Nothing is written to the game; the first read of a build takes a minute or two.
+  <FullEmpty icon={Gift} title="Game data of {app.target.channel} not read yet">
+    Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target.channel} on Home first.{/if}
     {#snippet actions()}
       <Button disabled={reading || !app.channel?.set_up} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
@@ -153,46 +182,83 @@
     {/snippet}
   </FullEmpty>
 {:else}
-  <div class="grid min-h-0 gap-3 md:grid-cols-[18rem_minmax(0,1fr)]">
-    <nav class="grid min-h-0 content-start gap-2" aria-label="Wikelo trades">
-      <div class="relative">
-        <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2" aria-hidden="true" />
-        <Input class="pl-7" placeholder="Search trades, rewards, materials" bind:value={search} aria-label="Search Wikelo trades" />
+  <div class="grid min-h-0 items-start gap-3 md:grid-cols-[18rem_minmax(0,1fr)]">
+    <section class="bg-card flex min-h-0 flex-col rounded-lg border" aria-labelledby="wikelo-list-title">
+      <h2 id="wikelo-list-title" class="sr-only">Wikelo trades</h2>
+      <div class="grid gap-2 border-b p-2.5">
+        <div class="relative">
+          <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden="true" />
+          <Input
+            type="search"
+            class="h-8 pl-8"
+            placeholder="Search trades, rewards, materials"
+            aria-label="Search Wikelo trades"
+            value={search}
+            oninput={(e) => (search = (e.currentTarget as HTMLInputElement).value)}
+            onkeydown={(e) => e.key === 'Escape' && search && (e.preventDefault(), (search = ''))}
+          />
+        </div>
+        <p class="text-muted-foreground m-0 text-[12px]" aria-live="polite">{shown.length} of {list.trades.length} trades{list.build ? ` · ${list.build}` : ''}</p>
       </div>
-      <p class="text-muted-foreground m-0 text-[12px]">{shown.length} of {list.trades.length} trades{list.build ? ` · ${list.build}` : ''}</p>
-      <div class="grid max-h-[70dvh] content-start gap-3 overflow-y-auto pr-1">
-        {#each groups as g (g.kind)}
-          <section class="grid gap-0.5" aria-label={g.label}>
-            <h3 class="text-muted-foreground m-0 text-[11px] font-medium tracking-wide uppercase">{g.label} · {g.trades.length}</h3>
-            {#each g.trades as t (t.id)}
-              <button
-                type="button"
-                class={cn('hover:bg-accent focus-visible:ring-ring/60 grid rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2', picked === t.id && 'bg-accent')}
-                aria-current={picked === t.id ? 'true' : undefined}
-                onclick={() => (picked = t.id)}
-              >
-                <span class="truncate text-[13px]">{t.rewards.length ? t.rewards.join(', ') : t.title}</span>
-                <span class="text-muted-foreground truncate text-[11px]">{t.title}</span>
-              </button>
-            {/each}
-          </section>
-        {:else}
-          <p class="text-muted-foreground text-[12px]">No trade holds every word of the search.</p>
-        {/each}
-      </div>
-    </nav>
-
-    <section class="bg-card grid min-w-0 content-start gap-4 rounded-lg border p-4" aria-busy={detailLoading} aria-live="polite">
-      {#if !trade}
-        {#if detailLoading}<Skeleton class="h-60 w-full" />{:else}<p class="text-muted-foreground">Pick a trade.</p>{/if}
+      {#if !groups.length}
+        <Empty class="px-3 text-[12px]">
+          No trade matches.
+          <Button variant="link" size="sm" class="h-auto p-0 text-[12px]" onclick={() => (search = '')}>Clear search</Button>
+        </Empty>
       {:else}
-        <header class="grid gap-1">
-          <h2 class="m-0 text-lg font-semibold">{trade.rewards.length ? trade.rewards.map((r) => r.name).join(', ') : trade.summary.rewards.join(', ') || trade.summary.title}</h2>
-          <p class="text-muted-foreground m-0 text-[12px]">
-            Wikelo's trade "{trade.summary.title}"{limitText(trade.summary.max_per_player) ? ` · ${limitText(trade.summary.max_per_player)}` : ''}
-          </p>
+        <!-- Arrow keys move between the trade buttons inside (handled once here). -->
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <nav bind:this={listEl} class="max-h-[calc(100vh-15rem)] overflow-y-auto py-1" aria-label="Wikelo trades by kind" onkeydown={onListKey}>
+          {#each groups as g (g.kind)}
+            <h3 class="eyebrow text-muted-foreground px-3 pt-2.5 pb-1">{g.label} <span class="mono font-normal">{g.trades.length}</span></h3>
+            <ul class="m-0 list-none p-0">
+              {#each g.trades as t (t.id)}
+                {@const on = picked === t.id}
+                <li>
+                  <button
+                    type="button"
+                    data-trade-id={t.id}
+                    class={cn(
+                      'focus-visible:ring-ring/60 grid w-full px-3 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset',
+                      on ? 'bg-primary/15 text-foreground' : 'hover:bg-muted',
+                    )}
+                    aria-current={on ? 'true' : undefined}
+                    onclick={() => (picked = t.id)}
+                  >
+                    <span class={cn('truncate text-[13px]', on && 'font-medium')}>{title(t)}</span>
+                    {#if !repeatsName(t.title, title(t))}<span class="text-muted-foreground truncate text-[11px]">{t.title}</span>{/if}
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/each}
+        </nav>
+      {/if}
+    </section>
+
+    <section class="bg-card grid min-w-0 content-start gap-4 rounded-lg border p-4" aria-busy={detailLoading}>
+      {#if detailError}
+        <ErrorState title="Could not read this trade" error={detailError} onretry={() => detailRetry++} />
+      {:else if !trade}
+        {#if detailLoading || (picked && detailFor !== picked)}
+          <Skeleton class="h-60 w-full" />
+        {:else if picked}
+          <Empty>This trade has no details in this build.</Empty>
+        {:else}
+          <Empty>Pick a trade.</Empty>
+        {/if}
+      {:else}
+        {@const heading = trade.rewards.length ? trade.rewards.map((r) => r.name).join(', ') : trade.summary.rewards.join(', ') || trade.summary.title}
+        {@const limit = limitText(trade.summary.max_per_player)}
+        <header class={cn('grid gap-1 transition-opacity', detailLoading && 'opacity-60')}>
+          <h2 class="m-0 text-lg font-semibold">{heading}</h2>
+          {#if !repeatsName(trade.summary.title, heading) || limit}
+            <p class="text-muted-foreground m-0 text-[12px]">
+              {#if !repeatsName(trade.summary.title, heading)}Wikelo's trade "{trade.summary.title}"{#if limit}{' · '}{/if}{/if}{limit}
+            </p>
+          {/if}
           {#if trade.summary.reward_guessed}
-            <p class="text-warning m-0 text-[12px]">The files name no reward for this trade: "{trade.summary.rewards.join(', ')}" is read from its name.</p>
+            <p class="text-warning m-0 text-[12px]">The game files name no reward for this trade; "{trade.summary.rewards.join(', ')}" is a guess from its name.</p>
           {/if}
           {#if trade.description}<p class="m-0 text-[13px] whitespace-pre-line">{trade.description}</p>{/if}
         </header>
@@ -222,7 +288,7 @@
           {#if trade.totals.craft_seconds}
             <p class="text-muted-foreground m-0 text-[12px]">Crafting time, every craft: {durationText(trade.totals.craft_seconds)}.</p>
           {/if}
-          <p class="text-muted-foreground m-0 text-[12px]">Raw materials of the crafted hand-ins, summed; amounts and qualities as the blueprints state them.</p>
+          <p class="text-muted-foreground m-0 text-[12px]">The raw materials of every crafted hand-in, added up, as the blueprints ask for them.</p>
         </div>
 
         {#if trade.blueprints.length}
@@ -231,7 +297,7 @@
             <ul class="grid gap-0.5">
               {#each trade.blueprints as b (b.pool)}<li>{b.blueprints.length ? b.blueprints.join(', ') : b.pool}{b.chance !== null && b.chance < 1 ? ` (${Math.round(b.chance * 100)}% chance)` : ''}</li>{/each}
             </ul>
-            <p class="text-muted-foreground m-0 text-[12px]">When in the trade they are granted is not stated in the files.</p>
+            <p class="text-muted-foreground m-0 text-[12px]">The game files do not say when in the trade you get them.</p>
           </div>
         {/if}
 
@@ -245,9 +311,11 @@
           </p>
         {/if}
 
-        <p class="text-muted-foreground m-0 text-[11px]">
-          {trade.summary.source === 'contract' ? "Read from Wikelo's contract list" : "Read from the trade's template"}{trade.record ? ` (${trade.record})` : ''}.
-        </p>
+        {#if devOn}
+          <p class="text-muted-foreground m-0 text-[11px]">
+            {trade.summary.source === 'contract' ? "Read from Wikelo's contract list" : "Read from the trade's template"}{trade.record ? ` (${trade.record})` : ''}.
+          </p>
+        {/if}
       {/if}
     </section>
   </div>
