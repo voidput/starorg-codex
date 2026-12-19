@@ -37,8 +37,8 @@ pub struct Profile {
     /// `@item_Desc…` key (spec missing-names). Adds keys; only placeholder stock lines are
     /// replaced.
     pub missing_names: bool,
-    /// `Self-repair: 91s` in component and ship weapon stat blocks: the seconds one self-repair takes. Off
-    /// by default, on in Everything. (In the name it is the tag element `repair`.)
+    /// `Self-repair: 91s` in component and ship weapon stat blocks: the seconds one self-repair takes. On
+    /// in Recommended and Everything, off in Minimal. (In the name it is the tag element `repair`.)
     pub repair_time: bool,
     /// Stat lines switched off, as `<category>.<line>` (e.g. `ships.boost`, `components.signatures`).
     pub lines_off: BTreeSet<String>,
