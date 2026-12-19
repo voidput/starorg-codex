@@ -2164,3 +2164,165 @@ fn a_failing_removal_is_tried_again_at_retry_not_at_each_status_poll() {
         "not tried at Retry"
     );
 }
+
+/// The same account as [`TOKEN`], another signature: a renewed token.
+const RENEWED: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDAwMDAwMDAwMDAwMDAwMDEiLCJuYW1lIjoiVGVzdCBQaWxvdCIsImlhdCI6MSwiZXhwIjo0MTAyNDQ0ODAwLCJhdXRoIjoxLCJ0eXAiOiJjbGllbnQifQ.c3ludGhldGljLXJlbmV3ZWQ";
+
+/// A renewal that returns [`RENEWED`] (or fails, `ok: false`) and then waits at a [`Gate`]
+/// (once armed): its answer is on the way.
+struct RenewAuth {
+    gate: Gate,
+    ok: bool,
+    refreshed: std::sync::atomic::AtomicU32,
+}
+
+impl RenewAuth {
+    fn new(ok: bool) -> Arc<Self> {
+        Arc::new(Self {
+            gate: Gate::default(),
+            ok,
+            refreshed: Default::default(),
+        })
+    }
+}
+
+impl RelayAuth for RenewAuth {
+    fn sign_in(
+        &self,
+        relay: &RelayAddress,
+        open: &dyn Fn(&str) -> Result<(), String>,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<TokenGrant, SignInFail> {
+        FakeAuth::default().sign_in(relay, open, cancel)
+    }
+
+    fn refresh(&self, relay: &RelayAddress, _token: &ClientToken) -> Result<TokenGrant, String> {
+        self.refreshed.fetch_add(1, Ordering::SeqCst);
+        self.gate.pass();
+        if !self.ok {
+            return Err("synthetic: the relay refused the renewal".into());
+        }
+        Ok(TokenGrant {
+            token: ClientToken::parse(RENEWED).unwrap().for_relay(relay),
+            exp: 4_102_444_800,
+            refresh_until: 4_102_444_800,
+            id: "100000000000000001".into(),
+            name: "Test Pilot".into(),
+        })
+    }
+}
+
+fn renew_host(
+    ok: bool,
+) -> (
+    RelayHost,
+    FakeRelay,
+    Arc<RenewAuth>,
+    Arc<crate::tokens::MemoryStore>,
+) {
+    let relay = FakeRelay::default();
+    let auth = RenewAuth::new(ok);
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        auth: auth.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    (h, relay, auth, tokens)
+}
+
+fn running(h: &RelayHost) -> (u64, RelayAddress, ClientToken) {
+    let s = h.state();
+    let r = s.run.as_ref().expect("a publisher");
+    (r.epoch, r.relay.clone(), r.token.clone())
+}
+
+#[test]
+fn a_renewal_that_outlives_its_publisher_reaches_the_next_one() {
+    let (h, relay, auth, tokens) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    // A settings change restarts the publisher meanwhile, on the token kept (the old one).
+    save(&h, settings(true, RELAY, "beta", ship()), Some(PASSWORD));
+    let (next, addr, _) = running(&h);
+    assert_ne!(next, epoch, "not restarted");
+    release.send(()).unwrap();
+    renewal.join().unwrap();
+    let renewed = ClientToken::parse(RENEWED).unwrap().for_relay(&addr);
+    let kept = tokens.get(Slot::RelayToken).unwrap().unwrap().0;
+    assert!(kept.contains(RENEWED), "the renewal was not kept");
+    let (epoch, _, now) = running(&h);
+    assert_eq!(epoch, next);
+    assert!(now == renewed, "the running publisher keeps the old token");
+    assert_eq!(relay.seen().tokens, 1);
+}
+
+#[test]
+fn a_renewal_sends_nothing_once_its_publisher_is_gone() {
+    let (h, _relay, auth, _) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    h.sign_out().unwrap();
+    h.renew(epoch, &addr, &token);
+    assert_eq!(
+        auth.refreshed.load(Ordering::SeqCst),
+        0,
+        "a request after Sign out"
+    );
+    let (h, _relay, auth, _) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    h.drop_publisher();
+    h.renew(epoch, &addr, &token);
+    assert_eq!(
+        auth.refreshed.load(Ordering::SeqCst),
+        0,
+        "a request after the stop"
+    );
+    assert!(!h.state().renewing);
+}
+
+#[test]
+fn a_renewal_failing_after_sign_out_leaves_the_card_signed_out() {
+    let (h, _relay, auth, _) = renew_host(false);
+    let (epoch, addr, token) = running(&h);
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    h.sign_out().unwrap();
+    h.take_log();
+    release.send(()).unwrap();
+    renewal.join().unwrap();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert_eq!(s.sign_in.error, None, "an error on a signed-out card");
+    assert!(
+        !h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn || m.contains("sign in again")),
+        "a warning on a signed-out card"
+    );
+}
+
+#[test]
+fn never_two_renewals_at_once() {
+    let (h, relay, auth, _) = renew_host(true);
+    until("connected", || {
+        matches!(h.status().publisher, Status::Connected { .. })
+    });
+    // A renewal of an earlier publisher is still on its way.
+    h.state().renewing = true;
+    relay.set_status(Status::NeedsSignIn);
+    until("seen", || h.status().publisher == Status::NeedsSignIn);
+    assert_eq!(h.inner.renews.load(Ordering::SeqCst), 0, "a second renewal");
+    assert!(!h.state().refresh_tried, "its one try used up");
+    // That one is done: the next ask renews.
+    h.state().renewing = false;
+    relay.set_status(Status::NeedsSignIn);
+    until("renewal", || auth.refreshed.load(Ordering::SeqCst) == 1);
+}

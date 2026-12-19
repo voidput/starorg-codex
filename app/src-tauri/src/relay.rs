@@ -521,6 +521,9 @@ struct State {
     signin_error: Option<String>,
     /// A renewal was tried for the current token (one try, then the user is asked).
     refresh_tried: bool,
+    /// A renewal thread is on its way ([`RelayHost::renew`]): never two at once, also across
+    /// a publisher restart.
+    renewing: bool,
     log: Vec<(LogLevel, String)>,
     /// Counts the changes of what [`RelayHost::reconcile`] reads: the stream (`live`), the
     /// Live telemetry switch, and every reconcile asked for (a caller asks after it changed
@@ -686,6 +689,7 @@ impl RelayHost {
                     cancel: Arc::new(AtomicBool::new(false)),
                     signin_error: None,
                     refresh_tried: false,
+                    renewing: false,
                     log: Vec::new(),
                     inputs: 0,
                     ended: 0,
@@ -1526,8 +1530,9 @@ impl RelayHost {
                 .claims()
                 .is_some_and(|c| c.exp > 0 && now_s() + REFRESH_AHEAD_S >= c.exp);
             let asks = matches!(changed, Some(Status::NeedsSignIn));
-            if (asks || expiring) && !s.refresh_tried {
+            if (asks || expiring) && !s.refresh_tried && !s.renewing {
                 s.refresh_tried = true;
+                s.renewing = true;
                 let run = s.run.as_ref().expect("checked above");
                 refresh = Some((run.relay.clone(), run.token.clone()));
             }
@@ -1592,26 +1597,50 @@ impl RelayHost {
         // On its own thread: a renewal blocks (up to the sign-in's HTTP timeout), and the
         // watcher must keep looking meanwhile (the end of the grace time never waits for it).
         // What it brings back is kept only through the checks of [`Self::renew`].
-        if let Some((relay, token)) = refresh
-            && self.state().run.as_ref().is_some_and(|r| r.epoch == epoch)
-        {
+        if let Some((relay, token)) = refresh {
             let me = self.clone();
             #[cfg(test)]
             self.inner.renews.fetch_add(1, Ordering::SeqCst);
-            let _ = std::thread::Builder::new()
+            let spawned = std::thread::Builder::new()
                 .name("starorg-relay-renew".into())
                 .spawn(move || me.renew(epoch, &relay, &token));
+            if spawned.is_err() {
+                self.state().renewing = false;
+            }
         }
         true
     }
 
-    /// One renewal of `token`; the new token goes to publisher `epoch` and the keyring, but
-    /// only while the keyring still holds `token`: a Sign out (or another token) that landed
-    /// while the renewal was on its way is never undone.
+    /// One renewal of `token` for publisher `epoch`. Nothing is sent once that publisher is
+    /// gone (stopped, signed out, closing; checked at the thread's start). The new token goes to
+    /// the keyring only while the keyring still holds `token`: a Sign out (or another token)
+    /// that landed while the renewal was on its way is never undone. It goes to the publisher
+    /// running now when that one still uses `token` (publisher `epoch`, or the one a settings
+    /// change started meanwhile on the token kept). Only then does it touch the sign-in state
+    /// (the one try, the error), never on a card signed out meanwhile.
     fn renew(&self, epoch: u64, relay: &RelayAddress, token: &ClientToken) {
+        /// Ends [`State::renewing`], however the renewal ends.
+        struct Done<'a>(&'a RelayHost);
+        impl Drop for Done<'_> {
+            fn drop(&mut self) {
+                self.0.state().renewing = false;
+            }
+        }
+        let _done = Done(self);
         if !self.available() {
             return;
         }
+        {
+            let s = self.state();
+            if s.closed || !s.run.as_ref().is_some_and(|r| r.epoch == epoch) {
+                return;
+            }
+        }
+        let uses = |s: &State| {
+            s.run
+                .as_ref()
+                .is_some_and(|r| r.epoch == epoch || r.token == *token)
+        };
         match self.deps().auth.refresh(relay, token) {
             Ok(grant) => {
                 let stored = self.store_token_if(&grant.token, relay, false, |_, kept| {
@@ -1628,12 +1657,13 @@ impl RelayHost {
                     );
                     return;
                 }
-                if let Some(run) = s.run.as_mut().filter(|r| r.epoch == epoch) {
+                if !s.closed && uses(&s) {
+                    let run = s.run.as_mut().expect("checked by uses");
                     run.port.set_token(grant.token.clone());
                     run.token = grant.token;
+                    s.refresh_tried = false;
+                    s.signin_error = None;
                 }
-                s.refresh_tried = false;
-                s.signin_error = None;
                 match stored {
                     Ok(_) => s.note(
                         LogLevel::Info,
@@ -1647,6 +1677,16 @@ impl RelayHost {
             }
             Err(e) => {
                 let mut s = self.state();
+                if !uses(&s) {
+                    s.note(
+                        LogLevel::Info,
+                        format!(
+                            "Telemetry relay: a renewal of the sign-in to {} failed after sharing stopped ({e})",
+                            relay.host()
+                        ),
+                    );
+                    return;
+                }
                 s.signin_error = Some(e.clone());
                 s.note(
                     LogLevel::Warn,
