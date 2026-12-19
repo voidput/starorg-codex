@@ -118,11 +118,11 @@ test('pasted tokens: checked, bound to the relay, never answered back', async ()
   assert.ok(!JSON.stringify([s, log]).includes(TOKEN.split('.')[1]));
   const out = (await h.relay_sign_out(none)) as RelayStatus;
   assert.equal(out.sign_in.signed_in, false);
-  // Switching off forgets the sign-in.
+  // Stopping keeps the sign-in; only Sign out removes it.
   await h.relay_sign_in(none);
   await h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]) }, password: null } });
   const off = (await h.set_relay_settings({ req: { settings: { enabled: false, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]) }, password: null } })) as RelayStatus;
-  assert.equal(off.sign_in.signed_in, false);
+  assert.equal(off.sign_in.signed_in, true);
 });
 
 test('the samples carry no secret', () => {

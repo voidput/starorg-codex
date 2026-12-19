@@ -272,8 +272,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       }
       settings = { enabled: s.enabled, address: origin, room, member_name: member, groups };
       if (before.enabled && !settings.enabled) {
-        token = null;
-        ctx.log('Telemetry relay: sharing off; the relay sign-in was removed');
+        ctx.log('Telemetry relay: sharing off; the relay sign-in is kept');
       } else if (!before.enabled && settings.enabled) {
         ctx.log(`Telemetry relay: sharing on (groups: ${GROUPS.filter((g) => groups[g]).join(', ')})`);
       }

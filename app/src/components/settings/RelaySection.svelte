@@ -98,7 +98,7 @@
   async function setEnabled(on: boolean) {
     if (!(await save({ enabled: on }, 'other'))) return;
     if (on) toast('success', 'Relay sharing on', 'Data is sent only while the game streams, with the groups you chose.');
-    else toast('success', 'Relay sharing off', 'Nothing is sent. The relay sign-in was removed from this computer.');
+    else toast('success', 'Relay sharing off', 'Nothing is sent. You stay signed in to the relay.');
   }
 
   function setGroup(g: RelayGroup, on: boolean) {
@@ -152,7 +152,7 @@
         </span>
         <span class="text-muted-foreground text-[12px]">
           {#if st.settings.enabled}
-            Sends only the groups turned on below, only while the game streams. Stopping also removes the relay sign-in from this computer.
+            Sends only the groups turned on below, only while the game streams. Stopping keeps you signed in; Sign out removes the sign-in.
           {:else}
             Nothing is sent. Starting sends only the groups you turn on below, only while the game streams.
           {/if}

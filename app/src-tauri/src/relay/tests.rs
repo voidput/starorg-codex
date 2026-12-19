@@ -527,10 +527,12 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
     assert!(t.contains(TOKEN) && t.contains(ORIGIN));
     let (d, _) = tokens.get(Slot::RelayDoor).unwrap().unwrap();
     assert!(d.contains(INVITE) && d.contains("alpha"));
-    // Switching off forgets the token.
+    // Stopping keeps the sign-in; only Sign out removes the token.
     save(&h, settings(false, RELAY, "alpha", ship()), None);
+    assert!(tokens.get(Slot::RelayToken).unwrap().is_some());
+    assert!(h.status().sign_in.signed_in);
+    assert!(!h.sign_out().unwrap().sign_in.signed_in);
     assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
-    assert!(!h.status().sign_in.signed_in);
 }
 
 #[test]

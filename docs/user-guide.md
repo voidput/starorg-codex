@@ -1011,7 +1011,7 @@ PC, and a counter the frames sent. Other players' names, your wallet, ids, the s
 shard, and game actions are never sent.
 
 The token and the room password stay in your system's keyring, tied to that relay and room.
-**Sign out**, or turning the relay switch off, forgets the token. A short loss of the game's
+**Sign out** forgets the token; **Stop sharing** keeps it. A short loss of the game's
 service keeps the connection for about 15 seconds; longer, or closing the stream or the app,
 ends it.
 

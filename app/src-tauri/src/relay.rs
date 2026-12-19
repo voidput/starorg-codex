@@ -1206,15 +1206,9 @@ impl RelayHost {
             .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))?;
         let mut lines = Vec::new();
         if before.enabled && !prefs.enabled {
-            // The switch off forgets the sign-in (spec: cleared by Sign out and by the switch).
-            // A sign-in still waiting in the browser must not store a token after this.
-            self.state().cancel.store(true, Ordering::Relaxed);
-            lines.push(match self.delete_slot(Slot::RelayToken) {
-                Ok(()) => "Telemetry relay: sharing off; the relay sign-in was removed".to_string(),
-                Err(_) => "Telemetry relay: sharing off; the relay sign-in could not be removed \
-                           (use Sign out)"
-                    .to_string(),
-            });
+            // Stopping keeps the sign-in (sharing is started and stopped often; only Sign out
+            // removes the token).
+            lines.push("Telemetry relay: sharing off; the relay sign-in is kept".to_string());
         } else if !before.enabled && prefs.enabled {
             lines.push(format!(
                 "Telemetry relay: sharing on (groups: {})",

@@ -78,8 +78,8 @@ relay code in this repository.
   (`/auth/login?port=&state=&challenge=`, then `/auth/exchange`) in the system browser,
   with pasting a client token as the fallback. Never a token inside a link. The sign-in
   step says that others in the room see the Discord user id and server nickname. The token is kept in the OS
-  keyring, never in `config.toml`, and is cleared by "Sign out" and by turning the switch
-  off.
+  keyring, never in `config.toml`, and is cleared by "Sign out" only (changed 2026-12-18: stopping sharing
+  keeps it, because sharing is started and stopped often).
 - **Room**: name and password typed by the user; the password is kept with the token.
 - **Seen before it is sent**: the settings section shows the next frame as it would go
   out, and a counter of frames sent this session.
@@ -165,7 +165,7 @@ must be checked before anything ships, because the relay already emits this name
   true and non-empty keys are written, no secret ever.
 - The token and the room door (password or invite) in the keyring (`crate::tokens`
   `Slot::RelayToken`, `Slot::RelayDoor`), each a JSON record bound to the relay origin (and
-  room). Turning the switch off deletes the token; the door is kept.
+  room). Stopping sharing keeps the token and the door; Sign out deletes the token.
 - `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
   on, a live game stream is connected, the switch is on, the address is valid, a room and its
   door are kept, a token for that relay is kept and a sending group is on. The room door was
