@@ -13,7 +13,9 @@
    * choice: "Record sessions", "Read Game.log events" (the channel's own Game.log on this
    * computer, for the Events and Sessions panels) and, under it, "People" (the handles Game.log
    * names, memory only) and "Shard history" (the shards joined, in a file in the app's data
-   * folder, with the channel's logbackups read in: the one that writes, so its own switch).
+   * folder, with the channel's logbackups read in: the one that writes, so its own switch)
+   * and "Missions" (the contracts Game.log names, for the Missions and Mission stats panels;
+   * the ended ones saved to the mission history, with the channel's logbackups read in).
    * None changes USER.cfg or sends anything.
    */
   import Copy from '@lucide/svelte/icons/copy';
@@ -233,7 +235,7 @@
             hint={`While the Live telemetry screen is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. ${GAMELOG_LOCAL}`}
             checked={st.settings.gamelog}
             disabled={telemetry.busy}
-            onchange={(v) => void save({ gamelog: v, people: v ? st.settings.people : false, sessions: v ? st.settings.sessions : false })}
+            onchange={(v) => void save({ gamelog: v, people: v ? st.settings.people : false, sessions: v ? st.settings.sessions : false, missions: v ? st.settings.missions : false })}
           />
           <SwitchRow
             id="tele-people"
@@ -254,6 +256,16 @@
             checked={st.settings.gamelog && st.settings.sessions}
             disabled={telemetry.busy || !st.settings.gamelog}
             onchange={(v) => void save({ sessions: v })}
+          />
+          <SwitchRow
+            id="tele-missions"
+            size="sm"
+            class="pl-6"
+            label="Missions"
+            hint={`Also follows the contracts Game.log names: accepted, shared by someone else, completed, failed, abandoned or withdrawn. The Missions panel shows the open ones, cooldowns, this session's earnings and server health; Mission stats sums up the history. Each contract that ends is saved as one row in a small file on this computer, and older logs in logbackups are read in once (Settings -> Storage counts it and can clear it); the game's mission ids, contract titles (a title can name a player) and money are never saved; titles and wallet changes stay in memory for this session only. Game data has no time limits for contracts yet, so an open contract ends only when Game.log ends it, when you leave the server, or after 12 hours. ${GAMELOG_LOCAL}`}
+            checked={st.settings.gamelog && st.settings.missions}
+            disabled={telemetry.busy || !st.settings.gamelog}
+            onchange={(v) => void save({ missions: v })}
           />
         </div>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2">

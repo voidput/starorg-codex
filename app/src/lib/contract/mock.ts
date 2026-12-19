@@ -28,8 +28,9 @@
  * `&bpnotice=1` (two characters share a name: the notice).
  * Memory limit: `&memory=1.5` (that limit in GB instead of the default).
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
- * (game actions allowed too), `&telemetry=gamelog` (Game.log events and People on too); the
- * stream is the synthetic generator (mock-telemetry.ts).
+ * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
+ * People, Shard history and Missions on too; `&missions=empty|busy|bad` picks a Missions panel
+ * state); the stream is the synthetic generator (mock-telemetry.ts).
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -49,11 +50,13 @@ import { createAssetMock, type AssetMockData } from './mock-assets';
 import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
-import { createTelemetryMock } from './mock-telemetry';
+import { createTelemetryMock, MISSIONS_DEMO_STATES, type MissionsDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 
 const clone = <X>(x: X): X => structuredClone(x);
+/** `?missions=<state>`: one of MISSIONS_DEMO_STATES, else none. */
+const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as MissionsDemo) : null;
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   profile_schema: T.ProfileSchema;
@@ -108,6 +111,12 @@ const SAMPLES = samples as unknown as {
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_gamelog: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
+  /** Absent from samples written before the missions command. */
+  telemetry_missions?: T.MissionsView | null;
+  /** The same with a tracked contract and game data joined (absent before that step). */
+  telemetry_missions_joined?: T.MissionsView | null;
+  /** Absent from samples written before the mission cooldowns command. */
+  telemetry_mission_cooldowns?: T.MissionCooldowns | null;
   /** Absent from samples written before the control-states command. */
   telemetry_control_states?: T.TelemetryControlStates;
   relay_status: T.RelayStatus;
@@ -867,14 +876,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, controlStates: SAMPLES.telemetry_control_states },
+    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')) },
     { fail: (c, m) => fail(c, m), log: (m, ch) => addLog('info', null, ch, m) },
   );
+  // `&telemetry=missions` (or `gamelog`) also turns on Game.log events and Missions;
+  // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES).
   const teleParam = params.get('telemetry');
-  if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog') {
+  if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
-    const gamelog = teleParam === 'gamelog';
-    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog }, replace_other: false } });
+    const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
+    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
   }
 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the

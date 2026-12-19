@@ -29,8 +29,17 @@
 //!   twice a second. "People" (another switch, off) adds the handles Game.log names, memory
 //!   only; `telemetry_people_clear` forgets them. "Shard history" (another switch, off) keeps
 //!   the shards joined in a file in the data folder and reads `logbackups/` in;
-//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good. Nothing
-//!   about any of them goes to the network.
+//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good.
+//!   "Missions" (another switch, off) follows the contracts Game.log names;
+//!   `telemetry_missions` reads them (no mission id, handle or wallet balance in it; with a
+//!   live stream it carries the session's wallet changes and contract payouts, memory only).
+//!   The runs that end are kept in a file in the data folder; `telemetry_mission_history` lists it,
+//!   `telemetry_mission_history_clear` empties it for good. `telemetry_mission_cooldowns` says
+//!   when the contracts you finished come back (computed on each call, nothing stored).
+//!   The missions view also carries the server health (step M8) and the run history's
+//!   revision; with "Missions" on, the channel's `logbackups/` are read into the run history.
+//!   Nothing about any of them goes to the network (the loopback bridge's `/api/missions`
+//!   serves only the server health).
 
 use super::types::*;
 use super::{BackendState, run};
@@ -40,6 +49,20 @@ pub use starorg_telemetry::controls::{
     GroupInfo as TelemetryControlGroup,
 };
 use starorg_telemetry::frames::Frame;
+pub use starorg_telemetry::gamelog::missions::cooldowns::{
+    CooldownBasis, MissionCooldown, MissionCooldowns,
+};
+pub use starorg_telemetry::gamelog::missions::details::{
+    ContractDetails, ContractRewards, CrimeStatRange, MinutesRange, MissionJoin, MissionsIndex,
+    ReputationGain, StandingNeed,
+};
+pub use starorg_telemetry::gamelog::missions::health::{HealthLevel, ServerHealth};
+pub use starorg_telemetry::gamelog::missions::tracked::{TrackedContract, TrackedMatch};
+pub use starorg_telemetry::gamelog::missions::wallet::MissionWallet;
+pub use starorg_telemetry::gamelog::missions::{
+    ActiveMission, MissionCounts, MissionLimitBasis, MissionPlace, MissionResult, MissionRun,
+    MissionSession, MissionsView,
+};
 pub use starorg_telemetry::gamelog::{GameLogView, LeftReason, Stint as TelemetryStint};
 pub use starorg_telemetry::history::{HistoryView as TelemetryHistory, Series as TelemetrySeries};
 use starorg_telemetry::live::{LinkStatus, LiveEvent};
@@ -77,6 +100,10 @@ pub struct TelemetrySettings {
     /// Counts only with `gamelog`.
     #[serde(default)]
     pub sessions: bool,
+    /// "Missions": follow the contracts Game.log names (`telemetry_missions`); the runs that
+    /// end go into the mission run history file. Counts only with `gamelog`.
+    #[serde(default)]
+    pub missions: bool,
 }
 
 impl From<starorg_core::telemetry::Settings> for TelemetrySettings {
@@ -89,6 +116,7 @@ impl From<starorg_core::telemetry::Settings> for TelemetrySettings {
             gamelog: s.gamelog,
             people: s.people,
             sessions: s.sessions,
+            missions: s.missions,
         }
     }
 }
@@ -103,6 +131,7 @@ impl From<TelemetrySettings> for starorg_core::telemetry::Settings {
             gamelog: s.gamelog,
             people: s.people,
             sessions: s.sessions,
+            missions: s.missions,
         }
     }
 }
@@ -126,6 +155,10 @@ impl TelemetrySettings {
 
     pub fn sessions_active(&self) -> bool {
         self.gamelog_active() && self.sessions
+    }
+
+    pub fn missions_active(&self) -> bool {
+        self.gamelog_active() && self.missions
     }
 }
 
@@ -277,6 +310,22 @@ pub struct TelemetrySessions {
     pub revision: u64,
     /// `logbackups/` files still to read in while the reader runs.
     pub backfill_pending: u32,
+    /// The file could not be read or written.
+    pub error: Option<String>,
+}
+
+/// The mission run history ("Missions"), newest end first. No mission id, handle, giver,
+/// shard or amount: [`MissionRun`] rows only.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TelemetryMissionHistory {
+    pub items: Vec<MissionRun>,
+    pub max_items: u32,
+    /// The history file (shown only; `None` on the mock: memory only).
+    pub path: Option<String>,
+    /// Bumped at every change.
+    pub revision: u64,
+    /// The last Clear (wall time, Unix ms): no run that ended before it comes back.
+    pub cleared_ms: Option<i64>,
     /// The file could not be read or written.
     pub error: Option<String>,
 }
@@ -751,6 +800,109 @@ pub trait TelemetryBackend {
     }
     /// After a Clear: Settings > Storage measures again, Activity notes it (real backend).
     fn telemetry_sessions_cleared(&self) {}
+    /// The contracts Game.log names, open and finished (`None` while the reader does not run
+    /// or "Missions" is off). The view is memory only; open contracts with no end line for 12 hours are
+    /// dropped on read. Its `wallet` holds the session's wallet changes and payouts from live
+    /// frames (step M7), never the balance. Laid over on each call, nothing kept (step M6): the tracked contract
+    /// of the latest live frame, then details and blueprint rewards from the streamed
+    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]).
+    fn telemetry_missions(&self) -> CmdResult<Option<MissionsView>> {
+        use starorg_telemetry::gamelog::missions::tracked;
+        let host = self.telemetry_host();
+        let Some(mut v) = host.missions_view() else {
+            return Ok(None);
+        };
+        tracked::overlay(&mut v, host.tracked_contract().as_ref());
+        // Only rows with a contract name can be joined: none, no game data read at all.
+        if v.active.iter().any(|m| m.contract.is_some())
+            && let Some(j) = self.telemetry_mission_join()
+        {
+            j.index.annotate(&mut v, j.owned.as_ref());
+        }
+        Ok(Some(v))
+    }
+    /// Game data and the owned blueprints of the streamed channel for the missions view, in
+    /// process; `None` while its game data is not loaded or cached (never an extraction).
+    fn telemetry_mission_join(&self) -> Option<MissionJoin> {
+        None
+    }
+    /// Only the streamed channel's game data index (no owned blueprints), for the titles of
+    /// history rows; `None` while its game data is not loaded or cached.
+    fn telemetry_missions_index(&self) -> Option<std::sync::Arc<MissionsIndex>> {
+        None
+    }
+    /// The mission run history, newest end first (works with the reader off too). The file
+    /// keeps no title (a toast's title can name a player): each row's title is the contract's
+    /// in-game title from the streamed channel's game data, when that is loaded.
+    fn telemetry_mission_history(&self) -> CmdResult<TelemetryMissionHistory> {
+        let mut h = self.telemetry_host().mission_history();
+        if let Some(ix) = self.telemetry_missions_index() {
+            ix.fill_titles(&mut h.items);
+        }
+        Ok(h)
+    }
+    /// Forget the whole mission run history (Settings > Storage counts the file).
+    /// Fails (nothing cleared) when the file cannot be changed: a newer format, or unreadable.
+    fn telemetry_mission_history_clear(&self) -> CmdResult<TelemetryMissionHistory> {
+        let v = self.telemetry_host().clear_mission_history().map_err(|e| {
+            AppError::new(ErrorCode::Busy, format!("Mission history not cleared: {e}"))
+        })?;
+        self.telemetry_mission_history_cleared();
+        Ok(v)
+    }
+    /// After a Clear: Settings > Storage measures again, Activity notes it (real backend).
+    fn telemetry_mission_history_cleared(&self) {}
+    /// When the contracts you finished come back on the board, from your last own run of each
+    /// (docs/plans/specs/sc-telemetry-port.md, M5; `None` while the reader does not run or
+    /// "Missions" is off). Computed on each call from the run history, the open contracts, the
+    /// streamed channel's game data, the packaged timers and `[mission_cooldowns]` in
+    /// `config.toml`; nothing is stored or sent anywhere.
+    fn telemetry_mission_cooldowns(&self) -> CmdResult<Option<MissionCooldowns>> {
+        use starorg_telemetry::gamelog::missions::cooldowns;
+        let host = self.telemetry_host();
+        let Some(missions) = host.missions_view() else {
+            return Ok(None);
+        };
+        // The history file, and the fold's newest runs not written yet (one row per key,
+        // the later end wins).
+        let mut runs: std::collections::HashMap<String, MissionRun> =
+            std::collections::HashMap::new();
+        for r in host.mission_runs().into_iter().chain(missions.recent) {
+            match runs.get(&r.key) {
+                Some(have) if have.ended_ms >= r.ended_ms => {}
+                _ => {
+                    runs.insert(r.key.clone(), r);
+                }
+            }
+        }
+        let mut runs: Vec<MissionRun> = runs.into_values().collect();
+        if let Some(ix) = self.telemetry_missions_index() {
+            ix.fill_titles(&mut runs);
+        }
+        let table = cooldowns::CooldownTable::build(
+            &cooldowns::packaged(),
+            &self.telemetry_contract_timers(),
+            &self.telemetry_cooldown_overrides(),
+        );
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        Ok(Some(cooldowns::view(&runs, &missions.active, &table, now)))
+    }
+    /// Contract timers from the streamed channel's game data, in process (empty while none
+    /// is loaded).
+    fn telemetry_contract_timers(
+        &self,
+    ) -> std::collections::BTreeMap<String, starorg_telemetry::gamelog::missions::cooldowns::Timer>
+    {
+        std::collections::BTreeMap::new()
+    }
+    /// The user's cooldown overrides, `[mission_cooldowns]` in `config.toml`.
+    fn telemetry_cooldown_overrides(
+        &self,
+    ) -> starorg_telemetry::gamelog::missions::cooldowns::Overrides {
+        starorg_telemetry::gamelog::missions::cooldowns::Overrides::new()
+    }
     /// Every mapped action's state on the latest frame (the Actions panel polls it about once
     /// a second while visible; it never rides on the frame event, being several times its
     /// size). Reading only: nothing is sent to the game.
@@ -995,6 +1147,10 @@ telemetry_commands! {
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
     telemetry_sessions_clear() -> TelemetrySessions;
+    telemetry_missions() -> Option<MissionsView>;
+    telemetry_mission_history() -> TelemetryMissionHistory;
+    telemetry_mission_history_clear() -> TelemetryMissionHistory;
+    telemetry_mission_cooldowns() -> Option<MissionCooldowns>;
     telemetry_control_states() -> TelemetryControlStates;
     telemetry_bridge_status() -> TelemetryBridgeStatus;
     telemetry_bridge_configure(req: TelemetryBridgeSettings) -> TelemetryBridgeStatus;
@@ -1054,6 +1210,10 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_people_clear",
     "telemetry_sessions",
     "telemetry_sessions_clear",
+    "telemetry_missions",
+    "telemetry_mission_history",
+    "telemetry_mission_history_clear",
+    "telemetry_mission_cooldowns",
     "telemetry_control_states",
     "telemetry_bridge_status",
     "telemetry_bridge_configure",

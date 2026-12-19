@@ -240,6 +240,7 @@ fn the_mock_stream_is_never_shared() {
             gamelog: true,
             people: false,
             sessions: false,
+            missions: false,
         },
         replace_other: false,
     })

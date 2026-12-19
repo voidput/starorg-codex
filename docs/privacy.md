@@ -23,8 +23,8 @@ no crash upload and no account of its own.**
 - None of this leaves your computer. Removing the app's folders and using **Remove** in the app
   deletes everything it made. Settings -> Storage lists what is kept where and how much: the
   extracted game data cache, WHERE TO GET datasets, UEX market data, asset exports, temporary
-  extraction folders, live telemetry schemas, recordings and session history (experimental,
-  below) and `global.ini` backups
+  extraction folders, live telemetry schemas, recordings, session history and mission history
+  (experimental, below) and `global.ini` backups
   (gzip-compressed; 5 per channel plus the newest of each of the last 3 game builds). The cache folder is capped (1 GB by default).
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
@@ -150,10 +150,11 @@ PC. Nothing leaves this PC."
   is logged or sent anywhere. The screen's graphs keep the last 10 minutes of a few values
   (speed, G, fuel, hull, shields, health, oxygen) in memory while the app runs; they are never
   written to disk. Activity notes only the switch changes (on or off, the port, whether game
-  actions are allowed, Game.log events on or off, People and Shard history on, Record sessions
+  actions are allowed, Game.log events on or off, People, Shard history and Missions on, Record sessions
   on or off), each start and stop, which cached schema a start used or why there was none (that
   reason can name the path of the game's exe), that Game.log events are being read, each
-  replay started and recording deleted (by file name), that the shard history was cleared, and
+  replay started and recording deleted (by file name), that the shard history or the mission
+  history was cleared, and
   the name and result of each game action pressed. None of these lines carries a log line,
   a shard, a handle or an address.
 - **Record sessions** (its own switch, off by default; turning on Metrics never turns it on)
@@ -216,6 +217,67 @@ PC. Nothing leaves this PC."
   closing too), are never written to a file, never go into Activity, and every handle held is
   replaced with `<handle>` in a diagnostics report. There is no online lookup of handles or
   orgs.
+- **Missions** (another switch under it, off by default) also follows the contracts Game.log
+  names: accepted, shared by someone else, completed, failed, abandoned or withdrawn, with
+  their title, contract name, giver, type and objectives, and per session how many of each,
+  how many connections dropped and how many inventory requests failed. That view stays in
+  memory while the reader runs (at most 500 finished contracts). The game's mission ids stay
+  inside the reader: each contract is known by a short code made from its id that cannot be
+  turned back into it. The player name the end, comms and inventory lines carry is never
+  read, and no amount or wallet balance is taken from them. A contract's title is kept as the
+  game wrote it, and the game can put a player's name in it (the target of a bounty, for
+  example): titles stay in memory only, for the panel, and are never written to a file. A
+  synthesised row for the tracked contract has no giver. After 5 minutes with Game.log quiet
+  and no live frame the game counts as closed and the open contracts go. None of it goes
+  into Activity or a diagnostics report, and none of it reaches the relay. The telemetry bridge serves only the server health worked out from
+  it (below).
+- **Server health** (with Missions on) is worked out from Game.log only: the share of
+  inventory requests that failed in the last 5 minutes, connections dropped in the last hour
+  and whether the backend hub link is down. It is a level, a score from 0 to 100 and up to
+  three short reasons, kept in memory only. The telemetry bridge serves it (and nothing else
+  of the missions) at `/api/missions`, for a Stream Deck key; no shard name, address or
+  disconnect reason is in it.
+- **Mission history** (written only while Missions is on): each contract that ended is saved
+  as one row in one file in the app's data folder (`telemetry/missions/runs.json`): its short
+  code, contract name and type, when it was accepted and ended, how long it took, the result
+  and whether it was someone else's contract. No mission id, title (the game's title can name
+  a player), player name, giver, shard, address, amount, payout or wallet balance is in it; a
+  title in a file written by an earlier version is dropped when the file is next read. The
+  list shows each row with the contract's in-game title from the channel's game data instead,
+  when that is on this computer. A file that cannot be read is not written over while the app
+  runs. The older logs of the channel in
+  `logbackups` (the newest 40, each read once, at most 128 MB of each) are read in the same way
+  on this computer; the file notes each one read by its name and size only, so it is not read
+  again. The same contract read again (the
+  reader starting over, the same Game.log read again) stays one row; a later end of it
+  replaces the row. At most 2000 rows and 1 MB; the oldest go first. Settings -> Storage counts
+  it; **Clear mission history** there empties it for good: the file keeps only when you
+  cleared it and the names and sizes of the older logs already read in, and no contract that
+  ended before then is added again, nor shown again in the running view. A file of a newer
+  format, or one that could not be read, is not cleared: Clear says so. Activity notes only that it was cleared. Missions off writes nothing more and
+  leaves the file as it is.
+- **Mission cooldowns** (with Missions on) are worked out each time they are asked for, from
+  the mission history, the open contracts, the channel's game data already on this computer
+  and your own `[mission_cooldowns]` entries in `config.toml`. Nothing about them is saved,
+  logged, sent to the relay or the telemetry bridge, or looked up online.
+- **Tracked contract and mission details** (with Missions on) are added to the open contracts
+  each time the view is asked for, and nothing about them is saved. The contract you track in
+  the game comes from the latest live telemetry frame (its title, objective, objective counts
+  and end time; never its giver; the game's contract id is only compared, in a one-way code, and never kept or
+  shown). Details and blueprint rewards come from the channel's game data already on this
+  computer and the owned blueprints the app already keeps for that channel: no other program
+  is run and nothing is looked up online. None of it goes into Activity, a diagnostics report,
+  the relay or the telemetry bridge.
+- **Wallet changes and payouts** (with Missions on and the game's live telemetry running) are
+  worked out from the wallet balance in each live frame and kept in memory only, for the
+  current server connection: how much came in, how much went out, the difference over time,
+  and which finished contract a rise belongs to (a rise up to 2 minutes after one of your own
+  completed contracts ended is its payout, each contract once; an estimate, as a sale or
+  refund in that window counts too). The balance itself is used
+  only to work out the next change: it is never saved, shown, logged, put in Activity or a
+  diagnostics report, or sent to the relay or the telemetry bridge. The changes and payouts
+  are not saved either (the mission history has no amount): they are gone when the app
+  closes, Missions is turned off or the reader starts over.
 
 ## Telemetry bridge (off by default)
 
@@ -248,7 +310,8 @@ are saved in `config.toml` (`[bridge]`) and it comes back at the next start.
   unlocks to local programs without any secret of their own.
 - Never served: your wallet balance and player name (both removed from every frame, always),
   the People list of handles Game.log names, the server address, port and session ids (never
-  read into the app), and the mission and stats pages. A name in the tracked mission's text
+  read into the app), the mission and stats pages, and every mission detail apart from the
+  server health. A name in the tracked mission's text
   is served, because the frame carries it.
 - While the bridge is on, the game stream keeps running with the Live telemetry screen
   closed. So, each only if its own switch is on, Telemetry relay sharing, same-PC alerts and

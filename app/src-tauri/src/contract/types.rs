@@ -2616,6 +2616,9 @@ pub enum StorageAreaId {
     /// Live telemetry (experimental): the server and shard join history from Game.log
     /// (`<data>/telemetry/sessions/`; not in the cache, bounded by its writer).
     TelemetrySessions,
+    /// Live telemetry (experimental): the finished contracts from Game.log
+    /// (`<data>/telemetry/missions/`; not in the cache, bounded by its writer).
+    TelemetryMissions,
     /// `global.ini` backups (app data folder; not in the cache, not under its cap).
     Backups,
 }
@@ -2644,7 +2647,8 @@ pub struct StorageStatus {
     /// Cache folder + backups (+ the asset cache when it is in a folder of its own).
     pub total_bytes: u64,
     /// In a fixed order: game data, WHERE TO GET, UEX, asset exports, temporary, live
-    /// telemetry schemas, live telemetry recordings, live telemetry session history, backups.
+    /// telemetry schemas, live telemetry recordings, live telemetry session history, live
+    /// telemetry mission history, backups.
     pub areas: Vec<StorageArea>,
     /// The asset cache's own cap.
     pub asset_cap_bytes: u64,
@@ -2685,6 +2689,10 @@ impl StorageStatus {
                         StorageAreaId::TelemetrySessions,
                         "Live telemetry session history",
                     ),
+                    Area::TelemetryMissions => (
+                        StorageAreaId::TelemetryMissions,
+                        "Live telemetry mission history",
+                    ),
                     Area::Backups => (StorageAreaId::Backups, "global.ini backups"),
                 };
                 StorageArea {
@@ -2694,9 +2702,10 @@ impl StorageStatus {
                     bytes: a.usage.bytes,
                     files: a.usage.files,
                     in_cache: match a.area {
-                        Area::Backups | Area::TelemetryRecordings | Area::TelemetrySessions => {
-                            false
-                        }
+                        Area::Backups
+                        | Area::TelemetryRecordings
+                        | Area::TelemetrySessions
+                        | Area::TelemetryMissions => false,
                         Area::AssetExports => assets_inside_cache,
                         _ => true,
                     },

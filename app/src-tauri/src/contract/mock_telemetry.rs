@@ -43,6 +43,8 @@ pub fn seed_recordings() -> Vec<TelemetryRecording> {
 
 /// The mock's join history file (shown only; the rows stay in memory).
 pub const SESSIONS_DIR: &str = "/synthetic/data/telemetry/sessions";
+/// Where the mock says the mission run history is (kept in memory, never written).
+pub const MISSIONS_DIR: &str = "/synthetic/data/telemetry/missions";
 
 /// Synthetic join history rows, oldest first (fixed times and fake shard ids, for the samples):
 /// a stint that dropped, a rejoin of the same shard, a shard change and a quit.
@@ -272,6 +274,37 @@ impl TelemetryBackend for MockBackend {
         &self.telemetry
     }
 
+    /// Synthetic game data for the mock's mission lines: the delivery run has a timer, the
+    /// salvage job is once only, the bounty (shared) none.
+    fn telemetry_contract_timers(
+        &self,
+    ) -> std::collections::BTreeMap<String, starorg_telemetry::gamelog::missions::cooldowns::Timer>
+    {
+        use starorg_core::model::{Contract, Wait};
+        let c = |name: &str, cooldown: Option<Wait>, respawn: Option<Wait>, once_only| Contract {
+            debug_name: name.into(),
+            cooldown,
+            respawn,
+            once_only,
+            ..Contract::default()
+        };
+        starorg_telemetry::gamelog::missions::cooldowns::gamedata_timers(&[
+            c(
+                "Mock_Delivery_Easy",
+                Some(Wait {
+                    minutes: 10.0,
+                    variation: 2.0,
+                }),
+                Some(Wait {
+                    minutes: 5.0,
+                    variation: 1.0,
+                }),
+                false,
+            ),
+            c("Mock_Salvage_Easy", None, None, true),
+        ])
+    }
+
     fn telemetry_status(&self) -> CmdResult<TelemetryStatus> {
         Ok(self.tele_status())
     }
@@ -349,8 +382,12 @@ impl TelemetryBackend for MockBackend {
         };
         if s.enabled {
             let src = s.gamelog_active().then_some(GameLogSource::Mock);
-            self.telemetry
-                .set_gamelog(src, s.people_active(), s.sessions_active());
+            self.telemetry.set_gamelog(
+                src,
+                s.people_active(),
+                s.sessions_active(),
+                s.missions_active(),
+            );
         } else {
             self.telemetry.stop();
             self.telemetry.set_record(false);
@@ -404,6 +441,7 @@ impl TelemetryBackend for MockBackend {
             s.gamelog_active().then_some(GameLogSource::Mock),
             s.people_active(),
             s.sessions_active(),
+            s.missions_active(),
         );
         Ok(self.tele_status())
     }

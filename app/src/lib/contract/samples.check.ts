@@ -240,6 +240,11 @@ interface Samples {
   telemetry_people_clear: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
   telemetry_sessions_clear: T.TelemetrySessions;
+  telemetry_missions: T.MissionsView | null;
+  telemetry_missions_joined: T.MissionsView | null;
+  telemetry_mission_history: T.TelemetryMissionHistory;
+  telemetry_mission_history_clear: T.TelemetryMissionHistory;
+  telemetry_mission_cooldowns: T.MissionCooldowns | null;
   telemetry_control_states: T.TelemetryControlStates;
   telemetry_bridge_status: T.TelemetryBridgeStatus;
   telemetry_bridge_configure: T.TelemetryBridgeStatus;

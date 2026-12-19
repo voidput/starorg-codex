@@ -303,6 +303,10 @@ struct LoadedData {
     groups: Arc<starorg_core::groups::GroupIndex>,
     /// Key owners of this build, built on the first Strings table (about 55 ms on LIVE).
     owners: std::sync::OnceLock<Arc<starorg_core::groups::owners::OwnerIndex>>,
+    /// Mission details and blueprint rewards per contract (Live telemetry "Missions"), built
+    /// on the first missions view of this build.
+    missions:
+        std::sync::OnceLock<Arc<starorg_telemetry::gamelog::missions::details::MissionsIndex>>,
     /// Group state and manufacturer names for the Strings query, made once.
     meta: strings_query::GroupMeta,
 }
@@ -318,8 +322,22 @@ impl LoadedData {
             game_data: Arc::new(l.game_data),
             groups: Arc::new(groups),
             owners: std::sync::OnceLock::new(),
+            missions: std::sync::OnceLock::new(),
             meta,
         }
+    }
+
+    fn missions_index(&self) -> Arc<starorg_telemetry::gamelog::missions::details::MissionsIndex> {
+        self.missions
+            .get_or_init(|| {
+                Arc::new(
+                    starorg_telemetry::gamelog::missions::details::MissionsIndex::build(
+                        &self.game_data,
+                        Some(&self.stock),
+                    ),
+                )
+            })
+            .clone()
     }
 
     fn owners(&self) -> &Arc<starorg_core::groups::owners::OwnerIndex> {
@@ -383,6 +401,13 @@ struct Mem {
     table_stamps: HashMap<(String, String), caches::TableStamp>,
     /// Strings queries (sorted rows and facets) per table, so paging only slices.
     strings: caches::StringsCache,
+    /// The owned blueprints the missions view joins (channel data folder, when read, the
+    /// selection): reused for `telemetry::MISSION_OWNED_TTL`.
+    mission_owned: Option<(
+        PathBuf,
+        std::time::Instant,
+        Option<starorg_core::blueprints::Selection>,
+    )>,
     /// The last install discovery, reused for a few seconds.
     installs: Option<caches::InstallsCache<Found>>,
     /// The channel `list_characters` last scanned (install id, channel) and when: the
@@ -526,6 +551,7 @@ impl RealBackend {
                 &cfg.ctx.dirs,
             )),
             Some(starorg_core::storage::telemetry_sessions_dir(&cfg.ctx.dirs)),
+            Some(starorg_core::storage::telemetry_missions_dir(&cfg.ctx.dirs)),
         );
         let relay = crate::relay::RelayHost::new(crate::relay::RelayDeps::system(
             cfg.ctx.dirs.clone(),

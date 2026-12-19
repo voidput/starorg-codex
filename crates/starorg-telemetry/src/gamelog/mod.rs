@@ -11,12 +11,16 @@
 //! - **People** ([`people`], its own switch): handles named in Game.log lines, grouped by how
 //!   they relate to you (crew, party, party?, nearby). Memory only, for the current Game.log;
 //!   never in events, the Activity log or the diagnostics text. No network lookup.
+//! - **Missions** ([`missions`], its own switch): contracts accepted, shared and finished, a
+//!   [`LineHook`] over the same lines; the runs that end go to a capped file
+//!   ([`missions::store`]) through the host. The game's mission id never leaves that module.
 //!
 //! All of it is the game's unofficial debug logging: formats change between patches, and a
 //! line we do not recognise is skipped. [`tail::Tail`] follows the file (only new bytes, a
 //! bounded read per poll, rotation and truncation detected). Tests use synthetic lines with
 //! fake ids and handles only.
 
+pub mod missions;
 pub mod mock;
 pub mod people;
 pub mod session;
@@ -172,7 +176,7 @@ impl OwnShipTest<'_> {
     }
 }
 
-/// A second fold over the same Game.log (a later missions port): it sees every line that is
+/// A second fold over the same Game.log ([`missions::SharedMissions`]): it sees every line that is
 /// not a session line (signal lines included, before the signals fold them), the events of
 /// every session line, and every reset of the log. Return `true` when its own state changed
 /// (the view is sent again).
@@ -249,6 +253,12 @@ impl GameLog {
     /// Game.log's modification time (Unix ms), from the tail.
     pub fn set_written(&mut self, ms: Option<i64>) {
         self.written_ms = ms;
+    }
+
+    /// Game.log's modification time at the last poll (Unix ms; `None` for the synthetic lines
+    /// or before the first poll).
+    pub fn written_ms(&self) -> Option<i64> {
+        self.written_ms
     }
 
     /// A new Game.log (rotation, truncation, file gone): everything starts over.

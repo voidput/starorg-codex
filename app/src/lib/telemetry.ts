@@ -233,7 +233,7 @@ export function shipLabel(name: string | null | undefined): string | null {
 }
 
 /** The screen's sections that are either a card or one row of the "Not active" list. */
-export type SectionId = 'alerts' | 'actions' | 'history' | 'gamelog' | 'recordings' | 'raw';
+export type SectionId = 'alerts' | 'actions' | 'history' | 'gamelog' | 'missions' | 'recordings' | 'raw';
 
 /** A row of the "Not active" list; `settings`: it gets a button to the Settings screen. */
 export interface InactiveRow {
@@ -248,11 +248,12 @@ const INACTIVE: Record<SectionId, Omit<InactiveRow, 'id'>> = {
   actions: { label: 'Actions', text: 'Listed once the game is read.', settings: false },
   history: { label: 'History', text: 'Fills in once frames arrive.', settings: false },
   gamelog: { label: 'Game.log events', text: 'Off. Where you are, shard, deaths and respawns.', settings: true },
+  missions: { label: 'Missions', text: 'Off. Open contracts, cooldowns, earnings and server health from Game.log.', settings: true },
   recordings: { label: 'Recordings', text: 'Record sessions is off.', settings: true },
   raw: { label: 'Raw frame', text: 'No frame yet.', settings: false },
 };
 
-const SECTION_ORDER: readonly SectionId[] = ['alerts', 'actions', 'history', 'gamelog', 'recordings', 'raw'];
+const SECTION_ORDER: readonly SectionId[] = ['alerts', 'actions', 'history', 'gamelog', 'missions', 'recordings', 'raw'];
 
 /** Which sections are cards and which are rows of the "Not active" list (each in exactly one, in screen order). */
 export function sectionPlan(s: {
@@ -263,6 +264,8 @@ export function sectionPlan(s: {
   hasFrame: boolean;
   historySamples: number;
   gamelogOn: boolean;
+  /** "Missions" on (with Game.log events). */
+  missionsOn?: boolean;
   recordOn: boolean;
   recordingCount: number;
   recordingNow: boolean;
@@ -273,6 +276,7 @@ export function sectionPlan(s: {
     actions: s.connected || s.replay || s.hasFrame,
     history: s.hasFrame || s.historySamples > 0,
     gamelog: s.gamelogOn,
+    missions: s.gamelogOn && !!s.missionsOn,
     recordings: s.recordOn || s.recordingCount > 0 || s.recordingNow || s.recordError || s.replay,
     raw: s.hasFrame,
   };

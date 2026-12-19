@@ -65,7 +65,9 @@ cargo test -p starorg-codex-app        # gpu, contract and IPC tests (mock runti
   `?theme=dark|light`, `?delay=<ms>` per mock job step,
   `?screen=<home|enhancements|strings|patches|blueprints|ships|backups|activity|settings>` (the dev
   screens `explorer|datasets|diff|files` need `&dev=1`; `&dev=open` also loads the Explorer types),
-  `?update=available|failed|skipped|store` (update banner / Settings states, `&notes=1` opens the notes). States for
+  `?update=available|failed|skipped|store` (update banner / Settings states, `&notes=1` opens the notes),
+  `?screen=telemetry&telemetry=missions` (Live telemetry with Game.log events and Missions on;
+  `&missions=empty|busy|bad` for the Missions panel's states). States for
   renders take channel names: `&running=LIVE`, `&interrupted=LIVE`, `&foreign=LIVE`,
   `&builderr=LIVE`, `&nobackups=LIVE`; also `&channels=5`, `&installs=0`, `&fail=overview`,
   `&log=empty`, `&accent=amber&palette=black`.

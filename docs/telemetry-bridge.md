@@ -75,6 +75,7 @@ D1 to D8.
 | `/api/ship` | `{class, capabilities: {class, caps} or null, gamedata: null}` for the current vehicle. |
 | `/api/ships` | `?class=CLASS` -> `{class, capabilities, gamedata: null}`, `404` when game data does not know the class. No query -> `{classes[], gamedata: null}`. |
 | `/api/alerts` | `{recent[], active[], rules[], boot, notifications}`: the last alerts, newest first (`?n=` up to 50), the ids of rules whose condition holds now, a summary of each rule, the id of this app run. While Notifications is Off, `recent` and `active` are empty. |
+| `/api/missions` | With Read Game.log events and Missions on: `{available: true, server: {health: {level, score, reasons[], inventory_fail_pct, inventory_requests, disconnects_1h, hub_down}}}`; `level` is `ok`, `degraded`, `bad` or `unknown`, `score` 0 to 100, up to three reasons. Otherwise `{available: false}`. When Game.log has been quiet for 5 minutes and no live frame comes, the game counts as closed and `level` reads `unknown` (unless a drop is in the last hour). Nothing else of the missions: no contract, run, cooldown, amount or shard name ([missions](telemetry-missions.md)). |
 
 ### Key presses: `POST /api/trigger`
 
@@ -141,7 +142,7 @@ These sc-telemetry routes answer `404` (a `POST` or `PUT` to them may answer `40
 | `/`, `/missions`, `/stats`, `/favicon.ico` | The web dashboard pages stay in sc-telemetry. |
 | `/api/session/private` | The server address, port and session ids are never read into the app. |
 | `/api/people`, `/api/people/settings`, `/api/people/cache` | Handles stay in the app's memory; there is no online org lookup. |
-| `/api/missions`, `/api/missions/ship`, `/api/stats` | Missions and stats are not ported yet (track M of the plan). |
+| `/api/missions/ship`, `/api/stats` | Mission details and stats stay in the app; only the server health of `/api/missions` is served. |
 | `/api/shield-faces` | The shield face data file is not ported. |
 | `/api/alerts/rules`, `/api/alerts/test`, `/api/alerts/mute`, `/api/alerts/audio`, `/api/alerts/audio-client` | Alerts are changed only in the app; the bridge plays no sound. |
 

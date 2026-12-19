@@ -15,7 +15,10 @@
 //! writes a file, and no handle goes into the Activity log. "Shard history" (its own switch,
 //! under Game.log events) is the one that writes: the shards joined, in
 //! `<data>/telemetry/sessions/history.json` (no address, port, session id or handle; Settings >
-//! Storage counts it), with the channel's `logbackups/` read in.
+//! Storage counts it), with the channel's `logbackups/` read in. "Missions" (its own switch)
+//! writes the contracts that ended to `<data>/telemetry/missions/runs.json` (a one-way key,
+//! the contract's name, title and type, times, result; no mission id, handle or amount;
+//! Settings > Storage counts it).
 
 use super::convert::{err, path_text};
 use super::{Found, RealBackend, io};
@@ -31,7 +34,35 @@ use starorg_telemetry::client::{LoopbackAddr, Passphrase};
 use starorg_telemetry::schema::{self, CacheKey};
 use std::sync::Arc;
 
+/// How long the owned blueprints the missions view joins are reused before they are read from
+/// disk again.
+pub const MISSION_OWNED_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
 impl RealBackend {
+    /// The owned blueprints as Apply picks them for `data` (the channel's character setting
+    /// over the stored sets; read only, no log scan), read again at most every
+    /// [`MISSION_OWNED_TTL`]. `None`: no set stored or it cannot be read.
+    fn mission_owned(&self, data: &std::path::Path) -> Option<starorg_core::blueprints::Selection> {
+        use starorg_core::blueprints;
+        if let Some((dir, at, sel)) = &self.mem().mission_owned
+            && dir == data
+            && at.elapsed() < MISSION_OWNED_TTL
+        {
+            return sel.clone();
+        }
+        let sel = if blueprints::dir(data).is_dir() {
+            let choice = starorg_core::state::ChannelState::load(data)
+                .ok()
+                .and_then(|s| s.active_character);
+            blueprints::select(data, choice.as_deref()).ok()
+        } else {
+            None
+        };
+        self.mem().mission_owned =
+            Some((data.to_path_buf(), std::time::Instant::now(), sel.clone()));
+        sel
+    }
+
     fn telemetry_settings(&self) -> Settings {
         gate::settings(&self.config())
     }
@@ -162,8 +193,12 @@ impl RealBackend {
                     f.channel(&t.channel).ok()?.dir.clone(),
                 ))
             });
-        self.telemetry
-            .set_gamelog(source, s.people_active(), s.sessions_active());
+        self.telemetry.set_gamelog(
+            source,
+            s.people_active(),
+            s.sessions_active(),
+            s.missions_active(),
+        );
     }
 
     /// The build's schema: from `<cache>/telemetry/` when there, else scanned from the exe.
@@ -242,6 +277,66 @@ impl TelemetryBackend for RealBackend {
         set.into_iter().map(str::to_owned).collect()
     }
 
+    /// Same game data source as [`Self::telemetry_ship_caps`] (loaded or cached only; the
+    /// index is built once per build), and the owned blueprints as Apply picks them: the
+    /// channel's character setting over the stored sets (read only, no log scan here).
+    /// The owned selection is read from disk at most every [`MISSION_OWNED_TTL`] per channel
+    /// data folder (the panel asks every 2 s).
+    fn telemetry_mission_join(&self) -> Option<MissionJoin> {
+        use starorg_core::enhance::owned::{NoneOwned, OwnedBlueprints};
+        let target = self.telemetry.target()?;
+        let (f, ch) = self.telemetry_target(&target).ok()?;
+        let d = self.loaded(&f, &ch, false).ok()?;
+        let data = self.data_dir(&f, &ch);
+        let owned: Box<dyn OwnedBlueprints> = match self.mission_owned(&data) {
+            Some(s) => Box::new(s),
+            None => Box::new(NoneOwned),
+        };
+        Some(MissionJoin {
+            index: d.missions_index(),
+            owned,
+        })
+    }
+
+    fn telemetry_missions_index(
+        &self,
+    ) -> Option<std::sync::Arc<starorg_telemetry::gamelog::missions::details::MissionsIndex>> {
+        let target = self.telemetry.target()?;
+        let (f, ch) = self.telemetry_target(&target).ok()?;
+        Some(self.loaded(&f, &ch, false).ok()?.missions_index())
+    }
+
+    /// Same source as [`Self::telemetry_ship_caps`]: loaded or cached game data only.
+    fn telemetry_contract_timers(
+        &self,
+    ) -> std::collections::BTreeMap<String, starorg_telemetry::gamelog::missions::cooldowns::Timer>
+    {
+        use starorg_telemetry::gamelog::missions::cooldowns::gamedata_timers;
+        let Some(target) = self.telemetry.target() else {
+            return Default::default();
+        };
+        let Ok((f, ch)) = self.telemetry_target(&target) else {
+            return Default::default();
+        };
+        let Ok(d) = self.loaded(&f, &ch, false) else {
+            return Default::default();
+        };
+        gamedata_timers(&d.game_data.contracts)
+    }
+
+    /// `[mission_cooldowns]` in `config.toml` (written by hand; Settings has no editor).
+    fn telemetry_cooldown_overrides(
+        &self,
+    ) -> starorg_telemetry::gamelog::missions::cooldowns::Overrides {
+        use starorg_telemetry::gamelog::missions::cooldowns::{CONFIG_TABLE, overrides_from_json};
+        self.config()
+            .extra
+            .get(CONFIG_TABLE)
+            .and_then(|t| serde_json::to_value(t).ok())
+            .map(|v| overrides_from_json(&v))
+            .unwrap_or_default()
+    }
+
     fn telemetry_sessions_cleared(&self) {
         self.sizes_changed();
         self.log(
@@ -249,6 +344,16 @@ impl TelemetryBackend for RealBackend {
             None,
             None,
             "Live telemetry: session history cleared",
+        );
+    }
+
+    fn telemetry_mission_history_cleared(&self) {
+        self.sizes_changed();
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            "Live telemetry: mission history cleared",
         );
     }
 
@@ -361,13 +466,18 @@ impl TelemetryBackend for RealBackend {
             channel,
             &if s.enabled {
                 format!(
-                    "Live telemetry on (127.0.0.1:{}, game actions {}, Game.log events {}{}{})",
+                    "Live telemetry on (127.0.0.1:{}, game actions {}, Game.log events {}{}{}{})",
                     s.port,
                     if s.triggers { "allowed" } else { "off" },
                     if s.gamelog { "on" } else { "off" },
                     if s.people_active() { ", people on" } else { "" },
                     if s.sessions_active() {
                         ", shard history on"
+                    } else {
+                        ""
+                    },
+                    if s.missions_active() {
+                        ", missions on"
                     } else {
                         ""
                     }
@@ -456,6 +566,7 @@ impl TelemetryBackend for RealBackend {
                 Some(GameLogSource::Channel(ch.dir.clone())),
                 s.people_active(),
                 s.sessions_active(),
+                s.missions_active(),
             );
             self.log(
                 LogLevel::Info,

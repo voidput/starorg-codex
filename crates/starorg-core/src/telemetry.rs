@@ -13,7 +13,8 @@
 //!   (read the channel's `Game.log` for events), `telemetry_people` (list the handles named
 //!   there; needs `telemetry_gamelog`) and `telemetry_sessions` ("Shard history": keep the
 //!   shards joined in a file in the data folder and read `logbackups/` in; needs
-//!   `telemetry_gamelog`).
+//!   `telemetry_gamelog`), and `telemetry_missions` (follow the contracts Game.log names,
+//!   memory only; needs `telemetry_gamelog`).
 //! - **5.0 or newer only** ([`eligible`]): PTU 5.0 today, LIVE by itself once LIVE reports 5.0.
 //!   An unknown game version is not offered.
 //! - **Loopback only** ([`endpoint`]; the client refuses any other host): nothing leaves the
@@ -43,6 +44,7 @@ const KEY_RECORD: &str = "telemetry_record";
 const KEY_GAMELOG: &str = "telemetry_gamelog";
 const KEY_PEOPLE: &str = "telemetry_people";
 const KEY_SESSIONS: &str = "telemetry_sessions";
+const KEY_MISSIONS: &str = "telemetry_missions";
 
 /// The port the game is told to use when the user sets none (`GRPC_CLIENT_SERVER_PORT`).
 pub const DEFAULT_PORT: u16 = 50051;
@@ -78,6 +80,9 @@ pub struct Settings {
     /// folder and read the channel's `logbackups/` in. The only part of the Game.log family
     /// that writes a file, so its own switch. Counts only with `gamelog` active.
     pub sessions: bool,
+    /// `telemetry_missions`: follow the contracts Game.log names (accepted, shared, finished)
+    /// in memory, for this run of the app. Counts only with `gamelog` active.
+    pub missions: bool,
 }
 
 impl Default for Settings {
@@ -90,6 +95,7 @@ impl Default for Settings {
             gamelog: false,
             people: false,
             sessions: false,
+            missions: false,
         }
     }
 }
@@ -119,6 +125,11 @@ impl Settings {
     pub fn sessions_active(&self) -> bool {
         self.gamelog_active() && self.sessions
     }
+
+    /// Missions count only while Game.log events are on.
+    pub fn missions_active(&self) -> bool {
+        self.gamelog_active() && self.missions
+    }
 }
 
 /// Read `[experimental]`; anything missing or of the wrong type is the default.
@@ -141,6 +152,7 @@ pub fn settings(cfg: &Config) -> Settings {
         gamelog: flag(KEY_GAMELOG).unwrap_or(d.gamelog),
         people: flag(KEY_PEOPLE).unwrap_or(d.people),
         sessions: flag(KEY_SESSIONS).unwrap_or(d.sessions),
+        missions: flag(KEY_MISSIONS).unwrap_or(d.missions),
     }
 }
 
@@ -168,6 +180,7 @@ pub fn set_settings(cfg: &mut Config, s: &Settings) -> Result<(), String> {
     t.insert(KEY_GAMELOG.into(), toml::Value::Boolean(s.gamelog));
     t.insert(KEY_PEOPLE.into(), toml::Value::Boolean(s.people));
     t.insert(KEY_SESSIONS.into(), toml::Value::Boolean(s.sessions));
+    t.insert(KEY_MISSIONS.into(), toml::Value::Boolean(s.missions));
     Ok(())
 }
 

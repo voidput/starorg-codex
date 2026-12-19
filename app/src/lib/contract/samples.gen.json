@@ -29321,6 +29321,14 @@
         "path": "/synthetic/data/telemetry/sessions"
       },
       {
+        "bytes": 0,
+        "files": 0,
+        "id": "telemetry-missions",
+        "in_cache": false,
+        "label": "Live telemetry mission history",
+        "path": "/synthetic/data/telemetry/missions"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -29403,6 +29411,14 @@
         "in_cache": false,
         "label": "Live telemetry session history",
         "path": "/synthetic/data/telemetry/sessions"
+      },
+      {
+        "bytes": 0,
+        "files": 0,
+        "id": "telemetry-missions",
+        "in_cache": false,
+        "label": "Live telemetry mission history",
+        "path": "/synthetic/data/telemetry/missions"
       },
       {
         "bytes": 37800000,
@@ -31934,6 +31950,7 @@
       "settings": {
         "enabled": true,
         "gamelog": false,
+        "missions": false,
         "people": false,
         "port": 50051,
         "record": false,
@@ -34584,6 +34601,314 @@
       1795123458000
     ]
   },
+  "telemetry_mission_cooldowns": {
+    "config_timers": 3,
+    "gamedata_timers": 2,
+    "items": [
+      {
+        "basis": "gamedata",
+        "contract": "Mock_Delivery_Easy",
+        "earliest_ms": 1795123676789,
+        "key": "1ad35d608dd7",
+        "last_end_ms": 1795122956789,
+        "latest_ms": 1795124036789,
+        "result": "complete",
+        "title": "Mock Delivery Run"
+      }
+    ],
+    "observed_min_samples": 3
+  },
+  "telemetry_mission_history": {
+    "cleared_ms": null,
+    "error": null,
+    "items": [
+      {
+        "accepted_ms": 1795123001789,
+        "contract": "Mock_Bounty_Medium",
+        "dur_s": 155.0,
+        "ended_ms": 1795123156789,
+        "key": "752c8e5b3c4d",
+        "mission_type": "Bounty",
+        "result": "complete",
+        "shared": true,
+        "title": null
+      },
+      {
+        "accepted_ms": 1795122756789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 200.0,
+        "ended_ms": 1795122956789,
+        "key": "1ad35d608dd7",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": null
+      }
+    ],
+    "max_items": 2000,
+    "path": null,
+    "revision": 1
+  },
+  "telemetry_mission_history_clear": {
+    "cleared_ms": 1795123456789,
+    "error": null,
+    "items": [],
+    "max_items": 2000,
+    "path": null,
+    "revision": 2
+  },
+  "telemetry_missions": {
+    "active": [
+      {
+        "accepted_ms": 1795123256789,
+        "blueprint": true,
+        "contract": "Mock_Salvage_Easy",
+        "expires_basis": "none",
+        "expires_ms": null,
+        "giver": "Salvage",
+        "key": "613513e3d228",
+        "mission_type": "Salvage",
+        "objective": "Reach the wreck",
+        "objectives_done": 0,
+        "objectives_total": 1,
+        "shared": false,
+        "title": "Mock Salvage Job",
+        "tracked": false
+      }
+    ],
+    "backfill_pending": 0,
+    "game_data": false,
+    "health": {
+      "disconnects_1h": 0,
+      "hub_down": false,
+      "inventory_fail_pct": 100.0,
+      "inventory_requests": 1,
+      "level": "ok",
+      "reasons": [],
+      "score": 100
+    },
+    "history_rev": 0,
+    "place": "pu",
+    "recent": [
+      {
+        "accepted_ms": 1795123001789,
+        "contract": "Mock_Bounty_Medium",
+        "dur_s": 155.0,
+        "ended_ms": 1795123156789,
+        "key": "752c8e5b3c4d",
+        "mission_type": "Bounty",
+        "result": "complete",
+        "shared": true,
+        "title": "Mock Bounty"
+      },
+      {
+        "accepted_ms": 1795122756789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 200.0,
+        "ended_ms": 1795122956789,
+        "key": "1ad35d608dd7",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Delivery Run"
+      }
+    ],
+    "runs_held": 2,
+    "session": {
+      "counts": {
+        "abandon": 0,
+        "accepted": 3,
+        "complete": 2,
+        "dropped": 0,
+        "expired": 0,
+        "fail": 0,
+        "inventory_failed": 1,
+        "inventory_ok": 1,
+        "withdrawn": 0
+      },
+      "game_start_ms": null,
+      "start_ms": 1795122596789
+    },
+    "tracked_contract": {
+      "ends_at_ms": null,
+      "has_details": false,
+      "matched": null,
+      "objective": null,
+      "objectives_completed": null,
+      "objectives_total": null,
+      "present": false,
+      "title": null
+    },
+    "version": 25,
+    "wallet": {
+      "income": 12500,
+      "mission_income": 12500,
+      "net": 10900,
+      "partial": true,
+      "payouts": {
+        "1ad35d608dd7": 12500
+      },
+      "series": [
+        [
+          1795122936789,
+          0
+        ],
+        [
+          1795122964789,
+          12500
+        ],
+        [
+          1795123216789,
+          10900
+        ]
+      ],
+      "spent": 1600
+    }
+  },
+  "telemetry_missions_joined": {
+    "active": [
+      {
+        "accepted_ms": 1795123256789,
+        "blueprint": true,
+        "contract": "Mock_Salvage_Easy",
+        "details": {
+          "cooldown_min": {
+            "max": 35.0,
+            "min": 25.0
+          },
+          "crime_stat": {
+            "max": 1.0,
+            "min": 0.0
+          },
+          "item_rewards": 0,
+          "min_standing": null,
+          "once_only": false,
+          "reputation": [
+            {
+              "amount": 150.0,
+              "faction": "factionreputation_mock_salvage",
+              "label": "Mock Salvage"
+            }
+          ],
+          "respawn_min": {
+            "max": 5.0,
+            "min": 5.0
+          },
+          "systems": [
+            "Stanton"
+          ]
+        },
+        "expires_basis": "game",
+        "expires_ms": 1795125256789,
+        "giver": "Salvage",
+        "key": "613513e3d228",
+        "mission_type": "Salvage",
+        "objective": "Reach the wreck",
+        "objectives_done": 0,
+        "objectives_total": 2,
+        "rewards": {
+          "missing": [
+            "Mock Tractor Beam"
+          ],
+          "owned": 1,
+          "owned_known": true,
+          "total": 2,
+          "unsure": 0
+        },
+        "shared": false,
+        "title": "Mock Salvage Job",
+        "tracked": true
+      }
+    ],
+    "backfill_pending": 0,
+    "game_data": true,
+    "health": {
+      "disconnects_1h": 0,
+      "hub_down": false,
+      "inventory_fail_pct": 100.0,
+      "inventory_requests": 1,
+      "level": "ok",
+      "reasons": [],
+      "score": 100
+    },
+    "history_rev": 0,
+    "place": "pu",
+    "recent": [
+      {
+        "accepted_ms": 1795123001789,
+        "contract": "Mock_Bounty_Medium",
+        "dur_s": 155.0,
+        "ended_ms": 1795123156789,
+        "key": "752c8e5b3c4d",
+        "mission_type": "Bounty",
+        "result": "complete",
+        "shared": true,
+        "title": "Mock Bounty"
+      },
+      {
+        "accepted_ms": 1795122756789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 200.0,
+        "ended_ms": 1795122956789,
+        "key": "1ad35d608dd7",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Delivery Run"
+      }
+    ],
+    "runs_held": 2,
+    "session": {
+      "counts": {
+        "abandon": 0,
+        "accepted": 3,
+        "complete": 2,
+        "dropped": 0,
+        "expired": 0,
+        "fail": 0,
+        "inventory_failed": 1,
+        "inventory_ok": 1,
+        "withdrawn": 0
+      },
+      "game_start_ms": null,
+      "start_ms": 1795122596789
+    },
+    "tracked_contract": {
+      "ends_at_ms": 1795125256789,
+      "has_details": true,
+      "matched": "title",
+      "objective": "Reach the wreck",
+      "objectives_completed": 0,
+      "objectives_total": 2,
+      "present": true,
+      "title": "Mock Salvage Job"
+    },
+    "version": 25,
+    "wallet": {
+      "income": 12500,
+      "mission_income": 12500,
+      "net": 10900,
+      "partial": true,
+      "payouts": {
+        "1ad35d608dd7": 12500
+      },
+      "series": [
+        [
+          1795122936789,
+          0
+        ],
+        [
+          1795122964789,
+          12500
+        ],
+        [
+          1795123216789,
+          10900
+        ]
+      ],
+      "spent": 1600
+    }
+  },
   "telemetry_people_clear": null,
   "telemetry_record": {
     "channels": [
@@ -34690,6 +35015,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": true,
@@ -34858,6 +35184,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -34980,6 +35307,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -35189,6 +35517,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -35306,6 +35635,7 @@
     "settings": {
       "enabled": false,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,
@@ -35420,6 +35750,7 @@
     "settings": {
       "enabled": true,
       "gamelog": false,
+      "missions": false,
       "people": false,
       "port": 50051,
       "record": false,

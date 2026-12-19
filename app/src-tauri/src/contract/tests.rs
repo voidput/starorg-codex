@@ -348,6 +348,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::Telemetry,
             StorageAreaId::TelemetryRecordings,
             StorageAreaId::TelemetrySessions,
+            StorageAreaId::TelemetryMissions,
             StorageAreaId::Backups,
         ]
     );
@@ -382,9 +383,18 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
         .find(|a| a.id == StorageAreaId::TelemetrySessions)
         .unwrap();
     assert!(!sessions.in_cache && sessions.files == 1);
+    let missions = s
+        .areas
+        .iter()
+        .find(|a| a.id == StorageAreaId::TelemetryMissions)
+        .unwrap();
+    assert!(
+        !missions.in_cache && missions.files == 0,
+        "nothing written yet"
+    );
     assert_eq!(
         s.total_bytes,
-        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes
+        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes
     );
 }
 

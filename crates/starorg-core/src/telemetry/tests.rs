@@ -22,6 +22,7 @@ fn settings_default_off_and_round_trip() {
     assert_eq!(settings(&cfg), Settings::default());
     assert!(!settings(&cfg).enabled && !settings(&cfg).triggers && !settings(&cfg).record);
     assert!(!settings(&cfg).gamelog && !settings(&cfg).people && !settings(&cfg).sessions);
+    assert!(!settings(&cfg).missions);
     assert_eq!(settings(&cfg).port, DEFAULT_PORT);
 
     cfg.extra = toml::from_str("[experimental]\nother = \"kept\"\n").unwrap();
@@ -33,6 +34,7 @@ fn settings_default_off_and_round_trip() {
         gamelog: true,
         people: true,
         sessions: true,
+        missions: true,
     };
     set_settings(&mut cfg, &s).unwrap();
     let text = toml::to_string(&cfg).unwrap();
@@ -49,6 +51,15 @@ fn settings_default_off_and_round_trip() {
     );
     assert!(s.record_active());
     assert!(s.sessions_active());
+    assert!(s.missions_active());
+    assert!(
+        !Settings {
+            gamelog: false,
+            ..s
+        }
+        .missions_active(),
+        "missions ride on Game.log events"
+    );
     // The shard history rides on Game.log events, never on Metrics alone.
     assert!(
         !Settings {

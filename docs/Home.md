@@ -16,6 +16,7 @@ updated: 2026-11-29
 - [[telemetry-alerts|Live telemetry alerts: rules, when they fire, what differs from sc-telemetry]] ([plain](telemetry-alerts.md))
 - [[telemetry-controls|Live telemetry control states: the action-state map, what a button shows, ship capabilities]] ([plain](telemetry-controls.md))
 - [[telemetry-bridge|Telemetry bridge: the local HTTP routes the app serves, and the ones it does not]] ([plain](telemetry-bridge.md))
+- [[telemetry-missions|Live telemetry missions: contracts, cooldowns, earnings, server health and stats]] ([plain](telemetry-missions.md))
 - [[uninstall|Uninstall: back to stock, remove, delete data]] ([plain](uninstall.md))
 
 ## Maintainers

@@ -6,6 +6,7 @@
    */
   import Bell from '@lucide/svelte/icons/bell';
   import Braces from '@lucide/svelte/icons/braces';
+  import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import ChartLine from '@lucide/svelte/icons/chart-line';
   import Disc from '@lucide/svelte/icons/disc';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
@@ -16,7 +17,7 @@
 
   let { rows, onsettings }: { rows: InactiveRow[]; onsettings: () => void } = $props();
 
-  const icons = { alerts: Bell, actions: Zap, history: ChartLine, gamelog: ScrollText, recordings: Disc, raw: Braces } satisfies Record<SectionId, unknown>;
+  const icons = { alerts: Bell, actions: Zap, history: ChartLine, gamelog: ScrollText, missions: ClipboardList, recordings: Disc, raw: Braces } satisfies Record<SectionId, unknown>;
   const list = $derived(Array.isArray(rows) ? rows : []);
 </script>
 

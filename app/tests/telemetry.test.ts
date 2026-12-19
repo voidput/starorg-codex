@@ -62,7 +62,7 @@ import {
 } from '../src/lib/telemetry.ts';
 import type { TelemetryControlGroup, TelemetryControlState } from '../src/lib/contract/telemetry.ts';
 import { createTelemetryMock, mockFrame, stamp, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
-import type { CvarState, LinkStatus, GameLogView, TelemetryActions, TelemetrySessions, TelemetryEvent, TelemetryHistory, TelemetryRecordings, TelemetryStatus, TelemetryTriggerResult } from '../src/lib/contract/telemetry.ts';
+import type { CvarState, LinkStatus, GameLogView, MissionCooldowns, MissionsView, TelemetryMissionHistory, TelemetryActions, TelemetrySessions, TelemetryEvent, TelemetryHistory, TelemetryRecordings, TelemetryStatus, TelemetryTriggerResult } from '../src/lib/contract/telemetry.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const frameEv = samples.telemetry_event_frame as TelemetryEvent;
@@ -216,10 +216,10 @@ test('the inspector cuts long frames and follows at most once a second', () => {
   assert.equal(g(), true);
 });
 
-function mock() {
+function mock(extra: Partial<TelemetryMockData> = {}) {
   const ticks: (() => void)[] = [];
   const logs: string[] = [];
-  const data: TelemetryMockData = { status: samples.telemetry_status, actions: samples.telemetry_actions, frame: frameEv, recordings: samples.telemetry_recordings, alerts: samples.telemetry_alerts, gamelog: samples.telemetry_gamelog, sessions: samples.telemetry_sessions, controlStates: samples.telemetry_control_states };
+  const data: TelemetryMockData = { status: samples.telemetry_status, actions: samples.telemetry_actions, frame: frameEv, recordings: samples.telemetry_recordings, alerts: samples.telemetry_alerts, gamelog: samples.telemetry_gamelog, sessions: samples.telemetry_sessions, missions: samples.telemetry_missions, controlStates: samples.telemetry_control_states, ...extra };
   const m = createTelemetryMock(data, {
     fail: (c, msg) => {
       throw new Fail(c, msg);
@@ -240,7 +240,7 @@ function mock() {
 
 const ptu = { install: 'inst-7f3a', channel: 'PTU' };
 const live = { install: 'inst-7f3a', channel: 'LIVE' };
-const on = (triggers: boolean, gamelog = false, people = false, sessions = false) => ({ enabled: true, port: 50051, triggers, record: false, gamelog, people, sessions });
+const on = (triggers: boolean, gamelog = false, people = false, sessions = false, missions = false) => ({ enabled: true, port: 50051, triggers, record: false, gamelog, people, sessions, missions });
 
 test('the TS mock starts off, offers PTU only and answers like the Rust mock', async () => {
   const { h } = mock();
@@ -283,7 +283,7 @@ test('the TS mock streams synthetic frames, and presses flip the lights', async 
   tick();
   assert.equal(events.at(-1)!.frame!.snapshot.ship!.lights, false);
   // Off stops the stream and releases the lines.
-  const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 50051, triggers: false, record: false, gamelog: false, people: false, sessions: false }, replace_other: false } });
+  const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 50051, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false }, replace_other: false } });
   assert.equal(off.status.streaming, null);
   assert.equal(ticks.length, 0);
 });
@@ -541,6 +541,81 @@ test('the TS mock sends Game.log only with its switch, and people only with thei
   assert.equal(await h.telemetry_people_clear({}), null);
 });
 
+test('the TS mock answers missions only with Game.log events and their own switch', async () => {
+  const { h } = mock();
+  const view = samples.telemetry_missions as MissionsView;
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false, true), replace_other: false } });
+  await h.telemetry_start({ req: ptu });
+  assert.equal(await h.telemetry_missions({}), null, 'off by default');
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false, true, false, false, true), replace_other: false } });
+  const v = await h.telemetry_missions({});
+  assert.ok(v);
+  assert.equal(v.active.length, view.active.length);
+  assert.ok(v.recent.some((r) => r.shared));
+  // No time limit in game data yet: no expiry, and it says so.
+  assert.ok(v.active.every((a) => a.expires_ms === null && a.expires_basis === 'none'));
+  // Keys only: no mission id, no handle.
+  assert.ok(v.active.every((a) => /^[0-9a-f]{12}$/.test(a.key)));
+  assert.ok(!JSON.stringify(v).includes('TestPilot') && !JSON.stringify(v).includes('-4000-8000-'));
+  // Missions ride on Game.log events.
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false, false, false, false, true), replace_other: false } });
+  assert.equal(await h.telemetry_missions({}), null);
+  await h.telemetry_stop({});
+  assert.equal(await h.telemetry_missions({}), null);
+});
+
+test('the TS mock keeps the finished runs once each and a Clear holds', async () => {
+  const { h } = mock();
+  const empty = await h.telemetry_mission_history({});
+  assert.deepEqual(empty.items, []);
+  assert.equal(empty.path, null);
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false, true, false, false, true), replace_other: false } });
+  await h.telemetry_start({ req: ptu });
+  const full = await h.telemetry_mission_history({});
+  const view = samples.telemetry_missions as MissionsView;
+  assert.equal(full.items.length, view.recent.length);
+  assert.ok(full.items.every((r, i) => i === 0 || (r.ended_ms ?? 0) <= (full.items[i - 1].ended_ms ?? 0)), 'newest end first');
+  assert.equal((await h.telemetry_mission_history({})).revision, full.revision, 'read again: nothing new');
+  const json = JSON.stringify(full);
+  assert.ok(!json.includes('TestPilot') && !json.includes('-4000-8000-') && !json.includes('giver'));
+  const cleared = await h.telemetry_mission_history_clear({});
+  assert.deepEqual(cleared.items, []);
+  assert.ok(cleared.cleared_ms !== null && cleared.revision > full.revision);
+  // The running view and a later read bring none of them back.
+  assert.deepEqual((await h.telemetry_missions({}))!.recent, []);
+  assert.deepEqual((await h.telemetry_mission_history({})).items, []);
+  // The samples' shape.
+  const s = samples.telemetry_mission_history as TelemetryMissionHistory;
+  assert.equal(s.items.length, view.recent.length);
+  assert.equal((samples.telemetry_mission_history_clear as TelemetryMissionHistory).items.length, 0);
+});
+
+test('the TS mock answers mission cooldowns with missions on, and a Clear empties them', async () => {
+  const view = samples.telemetry_missions as MissionsView;
+  const own = view.recent.find((r) => !r.shared && r.ended_ms !== null)!;
+  // Synthetic, in the Rust view's shape (the samples carry it once regenerated).
+  const cooldowns: MissionCooldowns = {
+    items: [{ key: own.key, contract: own.contract ?? 'Mock', title: own.title ?? 'Mock', last_end_ms: own.ended_ms!, result: own.result, earliest_ms: own.ended_ms! + 12 * 60_000, latest_ms: own.ended_ms! + 18 * 60_000, basis: 'gamedata' }],
+    gamedata_timers: 2,
+    config_timers: 2,
+    observed_min_samples: 3,
+  };
+  const { h } = mock({ missionCooldowns: cooldowns });
+  assert.equal(await h.telemetry_mission_cooldowns({}), null, 'no reader');
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false, true), replace_other: false } });
+  await h.telemetry_start({ req: ptu });
+  assert.equal(await h.telemetry_mission_cooldowns({}), null, 'Missions off');
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false, true, false, false, true), replace_other: false } });
+  const v = await h.telemetry_mission_cooldowns({});
+  assert.ok(v);
+  assert.deepEqual(v.items.map((c) => [c.key, c.basis]), [[own.key, 'gamedata']]);
+  assert.ok(!JSON.stringify(v).includes('-4000-8000-'));
+  await h.telemetry_mission_history_clear({});
+  assert.deepEqual((await h.telemetry_mission_cooldowns({}))!.items, []);
+  await h.telemetry_stop({});
+  assert.equal(await h.telemetry_mission_cooldowns({}), null);
+});
+
 const sessions = samples.telemetry_sessions as TelemetrySessions;
 
 test('the session history: newest first, same-shard and dropped marks, filters, durations', () => {
@@ -736,8 +811,8 @@ test('shipLabel drops the trailing entity id only', () => {
 });
 
 test('sectionPlan: every section is a card or a row, in screen order', () => {
-  const off = { alertsOn: false, alertCount: 0, connected: false, replay: false, hasFrame: false, historySamples: 0, gamelogOn: false, recordOn: false, recordingCount: 0, recordingNow: false, recordError: false };
-  const all = ['alerts', 'actions', 'history', 'gamelog', 'recordings', 'raw'];
+  const off = { alertsOn: false, alertCount: 0, connected: false, replay: false, hasFrame: false, historySamples: 0, gamelogOn: false, missionsOn: false, recordOn: false, recordingCount: 0, recordingNow: false, recordError: false };
+  const all = ['alerts', 'actions', 'history', 'gamelog', 'missions', 'recordings', 'raw'];
   const check = (p: ReturnType<typeof sectionPlan>) => {
     const ids = [...p.cards, ...p.rows.map((r) => r.id)];
     assert.deepEqual([...ids].sort(), [...all].sort());
@@ -745,12 +820,12 @@ test('sectionPlan: every section is a card or a row, in screen order', () => {
     assert.deepEqual(p.rows.map((r) => r.id), all.filter((id) => !p.cards.includes(id as never)));
   };
 
-  // Game off, every switch off: six rows, no cards.
+  // Game off, every switch off: seven rows, no cards.
   const cold = sectionPlan(off);
   check(cold);
   assert.deepEqual(cold.cards, []);
-  assert.equal(cold.rows.length, 6);
-  assert.deepEqual(cold.rows.map((r) => [r.id, r.settings]), [['alerts', true], ['actions', false], ['history', false], ['gamelog', true], ['recordings', true], ['raw', false]]);
+  assert.equal(cold.rows.length, 7);
+  assert.deepEqual(cold.rows.map((r) => [r.id, r.settings]), [['alerts', true], ['actions', false], ['history', false], ['gamelog', true], ['missions', true], ['recordings', true], ['raw', false]]);
   assert.equal(cold.rows[0]!.text, 'Notifications are off.');
   assert.equal(cold.rows[3]!.label, 'Game.log events');
 
@@ -765,7 +840,7 @@ test('sectionPlan: every section is a card or a row, in screen order', () => {
   assert.deepEqual(connected.cards, ['alerts', 'actions']);
 
   // Flying with everything on.
-  const flying = sectionPlan({ ...off, alertsOn: true, connected: true, hasFrame: true, historySamples: 40, gamelogOn: true, recordOn: true, recordingNow: true });
+  const flying = sectionPlan({ ...off, alertsOn: true, connected: true, hasFrame: true, historySamples: 40, gamelogOn: true, missionsOn: true, recordOn: true, recordingNow: true });
   check(flying);
   assert.deepEqual(flying.cards, all);
   assert.deepEqual(flying.rows, []);
@@ -779,6 +854,13 @@ test('sectionPlan: every section is a card or a row, in screen order', () => {
   const leftovers = sectionPlan({ ...off, alertCount: 1, historySamples: 3, recordError: true });
   check(leftovers);
   assert.deepEqual(leftovers.cards, ['alerts', 'history', 'recordings']);
+
+  // Missions rides on Game.log events: its switch alone stays a row.
+  const missionsAlone = sectionPlan({ ...off, missionsOn: true });
+  check(missionsAlone);
+  assert.ok(!missionsAlone.cards.includes('missions'));
+  const both = sectionPlan({ ...off, gamelogOn: true, missionsOn: true });
+  assert.deepEqual(both.cards, ['gamelog', 'missions']);
 });
 
 test('contextWord: one short word for the strip, only while connected', () => {

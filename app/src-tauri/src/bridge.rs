@@ -18,7 +18,8 @@
 //!   `/api/signals` (classes and counts, never an entity id), `/api/history` (4 samples a
 //!   second for 180 s, all eight series), `/api/actions` and `/api/action-states` (with an
 //!   `ETag`), `/api/control-states`, `/api/context`, `/api/ship`, `/api/ships`,
-//!   `/api/alerts`.
+//!   `/api/alerts`, `/api/missions` (step M8: only `server.health`, for the OpenDeck
+//!   "server health" key; no contract, run, cooldown or wallet value).
 //! - `POST /api/trigger` (D7): a key press, refused unless "Allow key presses from the bridge"
 //!   and "Allow game actions" are both on, through the same gate as the Live telemetry
 //!   screen ([`Ctx::trigger`] has the whole ladder). A dangerous action is refused (`409`)
@@ -33,7 +34,8 @@
 //! seat's names (which can end in an entity id) and the shard ids in `game.debug`
 //! ([`FRAME_SERVED_AS_SENT`]). The People roster is never served (`people` is always
 //! `null`). Not served, so `404`: see [`NOT_SERVED`] (the private session,
-//! People, missions, stats, the dashboard pages, shield faces and every alert-changing route).
+//! People, `/api/missions/ship`, stats, the dashboard pages, shield faces and every
+//! alert-changing route).
 //!
 //! Nothing here writes a file or sends anything off this PC; the only requests noted in
 //! Activity are key presses.
@@ -119,6 +121,7 @@ pub const SERVED: &[&str] = &[
     "/api/ship",
     "/api/ships",
     "/api/alerts",
+    "/api/missions",
 ];
 
 /// The `POST` route served (a key press; refused unless the user allowed key presses).
@@ -134,7 +137,6 @@ pub const NOT_SERVED: &[&str] = &[
     "/api/people",
     "/api/people/settings",
     "/api/people/cache",
-    "/api/missions",
     "/api/missions/ship",
     "/api/stats",
     "/api/shield-faces",
@@ -626,6 +628,20 @@ impl Ctx {
         })
     }
 
+    /// sc-telemetry `/api/missions` cut down to `server.health` (spec step M8): `{"available":
+    /// true, "server": {"health": {...}}}` while "Missions" runs, else `{"available": false}`
+    /// (the OpenDeck key shows N/A). The health holds a level, a score, up to three short
+    /// reasons and counts; nothing else of the missions view is served.
+    fn missions(&self) -> Value {
+        match self
+            .backend()
+            .and_then(|b| b.telemetry_host().missions_health())
+        {
+            Some(h) => json!({"available": true, "server": {"health": h}}),
+            None => json!({"available": false}),
+        }
+    }
+
     /// `POST /api/trigger` (sc-telemetry `server.py` `/api/trigger`, spec step D7). The
     /// Host/Origin guard (`403 FORBIDDEN`), the media type (`415`) and the size (`413`,
     /// 1024 bytes) are checked by the server before this runs ([`trigger_refused`] notes
@@ -850,6 +866,8 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
     let c = ctx.clone();
     let alerts = move |req: &Request| c.alerts(req);
     let c = ctx.clone();
+    let missions = move |_: &Request| c.missions();
+    let c = ctx.clone();
     let press = move |req: &Request| c.trigger(req);
     let c = ctx.clone();
     let refused = move |r: &starorg_bridge::Refused| trigger_refused(&c, r);
@@ -866,6 +884,7 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
         .get_json("/api/ship", ship)
         .get("/api/ships", ships)
         .get_json("/api/alerts", alerts)
+        .get_json("/api/missions", missions)
         .post_json(TRIGGER_PATH, TRIGGER_BODY_MAX, press)
         .on_refused(refused)
 }

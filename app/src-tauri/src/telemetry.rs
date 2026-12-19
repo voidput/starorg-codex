@@ -41,7 +41,19 @@
 //! only new bytes read, the view sent at most twice a second and only when it changed. With
 //! "People" on as well, the handles Game.log names are kept in memory for the People panel;
 //! they are never logged, and [`TelemetryHost::gamelog_handles`] feeds the diagnostics
-//! redaction. The mock backend feeds synthetic lines instead of a file.
+//! redaction. The mock backend feeds synthetic lines instead of a file. With "Missions" on
+//! as well ([`starorg_telemetry::gamelog::missions`]), a second fold over the same lines
+//! follows the contracts accepted and finished; `telemetry_missions` reads it (nothing is sent
+//! with the event, nothing reaches the relay; the bridge's `/api/missions` serves only its
+//! server health). The runs that end go into the
+//! mission run history ([`starorg_telemetry::gamelog::missions::store`], a capped file in the
+//! data folder; `telemetry_mission_history` lists it, `telemetry_mission_history_clear` empties
+//! it for good, and the fold honours that Clear too), and the channel's `logbackups/` are read
+//! into it once each ([`starorg_telemetry::gamelog::missions::backfill`], one chunk per poll,
+//! 128 MiB of a file at most). Each frame of a stream (never a replay)
+//! hands its wallet balance to the fold for the session's wallet changes and payouts
+//! ([`starorg_telemetry::gamelog::missions::wallet`], memory only); the balance goes no
+//! further.
 //!
 //! The telemetry relay (crate::relay) gets its input through a [`RelayTap`]: the link state,
 //! the raw frames and the Game.log values of a live stream of the game only. The mock
@@ -58,6 +70,9 @@ use starorg_telemetry::alerts::{self, Alert, AlertEngine, AlertSettings, Notific
 use starorg_telemetry::client::{LoopbackAddr, Passphrase, TelemetryClient};
 use starorg_telemetry::context::{ContextTracker, FrameEvents};
 use starorg_telemetry::frames::{Frame, Snapshot, UI_INTERVAL};
+use starorg_telemetry::gamelog::missions::backfill::{self as mission_backfill, MissionBackfill};
+use starorg_telemetry::gamelog::missions::store::{self as mission_store, RunStore};
+use starorg_telemetry::gamelog::missions::{MissionRun, MissionsView, SharedMissions};
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
 use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
 use starorg_telemetry::history::{History, HistoryView};
@@ -180,6 +195,8 @@ struct GameLogShared {
     rotations: u32,
     /// Backups still to read into the join history.
     backfill_pending: u32,
+    /// Backups still to read into the mission run history ("Missions").
+    missions_backfill_pending: u32,
 }
 
 impl GameLogShared {
@@ -195,6 +212,8 @@ struct GameLogTask {
     people: bool,
     /// "Shard history": ended stints go to the file, `logbackups/` is read in.
     sessions: bool,
+    /// "Missions": the missions fold, the reader's line hook (memory only).
+    missions: Option<SharedMissions>,
     stop: Arc<AtomicBool>,
     shared: Arc<Mutex<GameLogShared>>,
 }
@@ -519,6 +538,8 @@ pub struct TelemetryHost {
     rec: Arc<Mutex<RecSlot>>,
     /// The server and shard join history (a file in the data folder; memory on the mock).
     sessions: Arc<Mutex<Store>>,
+    /// The mission run history ("Missions"; a file in the data folder, memory on the mock).
+    mission_runs: Arc<Mutex<RunStore>>,
     /// The latest frame (live or replay), when it came and the replay session it came from
     /// (`None`: live), for the control states.
     latest: Arc<Mutex<Option<Kept>>>,
@@ -738,17 +759,23 @@ pub fn dangerous() -> Vec<String> {
 impl TelemetryHost {
     /// Recordings in `dir` (the real backend: `<data>/telemetry/recordings`), or in memory.
     pub fn with_recordings(dir: Option<PathBuf>) -> Self {
-        Self::with_dirs(dir, None)
+        Self::with_dirs(dir, None, None)
     }
 
-    /// Recordings in `recordings`, the join history in `sessions` (`None`: memory only).
-    pub fn with_dirs(recordings: Option<PathBuf>, sessions: Option<PathBuf>) -> Self {
+    /// Recordings in `recordings`, the join history in `sessions`, the mission run history in
+    /// `missions` (`None`: memory only).
+    pub fn with_dirs(
+        recordings: Option<PathBuf>,
+        sessions: Option<PathBuf>,
+        missions: Option<PathBuf>,
+    ) -> Self {
         let hub = BridgeHub::default();
         Self {
             state: Arc::default(),
             history: Arc::default(),
             rec: Arc::new(Mutex::new(RecSlot::new(recordings))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
+            mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
             relay: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
@@ -946,6 +973,16 @@ impl TelemetryHost {
                 lock(&g.shared)
                     .log
                     .set_telemetry_vehicle(ship.name.as_deref(), ship.class_name.as_deref());
+            }
+            // The wallet changes for the missions fold ("Missions" on, step M7): the balance
+            // goes in as the next change's baseline and nowhere else (never logged, kept or
+            // served).
+            if let LiveEvent::Frame(f) = &ev
+                && let Some(m) = r.gamelog.as_ref().and_then(|g| g.missions.as_ref())
+                && let Some(balance) =
+                    starorg_telemetry::gamelog::missions::wallet::balance_of(&f.raw)
+            {
+                m.on_balance(balance, now_ms() as i64);
             }
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
@@ -1199,6 +1236,48 @@ impl TelemetryHost {
     pub fn clear_sessions(&self) -> crate::contract::telemetry::TelemetrySessions {
         lock(&self.sessions).clear(now_ms() as i64);
         self.sessions_view()
+    }
+
+    /// The mission run history, newest end first (works with the reader off too).
+    pub fn mission_history(&self) -> crate::contract::telemetry::TelemetryMissionHistory {
+        let mut s = lock(&self.mission_runs);
+        crate::contract::telemetry::TelemetryMissionHistory {
+            items: s.rows(),
+            max_items: mission_store::MAX_ROWS as u32,
+            path: s.path().map(|p| p.display().to_string()),
+            revision: s.revision,
+            cleared_ms: s.cleared_ms(),
+            error: s.error.clone(),
+        }
+    }
+
+    /// The finished runs kept, newest end first (the cooldown timers' input).
+    pub fn mission_runs(&self) -> Vec<MissionRun> {
+        lock(&self.mission_runs).rows()
+    }
+
+    /// Forget the whole mission run history for good: no run that ended before now comes
+    /// back when a log is read again, and the running fold drops its finished runs too. `Err`
+    /// (nothing cleared, not even memory) when the file cannot be changed: one of a newer
+    /// format, or one that could not be read this app run.
+    pub fn clear_mission_history(
+        &self,
+    ) -> Result<crate::contract::telemetry::TelemetryMissionHistory, String> {
+        let now = now_ms() as i64;
+        lock(&self.mission_runs).clear(now)?;
+        let fold = {
+            let r = lock(&self.state);
+            r.gamelog.as_ref().and_then(|g| g.missions.clone())
+        };
+        if let Some(f) = fold {
+            f.set_cleared(now);
+        }
+        Ok(self.mission_history())
+    }
+
+    /// The mission history file and its size (the mock's Storage row).
+    pub fn missions_usage(&self) -> (u64, u64) {
+        lock(&self.mission_runs).usage()
     }
 
     /// The history file and its size (the mock's Storage row).
@@ -1777,15 +1856,23 @@ impl TelemetryHost {
 
     /// Follow `source` for the current stream (`None` stops the reader). `people`: keep the
     /// handles Game.log names; `sessions`: "Shard history", ended stints go to the history file
-    /// and `logbackups/` is read in. The same source and choices keep the running reader; a
+    /// and `logbackups/` is read in; `missions`: follow the contracts in memory
+    /// ([`Self::missions_view`]). The same source and choices keep the running reader; a
     /// change starts over from the file's start (everything held is dropped). Without a stream
     /// (`telemetry_start` not called) nothing starts.
-    pub fn set_gamelog(&self, source: Option<GameLogSource>, people: bool, sessions: bool) {
+    pub fn set_gamelog(
+        &self,
+        source: Option<GameLogSource>,
+        people: bool,
+        sessions: bool,
+        missions: bool,
+    ) {
         let mut r = lock(&self.state);
         if let (Some(g), Some(s)) = (&r.gamelog, &source)
             && g.source == *s
             && g.people == people
             && g.sessions == sessions
+            && g.missions.is_some() == missions
         {
             return;
         }
@@ -1799,8 +1886,20 @@ impl TelemetryHost {
         if r.target.is_none() {
             return;
         }
+        let fold = missions.then(|| {
+            let f = SharedMissions::default();
+            // A Clear made before (this run or an earlier one) holds for the log read again.
+            if let Some(c) = lock(&self.mission_runs).cleared_ms() {
+                f.set_cleared(c);
+            }
+            f
+        });
+        let mut log = GameLog::new(people);
+        if let Some(m) = &fold {
+            log.set_hook(Box::new(m.clone()));
+        }
         let shared = Arc::new(Mutex::new(GameLogShared {
-            log: GameLog::new(people),
+            log,
             source: match source {
                 GameLogSource::Channel(_) => "game_log",
                 GameLogSource::Mock => "mock",
@@ -1808,19 +1907,22 @@ impl TelemetryHost {
             found: false,
             rotations: 0,
             backfill_pending: 0,
+            missions_backfill_pending: 0,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let session = r.session;
         let state = self.state.clone();
         let store = self.sessions.clone();
+        let runs = self.mission_runs.clone();
         let relay = self.relay.clone();
         let hub = self.hub.clone();
-        let (sh, st, src) = (shared.clone(), stop.clone(), source.clone());
+        let (sh, st, src, fl) = (shared.clone(), stop.clone(), source.clone(), fold.clone());
         let started = std::thread::Builder::new()
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
-                    &state, &sh, &st, session, src, people, sessions, &store, &relay, &hub,
+                    &state, &sh, &st, session, src, people, sessions, fl, &store, &runs, &relay,
+                    &hub,
                 )
             });
         if started.is_ok() {
@@ -1828,6 +1930,7 @@ impl TelemetryHost {
                 source,
                 people,
                 sessions,
+                missions: fold,
                 stop,
                 shared,
             });
@@ -1839,7 +1942,8 @@ impl TelemetryHost {
     /// ends when stopped or when a newer stream started. With `sessions`
     /// ("Shard history" on), shard stints that end go to the join history, and one chunk of a
     /// `logbackups/` file is read in per poll until the newest backups are all in; without it
-    /// nothing is written and no backup is opened.
+    /// nothing is written and no backup is opened. With `missions` (the fold, "Missions" on),
+    /// the runs that ended go to the mission run history `runs` once per poll.
     #[allow(clippy::too_many_arguments)]
     fn run_gamelog(
         state: &Mutex<Running>,
@@ -1849,7 +1953,9 @@ impl TelemetryHost {
         source: GameLogSource,
         people: bool,
         sessions: bool,
+        missions: Option<SharedMissions>,
         store: &Mutex<Store>,
+        runs: &Mutex<RunStore>,
         relay: &Mutex<Option<RelayTap>>,
         hub: &BridgeHub,
     ) {
@@ -1864,10 +1970,22 @@ impl TelemetryHost {
             }
             _ => Backfill::default(),
         };
+        // "Missions": the same backups into the mission run history (its own marks and Clear).
+        let mut mission_backfill = match &source {
+            GameLogSource::Channel(dir) if missions.is_some() => {
+                MissionBackfill::plan(stints::backups_dir(dir).as_deref(), &mut lock(runs))
+            }
+            _ => MissionBackfill::default(),
+        };
         if tail.is_none() {
             let mut g = lock(shared);
             for l in gamelog::mock::session_lines(now(), people) {
                 g.log.fold_line(&l);
+            }
+            if missions.is_some() {
+                for l in gamelog::mock::mission_lines(now()) {
+                    g.log.fold_line(&l);
+                }
             }
             g.log.end_poll(now());
             g.found = true;
@@ -1917,6 +2035,29 @@ impl TelemetryHost {
                         None => {}
                     }
                     lock(shared).backfill_pending = backfill.pending() as u32;
+                }
+            }
+            // Runs that ended into the mission run history (the fold's lock, then the file's).
+            // Then one chunk of a backup into it (file IO unlocked); a Clear meanwhile holds.
+            if let Some(m) = &missions {
+                // Stale open contracts go while no panel reads the view too.
+                m.prune(now());
+                let done = m.drain_finished();
+                if !done.is_empty() {
+                    lock(runs).add(done);
+                }
+                if !mission_backfill.is_done() {
+                    if let Some(c) = lock(runs).cleared_ms() {
+                        mission_backfill.set_cleared(c);
+                    }
+                    match mission_backfill.step() {
+                        Some(mission_backfill::Step::Read(rows, mark)) => {
+                            lock(runs).add_read(rows, mark);
+                        }
+                        Some(mission_backfill::Step::Failed(mark)) => lock(runs).failed(mark),
+                        None => {}
+                    }
+                    lock(shared).missions_backfill_pending = mission_backfill.pending() as u32;
                 }
             }
             let rev = lock(store).revision;
@@ -2000,6 +2141,75 @@ impl TelemetryHost {
         let rev = lock(&self.sessions).revision;
         let r = lock(&self.state);
         r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev))
+    }
+
+    /// What the missions fold holds now, its stale open contracts dropped first (`None` while
+    /// the reader does not run or "Missions" is off), with the run history's revision and the
+    /// backups still to read into it. Memory only.
+    pub fn missions_view(&self) -> Option<MissionsView> {
+        let (m, pending, written) = {
+            let r = lock(&self.state);
+            let g = r.gamelog.as_ref();
+            let (pending, written) = g.map_or((0, None), |g| {
+                let s = lock(&g.shared);
+                (s.missions_backfill_pending, s.log.written_ms())
+            });
+            (g.and_then(|g| g.missions.clone()), pending, written)
+        };
+        let m = m?;
+        self.missions_closed_check(&m, written);
+        let mut v = m.view(now_ms() as i64);
+        v.history_rev = lock(&self.mission_runs).revision;
+        v.backfill_pending = pending;
+        Some(v)
+    }
+
+    /// Only the missions fold's server health (`None` while the reader does not run or
+    /// "Missions" is off): the bridge's `/api/missions`.
+    pub fn missions_health(
+        &self,
+    ) -> Option<starorg_telemetry::gamelog::missions::health::ServerHealth> {
+        let (m, written) = {
+            let r = lock(&self.state);
+            let g = r.gamelog.as_ref();
+            (
+                g.and_then(|g| g.missions.clone()),
+                g.and_then(|g| lock(&g.shared).log.written_ms()),
+            )
+        };
+        let m = m?;
+        self.missions_closed_check(&m, written);
+        Some(m.health(now_ms() as i64))
+    }
+
+    /// The game closed or crashed without a leave line (the source's `public()` rule): Game.log
+    /// not written for [`starorg_telemetry::gamelog::missions::CLOSED_LOG_AGE_MS`] and no
+    /// fresh frame of the game's own stream. Then the fold leaves: open contracts dropped, the
+    /// place the menu, the health `unknown`. `written`: Game.log's modification time.
+    fn missions_closed_check(&self, m: &SharedMissions, written: Option<i64>) {
+        let live = {
+            let latest = lock(&self.latest);
+            latest.as_ref().is_some_and(|k| {
+                k.replay.is_none()
+                    && k.at.elapsed().as_secs_f64() <= starorg_telemetry::controls::STALE_S
+            })
+        };
+        let closed =
+            starorg_telemetry::gamelog::missions::game_closed(written, live, now_ms() as i64);
+        m.game_closed_if(closed);
+    }
+
+    /// `actor.state.tracked_contract` of the latest live frame (the missions' tracked
+    /// contract overlay): `None` with no frame, a replay's frame (another time than the
+    /// Game.log being read), a frame older than [`starorg_telemetry::controls::STALE_S`], or
+    /// none in it. A copy of that part only; nothing is kept.
+    pub fn tracked_contract(&self) -> Option<serde_json::Value> {
+        let latest = lock(&self.latest);
+        let k = latest.as_ref().filter(|k| k.replay.is_none())?;
+        if k.at.elapsed().as_secs_f64() > starorg_telemetry::controls::STALE_S {
+            return None;
+        }
+        starorg_telemetry::gamelog::missions::tracked::tracked_of(&k.raw).cloned()
     }
 
     /// The People panel's Clear: every person held goes (your own handle stays, so later
@@ -2382,6 +2592,122 @@ mod tests {
         let v = host.control_states(|_| None);
         assert!(v.stale && v.controls.iter().all(|c| c.text == "NO DATA"));
         host.delete_recording(&name).unwrap();
+    }
+
+    #[test]
+    fn the_tracked_contract_comes_from_a_fresh_live_frame_only() {
+        let host = TelemetryHost::default();
+        assert_eq!(host.tracked_contract(), None, "no frame");
+        let tc = serde_json::json!({"details": {"title": "Test Job"}});
+        let keep = |replay: Option<u64>, age_s: u64| {
+            *lock(&host.latest) = Some(Kept {
+                at: Instant::now()
+                    .checked_sub(Duration::from_secs(age_s))
+                    .unwrap(),
+                raw: serde_json::json!({"actor": {"state": {"tracked_contract": tc,
+                    "player_name": "TestPilot_1"}}}),
+                replay,
+            });
+        };
+        keep(None, 0);
+        assert_eq!(host.tracked_contract(), Some(tc.clone()));
+        keep(Some(1), 0);
+        assert_eq!(host.tracked_contract(), None, "a replay's frame");
+        keep(None, 10);
+        assert_eq!(host.tracked_contract(), None, "stale");
+        *lock(&host.latest) = Some(Kept {
+            at: Instant::now(),
+            raw: serde_json::json!({"actor": {"state": {}}}),
+            replay: None,
+        });
+        assert_eq!(host.tracked_contract(), None, "none in the frame");
+    }
+
+    #[test]
+    fn wallet_changes_reach_the_missions_fold_only_and_never_the_balance() {
+        // Synthetic balances only.
+        const SECRET: i64 = 7_919_393;
+        let wallet = |b: i64, seq: u64| {
+            let raw = serde_json::json!({"actor": {"state": {"uec_balance": b.to_string()}}});
+            LiveEvent::Frame(Box::new(Frame {
+                seq,
+                received_ms: 1_000 + seq,
+                snapshot: Snapshot::from_json(&raw),
+                raw,
+            }))
+        };
+        let host = TelemetryHost::default();
+        let sink = quiet();
+        let s = host.test_live_game(target("LIVE"), &sink);
+        // "Missions" off: no fold, nothing summed.
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, false);
+        assert!(host.test_forward(&sink, s, wallet(SECRET, 1)));
+        assert!(host.missions_view().is_none());
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, true);
+        // The synthetic lines are in (their new Game.log would start the sums over).
+        until("the mock missions", || {
+            host.missions_view().is_some_and(|v| !v.recent.is_empty())
+        });
+        assert!(host.test_forward(&sink, s, wallet(SECRET, 2)));
+        assert!(host.test_forward(&sink, s, wallet(SECRET + 2500, 3)));
+        assert!(host.test_forward(&sink, s, wallet(0, 4)), "unset: ignored");
+        let v = host.missions_view().expect("missions on");
+        assert_eq!(
+            (v.wallet.income, v.wallet.spent, v.wallet.net),
+            (Some(2500), Some(0), Some(2500))
+        );
+        // The mock's runs ended minutes ago: plain income, no payout.
+        assert!(v.wallet.payouts.is_empty() && v.wallet.mission_income.is_none());
+        let json = serde_json::to_string(&v).unwrap();
+        for b in [SECRET, SECRET + 2500] {
+            assert!(!json.contains(&b.to_string()), "{json}");
+        }
+        let gl = serde_json::to_string(&host.gamelog_view()).unwrap();
+        assert!(!gl.contains("2500") && !gl.contains(&SECRET.to_string()));
+        host.stop();
+    }
+
+    #[test]
+    fn a_game_closed_without_a_leave_line_drops_the_open_contracts() {
+        use starorg_telemetry::gamelog::missions::health::HealthLevel;
+        let host = TelemetryHost::default();
+        let sink = quiet();
+        host.test_live_game(target("LIVE"), &sink);
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, true);
+        until("the mock missions", || {
+            host.missions_view().is_some_and(|v| !v.active.is_empty())
+        });
+        let quiet_since = |ms: Option<i64>| {
+            let r = lock(&host.state);
+            let g = r.gamelog.as_ref().expect("the reader runs");
+            lock(&g.shared).log.set_written(ms);
+        };
+        let old =
+            now_ms() as i64 - starorg_telemetry::gamelog::missions::CLOSED_LOG_AGE_MS - 60_000;
+        // The log quiet, but a fresh frame of the game's own stream: still in game.
+        quiet_since(Some(old));
+        *lock(&host.latest) = Some(Kept {
+            at: Instant::now(),
+            raw: serde_json::json!({"actor": {"state": {}}}),
+            replay: None,
+        });
+        let v = host.missions_view().unwrap();
+        assert!(!v.active.is_empty());
+        assert_ne!(v.health.level, HealthLevel::Unknown);
+        // The log written just now: in game, with no frame either.
+        *lock(&host.latest) = None;
+        quiet_since(Some(now_ms() as i64));
+        assert!(!host.missions_view().unwrap().active.is_empty());
+        // Quiet and no frame: the game is gone. The bridge's health reads unknown too.
+        quiet_since(Some(old));
+        assert_eq!(host.missions_health().unwrap().level, HealthLevel::Unknown);
+        let v = host.missions_view().unwrap();
+        assert!(v.active.is_empty(), "{:?}", v.active);
+        assert_eq!(
+            v.place,
+            starorg_telemetry::gamelog::missions::MissionPlace::Menu
+        );
+        host.stop();
     }
 
     #[test]

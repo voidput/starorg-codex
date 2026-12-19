@@ -530,9 +530,10 @@ the game's own log file on this PC. Nothing leaves this PC."
 | **Read Game.log events** | the Events panel and the shard you are on (memory only) |
 | **People** (under it) | the People panel (handles in memory only) |
 | **Shard history** (under it) | the Sessions panel: a saved history of the shards you join |
+| **Missions** (under it) | the Missions panel (open contracts, cooldowns, earnings, server health) and Mission stats; the ended contracts are saved to a mission history |
 | **Notifications**: Off / In app / In app + sound | toasts, tones and spoken callouts |
 
-The last five sit under **More from Live telemetry** and **Notifications** once Metrics is on.
+The last six sit under **More from Live telemetry** and **Notifications** once Metrics is on.
 
 **Turning it on** (Settings -> Experimental -> Live telemetry):
 
@@ -667,6 +668,119 @@ names, by how they relate to you: **Crew** (ship voice channels), **Party** (par
 in ship kills around you). You are shown once as *You*. **Clear** forgets everyone listed. The
 handles stay in memory for the current Game.log only; nothing is looked up online
 ([privacy](privacy.md#live-telemetry-experimental-off-by-default)).
+
+**Missions** (under it, off by default) follows the contracts Game.log names: the ones open
+now, the ones you completed, failed, abandoned or that were withdrawn or ran out, and which
+were shared by someone else. Leaving the server (main menu, disconnect, an Arena Commander
+match) drops the open ones; a seamless shard move keeps them. The **Missions** panel shows
+them ([below](#the-missions-panel)). Game
+data has no contract time limits yet, so an open contract is dropped only by Game.log, by
+leaving the server or after 12 hours. Each contract that ends is saved as one row in a small
+file in the app's data folder (`telemetry/missions/runs.json`, *Live telemetry mission
+history* in Settings -> Storage): its contract name and type, times and result, 2000 rows and
+1 MB at most, the oldest go first. The same contract read again stays one row. **Clear
+mission history** in Settings -> Storage empties it for good: a contract that ended before
+the Clear never comes back, even when the same Game.log is read again. It holds no mission
+id, title, giver, shard or money: a contract's title is kept as the game wrote it and can name
+a player (a bounty target), so titles stay in memory for the panel only, and the history
+shows the in-game title from game data instead
+([privacy](privacy.md#live-telemetry-experimental-off-by-default)). When Game.log has been
+quiet for 5 minutes and no live frame comes, the game counts as closed (a crash leaves no
+leave line): the open contracts go.
+
+With Missions on, the app also works out when each contract you finished comes back on the
+board, from your own last run of it (a contract someone else shared with you gives you no
+wait; one that runs again, or a once-only contract you completed, is not listed), in the
+Missions panel's **Cooldowns**. Where the time comes from:
+
+| Basis | Meaning |
+|---|---|
+| game data | the contract's personal cooldown plus its respawn time, from the channel's game data |
+| config | the app's own list (two contracts), or your own entries in `config.toml` |
+| observed | no time known, but you ran it at least three times: the shortest gap you had |
+| none | nothing known: no time is shown |
+
+Each wait has two times: the *latest* is the firm one, the *earliest* only an estimate (the
+game rolls the wait inside a range, and it is not settled whether it can be shorter than the
+base time). Game data has no cooldown for abandoned contracts yet, so after an abandon the
+time is *observed* or *none*. To add or correct a contract, give minutes in `config.toml`
+(the name is the contract's debug name, without its trailing number):
+
+```toml
+[mission_cooldowns]
+Some_Contract_Name = { cooldown_min = 30, latest_min = 45 }
+```
+
+`cooldown_min` is the earliest, `latest_min` (optional) the latest. Your entries win over the
+game data and the app's list. Nothing about the times is saved or sent anywhere.
+
+The open contracts also carry two things worked out on each look, never saved:
+
+- **Tracked contract.** While live telemetry streams, the contract you track in the game is
+  marked, with the game's own objective, objective count and end time. The game sometimes
+  says only that something is tracked, not what: then no contract is marked and it reads *not
+  known*, rather than a guess. It is found by its title; when only the game's contract id
+  matches, the mark says that match is not verified yet. A tracked contract that Game.log has
+  not named is shown on its own row.
+- **Details and rewards.** From the channel's game data (once Apply or a dry run has read it):
+  the personal cooldown and respawn time, the CrimeStat range that may take it, the standing it
+  asks for, the reputation it pays, once-only, systems, and the blueprints it can award with
+  how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
+  contract time limits yet, so only the tracked contract has an end time.
+
+**Earnings.** While live telemetry streams with Missions on, the app also follows how your
+wallet changes during the current server connection: how much came in, how much went out, and
+the difference over time. A rise from 5 seconds before to 2 minutes after one of your own
+completed contracts ended counts as that contract's payout (the most recent such contract,
+each one once; a contract someone else shared with you is never paid this way). The sums are
+marked *partial* when the app started watching after the connection began. A payout is an
+estimate: a sale or refund in that window counts too, so the panel says *about*. Only the
+changes are used: your balance itself is never shown, saved or sent anywhere, and the changes
+and payouts are kept in memory only, never saved (they go when the app closes or Missions is
+turned off)
+([privacy](privacy.md#live-telemetry-experimental-off-by-default)).
+
+### The Missions panel
+
+With Read Game.log events and Missions on, the Live telemetry page has a **Missions** card:
+
+- **Server and session:** where you are (a Persistent Universe server, an Arena Commander or
+  Star Marine match, or the main menu), and a health badge: **Server OK**, **Server
+  degraded**, **Server bad** or **Not on a PU server** (and nothing dropped), with a score from 0 to 100 and up to
+  three reasons. It is worked out from Game.log only: the share of inventory requests that
+  failed in the last 5 minutes (once there are at least 8), connections dropped in the last
+  hour (more when one is in the last 10 minutes), and the backend hub link being down. It
+  describes now and predicts nothing. Below it, this session's counts: accepted, complete,
+  failed, abandoned, withdrawn, expired, dropped.
+- **Open contracts:** title, type, giver, since when, objectives, the tracked mark, and the
+  details and blueprint rewards from game data. Game data has no time limits, so only the
+  tracked contract shows an end time.
+- **Cooldowns:** each contract you finished, with *Maybe in ... (estimate)* for the earliest
+  and *back ... at the latest* for the firm time, then *Back on the board* once the latest has
+  passed, and the basis (game data, your config, observed, none).
+- **Earnings this session:** net, income, spent and from contracts (an estimate), with a line
+  of the net over time; *partial* when the stream started late. The balance is never shown.
+- **Recent runs:** the last ten contracts that ended, their time taken and payout (*about*:
+  an estimate).
+
+It is read every 2 seconds while it is on screen and the window is shown.
+
+**Older logs.** With Missions on, the app also reads the channel's older logs in
+`logbackups` (the newest 40, one at a time, at most 128 MB of each) into the mission history,
+once each: the panel says how many are left. A log read is noted by its name and size only.
+**Clear mission history** holds for them too: no contract that ended before the Clear comes
+back from an older log.
+
+**Mission stats** (beside Sessions while Missions is on, or while the history has rows) is
+worked out in the window from the two history files on this computer, no database: time on
+shards, stays and shards, connections dropped (and per 10 hours played), contracts and how
+many completed, the longest and median stay, the last 14 days (play time and runs per local
+day), your contracts (runs, completed, failed, abandoned, median time), regions, and how stays
+ended. Arena Commander matches and seat time are not counted yet.
+
+**Stream Deck.** With the telemetry bridge on, `/api/missions` serves the server health only
+(level and score, for the OpenDeck server key); nothing else of the missions
+([bridge](telemetry-bridge.md)).
 
 ### Share with a relay
 
@@ -812,6 +926,7 @@ Settings -> Storage shows how much the app keeps and where:
 | Live telemetry schemas (experimental) | `~/.cache/starorg-codex/telemetry/` | the last 3 game builds, a few hundred KB each |
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
 | Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear session history** |
+| Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
 | Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/` | see [Backups](#backups-and-restore) |
 
 **The cache folder's cap** (1 GB by default; `[storage] cache_max_mb` in `config.toml`):

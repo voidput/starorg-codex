@@ -751,7 +751,12 @@ fn the_mock_stream_and_a_replay_are_never_published() {
     .unwrap();
 
     tele.start_mock(target(), quiet());
-    tele.set_gamelog(Some(crate::telemetry::GameLogSource::Mock), false, false);
+    tele.set_gamelog(
+        Some(crate::telemetry::GameLogSource::Mock),
+        false,
+        false,
+        false,
+    );
     std::thread::sleep(Duration::from_millis(600));
     assert!(!h.is_running(), "the mock is not the game");
     assert!(h.status().preview.is_none());

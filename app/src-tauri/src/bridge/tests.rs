@@ -278,6 +278,72 @@ fn every_served_route_never_carries_the_balance_the_name_or_a_handle() {
 }
 
 #[test]
+fn missions_serves_only_the_server_health_and_only_with_missions_on() {
+    let b = Arc::new(MockBackend::default());
+    let bridge = b.telemetry_host().bridge().clone();
+    bridge.attach_backend(Arc::downgrade(&b) as BackendRef);
+    b.tele_set_bridge(starorg_core::config::BridgePrefs {
+        enabled: true,
+        port: 0,
+        allow_triggers: false,
+        approved: Vec::new(),
+    });
+    let target = crate::contract::types::ChannelRef {
+        install: "inst-7f3a".into(),
+        channel: "PTU".into(),
+    };
+    let configure = |missions| {
+        b.telemetry_configure(crate::contract::telemetry::TelemetryConfigureRequest {
+            target: Some(target.clone()),
+            settings: crate::contract::telemetry::TelemetrySettings {
+                enabled: true,
+                port: 50051,
+                triggers: false,
+                record: false,
+                gamelog: true,
+                people: false,
+                sessions: false,
+                missions,
+            },
+            replace_other: false,
+        })
+        .unwrap();
+    };
+    configure(false);
+    let port = bridge.status().port.expect("listening");
+    let a = get(port, "/api/missions");
+    assert_eq!(a.status, 200);
+    assert_eq!(a.json(), json!({"available": false}), "no reader");
+    let sink: crate::telemetry::Sink = Arc::new(|_| {});
+    b.telemetry_start(target.clone(), sink).unwrap();
+    until("the reader", || b.telemetry_host().gamelog_view().is_some());
+    assert_eq!(
+        get(port, "/api/missions").json(),
+        json!({"available": false})
+    );
+    configure(true);
+    until("the missions fold", || {
+        b.telemetry_host().missions_health().is_some()
+    });
+    let v = get(port, "/api/missions").json();
+    let o = v.as_object().unwrap();
+    assert_eq!(o.keys().collect::<Vec<_>>(), ["available", "server"]);
+    assert_eq!(v["available"], json!(true));
+    let server = v["server"].as_object().unwrap();
+    assert_eq!(server.keys().collect::<Vec<_>>(), ["health"]);
+    let h = &v["server"]["health"];
+    assert!(["ok", "degraded", "bad", "unknown"].contains(&h["level"].as_str().unwrap()));
+    assert!(h["score"].as_u64().unwrap() <= 100);
+    // Nothing of the contracts, runs or wallet (the mock's titles and givers).
+    let text = v.to_string();
+    for bad in ["Mock", "Hauler", "TestPilot", "payout", "net", "key"] {
+        assert!(!text.contains(bad), "{bad} in {text}");
+    }
+    b.telemetry_stop().unwrap();
+    b.telemetry_shutdown();
+}
+
+#[test]
 fn routes_not_served_answer_404() {
     let s = Served::new();
     for path in NOT_SERVED {
@@ -673,6 +739,7 @@ fn the_server_follows_the_switches_and_stops_for_good_at_quit() {
             gamelog: false,
             people: false,
             sessions: false,
+            missions: false,
         },
         replace_other: false,
     })
@@ -843,6 +910,7 @@ fn a_hand_edited_port_settings_would_refuse_shows_as_failed() {
             gamelog: false,
             people: false,
             sessions: false,
+            missions: false,
         },
         replace_other: false,
     })
@@ -974,6 +1042,7 @@ fn keys(s: &Served, game_actions: bool, allow: bool, approved: &[&str]) -> u16 {
             gamelog: false,
             people: false,
             sessions: false,
+            missions: false,
         },
         replace_other: false,
     })

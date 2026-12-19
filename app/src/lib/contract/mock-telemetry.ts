@@ -10,7 +10,11 @@
  * "Record sessions" as a list in memory (seeded from the samples), and a replay of a
  * recording that plays the generator over its length, with pause, seek and speed. With "Read
  * Game.log events" on, the stream also sends the Rust mock's synthetic Game.log view (fake
- * handles; People only with its own switch on).
+ * handles; People only with its own switch on). With "Missions" on as well,
+ * `telemetry_missions` answers the Rust mock's synthetic missions view, and
+ * `telemetry_mission_cooldowns` its cooldowns. In the browser the missions' times are moved
+ * to now (`missionsNow`), and `missionsDemo` shows one of MISSIONS_DEMO_STATES (an empty
+ * fold, a busy history for the stats, a bad server health).
  */
 import type * as T from './types';
 import type * as L from './telemetry';
@@ -29,8 +33,63 @@ export interface TelemetryMockData {
   gamelog?: L.GameLogView | null;
   /** The Rust mock's seeded join history. */
   sessions?: L.TelemetrySessions;
+  /** The Rust mock's synthetic missions view (fake contracts, no mission id). */
+  missions?: L.MissionsView | null;
+  /** The Rust mock's cooldowns of those missions (absent from samples written before the cooldowns command). */
+  missionCooldowns?: L.MissionCooldowns | null;
   /** The Rust resolver's control states on the mock frame (shown while the mock streams). */
   controlStates?: L.TelemetryControlStates;
+  /** Move the missions' times so the sample's latest one is a minute ago (the browser preview). */
+  missionsNow?: boolean;
+  /** A missions state to show instead of the sample's (MISSIONS_DEMO_STATES). */
+  missionsDemo?: MissionsDemo | null;
+}
+
+/** `?missions=<state>` in the browser preview: `empty` (nothing accepted yet), `busy` (two weeks of runs for the stats), `bad` (a bad server health). */
+export const MISSIONS_DEMO_STATES = ['empty', 'busy', 'bad'] as const;
+export type MissionsDemo = (typeof MISSIONS_DEMO_STATES)[number];
+
+/** Every Unix-ms time of a missions view moved by `d`. */
+function shiftMissions(v: L.MissionsView, d: number): void {
+  const m = (x: number | null) => (x === null ? null : x + d);
+  v.session.start_ms = m(v.session.start_ms);
+  v.session.game_start_ms = m(v.session.game_start_ms);
+  for (const a of v.active) {
+    a.accepted_ms = m(a.accepted_ms);
+    a.expires_ms = m(a.expires_ms);
+  }
+  for (const r of v.recent) {
+    r.accepted_ms = m(r.accepted_ms);
+    r.ended_ms = m(r.ended_ms);
+  }
+  v.tracked_contract.ends_at_ms = m(v.tracked_contract.ends_at_ms);
+  v.wallet.series = v.wallet.series.map(([t, n]) => [t + d, n] as [number, number]);
+}
+
+/** The latest time a missions view carries (null: none). */
+function latestOf(v: L.MissionsView): number | null {
+  const ts = [...v.active.map((a) => a.accepted_ms), ...v.recent.map((r) => r.ended_ms), v.session.start_ms].filter((x): x is number => x !== null);
+  return ts.length ? Math.max(...ts) : null;
+}
+
+/** Two weeks of synthetic runs ending before `now` (the `busy` demo), newest end first. Their
+ * titles stand for the in-game titles a real backend fills from game data at read time. */
+export function demoRuns(now: number): L.MissionRun[] {
+  const kinds: [string, string, string][] = [
+    ['Mock_Delivery_Easy', 'Mock Delivery Run', 'Delivery'],
+    ['Mock_Bounty_Medium', 'Mock Bounty', 'Bounty'],
+    ['Mock_Salvage_Easy', 'Mock Salvage Job', 'Salvage'],
+    ['Mock_Mining_Hard', 'Mock Mining Claim', 'Mining'],
+  ];
+  const results: L.MissionResult[] = ['complete', 'complete', 'complete', 'fail', 'complete', 'abandon', 'complete', 'expired'];
+  const out: L.MissionRun[] = [];
+  for (let i = 0; i < 48; i++) {
+    const [contract, title, type] = kinds[(i * 7) % kinds.length]!;
+    const ended = now - Math.round(i * 6.7 * 3600_000) - 600_000;
+    const dur = 300 + ((i * 131) % 1500);
+    out.push({ key: `demo${String(i).padStart(8, '0')}`, contract, title, mission_type: type, accepted_ms: ended - dur * 1000, ended_ms: ended, dur_s: dur, result: results[i % results.length]!, shared: i % 9 === 4 });
+  }
+  return out;
 }
 
 export interface TelemetryMockCtx {
@@ -61,6 +120,10 @@ export interface TelemetryHandlers {
   telemetry_people_clear: H<Record<string, never>, L.GameLogView | null>;
   telemetry_sessions: H<Record<string, never>, L.TelemetrySessions>;
   telemetry_sessions_clear: H<Record<string, never>, L.TelemetrySessions>;
+  telemetry_missions: H<Record<string, never>, L.MissionsView | null>;
+  telemetry_mission_history: H<Record<string, never>, L.TelemetryMissionHistory>;
+  telemetry_mission_history_clear: H<Record<string, never>, L.TelemetryMissionHistory>;
+  telemetry_mission_cooldowns: H<Record<string, never>, L.MissionCooldowns | null>;
   telemetry_control_states: H<Record<string, never>, L.TelemetryControlStates>;
   telemetry_bridge_status: H<Record<string, never>, L.TelemetryBridgeStatus>;
   telemetry_bridge_configure: H<{ req: L.TelemetryBridgeSettings }, L.TelemetryBridgeStatus>;
@@ -269,6 +332,52 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const st: MockState = { lights: true, gear: false, shields: true };
   const lastPress = new Map<string, number>();
   let sessions: L.TelemetrySessions = clone(data.sessions ?? { items: [], max_items: 2000, path: null, revision: 0, backfill_pending: 0, error: null });
+  /** The mission run history (memory only): the synthetic runs that ended while "Missions" was on, as the Rust host writes them. */
+  let missionHistory: L.TelemetryMissionHistory = { items: [], max_items: 2000, path: null, revision: 0, cleared_ms: null, error: null };
+  /** Ended after the last Clear (a log read again brings nothing back). */
+  const afterClear = (r: L.MissionRun) => r.ended_ms !== null && (missionHistory.cleared_ms === null || r.ended_ms > missionHistory.cleared_ms);
+  /** The sample's missions moved to now (browser), then the demo state applied. */
+  const missionsBase: L.MissionsView | null = (() => {
+    if (!data.missions) return null;
+    const v = clone(data.missions);
+    const latest = latestOf(v);
+    if (data.missionsNow && latest !== null) shiftMissions(v, Date.now() - 60_000 - latest);
+    if (data.missionsDemo === 'empty') {
+      v.active = [];
+      v.recent = [];
+      v.session.counts = { accepted: 0, complete: 0, fail: 0, abandon: 0, withdrawn: 0, expired: 0, dropped: 0, inventory_ok: 0, inventory_failed: 0 };
+      v.wallet = { net: null, income: null, spent: null, partial: true, series: [], mission_income: null, payouts: {} };
+      v.tracked_contract = { present: false, has_details: false, title: null, objective: null, objectives_completed: null, objectives_total: null, ends_at_ms: null, matched: null };
+    } else if (data.missionsDemo === 'bad') {
+      v.health = { level: 'bad', score: 35, reasons: ['inventory 40% failed (5 min, 15 requests)', 'backend hub link down', '1 dropped connection in the last hour'], inventory_fail_pct: 40, inventory_requests: 15, disconnects_1h: 1, hub_down: true };
+      v.session.counts.dropped = 1;
+    }
+    return v;
+  })();
+  /** Moved like the missions (the cooldown rows belong to those runs). */
+  const missionsShift = (() => {
+    if (!data.missions || !data.missionsNow) return 0;
+    const latest = latestOf(data.missions);
+    return latest === null ? 0 : Date.now() - 60_000 - latest;
+  })();
+  if (data.missionsDemo === 'busy') missionHistory = { ...missionHistory, items: demoRuns(Date.now()), revision: 1 };
+  const missionsView = (): L.MissionsView | null => {
+    if (!gamelogView() || !settings.missions || !missionsBase) return null;
+    const v = clone(missionsBase);
+    v.recent = v.recent.filter(afterClear);
+    // The runs that ended go to the history once each (newest end first), without the
+    // toast's title (it can name a player; the real file never keeps it, and the mock has no
+    // game data to fill one in).
+    const known = new Set(missionHistory.items.map((r) => r.key));
+    const added = v.recent.filter((r) => !known.has(r.key));
+    if (added.length > 0) {
+      const items = [...missionHistory.items, ...clone(added).map((r) => ({ ...r, title: null }))].sort((a, b) => (b.ended_ms ?? 0) - (a.ended_ms ?? 0)).slice(0, missionHistory.max_items);
+      missionHistory = { ...missionHistory, items, revision: missionHistory.revision + 1 };
+    }
+    v.history_rev = missionHistory.revision;
+    v.backfill_pending = 0;
+    return v;
+  };
   const history = new MockHistory();
   /** What the history holds (`live <install>/<CHANNEL>` or `replay <name>`). */
   let historyOf: string | null = null;
@@ -516,7 +625,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       }
       const was = req.target ? (lines.get(key(req.target)) ?? { telemetry: false, triggers: false }) : { telemetry: false, triggers: false };
       const was_record = settings.record;
-      const readerChanged = s.gamelog !== settings.gamelog || s.people !== settings.people || s.sessions !== settings.sessions;
+      const readerChanged = s.gamelog !== settings.gamelog || s.people !== settings.people || s.sessions !== settings.sessions || s.missions !== settings.missions;
       settings = clone(s);
       if (!s.enabled) {
         lines.clear();
@@ -656,6 +765,30 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       sessions = { ...sessions, items: [], revision: sessions.revision + 1 };
       ctx.log('Live telemetry: session history cleared', null);
       return clone(sessions);
+    },
+    telemetry_missions: () => missionsView(),
+    telemetry_mission_history: () => {
+      missionsView();
+      return clone(missionHistory);
+    },
+    telemetry_mission_history_clear: () => {
+      missionHistory = { ...missionHistory, items: [], revision: missionHistory.revision + 1, cleared_ms: Date.now() };
+      ctx.log('Live telemetry: mission history cleared', null);
+      return clone(missionHistory);
+    },
+    telemetry_mission_cooldowns: () => {
+      if (!missionsView()) return null;
+      const v = clone(data.missionCooldowns ?? { items: [], gamedata_timers: 0, config_timers: 0, observed_min_samples: 3 });
+      const m = (x: number | null) => (x === null ? null : x + missionsShift);
+      for (const c of v.items) {
+        c.last_end_ms += missionsShift;
+        c.earliest_ms = m(c.earliest_ms);
+        c.latest_ms = m(c.latest_ms);
+      }
+      // Only rows whose run is still in the history (a Clear empties the list too).
+      const kept = new Set(missionHistory.items.map((r) => r.key));
+      v.items = v.items.filter((c) => kept.has(c.key));
+      return v;
     },
     telemetry_people_clear: () => {
       if (!gamelogView()) return null;

@@ -10,8 +10,9 @@
    * - the Cockpit, always there: while there is no frame it says what the screen waits for, with
    *   the three setup steps; on foot the pilot; in a ship the flight, ship and pilot values and
    *   the systems (the replay's controls sit joined on top of it in replay);
-   * - Alerts and Actions, History, Events and People, Sessions, Recordings and the raw frame,
-   *   each a card only when it has something to show ([`sectionPlan`]);
+   * - Alerts and Actions, History, Events and People, Missions, Sessions, Recordings and the
+   *   raw frame, each a card only when it has something to show ([`sectionPlan`]); Mission
+   *   stats beside Sessions while "Missions" is on or a history file holds rows;
    * - one "Not active" list with a short row for each of the others (a Settings button where a
    *   switch turns it on), then the endpoint.
    * Every card folds to its title (CollapsibleCard, remembered). Layout follows the screen's
@@ -40,13 +41,15 @@
   import EventsPanel from '@/components/telemetry/EventsPanel.svelte';
   import HistoryPanel from '@/components/telemetry/HistoryPanel.svelte';
   import InactiveList from '@/components/telemetry/InactiveList.svelte';
+  import MissionsPanel from '@/components/telemetry/MissionsPanel.svelte';
+  import MissionStatsPanel from '@/components/telemetry/MissionStatsPanel.svelte';
   import PeoplePanel from '@/components/telemetry/PeoplePanel.svelte';
   import SessionsPanel from '@/components/telemetry/SessionsPanel.svelte';
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
-  import type { TelemetryChannel } from '@/lib/contract/telemetry';
+  import { telemetryApi, type TelemetryChannel } from '@/lib/contract/telemetry';
   import { contextWord, linkView, pagePhase, sectionPlan, statusHero, telemetryTarget, whereText, TELEMETRY_LOCAL, type SectionId } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
@@ -69,6 +72,12 @@
   const sessionsOn = $derived(gamelogOn && !!st?.settings.sessions);
   /** Rows of the join history kept from earlier (its panel shows with Game.log off too). */
   const savedSessions = $derived(Array.isArray(telemetry.sessions?.items) ? telemetry.sessions.items.length : 0);
+  /** "Missions": open contracts, cooldowns, earnings and server health (its own switch under Game.log events). */
+  const missionsOn = $derived(gamelogOn && !!st?.settings.missions);
+  /** Rows of the mission run history (read once here; the stats panel keeps it current). */
+  let savedRuns = $state(0);
+  /** The run history's revision as the Missions panel last read it. */
+  let missionsRev = $state<number | null>(null);
   // The screen reads the alerts, the recordings and the history itself: whether each is a card
   // or a row of the "Not active" list depends on them.
   onMount(() => {
@@ -76,6 +85,10 @@
     void telemetryAlerts.load();
     void telemetry.loadRecordings();
     void telemetry.pollHistory();
+    telemetryApi
+      .missionHistory()
+      .then((h) => (savedRuns = Array.isArray(h.items) ? h.items.length : 0))
+      .catch(() => {});
   });
   const openSettings = () => ((app.settingsSection = 'experimental'), app.go('settings'));
 
@@ -110,7 +123,7 @@
   const recordingCount = $derived(Array.isArray(telemetry.recordings?.items) ? telemetry.recordings.items.length : 0);
   const recordingNow = $derived(!!st?.recording);
   const recordError = $derived(!!st?.record_error);
-  const plan = $derived(sectionPlan({ alertsOn, alertCount, connected, replay: inReplay, hasFrame, historySamples, gamelogOn, recordOn, recordingCount, recordingNow, recordError }));
+  const plan = $derived(sectionPlan({ alertsOn, alertCount, connected, replay: inReplay, hasFrame, historySamples, gamelogOn, missionsOn, recordOn, recordingCount, recordingNow, recordError }));
   const schemaText = $derived(
     st?.schema ? `Schema ${st.schema.key} (${st.schema.origin === 'cache' ? 'cached' : st.schema.origin === 'extracted' ? 'read from StarCitizen.exe just now' : 'synthetic'}).` : '',
   );
@@ -205,8 +218,16 @@
         {#if peopleOn}<CollapsibleCard key="telemetry.people" bare><PeoplePanel people={telemetry.gamelog?.people ?? null} onclear={() => void telemetry.clearPeople()} /></CollapsibleCard>{/if}
       </div>
     {/if}
-    {#if gamelogOn || savedSessions > 0}
-      <CollapsibleCard key="telemetry.sessions" bare><SessionsPanel current={telemetry.gamelog?.stint ?? null} rev={telemetry.gamelog?.sessions_rev ?? null} reading={sessionsOn} /></CollapsibleCard>
+    {#if card('missions')}<CollapsibleCard key="telemetry.missions" bare><MissionsPanel bind:historyRev={missionsRev} /></CollapsibleCard>{/if}
+    {#if gamelogOn || savedSessions > 0 || savedRuns > 0}
+      <div class={cn('grid gap-3', (gamelogOn || savedSessions > 0) && (missionsOn || savedRuns > 0) && '@min-[1500px]/tele:grid-cols-2')}>
+        {#if gamelogOn || savedSessions > 0}
+          <CollapsibleCard key="telemetry.sessions" bare><SessionsPanel current={telemetry.gamelog?.stint ?? null} rev={telemetry.gamelog?.sessions_rev ?? null} reading={sessionsOn} /></CollapsibleCard>
+        {/if}
+        {#if missionsOn || savedRuns > 0}
+          <CollapsibleCard key="telemetry.mission-stats" bare><MissionStatsPanel historyRev={missionsOn ? missionsRev : null} onruns={(n) => (savedRuns = n)} /></CollapsibleCard>
+        {/if}
+      </div>
     {/if}
 
     {#if showRecordings || showRaw}

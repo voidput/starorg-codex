@@ -3326,6 +3326,15 @@ impl MockBackend {
                 usage: Usage { bytes, files },
             },
         );
+        let (bytes, files) = self.telemetry.missions_usage();
+        areas.insert(
+            areas.len() - 1,
+            AreaUsage {
+                area: Area::TelemetryMissions,
+                path: super::mock_telemetry::MISSIONS_DIR.into(),
+                usage: Usage { bytes, files },
+            },
+        );
         areas.insert(
             3,
             AreaUsage {
@@ -3344,7 +3353,10 @@ impl MockBackend {
             .filter(|a| {
                 !matches!(
                     a.area,
-                    Area::Backups | Area::TelemetryRecordings | Area::TelemetrySessions
+                    Area::Backups
+                        | Area::TelemetryRecordings
+                        | Area::TelemetrySessions
+                        | Area::TelemetryMissions
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.bytes)
@@ -3354,7 +3366,10 @@ impl MockBackend {
             .filter(|a| {
                 !matches!(
                     a.area,
-                    Area::Backups | Area::TelemetryRecordings | Area::TelemetrySessions
+                    Area::Backups
+                        | Area::TelemetryRecordings
+                        | Area::TelemetrySessions
+                        | Area::TelemetryMissions
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.files)
