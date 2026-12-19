@@ -14,7 +14,7 @@
   import WorkingState from '@/components/common/WorkingState.svelte';
   import { latest, type Load } from '@/lib/loadstate';
   import { ACK_LABEL, foreignBefore } from '@/lib/foreign';
-  import { BUSY_RETRY_MS, foreignPicked, prefsSummary, request, unreadChannels, type Draft, type StepId } from './draft.svelte';
+  import { BUSY_RETRY_MS, foreignPicked, keptChannels, keptNote, placementSummary, prefsSummary, request, unreadChannels, type Draft, type StepId } from './draft.svelte';
 
   let {
     draft,
@@ -60,6 +60,8 @@
   const foreign = $derived(foreignPicked(draft, install, load.state === 'ok' ? load.value : null));
   const reading = $derived(picked.map((c) => c.channel).join(' and ') || 'the chosen channels');
   const presetName = $derived({ recommended: 'Recommended', minimal: 'Minimal', everything: 'Everything' }[draft.preset]);
+  /** Setup keeps an already set-up channel's settings: the two rows below apply to the others. */
+  const kept = $derived(keptNote(keptChannels(draft, install)));
   import PathText from '@/components/common/PathText.svelte';
 </script>
 
@@ -90,6 +92,17 @@
     <dd>{presetName}{draft.fix_known_bugs ? ', with text fixes' : ', no text fixes'}</dd>
     {@render edit('enhancements', 'enhancements')}
   </div>
+  <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2">
+    <dt class="text-muted-foreground">Component name tags</dt>
+    <dd>{placementSummary(draft.component_tag_placement)}</dd>
+    {@render edit('enhancements', 'component name tags')}
+  </div>
+  {#if kept}
+    <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2" data-testid="review-kept">
+      <dt class="sr-only">Already set up</dt>
+      <dd class="text-muted-foreground col-span-2 col-start-2 text-[12.5px]">{kept}</dd>
+    </div>
+  {/if}
   {#each prefRows as row, i (row.label)}
     <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2">
       <dt class="text-muted-foreground">{row.label}</dt>

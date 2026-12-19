@@ -355,11 +355,11 @@
   <div class="@container grid gap-4">
     <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Enhancement settings">
       <label class="text-muted-foreground text-[12px]" for="enh-preset">Start from</label>
-      <SelectField id="enh-preset" ariaLabel="Start from a preset (replaces all switches)" options={presets} value={d.preset} placeholder="Custom" onchange={(v) => usePreset(v)} />
+      <SelectField id="enh-preset" ariaLabel="Start from a preset (replaces all switches, keeps where component name tags go)" options={presets} value={d.preset} placeholder="Custom" onchange={(v) => usePreset(v)} />
       {#if otherChannels.length}
         <SelectField ariaLabel="Load the settings of another channel" options={otherChannels} value={null} placeholder="Copy settings from…" onchange={(v) => copyFrom(v)} class="min-w-40" />
       {/if}
-      <span class="text-muted-foreground text-[12px]">Replaces all switches; not saved until Save.</span>
+      <span class="text-muted-foreground text-[12px]">Replaces all switches; component name tags stay where they are. Not saved until Save.</span>
       <span class="flex-1"></span>
       <span class={cn('text-[12px]', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
       <Button variant="ghost" size="sm" disabled={!dirty || saving} onclick={revert}><Undo2 aria-hidden="true" /> Revert</Button>

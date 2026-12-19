@@ -242,6 +242,13 @@ const tagKind = (elements: string[], styles: Record<string, T.TagStyle> = {}): T
   placement: 'prefix',
 });
 
+/** Same as `schema::preset_with_placement` in Rust: a preset with the wizard's component tag
+ *  placement. The placement is not part of a preset's identity, so the profile keeps `preset`. */
+function presetWithPlacement(p: T.Preset, placement: T.TagPlacement = 'prefix'): T.Profile {
+  const prof = presetProfile(p);
+  return { ...prof, tags: { ...prof.tags, components: { ...prof.tags.components, placement } } };
+}
+
 /** Same values as `mock::preset_profile` in Rust (= M2's presets). */
 function presetProfile(p: T.Preset): T.Profile {
   const cats = p !== 'minimal';
@@ -629,7 +636,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const cancelled = new Set<string>();
   const patchFiles: [T.PatchView, string][] = [];
   const builtinIds = builtinRows().map((x) => x.id);
-  const setupProfile = (req: T.SetupRequest): T.Profile => ({ ...presetProfile(req.preset), patches_disabled: req.fix_known_bugs ? [] : [...builtinIds] });
+  const setupProfile = (req: T.SetupRequest): T.Profile => ({
+    ...presetWithPlacement(req.preset, req.component_tag_placement ?? 'prefix'),
+    patches_disabled: req.fix_known_bugs ? [] : [...builtinIds],
+  });
 
   const addLog = (level: T.LogLevel, job: T.JobKind | null, channel: string | null, message: string) => log.push({ id: nextLog++, time: NOW, level, job, channel, message });
   addLog('info', null, null, 'Found 2 installs: LUG Helper config, Lutris game entry');
@@ -1124,7 +1134,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return null;
     },
     // Like the real backend: no game data read for the channel yet -> an empty list.
-    build_preview: ({ req }) => (previewNoData && !dataRead.has(id(req.target)) ? [] : preview(req.profile ?? (req.preset ? presetProfile(req.preset) : chan(req.target).profile))),
+    build_preview: ({ req }) => (previewNoData && !dataRead.has(id(req.target)) ? [] : preview(req.profile ?? (req.preset ? presetWithPlacement(req.preset, req.component_tag_placement) : chan(req.target).profile))),
     // `&preview=nodata`: until this runs (or plan_setup), the preview stays empty.
     read_game_data: async ({ req }) => {
       const c = chan(req.target);
@@ -1822,6 +1832,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         channels: inst.channels.map((c) => ({ channel: c.channel, consent: c.language === 'english', switch_language: false })),
         preset: 'recommended',
         fix_known_bugs: true,
+        component_tag_placement: 'prefix',
       },
     });
     // A lived-in state for renders: LIVE applied over Smart Citizen's old file, HOTFIX behind a game update.

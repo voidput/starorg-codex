@@ -48,6 +48,7 @@ fn set_up(b: &MockBackend) {
         ],
         preset: Preset::Recommended,
         fix_known_bugs: true,
+        component_tag_placement: TagPlacement::Prefix,
     })
     .unwrap();
 }
@@ -92,6 +93,7 @@ fn samples() -> Value {
             ],
             preset: Preset::Recommended,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     set_up(&b);
@@ -188,7 +190,7 @@ fn samples() -> Value {
         "list_overrides": b.list_overrides(live()).unwrap(),
         "add_user_patch": user_patch,
         "export_user_patch": exported,
-        "build_preview": b.build_preview(PreviewRequest { target: live(), profile: None, preset: Some(Preset::Everything) }).unwrap(),
+        "build_preview": b.build_preview(PreviewRequest { target: live(), profile: None, preset: Some(Preset::Everything), component_tag_placement: TagPlacement::Prefix }).unwrap(),
         "get_profile": b.get_profile(live()).unwrap(),
         "query_strings": b.query_strings(query("cooler")).unwrap(),
         "query_strings_by_size": b.query_strings(StringsQuery { group_by: GroupBy::Size, sizes: vec![2], sort: StringSort::Group, ..query("cooler") }).unwrap(),
@@ -1679,6 +1681,7 @@ fn setup_asks_when_the_language_is_not_english() {
             }],
             preset: Preset::Minimal,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::NeedsDecision);
@@ -2038,6 +2041,7 @@ fn preview_follows_profile_switches() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     assert!(with[0].result.contains("--- STATS ---"));
@@ -2047,6 +2051,7 @@ fn preview_follows_profile_switches() {
             target: live(),
             profile: Some(p),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     assert_eq!(without[0].result, without[0].original);
@@ -2060,6 +2065,7 @@ fn preview_has_where_to_get_samples_that_follow_mode_and_lines() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap()
         .into_iter()
@@ -2655,6 +2661,7 @@ fn preview_shows_marker_colours_and_the_colour_test() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap()
         .into_iter()
@@ -2690,6 +2697,7 @@ fn preview_title_shows_bp_owned_when_it_is_on() {
             target: live(),
             profile: Some(p.clone()),
             preset: None,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap()
         .into_iter()
@@ -2978,6 +2986,7 @@ fn fix_known_bugs_off_disables_every_built_in_patch() {
         }],
         preset: Preset::Minimal,
         fix_known_bugs: false,
+        component_tag_placement: TagPlacement::Prefix,
     })
     .unwrap();
     let p = b.get_profile(hotfix()).unwrap();
@@ -2990,6 +2999,88 @@ fn fix_known_bugs_off_disables_every_built_in_patch() {
         .map(|p| p.id)
         .collect();
     assert_eq!(p.patches_disabled, ids);
+}
+
+#[test]
+fn setup_writes_the_chosen_component_tag_placement() {
+    let b = MockBackend::default();
+    let req = |placement| SetupRequest {
+        install: "inst-7f3a".into(),
+        channels: vec![ChannelConsent {
+            channel: "HOTFIX".into(),
+            consent: true,
+            switch_language: false,
+        }],
+        preset: Preset::Recommended,
+        fix_known_bugs: true,
+        component_tag_placement: placement,
+    };
+    // The review counts the same profile setup writes.
+    assert_eq!(
+        b.plan_setup(req(TagPlacement::Suffix))
+            .unwrap()
+            .channels
+            .len(),
+        1
+    );
+    b.setup(req(TagPlacement::Suffix)).unwrap();
+    let p = b.get_profile(hotfix()).unwrap();
+    assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
+    // Only the component tags move; the rest is the preset, which the profile still names
+    // (the placement is not part of a preset).
+    assert_eq!(p.tags.ship_weapons.placement, TagPlacement::Prefix);
+    assert_eq!(p.preset, Some(Preset::Recommended));
+    let mut back = p.clone();
+    back.tags.components.placement = TagPlacement::Prefix;
+    assert_eq!(back, super::schema::preset_profile(Preset::Recommended));
+
+    // An older caller leaves the field out: prefix, the preset unchanged.
+    let old: SetupRequest = serde_json::from_value(json!({
+        "install": "inst-7f3a",
+        "channels": [{ "channel": "LIVE", "consent": true, "switch_language": false }],
+        "preset": "recommended",
+        "fix_known_bugs": true,
+    }))
+    .unwrap();
+    assert_eq!(old.component_tag_placement, TagPlacement::Prefix);
+    b.setup(old).unwrap();
+    let live_p = b.get_profile(live()).unwrap();
+    assert_eq!(live_p, super::schema::preset_profile(Preset::Recommended));
+}
+
+#[test]
+fn wizard_preview_follows_the_component_tag_placement() {
+    let b = MockBackend::default();
+    let name = |placement| {
+        let v: PreviewRequest = serde_json::from_value(json!({
+            "target": live(),
+            "profile": null,
+            "preset": "recommended",
+            "component_tag_placement": placement,
+        }))
+        .unwrap();
+        b.build_preview(v)
+            .unwrap()
+            .into_iter()
+            .find(|i| i.key == "item_NameSYN_Cooler_S2")
+            .unwrap()
+            .result
+    };
+    let before = name("prefix");
+    let after = name("suffix");
+    assert!(before.starts_with('['), "{before}");
+    assert!(
+        after.starts_with("Sample Cooler") && after.ends_with(']'),
+        "{after}"
+    );
+    // Left out: prefix.
+    let old: PreviewRequest = serde_json::from_value(json!({
+        "target": live(),
+        "profile": null,
+        "preset": "recommended",
+    }))
+    .unwrap();
+    assert_eq!(old.component_tag_placement, TagPlacement::Prefix);
 }
 
 #[test]

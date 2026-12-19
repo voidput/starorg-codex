@@ -130,6 +130,8 @@ export interface SetupRequest {
   channels: ChannelConsent[];
   preset: Preset;
   fix_known_bugs: boolean;
+  /** Where the component name tag goes in the profile setup writes (the wizard's choice). Rust defaults it to prefix when left out. */
+  component_tag_placement: TagPlacement;
 }
 
 export interface SetupResult {
@@ -302,6 +304,8 @@ export interface PreviewRequest {
   target: ChannelRef;
   profile: Profile | null;
   preset: Preset | null;
+  /** With `preset` only: the component name tag placement setup will write. Prefix when left out. */
+  component_tag_placement?: TagPlacement;
 }
 
 /** Read a set-up channel's game data into the cache ("Read game data"); nothing goes into the game folder. */
@@ -372,6 +376,7 @@ export interface MissionSettings {
 export type ObtainMode = 'short' | 'normal' | 'detailed';
 
 export interface Profile {
+  /** The preset this profile equals (where the component name tags go left out), or null once anything else differs. */
   preset: Preset | null;
   ships: boolean;
   components: boolean;

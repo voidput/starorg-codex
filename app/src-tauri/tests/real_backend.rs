@@ -247,6 +247,7 @@ impl Fake {
                 ],
                 preset: Preset::Recommended,
                 fix_known_bugs: true,
+                component_tag_placement: TagPlacement::Prefix,
             })
             .unwrap()
     }
@@ -345,6 +346,7 @@ fn setup_plan_apply_status_remove_round_trip() {
             }],
             preset: Preset::Recommended,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     assert_eq!(plan.channels.len(), 1, "{plan:?}");
@@ -636,6 +638,7 @@ fn preview_is_empty_until_the_dry_run_reads_the_game_data() {
         },
         profile: None,
         preset: Some(Preset::Recommended),
+        component_tag_placement: TagPlacement::Prefix,
     };
     let cache = |f: &Fake| f.backend.overview().unwrap().installs[0].channels[0].cache;
     assert_eq!(f.backend.build_preview(req()).unwrap(), Vec::new());
@@ -659,6 +662,7 @@ fn preview_is_empty_until_the_dry_run_reads_the_game_data() {
             }],
             preset: Preset::Recommended,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         })
         .unwrap();
     assert_eq!(
@@ -739,6 +743,7 @@ fn concurrent_plan_setup_waits_for_the_running_read() {
             }],
             preset: Preset::Recommended,
             fix_known_bugs: true,
+            component_tag_placement: TagPlacement::Prefix,
         }
     };
     let runs: Vec<_> = (0..3)
@@ -777,6 +782,7 @@ fn plan_setup_while_another_process_reads_is_busy() {
         }],
         preset: Preset::Recommended,
         fix_known_bugs: true,
+        component_tag_placement: TagPlacement::Prefix,
     });
     assert_eq!(r.unwrap_err().code, ErrorCode::Busy);
     drop(held);
@@ -1745,6 +1751,7 @@ fn setup_again_keeps_a_set_up_channels_profile() {
             .to_vec(),
         preset,
         fix_known_bugs: false,
+        component_tag_placement: TagPlacement::Prefix,
     };
     let r = f.backend.setup(both(Preset::Minimal)).unwrap();
     assert_eq!(r.set_up, ["LIVE", "PTU"]);
@@ -1763,6 +1770,119 @@ fn setup_again_keeps_a_set_up_channels_profile() {
         .unwrap();
     assert_eq!(ptu.preset, Some(Preset::Minimal));
     assert!(!ptu.patches_disabled.is_empty());
+}
+
+#[test]
+fn setup_writes_the_wizards_component_tag_placement() {
+    let f = Fake::new();
+    let req = |channel: &str, placement| SetupRequest {
+        install: f.install_id(),
+        channels: vec![ChannelConsent {
+            channel: channel.into(),
+            consent: true,
+            switch_language: false,
+        }],
+        preset: Preset::Recommended,
+        fix_known_bugs: true,
+        component_tag_placement: placement,
+    };
+    assert_eq!(
+        f.backend
+            .plan_setup(req("LIVE", TagPlacement::Suffix))
+            .unwrap()
+            .channels
+            .len(),
+        1
+    );
+    f.backend.setup(req("LIVE", TagPlacement::Suffix)).unwrap();
+    let p = f.backend.get_profile(f.live()).unwrap();
+    assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
+    assert_eq!(p.tags.ship_weapons.placement, TagPlacement::Prefix);
+    // The placement is left out of the preset comparison: Enhancements still shows
+    // "Recommended", not "Custom".
+    assert_eq!(p.preset, Some(Preset::Recommended));
+    // On disk: the preset plus only the changed setting, which the core reads as suffix, so
+    // a later change to the preset's defaults still reaches this profile.
+    let data = f.dirs.channel_dir(&f.install_id(), "LIVE");
+    let text = std::fs::read_to_string(data.join("profile.toml")).unwrap();
+    assert!(text.contains("preset = \"recommended\""), "{text}");
+    let core = starorg_core::enhance::profile::Profile::from_toml(&text).unwrap();
+    assert_eq!(core.tags.components.placement, "suffix");
+    assert_eq!(core.tags.ship_weapons.placement, "prefix");
+    // Saved back as read (Enhancements' Save): the same file.
+    let again = f
+        .backend
+        .save_profile(SaveProfileRequest {
+            target: f.live(),
+            profile: p.clone(),
+        })
+        .unwrap();
+    assert_eq!(again, p);
+    assert_eq!(
+        std::fs::read_to_string(data.join("profile.toml")).unwrap(),
+        text
+    );
+
+    // Prefix (also what a request without the field means): the plain preset.
+    f.backend.setup(req("PTU", TagPlacement::Prefix)).unwrap();
+    let ptu = f
+        .backend
+        .get_profile(ChannelRef {
+            install: f.install_id(),
+            channel: "PTU".into(),
+        })
+        .unwrap();
+    assert_eq!(ptu.tags.components.placement, TagPlacement::Prefix);
+    assert_eq!(ptu.preset, Some(Preset::Recommended));
+}
+
+/// The wizard's default (tags after the name) with "Fix known text bugs" off: both changes
+/// land in the one profile setup writes.
+#[test]
+fn setup_with_suffix_and_fixes_off_writes_both() {
+    let f = Fake::new();
+    let req = |channel: &str, fix_known_bugs, placement| SetupRequest {
+        install: f.install_id(),
+        channels: vec![ChannelConsent {
+            channel: channel.into(),
+            consent: true,
+            switch_language: false,
+        }],
+        preset: Preset::Minimal,
+        fix_known_bugs,
+        component_tag_placement: placement,
+    };
+    f.backend
+        .setup(req("LIVE", false, TagPlacement::Suffix))
+        .unwrap();
+    // PTU: the plain preset as setup writes it, to compare with.
+    f.backend
+        .setup(req("PTU", true, TagPlacement::Prefix))
+        .unwrap();
+    let plain = f
+        .backend
+        .get_profile(ChannelRef {
+            install: f.install_id(),
+            channel: "PTU".into(),
+        })
+        .unwrap();
+    assert_eq!(plain.preset, Some(Preset::Minimal));
+    let p = f.backend.get_profile(f.live()).unwrap();
+    assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
+    assert!(!p.patches_disabled.is_empty(), "{p:?}");
+    assert!(!p.ships, "still the Minimal preset otherwise");
+    assert_eq!(
+        p.preset,
+        Some(Preset::Minimal),
+        "the placement is not part of it"
+    );
+    let data = f.dirs.channel_dir(&f.install_id(), "LIVE");
+    let text = std::fs::read_to_string(data.join("profile.toml")).unwrap();
+    assert!(text.contains("preset = \"minimal\""), "{text}");
+    let mut back = p.clone();
+    back.tags.components.placement = TagPlacement::Prefix;
+    back.patches_disabled.clear();
+    assert_eq!(back, plain);
 }
 
 #[test]
@@ -1790,6 +1910,8 @@ fn network_switches_are_stored_and_setup_ignores_an_old_data_source() {
         "fix_known_bugs": true,
     }))
     .unwrap();
+    // Nor does it send the component tag placement: prefix, as every preset has it.
+    assert_eq!(req.component_tag_placement, TagPlacement::Prefix);
     let plan = f.backend.plan_setup(req.clone()).unwrap();
     assert!(plan.warnings.iter().all(|w| w.kind != "network"));
     f.backend.setup(req).unwrap();
