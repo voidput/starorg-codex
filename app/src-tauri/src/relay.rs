@@ -1560,12 +1560,15 @@ impl RelayHost {
     /// Forget the token (sharing stops).
     pub fn sign_out(&self) -> CmdResult<RelayStatus> {
         self.state().cancel.store(true, Ordering::Relaxed);
-        self.delete_slot(Slot::RelayToken).map_err(|_| {
-            err(
+        if self.delete_slot(Slot::RelayToken).is_err() {
+            // Part of it may be gone (the keyring entry, not the file): the publisher follows
+            // what is left, read again.
+            self.reconcile();
+            return Err(err(
                 ErrorCode::Internal,
                 "the relay sign-in could not be removed",
-            )
-        })?;
+            ));
+        }
         {
             let mut s = self.state();
             s.signin_error = None;

@@ -775,6 +775,45 @@ impl TokenStore for CountingStore {
     }
 }
 
+/// A [`TokenStore`] whose delete removes the entry, then fails (the keyring entry went, the
+/// fallback file could not be removed).
+#[derive(Default)]
+struct HalfDeleteStore {
+    inner: crate::tokens::MemoryStore,
+}
+
+impl TokenStore for HalfDeleteStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        self.inner.delete(slot)?;
+        Err("token file: permission denied".into())
+    }
+}
+
+#[test]
+fn a_sign_out_that_fails_half_way_still_stops_on_the_token_gone() {
+    let relay = FakeRelay::default();
+    let h = RelayHost::new(RelayDeps {
+        tokens: Arc::new(HalfDeleteStore::default()),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!h.is_running(), "still sharing on a token no longer kept");
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert_eq!(relay.seen().spawned, 1);
+}
+
 #[test]
 fn the_status_poll_reads_the_keyring_once_not_every_second() {
     let relay = FakeRelay::default();
