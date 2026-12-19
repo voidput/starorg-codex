@@ -109,6 +109,7 @@
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
+  onMount(() => app.watchStatus());
 
   onMount(() => {
     void app.init().then(() => {

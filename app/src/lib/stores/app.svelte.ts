@@ -109,6 +109,53 @@ class AppState {
     }
   }
 
+  /**
+   * Read the overview again without a spinner, and take it only when something changed (the
+   * game closed, the launcher patched the game, a new channel appeared). Screens reload only
+   * then. Skipped while a job or another refresh runs.
+   */
+  async refreshQuiet(): Promise<void> {
+    if (this.loading || this.busy || this.job || !this.overview) return;
+    try {
+      const o = await api.overview();
+      if (this.loading || this.busy || this.job) return;
+      if (JSON.stringify(o) === JSON.stringify(this.overview)) return;
+      this.overview = o;
+      this.error = null;
+      this.rev++;
+    } catch {
+      // The next full refresh reports it.
+    }
+  }
+
+  /**
+   * Keep the game status current: check when the window gets focus or becomes visible, every
+   * 10 s while a channel shows the game running (so Apply unlocks soon after it closes), and
+   * every 60 s otherwise (so a patch from the launcher shows as "Game updated"). Returns the stop.
+   */
+  watchStatus(): () => void {
+    let last = Date.now();
+    const check = () => {
+      last = Date.now();
+      void this.refreshQuiet();
+    };
+    const onShow = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const running = this.overview?.installs.some((i) => i.channels.some((c) => c.game_running)) ?? false;
+      if (Date.now() - last >= (running ? 10_000 : 60_000)) check();
+    }, 5_000);
+    window.addEventListener('focus', onShow);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onShow);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }
+
   async loadSettings(): Promise<void> {
     try {
       const s = await api.getSettings();
