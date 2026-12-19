@@ -1090,6 +1090,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const undo = offers(c).undo_last_apply ?? fail('needs-decision', 'No backup of an earlier apply for this build. Re-apply instead.');
       c.backups = c.backups.filter((b) => b.id !== undo);
       c.summary.status = { state: 'stale', reasons: ['profile'] };
+      addLog('info', 'restore', req.channel, `${req.channel}: restored ${undo}`);
       return { ...emptyReport(c.summary, 'restored'), backup: undo };
     },
     restore_backup: ({ req }) => {
@@ -1102,6 +1103,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       c.summary.status = { state: 'changed-by-another-tool', tool: b.foreign_tool };
       c.summary.foreign_file = b.origin === 'foreign';
       c.summary.foreign_tool = b.foreign_tool;
+      // As the real backend: the restore is logged (the Backups timeline shows it).
+      addLog('info', 'restore', req.target.channel, `${req.target.channel}: restored ${b.id}`);
       return { ...emptyReport(c.summary, 'restored'), backup: b.id };
     },
     list_backups: ({ req }) => {
