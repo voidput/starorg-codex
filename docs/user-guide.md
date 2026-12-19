@@ -24,7 +24,10 @@ the game back to stock.
    is your consent to write into it; channels you leave out are never touched.
 4. **Source:** where stats and mission details come from: the game data of your own install.
 5. **Enhancements:** pick a starting point, **Recommended**, **Minimal** or **Everything**, and
-   whether to fix known CIG text bugs. You can change every switch later.
+   whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
+   and grade tag goes: before the name (`[M-S2-C] Bracer`, the default) or after it
+   (`Bracer [M-S2-C]`); the preview shows your choice. You can change every switch, and the tag
+   placement, later under Enhancements.
 6. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
    them on).
 7. **Review**, then **Apply**. The first apply reads the game data from `Data.p4k`, which takes

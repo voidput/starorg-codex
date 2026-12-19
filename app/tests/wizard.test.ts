@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STEPS, blocker, defaultPrefs, emptyDraft, loadDraft, prefsFrom, prefsSummary, withPrefs } from '../src/components/wizard/draft.svelte.ts';
+import { STEPS, TAG_PLACEMENTS, blocker, defaultPrefs, emptyDraft, loadDraft, placementSummary, prefsFrom, prefsSummary, request, withPrefs } from '../src/components/wizard/draft.svelte.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const settings = samples.get_settings;
@@ -88,4 +88,36 @@ test('Review says what the update check sends', () => {
   assert.match(off.find((r) => r.label === 'Patch repositories')!.value, /names only the repository/);
   const noRepos = prefsSummary({ ...defaultPrefs(false), patch_repos: false }, false);
   assert.equal(noRepos.find((r) => r.label === 'Patch repositories')!.value, 'Off (no request)');
+});
+
+test('component name tags go before the name unless the user picks after, and setup gets the choice', () => {
+  const d = emptyDraft();
+  assert.equal(d.component_tag_placement, 'prefix');
+  const install = samples.overview_first_run.installs[0];
+  assert.equal(request(d, install).component_tag_placement, 'prefix');
+  d.component_tag_placement = 'suffix';
+  const req = request(d, install);
+  assert.equal(req.component_tag_placement, 'suffix');
+  assert.equal(req.preset, d.preset, 'the preset is sent as before');
+  assert.deepEqual(TAG_PLACEMENTS.map((t) => t.id), ['prefix', 'suffix']);
+  assert.equal(placementSummary('prefix'), 'Before the name ([M-S2-C] Bracer)');
+  assert.equal(placementSummary('suffix'), 'After the name (Bracer [M-S2-C])');
+});
+
+test('a draft saved before the tag placement was asked resumes with tags before the name', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const before = g.localStorage;
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  try {
+    const { component_tag_placement: _, ...old } = emptyDraft();
+    store.set('starorg:setup-draft', JSON.stringify({ ...old, preset: 'minimal', reached: 2 }));
+    const d = loadDraft()!;
+    assert.equal(d.component_tag_placement, 'prefix');
+    assert.equal(d.preset, 'minimal');
+    store.set('starorg:setup-draft', JSON.stringify({ ...emptyDraft(), component_tag_placement: 'suffix' }));
+    assert.equal(loadDraft()!.component_tag_placement, 'suffix');
+  } finally {
+    g.localStorage = before;
+  }
 });

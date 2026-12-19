@@ -14,7 +14,7 @@
   import WorkingState from '@/components/common/WorkingState.svelte';
   import { latest, type Load } from '@/lib/loadstate';
   import { ACK_LABEL, foreignBefore } from '@/lib/foreign';
-  import { BUSY_RETRY_MS, foreignPicked, prefsSummary, request, unreadChannels, type Draft, type StepId } from './draft.svelte';
+  import { BUSY_RETRY_MS, foreignPicked, placementSummary, prefsSummary, request, unreadChannels, type Draft, type StepId } from './draft.svelte';
 
   let {
     draft,
@@ -89,6 +89,11 @@
     <dt class="text-muted-foreground">Enhancements</dt>
     <dd>{presetName}{draft.fix_known_bugs ? ', with text fixes' : ', no text fixes'}</dd>
     {@render edit('enhancements', 'enhancements')}
+  </div>
+  <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2">
+    <dt class="text-muted-foreground">Component name tags</dt>
+    <dd>{placementSummary(draft.component_tag_placement)}</dd>
+    {@render edit('enhancements', 'component name tags')}
   </div>
   {#each prefRows as row, i (row.label)}
     <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2">

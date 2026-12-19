@@ -273,6 +273,10 @@ pub struct SetupRequest {
     // frontend still sends it.
     pub preset: Preset,
     pub fix_known_bugs: bool,
+    /// Where the component name tag goes in the profile setup writes (the wizard's choice
+    /// under the preset cards). Prefix, the presets' own, when an older caller leaves it out.
+    #[serde(default)]
+    pub component_tag_placement: TagPlacement,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -524,6 +528,10 @@ pub struct PreviewRequest {
     pub profile: Option<Profile>,
     /// Or a preset (the wizard's preset cards).
     pub preset: Option<Preset>,
+    /// With `preset` only: where the component name tag goes, as setup will write it (the
+    /// wizard's choice). Prefix when left out; ignored with `profile` or the saved profile.
+    #[serde(default)]
+    pub component_tag_placement: TagPlacement,
 }
 
 /// Read a set-up channel's game data into the cache (Enhancements' "Read game data"), so
@@ -592,10 +600,13 @@ pub enum TagEnclosing {
     None,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TagPlacement {
+    /// `[M-S2-C] Bracer`: every preset's placement.
+    #[default]
     Prefix,
+    /// `Bracer [M-S2-C]`.
     Suffix,
 }
 

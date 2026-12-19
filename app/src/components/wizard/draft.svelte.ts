@@ -4,7 +4,7 @@
  */
 import { ACK_LABEL, ackKey, foreignOf, type ForeignChannel } from '../../lib/foreign.ts';
 export { ackKey };
-import type { SetupPlan, ChannelSummary, InstallSummary, Preset, Settings, SetupRequest, Theme } from '@/lib/contract/types';
+import type { SetupPlan, ChannelSummary, InstallSummary, Preset, Settings, SetupRequest, TagPlacement, Theme } from '@/lib/contract/types';
 
 export type StepId = 'install' | 'channels' | 'enhancements' | 'prefs' | 'review' | 'apply';
 
@@ -28,6 +28,9 @@ export interface Draft {
   channels: Record<string, ChannelChoice>;
   preset: Preset;
   fix_known_bugs: boolean;
+  /** Component name tag before or after the item name (Enhancements step). A draft saved
+   *  before this was asked has none: loadDraft fills in the default (before). */
+  component_tag_placement: TagPlacement;
   /** App settings asked in setup; null until seeded from the saved Settings (or the defaults). */
   prefs: Prefs | null;
   /** Furthest step reached, for the rail and resume. */
@@ -42,7 +45,7 @@ const KEY = 'starorg:setup-draft';
 const LEGACY_SOURCE_STEP = 2;
 
 export function emptyDraft(): Draft {
-  return { install: null, channels: {}, preset: 'recommended', fix_known_bugs: true, prefs: null, reached: 0, replace_ack: null };
+  return { install: null, channels: {}, preset: 'recommended', fix_known_bugs: true, component_tag_placement: 'prefix', prefs: null, reached: 0, replace_ack: null };
 }
 
 export function loadDraft(): Draft | null {
@@ -163,7 +166,20 @@ export function request(d: Draft, install: InstallSummary): SetupRequest {
     })),
     preset: d.preset,
     fix_known_bugs: d.fix_known_bugs,
+    component_tag_placement: d.component_tag_placement,
   };
+}
+
+/** The Enhancements step's tag placement choice, with a sample name for each. */
+export const TAG_PLACEMENTS: { id: TagPlacement; title: string; example: string }[] = [
+  { id: 'prefix', title: 'Before the name', example: '[M-S2-C] Bracer' },
+  { id: 'suffix', title: 'After the name', example: 'Bracer [M-S2-C]' },
+];
+
+/** Review text for the tag placement. */
+export function placementSummary(p: TagPlacement): string {
+  const t = TAG_PLACEMENTS.find((x) => x.id === p) ?? TAG_PLACEMENTS[0]!;
+  return `${t.title} (${t.example})`;
 }
 
 /**

@@ -3,7 +3,7 @@
 //! The profile conversion has no defaults of its own: every contract field maps to one field
 //! of M2's `enhance::Profile`, and back.
 
-use crate::contract::schema::preset_profile;
+use crate::contract::schema::{preset_profile, preset_with_placement};
 use crate::contract::types::*;
 use starorg_core::apply::{self, Outcome};
 use starorg_core::backup;
@@ -345,11 +345,15 @@ fn tag_from(t: &TagKindSettings) -> ep::TagStyle {
             .collect(),
         separator: lookup(t.separator).unwrap_or("-").to_string(),
         enclosing: enc(t.enclosing).unwrap_or("[]").to_string(),
-        placement: match t.placement {
-            TagPlacement::Prefix => "prefix",
-            TagPlacement::Suffix => "suffix",
-        }
-        .to_string(),
+        placement: placement_name(t.placement).to_string(),
+    }
+}
+
+/// M2's `TagStyle::placement` value.
+pub fn placement_name(p: TagPlacement) -> &'static str {
+    match p {
+        TagPlacement::Prefix => "prefix",
+        TagPlacement::Suffix => "suffix",
     }
 }
 
@@ -564,6 +568,12 @@ pub fn store_profile(file: &mut state::Profile, p: &Profile) -> CmdResult<()> {
 /// The contract preset profile, as M2 has it (kept in `schema.rs` for the mock too).
 pub fn preset(p: Preset) -> Profile {
     preset_profile(p)
+}
+
+/// [`preset`] with the wizard's component name tag placement: what setup writes and the
+/// wizard preview shows.
+pub fn setup_preset(p: Preset, placement: TagPlacement) -> Profile {
+    preset_with_placement(p, placement)
 }
 
 /// Built-in patch ids (what "Fix known text bugs" off switches off), official copies that
