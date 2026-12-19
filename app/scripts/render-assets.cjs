@@ -48,6 +48,7 @@ const shots = [
     await p.getByRole('dialog').getByText(/For personal use/).waitFor();
   }],
   ['settings-asset-cache', 'settings', async (p) => {
+    await p.locator('[data-cat="advanced"]').click(); // Settings shows one category at a time
     await p.getByText('Asset cache').first().waitFor();
     await p.getByRole('button', { name: 'Browse…' }).click();
     await p.getByText(/still holds|Asset cache/).first().waitFor();

@@ -982,7 +982,7 @@ fn start(hub: &BridgeHub, backend: BackendRef, port: u16) -> Result<Live, Bridge
     }
 }
 
-/// The bridge server's state for Settings (Settings -> Experimental -> Telemetry bridge).
+/// The bridge server's state for Settings (Settings -> Advanced -> Experimental -> Telemetry bridge).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BridgeStatus {
     /// Listening on `127.0.0.1:<port>`; `None` while off.

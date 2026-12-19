@@ -1,5 +1,5 @@
 /**
- * UEX market data (Settings -> Network -> "Download UEX market data"): "Fetch now" with a toast,
+ * UEX market data (Settings -> Online and privacy -> "Download UEX market prices"): "Fetch now" with a toast,
  * shared by Settings and the Enhancements Shops card. The token never reaches the webview.
  */
 import { api, toContractError } from '@/lib/contract/client';

@@ -3,6 +3,7 @@
    * Apply on the chosen channels with progress per sub-step and Stop while the core can still stop
    * (reading game data is the long, memory-heavy part), then Done with CLI automation (spec 9.4).
    * A returned report that is not "applied" (skipped: game running, ...) is shown as such.
+   * Warnings are sentences (lib/messages `warningText`); paths sit behind "Technical details".
    */
   import Check from '@lucide/svelte/icons/check';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -24,6 +25,7 @@
   import { Button } from '@/components/ui/button';
   import PathText from '@/components/common/PathText.svelte';
   import { describeOutcome } from '@/lib/outcome';
+  import { warningText } from '@/lib/messages';
   import { app } from '@/lib/stores/app.svelte';
 
   let {
@@ -83,7 +85,7 @@
         {#if rep && rep.result === 'applied'}
           <span class="text-success flex items-center gap-1.5"><Check class="size-4" aria-hidden="true" /> {int(rep.counts.changed)} strings changed</span>
         {:else if rep}
-          <span class="text-warning flex items-center gap-1.5"><TriangleAlert class="size-4" aria-hidden="true" /> {describeOutcome(rep, 'apply').title}</span>
+          <span class="text-warning flex items-center gap-1.5"><TriangleAlert class="size-4" aria-hidden="true" /> {describeOutcome(rep, 'apply', warningText).title}</span>
         {:else if job}
           <span class="text-muted-foreground flex items-center gap-2">
             {job.label}
@@ -111,8 +113,8 @@
         {#if rep && rep.result !== 'applied'}
           <Alert.Root variant="warning">
             <TriangleAlert aria-hidden="true" />
-            <Alert.Title>{describeOutcome(rep, 'apply').title}</Alert.Title>
-            <Alert.Description>{describeOutcome(rep, 'apply').detail}</Alert.Description>
+            <Alert.Title>{describeOutcome(rep, 'apply', warningText).title}</Alert.Title>
+            <Alert.Description>{describeOutcome(rep, 'apply', warningText).detail}</Alert.Description>
           </Alert.Root>
         {:else if rep}
           {#if rep.recovered}<p class="text-muted-foreground text-[12px]">{rep.recovered}</p>{/if}
@@ -136,13 +138,16 @@
             <Alert.Root variant="warning">
               <TriangleAlert aria-hidden="true" />
               <Alert.Title>{rest.length} warning{rest.length === 1 ? '' : 's'}</Alert.Title>
-              <Alert.Description>{#each rest as w (w.detail)}<div>{w.detail}</div>{/each}</Alert.Description>
+              <Alert.Description>{#each rest as w (w.kind + w.detail)}<div>{warningText(w)}</div>{/each}</Alert.Description>
             </Alert.Root>
           {/if}
-          <dl class="text-muted-foreground grid grid-cols-[7rem_1fr] gap-x-3 text-[12px]">
-            <dt>Written</dt><dd class="min-w-0"><PathText path={rep.target} /></dd>
-            <dt>Backup</dt><dd class="mono">{rep.backup ?? 'none needed'}</dd>
-          </dl>
+          <details class="text-muted-foreground text-[12px]">
+            <summary class="w-fit cursor-pointer select-none">Technical details</summary>
+            <dl class="mt-1 grid grid-cols-[7rem_1fr] gap-x-3">
+              <dt>Written</dt><dd class="min-w-0"><PathText path={rep.target} /></dd>
+              <dt>Backup</dt><dd class="mono">{rep.backup ?? 'none needed'}</dd>
+            </dl>
+          </details>
         {/if}
       </div>
     </li>

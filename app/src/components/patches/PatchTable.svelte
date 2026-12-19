@@ -11,6 +11,9 @@
   import { Button } from '@/components/ui/button';
   import ConfirmButton from '@/components/common/ConfirmButton.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import Empty from '@/components/common/Empty.svelte';
+  import type { Snippet } from 'svelte';
+  import { app } from '@/lib/stores/app.svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import FileDown from '@lucide/svelte/icons/file-down';
   import CopyPlus from '@lucide/svelte/icons/copy-plus';
@@ -30,6 +33,7 @@
     onexport,
     ondelete,
     oncopy,
+    emptyAction,
   }: {
     rows: PatchView[];
     /** Every row of the screen (an overridden row names its taker by title). */
@@ -44,7 +48,11 @@
     onexport: (p: PatchView) => void;
     ondelete: (p: PatchView) => void;
     oncopy: (p: PatchView) => void;
+    /** A button beside the empty text (Your own patches: Add patch). */
+    emptyAction?: Snippet;
   } = $props();
+  /** Patch ids are developer detail: shown only with Developer mode on. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
 
   function view(p: PatchView) {
     if (offByDefault(p)) return { label: 'Off by default', tone: 'muted' as const, hint: 'The repository lists it as one to switch on yourself.', skipped: false };
@@ -55,7 +63,10 @@
 </script>
 
 {#if !rows.length}
-  <p class="text-muted-foreground px-1 text-[12.5px]">{empty}</p>
+  <Empty class="bg-card rounded-lg border">
+    {empty}
+    {#if emptyAction}<span class="mt-2 block">{@render emptyAction()}</span>{/if}
+  </Empty>
 {:else}
   <div class="bg-card overflow-x-auto rounded-lg border">
     <table class="w-full text-left">
@@ -79,7 +90,7 @@
                 {#if p.replaces_builtin}<ToneBadge tone="info" label="Replaces built-in" hint="A newer copy from the official repository, used in place of the built-in patch with the same id." />{/if}
               </div>
               <div class="text-muted-foreground text-[12px]">{p.description}</div>
-              <div class="mono text-muted-foreground text-[11px] break-all">{p.id}</div>
+              {#if devOn}<div class="mono text-muted-foreground text-[11px] break-all">{p.id}</div>{/if}
               {#if p.options?.length}
                 <fieldset class="mt-1.5 grid gap-1" aria-label={`Options of ${p.title}`}>
                   <legend class="sr-only">Options of {p.title}</legend>
@@ -88,7 +99,7 @@
                     <div class="flex items-start gap-2">
                       <Checkbox id={cid} checked={o.enabled} disabled={!p.enabled} class="mt-0.5" onCheckedChange={(on) => onoption(p, o.id, on === true)} />
                       <label for={cid} class={cn('grid text-[12.5px]', !p.enabled && 'text-muted-foreground')}>
-                        <span>{o.title}{#if !o.default}<span class="text-muted-foreground"> · off by default</span>{/if}</span>
+                        <span>{o.title}{#if !o.default}<span class="text-muted-foreground">{' · '}off by default</span>{/if}</span>
                         {#if o.description}<span class="text-muted-foreground text-[11.5px]">{o.description}</span>{/if}
                       </label>
                     </div>

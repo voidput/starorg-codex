@@ -1275,7 +1275,7 @@ impl Store {
     }
 
     /// Optional UEX file ([`UEX_FILES`]), never fetched here. The app may replace it while
-    /// this store runs (Settings -> "Download UEX market data"), so a file whose modified
+    /// this store runs (Settings -> "Download UEX market prices"), so a file whose modified
     /// time or size changed is read again.
     pub fn uex(&self, file: &str) -> Option<Arc<Value>> {
         let dir = self.cfg.uex_dir.as_ref()?;

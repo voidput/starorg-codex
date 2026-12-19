@@ -22,7 +22,7 @@
   import type { ChannelRef, Layer, StringDetail, StringRow } from '@/lib/contract/types';
   import { CATEGORY_LABEL, SOURCE_LABEL, SOURCE_TONE } from '@/lib/format';
   import { checkOverride } from '@/lib/validate';
-  import { ownerContext, ownerLabel } from '@/lib/strowner';
+  import { ownerContext, ownerLabel, sharedLabel } from '@/lib/strowner';
   import { ruleText } from '@/lib/messages';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import { type ContractError } from '@/lib/contract/client';
@@ -86,6 +86,8 @@
   const failing = $derived(checks.filter((c) => !c.ok));
   const changed = $derived(detail !== null && value !== (detail.override_value ?? detail.row.result));
   const layerLabel: Record<Layer, string> = { stock: 'Stock', generated: 'Enhancement', patch: 'Patch', override: 'Your edit' };
+  /** File and generator names of each layer: Developer mode only. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
 
   async function save() {
     if (!detail || !target) return;
@@ -131,11 +133,13 @@
     if (d.row.size !== null) parts.push(`Size ${d.row.size}`);
     return parts.join(' · ');
   }
+  /** The sheet title: what the key is in words; the raw key goes under it. */
+  const sheetTitle = $derived(detail ? (detail.row.owners > 1 ? sharedLabel(detail.row.owners, detail.row.owner) : ownerLabel(detail.row.owner, detail.row.key)) : 'Text line');
 </script>
 
-<Sheet bind:open title={rowKey ?? ''} description={detail ? groupLine(detail) : null} {beforeClose}>
+<Sheet bind:open title={sheetTitle} code={rowKey} description={detail ? groupLine(detail) : null} {beforeClose}>
   {#if loadError}
-    <ErrorState title={`Could not open ${rowKey ?? 'this key'}`} error={loadError} onretry={() => retry++} />
+    <ErrorState title="Could not open this text line" error={loadError} onretry={() => retry++} />
   {:else if !detail}
     <div class="grid gap-3"><Skeleton class="h-20 w-full" /><Skeleton class="h-32 w-full" /></div>
   {:else}
@@ -177,7 +181,7 @@
             <li class={cn('rounded-md border px-3 py-2', p.winner && 'border-primary/50 bg-primary/5')}>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-semibold">{layerLabel[p.layer]}</span>
-                <span class="mono text-muted-foreground text-[11.5px]">{p.by}</span>
+                {#if devOn}<span class="mono text-muted-foreground text-[11.5px]">{p.by}</span>{/if}
                 {#if p.winner}<ToneBadge tone="info" icon={Crown} label="Shown in game" />{:else}<ToneBadge tone="muted" label="Overridden" />{/if}
               </div>
               <p class="mono mt-1 line-clamp-3 text-[12px] break-words">{p.text}</p>
@@ -192,10 +196,10 @@
           {#if d.override_value !== null}<ToneBadge tone="info" label="Edited" />{/if}
         </div>
         <p class="text-muted-foreground text-[12px]" id="sd-pin">
-          Your edit replaces this key's text as it is. Stats StarOrg Codex builds into it stop updating after a game patch.
+          Your text replaces this line as a whole, so stats StarOrg Codex adds to it stop updating after a game patch. Edits are saved for {target?.channel ?? 'this channel'} and written into the game on the next apply.
           {#if value !== stock}<button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => { value = stock; rejected = null; }}>Start from stock text</button>{/if}
         </p>
-        <label for="sd-value" class="text-muted-foreground text-[12px]">Raw text as in global.ini. Write a line break as \n; tags as &lt;EM4&gt;…&lt;/EM4&gt;.</label>
+        <label for="sd-value" class="text-muted-foreground text-[12px]">Type \n for a new line. Keep tags such as &lt;EM4&gt;…&lt;/EM4&gt; as they are.</label>
         <textarea
           id="sd-value"
           bind:value
@@ -238,8 +242,8 @@
         {/if}
         <div class="flex flex-wrap items-center gap-2">
           <Button size="sm" disabled={!changed || busy || failing.length > 0} aria-describedby={failing.length ? 'sd-save-why' : undefined} onclick={save}>Save edit</Button>
-          {#if changed && failing.length}<span id="sd-save-why" class="text-destructive text-[12px]">Fix {failing.length === 1 ? 'the rule' : `the ${failing.length} rules`} marked above to save.</span>{/if}
           <Button variant="ghost" size="sm" disabled={!changed} onclick={() => (value = d.override_value ?? d.row.result)}>Discard</Button>
+          {#if changed && failing.length}<span id="sd-save-why" class="text-destructive text-[12px]">Fix {failing.length === 1 ? 'the rule' : `the ${failing.length} rules`} marked above to save.</span>{:else if !changed}<span class="text-muted-foreground text-[12px]">No changes yet</span>{/if}
           <span class="flex-1"></span>
           {#if d.override_value !== null}
             <ConfirmButton variant="outline" size="sm" confirmLabel="Remove edit? Click again" onconfirm={reset}>Reset to built text</ConfirmButton>

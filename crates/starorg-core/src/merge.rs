@@ -189,6 +189,12 @@ pub fn merge(
             continue;
         };
         let sv = stock.value_at(line).unwrap_or_default();
+        // Safety net behind `Engine::offer`: a value the game fills in at run time keeps
+        // its stock text whatever a generator (or a cached older build) produced for it.
+        // Loc patches and user overrides below may still change it.
+        if validate::is_runtime_mission_value(sv) {
+            continue;
+        }
         // Parts are checked with the generators' own rules (enhance::check, spec 7.3), so
         // `apply` keeps exactly what `build` keeps (including CIG's open-tail values);
         // a whole replacement goes through the general value rules.
@@ -715,5 +721,48 @@ mod tests {
         );
         let out = String::from_utf8(s.render(&m.edits)).unwrap();
         assert!(out.ends_with("d=Prose\\n\\nStats\r\n"), "{out:?}");
+    }
+
+    #[test]
+    fn runtime_mission_values_keep_stock_but_an_override_still_applies() {
+        let s = StockIni::parse(
+            b"\xEF\xBB\xBFt=~mission(title)\r\nd,P=~mission(Description)\r\nn=Plain\r\n".to_vec(),
+        );
+        let gen_edit = |key: &str, suffix: &str| GenEdit {
+            key: key.into(),
+            generator: "mission-titles".into(),
+            prefix: String::new(),
+            suffix: suffix.into(),
+            whole: None,
+            trim_stock: true,
+            added: false,
+        };
+        let g = [
+            gen_edit("t", " <EM4>[100 Rep]</EM4>"),
+            gen_edit("d", "\\n\\n<EM3>MISSION DETAILS</EM3>"),
+            gen_edit("n", " <EM4>[100 Rep]</EM4>"),
+        ];
+        let overrides = vec![Override {
+            line: 1,
+            key: "d".into(),
+            value: "Mine ~mission(Description)".into(),
+        }];
+        let m = merge(
+            &s,
+            &GameData::default(),
+            None,
+            &g,
+            &PatchSet::default(),
+            &overrides,
+        );
+        let out = String::from_utf8(s.render(&m.edits)).unwrap();
+        assert!(out.contains("t=~mission(title)\r\n"), "{out:?}");
+        assert!(
+            out.contains("d,P=Mine ~mission(Description)\r\n"),
+            "{out:?}"
+        );
+        assert!(out.contains("n=Plain <EM4>[100 Rep]</EM4>\r\n"), "{out:?}");
+        assert_eq!(m.counts.dropped, 0);
+        assert!(m.warnings.is_empty(), "{:?}", m.warnings);
     }
 }

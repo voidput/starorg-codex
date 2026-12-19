@@ -26,6 +26,7 @@
   import { Input } from '@/components/ui/input';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
+  import Empty from '@/components/common/Empty.svelte';
   import JobProgress from '@/components/common/JobProgress.svelte';
   import VirtualList from '@/components/common/VirtualList.svelte';
   import { guard } from '@/lib/loadstate';
@@ -233,6 +234,8 @@
       void load(parent);
     }
   }
+  /** A search hit's folder, shown after its name so the name is never the part cut off. */
+  const folderOf = (p: string) => (p.includes('\\') ? p.slice(0, p.lastIndexOf('\\')) : '');
   const wemSound = (p: string) => ({ media_id: 0, source: 'external' as const, bank: '', media_path: p });
 </script>
 
@@ -252,27 +255,35 @@
         <button type="button" class="text-muted-foreground absolute top-1/2 right-2 -translate-y-1/2" aria-label="Clear search" onclick={() => ((query = ''), void load(dir))}><X class="size-3.5" aria-hidden="true" /></button>
       {/if}
     </form>
-    <SwitchRow id="files-convert" size="sm" label="Convert" hint="Textures as PNG (mips merged), CryXML as XML" checked={convert} onchange={(v) => (convert = v)} />
+    <SwitchRow id="files-convert" size="sm" label="Convert when extracting" hint="Textures as PNG (mips merged), CryXML as XML" checked={convert} onchange={(v) => (convert = v)} />
     <Button variant="outline" size="sm" disabled={extracting || !dir || searched !== null} onclick={() => void extract([dir], dir)}><Download aria-hidden="true" /> Extract folder…</Button>
     {#if status?.state === 'ready'}
-      <span class="text-muted-foreground text-[11.5px]">{int(status.entries)} files · {status.memory ? bytesText(status.memory) : ''}</span>
-      <Button variant="ghost" size="icon-sm" title="Close the asset browser (frees its memory)" aria-label="Close the asset browser" onclick={() => void close()}><Power aria-hidden="true" /></Button>
+      <span class="text-muted-foreground text-[11.5px]">{int(status.entries)} files{#if status.memory}{' · '}{bytesText(status.memory)} of memory in use{/if}</span>
+      <Button variant="ghost" size="sm" title="Frees the memory it uses; it opens again on the next request" onclick={() => void close()}><Power aria-hidden="true" /> Close game data</Button>
     {/if}
   </div>
   <p class="text-muted-foreground -mt-1 text-[11.5px]">Read only: Data.p4k is never changed, and nothing is written into the game folder. {reminderText(memory.status)} {PERSONAL_USE}</p>
   {#if extracting}<JobProgress job={app.job} />{/if}
 
   <div class="flex min-h-0 flex-1 gap-3">
-    <section class="bg-card flex w-[46%] min-w-72 flex-col overflow-hidden rounded-lg border" aria-label="Files">
+    <section class="bg-card @container flex w-[46%] min-w-72 flex-col overflow-hidden rounded-lg border" aria-label="Files">
       <nav class="flex min-h-9 flex-wrap items-center gap-1 border-b px-2 py-1 text-[12px]" aria-label="Folder">
         <Button variant="ghost" size="icon-xs" disabled={parent === null || searched !== null} aria-label="Up one folder" title="Up (Backspace)" onclick={() => parent !== null && void load(parent)}><ArrowUp aria-hidden="true" /></Button>
         {#if searched !== null}
           <span>{int(total)} {total === 1 ? 'match' : 'matches'} for <span class="mono">{searched}</span>{total > rows.length ? ` (first ${rows.length})` : ''}</span>
         {:else}
-          <button class="hover:underline" onclick={() => void load('')}>Data.p4k</button>
-          {#each crumbs as c (c.path)}
-            <span class="text-muted-foreground">/</span>
-            <button class="mono hover:underline" onclick={() => void load(c.path)}>{c.name}</button>
+          {#if crumbs.length}
+            <button class="mono focus-visible:ring-ring/60 rounded-sm outline-none hover:underline focus-visible:ring-2" onclick={() => void load('')}>Data.p4k</button>
+          {:else}
+            <span class="mono font-semibold" aria-current="location">Data.p4k</span>
+          {/if}
+          {#each crumbs as c, i (c.path)}
+            <span class="text-muted-foreground" aria-hidden="true">/</span>
+            {#if i === crumbs.length - 1}
+              <span class="mono font-semibold" aria-current="location">{c.name}</span>
+            {:else}
+              <button class="mono focus-visible:ring-ring/60 rounded-sm outline-none hover:underline focus-visible:ring-2" onclick={() => void load(c.path)}>{c.name}</button>
+            {/if}
           {/each}
         {/if}
         {#if listing}<LoaderCircle class="text-muted-foreground ml-auto size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{/if}
@@ -286,7 +297,16 @@
       {:else if error}
         <div class="p-3"><ErrorState title="Could not read the game files" {error} onretry={() => void load(dir)} /></div>
       {:else if !rows.length}
-        <p class="text-muted-foreground p-3 text-[12.5px]">{listing ? 'Reading…' : searched !== null ? 'No file matches.' : 'Empty folder.'}</p>
+        {#if listing}
+          <Empty>Reading…</Empty>
+        {:else if searched !== null}
+          <Empty>
+            No file matches “{searched}”.
+            {#snippet action()}<Button variant="outline" size="sm" onclick={() => ((query = ''), void load(dir))}>Clear search</Button>{/snippet}
+          </Empty>
+        {:else}
+          <Empty>This folder is empty.</Empty>
+        {/if}
       {:else}
         <VirtualList items={rows} rowHeight={ROW} key={(f) => f.path} resetKey={`${dir}|${searched ?? ''}`} label="Folder contents" class="flex-1 text-[12.5px]">
           {#snippet row(f)}
@@ -296,7 +316,13 @@
               onclick={() => void select(f)}
             >
               {#if f.dir}<Folder class="text-primary size-3.5 shrink-0" aria-hidden="true" />{:else}<FileIcon class="text-muted-foreground size-3.5 shrink-0" aria-hidden="true" />{/if}
-              <span class="mono min-w-0 flex-1 truncate">{searched !== null ? f.path : f.name}</span>
+              {#if searched !== null}
+                <!-- The folder gives way first, and in a narrow pane it is left out (the tooltip has the full path). -->
+                <span class="mono min-w-0 truncate">{f.name}</span>
+                <span class="mono text-muted-foreground hidden min-w-0 flex-auto shrink-[100] truncate text-[11px] @md:inline">{folderOf(f.path)}</span>
+              {:else}
+                <span class="mono min-w-0 flex-1 truncate">{f.name}</span>
+              {/if}
               {#if !f.dir}<span class="text-muted-foreground mono shrink-0 text-[11px]">{bytesText(f.size)}</span>{/if}
             </button>
           {/snippet}
@@ -326,16 +352,16 @@
           <p class="text-muted-foreground mono truncate text-[11.5px]" title={selected.path}>{selected.path}</p>
           <p class="text-muted-foreground text-[11.5px]">{bytesText(selected.size)} · {bytesText(selected.packed)} in the archive{preview?.width ? ` · ${preview.width} x ${preview.height}` : ''}{preview?.cached ? ' · from the cache' : ''}</p>
         </div>
-        <div class="min-h-0 flex-1 overflow-auto p-3">
+        <div class="min-h-0 flex-1 overflow-auto p-3 [container-type:size]">
           {#if previewing}
             <p class="text-muted-foreground flex items-center gap-2 text-[12px]"><LoaderCircle class="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Decoding…</p>
           {:else if previewError}
             <ErrorState title="No preview" error={previewError} />
           {:else if preview?.kind === 'image' && preview.image}
-            <img src={preview.image} alt={`Texture ${selected.name}`} class="h-auto w-full max-w-[1024px] rounded border bg-[repeating-conic-gradient(#8884_0_25%,transparent_0_50%)] bg-[length:16px_16px] [image-rendering:pixelated]" />
+            <img src={preview.image} alt={`Texture ${selected.name}`} class="mx-auto block h-auto max-h-[100cqh] w-auto max-w-full min-w-[min(256px,100%)] rounded border object-contain bg-[repeating-conic-gradient(#8884_0_25%,transparent_0_50%)] bg-[length:16px_16px] [image-rendering:pixelated]" />
           {:else if preview?.kind === 'text'}
             <pre class="mono bg-background/60 rounded-md border p-2 text-[11.5px] leading-snug whitespace-pre-wrap">{preview.text}</pre>
-            {#if preview.truncated}<p class="text-muted-foreground mt-1 text-[11.5px]">Cut at 1 MiB; extract the file for all of it.</p>{/if}
+            {#if preview.truncated}<p class="text-muted-foreground mt-1 text-[11.5px]">Cut at 1 MB; extract the file for all of it.</p>{/if}
           {:else if preview?.kind === 'audio'}
             {@const s = wemSound(selected.path)}
             <Button variant={player.playing === soundId(s) ? 'default' : 'outline'} size="sm" onclick={() => target && selected && void player.play($state.snapshot(target), s, selected.name)}>
@@ -346,7 +372,7 @@
           {#if preview?.note}<p class="text-muted-foreground mt-2 text-[12px]">{preview.note}</p>{/if}
         </div>
       {:else}
-        <p class="text-muted-foreground p-4 text-[12.5px]">Pick a file to preview it. Folders open with a click; Backspace goes up.</p>
+        <Empty>Pick a file to preview it. Folders open with a click; Backspace goes up.</Empty>
       {/if}
     </section>
   </div>

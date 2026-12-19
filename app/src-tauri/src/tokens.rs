@@ -17,7 +17,7 @@ pub const SERVICE: &str = "starorg-codex";
 pub enum Slot {
     /// The StarOrg Tools token of an environment.
     StarOrg(StarOrgEnv),
-    /// The UEX API token (Settings -> Network -> "Download UEX market data").
+    /// The UEX API token (Settings -> Online and privacy -> "Download UEX market prices").
     Uex,
     /// The telemetry relay's client token, with the relay it belongs to (crate::relay).
     RelayToken,

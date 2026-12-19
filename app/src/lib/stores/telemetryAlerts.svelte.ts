@@ -1,6 +1,6 @@
 /**
  * Live telemetry alerts (experimental): the Notifications choice, the rules and the recent
- * alerts, shared by Settings > Experimental and the Live telemetry screen's Alerts panel.
+ * alerts, shared by Settings > Advanced > Experimental and the Live telemetry screen's Alerts panel.
  *
  * The backend evaluates the rules only while a stream runs and Notifications is not Off, and
  * sends what fired with the frame (the telemetry store hands it to `take`). Alerts are rare, so

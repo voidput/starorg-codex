@@ -127,7 +127,7 @@ pub struct RelaySignIn {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RelayBlock {
-    /// Settings -> Experimental -> Live telemetry is off.
+    /// Settings -> Advanced -> Experimental -> Live telemetry is off.
     TelemetryOff,
     /// No live stream of the game is connected (the screen is closed, the game is not
     /// running, or a replay plays).
@@ -322,7 +322,7 @@ pub struct RelayPendingLink {
 pub trait RelayBackend {
     /// The relay host of this backend.
     fn relay_host(&self) -> &crate::relay::RelayHost;
-    /// Settings -> Experimental -> Live telemetry is on.
+    /// Settings -> Advanced -> Experimental -> Live telemetry is on.
     fn relay_telemetry_on(&self) -> bool;
 
     /// The host with the current Live telemetry switch.

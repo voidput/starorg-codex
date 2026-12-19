@@ -15,6 +15,8 @@
     children,
     footer,
     beforeClose = null,
+    monoTitle = false,
+    code = null,
   }: {
     open: boolean;
     title: string;
@@ -24,6 +26,10 @@
     footer?: Snippet;
     /** Return false to keep the sheet open (the screen asks first, e.g. unsaved text). */
     beforeClose?: (() => boolean) | null;
+    /** Title in monospace (a raw id as the title). Off by default: titles are readable names. */
+    monoTitle?: boolean;
+    /** A raw id shown small in monospace under the title (a string key, a record name). */
+    code?: string | null;
   } = $props();
 </script>
 
@@ -35,7 +41,8 @@
     )}
   >
     <Dialog.Header class="border-b px-5 py-4 pr-12">
-      <Dialog.Title class="mono truncate text-[14px]">{title}</Dialog.Title>
+      <Dialog.Title class={cn('truncate text-[14px]', monoTitle && 'mono')}>{title}</Dialog.Title>
+      {#if code}<p class="mono text-muted-foreground truncate text-[11.5px] select-all" title={code}>{code}</p>{/if}
       {#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
     </Dialog.Header>
     <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">{@render children()}</div>

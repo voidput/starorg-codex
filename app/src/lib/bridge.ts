@@ -1,5 +1,5 @@
 /**
- * The telemetry bridge card (Settings -> Experimental -> Telemetry bridge): plain-word status,
+ * The telemetry bridge card (Settings -> Advanced -> Experimental -> Telemetry bridge): plain-word status,
  * the port check and the stream count. Pure, so node tests can run it. The bridge itself is
  * app/src-tauri/src/bridge.rs (docs/telemetry-bridge.md).
  */

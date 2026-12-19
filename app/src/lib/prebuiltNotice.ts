@@ -2,7 +2,7 @@
  * One-time notice after the first "Read game data" with prebuilt game data on (the default,
  * also for people updating from a version without it): datasets of the exact installed
  * build may now come from GitHub. Shown once per installation of the UI, dismissible, with a
- * way to the switch (Settings -> Game data).
+ * way to the switch (Settings -> Game).
  */
 import { app } from '@/lib/stores/app.svelte';
 import { toast } from '@/lib/stores/toast.svelte';
@@ -30,9 +30,9 @@ export function prebuiltNoticeOnce(): void {
   if (seen() || !(app.settings?.data?.prebuilt_dumps ?? true)) return;
   markSeen();
   toast(
-    'warning',
-    'Prebuilt game data may now be downloaded from GitHub',
-    'When voidput/sc-gamedata-dumps has your exact game build, Read game data downloads the datasets it can use instead of extracting them (the request names only the build number). Turn this off in Settings → Game data.',
+    'info',
+    'Game data can now come from GitHub',
+    'When your game version is already prepared there, Read game data downloads it instead of reading the game files. It sends only the build number. You can turn this off in Settings.',
     {
       label: 'Settings',
       run: () => {

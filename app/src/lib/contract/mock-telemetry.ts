@@ -650,7 +650,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return { status: status(), telemetry_line: tl, triggers_line: gl, warnings: [] };
     },
     telemetry_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Experimental first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Advanced -> Experimental first.');
       offered(req);
       begin(`live ${req.install}/${req.channel}`);
       session++;
@@ -722,7 +722,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return recordingsView();
     },
     telemetry_replay_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Experimental first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Advanced -> Experimental first.');
       if (recording?.name === req.name) recording = null;
       const rec = recordings.find((r) => r.name === req.name) ?? ctx.fail('invalid', `No recording ${req.name}`);
       startReplay(rec);
@@ -754,7 +754,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return alertView();
     },
     telemetry_alert_test: ({ req }) => {
-      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings -> Experimental first.');
+      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings -> Advanced -> Experimental first.');
       const r = rules().find((x) => x.id === req.rule) ?? ctx.fail('not-found', `No alert rule ${req.rule}`);
       const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true };
       return shape(a, alertSettings);

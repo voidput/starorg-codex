@@ -1,4 +1,4 @@
-//! Settings > Storage in the real backend: sizes per area (`starorg_core::storage`), the
+//! Settings > Storage and help in the real backend: sizes per area (`starorg_core::storage`), the
 //! cache folder's cap, "Clear asset cache", and the start-up housekeeping (leftover
 //! extraction folders, the cap).
 //!

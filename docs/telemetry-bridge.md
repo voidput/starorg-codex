@@ -1,7 +1,7 @@
 ---
 title: "Telemetry bridge: the local HTTP routes the app serves"
 tags: [docs]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Telemetry bridge: the local HTTP routes the app serves
@@ -21,7 +21,7 @@ D1 to D8.
 
 ## When it listens
 
-- **Off by default.** Settings -> Experimental -> **Telemetry bridge** turns it on. The switch
+- **Off by default.** Settings -> Advanced -> Experimental -> **Telemetry bridge** turns it on. The switch
   and the port are saved in `config.toml` (`[bridge] enabled`, `[bridge] port`).
 - It listens only while three things are true: the bridge switch is on, **Live telemetry** is
   on, and a game channel is set up for Live telemetry (the offered channel with the telemetry
@@ -79,7 +79,7 @@ D1 to D8.
 
 ### Key presses: `POST /api/trigger`
 
-Refused unless **Allow key presses from the bridge** is on (Settings -> Experimental ->
+Refused unless **Allow key presses from the bridge** is on (Settings -> Advanced -> Experimental ->
 Telemetry bridge, off by default, `[bridge] allow_triggers`) on top of **Allow game actions**
 in Live telemetry. The body is `{"action_name", "hold_ms"?, "confirm"?}` as JSON, at most
 1024 bytes. Every answer is `{"status", "message"}`. Checked in this order:

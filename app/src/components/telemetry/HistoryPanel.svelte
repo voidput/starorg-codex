@@ -61,7 +61,7 @@
   <Card.Header class="flex flex-row flex-wrap items-center justify-between gap-2">
     <div class="grid gap-1">
       <Card.Title id="tele-history">History</Card.Title>
-      <Card.Description>One sample a second, the last 10 minutes at most. Kept while the app runs, never saved (Record sessions saves a session).</Card.Description>
+      <Card.Description class="text-[12px]">One sample a second, the last 10 minutes at most. Kept while the app runs, never saved (Record sessions saves a session).</Card.Description>
     </div>
     <Segmented ariaLabel="Graph window" size="sm" options={WINDOWS.map((w) => ({ id: w.id, label: w.label }))} bind:value={win} />
   </Card.Header>

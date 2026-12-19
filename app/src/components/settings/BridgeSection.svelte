@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Experimental -> Telemetry bridge (docs/telemetry-bridge.md,
+   * Settings -> Advanced -> Experimental -> Telemetry bridge (docs/telemetry-bridge.md,
    * docs/plans/specs/sc-telemetry-port.md D5): a loopback HTTP server that serves the live
    * telemetry to programs on this PC (Stream Deck keys, the Edge Dash plugin). Off by default;
    * the switch and port are saved. It listens only while Live telemetry is on too, on
@@ -99,32 +99,38 @@
 <section class="grid gap-2 border-t pt-3" id={BRIDGE_SECTION} aria-labelledby="{uid}-title">
   <div class="grid gap-0.5">
     <h3 id="{uid}-title" class="text-[13px] font-medium">Telemetry bridge</h3>
-    <p class="text-muted-foreground text-[12px]">
-      Serves the live telemetry to programs on this PC, such as Stream Deck keys and the Edge Dash plugin, on 127.0.0.1. It works only while Live telemetry is on. Off until you turn it on; your choice is kept for the next start.
-    </p>
+    <p class="text-muted-foreground text-xs">For Stream Deck keys and dashboards on this PC, while Live telemetry is on.</p>
   </div>
   {#if !st}
     <Skeleton class="h-12 w-full" />
   {:else}
-    <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {BRIDGE_WARNING}</p>
     <SwitchRow
       id="{uid}-enabled"
       label="Serve telemetry to programs on this PC"
-      hint="Programs can read the telemetry. They cannot press keys in the game unless you also turn on the switch below. Your wallet balance and player name are never served, nor the People list. Everything else the game sends is served as it is, including the mission you track (its text can name another player), your ship's name and the shard."
+      hint="Programs on other computers cannot reach it."
       checked={st.settings.enabled}
       disabled={busy}
       onchange={(on) => void save(on, st!.settings.port)}
-    />
-    <SwitchRow
-      id="{uid}-keys"
-      label="Allow key presses from the bridge"
-      hint="Off by default. Lets programs press the game keys the game lists, like the buttons on the Live telemetry screen. Each press is noted in Activity."
-      checked={st.triggers.allow_triggers}
-      disabled={busy}
-      onchange={(on) => void saveKeys(on, st!.triggers.approved)}
-    />
-    <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {TRIGGERS_WARNING}</p>
-    {#if triggerNote}<p class="text-muted-foreground text-[12px]">{triggerNote}</p>{/if}
+    >
+      {#snippet details()}
+        <p>Served on 127.0.0.1 only, and only while Live telemetry is on. Off until you turn it on; your choice is kept for the next start. Programs can read the telemetry but cannot press keys unless you also allow it below.</p>
+        <p>Your wallet balance, player name and the People list are never served. Everything else the game sends is served as it is, including the mission you track (its text can name another player), your ship's name and the shard.</p>
+      {/snippet}
+    </SwitchRow>
+    <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {BRIDGE_WARNING}</p>
+    <div class="grid gap-1.5 pl-[42px]">
+      <SwitchRow
+        id="{uid}-keys"
+        label="Allow key presses from the bridge"
+        hint="Lets those programs press the game keys the Live telemetry screen offers."
+        checked={st.triggers.allow_triggers}
+        disabled={busy}
+        onchange={(on) => void saveKeys(on, st!.triggers.approved)}
+      >
+        {#snippet details()}<p>Off by default. Only actions the game lists can be pressed, like the buttons on the Live telemetry screen. Each press is noted in Activity.</p>{/snippet}
+      </SwitchRow>
+      <p class="text-warning flex items-start gap-1.5 text-[12px]" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {TRIGGERS_WARNING}</p>
+      {#if triggerNote}<p class="text-muted-foreground text-[12px]">{triggerNote}</p>{/if}
     {#if st.triggers.allow_triggers}
       <fieldset class="grid gap-1.5 text-[12px]" aria-describedby="{uid}-danger-hint">
         <legend class="font-medium">Dangerous actions programs may press</legend>
@@ -146,6 +152,7 @@
         {/each}
       </fieldset>
     {/if}
+    </div>
     <div class="grid gap-1 text-[12px]">
       <div class="flex flex-wrap items-center gap-2">
         <label for="{uid}-port" class="font-medium">Port</label>
@@ -161,12 +168,10 @@
           disabled={busy}
         />
       </div>
-      <span id="{uid}-port-hint" class="text-muted-foreground">
-        Programs that read the bridge expect {st.default_port}. If you choose another port, change it in those programs too. The bridge never moves to another port by itself.
-      </span>
+      <span id="{uid}-port-hint" class="text-muted-foreground">Programs that read the bridge expect {st.default_port}; if you change it, change it in those programs too.</span>
     </div>
     {#if view}
-      <div class="grid gap-1 text-[12px]" aria-live="polite">
+      <div class="grid gap-1 text-[12px]" role="status">
         <div class="flex flex-wrap items-center gap-2">
           <ToneBadge tone={view.tone} label={view.label} />
           <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{view.sentence}</span>

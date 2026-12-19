@@ -5,6 +5,7 @@
 //! (`Pilot_A`, `Alt_B`; geids `1000000000001`...), and all text is invented: no CIG prose.
 
 use super::mock_patch_repos::{self as repos, RepoMock};
+use super::schema::preset_with_placement;
 pub use super::schema::{preset_profile, profile_schema};
 use super::types::*;
 use super::{Backend, Progress};
@@ -124,7 +125,7 @@ pub struct MockBackend {
     mcp: crate::mcp::McpHost,
     /// The saved memory limit, GB (`None` = the default).
     memory_gb: Mutex<Option<f64>>,
-    /// Settings -> Window, in memory.
+    /// Settings -> Look and window, in memory.
     window: Mutex<starorg_core::config::WindowPrefs>,
     /// The tray icon when the mock runs the window (feature `mock-backend`).
     tray: crate::tray::TraySlot,
@@ -139,9 +140,8 @@ pub struct MockBackend {
 pub const REPO_PATCH_REFUSED: &str =
     "Patches from a repository are switched off or copied, not deleted.";
 
-/// `preview_patch_repo` while "Download patches from patch repositories" is off.
-pub const PATCH_REPOS_OFF: &str =
-    "Turn on \"Download patches from patch repositories\" under Settings -> Network first.";
+/// `preview_patch_repo` while "Download text fixes from patch repositories" is off.
+pub const PATCH_REPOS_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings -> Online and privacy first.";
 
 /// A channel's Patches list: its built-in and own patches (the official copy of
 /// [`repos::REPLACED`] in its built-in's row while the official repo is on), then the pinned
@@ -168,8 +168,9 @@ fn channel_patches(c: &MockChannel, r: &RepoMock) -> Vec<PatchView> {
 /// When the mock's "Fetch now" wrote the UEX files (fixed, for the samples).
 pub const MOCK_UEX_FETCHED: &str = "2026-11-21T09:00:00Z";
 
-/// `fetch_uex` while "Download UEX market data" is off.
-pub const UEX_OFF: &str = "Turn on \"Download UEX market data\" under Settings -> Network first.";
+/// `fetch_uex` while "Download UEX market prices" is off.
+pub const UEX_OFF: &str =
+    "Turn on \"Download UEX market prices\" under Settings -> Online and privacy first.";
 
 fn mock_uex_fetched(t: &str) -> ObtainStatus {
     ObtainStatus {
@@ -219,10 +220,10 @@ fn channel(name: &str, build: Build, status: ApplyState) -> ChannelSummary {
     }
 }
 
-/// The profile setup writes: the preset, with every built-in patch listed in
-/// `patches_disabled` when "Fix known text bugs" is off.
+/// The profile setup writes: the preset with the chosen component tag placement, and every
+/// built-in patch listed in `patches_disabled` when "Fix known text bugs" is off.
 fn setup_profile(req: &SetupRequest) -> Profile {
-    let mut p = preset_profile(req.preset);
+    let mut p = preset_with_placement(req.preset, req.component_tag_placement);
     if !req.fix_known_bugs {
         p.patches_disabled = builtin_patches().into_iter().map(|x| x.id).collect();
     }
@@ -402,6 +403,7 @@ impl MockBackend {
                 advanced: AdvancedSettings::default(),
                 starorg: StarOrgSettings::default(),
                 patch_repos: PatchRepoSettings::default(),
+                show_older_channels: false,
             },
             log: Vec::new(),
             starorg: StarOrgStatus {
@@ -1161,7 +1163,9 @@ fn mock_guilds() -> Vec<StarOrgGuild> {
 fn sync_off(what: &str) -> AppError {
     AppError::new(
         ErrorCode::Invalid,
-        format!("{what} is off under Settings -> StarOrg Tools -> What to sync."),
+        format!(
+            "{what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync."
+        ),
     )
 }
 
@@ -1954,7 +1958,7 @@ impl Backend for MockBackend {
     fn build_preview(&self, req: PreviewRequest) -> CmdResult<Vec<PreviewItem>> {
         let profile = match (req.profile, req.preset) {
             (Some(p), _) => p,
-            (None, Some(p)) => preset_profile(p),
+            (None, Some(p)) => preset_with_placement(p, req.component_tag_placement),
             (None, None) => self.get_profile(req.target)?,
         };
         Ok(preview(&profile))
@@ -3036,7 +3040,7 @@ impl Backend for MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Network first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
             ));
         }
         s.starorg.connected = true;
@@ -3191,7 +3195,7 @@ impl Backend for MockBackend {
         if !(p.push_blueprints || p.pull_blueprints || p.pull_fleet) {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Nothing to sync: turn on a StarOrg switch under Settings -> StarOrg Tools -> What to sync.",
+                "Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.",
             ));
         }
         let mut reports = Vec::new();
@@ -3691,14 +3695,14 @@ impl MockBackend {
         if !s.settings.network.starorg {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Network first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
             ));
         }
         match (&s.starorg.connected, &s.starorg.guild) {
             (true, Some(g)) => Ok(g.clone()),
             _ => Err(AppError::new(
                 ErrorCode::NeedsDecision,
-                "Sign in to StarOrg Tools first (Settings -> StarOrg Tools).",
+                "Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).",
             )),
         }
     }

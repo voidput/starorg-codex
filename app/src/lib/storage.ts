@@ -1,5 +1,5 @@
 /**
- * Settings > Storage wording (StorageCard.svelte): sizes, the cache folder's cap, what each
+ * Settings > Storage and help wording (StorageCard.svelte): sizes, the cache folder's cap, what each
  * area is. Pure, so `npm test` covers it.
  */
 import type { StorageArea, StorageAreaId, StorageStatus } from './contract/types';

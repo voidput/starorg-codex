@@ -43,13 +43,13 @@
           what: 'Asks api.github.com for the release list (at most once a day, or when you press Check now). Sends only the app name and version. Installing an update downloads it from github.com.',
         },
     {
-      name: 'Prebuilt game data (Settings -> Game data)',
+      name: 'Prebuilt game data (Settings -> Game)',
       on: app.settings?.data?.prebuilt_dumps ?? true,
       state: (app.settings?.data?.prebuilt_dumps ?? true) ? 'On, when the build matches' : 'Off',
       what: 'When you read game data, asks api.github.com whether voidput/sc-gamedata-dumps has the exact build you have installed (the request names the game build number, e.g. 4.10.201.48085; no personal data), and if so downloads the datasets it can use from raw.githubusercontent.com, checked by checksum. Sends only the app name and version: no token, no install id, nothing about you or your game. No match, a failed check or no network: read from Data.p4k on this computer as before. The game text is always read from Data.p4k.',
     },
     {
-      name: 'Patch repositories (Settings -> Network)',
+      name: 'Patch repositories (Settings -> Online and privacy)',
       on: app.settings?.patch_repos?.download ?? true,
       state: (app.settings?.patch_repos?.download ?? true) ? 'On' : 'Off',
       what: 'On by default. Asks github.com for new text fixes from the official repository and from repositories you added (api.github.com for the repository record, its newest commit and two folder listings, raw.githubusercontent.com for the patch files), at app start, when Patches opens, on Check now and on Fetch when you add one; at most every 6 hours per repository unless you ask. The request names only the repository; it sends nothing about you or your game, and no token. Each file is checked and read as data only. Off: nothing is requested; patches already downloaded keep applying.',
@@ -142,7 +142,7 @@
       </p>
     </div>
     <Dialog.Footer>
-      <Button variant="outline" onclick={settings}>Network settings</Button>
+      <Button variant="outline" onclick={settings}>Online settings</Button>
       <Button onclick={() => (open = false)}>Close</Button>
     </Dialog.Footer>
   </Dialog.Content>

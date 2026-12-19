@@ -1,4 +1,4 @@
-//! System tray, close/minimize to tray and start minimized (Settings -> Window).
+//! System tray, close/minimize to tray and start minimized (Settings -> Look and window).
 //!
 //! The three switches are `[window]` in `config.toml` (`starorg_core::config::WindowPrefs`),
 //! all off by default: then there is no tray icon and the window behaves as it always did.

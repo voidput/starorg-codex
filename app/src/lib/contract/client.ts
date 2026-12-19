@@ -472,7 +472,7 @@ export const api = {
   uexTokenStatus: () => call('uex_token_status', none),
   /** Save the UEX token; null or empty removes it. */
   setUexToken: (token: string | null) => call('set_uex_token', { req: { token } }),
-  /** "Fetch now": download both UEX files (network-off unless "Download UEX market data" is on). */
+  /** "Fetch now": download both UEX files (network-off unless "Download UEX market prices" is on). */
   fetchUex: () => call('fetch_uex', none),
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
   wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
@@ -574,17 +574,17 @@ export const api = {
   memoryStatus: () => call('memory_status', none),
   /** null resets to the default. */
   setMemoryLimit: (gb: number | null) => call('set_memory_limit', { req: { gb } }),
-  /** Settings > Storage: sizes per area and the cache folder's cap. */
+  /** Settings > Storage and help: sizes per area and the cache folder's cap. */
   storageStatus: () => call('storage_status', none),
   /** "Measure again": walks the folders now instead of the sizes kept from earlier. */
   storageMeasure: () => call('storage_measure', none),
   /** "Clear asset cache"; `busy` while an asset job runs. */
   storageClearAssets: () => call('storage_clear_assets', none),
-  /** Settings > Window: the tray switches and whether this desktop has a tray. */
+  /** Settings > Look and window: the tray switches and whether this desktop has a tray. */
   windowSettings: () => call('window_settings', none),
   setWindowSettings: (req: T.WindowSettingsRequest) => call('set_window_settings', { req }),
   onJob: async (cb: (p: T.JobProgress) => void) => (await getTransport()).onJob(cb),
-  /** Live telemetry events of the running stream (Settings > Experimental). */
+  /** Live telemetry events of the running stream (Settings > Advanced > Experimental). */
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),
   /** The telemetry relay's connection (Settings > Live telemetry > Share with a relay). */
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),

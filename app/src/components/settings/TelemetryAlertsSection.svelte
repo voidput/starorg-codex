@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Experimental -> Live telemetry -> Notifications (docs/user-guide.md#live-telemetry):
+   * Settings -> Advanced -> Experimental -> Live telemetry -> Notifications (docs/user-guide.md#live-telemetry):
    * alerts over the live frames (low fuel, shields, hull, G, health, oxygen...). Their own
    * choice, Off by default: Metrics never turns them on. In app = toasts and the screen's Alerts
    * panel; In app + sound adds a short tone made in the app, and spoken callouts are a further
@@ -21,6 +21,10 @@
   import { fromShown, isChanged, severityLabel, severityTone, thresholdText, toShown, unitSuffix, withOverride } from '@/lib/telemetryAlerts';
   import { canSpeak } from '@/lib/alertSound';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
+  import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
+
+  let more = $state(false);
 
   let { enabled }: { enabled: boolean } = $props();
 
@@ -83,16 +87,20 @@
       <Segmented ariaLabel="Live telemetry notifications" size="sm" options={MODES} value={s.notifications} disabled={telemetryAlerts.busy} onchange={setMode} />
     {/if}
   </div>
-  <p class="text-muted-foreground text-[12px]">
-    Alerts while Live telemetry runs: low fuel, shields and shield faces down, hull, high G, health, oxygen, missile and proximity warnings. A separate choice, off unless you turn it on: Metrics alone never shows or plays an alert.
-    {#if !enabled}They are checked only while Live telemetry is on and its screen is open.{/if}
+  <p class="text-muted-foreground text-xs">
+    Low fuel, shields down, hull, high G, oxygen and missile warnings while Live telemetry is open.
+    <DetailsToggle controls="tele-alerts-more" bind:open={more} />
   </p>
+  <DetailsPanel id="tele-alerts-more" open={more}>
+    <p>Also shield faces, health and proximity warnings. A separate choice, off unless you turn it on: Metrics alone never shows or plays an alert. In app shows a toast and the Alerts panel on the Live telemetry screen; In app + sound adds a short tone made by the app.</p>
+    {#if !enabled}<p>They are checked only while Live telemetry is on and its screen is open.</p>{/if}
+  </DetailsPanel>
   {#if s && s.notifications === 'in_app_sound'}
     <SwitchRow
       id="tele-speech"
       size="sm"
       label="Spoken callouts"
-      hint="Speaks a short callout after the tone, with this computer's own voices only (no online voice). Off by default."
+      hint="Speaks a short callout after the tone, with this PC's own voices only."
       checked={s.speech}
       disabled={telemetryAlerts.busy}
       onchange={(on) => void save({ ...s, speech: on })}

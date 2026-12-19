@@ -1,7 +1,7 @@
 ---
 title: Windows test checklist (real install)
 tags: [docs]
-updated: 2026-11-15
+updated: 2026-12-19
 ---
 
 # Windows test checklist (real install)
@@ -106,7 +106,7 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 
 ## 9. Odds and ends
 
-- [ ] Settings -> Network: everything is off by default except "Download patches from patch
+- [ ] Settings -> Online and privacy: everything is off by default except "Download patches from patch
       repositories". Turning on "Check for updates" and pressing Check now gives a result (or a
       clear "can't see releases" message).
 - [ ] Activity -> Diagnostics: export a report. Open it: your Windows user name does not appear.

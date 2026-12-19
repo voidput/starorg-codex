@@ -152,7 +152,7 @@
         </div>
         {#each c.modes as m, i (i)}
           <div role="row" class={cn(MODE_GRID, 'items-baseline py-0.5')}>
-            <span role="cell" class="min-w-0 truncate" title={m.label}>{m.label}{#if m.pellets}<span class="text-muted-foreground"> · {m.pellets} pellets</span>{/if}</span>
+            <span role="cell" class="min-w-0 truncate" title={m.label}>{m.label}{#if m.pellets}<span class="text-muted-foreground">{' '}· {m.pellets} pellets</span>{/if}</span>
             <span role="cell" class="text-right tabular-nums">{numText(m.rate, 'rpm')}</span>
             <span role="cell" class="text-right tabular-nums">{numText(m.alpha)}</span>
             <span role="cell" class="text-right font-medium tabular-nums">{numText(m.dps)}</span>

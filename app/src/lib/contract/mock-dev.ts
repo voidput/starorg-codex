@@ -1695,7 +1695,7 @@ export function createDevMock(data: DevMockData, ctx: DevMockCtx): DevMock {
     dev_refresh_dump_releases: ({ req }) => handlers.dev_dump_releases({ req }),
     dev_download_dump: async ({ req }) => {
       on(req.target);
-      if (!ctx.dumpsOn()) ctx.fail('network-off', 'Turn on Settings > Network > "Download published LIVE builds for Diff" first.');
+      if (!ctx.dumpsOn()) ctx.fail('network-off', 'Turn on Settings > Online and privacy > "Download published LIVE builds for Diff" first.');
       if (!validComponent(req.tag)) ctx.fail('invalid', `bad build tag ${JSON.stringify(req.tag)}`);
       const d = data.dumps.find((x) => x.tag === req.tag) ?? ctx.fail('not-found', `Could not download ${dumpLabel(req.tag)}: no published build ${req.tag}`);
       // The real backend's sequence: one "Asking" step, one per file, then "Checking".

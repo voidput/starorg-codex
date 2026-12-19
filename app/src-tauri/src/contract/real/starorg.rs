@@ -1,7 +1,7 @@
 //! StarOrg Tools in the real backend (addendum §5): sign-in, the org choice, pull, push,
 //! the hangar and the automatic run after the game exits, over `starorg_net::starorg`.
 //!
-//! - Nothing is sent while Settings -> Network -> "Connect StarOrg Tools" is off
+//! - Nothing is sent while Settings -> Online and privacy -> "Connect StarOrg Tools" is off
 //!   (`network-off`), and each kind only while its "What to sync" switch is on.
 //! - Environment and switches: `config.toml` `[sync]` (shared with the CLI and hooks). Per
 //!   environment, the non-secret account card (user, orgs, expiry, last sync) is in
@@ -140,7 +140,9 @@ fn user_agent() -> String {
 fn off(what: &str) -> AppError {
     err(
         ErrorCode::Invalid,
-        format!("{what} is off under Settings -> StarOrg Tools -> What to sync."),
+        format!(
+            "{what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync."
+        ),
     )
 }
 
@@ -222,7 +224,7 @@ impl RealBackend {
         } else {
             Err(err(
                 ErrorCode::NetworkOff,
-                "Turn on \"Connect StarOrg Tools\" under Settings -> Network first.",
+                "Turn on \"Connect StarOrg Tools\" under Settings -> Online and privacy first.",
             ))
         }
     }
@@ -241,7 +243,7 @@ impl RealBackend {
         let not_in = || {
             err(
                 ErrorCode::Invalid,
-                "Not signed in to StarOrg Tools. Sign in under Settings -> StarOrg Tools.",
+                "Not signed in to StarOrg Tools. Sign in under Settings -> Online and privacy -> StarOrg Tools.",
             )
         };
         if !acc.signed_in {
@@ -807,7 +809,7 @@ impl RealBackend {
         if !p.any_network() {
             return Err(err(
                 ErrorCode::Invalid,
-                "Nothing to sync: turn on a StarOrg switch under Settings -> StarOrg Tools -> What to sync.",
+                "Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.",
             ));
         }
         // Signed in, or nothing runs.
@@ -870,7 +872,7 @@ impl RealBackend {
         })
     }
 
-    /// The run after the game exits (Settings -> StarOrg Tools -> "Sync automatically after
+    /// The run after the game exits (Settings -> Online and privacy -> StarOrg Tools -> "Sync automatically after
     /// game exit"): channels the post-exit hook noted, and channels this app saw go from
     /// running to stopped. Call it every few seconds; it does nothing unless the switch, the
     /// network switch and a sign-in are all there.

@@ -22,7 +22,7 @@ test('skipped is not reported as applied and carries the reason', () => {
 test('dry run with warnings says nothing was written', () => {
   const r = { ...base, result: 'dry-run', warnings: [{ kind: 'patch-target-changed', detail: 'x' }] };
   const o = describeOutcome(r, 'apply');
-  assert.match(o.title, /^Dry run for LIVE: nothing written/);
+  assert.match(o.title, /^Preview for LIVE: nothing written/);
   assert.doesNotMatch(o.title, /Applied/);
   assert.equal(o.wrote, false);
 });

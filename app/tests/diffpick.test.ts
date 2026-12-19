@@ -2,7 +2,7 @@
 // there is one, else the first two sources. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultPair, dumpId, fetchCount, fetchTag, keepPair, pickOptions } from '../src/lib/diffpick.ts';
+import { defaultPair, dumpId, fetchCount, fetchTag, keepPair, pickOptions, sourceChannel, visibleSources } from '../src/lib/diffpick.ts';
 import type { DevSource, DumpRelease } from '../src/lib/contract/dev.ts';
 
 const src = (id: string, kind: DevSource['kind'], state: DevSource['state'] = 'ready', build: string | null = null, files: string[] = ['game-weapons.json']): DevSource => ({
@@ -109,4 +109,15 @@ test('a download option maps to its tag and the tag to its source id', () => {
   // A download option is never kept as a pick: it is not a source.
   const list = [src('build:LIVE', 'build'), src('build:PTU', 'build')];
   assert.deepEqual(keepPair(list, 'LIVE', { a: 'fetch:4.10.201.1', b: 'build:PTU' }), { a: 'build:LIVE', b: 'build:PTU' });
+});
+
+test('a hidden older channel offers neither its build nor its cached builds', () => {
+  const list = [src('build:LIVE', 'build'), src('build:PTU', 'build'), src('cached:PTU:4.9.1.0-0a1b', 'cached'), src('folder:dumps', 'folder'), src('dump:4.10.0', 'dump')];
+  assert.equal(sourceChannel(list[2]!), 'PTU');
+  assert.equal(sourceChannel(list[3]!), null);
+  assert.deepEqual(
+    visibleSources(list, ['PTU']).map((s) => s.id),
+    ['build:LIVE', 'folder:dumps', 'dump:4.10.0'],
+  );
+  assert.equal(visibleSources(list, []).length, list.length);
 });

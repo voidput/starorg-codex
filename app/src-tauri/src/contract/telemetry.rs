@@ -229,7 +229,7 @@ pub struct TelemetrySchemaInfo {
     pub files: u32,
 }
 
-/// Settings -> Experimental -> Live telemetry, and the screen's header.
+/// Settings -> Advanced -> Experimental -> Live telemetry, and the screen's header.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TelemetryStatus {
     pub settings: TelemetrySettings,
@@ -654,7 +654,7 @@ pub enum TelemetryBridgeState {
     Failed,
 }
 
-/// `telemetry_bridge_status`: the telemetry bridge for Settings -> Experimental.
+/// `telemetry_bridge_status`: the telemetry bridge for Settings -> Advanced -> Experimental.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetryBridgeStatus {
     pub settings: TelemetryBridgeSettings,
@@ -792,13 +792,13 @@ pub trait TelemetryBackend {
     fn telemetry_sessions(&self) -> CmdResult<TelemetrySessions> {
         Ok(self.telemetry_host().sessions_view())
     }
-    /// Forget the whole join history (Settings > Storage counts the file).
+    /// Forget the whole join history (Settings > Storage and help counts the file).
     fn telemetry_sessions_clear(&self) -> CmdResult<TelemetrySessions> {
         let v = self.telemetry_host().clear_sessions();
         self.telemetry_sessions_cleared();
         Ok(v)
     }
-    /// After a Clear: Settings > Storage measures again, Activity notes it (real backend).
+    /// After a Clear: Settings > Storage and help measures again, Activity notes it (real backend).
     fn telemetry_sessions_cleared(&self) {}
     /// The contracts Game.log names, open and finished (`None` while the reader does not run
     /// or "Missions" is off). The view is memory only; open contracts with no end line for 12 hours are
@@ -841,7 +841,7 @@ pub trait TelemetryBackend {
         }
         Ok(h)
     }
-    /// Forget the whole mission run history (Settings > Storage counts the file).
+    /// Forget the whole mission run history (Settings > Storage and help counts the file).
     /// Fails (nothing cleared) when the file cannot be changed: a newer format, or unreadable.
     fn telemetry_mission_history_clear(&self) -> CmdResult<TelemetryMissionHistory> {
         let v = self.telemetry_host().clear_mission_history().map_err(|e| {
@@ -850,7 +850,7 @@ pub trait TelemetryBackend {
         self.telemetry_mission_history_cleared();
         Ok(v)
     }
-    /// After a Clear: Settings > Storage measures again, Activity notes it (real backend).
+    /// After a Clear: Settings > Storage and help measures again, Activity notes it (real backend).
     fn telemetry_mission_history_cleared(&self) {}
     /// When the contracts you finished come back on the board, from your last own run of each
     /// (docs/plans/specs/sc-telemetry-port.md, M5; `None` while the reader does not run or

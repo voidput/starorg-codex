@@ -11,7 +11,7 @@
   import { api, ContractError, toContractError } from '@/lib/contract/client';
   import type { ChannelRef, InstallSummary, PreviewItem, Preset } from '@/lib/contract/types';
   import { latest, previewView, type Load } from '@/lib/loadstate';
-  import { BUSY_RETRY_MS, request, type Draft } from './draft.svelte';
+  import { BUSY_RETRY_MS, TAG_PLACEMENTS, keptChannels, keptNote, request, type Draft } from './draft.svelte';
 
   let { draft, target, install = null }: { draft: Draft; target: ChannelRef | null; install?: InstallSummary | null } = $props();
 
@@ -26,19 +26,23 @@
   /** Bumped after game data was read, to ask for the preview again. */
   let again = $state(0);
   const view = $derived(previewView(load));
+  /** Ticked channels that keep their saved settings (setup does not touch them). */
+  const kept = $derived(keptChannels(draft, install));
+  const keptText = $derived(keptNote(kept));
   /** Game data is known to be read: an empty preview then means "no sample for this preset". */
   const hasData = $derived(
     reading.state === 'ok' || (!!install?.saved && install.channels.find((c) => c.channel === target?.channel)?.cache === 'fresh'),
   );
-  // Primitive deps only (preset string, install/channel strings).
+  // Primitive deps only (preset and placement strings, install/channel strings).
   const preset = $derived(draft.preset);
+  const placement = $derived(draft.component_tag_placement);
   const installId = $derived(target?.install ?? null);
   const channel = $derived(target?.channel ?? null);
   $effect(() => {
     void again;
     if (!installId || !channel) return;
     const l = latest<PreviewItem[], ContractError>((x) => (load = x), toContractError);
-    void l.run(() => api.buildPreview({ target: { install: installId, channel }, profile: null, preset }));
+    void l.run(() => api.buildPreview({ target: { install: installId, channel }, profile: null, preset, component_tag_placement: placement }));
     return () => l.stop();
   });
 
@@ -91,6 +95,20 @@
         </RadioCard>
       {/each}
     </fieldset>
+    <fieldset class="grid gap-2" aria-describedby="tag-placement-hint">
+      <legend class="mb-1 font-semibold">Component name tags</legend>
+      <p id="tag-placement-hint" class="text-muted-foreground -mt-1 text-[12.5px]">
+        Component names get a short tag with their class, size and grade. After the name is the default.
+      </p>
+      <div class="grid gap-2 sm:grid-cols-2">
+        {#each TAG_PLACEMENTS as t (t.id)}
+          <RadioCard name="tag-placement" value={t.id} bind:group={draft.component_tag_placement}>
+            <span class="pr-6 font-semibold">{t.title}</span>
+            <span class="mono text-muted-foreground text-[12.5px]">{t.example}</span>
+          </RadioCard>
+        {/each}
+      </div>
+    </fieldset>
     <SwitchRow
       id="fix-bugs"
       label="Fix known CIG text bugs"
@@ -98,10 +116,16 @@
       checked={draft.fix_known_bugs}
       onchange={(v) => (draft.fix_known_bugs = v)}
     />
-    <p class="text-muted-foreground text-[12px]">Every switch can be changed later under Enhancements, per channel.</p>
+    {#if keptText}
+      <p class="text-muted-foreground text-[12px]" data-testid="enh-kept">{keptText}</p>
+    {/if}
+    <p class="text-muted-foreground text-[12px]">Every switch, and where the name tags go, can be changed later under Enhancements, per channel.</p>
   </div>
   <section aria-labelledby="preview-title" class="grid content-start gap-2">
     <h3 id="preview-title" class="eyebrow text-muted-foreground">In-game preview{target ? ` · ${target.channel}` : ''}</h3>
+    {#if target && kept.includes(target.channel)}
+      <p class="text-muted-foreground text-[12.5px]">The preview shows these choices; {target.channel} keeps its own settings.</p>
+    {/if}
     <div aria-live="polite" class="grid gap-3">
       {#if !target}
         <p class="text-muted-foreground bg-card/80 rounded-lg border p-3">Choose a channel first; the preview shows its text.</p>

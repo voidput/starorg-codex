@@ -45,6 +45,8 @@
   import ErrorState from '@/components/common/ErrorState.svelte';
   import ActionDialog from '@/components/common/ActionDialog.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
+  import LazyTip from '@/components/common/LazyTip.svelte';
+  import type { Component } from 'svelte';
   import FleetImportDialog from '@/components/ships/FleetImportDialog.svelte';
   import MatchDialog from '@/components/ships/MatchDialog.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
@@ -402,13 +404,23 @@
   const symbols = names.SYMBOLS.map((s) => ({ id: s as string, label: s as string }));
 </script>
 
+{#snippet act(tip: string, Icon: Component, run: () => void, disabled = false)}
+  <LazyTip {tip}>
+    {#snippet trigger({ props })}
+      <Button {...props} tabindex={-1} size="icon-xs" variant="ghost" aria-label={tip} {disabled} onclick={run}><Icon aria-hidden="true" /></Button>
+    {/snippet}
+  </LazyTip>
+{/snippet}
+
 {#if error}
   <ErrorState title="Could not read your fleet" {error} onretry={() => loadSeq++} />
+{:else if !app.targetKey}
+  <FullEmpty icon={Database} title="No game channel yet">Set one up on Home first.</FullEmpty>
 {:else if !view || !draft || !settings}
   <div class="grid gap-3"><Skeleton class="h-24 w-full" /><Skeleton class="h-72 w-full" /></div>
 {:else if !view.catalog_ready}
-  <FullEmpty icon={Database} title={`Read the game data of ${chName} first`}>
-    The list of ships comes from the game files of this build. Reading them takes up to a minute and writes nothing to the game.
+  <FullEmpty icon={Database} title={`Game data of ${chName} not read yet`}>
+    Reading takes a minute or two and changes nothing in the game.
     {#snippet actions()}
       <Button disabled={reading} aria-busy={reading} onclick={readGameData}>
         {#if reading}<LoaderCircle class="animate-spin" aria-hidden="true" /> Reading…{:else}<Database aria-hidden="true" /> Read game data{/if}
@@ -430,21 +442,30 @@
   {@const s = settings}
   <div class="@container grid max-w-[1760px] gap-4">
     <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Ship names">
-      <Button size="sm" variant="outline" onclick={() => ((importMode = 'file'), (importOpen = true))}><FileUp aria-hidden="true" /> Import fleet</Button>
-      {#if view.imported_at}<span class="text-muted-foreground text-[12px]">Fleet imported {fmtDateTime(view.imported_at)} · {view.owned.reduce((n, o) => n + o.count, 0)} ships</span>{/if}
-      <span class="flex-1"></span>
-      <span class={cn('text-[12px]', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
-      <Button variant="ghost" size="sm" disabled={!dirty || saving} onclick={revert}><Undo2 aria-hidden="true" /> Revert</Button>
-      <Button variant="outline" size="sm" disabled={!dirty || saving} onclick={() => save(false)}><Save aria-hidden="true" /> Save</Button>
-      <Button size="sm" disabled={saving || !!app.blocked || !app.channel?.set_up} title={app.blocked ?? undefined} onclick={() => save(true)}><Check aria-hidden="true" /> Save &amp; apply</Button>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onclick={() => ((importMode = 'file'), (importOpen = true))}><FileUp aria-hidden="true" /> Import fleet</Button>
+        {#if view.imported_at}
+          {@const ownedShips = view.owned.reduce((n, o) => n + o.count, 0)}
+          <span class="text-muted-foreground text-[12px]">Fleet imported {fmtDateTime(view.imported_at)}{' · '}{ownedShips} {ownedShips === 1 ? 'ship' : 'ships'} of {view.owned.length} {view.owned.length === 1 ? 'model' : 'models'}</span>
+        {/if}
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-2">
+        <span class={cn('text-[12px] whitespace-nowrap', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
+        <Button variant="ghost" size="sm" disabled={!dirty || saving} onclick={revert}><Undo2 aria-hidden="true" /> Revert</Button>
+        <Button variant="outline" size="sm" disabled={!dirty || saving} onclick={() => save(false)}><Save aria-hidden="true" /> Save</Button>
+        <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={saving || !!app.blocked || !app.channel?.set_up} title={app.blocked ?? undefined} onclick={() => save(true)}><Check aria-hidden="true" /> Save &amp; apply</Button>
+      </div>
     </div>
 
     <Card.Root>
       <Card.Content class="grid gap-3">
         <SwitchRow id="sn-enabled" checked={s.enabled} disabled={d.scope === 'off'} onchange={(v) => setOpt('enabled', v)}
-          label="Write ship names into the game: order and rename ships in game lists"
-          hint="The prefix and new names show everywhere the game shows the ship's name, not only in lists: HUD target labels, contracts, hangar and insurance screens, and NPC ships of the same model.">
-          <Badge variant="warning" title="In-game ship lists are believed to sort by the ship's name, so a prefix orders them. Not confirmed yet; renaming works either way."><FlaskConical aria-hidden="true" /> Experimental</Badge>
+          label="Write ship names into the game"
+          hint="Names and prefixes show everywhere the game shows the ship's name: lists, HUD labels, contracts, hangar and insurance screens, and NPC ships of the same model.">
+          <span class="flex max-w-64 flex-col items-end gap-1 text-right">
+            <Badge variant="warning"><FlaskConical aria-hidden="true" /> Experimental</Badge>
+            <span class="text-muted-foreground text-[11.5px]">Renaming works. That a prefix orders game lists is not confirmed yet.</span>
+          </span>
         </SwitchRow>
         <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
           <span class="flex items-center gap-2"><span class="text-muted-foreground text-[12.5px]">Applies to</span>
@@ -464,7 +485,7 @@
           <SwitchRow id="sn-rest" size="sm" label="Number all other ships too" disabled={s.style !== 'numeric'} checked={s.rest === 'numbered'} onchange={(v) => setOpt('rest', v ? 'numbered' : 'stock')}
             hint="Off: only your ships get a number and float above the rest." />
           <SwitchRow id="sn-short" size="sm" label="Prefix short names too" disabled={s.style === 'none'} checked={s.prefix_short} onchange={(v) => setOpt('prefix_short', v)}
-            hint="Short names show on small labels; which lists use them is not known yet." />
+            hint="Short names show on small labels." />
         </div>
         {#if s.style === 'group-letter'}
           <p class="text-muted-foreground flex items-start gap-1.5 text-[12px]"><Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> Letter prefixes sort among names that start with the same letter (A1 next to “Aegis …”); the preview shows where they land.</p>
@@ -533,11 +554,11 @@
                     <span class="text-muted-foreground font-normal">{row.count}</span>
                     {#if row.group}
                       {@const g = row.group}
-                      <span class="ml-auto flex gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-                        <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Move group ${g.name} up`} onclick={() => edit((x) => names.moveGroup(x, g.id, -1))}><ChevronUp aria-hidden="true" /></Button>
-                        <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Move group ${g.name} down`} onclick={() => edit((x) => names.moveGroup(x, g.id, 1))}><ChevronDown aria-hidden="true" /></Button>
-                        <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Rename group ${g.name}`} onclick={() => startRename(row.key, g.name)}><Pencil aria-hidden="true" /></Button>
-                        <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Delete group ${g.name}`} onclick={() => deleteGroup(g)}><X aria-hidden="true" /></Button>
+                      <span class="ml-auto flex gap-0.5 font-normal tracking-normal normal-case opacity-50 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+                        {@render act(`Move group ${g.name} up`, ChevronUp, () => edit((x) => names.moveGroup(x, g.id, -1)))}
+                        {@render act(`Move group ${g.name} down`, ChevronDown, () => edit((x) => names.moveGroup(x, g.id, 1)))}
+                        {@render act(`Rename group ${g.name}`, Pencil, () => startRename(row.key, g.name))}
+                        {@render act(`Delete group ${g.name}`, X, () => deleteGroup(g))}
                       </span>
                     {/if}
                   {/if}
@@ -588,7 +609,7 @@
                         <span class="flex flex-wrap items-center gap-1">
                           {#each own.names as n (n)}
                             {@const bad = names.nameProblem(n)}
-                            <button type="button" tabindex={-1} disabled={!!bad} title={bad ? `Cannot be used as a name: ${bad}` : undefined} class="border-primary/40 text-primary hover:bg-primary/10 rounded-full border px-1.5 text-[11.5px] disabled:pointer-events-none disabled:opacity-50" onclick={() => { if (!bad) edit((x) => names.rename(x, e.hull, n)); }}>Use “{n}”</button>
+                            <button type="button" disabled={!!bad} title={bad ? `Cannot be used as a name: ${bad}` : undefined} aria-label={`Use the name “${n}” for ${label(e.hull)}`} class="border-primary/40 text-primary hover:bg-primary/10 focus-visible:ring-ring/60 rounded-full border px-1.5 text-[11.5px] outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50" onclick={() => { if (!bad) edit((x) => names.rename(x, e.hull, n)); }}>Use “{n}”</button>
                           {/each}
                           {#if own.names.length > 1}<span class="text-muted-foreground text-[11.5px]">One model has one name in the game.</span>{/if}
                         </span>
@@ -598,12 +619,12 @@
                   {#if ov}<Badge variant="info" title={`An edit in Strings replaces this name${ov.long ? '' : ' (short name)'}; it wins over the prefix and rename.`}>Overridden in Strings</Badge>{/if}
                   {#if !h}<Badge variant="warning">Not in {chName}</Badge>{/if}
                   <span class="mono text-muted-foreground w-8 shrink-0 text-right text-[12px]" title={own ? `You own ${own.count}` : 'Added by hand'}>{own ? `×${own.count}` : ''}</span>
-                  <span class="flex w-[9.5rem] shrink-0 justify-end gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-                    <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Rename ${label(e.hull)}`} onclick={() => startRename(row.key, e.name ?? label(e.hull))}><Pencil aria-hidden="true" /></Button>
-                    {#if e.name}<Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Reset ${label(e.hull)} to its stock name`} onclick={() => edit((x) => names.rename(x, e.hull, null))}><RotateCcw aria-hidden="true" /></Button>{/if}
-                    <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Move ${label(e.hull)} to the top`} disabled={ri === 0} onclick={() => moved(e.hull, (x) => names.moveToEnd(x, e.hull, 'top'))}><ArrowUpToLine aria-hidden="true" /></Button>
-                    <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Move ${label(e.hull)} to the bottom`} onclick={() => moved(e.hull, (x) => names.moveToEnd(x, e.hull, 'bottom'))}><ArrowDownToLine aria-hidden="true" /></Button>
-                    <Button tabindex={-1} size="icon-xs" variant="ghost" aria-label={`Remove ${label(e.hull)} from the list`} onclick={() => removeShip(e.hull)}><X aria-hidden="true" /></Button>
+                  <span class="flex w-[9.5rem] shrink-0 justify-end gap-0.5 opacity-50 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+                    {@render act(`Rename ${label(e.hull)}`, Pencil, () => startRename(row.key, e.name ?? label(e.hull)))}
+                    {#if e.name}{@render act(`Reset ${label(e.hull)} to its stock name`, RotateCcw, () => edit((x) => names.rename(x, e.hull, null)))}{/if}
+                    {@render act(`Move ${label(e.hull)} to the top`, ArrowUpToLine, () => moved(e.hull, (x) => names.moveToEnd(x, e.hull, 'top')), ri === 0)}
+                    {@render act(`Move ${label(e.hull)} to the bottom`, ArrowDownToLine, () => moved(e.hull, (x) => names.moveToEnd(x, e.hull, 'bottom')))}
+                    {@render act(`Remove ${label(e.hull)} from the list`, X, () => removeShip(e.hull))}
                   </span>
                 </li>
               {/if}
@@ -646,7 +667,7 @@
         <Card.Content id="sn-panel" role="tabpanel" aria-labelledby="sn-tab-{tab}" class="grid gap-2">
           {#if tab === 'preview'}
             <div class="flex flex-wrap items-center gap-2">
-              <p class="text-muted-foreground flex-1 text-[12px]">Sorted as the game is believed to sort: case-insensitive, letter by letter. Not confirmed yet. Overrides from Strings included.</p>
+              <p class="text-muted-foreground flex-1 text-[12px]">Sorted the way the game is believed to sort: letter by letter, upper and lower case alike. Edits from Strings included.</p>
               <SwitchRow id="sn-mine" size="sm" label="My ships only" checked={mineOnly} onchange={(v) => (mineOnly = v)} />
             </div>
             <ol aria-label="Ship list as the game would sort it" class="-mr-2 grid max-h-[min(66dvh,48rem)] content-start overflow-y-auto pr-2">
@@ -667,7 +688,7 @@
               </div>
               <SelectField ariaLabel="Maker" options={[{ id: '*', label: 'All makers' }, ...makers.map((m) => ({ id: m, label: m.toUpperCase() }))]} value={maker} onchange={(v) => (maker = v)} class="min-w-32" />
             </div>
-            <p class="text-muted-foreground text-[12px]">{found.length} of {catalog.length} ships of {chName}. Enter adds the focused ship.</p>
+            <p class="text-muted-foreground text-[12px]">{found.length} of {catalog.length} ships in {chName}.</p>
             {#if !found.length}
               <div class="text-muted-foreground py-6 text-center">No ship matches. <Button size="sm" variant="link" onclick={() => ((search = ''), (maker = '*'))}>Clear</Button></div>
             {/if}

@@ -214,7 +214,7 @@ pub enum Launch {
     Worker,
     /// The window.
     Window {
-        /// `--minimized` (Settings -> Window).
+        /// `--minimized` (Settings -> Look and window).
         minimized: bool,
         link: LinkArg,
     },

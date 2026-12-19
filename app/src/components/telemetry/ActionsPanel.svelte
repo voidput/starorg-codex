@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Live telemetry -> Actions: the inputs the game lists as triggerable, by category, with a
-   * Press (and for holdable ones a Hold) button. Disabled unless Settings > Experimental >
+   * Press (and for holdable ones a Hold) button. Disabled unless Settings > Advanced > Experimental >
    * "Metrics + actions" is chosen. The dangerous actions (self destruct, eject, power off...) ask
    * every time.
    *
@@ -40,6 +40,8 @@
   let confirmOpen = $state(false);
 
   const triggersOn = $derived(!!telemetry.status?.settings.enabled && !!telemetry.status?.settings.triggers);
+  /** Raw action names only in Developer mode. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
   const dangerous = $derived(telemetry.status?.dangerous ?? []);
 
   // ---- control states ----------------------------------------------------------------------
@@ -211,11 +213,11 @@
       <ToneBadge tone={triggersOn ? 'warning' : 'muted'} label={triggersOn ? 'Game actions allowed' : 'Read only'} />
       <span class="text-muted-foreground text-[12px] font-normal">{count} listed by the game{list?.source === 'mock' ? ' (synthetic)' : ''}</span>
     </Card.Title>
-    <Card.Description>
+    <Card.Description class="text-[12px]">
       {#if triggersOn}
         A press acts in your game at once. Dangerous ones ask first, every time.
       {:else}
-        Pressing is off. Choose "Metrics + actions" under <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'experimental'), app.go('settings'))}>Settings → Experimental</button> to use these buttons.
+        Pressing is off. Choose "Metrics + actions" under <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'experimental'), app.go('settings'))}>Settings → Advanced → Experimental</button> to use these buttons.
       {/if}
     </Card.Description>
   </Card.Header>
@@ -239,11 +241,11 @@
     {#if count === 0}
       <p class="text-muted-foreground text-[12px]">{list?.source === 'none' ? 'Start reading the game to see its actions.' : 'The game lists its actions once you have spawned (and only with its trigger setting on).'}</p>
     {:else}
-      <div class="grid max-h-[28rem] gap-3 overflow-y-auto pr-1">
+      <div class="grid gap-3">
         {#each groups as g (g.category)}
           <section aria-label={humanName(g.category)}>
             <h3 class="eyebrow text-muted-foreground mb-1">{humanName(g.category)}</h3>
-            <ul class="grid gap-1 @min-[420px]/actions:grid-cols-2 @min-[700px]/actions:grid-cols-3">
+            <ul class="grid items-start gap-1 @min-[420px]/actions:grid-cols-2 @min-[700px]/actions:grid-cols-3">
               {#each g.actions as a (a.action_name)}
                 {@const chip = chipOf(a.action_name)}
                 {@const fb = feedback[a.action_name]}
@@ -251,9 +253,9 @@
                 {@const noteId = `tele-act-note-${a.action_name}`}
                 <li class="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1">
                   <div class="min-w-32 flex-1 basis-32">
-                    <div class={cn('text-[13px] [overflow-wrap:anywhere]', danger && 'text-destructive')} title={a.action_name}>{humanName(a.action_name)}</div>
-                    <div class="mono text-muted-foreground text-[11px] [overflow-wrap:anywhere]">{a.action_name}</div>
-                    {#if chip?.note}<p id={noteId} class="text-muted-foreground text-[11px] [overflow-wrap:anywhere]">{chip.note}</p>{/if}
+                    <div class={cn('text-[13px] [overflow-wrap:anywhere]', danger && 'text-destructive')} title={devOn ? a.action_name : undefined}>{humanName(a.action_name)}</div>
+                    {#if devOn}<div class="mono text-muted-foreground text-[11px] [overflow-wrap:anywhere]">{a.action_name}</div>{/if}
+                    {#if chip?.note}<p id={noteId} class="text-muted-foreground line-clamp-2 text-[11px] [overflow-wrap:anywhere]" title={chip.note}>{chip.note}</p>{/if}
                   </div>
                   {#if fb}
                     <span class={cn('mono inline-flex max-w-full items-center rounded-full border px-2 text-[11px] font-medium [overflow-wrap:anywhere]', fb.ok ? 'border-success/50 text-success' : 'border-warning/60 text-warning')} aria-live="polite">{fb.text}</span>
@@ -264,7 +266,7 @@
                       aria-describedby={[chip.note ? noteId : '', chip.unverified ? 'tele-actions-legend' : ''].filter(Boolean).join(' ') || undefined}
                     >
                       {#if chip.tone === 'caution' || chip.tone === 'warn' || chip.tone === 'crit'}<TriangleAlert class="size-3 shrink-0" aria-hidden="true" />{/if}
-                      <span><span class="sr-only">Now </span>{chip.text}</span>
+                      <span><span class="sr-only">Now{' '}</span>{chip.text}</span>
                       {#if chip.unverified}<span class="text-muted-foreground" aria-label="(not verified in game)">?</span>{/if}
                     </span>
                   {/if}
@@ -289,8 +291,8 @@
   bind:open={confirmOpen}
   title={pending?.dangerous ? `${humanName(pending.action)}?` : 'Press game inputs from the app?'}
   description={pending?.dangerous
-    ? `This presses ${pending.action} in your game now. It cannot be undone there.`
-    : `This presses ${pending?.action ?? 'the action'} in your game now, as if you pressed the key. Further presses this session go straight through.`}
+    ? `This presses ${humanName(pending.action)} in your game now. It cannot be undone there.`
+    : `This presses ${pending ? humanName(pending.action) : 'the action'} in your game now, as if you pressed the key. Further presses this session go straight through.`}
   confirmLabel={pending?.hold ? `Hold ${pending.hold} ms` : 'Press'}
   busyLabel="Pressing…"
   destructive={!!pending?.dangerous}

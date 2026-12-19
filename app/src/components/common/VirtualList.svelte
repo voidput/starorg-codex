@@ -22,6 +22,7 @@
     label,
     role = 'list',
     onkeydown,
+    onrange,
     class: className = '',
   }: {
     items: T[];
@@ -34,6 +35,8 @@
     label: string;
     role?: 'list' | 'rowgroup' | 'tree';
     onkeydown?: (e: KeyboardEvent) => void;
+    /** The rows drawn (`first` to `end`, exclusive), e.g. to keep a tree's tab stop on one of them. */
+    onrange?: (first: number, end: number) => void;
     class?: string;
   } = $props();
 
@@ -42,6 +45,11 @@
   let viewH = $state(480);
   const range = $derived(windowRange(top, viewH, rowHeight, items.length));
   const shown = $derived(items.slice(range.first, range.end));
+
+  // Primitives only: the caller hears of a change of the drawn rows.
+  const first = $derived(range.first);
+  const end = $derived(range.end);
+  $effect(() => onrange?.(first, end));
 
   // Keyed on the primitive reset key only.
   $effect(() => {

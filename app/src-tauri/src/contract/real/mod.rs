@@ -117,7 +117,7 @@ pub trait SourceFactory: Send + Sync {
     fn obtain_hints(&self) -> bool {
         false
     }
-    /// Where prebuilt datasets come from while Settings -> Game data -> "Download prebuilt
+    /// Where prebuilt datasets come from while Settings -> Game -> "Download prebuilt
     /// game data" is on (`starorg_mcp::prebuilt`): GitHub for the real worker, nothing for a
     /// test source (no test reaches the network).
     fn prebuilt_transport(
@@ -132,7 +132,7 @@ pub trait SourceFactory: Send + Sync {
     ) -> Option<Box<dyn starorg_core::source::dump::DumpTransport + Send + Sync>> {
         None
     }
-    /// How patch repos are downloaded while "Download patches from patch repositories" is on
+    /// How patch repos are downloaded while "Download text fixes from patch repositories" is on
     /// (spec patch-repos): GitHub for the real worker; a test source passes an in-memory one
     /// or none (then nothing is ever requested).
     fn patch_repo_transport(
@@ -219,6 +219,9 @@ struct AppFile {
     network: Option<NetworkSettings>,
     #[serde(default)]
     safe_gpu: bool,
+    /// Settings -> Game -> "Show older channels" (display only).
+    #[serde(default)]
+    show_older_channels: bool,
     /// Per channel: characters ticked for a StarOrg push.
     #[serde(default)]
     sync: BTreeMap<String, Vec<String>>,
@@ -464,7 +467,7 @@ pub struct RealBackend {
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
     official_repo_id: Option<u64>,
-    /// The tray icon (Settings -> Window), once the app's window exists.
+    /// The tray icon (Settings -> Look and window), once the app's window exists.
     tray: crate::tray::TraySlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
@@ -1206,7 +1209,7 @@ impl RealBackend {
                 return Err(err(
                     ErrorCode::NotFound,
                     format!(
-                        "The game data of {} has not been read for this build yet. Apply (or a dry run) reads it.",
+                        "The game data of {} has not been read for this build yet. Apply (or Preview changes) reads it.",
                         ch.name
                     ),
                 ));
@@ -1551,7 +1554,7 @@ impl RealBackend {
 
     /// Prebuilt datasets for the Sources card's tools ("Read game data" and the screens that
     /// read the dataset cache; never the MCP server): the source's transport, used only
-    /// while Settings -> Game data -> "Download prebuilt game data" is on (read at every
+    /// while Settings -> Game -> "Download prebuilt game data" is on (read at every
     /// fetch, so the switch counts at once). `None` for a test source. One for the process
     /// (every install and channel), so each build's tag is asked once.
     fn prebuilt(&self) -> Option<Arc<dyn starorg_mcp::prebuilt::Prebuilt>> {
@@ -1617,6 +1620,7 @@ impl RealBackend {
             patch_repos: PatchRepoSettings {
                 download: self.config().patch_repos.download,
             },
+            show_older_channels: a.show_older_channels,
         }
     }
 
@@ -2297,9 +2301,12 @@ impl Backend for RealBackend {
         } else {
             convert::builtin_patch_ids(&all)
         };
-        let eprof =
+        let mut eprof =
             starorg_core::enhance::profile::Profile::preset(convert::preset_name(req.preset))
                 .map_err(internal)?;
+        // The same placement setup writes, so the review counts what apply will do.
+        eprof.tags.components.placement =
+            convert::placement_name(req.component_tag_placement).into();
         for c in wanted {
             let ch = f.channel(&c.channel)?;
             let (lang, value) = Self::language(ch);
@@ -2408,9 +2415,12 @@ impl Backend for RealBackend {
             }
             let mut prof = state::Profile::preset(convert::preset_name(req.preset))
                 .ok_or_else(|| internal("unknown preset"))?;
-            if !req.fix_known_bugs {
+            if !req.fix_known_bugs || req.component_tag_placement != TagPlacement::Prefix {
                 let mut p = convert::profile_of(&prof)?;
-                p.patches_disabled = convert::builtin_patch_ids(&all);
+                p.tags.components.placement = req.component_tag_placement;
+                if !req.fix_known_bugs {
+                    p.patches_disabled = convert::builtin_patch_ids(&all);
+                }
                 convert::store_profile(&mut prof, &p)?;
             }
             st.save(&data).map_err(io)?;
@@ -2752,7 +2762,7 @@ impl Backend for RealBackend {
         let ch = f.channel(&req.target.channel)?;
         let profile = match (&req.profile, req.preset) {
             (Some(p), _) => Some(p.clone()),
-            (None, Some(pre)) => Some(convert::preset(pre)),
+            (None, Some(pre)) => Some(convert::setup_preset(pre, req.component_tag_placement)),
             (None, None) => None,
         };
         let eprof = profile.as_ref().map(convert::profile_from);
@@ -3432,6 +3442,7 @@ impl Backend for RealBackend {
         // published_dumps: Developer mode's Diff only).
         a.network = Some(req.network.clone());
         a.safe_gpu = req.safe_gpu;
+        a.show_older_channels = req.show_older_channels;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
         a.dev.developer_mode = req.advanced.developer_mode;
         self.save_app_file(&a)?;

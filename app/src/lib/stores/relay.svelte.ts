@@ -1,5 +1,5 @@
 /**
- * Telemetry relay (experimental) state, shared by Settings → Experimental → Share with a relay,
+ * Telemetry relay (experimental) state, shared by Settings → Advanced → Experimental → Share with a relay,
  * the join dialog (mounted once in App.svelte) and the Live telemetry status strip.
  *
  * The status comes from `relay_status` and every command's answer; the `relay` event updates
@@ -209,7 +209,7 @@ class RelayState {
 
   /** The "Set up relay sharing" wizard (RelayWizard.svelte, mounted once in App.svelte). */
   wizardOpen = $state(false);
-  /** The relay panel on the Live telemetry page (the relay's settings live there). */
+  /** The Relay settings drawer on the Live telemetry page (RelayDrawer.svelte; the relay's settings live there). */
   panelOpen = $state(false);
 
   openWizard(): void {
