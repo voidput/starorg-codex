@@ -249,6 +249,14 @@
     }
   }
 
+  /** Raw ids and file locations only with Developer mode on. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  /** The detail's reason without a leading "Not needed:" / "Target changed:": the badge beside it says that already. */
+  function plainReason(r: string | null): string {
+    const t = (r ?? '').replace(/^[A-Za-z][\w ]{0,30}:\s+/, '');
+    return t ? t[0]!.toUpperCase() + t.slice(1) : '';
+  }
+
   const counts = $derived.by(() => {
     const c = { applies: 0, warn: 0, other: 0 };
     for (const p of patches ?? []) {
@@ -313,7 +321,7 @@
               <h2 id={domId('group', g.id)} class="text-[14px] font-semibold">{g.heading}</h2>
               {#if g.kind === 'own'}
                 <div class="ml-auto flex flex-wrap items-center gap-2" role="toolbar" aria-label="Your patches">
-                  <Button variant="outline" size="sm" onclick={() => { formError = null; adding = true; }}><Plus aria-hidden="true" /> Add patch</Button>
+                  {#if g.patches.length}<Button variant="outline" size="sm" onclick={() => { formError = null; adding = true; }}><Plus aria-hidden="true" /> Add patch</Button>{/if}
                   <Button variant="outline" size="sm" onclick={importPatch}><FileUp aria-hidden="true" /> Import patch file</Button>
                 </div>
               {/if}
@@ -323,7 +331,8 @@
             rows={g.patches}
             all={patches}
             caption={`${g.heading}: patches for ${app.channel?.channel ?? ''}`}
-            empty={g.kind === 'own' ? 'No patches of your own yet.' : g.repo && !g.repo.enabled ? 'Switched off: its patches are not listed or applied.' : 'No patches from it for this build.'}
+            empty={g.kind === 'own' ? 'No patches of your own yet. Add one to change the text of a single line.' : g.repo && !g.repo.enabled ? 'Switched off: its patches are not listed or applied.' : 'No patches from it for this build.'}
+            emptyAction={g.kind === 'own' ? ownEmpty : undefined}
             ontoggle={toggle}
             onoption={toggleOption}
             onopen={open}
@@ -349,18 +358,18 @@
         </Alert.Root>
       {/if}
     {/if}
-    <p class="text-muted-foreground text-[12px]">Your patches are kept per channel in the app's data folder; the command line reads the same files.</p>
+    {#if devOn}<p class="text-muted-foreground text-[12px]">Your patches are kept per channel in the app's data folder; the command line reads the same files.</p>{/if}
   </div>
 {/if}
 
-<Sheet bind:open={sheet} title={detail?.patch.title ?? 'Patch'} description={detail ? `${detail.patch.id} · ${detail.kind === 'data' ? 'Game data patch' : 'Text patch'}${detail.range ? ` · builds ${detail.range}` : ''}` : null}>
+<Sheet bind:open={sheet} title={detail?.patch.title ?? 'Patch'} code={detail && devOn ? detail.patch.id : null} description={detail ? `${detail.kind === 'data' ? 'Game data patch' : 'Text patch'}${detail.range ? ` · game versions ${detail.range}` : ''}` : null}>
   {#if !detail}
     <Skeleton class="h-40 w-full" />
   {:else}
     {@const v = patchStateView(detail.patch.state, detail.patch.enabled)}
     {@const skip = !!v.skipped || !detail.patch.enabled}
     <div class="grid gap-4">
-      <div class="flex flex-wrap items-center gap-2"><ToneBadge tone={v.tone} label={v.label} /><span class="text-muted-foreground">{detail.reason}</span></div>
+      <div class="flex flex-wrap items-center gap-2"><ToneBadge tone={v.tone} label={v.label} />{#if plainReason(detail.reason)}<span class="text-muted-foreground">{plainReason(detail.reason)}</span>{/if}</div>
       <p>{detail.patch.description}</p>
       {#each detail.examples as ex, i (i)}
         <section class="grid gap-1.5 rounded-lg border p-3" aria-label={ex.key}>
@@ -377,6 +386,10 @@
   {/if}
 </Sheet>
 
+{#snippet ownEmpty()}
+  <Button variant="outline" size="sm" onclick={() => { formError = null; adding = true; }}><Plus aria-hidden="true" /> Add patch</Button>
+{/snippet}
+
 <Dialog.Root bind:open={adding}>
   <Dialog.Content class="sm:max-w-lg">
     <Dialog.Header>
@@ -386,7 +399,14 @@
     <form class="grid gap-3" onsubmit={(e) => { e.preventDefault(); void addPatch(); }}>
       <div class="grid gap-1"><Label for="np-title">Title</Label><Input id="np-title" bind:value={form.title} required placeholder="What it fixes" /></div>
       <div class="grid gap-1"><Label for="np-desc">Description (optional)</Label><Input id="np-desc" bind:value={form.description} /></div>
-      <div class="grid gap-1"><Label for="np-key">Key</Label><Input id="np-key" class="mono" bind:value={form.key} required placeholder="item_Name..." /></div>
+      <div class="grid gap-1">
+        <Label for="np-key">Key</Label>
+        <Input id="np-key" class="mono" bind:value={form.key} required placeholder="item_Name..." aria-describedby="np-key-hint" />
+        <span id="np-key-hint" class="text-muted-foreground text-[12px]">
+          Find the line on the Strings page and open it: its key is under the title.
+          <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((adding = false), app.go('strings'))}>Open Strings</button>
+        </span>
+      </div>
       <div class="grid gap-1"><span class="text-[13px] font-medium" id="np-op">Change</span><SelectField ariaLabel="Change" options={ops} value={form.op} onchange={(v) => (form.op = v)} class="w-64" /></div>
       {#if form.op === 'replace'}
         <div class="grid gap-1"><Label for="np-find">Text to find (must appear once)</Label><Input id="np-find" class="mono" bind:value={form.find} required /></div>

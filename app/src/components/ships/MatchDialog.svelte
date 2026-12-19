@@ -8,6 +8,7 @@
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
+  import SelectField from '@/components/common/SelectField.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { ChannelRef, FleetHull, FleetView, PendingShip } from '@/lib/contract/types';
   import { compareNames } from '@/lib/shipnames';
@@ -19,7 +20,6 @@
     onchange,
   }: { open: boolean; target: ChannelRef; view: FleetView; onchange: (v: FleetView) => void } = $props();
 
-  const uid = $props.id();
   let filter = $state('');
   let busy = $state<string | null>(null);
   let failed = $state<string | null>(null);
@@ -68,7 +68,7 @@
       <Input type="search" aria-label="Filter the ship lists" placeholder="Filter the ship lists" class="h-8 pl-8" bind:value={filter} />
     </div>
     <ul class="-mr-2 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pr-2" aria-label="Rows to match">
-      {#each view.pending as p, i (p.name)}
+      {#each view.pending as p (p.name)}
         <li class="grid gap-1.5 rounded-md border p-2.5">
           <div class="flex flex-wrap items-baseline gap-x-2">
             <span class="font-medium">{p.name}</span>
@@ -77,18 +77,14 @@
             <span class="text-muted-foreground text-[12px]">{p.candidates.length ? `${p.candidates.length} ships fit` : 'no ship of this name'}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <label class="sr-only" for="{uid}-{i}">Ship for {p.name}</label>
-            <select
-              id="{uid}-{i}"
-              class="dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 h-8 min-w-0 flex-1 rounded-lg border bg-transparent px-2 text-sm outline-none focus-visible:ring-3"
-              value={chosen[p.name] ?? ''}
-              onchange={(e) => (chosen = { ...chosen, [p.name]: (e.currentTarget as HTMLSelectElement).value })}
-            >
-              <option value="" disabled>Choose a ship…</option>
-              {#each options(p) as h (h.hull)}
-                <option value={h.hull}>{h.name.trim()}{p.candidates.includes(h.hull) ? ' (fits)' : ''}</option>
-              {/each}
-            </select>
+            <SelectField
+              ariaLabel={`Ship for ${p.name}`}
+              options={options(p).map((h) => ({ id: h.hull, label: `${h.name.trim()}${p.candidates.includes(h.hull) ? ' (fits)' : ''}` }))}
+              value={chosen[p.name] ?? null}
+              placeholder="Choose a ship…"
+              onchange={(v) => (chosen = { ...chosen, [p.name]: v })}
+              class="min-w-0 flex-1"
+            />
             <Button size="sm" disabled={!chosen[p.name] || busy !== null} onclick={() => save(p, chosen[p.name]!)}>Match</Button>
             <Button size="sm" variant="outline" disabled={busy !== null} onclick={() => save(p, null)}>Not in the game</Button>
           </div>

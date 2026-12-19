@@ -36,6 +36,7 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
+  import Empty from '@/components/common/Empty.svelte';
   import StringDetailSheet from '@/components/strings/StringDetailSheet.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { FacetCount, GroupBy, GroupNode, GroupState, KeyOwner, StringRow, StringSort, StringSource } from '@/lib/contract/types';
@@ -46,7 +47,6 @@
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
-  const ROW = 34;
   const PAGE = 200;
   const OVERSCAN = 8;
 
@@ -99,6 +99,8 @@
   let railed = $state(readRail());
   const SHOW_KEYS = 'starorg.strings.show-keys';
   let showKeys = $state(readShowKeys());
+  /** Row height: two lines (name and key) while keys show, one line without. */
+  const ROW = $derived(showKeys ? 40 : 32);
   function readShowKeys(): boolean {
     try {
       return localStorage.getItem(SHOW_KEYS) !== '0';
@@ -382,18 +384,18 @@
 
   const facetCount = (id: string) => sourceFacets.find((f) => f.id === id)?.count ?? 0;
   const sorts = $derived<{ id: StringSort; label: string }[]>([
-    ...(groupBy === 'none' ? [] : [{ id: 'group' as const, label: 'Group' }]),
-    { id: 'owner', label: 'Owner A–Z' },
-    { id: 'key', label: 'Key A–Z' },
-    { id: 'key-desc', label: 'Key Z–A' },
-    { id: 'category', label: 'Generator' },
-    { id: 'source', label: 'Source' },
+    ...(groupBy === 'none' ? [] : [{ id: 'group' as const, label: 'Sort: Group' }]),
+    { id: 'owner', label: 'Sort: Name A–Z' },
+    { id: 'key', label: 'Sort: Key A–Z' },
+    { id: 'key-desc', label: 'Sort: Key Z–A' },
+    { id: 'category', label: 'Sort: Enhancement' },
+    { id: 'source', label: 'Sort: Source' },
   ]);
   const catOptions = $derived([
-    { id: 'all', label: 'All generators' },
+    { id: 'all', label: 'Enhancement: any' },
     ...(categoryFacets.length ? categoryFacets : Object.keys(CATEGORY_LABEL).map((id) => ({ id, count: 0 }))).map((f) => ({
       id: f.id,
-      label: `${CATEGORY_LABEL[f.id] ?? f.id} (${int(f.count)})`,
+      label: `Enhancement: ${CATEGORY_LABEL[f.id] ?? f.id} (${int(f.count)})`,
     })),
   ]);
   const groupBys: { id: GroupBy; label: string }[] = [
@@ -425,6 +427,16 @@
     prefs.manufacturers = [];
     prefs.sizes = [];
   }
+  /** Every filter back to its default: search, sources, enhancement, changed only, groups. */
+  function clearAll() {
+    search = '';
+    debounced = '';
+    sources = [];
+    category = 'all';
+    changedOnly = false;
+    clearGroups();
+  }
+  const filtered = $derived(!!search.trim() || sources.length > 0 || category !== 'all' || changedOnly || chipList.length > 0);
   const allLabel = $derived(groupBy === 'manufacturer' ? 'All manufacturers' : groupBy === 'size' ? 'All sizes' : 'All groups');
   /** "All groups" count: the facet total of the tree's dimension. */
   const treeTotal = $derived(groupNodes.filter((n) => !n.parent).reduce((a, n) => a + n.count, 0));
@@ -577,7 +589,7 @@
         {/if}
       </div>
     {/if}
-    <SelectField ariaLabel="Generator" options={catOptions} value={category} onchange={(v) => (category = v)} class="min-w-40" />
+    <SelectField ariaLabel="Enhancement that changed the text" options={catOptions} value={category} onchange={(v) => (category = v)} class="min-w-40" />
     <SelectField ariaLabel="Sort" options={sorts} value={effSort} onchange={(v) => (sort = v)} />
     <SwitchRow id="changed-only" size="sm" label="Changed only" checked={changedOnly} onchange={(v) => (changedOnly = v)} class="py-0" />
   </div>
@@ -652,7 +664,10 @@
         {#if total === null}
           <div class="grid gap-1 p-3">{#each { length: 8 } as _, i (i)}<Skeleton class="h-6 w-full" />{/each}</div>
         {:else if total === 0}
-          <p class="text-muted-foreground py-10 text-center">No keys match. Clear the search or the filters.</p>
+          <Empty class="py-10">
+            {filtered ? 'No text matches these filters.' : 'No text in this channel yet.'}
+            {#if filtered}<Button variant="link" size="sm" class="h-auto p-0 pl-1 align-baseline" onclick={clearAll}>Clear all filters</Button>{/if}
+          </Empty>
         {:else}
           <div style="height: {total * ROW}px" class="relative">
             {#each visible as v (v.i)}
@@ -718,7 +733,7 @@
                   </span>
                   {#if showOriginal}<span role="gridcell" class="text-muted-foreground truncate">{r.original}</span>{/if}
                   <span role="gridcell" class="truncate">{r.result}</span>
-                  <span role="gridcell"><ToneBadge tone={SOURCE_TONE[r.source]} label={SOURCE_LABEL[r.source]} icon={null} /></span>
+                  <span role="gridcell">{#if r.source === 'unmodified'}<span class="text-muted-foreground text-[12px]">{SOURCE_LABEL[r.source]}</span>{:else}<ToneBadge tone={SOURCE_TONE[r.source]} label={SOURCE_LABEL[r.source]} icon={null} />{/if}</span>
                   {#if showGroup}<span role="gridcell" class="text-muted-foreground truncate text-[12px]" title={r.group_label}>{r.group_label || (CATEGORY_LABEL[r.category] ?? r.category)}</span>{/if}
                 {:else}
                   <span role="gridcell" class="col-span-full"><Skeleton class="h-4 w-2/3" /></span>
@@ -729,7 +744,7 @@
         {/if}
       </div>
     </div>
-    <p class="text-muted-foreground text-[11.5px]">Arrow keys move, Enter opens a key, Ctrl+C copies its key, O lists the records of a shared key. Edits are saved per channel and written on the next apply.</p>
+    <p class="text-muted-foreground text-[11.5px]">Arrow keys move, Enter opens a line, Ctrl+C copies its key, O lists the records that share it.</p>
   {/if}
 </div>
 
