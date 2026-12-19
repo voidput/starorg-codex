@@ -100,21 +100,32 @@
     <Dialog.Header>
       <Dialog.Title>Import your fleet</Dialog.Title>
       <Dialog.Description>
-        Reads a fleet export or a list of ships and matches each one to a ship of {target.channel}. Your fleet replaces the one imported before; the order you set stays, new ships are added at the end.
+        Reads your RSI+ fleet export and matches each one to a ship of {target.channel}. Your fleet replaces the one imported before; the order you set stays, new ships are added at the end.
       </Dialog.Description>
     </Dialog.Header>
     {#if !report}
       <div class="grid min-h-0 gap-3 overflow-y-auto">
         <Segmented
           ariaLabel="Import from"
-          options={[{ id: 'file', label: 'A file' }, { id: 'paste', label: 'Paste a list' }, ...(hangarOn ? [{ id: 'starorg' as const, label: 'StarOrg Tools hangar' }] : [])]}
+          options={[{ id: 'file', label: 'RSI+ export' }, { id: 'paste', label: 'Paste a list' }, ...(hangarOn ? [{ id: 'starorg' as const, label: 'StarOrg Tools hangar' }] : [])]}
           value={mode}
           onchange={(v) => (mode = v)}
         />
         {#if mode === 'file'}
           <div class="text-muted-foreground grid gap-1.5 text-[12.5px]">
-            <p><span class="text-foreground font-medium">RSI+:</span> Hangar (category), then ships, then Export fleet, then HangarXPLOR JSON. FleetYards, FleetView (myfleet.gg) and hangar.link exports in the same format work too.</p>
-            <p>CSV works, but a ship you named is listed under its name only, so it has to be matched by hand. Prefer JSON.</p>
+            <p class="text-foreground font-medium">The RSI+ export is the one fully supported way to bring in your fleet.</p>
+            <ol class="list-decimal space-y-0.5 pl-5">
+              <li>In RSI+, open Hangar and pick the ships category.</li>
+              <li>Choose Export fleet, then HangarXPLOR JSON.</li>
+              <li>Choose that file below.</li>
+            </ol>
+            <details>
+              <summary class="cursor-pointer">Other files (may work, not supported)</summary>
+              <div class="mt-1 grid gap-1 pl-3">
+                <p>FleetYards, FleetView (myfleet.gg) and hangar.link exports in the same JSON format are read the same way, but only the RSI+ file is tested.</p>
+                <p>CSV is read too, but a ship you named is listed under its name only, so it has to be matched by hand.</p>
+              </div>
+            </details>
             <p>Only ship names, counts and the names you gave your ships are kept. Pledge names, prices, dates and insurance are not stored.</p>
           </div>
         {:else if mode === 'starorg'}
