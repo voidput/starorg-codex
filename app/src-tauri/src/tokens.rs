@@ -175,7 +175,7 @@ impl Keyring for OsKeyring {
 }
 
 /// The D-Bus error a bus answers when nobody owns a name and nothing can be started for it.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
 
 /// Whether `err`, from the `keyring` crate, says this system has no keyring service.
