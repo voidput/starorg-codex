@@ -405,8 +405,11 @@ each layer comes from.
   (or its contract record when it has none), the faction it pays reputation with, the star
   system when the game data names one, the type (Chain, Once only), the standing it requires,
   and the in-game MISSION DETAILS odds with the pool size. A pool mission also says how many of
-  its blueprints are still new to you (*3 of 5 in this pool still new to you*; maybe owned
-  counts as new), the same count as **N missing** in the Plan's Missions list. A blueprint you
+  the blueprints the mission awards are still new to you (*3 of the 5 blueprints this mission
+  awards are still new to you*; maybe owned counts as new). That count covers the whole mission,
+  every pool and award of it, so it can be larger than the pool on the card. It is the same
+  count as **N missing** in the Plan's Missions list with no filter and no search; with one on,
+  the Missions list counts only the blueprints they keep and can show fewer. A blueprint you
   already own has nothing to win, so its detail says **Where it comes from** instead: no best
   bet and no chance, each mission saying what is left for you there (*Nothing new for you
   here: you own all 5*), with the pool facts for reference. **Also awards** lists the mission's

@@ -87,10 +87,10 @@
 
 {#snippet left(x: Route)}
   {#if x.mission}
-    {@const l = missionLeft(ctx.missionsBy, x.earn.mission, ctx.earnChans, ctx.rowOf, ctx)}
+    {@const l = missionLeft(ctx.data, ctx.missionsBy, x.earn.mission, ctx.earnChans, ctx.rowOf, ctx)}
     {#if had || (x.earn.award !== 'guaranteed' && l.total > 1)}
       <p class={cn('flex flex-wrap items-center gap-1.5 text-[12.5px]', had && !l.missing ? 'text-muted-foreground' : 'text-foreground/90')}>
-        <span class={cn(l.missing && 'font-semibold')}>{leftText(l, x.earn.award)}</span>
+        <span class={cn(l.missing && 'font-semibold')}>{leftText(l)}</span>
         {#if l.maybe}<span class="text-muted-foreground inline-flex items-center gap-1">· {l.maybe}<OwnMark state="maybe" class="h-4 px-1 text-[10px]" /></span>{/if}
       </p>
     {/if}

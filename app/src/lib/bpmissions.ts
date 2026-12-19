@@ -4,10 +4,12 @@
  * characters own, so "which mission still gives me the most I lack" is the top of the list.
  * Maybe owned counts as not owned (missing), as everywhere on the page. Also what one mission
  * still holds for you (`missionLeft`, `leftText`), which a blueprint's detail shows on each
- * mission card: the same counting, so the two never disagree. Pure, so `npm test` covers it
+ * mission card: the same grouping and counting, but over everything the mission awards (the list
+ * counts only what the filters and the search keep, so the two agree with neither on). Pure, so
+ * `npm test` covers it
  * (tests/bpmissions.test.ts).
  */
-import type { BlueprintAward, BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintRow } from './contract/types.ts';
+import type { BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintRow } from './contract/types.ts';
 import { earnFor, earnRank, fold, matchScore, missionFold, missionGroupId, missionOf, missionTitle, perRun, type OwnedFilter } from './bpfinder.ts';
 import { ownState, type OwnCtx, type OwnState } from './bpviews.ts';
 
@@ -50,26 +52,40 @@ export function tally(states: readonly OwnState[]): Left {
 
 /**
  * What mission `mission` (its index) still holds for the counted characters: every blueprint it
- * awards on `chans` (`index` from `missionIndex`, `rowOf` by key), the shown one included. The
- * same set and counting as the Plan's Missions list without filters or a search.
+ * awards on `chans` (`index` from `missionIndex`, `rowOf` by key), the shown one included, over
+ * every pool and award of the mission. A mission is what the Plan's Missions list groups by
+ * (`missionGroupId`): the same title interned twice (facts that differ between builds) counts
+ * once. Filters and the search do not narrow it; the Plan's list counts only the blueprints they
+ * keep, so with one on it can show fewer.
  */
-export function missionLeft(index: ReadonlyMap<number, readonly string[]>, mission: number, chans: ReadonlySet<string>, rowOf: (key: string) => BlueprintRow | undefined, c: OwnCtx): Left {
+export function missionLeft(data: Pick<BlueprintFinder, 'missions'>, index: ReadonlyMap<number, readonly string[]>, mission: number, chans: ReadonlySet<string>, rowOf: (key: string) => BlueprintRow | undefined, c: OwnCtx): Left {
+  const missions = Array.isArray(data.missions) ? data.missions : [];
+  const m = missions[mission];
+  const id = m ? missionGroupId(m) : null;
+  const same = (i: number) => i === mission || (id !== null && !!missions[i] && missionGroupId(missions[i]) === id);
   const states: OwnState[] = [];
-  for (const key of index.get(mission) ?? []) {
-    const r = rowOf(key);
-    if (r && (earnFor(r, chans) ?? []).some((e) => e.mission === mission)) states.push(ownState(r, c));
+  const seen = new Set<string>();
+  for (const i of id === null ? [mission] : [...index.keys()].filter(same)) {
+    for (const key of index.get(i) ?? []) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const r = rowOf(key);
+      if (r && (earnFor(r, chans) ?? []).some((e) => same(e.mission))) states.push(ownState(r, c));
+    }
   }
   return tally(states);
 }
 
 /**
  * The plain line a mission card says about what is left for you there: "Nothing new for you
- * here: you own all 5", or "3 of 5 in this pool still new to you" ("it awards" for a guaranteed
- * award, which is no pool). Maybe owned counts as new; the card marks those apart.
+ * here: you own all 5", or "3 of the 5 blueprints this mission awards are still new to you". The
+ * count is the whole mission (every pool and award of it), not the pool on the card, so it names
+ * no pool. Maybe owned counts as new; the card marks those apart.
  */
-export function leftText(l: Left, award: BlueprintAward): string {
+export function leftText(l: Left): string {
   if (!l.missing) return l.total === 1 ? 'Nothing new for you here: you own it' : `Nothing new for you here: you own all ${l.total}`;
-  return `${l.missing} of ${l.total} ${award === 'guaranteed' ? 'it awards' : 'in this pool'} still new to you`;
+  if (l.total === 1) return 'The one blueprint this mission awards is still new to you';
+  return `${l.missing} of the ${l.total} blueprints this mission awards ${l.missing === 1 ? 'is' : 'are'} still new to you`;
 }
 
 /**
