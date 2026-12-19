@@ -3291,6 +3291,8 @@ fn read_game_data_reports_its_steps_to_the_window() {
 struct StandInKeyring {
     there: bool,
     refuse: bool,
+    /// A keyring service there that fails every call (a hung daemon, `NoReply`): never absent.
+    failing: bool,
     kept: Mutex<Vec<(String, String)>>,
 }
 
@@ -3299,8 +3301,31 @@ impl StandInKeyring {
         Arc::new(Self {
             there,
             refuse,
+            failing: false,
             kept: Mutex::new(Vec::new()),
         })
+    }
+
+    /// A Secret Service on the bus that answers every call with a failure.
+    fn failing() -> Arc<Self> {
+        Arc::new(Self {
+            there: true,
+            refuse: false,
+            failing: true,
+            kept: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn check(&self) -> Result<(), keyring::Error> {
+        if !self.there {
+            return Err(Self::no_service());
+        }
+        if self.failing {
+            return Err(keyring::Error::PlatformFailure(
+                "D-Bus: no reply (synthetic)".into(),
+            ));
+        }
+        Ok(())
     }
 
     fn no_service() -> keyring::Error {
@@ -3310,9 +3335,7 @@ impl StandInKeyring {
 
 impl Keyring for StandInKeyring {
     fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
-        if !self.there {
-            return Err(Self::no_service());
-        }
+        self.check()?;
         let key = format!("{slot:?}");
         self.kept
             .lock()
@@ -3323,9 +3346,7 @@ impl Keyring for StandInKeyring {
             .ok_or(keyring::Error::NoEntry)
     }
     fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
-        if !self.there {
-            return Err(Self::no_service());
-        }
+        self.check()?;
         let key = format!("{slot:?}");
         let mut kept = self.kept.lock().unwrap();
         kept.retain(|(k, _)| *k != key);
@@ -3333,9 +3354,7 @@ impl Keyring for StandInKeyring {
         Ok(())
     }
     fn delete(&self, slot: Slot) -> Result<(), keyring::Error> {
-        if !self.there {
-            return Err(Self::no_service());
-        }
+        self.check()?;
         if self.refuse {
             return Err(keyring::Error::NoStorageAccess(
                 "the item is locked (synthetic)".into(),
@@ -3425,6 +3444,40 @@ fn starorg_sign_out_over_a_refusing_keyring_says_so_and_still_clears_the_app() {
         log.iter()
             .any(|l| l.message.contains("could not be removed from the keyring")),
         "{log:?}"
+    );
+}
+
+#[test]
+fn starorg_environment_switch_goes_on_over_a_failing_keyring_and_warns() {
+    let m = starorg_server();
+    let (_t, store) = tokens_over(StandInKeyring::failing());
+    let f = starorg_fake_with(&m, Some(store.clone()));
+    // Never signed in: the switch, and back, and again.
+    for env in [StarOrgEnv::Dev, StarOrgEnv::Production, StarOrgEnv::Dev] {
+        let mut s = f.backend.get_settings().unwrap();
+        s.starorg.environment = env;
+        let s = f
+            .backend
+            .save_settings(s)
+            .expect("a keyring that fails never blocks the environment switch");
+        assert_eq!(s.starorg.environment, env);
+    }
+    // Signed in (the token in the file, the keyring failing): the switch signs it out.
+    set_sync(&f, true, |_| {});
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected);
+    let slot = Slot::StarOrg(st.environment);
+    assert!(store.file_path(slot).exists(), "kept in the file");
+    let s = set_sync(&f, true, |s| s.environment = StarOrgEnv::Production);
+    assert_eq!(s.starorg.environment, StarOrgEnv::Production);
+    assert!(!store.file_path(slot).exists(), "the file copy stayed");
+    let st = f.backend.starorg_status("LIVE".into()).unwrap();
+    assert!(!st.connected && st.user.is_none(), "{st:?}");
+    let log = f.backend.activity(50).unwrap();
+    assert!(
+        log.iter()
+            .any(|l| l.message.contains("could not be removed from the keyring")),
+        "no warning in the log: {log:?}"
     );
 }
 
