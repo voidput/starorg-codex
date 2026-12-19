@@ -311,40 +311,57 @@ type and are written on the next apply.
 
 ## Blueprints
 
-- **Two modes:** **All blueprints** (every blueprint of the build) and **Owned** (the ones
-  the picked characters own, or any of your characters when none is picked; *Maybe* marks a
-  blueprint an owned name could be, when that name fits several). Each shows its count; the
-  mode is remembered per channel. Ownership is per character and channel (PTU progress is not
-  LIVE progress). The list shows as soon as the build's blueprints are read and reloads after
-  an import, a pull or a re-scan.
+- **All · Owned · Not owned:** every blueprint of the build, the ones the counted characters
+  own, and the rest. Each shows its count. **Maybe** (a dashed marker with the word) marks a
+  blueprint an owned name could be, when that name fits several; it counts as not owned, so it
+  is listed under Not owned and progress says e.g. *10 owned · 4 maybe*. Ownership is per
+  character and channel (PTU progress is not LIVE progress). The list shows as soon as the
+  build's blueprints are read and reloads after an import, a pull or a re-scan.
 - **Search** (`/` focuses it, Down goes to the list, Escape clears it) matches the name, record,
-  type and maker, and the title of a mission that awards the blueprint: type a mission name to
-  see what it can award (the row says *via* that mission). Next to it: **Category**, **Not owned
-  only** (in All blueprints), sort and group. **More filters** opens the rest: type,
-  manufacturer, size, source, character, missing for, channel, missions, reputation.
+  type and maker, and the title, faction and star system of a mission that awards the
+  blueprint: type a mission or faction to see what it can award. Matches are highlighted.
+- **Ownership** (next to the search): whose blueprints count (any of your characters, or one)
+  and, with several channels, this channel or all of them. The **…** menu holds **Import from
+  Smart Citizen**, **Ownership sources** and **Characters** (which character the [Owned] tags
+  use).
+- **Filters** (one row, the same in every view): the categories and **Where from**
+  (*Guaranteed*, *From a pool*, *By chance*, *No known mission*), each with its count; **Sort**
+  (Blueprint, Type, Owned by, Best way to get it, Missions, Maker, Size / grade, ...) and its
+  direction; **More filters** for manufacturer, size, source, character, missing for, channel,
+  missions and faction. **Clear filters** clears them (not the mode or the search). Mode,
+  search, filters and sort are remembered per channel.
 - **Owned by one, missing for another:** **Owned** with a character picked lists what that
-  character owns; add yourself under **Missing for** and only what you lack stays. The other
-  character can be an alt, or a guild list pulled into a character through StarOrg Tools.
-  Missing for counts any source, and with several characters picked a blueprint must be
-  missing for each of them. **Clear filters** clears it with the other filters (not the mode or
-  the search).
-- **Detail:** pick a blueprint in the list (beside it on a wide window, below it on a narrow
-  one; arrow keys move and show) for who owns it (source and since when) and **Missions that
-  award it**, surest first: **Guaranteed** (every completion awards it), **Guaranteed from a
-  pool** (every completion awards one blueprint of a pool it is in; *1 of N*) and **By chance**
-  (only some completions, or some variants of the mission). Each mission shows its in-game
-  title (or its contract record when it has none), the reputation it pays, the star system
-  when the game data names one, the type (Chain, Once only), the standing it requires, and the
-  in-game MISSION DETAILS odds with the pool size. **Also awards** lists the mission's other
-  blueprints: click one to show it. With Developer mode on, **Find in Explorer** searches the
-  Explorer for the contract's record. A blueprint no mission awards says so; until a build's
-  contracts have been read (a local read of the game data) its missions are *not known*.
-  **Group by Mission** turns the list around: one group per mission with the blueprints it can
-  award, each header with how many you own and still need. In All channels every build's
-  missions are listed, each with its channel when not every build has it.
-- **Ownership sources** (button above the list; the section stays open or closed as you left
-  it) holds the character for [Owned] tags, Fix owned blueprints, StarOrg Tools and Markers in
-  game. **Import from Smart Citizen** stays next to it.
+  character owns; add yourself under **Missing for** (More filters) and only what you lack
+  stays. The other character can be an alt, or a guild list pulled into a character through
+  StarOrg Tools. With several characters picked a blueprint must be missing for each of them.
+- **Views** (the picker on the right; your choice is remembered as your default):
+  - **Table:** one row per blueprint with type, size and grade, who owns it, the best way to
+    get it (award badge, mission, system) and how many missions award it. Click a header to
+    sort by it. Click a row (or Enter) to open it in place; arrow keys move.
+  - **Collection:** your progress (owned of total, a bar per category) and the blueprints as
+    tiles by category, each with a tick, an empty ring or the Maybe marker and its best
+    source. Click a category bar to show only it; fold a category to hide it. A tile opens the
+    blueprint in a panel from the right (Escape closes it).
+  - **Plan:** a short list on the left and **How to get it** on the right: the best bet first,
+    then the other missions surest first, then the rest of its type and which you own. With
+    nothing picked it sums up the list.
+  The selected blueprint, mode, search, filters and sort stay when you switch views; a filter
+  that hides the selected blueprint closes it.
+- **How to get it:** the missions that award a blueprint, surest first: **Guaranteed** (every
+  completion awards it), **From a pool** (every completion awards one blueprint of a pool it is
+  in; *1 of N*) and **By chance** (only some completions, or some variants of the mission),
+  with the chance per run when the game data gives it. Each mission shows its in-game title
+  (or its contract record when it has none), the faction it pays reputation with, the star
+  system when the game data names one, the type (Chain, Once only), the standing it requires,
+  and the in-game MISSION DETAILS odds with the pool size. **Also awards** lists the mission's
+  other blueprints: click one to show it. With Developer mode on, **Find in Explorer**
+  searches the Explorer for the contract's record. A blueprint no mission awards says so;
+  until a build's contracts have been read (a local read of the game data) its missions are
+  *not known*. **Who owns it** lists the characters (source and since when). In All channels
+  every build's missions are listed, each with its channel when not every build has it.
+- **Ownership sources** (the **…** menu; the section below the finder stays open or closed as
+  you left it) holds the character for [Owned] tags, Fix owned blueprints, StarOrg Tools and
+  Markers in game.
 - **Where ownership comes from:**
   - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. Only the game's own
     notification line counts, not the same words inside another line (such as a channel name
