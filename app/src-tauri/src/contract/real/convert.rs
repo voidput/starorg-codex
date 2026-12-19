@@ -379,11 +379,30 @@ fn detect_preset(p: &ep::Profile) -> Option<Preset> {
         .map(|(v, _)| *v)
 }
 
+/// The contract's `Profile::preset`: the preset `p` equals apart from where the component
+/// name tags go (the setup wizard's own choice, after the name by default), so a profile set
+/// up with tags after the name still shows its preset. [`store_profile`] keeps the exact
+/// [`detect_preset`]: such a profile is stored as the preset plus that one override.
+fn preset_of(p: &ep::Profile) -> Option<Preset> {
+    PRESETS
+        .iter()
+        .find(|(_, n)| {
+            ep::Profile::preset(n).is_ok_and(|mut x| {
+                x.tags
+                    .components
+                    .placement
+                    .clone_from(&p.tags.components.placement);
+                x == *p
+            })
+        })
+        .map(|(v, _)| *v)
+}
+
 pub fn profile_to(core: &ep::Profile, disabled: Vec<String>) -> CmdResult<Profile> {
     let tags = &core.tags;
     let m = &core.mission;
     Ok(Profile {
-        preset: detect_preset(core),
+        preset: preset_of(core),
         ships: core.ships,
         components: core.components,
         ship_weapons: core.ship_weapons,
@@ -703,5 +722,26 @@ mod tests {
         assert_eq!(core.mission.missing_em, 2);
         let back = profile_to(&core, Vec::new()).unwrap();
         assert_eq!(back, Profile { preset: None, ..p });
+    }
+
+    /// Where the component name tags go is left out of "which preset is this", but stored as
+    /// an override of that preset, so the preset's other defaults keep reaching the profile.
+    #[test]
+    fn component_tag_placement_keeps_the_preset() {
+        for (pre, name) in PRESETS {
+            let mut core = ep::Profile::preset(name).unwrap();
+            core.tags.components.placement = "suffix".into();
+            let p = profile_to(&core, Vec::new()).unwrap();
+            assert_eq!(p.preset, Some(pre), "{name}");
+            let mut file = state::Profile::preset(name).unwrap();
+            store_profile(&mut file, &p).unwrap();
+            assert_eq!(file.table["preset"].as_str(), Some(name));
+            let enh = file.table["enhance"].as_table().unwrap();
+            assert_eq!(enh.keys().collect::<Vec<_>>(), ["tags"], "{name}");
+            assert_eq!(profile_of(&file).unwrap(), p);
+            // Any other change: no preset.
+            core.branding = !core.branding;
+            assert_eq!(profile_to(&core, Vec::new()).unwrap().preset, None);
+        }
     }
 }

@@ -243,11 +243,10 @@ const tagKind = (elements: string[], styles: Record<string, T.TagStyle> = {}): T
 });
 
 /** Same as `schema::preset_with_placement` in Rust: a preset with the wizard's component tag
- *  placement. Every preset places tags first, so suffix makes a custom profile (preset null). */
+ *  placement. The placement is not part of a preset's identity, so the profile keeps `preset`. */
 function presetWithPlacement(p: T.Preset, placement: T.TagPlacement = 'prefix'): T.Profile {
   const prof = presetProfile(p);
-  if (prof.tags.components.placement === placement) return prof;
-  return { ...prof, preset: null, tags: { ...prof.tags, components: { ...prof.tags.components, placement } } };
+  return { ...prof, tags: { ...prof.tags, components: { ...prof.tags.components, placement } } };
 }
 
 /** Same values as `mock::preset_profile` in Rust (= M2's presets). */

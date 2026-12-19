@@ -376,6 +376,7 @@ export interface MissionSettings {
 export type ObtainMode = 'short' | 'normal' | 'detailed';
 
 export interface Profile {
+  /** The preset this profile equals (where the component name tags go left out), or null once anything else differs. */
   preset: Preset | null;
   ships: boolean;
   components: boolean;

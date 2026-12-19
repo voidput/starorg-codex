@@ -185,6 +185,20 @@ export function placementSummary(p: TagPlacement): string {
   return `${t.title} (${t.example})`;
 }
 
+/** Ticked channels that are already set up: setup keeps their saved settings (profile.toml),
+ *  so the Enhancements step's choices (preset, text fixes, tag placement) apply only to the
+ *  others. */
+export function keptChannels(d: Draft, install: InstallSummary | null): string[] {
+  return (install?.channels ?? []).filter((c) => c.set_up && d.channels[c.channel]?.consent).map((c) => c.channel);
+}
+
+/** The note for {@link keptChannels}; null when every ticked channel is new. */
+export function keptNote(kept: string[]): string | null {
+  if (!kept.length) return null;
+  const names = kept.join(' and ');
+  return `${names} ${kept.length === 1 ? 'is' : 'are'} already set up and ${kept.length === 1 ? 'keeps its' : 'keep their'} current settings; these choices apply to newly set-up channels only.`;
+}
+
 /**
  * The basic app settings the Preferences step asks (all existing Settings fields, saved with
  * save_settings on Apply). Network switches default off (docs/privacy.md), except patch

@@ -16,14 +16,12 @@ pub(crate) fn tag_kind(elements: &[&str], styles: &[(&str, TagStyle)]) -> TagKin
 }
 
 /// The profile setup writes for a preset and the wizard's component name tag placement (and
-/// the wizard preview's). Every preset places tags before the name, so suffix makes a custom
-/// profile (`preset` null), as the real backend reads it back from `profile.toml`.
+/// the wizard preview's). Every preset places tags before the name; the placement is not part
+/// of a preset's identity, so the profile still names `p` (as the real backend reads it back
+/// from `profile.toml`, which stores the preset plus that one override).
 pub fn preset_with_placement(p: Preset, placement: TagPlacement) -> Profile {
     let mut prof = preset_profile(p);
-    if prof.tags.components.placement != placement {
-        prof.tags.components.placement = placement;
-        prof.preset = None;
-    }
+    prof.tags.components.placement = placement;
     prof
 }
 

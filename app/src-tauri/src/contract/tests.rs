@@ -3026,12 +3026,12 @@ fn setup_writes_the_chosen_component_tag_placement() {
     b.setup(req(TagPlacement::Suffix)).unwrap();
     let p = b.get_profile(hotfix()).unwrap();
     assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
-    // Only the component tags move; the rest is the preset, now a custom profile.
+    // Only the component tags move; the rest is the preset, which the profile still names
+    // (the placement is not part of a preset).
     assert_eq!(p.tags.ship_weapons.placement, TagPlacement::Prefix);
-    assert_eq!(p.preset, None);
+    assert_eq!(p.preset, Some(Preset::Recommended));
     let mut back = p.clone();
     back.tags.components.placement = TagPlacement::Prefix;
-    back.preset = Some(Preset::Recommended);
     assert_eq!(back, super::schema::preset_profile(Preset::Recommended));
 
     // An older caller leaves the field out: prefix, the preset unchanged.

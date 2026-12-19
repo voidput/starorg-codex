@@ -11,7 +11,7 @@
   import { api, ContractError, toContractError } from '@/lib/contract/client';
   import type { ChannelRef, InstallSummary, PreviewItem, Preset } from '@/lib/contract/types';
   import { latest, previewView, type Load } from '@/lib/loadstate';
-  import { BUSY_RETRY_MS, TAG_PLACEMENTS, request, type Draft } from './draft.svelte';
+  import { BUSY_RETRY_MS, TAG_PLACEMENTS, keptChannels, keptNote, request, type Draft } from './draft.svelte';
 
   let { draft, target, install = null }: { draft: Draft; target: ChannelRef | null; install?: InstallSummary | null } = $props();
 
@@ -26,6 +26,9 @@
   /** Bumped after game data was read, to ask for the preview again. */
   let again = $state(0);
   const view = $derived(previewView(load));
+  /** Ticked channels that keep their saved settings (setup does not touch them). */
+  const kept = $derived(keptChannels(draft, install));
+  const keptText = $derived(keptNote(kept));
   /** Game data is known to be read: an empty preview then means "no sample for this preset". */
   const hasData = $derived(
     reading.state === 'ok' || (!!install?.saved && install.channels.find((c) => c.channel === target?.channel)?.cache === 'fresh'),
@@ -113,10 +116,16 @@
       checked={draft.fix_known_bugs}
       onchange={(v) => (draft.fix_known_bugs = v)}
     />
+    {#if keptText}
+      <p class="text-muted-foreground text-[12px]" data-testid="enh-kept">{keptText}</p>
+    {/if}
     <p class="text-muted-foreground text-[12px]">Every switch, and where the name tags go, can be changed later under Enhancements, per channel.</p>
   </div>
   <section aria-labelledby="preview-title" class="grid content-start gap-2">
     <h3 id="preview-title" class="eyebrow text-muted-foreground">In-game preview{target ? ` · ${target.channel}` : ''}</h3>
+    {#if target && kept.includes(target.channel)}
+      <p class="text-muted-foreground text-[12.5px]">The preview shows these choices; {target.channel} keeps its own settings.</p>
+    {/if}
     <div aria-live="polite" class="grid gap-3">
       {#if !target}
         <p class="text-muted-foreground bg-card/80 rounded-lg border p-3">Choose a channel first; the preview shows its text.</p>

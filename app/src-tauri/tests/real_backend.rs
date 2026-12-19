@@ -1798,14 +1798,30 @@ fn setup_writes_the_wizards_component_tag_placement() {
     let p = f.backend.get_profile(f.live()).unwrap();
     assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
     assert_eq!(p.tags.ship_weapons.placement, TagPlacement::Prefix);
-    assert_eq!(p.preset, None, "no longer equals a preset");
-    // On disk: the preset plus only the changed setting, which the core reads as suffix.
+    // The placement is left out of the preset comparison: Enhancements still shows
+    // "Recommended", not "Custom".
+    assert_eq!(p.preset, Some(Preset::Recommended));
+    // On disk: the preset plus only the changed setting, which the core reads as suffix, so
+    // a later change to the preset's defaults still reaches this profile.
     let data = f.dirs.channel_dir(&f.install_id(), "LIVE");
     let text = std::fs::read_to_string(data.join("profile.toml")).unwrap();
     assert!(text.contains("preset = \"recommended\""), "{text}");
     let core = starorg_core::enhance::profile::Profile::from_toml(&text).unwrap();
     assert_eq!(core.tags.components.placement, "suffix");
     assert_eq!(core.tags.ship_weapons.placement, "prefix");
+    // Saved back as read (Enhancements' Save): the same file.
+    let again = f
+        .backend
+        .save_profile(SaveProfileRequest {
+            target: f.live(),
+            profile: p.clone(),
+        })
+        .unwrap();
+    assert_eq!(again, p);
+    assert_eq!(
+        std::fs::read_to_string(data.join("profile.toml")).unwrap(),
+        text
+    );
 
     // Prefix (also what a request without the field means): the plain preset.
     f.backend.setup(req("PTU", TagPlacement::Prefix)).unwrap();
@@ -1855,10 +1871,17 @@ fn setup_with_suffix_and_fixes_off_writes_both() {
     assert_eq!(p.tags.components.placement, TagPlacement::Suffix);
     assert!(!p.patches_disabled.is_empty(), "{p:?}");
     assert!(!p.ships, "still the Minimal preset otherwise");
+    assert_eq!(
+        p.preset,
+        Some(Preset::Minimal),
+        "the placement is not part of it"
+    );
+    let data = f.dirs.channel_dir(&f.install_id(), "LIVE");
+    let text = std::fs::read_to_string(data.join("profile.toml")).unwrap();
+    assert!(text.contains("preset = \"minimal\""), "{text}");
     let mut back = p.clone();
     back.tags.components.placement = TagPlacement::Prefix;
     back.patches_disabled.clear();
-    back.preset = Some(Preset::Minimal);
     assert_eq!(back, plain);
 }
 

@@ -27,7 +27,8 @@ the game back to stock.
    whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
    and grade tag goes: after the name (`Bracer [M-S2-C]`, the default) or before it
    (`[M-S2-C] Bracer`); the preview shows your choice. You can change every switch, and the tag
-   placement, later under Enhancements.
+   placement, later under Enhancements. The tag placement is not part of a preset: Enhancements
+   still shows the preset you picked, and picking a preset there keeps where the tags go.
 6. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
    them on).
 7. **Review**, then **Apply**. The first apply reads the game data from `Data.p4k`, which takes
@@ -35,7 +36,8 @@ the game back to stock.
 8. Restart the game if it was running: it reads the text file only at start.
 
 **Run setup again** (Settings, or Ctrl+K) to add a channel; channels already set up keep their
-settings.
+settings, so the Enhancements choices (preset, text fixes, tag placement) apply only to the new
+ones. The Enhancements step and Review say which ticked channels keep theirs.
 
 ## Applying and channel status
 

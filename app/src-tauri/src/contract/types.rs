@@ -682,7 +682,9 @@ pub struct MissionSettings {
 /// no defaults of its own, so every switch here changes the output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
-    /// The preset this profile equals, or null once anything differs.
+    /// The preset this profile equals, or null once anything differs. Where the component
+    /// name tags go (`tags.components.placement`, the setup wizard's choice) is left out of
+    /// the comparison, and picking a preset on the Enhancements screen keeps it.
     pub preset: Option<Preset>,
     pub ships: bool,
     pub components: bool,

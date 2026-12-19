@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STEPS, TAG_PLACEMENTS, blocker, defaultPrefs, emptyDraft, loadDraft, placementSummary, prefsFrom, prefsSummary, request, withPrefs } from '../src/components/wizard/draft.svelte.ts';
+import { STEPS, TAG_PLACEMENTS, blocker, defaultPrefs, emptyDraft, keptChannels, keptNote, loadDraft, placementSummary, prefsFrom, prefsSummary, request, withPrefs } from '../src/components/wizard/draft.svelte.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const settings = samples.get_settings;
@@ -122,4 +122,20 @@ test('a draft saved before the tag placement was asked resumes with the wizard d
   } finally {
     g.localStorage = before;
   }
+});
+
+test('a ticked channel that is already set up keeps its settings, and Review says so', () => {
+  const base = samples.overview_first_run.installs[0];
+  const [a, b] = base.channels;
+  assert.ok(a && b, 'the sample has two channels');
+  const install = { ...base, channels: [{ ...a, set_up: true }, { ...b, set_up: false }] };
+  const d = emptyDraft();
+  assert.deepEqual(keptChannels(d, install), [], 'nothing ticked');
+  d.channels[a.channel] = { consent: true, switch_language: false };
+  d.channels[b.channel] = { consent: true, switch_language: false };
+  assert.deepEqual(keptChannels(d, install), [a.channel]);
+  assert.match(keptNote([a.channel])!, new RegExp(`^${a.channel} is already set up and keeps its current settings`));
+  assert.match(keptNote(['LIVE', 'PTU'])!, /^LIVE and PTU are already set up and keep their/);
+  assert.equal(keptNote([]), null);
+  assert.deepEqual(keptChannels(d, null), []);
 });
