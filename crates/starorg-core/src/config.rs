@@ -62,15 +62,24 @@ impl Config {
         }
     }
 
-    /// Write `config.toml` with every table but `[patch_repos]`, which is kept as it is on
-    /// disk: that table changes only through
-    /// [`update_config`](crate::source::patch_repo::update_config), so a copy loaded before
-    /// someone added or switched a repo cannot undo that. Holds the patch-repos lock.
+    /// Write `config.toml` with every table but `[patch_repos]` and `[relay]`, which are kept
+    /// as they are on disk: they change only through
+    /// [`update_config`](crate::source::patch_repo::update_config) and [`update_relay_prefs`],
+    /// so a copy loaded before someone added or switched a repo, or stopped sharing with the
+    /// relay, cannot undo that. Holds the patch-repos lock.
     pub fn save(&self, dirs: &AppDirs) -> std::io::Result<()> {
         crate::source::patch_repo::with_lock(dirs, || {
             let mut out = self.clone();
             if let Ok(disk) = Self::load(dirs) {
                 out.patch_repos = disk.patch_repos;
+                match disk.extra.get(RELAY) {
+                    Some(r) => {
+                        out.extra.insert(RELAY.into(), r.clone());
+                    }
+                    None => {
+                        out.extra.remove(RELAY);
+                    }
+                }
             }
             out.write_locked(dirs).map_err(|e| e.to_string())
         })
@@ -467,7 +476,7 @@ pub struct RelayPrefs {
 
 /// The `[relay]` settings (a missing or mistyped key is off or empty).
 pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
-    let t = cfg.extra.get("relay").and_then(|t| t.as_table());
+    let t = cfg.extra.get(RELAY).and_then(|t| t.as_table());
     let get = |k: &str| t.and_then(|t| t.get(k));
     let text = |k: &str| {
         get(k)
@@ -500,12 +509,37 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
     }
 }
 
-/// Set the `[relay]` settings. Off and empty values are stored as no key; keys the app does
-/// not know stay; a section left empty is removed.
+/// The `[relay]` table's key in [`Config::extra`].
+const RELAY: &str = "relay";
+
+/// Change `[relay]` in `config.toml`: read, change, write under the patch-repos lock (the
+/// lock [`Config::save`] holds). Only `[relay]` is written, from a copy read under the lock;
+/// nothing is written when `f` changed nothing. A `Config::save` of a copy loaded earlier keeps
+/// what this wrote.
+pub fn update_relay_prefs<T>(
+    dirs: &AppDirs,
+    f: impl FnOnce(&mut RelayPrefs) -> T,
+) -> Result<T, String> {
+    crate::source::patch_repo::with_lock(dirs, || {
+        let mut cfg = Config::load(dirs).map_err(|e| e.to_string())?;
+        let before = relay_prefs(&cfg);
+        let mut prefs = before.clone();
+        let out = f(&mut prefs);
+        if prefs != before {
+            set_relay_prefs(&mut cfg, &prefs);
+            cfg.write_locked(dirs).map_err(|e| e.to_string())?;
+        }
+        Ok(out)
+    })
+}
+
+/// Set the `[relay]` settings in `cfg`. Off and empty values are stored as no key; keys the
+/// app does not know stay; a section left empty is removed. [`Config::save`] never writes them:
+/// `config.toml` gets them through [`update_relay_prefs`].
 pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
     let t = cfg
         .extra
-        .entry("relay")
+        .entry(RELAY)
         .or_insert_with(|| toml::Value::Table(toml::Table::new()));
     if !t.is_table() {
         *t = toml::Value::Table(toml::Table::new());
@@ -544,7 +578,7 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
         t.remove("groups");
     }
     if t.is_empty() {
-        cfg.extra.remove("relay");
+        cfg.extra.remove(RELAY);
     }
 }
 
@@ -834,6 +868,59 @@ mod tests {
         c.patch_repos = PatchRepos::default();
         c.save(&dirs).unwrap();
         assert_eq!(Config::load(&dirs).unwrap().patch_repos, now.patch_repos);
+    }
+
+    #[test]
+    fn a_stale_save_never_undoes_a_relay_change_nor_the_reverse() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(t.path());
+        let on = RelayPrefs {
+            enabled: true,
+            address: "https://relay.example.org".into(),
+            room: "alpha".into(),
+            member_name: None,
+            groups: RelayGroupPrefs {
+                ship: true,
+                ..RelayGroupPrefs::default()
+            },
+        };
+        update_relay_prefs(&dirs, |p| *p = on.clone()).unwrap();
+        // A copy loaded while sharing was on (another settings command, mid-way) ...
+        let mut stale = Config::load(&dirs).unwrap();
+        // ... then Stop sharing ...
+        update_relay_prefs(&dirs, |p| p.enabled = false).unwrap();
+        // ... then the copy is saved: sharing stays off, the copy's own change is kept.
+        stale.default_channel = Some("PTU".into());
+        stale.save(&dirs).unwrap();
+        let now = Config::load(&dirs).unwrap();
+        assert_eq!(now.default_channel.as_deref(), Some("PTU"));
+        assert_eq!(
+            relay_prefs(&now),
+            RelayPrefs {
+                enabled: false,
+                ..on.clone()
+            }
+        );
+        // `save` never writes a `[relay]` of its own, nor removes the one on disk.
+        let mut c = now.clone();
+        set_relay_prefs(&mut c, &on);
+        c.save(&dirs).unwrap();
+        assert!(!relay_prefs(&Config::load(&dirs).unwrap()).enabled);
+        set_relay_prefs(&mut c, &RelayPrefs::default());
+        c.save(&dirs).unwrap();
+        assert_eq!(relay_prefs(&Config::load(&dirs).unwrap()).room, "alpha");
+        // The reverse: a relay change writes only `[relay]`, never a stale copy of the rest.
+        let mut other = Config::load(&dirs).unwrap();
+        other.default_channel = Some("LIVE".into());
+        other.save(&dirs).unwrap();
+        update_relay_prefs(&dirs, |p| p.groups.pilot = true).unwrap();
+        let now = Config::load(&dirs).unwrap();
+        assert_eq!(now.default_channel.as_deref(), Some("LIVE"));
+        assert!(relay_prefs(&now).groups.pilot);
+        // Nothing changed: nothing written.
+        std::fs::remove_file(dirs.config_toml()).unwrap();
+        update_relay_prefs(&dirs, |_| ()).unwrap();
+        assert!(!dirs.config_toml().exists());
     }
 
     #[test]

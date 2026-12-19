@@ -251,13 +251,10 @@ impl RelayConfigStore for TomlConfig {
             .map_err(|e| e.to_string())
     }
 
+    /// Only `[relay]` is written, read and changed under the config lock: a whole-file save of
+    /// a copy loaded earlier (the telemetry settings) and this never undo each other.
     fn save(&self, prefs: &RelayPrefs) -> Result<(), String> {
-        let mut cfg = starorg_core::config::Config::load(&self.0).map_err(|e| e.to_string())?;
-        if starorg_core::config::relay_prefs(&cfg) == *prefs {
-            return Ok(());
-        }
-        starorg_core::config::set_relay_prefs(&mut cfg, prefs);
-        cfg.save(&self.0).map_err(|e| e.to_string())
+        starorg_core::config::update_relay_prefs(&self.0, |p| *p = prefs.clone())
     }
 }
 
