@@ -104,6 +104,12 @@ export type RelayPublisher =
   | { state: 'unreachable'; reason: string; retry_in_s: number };
 
 export interface RelayStatus {
+  /**
+   * Sharing with a relay is part of this build (the app's `relay` cargo feature; off in release
+   * builds for now). False: every other field is empty, commands that change something fail with
+   * `not-implemented`, and the window shows no relay control at all.
+   */
+  available: boolean;
   settings: RelaySettings;
   /** Why the saved address cannot be used (null when it can, or when it is empty). */
   address_error: string | null;
@@ -156,7 +162,8 @@ export interface RelayJoinView {
   signed_in: boolean;
 }
 
-export type RelayLinkRefusalReason = 'not_a_join_link' | 'unsupported_version' | 'missing' | 'duplicate' | 'bad_relay' | 'bad_room' | 'bad_invite';
+/** `not_available`: a build without the relay refuses every link. */
+export type RelayLinkRefusalReason = 'not_a_join_link' | 'unsupported_version' | 'missing' | 'duplicate' | 'bad_relay' | 'bad_room' | 'bad_invite' | 'not_available';
 
 export interface RelayLinkRefusal {
   reason: RelayLinkRefusalReason;

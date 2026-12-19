@@ -482,6 +482,20 @@ impl MockBackend {
         me
     }
 
+    /// A new relay host (stand-ins) with sharing available or not, whatever the build
+    /// (`crate::relay::RELAY_AVAILABLE` is the default). Tests: both kinds in any build.
+    pub fn with_relay_available(mut self, available: bool) -> Self {
+        self.relay = crate::relay::RelayHost::with_availability(
+            crate::relay::fake::deps(
+                &crate::relay::fake::FakeRelay::default(),
+                std::sync::Arc::new(crate::relay::fake::FakeAuth::default()),
+            ),
+            available,
+        );
+        self.telemetry.set_relay_tap(self.relay.tap());
+        self
+    }
+
     /// Test and demo switch: the game is running on a channel (M1's running guard).
     pub fn set_game_running(&self, r: &ChannelRef, running: bool) {
         let _ = self.with_channel(r, |c, _| {

@@ -190,8 +190,11 @@
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />
   <ReplaceDialog />
-  <RelayJoinDialog />
-  <RelayWizard />
+  <!-- Only in a build with the relay (relay.available; off in release builds for now). -->
+  {#if relay.available}
+    <RelayJoinDialog />
+    <RelayWizard />
+  {/if}
   <Toaster />
   <span class="sr-only" aria-live="polite">{app.scaleNote}</span>
 </Tooltip.Provider>

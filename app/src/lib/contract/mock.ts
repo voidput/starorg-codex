@@ -134,6 +134,8 @@ const SAMPLES = samples as unknown as {
   telemetry_control_states?: T.TelemetryControlStates;
   relay_status: T.RelayStatus;
   relay_status_sharing?: T.RelayStatus;
+  /** Absent from samples written before the relay switch (a build without the relay). */
+  relay_status_unavailable?: T.RelayStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -926,8 +928,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
   // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
   // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
+  // `&relay=unavailable`: a build without the relay (no relay control anywhere).
   const relay = createRelayMock(
-    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, demo: params.get('relay'), pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m) => addLog('info', null, null, m),

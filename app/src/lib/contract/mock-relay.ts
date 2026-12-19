@@ -9,6 +9,10 @@
  * `relay_status_sharing` (a Rust sample of a host sharing a live stream) is kept for the
  * Settings screen to show the "sharing" state with `?relay=sharing`, and each other connection
  * state with `?relay=<state>` ([`RELAY_DEMO_STATES`]; add `&telemetry=on` to see the card).
+ *
+ * `?relay=unavailable` is a build without the relay (the Rust sample `relay_status_unavailable`):
+ * `available: false`, every change refused with `not-implemented`, every link refused, no
+ * pending link. The window then shows no relay control.
  */
 import type * as T from './types';
 import type * as R from './relay';
@@ -27,7 +31,12 @@ export interface RelayMockData {
   demo?: string | null;
   /** A join link waiting as if it had opened the app (`?relaylink=1`: [`DEMO_JOIN_LINK`]). */
   pendingLink?: string | null;
+  /** The status of a build without the relay; used with `demo: 'unavailable'`. */
+  unavailable?: R.RelayStatus;
 }
+
+/** The text every refused command carries in a build without the relay (as `crate::relay::NOT_AVAILABLE`). */
+export const RELAY_NOT_AVAILABLE = 'Sharing with a relay is not available in this version.';
 
 /** A synthetic join link for the browser mock's `?relaylink=1`. */
 export const DEMO_JOIN_LINK = 'starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef';
@@ -164,6 +173,7 @@ function sends(groups: R.RelayGroups, info: R.RelayGroupInfo): boolean {
 }
 
 export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
+  if (data.demo === 'unavailable' && data.unavailable) return createUnavailableRelayMock(data.unavailable, ctx);
   let demo = data.sharing ? (data.demo ? demoStatus(data.sharing, data.demo) : data.demoSharing ? data.sharing : null) : null;
   let settings: R.RelaySettings = structuredClone(data.status.settings);
   /** The kept door: for this origin and room only. Never the value here. */
@@ -200,6 +210,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     if (a && !signed) blocked.push('signed_out');
     const parsed = settings.address ? parseAddress(settings.address) : null;
     return {
+      available: true,
       settings: structuredClone(settings),
       address_error: parsed && 'error' in parsed ? parsed.error : null,
       origin: a?.origin ?? null,
@@ -378,5 +389,34 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       if (link !== null) pending = link;
       for (const cb of linkListeners) cb();
     },
+  };
+}
+
+/** A build without the relay: the same answers as the Rust host with `available: false`. */
+function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCtx) {
+  const st = (): R.RelayStatus => structuredClone(unavailable);
+  const refuse = (): never => ctx.fail('not-implemented', RELAY_NOT_AVAILABLE);
+  const handlers: RelayHandlers = {
+    relay_status: st,
+    set_relay_settings: refuse,
+    relay_sign_in: refuse,
+    relay_cancel_sign_in: st,
+    relay_paste_token: refuse,
+    relay_sign_out: refuse,
+    relay_retry: st,
+    relay_parse_link: () => ({ join: null, refused: { reason: 'not_available', message: RELAY_NOT_AVAILABLE } }),
+    relay_accept_join: refuse,
+    relay_pending_link: () => null,
+    relay_dismiss_link: () => null,
+  };
+  return {
+    handlers,
+    onRelay(_cb: (e: R.RelayEvent) => void): () => void {
+      return () => {};
+    },
+    onRelayLink(_cb: () => void): () => void {
+      return () => {};
+    },
+    deliverLink(_link: string | null): void {},
   };
 }
