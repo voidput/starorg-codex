@@ -43,7 +43,7 @@
   import { cn } from '@/lib/utils';
   import { guard } from '@/lib/loadstate';
   import { revealTop, windowRange } from '@/lib/virtual';
-  import { keepPair } from '@/lib/diffpick';
+  import { dumpId, fetchCount, fetchTag, keepPair, pickOptions } from '@/lib/diffpick';
 
   const target = $derived(app.target);
   const tkey = $derived(app.targetKey);
@@ -54,70 +54,83 @@
   let error = $state<ContractError | null>(null);
   let running = $state(false);
 
-  // A channel switch drops the answers still coming for the channel before.
+  // A channel switch (or a download, which lists the sources again) drops the answers still
+  // coming for the load before.
   const mount = guard();
+  /** Sources, the last comparison and the published LIVE builds of the current channel. */
+  async function load() {
+    const live = mount.next();
+    if (!target) return;
+    const t = $state.snapshot(target);
+    try {
+      const got = (await devApi.sources(t)).filter((s) => s.state === 'ready');
+      if (!live()) return;
+      sources = got;
+      // First visit: the channel's previous cached build → its current one, when kept. A
+      // pick no longer listed (an older cached build pruned since) is picked afresh.
+      ({ a, b } = keepPair(got, t.channel, { a, b }));
+      const sum = await devApi.diffSummary(t).catch(() => null);
+      if (!live()) return;
+      summary = sum;
+      if (summary) ({ a, b } = keepPair(got, t.channel, { a: summary.a, b: summary.b }));
+      const rel = await devApi.dumpReleases(t).catch(() => null);
+      if (!live()) return;
+      releases = Array.isArray(rel?.releases) ? rel.releases : [];
+    } catch (e) {
+      if (live()) error = toContractError(e);
+    }
+  }
   $effect(() => {
     void tkey;
-    untrack(async () => {
-      const live = mount.next();
-      if (!target) return;
-      const t = $state.snapshot(target);
-      try {
-        const got = (await devApi.sources(t)).filter((s) => s.state === 'ready');
-        if (!live()) return;
-        sources = got;
-        // First visit: the channel's previous cached build → its current one, when kept. A
-        // pick no longer listed (an older cached build pruned since) is picked afresh.
-        ({ a, b } = keepPair(got, t.channel, { a, b }));
-        const sum = await devApi.diffSummary(t).catch(() => null);
-        if (!live()) return;
-        summary = sum;
-        if (summary) ({ a, b } = keepPair(got, t.channel, { a: summary.a, b: summary.b }));
-        const rel = await devApi.dumpReleases(t).catch(() => null);
-        if (!live()) return;
-        releases = Array.isArray(rel?.releases) ? rel.releases : [];
-      } catch (e) {
-        if (live()) error = toContractError(e);
-      }
-    });
+    untrack(() => void load());
   });
   // Published LIVE builds (github.com/voidput/sc-gamedata-dumps) not downloaded yet are offered
   // in both pickers while the Network switch is on: picking one downloads it, then selects it.
   const dumpsOn = $derived(!!app.settings?.network.published_dumps);
   let releases = $state<DumpRelease[]>([]);
   let fetching = $state<string | null>(null);
-  const FETCH = 'fetch:';
-  const toFetch = $derived(dumpsOn && Array.isArray(releases) ? releases.filter((r) => !r.cached) : []);
-  const options = $derived([
-    ...sources.map((s) => ({ id: s.id, label: s.label })),
-    ...toFetch.map((r) => ({ id: FETCH + r.tag, label: `LIVE ${r.tag} · published, download` })),
-  ]);
+  const options = $derived(pickOptions(sources, releases, dumpsOn));
+  const toFetch = $derived(fetchCount(options));
+  /** The comparison on screen, dropped when the backend no longer holds it (a download clears it). */
+  function dropComparison() {
+    summary = null;
+    error = null;
+    picked = null;
+    records = null;
+    field = null;
+    dnode = null;
+    dopen = [];
+    recGroup = null;
+  }
   async function pick(side: 'a' | 'b', v: string | null) {
-    if (!v || !v.startsWith(FETCH)) {
+    const tag = fetchTag(v);
+    if (tag === null) {
       if (side === 'a') a = v;
       else b = v;
       return;
     }
     if (!target || fetching) return;
-    const tag = v.slice(FETCH.length);
     fetching = tag;
+    const key = app.targetKey;
+    // A pick made by hand on this side while the download runs wins over the download.
+    const before = side === 'a' ? a : b;
     try {
-      const t = $state.snapshot(target);
-      const next = await devApi.downloadDump({ target: t, tag });
-      if (Array.isArray(next)) sources = next.filter((s) => s.state === 'ready');
-      const id = `dump:${tag}`;
-      if (sources.some((s) => s.id === id)) {
-        if (side === 'a') a = id;
-        else b = id;
-      }
-      const rel = await devApi.dumpReleases(t).catch(() => null);
-      if (Array.isArray(rel?.releases)) releases = rel.releases;
+      await devApi.downloadDump({ target: $state.snapshot(target), tag });
       toast('success', `Downloaded LIVE ${tag}`, 'Checked by checksum; kept on this computer for Diff.');
     } catch (e) {
       toast('error', `Could not download LIVE ${tag}`, toContractError(e).message);
+      return;
     } finally {
       fetching = null;
     }
+    // The backend dropped its comparison; the build is a source of every channel now. After a
+    // channel switch only the list is read again (the new channel's A and B stay as picked).
+    dropComparison();
+    if (app.targetKey === key && (side === 'a' ? a : b) === before) {
+      if (side === 'a') a = dumpId(tag);
+      else b = dumpId(tag);
+    }
+    await load();
   }
   async function compare() {
     if (!target || !a || !b) return;
@@ -491,8 +504,8 @@
         Older LIVE builds can be downloaded from GitHub and compared here: turn on "Download published LIVE builds for Diff" in
         <button type="button" class="hover:text-foreground underline underline-offset-2" onclick={() => ((app.settingsSection = 'network'), app.go('settings'))}>Settings &gt; Network</button>.
       </p>
-    {:else if toFetch.length}
-      <p class="text-muted-foreground text-[12.5px]">The A and B lists also hold {toFetch.length} published LIVE {toFetch.length === 1 ? 'build' : 'builds'} from GitHub: picking one downloads it first.</p>
+    {:else if toFetch}
+      <p class="text-muted-foreground text-[12.5px]">The A and B lists also hold {toFetch} published LIVE {toFetch === 1 ? 'build' : 'builds'} from GitHub: picking one downloads it first.</p>
     {/if}
     {#if error}
       <ErrorState title="Could not compare" {error} />
