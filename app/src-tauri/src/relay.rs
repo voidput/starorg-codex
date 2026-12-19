@@ -4,7 +4,7 @@
 //! It runs only while **all** of these hold, and is dropped (the socket closed) as soon as
 //! one does not:
 //!
-//! 1. Settings -> Experimental -> Live telemetry is on;
+//! 1. Settings -> Advanced -> Experimental -> Live telemetry is on;
 //! 2. a live stream of the game is connected ([`RelayFeed::Link`]; a link lost for longer
 //!    than [`LINK_GRACE`] counts as gone, a stopped stream at once). The mock generator and a
 //!    replay never feed the host (`crate::telemetry` taps live game streams only);

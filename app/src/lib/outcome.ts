@@ -4,7 +4,7 @@
  * remove, undo and restore goes through here instead of toasting "done" for any report.
  * Imports types only, so `node --test` can load it without a bundler (tests/outcome.test.ts).
  */
-import type { ApplyReport } from './contract/types';
+import type { ApplyReport, Warning } from './contract/types';
 
 export type Action = 'apply' | 'remove' | 'undo' | 'restore';
 export type OutcomeTone = 'info' | 'success' | 'warning' | 'error';
@@ -41,22 +41,27 @@ function join(...parts: (string | null | undefined)[]): string | null {
   return s || null;
 }
 
-export function describeOutcome(r: ApplyReport, action: Action): Outcome {
+/**
+ * `say` puts a warning into words for the detail line (lib/messages `warningText`); the report
+ * itself is not changed, so its raw `detail` stays for logs. Default: the raw detail.
+ */
+export function describeOutcome(r: ApplyReport, action: Action, say: (w: Warning) => string = (w) => w.detail): Outcome {
   const c = r.channel;
   const warn = r.warnings.length;
+  const first = r.warnings[0] ? say(r.warnings[0]) : null;
   const recovered = r.recovered ? `${r.recovered}` : null;
   switch (r.result) {
     case 'dry-run':
       return {
         tone: 'info',
-        title: `Dry run for ${c}: nothing written`,
-        detail: join(`${plural(r.counts.changed, 'string')} would change${warn ? `, ${plural(warn, 'warning')}` : ''}.`, warn ? r.warnings[0]?.detail : null),
+        title: `Preview for ${c}: nothing written`,
+        detail: join(`${plural(r.counts.changed, 'string')} would change${warn ? `, ${plural(warn, 'warning')}` : ''}.`, warn ? first : null),
         wrote: false,
         done: true,
       };
     case 'applied':
       return warn
-        ? { tone: 'warning', title: `Applied to ${c} with ${plural(warn, 'warning')}`, detail: join(r.warnings[0]?.detail, recovered), wrote: true, done: true }
+        ? { tone: 'warning', title: `Applied to ${c} with ${plural(warn, 'warning')}`, detail: join(first, recovered), wrote: true, done: true }
         : { tone: 'success', title: `Applied to ${c}`, detail: join(`${plural(r.counts.changed, 'string')} changed.`, recovered), wrote: true, done: true };
     case 'up-to-date':
       return { tone: 'info', title: `${c} is already up to date`, detail: join('Nothing was written.', recovered), wrote: false, done: true };

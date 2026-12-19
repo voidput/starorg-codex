@@ -18,6 +18,12 @@
    * cached GameData, no Developer mode), with the raw key under it while "Show keys" is on
    * (remembered in local storage). A shared key reads "N records · field" and opens a list of
    * its owners. Ctrl+C on a row, or its copy button, copies the key.
+   *
+   * Text: one column. A changed row shows the result with added words highlighted and, under
+   * it, a muted WAS line with the original and removed words struck ("Original" switch).
+   * Rows are one line (32 px) or two (44 px: keys on, or a WAS line), so the window uses
+   * per-row offsets (lib/stringsLayout.ts) with estimated heights for pages not loaded yet and
+   * keeps the top row in place when a page arrives. Space expands a row to its full text.
    */
   import Search from '@lucide/svelte/icons/search';
   import Check from '@lucide/svelte/icons/check';
@@ -36,7 +42,13 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
+  import Empty from '@/components/common/Empty.svelte';
   import StringDetailSheet from '@/components/strings/StringDetailSheet.svelte';
+  import TextPieces from '@/components/strings/TextPieces.svelte';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import { anchorTop, buildLayout, estimateHeight, revealRow, rowHeight, type Layout } from '@/lib/stringsLayout';
+  import { textLines, type TextLines } from '@/lib/stringsText';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { FacetCount, GroupBy, GroupNode, GroupState, KeyOwner, StringRow, StringSort, StringSource } from '@/lib/contract/types';
   import { ownerContext, ownerLabel, sharedLabel } from '@/lib/strowner';
@@ -46,7 +58,6 @@
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
-  const ROW = 34;
   const PAGE = 200;
   const OVERSCAN = 8;
 
@@ -98,18 +109,22 @@
   let prefsFor = '';
   let railed = $state(readRail());
   const SHOW_KEYS = 'starorg.strings.show-keys';
-  let showKeys = $state(readShowKeys());
-  function readShowKeys(): boolean {
+  let showKeys = $state(readFlag(SHOW_KEYS));
+  /** The WAS line (the original) under changed texts. */
+  const SHOW_ORIG = 'starorg.strings.show-original';
+  let showOrig = $state(readFlag(SHOW_ORIG));
+  function readFlag(k: string): boolean {
     try {
-      return localStorage.getItem(SHOW_KEYS) !== '0';
+      return localStorage.getItem(k) !== '0';
     } catch {
       return true;
     }
   }
   $effect(() => {
-    const v = showKeys ? '1' : '0';
+    const v = [showKeys ? '1' : '0', showOrig ? '1' : '0'] as const;
     try {
-      localStorage.setItem(SHOW_KEYS, v);
+      localStorage.setItem(SHOW_KEYS, v[0]);
+      localStorage.setItem(SHOW_ORIG, v[1]);
     } catch {
       /* ignore */
     }
@@ -211,14 +226,85 @@
       loading.clear();
       total = null;
       active = 0;
+      exp = -1;
+      expH = 0;
       if (scroller) scroller.scrollTop = 0;
       scrollTop = 0;
       void loadPage(0, gen);
     });
   });
 
-  const first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN));
-  const last = $derived(Math.min((total ?? 0) - 1, Math.ceil((scrollTop + viewH) / ROW) + OVERSCAN));
+  // Row geometry: real heights for loaded pages, an estimate for the rest, one expanded row.
+  /** The expanded row (full text under it) and the height it adds. */
+  let exp = $state(-1);
+  let expH = $state(0);
+  const est = $derived(estimateHeight(showKeys, showOrig, sourceFacets, sources, changedOnly));
+  const layout = $derived.by<Layout>(() => {
+    const k = showKeys;
+    const o = showOrig;
+    return buildLayout(
+      total ?? 0,
+      PAGE,
+      est,
+      (p) => pages[p]?.map((r) => rowHeight(r, k, o)) ?? null,
+      exp >= 0 ? { index: exp, h: expH } : null,
+    );
+  });
+  // A page arriving (or keys, originals, an expanded row) changes heights above the view:
+  // keep the row at the top of the view where it was. Runs after the DOM update, before paint.
+  let prevLayout: Layout | null = null;
+  $effect(() => {
+    const l = layout;
+    untrack(() => {
+      const prev = prevLayout;
+      prevLayout = l;
+      if (!prev || !scroller || prev === l) return;
+      const t = anchorTop(prev, l, scrollTop);
+      if (Math.abs(t - scroller.scrollTop) > 0.5) scroller.scrollTop = t;
+      scrollTop = scroller.scrollTop;
+    });
+  });
+  /** Measures the expanded row; its height beyond the normal row goes into the layout. */
+  function measureRow(el: HTMLElement) {
+    const i = Number(el.dataset.row);
+    const r = rowAt(i);
+    if (i !== exp || !r) return;
+    const extra = Math.max(0, el.getBoundingClientRect().height - rowHeight(r, showKeys, showOrig));
+    if (Math.abs(extra - expH) > 0.5) expH = extra;
+  }
+  function measureExp(el: HTMLElement, on: boolean) {
+    let ro: ResizeObserver | null = null;
+    const set = (v: boolean) => {
+      ro?.disconnect();
+      ro = null;
+      if (!v) return;
+      ro = new ResizeObserver(() => measureRow(el));
+      // Border box: the expanded row's top padding counts too.
+      ro.observe(el, { box: 'border-box' });
+    };
+    set(on);
+    return { update: set, destroy: () => ro?.disconnect() };
+  }
+  // Keys or Original change the normal row's height while a row stays expanded, and the
+  // expanded row itself may not resize: measure it again after the DOM update.
+  $effect(() => {
+    void showKeys;
+    void showOrig;
+    const i = exp;
+    if (i < 0) return;
+    void tick().then(() => {
+      const el = scroller?.querySelector<HTMLElement>(`[data-row="${i}"]`);
+      if (el) untrack(() => measureRow(el));
+    });
+  });
+  function toggleExp(i: number) {
+    expH = 0;
+    exp = exp === i ? -1 : i;
+    active = i;
+  }
+
+  const first = $derived(Math.max(0, layout.indexAt(scrollTop) - OVERSCAN));
+  const last = $derived(Math.min((total ?? 0) - 1, layout.indexAt(scrollTop + viewH) + OVERSCAN));
   $effect(() => {
     if (total === null) return;
     const lo = Math.floor(first / PAGE);
@@ -245,18 +331,40 @@
     ro.observe(grid);
     return () => ro.disconnect();
   });
-  const showOriginal = $derived(gridW >= 620);
   const showGroup = $derived(gridW >= 880);
-  const colCount = $derived(3 + Number(showOriginal) + Number(showGroup));
+  const colCount = $derived(4 + Number(showGroup));
   const cols = $derived(
     showGroup
-      ? 'grid grid-cols-[minmax(200px,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_96px_128px]'
-      : showOriginal
-        ? 'grid grid-cols-[minmax(180px,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_92px]'
-        : 'grid grid-cols-[minmax(170px,1.4fr)_minmax(0,1.2fr)_92px]',
+      ? 'grid grid-cols-[24px_minmax(200px,270px)_minmax(0,1fr)_92px_140px]'
+      : gridW >= 640
+        ? 'grid grid-cols-[24px_minmax(170px,220px)_minmax(0,1fr)_92px]'
+        : 'grid grid-cols-[24px_minmax(130px,170px)_minmax(0,1fr)_88px]',
   );
+  /** Width of the Text column, for where a one-line excerpt starts. */
+  let textW = $state(500);
+  const textCols = $derived(Math.max(20, Math.floor(textW / 6.9)));
+  /** Text lines of the drawn rows, cached per key and text until the width or search changes. */
+  let linesFor = '';
+  let linesCache = new Map<string, TextLines>();
+  function lines(r: StringRow, full = false): TextLines {
+    const ctx = `${textCols}\u0001${debounced}`;
+    if (ctx !== linesFor) {
+      linesFor = ctx;
+      linesCache = new Map();
+    }
+    const k = `${full ? 1 : 0}\u0001${r.key}\u0001${r.original}\u0001${r.result}`;
+    let v = linesCache.get(k);
+    if (!v) {
+      if (linesCache.size > 600) linesCache.clear();
+      v = textLines(r.original, r.result, { cols: textCols, search: debounced, excerpt: !full });
+      linesCache.set(k, v);
+    }
+    return v;
+  }
+  /** The text as a tooltip: line breaks real, tags dropped. */
+  const plain = (s: string) => s.replace(/\\n/g, '\n').replace(/<\/?EM\d>/g, '');
   /** The row in the tab order: the active one while it is in the DOM, else the first visible one. */
-  const firstShown = $derived(Math.min(Math.max(0, (total ?? 1) - 1), Math.floor(scrollTop / ROW)));
+  const firstShown = $derived(Math.min(Math.max(0, (total ?? 1) - 1), layout.indexAt(scrollTop)));
   const tabRow = $derived(active >= first && active <= last ? active : firstShown);
 
   function rowAt(i: number) {
@@ -266,9 +374,8 @@
   async function focusRow(i: number) {
     if (!scroller || total === null || total === 0) return;
     active = Math.max(0, Math.min(total - 1, i));
-    const top = active * ROW;
-    if (top < scroller.scrollTop) scroller.scrollTop = top;
-    else if (top + ROW > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + ROW - scroller.clientHeight;
+    const t = revealRow(layout, active, scroller.scrollTop, scroller.clientHeight);
+    if (t !== null) scroller.scrollTop = t;
     scrollTop = scroller.scrollTop;
     await tick();
     scroller.querySelector<HTMLElement>(`[data-row="${active}"]`)?.focus();
@@ -276,10 +383,13 @@
 
   function onKey(e: KeyboardEvent) {
     if (total === null) return;
-    // Keys on a button in a row (owners, copy) are that button's, not the grid's.
-    if ((e.target as HTMLElement).closest?.('button')) return;
-    const per = Math.max(1, Math.floor(viewH / ROW) - 1);
+    const per = Math.max(1, Math.floor(viewH / est) - 1);
     const map: Record<string, number> = { ArrowDown: active + 1, ArrowUp: active - 1, PageDown: active + per, PageUp: active - per, Home: 0, End: total - 1 };
+    // Keys on a button in a row (owners, copy, expand, the expanded row's actions) are that
+    // button's; only moving between rows passes through a mouse-only one (tabindex -1, focused
+    // by a click), so the arrows keep working after clicking the expand chevron.
+    const btn = (e.target as HTMLElement).closest?.('button');
+    if (btn && !(btn.tabIndex < 0 && e.key in map)) return;
     if (e.key in map) {
       e.preventDefault();
       void focusRow(map[e.key]!);
@@ -296,7 +406,12 @@
         e.preventDefault();
         void openOwners(anchor, r);
       }
-    } else if (e.key === 'Enter' || e.key === ' ') {
+    } else if (e.key === ' ') {
+      if (rowAt(active)) {
+        e.preventDefault();
+        toggleExp(active);
+      }
+    } else if (e.key === 'Enter') {
       const r = rowAt(active);
       if (r) {
         e.preventDefault();
@@ -382,26 +497,35 @@
 
   const facetCount = (id: string) => sourceFacets.find((f) => f.id === id)?.count ?? 0;
   const sorts = $derived<{ id: StringSort; label: string }[]>([
-    ...(groupBy === 'none' ? [] : [{ id: 'group' as const, label: 'Group' }]),
-    { id: 'owner', label: 'Owner A–Z' },
-    { id: 'key', label: 'Key A–Z' },
-    { id: 'key-desc', label: 'Key Z–A' },
-    { id: 'category', label: 'Generator' },
-    { id: 'source', label: 'Source' },
+    ...(groupBy === 'none' ? [] : [{ id: 'group' as const, label: 'Sort: Group' }]),
+    { id: 'owner', label: 'Sort: Name A–Z' },
+    { id: 'key', label: 'Sort: Key A–Z' },
+    { id: 'key-desc', label: 'Sort: Key Z–A' },
+    { id: 'category', label: 'Sort: Kind' },
+    { id: 'source', label: 'Sort: Changed first' },
   ]);
   const catOptions = $derived([
-    { id: 'all', label: 'All generators' },
+    { id: 'all', label: 'Kind: All' },
     ...(categoryFacets.length ? categoryFacets : Object.keys(CATEGORY_LABEL).map((id) => ({ id, count: 0 }))).map((f) => ({
       id: f.id,
-      label: `${CATEGORY_LABEL[f.id] ?? f.id} (${int(f.count)})`,
+      label: `Kind: ${CATEGORY_LABEL[f.id] ?? f.id} (${int(f.count)})`,
     })),
   ]);
   const groupBys: { id: GroupBy; label: string }[] = [
-    { id: 'none', label: 'No grouping' },
-    { id: 'type', label: 'Group by type' },
-    { id: 'manufacturer', label: 'Group by manufacturer' },
-    { id: 'size', label: 'Group by size' },
+    { id: 'type', label: 'Group by: Type' },
+    { id: 'manufacturer', label: 'Group by: Manufacturer' },
+    { id: 'size', label: 'Group by: Size' },
+    { id: 'none', label: 'Group by: None' },
   ];
+  /** "/" focuses the search (not while typing elsewhere). */
+  let searchEl = $state<HTMLInputElement | null>(null);
+  function onSlash(e: KeyboardEvent) {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role=dialog]')) return;
+    e.preventDefault();
+    searchEl?.focus();
+  }
 
   // The tree shows the dimension of group-by; its selection is that dimension's filter.
   const treeSelected = $derived(
@@ -425,6 +549,16 @@
     prefs.manufacturers = [];
     prefs.sizes = [];
   }
+  /** Every filter back to its default: search, sources, enhancement, changed only, groups. */
+  function clearAll() {
+    search = '';
+    debounced = '';
+    sources = [];
+    category = 'all';
+    changedOnly = false;
+    clearGroups();
+  }
+  const filtered = $derived(!!search.trim() || sources.length > 0 || category !== 'all' || changedOnly || chipList.length > 0);
   const allLabel = $derived(groupBy === 'manufacturer' ? 'All manufacturers' : groupBy === 'size' ? 'All sizes' : 'All groups');
   /** "All groups" count: the facet total of the tree's dimension. */
   const treeTotal = $derived(groupNodes.filter((n) => !n.parent).reduce((a, n) => a + n.count, 0));
@@ -502,7 +636,9 @@
   const SRC: StringSource[] = ['unmodified', 'enhanced', 'patched', 'edited'];
 </script>
 
-<svelte:window bind:innerWidth={winW} />
+<svelte:window bind:innerWidth={winW} onkeydown={onSlash} />
+
+{#snippet wasTag()}<span class="mono text-muted-foreground/80 mr-1.5 inline-block rounded-[3px] border px-[3px] align-[1px] text-[9.5px] leading-[13px] font-semibold tracking-[.08em] uppercase">Was</span>{/snippet}
 
 {#snippet approx()}
   {#if groupState === 'approximate'}
@@ -541,16 +677,21 @@
         </div>
         {@render approx()}
         <GroupTree nodes={groupNodes} total={treeTotal} selected={treeSelected} onselect={onTreeSelect} bind:open={prefs.open} label="Groups" {allLabel} class="flex-1 px-1" />
+        <p class="text-muted-foreground flex gap-3 border-t px-3 py-2 text-[11px]">
+          <span><span class="text-primary mono" aria-hidden="true">+</span> enhanced</span>
+          <span><span class="text-warning mono" aria-hidden="true">✎</span> your edits</span>
+        </p>
       </aside>
     {/if}
   {/if}
-<div class="flex min-w-0 flex-1 flex-col gap-3">
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-2" role="search" aria-label="Filter strings">
-    <div class="relative w-full max-w-sm min-w-56 flex-1">
+<div class="flex min-w-0 flex-1 flex-col gap-2">
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-2" role="search" aria-label="Filter strings">
+    <div class={cn('relative w-full min-w-56 flex-1', narrow ? 'basis-full' : 'max-w-md')}>
       <Search class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" aria-hidden="true" />
-      <Input type="search" aria-label="Search keys, owners and text" placeholder="Search keys, owners and text" class="h-8 pl-8" bind:value={search} />
+      <Input type="search" aria-label="Search names, keys and text" aria-keyshortcuts="/" placeholder="Search names, keys and text" class="h-8 pl-8 pr-8" bind:ref={searchEl} bind:value={search} />
+      {#if !search}<kbd class="mono text-muted-foreground bg-secondary pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1.5 text-[11px] leading-4" aria-hidden="true">/</kbd>{/if}
     </div>
-    <SelectField ariaLabel="Group by" options={groupBys} value={groupBy} onchange={(v) => (prefs.groupBy = v)} class="min-w-44" />
+    <SelectField ariaLabel="Group by" options={groupBys} value={groupBy} onchange={(v) => (prefs.groupBy = v)} class="min-w-36" />
     {#if narrow && groupBy !== 'none'}
       <div class="relative" bind:this={popEl}>
         <Button variant="outline" size="sm" aria-expanded={pop} aria-controls="groups-pop" onclick={togglePop}>
@@ -577,7 +718,7 @@
         {/if}
       </div>
     {/if}
-    <SelectField ariaLabel="Generator" options={catOptions} value={category} onchange={(v) => (category = v)} class="min-w-40" />
+    <SelectField ariaLabel="Kind" options={catOptions} value={category} onchange={(v) => (category = v)} class="min-w-32" />
     <SelectField ariaLabel="Sort" options={sorts} value={effSort} onchange={(v) => (sort = v)} />
     <SwitchRow id="changed-only" size="sm" label="Changed only" checked={changedOnly} onchange={(v) => (changedOnly = v)} class="py-0" />
   </div>
@@ -616,14 +757,17 @@
             </button>
           </span>
         {/each}
-        <Button variant="ghost" size="xs" onclick={clearGroups}>Clear</Button>
       </div>
     {/if}
+    {#if filtered}<Button variant="link" size="xs" class="h-7 px-1" onclick={clearAll}>Clear all</Button>{/if}
     <span class="flex-1"></span>
-    <SwitchRow id="show-keys" size="sm" label="Show keys" checked={showKeys} onchange={(v) => (showKeys = v)} class="py-0" />
-    <span class="text-muted-foreground text-[12px]" aria-live="polite">
-      {total === null ? 'Loading…' : `${int(total)} of ${int(all)} keys`}
-    </span>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <SwitchRow id="show-original" size="sm" label="Original" checked={showOrig} onchange={(v) => (showOrig = v)} class="py-0" />
+      <SwitchRow id="show-keys" size="sm" label="Keys" checked={showKeys} onchange={(v) => (showKeys = v)} class="py-0" />
+      <span class="text-muted-foreground text-[12px] whitespace-nowrap" aria-live="polite">
+        {#if total === null}Loading…{:else}<b class="text-foreground font-semibold">{int(total)}</b> of {int(all)}<span class="sr-only"> text lines</span>{/if}
+      </span>
+    </div>
   </div>
 
   {#if error}
@@ -640,38 +784,48 @@
       onkeydown={onKey}
     >
       <div role="rowgroup" class="border-b">
-        <div role="row" aria-rowindex={1} class={cn(cols, 'text-muted-foreground h-8 items-center gap-3 px-3 text-[12px] font-medium')}>
+        <div role="row" aria-rowindex={1} class={cn(cols, 'text-muted-foreground bg-muted/30 h-8 items-center gap-3 pr-3 pl-1.5 text-[12px] font-medium')}>
+          <span role="columnheader"><span class="sr-only">Expand</span></span>
           <span role="columnheader">String</span>
-          {#if showOriginal}<span role="columnheader">Original</span>{/if}
-          <span role="columnheader">Result</span>
+          <span role="columnheader" class="flex min-w-0 items-baseline gap-2.5" bind:clientWidth={textW}>
+            Text
+            {#if showOrig && textW >= 360}<small class="text-muted-foreground/70 truncate text-[11px] font-normal">changed rows show the original underneath</small>{/if}
+          </span>
           <span role="columnheader">Source</span>
           {#if showGroup}<span role="columnheader">Group</span>{/if}
         </div>
       </div>
-      <div bind:this={scroller} role="rowgroup" class="relative min-h-0 flex-1 overflow-y-auto" onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}>
+      <div bind:this={scroller} role="rowgroup" class="relative min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]" onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}>
         {#if total === null}
           <div class="grid gap-1 p-3">{#each { length: 8 } as _, i (i)}<Skeleton class="h-6 w-full" />{/each}</div>
         {:else if total === 0}
-          <p class="text-muted-foreground py-10 text-center">No keys match. Clear the search or the filters.</p>
+          <Empty class="py-10">
+            {filtered ? 'No text matches these filters.' : 'No text in this channel yet.'}
+            {#snippet action()}{#if filtered}<Button variant="outline" size="sm" onclick={clearAll}>Clear all filters</Button>{/if}{/snippet}
+          </Empty>
         {:else}
-          <div style="height: {total * ROW}px" class="relative">
+          <div style="height: {layout.height}px" class="relative">
             {#each visible as v (v.i)}
               {@const r = v.row}
-              <!-- Keys are handled once on the grid (onKey): arrows, Page Up/Down, Home/End, Enter. -->
+              {@const ex = exp === v.i && !!r}
+              <!-- Keys are handled once on the grid (onKey): arrows, Page Up/Down, Home/End, Space, Enter. -->
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div
                 role="row"
                 data-row={v.i}
                 aria-rowindex={v.i + 2}
                 aria-selected={active === v.i}
-                aria-keyshortcuts={r && r.owners > 1 ? 'Enter Control+C O' : 'Enter Control+C'}
+                aria-expanded={r ? ex : undefined}
+                aria-keyshortcuts={r && r.owners > 1 ? 'Enter Space Control+C O' : 'Enter Space Control+C'}
                 tabindex={tabRow === v.i ? 0 : -1}
+                use:measureExp={ex}
                 class={cn(
                   cols,
-                  'group hover:bg-accent/60 focus-visible:ring-ring/60 absolute right-0 left-0 cursor-pointer items-center gap-3 border-b border-border/60 px-3 outline-none focus-visible:ring-2 focus-visible:ring-inset',
-                  active === v.i && 'bg-accent/70',
+                  'group hover:bg-accent/50 focus-visible:ring-ring/60 absolute right-0 left-0 cursor-pointer gap-3 border-b border-border/60 pr-3 pl-1.5 outline-none focus-visible:ring-2 focus-visible:ring-inset',
+                  ex ? 'bg-primary/5 items-start pt-1.5' : 'items-center',
+                  active === v.i && 'bg-accent/70 before:bg-primary before:absolute before:inset-y-0 before:left-0 before:w-0.5',
                 )}
-                style="top: {v.i * ROW}px; height: {ROW}px"
+                style="top: {layout.top(v.i)}px;{ex ? '' : ` height: ${layout.rowH(v.i)}px`}"
                 onclick={() => {
                   active = v.i;
                   if (r) openRow(r.key);
@@ -681,7 +835,23 @@
                 {#if r}
                   {@const ctx = ownerContext(r.owner)}
                   {@const fallback = !r.owner || r.owner.kind === 'key'}
-                  <span role="gridcell" class="relative flex min-w-0 items-center" title={[ownerLabel(r.owner, r.key), ctx, r.key].filter(Boolean).join('\n')}>
+                  <span role="gridcell" class={cn('flex', ex && 'h-8 items-center')}>
+                    <button
+                      type="button"
+                      tabindex="-1"
+                      aria-label={ex ? 'Hide the full text' : 'Show the full text'}
+                      title="{ex ? 'Hide' : 'Show'} the full text (Space)"
+                      aria-expanded={ex}
+                      class={cn('text-muted-foreground/70 hover:bg-accent hover:text-foreground grid size-5 place-items-center rounded outline-none', ex && 'text-primary')}
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        toggleExp(v.i);
+                      }}
+                    >
+                      <ChevronRight class={cn('size-3.5 transition-transform motion-reduce:transition-none', ex && 'rotate-90')} aria-hidden="true" />
+                    </button>
+                  </span>
+                  <span role="gridcell" class={cn('relative flex min-w-0 items-center', ex && 'min-h-8')} title={[ownerLabel(r.owner, r.key), ctx, r.key].filter(Boolean).join('\n')}>
                     <span class="grid min-w-0 flex-1 leading-tight">
                       {#if r.owners > 1}
                         <button
@@ -716,12 +886,38 @@
                       <Copy class="size-3.5" aria-hidden="true" />
                     </button>
                   </span>
-                  {#if showOriginal}<span role="gridcell" class="text-muted-foreground truncate">{r.original}</span>{/if}
-                  <span role="gridcell" class="truncate">{r.result}</span>
-                  <span role="gridcell"><ToneBadge tone={SOURCE_TONE[r.source]} label={SOURCE_LABEL[r.source]} icon={null} /></span>
-                  {#if showGroup}<span role="gridcell" class="text-muted-foreground truncate text-[12px]" title={r.group_label}>{r.group_label || (CATEGORY_LABEL[r.category] ?? r.category)}</span>{/if}
+                  {#if ex}
+                    {@const full = lines(r, true)}
+                    <!-- The expanded text: selecting it must not open the sheet. -->
+                    <span role="gridcell" class="min-w-0">
+                    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+                    <span class="grid cursor-default gap-2 pt-1.5 pb-3" onclick={(e) => e.stopPropagation()}>
+                      <span class="text-[12.5px] leading-relaxed [overflow-wrap:anywhere]"><TextPieces pieces={full.now} block /></span>
+                      {#if full.changed}
+                        <span class="border-input bg-background/40 text-muted-foreground rounded-r-md border-l-2 px-2.5 py-1.5 text-[12px] leading-relaxed [overflow-wrap:anywhere]">{@render wasTag()}<TextPieces pieces={full.was} block /></span>
+                      {/if}
+                      <span class="flex flex-wrap items-center gap-2">
+                        <Button size="xs" onclick={() => openRow(r.key)}><Pencil aria-hidden="true" /> Edit text</Button>
+                        <Button variant="outline" size="xs" onclick={() => void copyKey(r.key)}>Copy key</Button>
+                        {#if r.owners > 1}
+                          <Button variant="outline" size="xs" aria-haspopup="dialog" onclick={(e) => void openOwners(e.currentTarget, r)}>Used by {int(r.owners)} records</Button>
+                        {/if}
+                      </span>
+                    </span>
+                    </span>
+                  {:else}
+                    {@const tl = lines(r)}
+                    <span role="gridcell" class="flex min-w-0 flex-col justify-center leading-[1.3]" title={plain(r.result)}>
+                      <span class="truncate text-[12.5px]">{#if tl.cut}<span class="text-muted-foreground" aria-hidden="true">…</span>{/if}<TextPieces pieces={tl.now} /></span>
+                      {#if tl.changed && showOrig}
+                        <span class="text-muted-foreground mt-px truncate text-[11.5px]">{@render wasTag()}{#if tl.cut}<span aria-hidden="true">…</span>{/if}<TextPieces pieces={tl.was} /></span>
+                      {/if}
+                    </span>
+                  {/if}
+                  <span role="gridcell" class={cn(ex && 'flex h-8 items-center')}>{#if r.source === 'unmodified'}<span class="text-muted-foreground text-[12px]">{SOURCE_LABEL[r.source]}</span>{:else}<ToneBadge tone={SOURCE_TONE[r.source]} label={SOURCE_LABEL[r.source]} icon={null} />{/if}</span>
+                  {#if showGroup}<span role="gridcell" class={cn('text-muted-foreground truncate text-[12px]', ex && 'leading-8')} title={r.group_label}>{r.group_label || (CATEGORY_LABEL[r.category] ?? r.category)}</span>{/if}
                 {:else}
-                  <span role="gridcell" class="col-span-full"><Skeleton class="h-4 w-2/3" /></span>
+                  <span role="gridcell" class="col-span-full self-center"><Skeleton class="h-4 w-2/3" /></span>
                 {/if}
               </div>
             {/each}
@@ -729,7 +925,22 @@
         {/if}
       </div>
     </div>
-    <p class="text-muted-foreground text-[11.5px]">Arrow keys move, Enter opens a key, Ctrl+C copies its key, O lists the records of a shared key. Edits are saved per channel and written on the next apply.</p>
+    <div class="text-muted-foreground flex min-h-5 items-center justify-between gap-4 text-[11.5px]">
+      <p class="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+        <span><kbd class="kbd">↑↓</kbd> move</span>
+        <span><kbd class="kbd">Space</kbd> full text</span>
+        <span><kbd class="kbd">Enter</kbd> details and edit</span>
+        <span><kbd class="kbd">Ctrl C</kbd> copy key</span>
+        <span><kbd class="kbd">O</kbd> records sharing the text</span>
+      </p>
+      {#if !narrow}
+        <p class="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
+          <span class="str-add px-1">added</span>
+          <del class="str-del px-1">removed</del>
+          <span><span aria-hidden="true">↵</span> line break</span>
+        </p>
+      {/if}
+    </div>
   {/if}
 </div>
 
@@ -773,3 +984,15 @@
 {/if}
 
 <StringDetailSheet bind:open={sheet} target={target} rowKey={openKey} onchanged={patchRow} />
+
+<style>
+  .kbd {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    border: 1px solid var(--input);
+    border-radius: 4px;
+    padding: 0 5px;
+    margin-right: 3px;
+    background: var(--secondary);
+  }
+</style>

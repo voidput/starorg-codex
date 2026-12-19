@@ -3,7 +3,7 @@
 //! The profile conversion has no defaults of its own: every contract field maps to one field
 //! of M2's `enhance::Profile`, and back.
 
-use crate::contract::schema::preset_profile;
+use crate::contract::schema::{preset_profile, preset_with_placement};
 use crate::contract::types::*;
 use starorg_core::apply::{self, Outcome};
 use starorg_core::backup;
@@ -345,11 +345,15 @@ fn tag_from(t: &TagKindSettings) -> ep::TagStyle {
             .collect(),
         separator: lookup(t.separator).unwrap_or("-").to_string(),
         enclosing: enc(t.enclosing).unwrap_or("[]").to_string(),
-        placement: match t.placement {
-            TagPlacement::Prefix => "prefix",
-            TagPlacement::Suffix => "suffix",
-        }
-        .to_string(),
+        placement: placement_name(t.placement).to_string(),
+    }
+}
+
+/// M2's `TagStyle::placement` value.
+pub fn placement_name(p: TagPlacement) -> &'static str {
+    match p {
+        TagPlacement::Prefix => "prefix",
+        TagPlacement::Suffix => "suffix",
     }
 }
 
@@ -375,11 +379,30 @@ fn detect_preset(p: &ep::Profile) -> Option<Preset> {
         .map(|(v, _)| *v)
 }
 
+/// The contract's `Profile::preset`: the preset `p` equals apart from where the component
+/// name tags go (the setup wizard's own choice, after the name by default), so a profile set
+/// up with tags after the name still shows its preset. [`store_profile`] keeps the exact
+/// [`detect_preset`]: such a profile is stored as the preset plus that one override.
+fn preset_of(p: &ep::Profile) -> Option<Preset> {
+    PRESETS
+        .iter()
+        .find(|(_, n)| {
+            ep::Profile::preset(n).is_ok_and(|mut x| {
+                x.tags
+                    .components
+                    .placement
+                    .clone_from(&p.tags.components.placement);
+                x == *p
+            })
+        })
+        .map(|(v, _)| *v)
+}
+
 pub fn profile_to(core: &ep::Profile, disabled: Vec<String>) -> CmdResult<Profile> {
     let tags = &core.tags;
     let m = &core.mission;
     Ok(Profile {
-        preset: detect_preset(core),
+        preset: preset_of(core),
         ships: core.ships,
         components: core.components,
         ship_weapons: core.ship_weapons,
@@ -566,6 +589,12 @@ pub fn preset(p: Preset) -> Profile {
     preset_profile(p)
 }
 
+/// [`preset`] with the wizard's component name tag placement: what setup writes and the
+/// wizard preview shows.
+pub fn setup_preset(p: Preset, placement: TagPlacement) -> Profile {
+    preset_with_placement(p, placement)
+}
+
 /// Built-in patch ids (what "Fix known text bugs" off switches off), official copies that
 /// replace a built-in included: they keep the built-in's id and switch.
 pub fn builtin_patch_ids(set: &patch::PatchSet) -> Vec<String> {
@@ -709,5 +738,26 @@ mod tests {
         assert_eq!(core.mission.missing_em, 2);
         let back = profile_to(&core, Vec::new()).unwrap();
         assert_eq!(back, Profile { preset: None, ..p });
+    }
+
+    /// Where the component name tags go is left out of "which preset is this", but stored as
+    /// an override of that preset, so the preset's other defaults keep reaching the profile.
+    #[test]
+    fn component_tag_placement_keeps_the_preset() {
+        for (pre, name) in PRESETS {
+            let mut core = ep::Profile::preset(name).unwrap();
+            core.tags.components.placement = "suffix".into();
+            let p = profile_to(&core, Vec::new()).unwrap();
+            assert_eq!(p.preset, Some(pre), "{name}");
+            let mut file = state::Profile::preset(name).unwrap();
+            store_profile(&mut file, &p).unwrap();
+            assert_eq!(file.table["preset"].as_str(), Some(name));
+            let enh = file.table["enhance"].as_table().unwrap();
+            assert_eq!(enh.keys().collect::<Vec<_>>(), ["tags"], "{name}");
+            assert_eq!(profile_of(&file).unwrap(), p);
+            // Any other change: no preset.
+            core.branding = !core.branding;
+            assert_eq!(profile_to(&core, Vec::new()).unwrap().preset, None);
+        }
     }
 }

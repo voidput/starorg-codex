@@ -3,7 +3,7 @@
 //! This is the only crate with an HTTP client outside the updater plugin. The CLI links it
 //! only with its `online` feature (`mcp --online`); the app links it for its network switches. For the dumps (Developer mode's Diff
 //! while "Download published LIVE builds for Diff" is on; prebuilt datasets of the installed
-//! build while Settings -> Game data -> "Download prebuilt game data" is on, the default,
+//! build while Settings -> Game -> "Download prebuilt game data" is on, the default,
 //! `starorg_mcp::prebuilt`) and the update check it talks to two hosts, both read only:
 //!
 //! - `api.github.com`: the dumps repo's release list and the release for a tag, the commit a
@@ -17,8 +17,8 @@
 //! [`DUMPS_REPO_ID`]. No redirect is followed (GitHub answers a renamed repository with one,
 //! and the old name can be taken by someone else).
 //!
-//! [`patch_repos`] reads patch repos (spec patch-repos) while Settings -> Network ->
-//! "Download patches from patch repositories" is on (the default; it covers the official
+//! [`patch_repos`] reads patch repos (spec patch-repos) while Settings -> Online and privacy ->
+//! "Download text fixes from patch repositories" is on (the default; it covers the official
 //! repository only until the person adds another): from `api.github.com` the repository's
 //! public record, its newest commit and two folder listings, and from
 //! `raw.githubusercontent.com` its `patch-repo.toml` and `patches/*.patch.toml` at that commit.
@@ -28,11 +28,11 @@
 //! token, no cookie, no install id.
 //!
 //! [`starorg`] is the StarOrg Tools client (sign-in and blueprint/hangar sync), used by the
-//! app only while Settings -> Network -> "Connect StarOrg Tools" is on. It talks to
+//! app only while Settings -> Online and privacy -> "Connect StarOrg Tools" is on. It talks to
 //! `starorg.tools` or `dev.starorg.tools` and sends the user's token there and nowhere else.
 //!
 //! [`uex`] downloads UEX Corp market data (`api.uexcorp.space`, two public endpoints) into
-//! the folder WHERE TO GET reads, only while Settings -> Network -> "Download UEX market
+//! the folder WHERE TO GET reads, only while Settings -> Online and privacy -> "Download UEX market
 //! data" is on. It sends the user's UEX token, when one is set, there and nowhere else.
 
 pub mod patch_repos;

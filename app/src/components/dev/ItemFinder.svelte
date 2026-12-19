@@ -24,6 +24,8 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import Segmented from '@/components/common/Segmented.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
+  import Empty from '@/components/common/Empty.svelte';
+  import SelectField from '@/components/common/SelectField.svelte';
   import SectionIcon from '@/components/dev/SectionIcon.svelte';
   import { devApi, type DevCompare, type FacetValue, type ListItem, type ListPage, type TreeNode } from '@/lib/contract/dev';
   import { assetApi, type TriggerHit } from '@/lib/contract/assets';
@@ -436,7 +438,9 @@
 
 {#snippet facetSidebar()}
   <div class="grid gap-3 p-2.5 text-[12px]" role="group" aria-label="Filters">
-    {#if !facets}
+    {#if !facets && !ready}
+      <p class="text-muted-foreground text-[12px]">Filters show once the game data is open.</p>
+    {:else if !facets}
       <div class="grid gap-1">{#each { length: 8 } as _, i (i)}<Skeleton class="h-4 w-full" />{/each}</div>
     {:else}
       {#each F.FACETS as fd (fd.key)}
@@ -473,7 +477,9 @@
   {:else}
     {#if treeError}<p class="text-destructive p-3 text-[12px]">{treeError.message}</p>{/if}
     <div bind:this={treeScroller} class="relative min-h-0 flex-1 overflow-auto" onscroll={() => (treeTop = treeScroller?.scrollTop ?? 0)}>
-      {#if !loaded.has('')}
+      {#if !loaded.has('') && !ready}
+        <p class="text-muted-foreground p-3 text-[12px]">Sections show once the game data is open.</p>
+      {:else if !loaded.has('')}
         <div class="grid gap-1 p-2">{#each { length: 10 } as _, i (i)}<Skeleton class="h-5 w-full" />{/each}</div>
       {:else}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -662,19 +668,13 @@
         {#if assets && view.sounds}{int(triggers.length)} of {int(triggerTotal)}{:else if page}{int(items.length)} of {int(page.total)}{page.matched > page.total ? ` (${int(page.matched)} with folded groups)` : ''}{/if}
       </span>
       {#if !(assets && view.sounds)}
-                    <label class="text-muted-foreground flex items-center gap-1 text-[11.5px]">Sort
-          <select class="border-input bg-background text-foreground h-6 rounded-md border px-1 text-[11.5px]" value={view.sort} onchange={(e) => (view = { ...view, sort: e.currentTarget.value as typeof view.sort })}>
-            {#each F.SORTS as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
-          </select>
-        </label>
-        <label class="text-muted-foreground flex items-center gap-1 text-[11.5px]">Group
-          <select class="border-input bg-background text-foreground h-6 rounded-md border px-1 text-[11.5px]" value={view.group} onchange={(e) => (view = { ...view, group: e.currentTarget.value as typeof view.group, collapsed: [] })}>
-            {#each F.GROUPS as g (g.id)}<option value={g.id}>{g.label}</option>{/each}
-          </select>
-        </label>
+        <span class="text-muted-foreground flex items-center gap-1 text-[11.5px]" aria-hidden="true">Sort</span>
+        <SelectField ariaLabel="Sort" options={F.SORTS} value={view.sort} onchange={(v) => (view = { ...view, sort: v })} class="min-w-24 text-[11.5px] data-[size=sm]:h-6" />
+        <span class="text-muted-foreground flex items-center gap-1 text-[11.5px]" aria-hidden="true">Group</span>
+        <SelectField ariaLabel="Group" options={F.GROUPS} value={view.group} onchange={(v) => (view = { ...view, group: v, collapsed: [] })} class="min-w-28 text-[11.5px] data-[size=sm]:h-6" />
       {/if}
     </div>
-    {#if page && page.matching !== 'exact' && !(assets && view.sounds)}
+    {#if page && page.matching !== 'exact' && page.total > 0 && !(assets && view.sounds)}
       <p class="border-b bg-amber-500/10 px-3 py-1 text-[11.5px]" role="status">Nothing matches “{view.query}” as typed; showing {page.matching === 'typo' ? 'close spellings' : 'abbreviation matches'}.</p>
     {/if}
     {#if assets && view.sounds && triggerTotal > triggers.length}
@@ -691,7 +691,18 @@
     {:else if assets && view.sounds && view.query.length < 2}
       <p class="text-muted-foreground p-4 text-[12.5px]">Type a sound event name: words like <span class="mono">gladius</span>, <span class="mono">quantum</span>, <span class="mono">explosion</span>. Every word must appear in the trigger, its Wwise event or bank. The first search reads the game's audio index (a few seconds).</p>
     {:else if !listRows.length}
-      <p class="text-muted-foreground p-4 text-[12.5px]">{page ? 'Nothing matches. Remove a filter, or try fewer words; prefixes like type:, maker:, size: narrow the search.' : 'Loading…'}</p>
+      {#if !ready}
+        <Empty class="px-4 text-[12.5px]">Records show once the game data is open.</Empty>
+      {:else if !page}
+        <p class="text-muted-foreground p-4 text-[12.5px]">Loading…</p>
+      {:else if chips.length}
+        <Empty class="px-4 text-[12.5px]">
+          Nothing matches{view.query ? ` “${view.query}”` : ''} with these filters.
+          {#snippet action()}<Button variant="outline" size="sm" onclick={() => setFilters({ ...F.NO_FILTERS })}>Clear filters</Button>{/snippet}
+        </Empty>
+      {:else}
+        <Empty class="px-4 text-[12.5px]">Nothing matches{view.query ? ` “${view.query}”` : ''}. Try fewer words; prefixes like type:, maker:, size: narrow the search.</Empty>
+      {/if}
     {:else}
       <div bind:this={listScroller} class="relative min-h-0 flex-1 overflow-auto" onscroll={() => (listTop = listScroller?.scrollTop ?? 0)}>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

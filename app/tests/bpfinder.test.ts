@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mockFinder, seedOwned, normalize, type FinderChan } from '../src/lib/contract/mock-finder.ts';
-import { DEFAULT_PREFS, activeFilters, clearFilters, earnFor, earnId, matchScore, missionOf, missionTitle, parsePrefs, query, toggle, fold, type FinderPrefs } from '../src/lib/bpfinder.ts';
+import { DEFAULT_PREFS, earnFor, earnId, matchScore, missionFold, missionOf, missionTitle, parsePrefs, query, revealPrefs, toggle, fold, type FinderPrefs } from '../src/lib/bpfinder.ts';
+import { clearFacets, filterCount } from '../src/lib/bpdetail.ts';
 import type { BlueprintFinder } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -14,7 +15,7 @@ const ALL = ['LIVE', 'HOTFIX', 'PTU'];
 const chan = (channel: string): FinderChan => ({ channel, owned: seedOwned(sample, channel), forgotten: new Set() });
 const nameOf = (id: string) => chars.find((c: { id: string }) => c.id === id)?.name ?? id;
 const P = (over: Partial<FinderPrefs> = {}): FinderPrefs => ({ ...DEFAULT_PREFS, ...over });
-const view = (p: FinderPrefs, channels = ['LIVE'], data: BlueprintFinder = sample) => query(data, p, { channels, characterName: nameOf });
+const view = (p: FinderPrefs, channels = ['LIVE'], data: BlueprintFinder = sample, byKind = false) => query(data, p, { channels, characterName: nameOf, byKind });
 const names = (rows: { name: string }[]) => rows.map((r) => r.name);
 const count = (v: ReturnType<typeof view>, f: keyof ReturnType<typeof view>['facets'], id: string) => v.facets[f].find((x) => x.id === id)?.count ?? 0;
 
@@ -48,7 +49,7 @@ test('All / Owned / Missing over the full catalogue, with counts', () => {
   const missing = view(P({ owned: 'missing' }));
   assert.equal(missing.rows.length, 30);
   // The two blueprints that name could be are "maybe owned", not plainly missing.
-  assert.equal(missing.maybe, 2);
+  assert.equal(missing.rows.filter((r) => r.maybe.length).length, 2);
   assert.ok(missing.rows.filter((r) => r.maybe.length).every((r) => r.name === 'Sample Visor'));
   // The facet numbers follow the owned toggle.
   assert.equal(count(view(P({ owned: 'all' })), 'kind', 'armor'), 13);
@@ -118,7 +119,7 @@ test('search: words over name, record, type and maker; fuzzy letters in order', 
   assert.equal(view(P({ owned: 'all', search: 'scn' })).rows.length, 0);
   // Word hits rank before fuzzy ones.
   const row = sample.rows.find((r) => r.name === 'Synthetic Cannon S3')!;
-  assert.equal(matchScore(row, [fold('cannon')]), 2);
+  assert.equal(matchScore(row, [fold('cannon')]), 3);
   assert.equal(matchScore(row, [fold('scnn')]), 1);
   assert.equal(matchScore(row, [fold('zz')]), 0);
 });
@@ -143,42 +144,27 @@ test('sorts: name, category, maker, size/grade, acquired, source, owners; unknow
   assert.deepEqual(first({ sort: 'owners', desc: true }, 1), ['Synthetic Rifle Mk1']);
 });
 
-test('group by category, maker or character (a row per owning character, plus Not owned)', () => {
-  const k = view(P({ owned: 'all', group: 'kind' })).groups!;
+test('the Collection groups by category, in the usual order; the other views get no groups', () => {
+  const k = view(P({ owned: 'all' }), ['LIVE'], sample, true).groups!;
   assert.deepEqual(k.map((g) => [g.label, g.rows.length]), [['Ship component', 10], ['Ship weapon', 5], ['FPS weapon', 9], ['Armor', 13], ['FPS ammo', 2], ['Mission item', 1]]);
-  const m = view(P({ owned: 'all', group: 'manufacturer' })).groups!;
-  assert.equal(m.at(-1)!.label, 'Unknown maker');
-  const c = view(P({ owned: 'all', group: 'character' })).groups!;
-  assert.deepEqual(c.map((g) => [g.label, g.rows.length]), [['Alt_B', 4], ['Pilot_A', 6], ['unattributed', 1], ['Not owned', 30]]);
-});
-
-test('group by mission: a blueprint under each of its missions, with owned / needed per mission', () => {
-  const row = (g: { label: string; rows: unknown[]; have?: number; need?: number }) => [g.label, g.rows.length, g.have, g.need];
-  const all = view(P({ owned: 'all', group: 'mission' })).groups!;
-  assert.deepEqual(all.map(row), [['Eliminate the Sample Warlord', 4, 1, 3], ['Recover the Cargo near [Location]', 4, 1, 3], ['SYN_Debug_Reward', 1, 0, 1], ['Synthetic Courier Run', 2, 0, 2], ['Not from missions', 29, 7, 22], ['Missions not known', 1, 1, 0]]);
-  // The owned toggle filters the rows, not the two numbers: "Missing" lists what each mission
-  // still has for you, and a mission with nothing left to earn drops out.
-  const need = view(P({ owned: 'missing', group: 'mission' })).groups!;
-  assert.deepEqual(need.map(row), [['Eliminate the Sample Warlord', 3, 1, 3], ['Recover the Cargo near [Location]', 3, 1, 3], ['SYN_Debug_Reward', 1, 0, 1], ['Synthetic Courier Run', 2, 0, 2], ['Not from missions', 22, 7, 22]]);
-  assert.ok(need.every((g) => g.rows.length === g.need));
-  const have = view(P({ owned: 'owned', group: 'mission' })).groups!;
-  assert.ok(have.every((g) => g.rows.length === g.have));
-  // A blueprint two missions award sits under both.
-  assert.equal(all.filter((g) => g.rows.some((r) => r.name === 'Synthetic Rifle Mk2')).length, 2);
+  assert.equal(view(P({ owned: 'all' })).groups, null);
 });
 
 test('prefs: stored, validated, cleared', () => {
   assert.deepEqual(parsePrefs(null), DEFAULT_PREFS);
   assert.deepEqual(parsePrefs('{bad json'), DEFAULT_PREFS);
-  const p = parsePrefs(JSON.stringify({ scope: 'all', sort: 'size', desc: true, owned: 'missing', kind: ['armor', 3], group: 'nope', search: 'x' }));
-  assert.deepEqual([p.scope, p.sort, p.desc, p.owned, p.kind, p.group, p.search], ['all', 'size', true, 'missing', ['armor'], 'none', 'x']);
-  assert.equal(activeFilters(p), 3);
+  // An older stored `group` is ignored; the Plan list is validated.
+  const p = parsePrefs(JSON.stringify({ scope: 'all', sort: 'size', desc: true, owned: 'missing', kind: ['armor', 3], group: 'mission', plan: 'missions', search: 'x' }));
+  assert.deepEqual([p.scope, p.sort, p.desc, p.owned, p.kind, p.plan, p.search], ['all', 'size', true, 'missing', ['armor'], 'missions', 'x']);
+  assert.ok(!('group' in p));
+  assert.equal(parsePrefs(JSON.stringify({ plan: 'nope' })).plan, 'blueprints');
+  assert.equal(filterCount(p, true), 1);
   // Channel picks count only in the All channels view.
-  assert.equal(activeFilters({ ...p, channel: ['PTU'] }, false), 3);
-  assert.equal(activeFilters({ ...p, channel: ['PTU'] }, true), 4);
-  const c = clearFilters(toggle(p, 'size', 's2'));
-  assert.equal(activeFilters(c), 0);
-  assert.deepEqual([c.scope, c.sort, c.desc], ['all', 'size', true], 'sort and scope stay');
+  assert.equal(filterCount({ ...p, channel: ['PTU'] }, false), 1);
+  assert.equal(filterCount({ ...p, channel: ['PTU'] }, true), 2);
+  const c = clearFacets(toggle(p, 'size', 's2'));
+  assert.equal(filterCount(c, true), 0);
+  assert.deepEqual([c.scope, c.sort, c.desc, c.owned, c.search], ['all', 'size', true, 'missing', 'x'], 'sort, scope, mode and search stay');
   assert.deepEqual(toggle(toggle(P(), 'kind', 'armor'), 'kind', 'armor').kind, []);
 });
 
@@ -217,8 +203,8 @@ test('missing for: owned by one character, missing for another, with counts', ()
   assert.deepEqual(names(view(P({ character: [alt], missing: [pilot], source: ['smart-citizen'] })).rows), ['Sample Shield S1']);
   // Two picks: missing for both.
   assert.equal(view(P({ owned: 'all', missing: [pilot, alt] })).rows.length, 40 - 9);
-  assert.equal(activeFilters(P({ missing: [pilot] })), 1);
-  assert.deepEqual(clearFilters(P({ missing: [pilot], earn: ['chance'], faction: ['x'] })), P());
+  assert.equal(filterCount(P({ missing: [pilot] }), false), 1);
+  assert.deepEqual(clearFacets(P({ missing: [pilot], earn: ['chance'], faction: ['x'] })), P());
 });
 
 test('earn it: missions facet, reputation facet, and the shared mission table', () => {
@@ -273,7 +259,38 @@ test('earn it over channels: every build’s missions, narrowed by the channel f
 test('prefs: missing, missions and reputation are validated', () => {
   const p = parsePrefs(JSON.stringify({ missing: ['1000000000001', 5], earn: ['pool', 'nope'], faction: 'x' }));
   assert.deepEqual([p.missing, p.earn, p.faction], [['1000000000001'], ['pool'], []]);
-  assert.equal(activeFilters(p), 2);
+  assert.equal(filterCount(p, false), 2);
   // Prefs stored before these filters existed read with them empty.
   assert.deepEqual(parsePrefs(JSON.stringify({ owned: 'missing' })), { ...DEFAULT_PREFS, owned: 'missing' });
+});
+
+test('a jump clears only what hides the blueprint: the Ownership pick and Missing for stay', () => {
+  const pilot = '1000000000001';
+  const alt = '1000000000002';
+  const ctx = { channels: ['LIVE'], characterName: nameOf };
+  const crate = sample.rows.find((r) => r.name === 'Sample Crate')!;
+  // Hidden by the category filter only: the mode, the search-less list and the character stay.
+  const p = P({ owned: 'missing', kind: ['armor'], character: [alt], missing: [alt] });
+  const q = revealPrefs(sample, p, ctx, crate.key);
+  assert.deepEqual([q.kind, q.owned, q.character, q.missing], [[], 'missing', [alt], [alt]]);
+  assert.ok(query(sample, q, ctx).rows.some((r) => r.key === crate.key));
+  // Hidden by the mode: Not owned becomes All; Missing for stays unless it hides the row too.
+  const rifle = sample.rows.find((r) => r.name === 'Synthetic Rifle Mk1')!;
+  const r = revealPrefs(sample, P({ owned: 'missing', character: [pilot] }), ctx, rifle.key);
+  assert.deepEqual([r.owned, r.character], ['all', [pilot]]);
+  const m = revealPrefs(sample, P({ owned: 'all', missing: [pilot] }), ctx, rifle.key);
+  assert.deepEqual(m.missing, []);
+  // Hidden by the search: the search goes, the filters that let it through stay.
+  const s = revealPrefs(sample, P({ owned: 'all', search: 'cooler', kind: ['fps-weapon'] }), ctx, rifle.key);
+  assert.deepEqual([s.search, s.kind], ['', ['fps-weapon']]);
+  // Listed already: unchanged.
+  const same = P({ owned: 'all' });
+  assert.equal(revealPrefs(sample, same, ctx, rifle.key), same);
+});
+
+test('mission search text is folded once per mission', () => {
+  const m = sample.missions[0]!;
+  assert.equal(missionFold(m), missionFold(m));
+  assert.match(missionFold(m), /^ .* $/);
+  assert.equal(missionFold(m), ` ${fold([missionTitle(m), ...m.reputation, ...m.systems].join(' '))} `);
 });

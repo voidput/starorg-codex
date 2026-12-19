@@ -13,11 +13,16 @@ const data = JSON.parse(readFileSync(new URL('../src/lib/contract/mock-loot.gen.
 
 const row = (id: string, name: string, group: string, path: string[] = [group], best = 0.1, count = 1): LootSummary => ({ id, name, group, path, best, count, npcs: 0 });
 
-test('odds read like the WHERE TO GET line', () => {
-  assert.equal(oddsText(0.75), '75.0%');
-  assert.equal(oddsText(0.1), '10.0%');
-  assert.equal(oddsText(0.0123), '1.23%');
-  assert.equal(oddsText(0.001), '0.10%');
+test('odds read as short percentages', () => {
+  assert.equal(oddsText(0.75), '75%');
+  assert.equal(oddsText(1), '100%');
+  assert.equal(oddsText(0.51), '51%');
+  assert.equal(oddsText(0.1), '10%');
+  assert.equal(oddsText(0.0995), '10%');
+  assert.equal(oddsText(0.0889), '8.9%');
+  assert.equal(oddsText(0.0395), '4%');
+  assert.equal(oddsText(0.0123), '1.2%');
+  assert.equal(oddsText(0.001), '0.1%');
   assert.equal(oddsText(0.00012345), '0.012%');
   assert.equal(oddsText(0), '0%');
   assert.equal(oddsText(Number.NaN), '0%');

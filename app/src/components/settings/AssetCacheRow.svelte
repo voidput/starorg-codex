@@ -51,15 +51,15 @@
     {#if s.problem}<p class="text-destructive text-[12px]" role="alert">{s.problem}</p>{/if}
     {#if s.other_drive}<p class="text-muted-foreground text-[11.5px]">On another drive than the app's own folders. That is fine.</p>{/if}
     <div class="flex flex-wrap gap-1.5">
-      <Button variant="outline" size="xs" disabled={busy} onclick={() => void run('Changing the cache folder', assetApi.cachePick)}><FolderOpen aria-hidden="true" /> Browse…</Button>
-      <Button variant="outline" size="xs" disabled={busy || s.is_default} onclick={() => void run('Reset', assetApi.cacheReset, () => 'Asset cache back in the default folder')}><RotateCcw aria-hidden="true" /> Reset to default</Button>
+      <Button variant="outline" size="sm" disabled={busy} onclick={() => void run('Changing the cache folder', assetApi.cachePick)}><FolderOpen aria-hidden="true" /> Browse…</Button>
+      <Button variant="outline" size="sm" disabled={busy || s.is_default} onclick={() => void run('Reset', assetApi.cacheReset, () => 'Asset cache back in the default folder')}><RotateCcw aria-hidden="true" /> Reset to default</Button>
       <ConfirmButton disabled={busy || s.files === 0} confirmLabel={`Delete ${bytesText(s.bytes)}?`} onconfirm={() => void run('Clearing the cache', assetApi.cacheClear, () => 'Asset cache cleared')}><Trash aria-hidden="true" /> Clear</ConfirmButton>
     </div>
     {#if s.previous && leftAlone !== s.previous.path}
       <div class="bg-background/60 grid gap-1.5 rounded-md border p-2 text-[12px]" role="status">
         <p>The old cache folder still holds {s.previous.files} files ({bytesText(s.previous.bytes)}): <span class="mono break-all">{s.previous.path}</span>. Nothing there is deleted.</p>
         <div class="flex flex-wrap gap-1.5">
-          <Button size="xs" disabled={busy} onclick={() => void run('Moving the cache', assetApi.cacheMove, (x) => `Moved to ${x.path}`)}><MoveRight aria-hidden="true" /> Move existing cache</Button>
+          <Button size="sm" disabled={busy} onclick={() => void run('Moving the cache', assetApi.cacheMove, (x) => `Moved to ${x.path}`)}><MoveRight aria-hidden="true" /> Move existing cache</Button>
           <Button variant="ghost" size="xs" onclick={() => (leftAlone = s?.previous?.path ?? '')}>Leave it</Button>
         </div>
       </div>

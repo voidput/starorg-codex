@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BLOCK_TEXT, JOIN_ONLY_FILLS, JOIN_TURNS_OFF, NOT_SENDING_YET, StatusGate, expiryText, fieldParts, groupRows, indicatorView, joinModel, previewBlocks, publisherView, statusSentence } from '../src/lib/relay.ts';
+import { BLOCK_TEXT, JOIN_ONLY_FILLS, JOIN_TURNS_OFF, NOT_SENDING_YET, StatusGate, expiryText, fieldParts, groupRows, indicatorView, joinModel, previewBlocks, publisherView, setupBlock, statusSentence } from '../src/lib/relay.ts';
 import { RELAY_DEMO_STATES, demoStatus } from '../src/lib/contract/mock-relay.ts';
 import type { RelayBlock, RelayGroups, RelayLinkCheck, RelayPublisher, RelayStatus } from '../src/lib/contract/relay.ts';
 
@@ -46,6 +46,14 @@ test('the status line names the first thing missing, never "relay off" while on'
   assert.deepEqual(shared.blocked, []);
   assert.equal(shared.view.label, 'Sharing to alpha');
   for (const b of Object.keys(BLOCK_TEXT)) assert.ok(BLOCK_TEXT[b as RelayBlock].endsWith('.'));
+});
+
+test('Start sharing waits for what the user fills in, not for the game', () => {
+  assert.equal(setupBlock(['telemetry_off', 'not_live', 'relay_off', 'no_address', 'no_room'] as RelayBlock[]), 'no_address');
+  assert.equal(setupBlock(['not_live', 'relay_off', 'signed_out'] as RelayBlock[]), 'signed_out');
+  assert.equal(setupBlock(['not_live', 'relay_off'] as RelayBlock[]), null);
+  assert.equal(setupBlock([]), null);
+  assert.equal(setupBlock(undefined), null);
 });
 
 test('the Live telemetry indicator shows only while the relay is on', () => {

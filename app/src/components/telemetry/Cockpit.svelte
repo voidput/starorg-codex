@@ -26,6 +26,7 @@
   import WarningBand from '@/components/telemetry/WarningBand.svelte';
   import type { TelemetryFrame } from '@/lib/contract/telemetry';
   import { annunciators, barWidth, faceLabels, fixed, isLow, pct, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
+  import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
   let {
@@ -72,6 +73,8 @@
 
   const shipName = $derived(shipLabel(ship?.name));
   const className_ = $derived(shipLabel(ship?.class_name));
+  /** The game's class name only in Developer mode. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
   const mode = $derived(ship?.master_mode ?? null);
   const speedText = $derived(fixed(ship?.speed, 0));
   const vsiText = $derived(fixed(ship?.vsi, 1, 'm/s'));
@@ -170,13 +173,12 @@
     <div class="grid gap-3 p-4">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 class="text-[16px] font-semibold break-words">{shipName ?? 'Ship'}</h2>
-        {#if className_ && className_ !== shipName}<span class="mono text-muted-foreground text-[12px] break-all">{className_}</span>{/if}
+        {#if devOn && className_ && className_ !== shipName}<span class="mono text-muted-foreground text-[12px] break-all">{className_}</span>{/if}
         {#if where}<span class="text-muted-foreground text-[12px] break-words">{where}</span>{/if}
-        {#if mode}<span class="mono ml-auto rounded-full border px-2 py-0.5 text-[11.5px]" title="Master mode">{mode}</span>{/if}
       </div>
       <WarningBand items={warn} />
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
-        <div class="grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[200px]" role="group" aria-label="Flight">
+        <div class="grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight">
           <div>
             <div class="text-muted-foreground text-[12px]">Speed</div>
             <div class="flex flex-wrap items-baseline gap-1.5">

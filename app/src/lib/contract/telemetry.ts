@@ -2,7 +2,7 @@
  * Live telemetry (experimental): types mirrored from app/src-tauri/src/contract/telemetry.rs
  * (and the starorg-telemetry shapes it re-exports) plus the client calls. Re-exported by
  * types.ts. The app reads Star Citizen's own local service on 127.0.0.1 only, and only while
- * the user has turned it on (Settings > Experimental); it is offered for 5.0+ builds only.
+ * the user has turned it on (Settings > Advanced > Experimental); it is offered for 5.0+ builds only.
  */
 import { call } from './client';
 import type { ChannelRef } from './types';
@@ -865,7 +865,7 @@ export interface TelemetryBridgeTriggers {
 /** Where the telemetry bridge stands. */
 export type TelemetryBridgeState = 'off' | 'waiting' | 'listening' | 'port_in_use' | 'failed';
 
-/** `telemetry_bridge_status`: the telemetry bridge for Settings -> Experimental. */
+/** `telemetry_bridge_status`: the telemetry bridge for Settings -> Advanced -> Experimental. */
 export interface TelemetryBridgeStatus {
   settings: TelemetryBridgeSettings;
   /** The port the bridge uses unless set otherwise. */

@@ -248,7 +248,7 @@ fn reason(s: PatchState) -> &'static str {
         PatchState::Disabled => "Switched off in this channel's profile.",
         PatchState::Checking => "Checking this build...",
         PatchState::NoData => {
-            "Game data of this build has not been read yet; apply (or a dry run) shows the outcome."
+            "Game data of this build has not been read yet; apply (or Preview changes) shows the outcome."
         }
     }
 }

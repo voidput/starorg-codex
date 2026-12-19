@@ -1,6 +1,6 @@
 /**
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
- * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, and Live telemetry while Settings > Experimental >
+ * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, and Live telemetry while Settings > Advanced > Experimental >
  * Live telemetry is on) · Dev (Explorer, Datasets, Diff, Files; only with Settings > Advanced > Developer
  * mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9 opens the Explorer and
  * Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
@@ -29,7 +29,7 @@ export const NAV: NavGroup[] = [
     label: 'Customize',
     items: [
       { id: 'enhancements', label: 'Enhancements', description: 'Stats and tags added to item names and descriptions', key: '2' },
-      { id: 'strings', label: 'Strings', description: 'Every text key, its original and its result', key: '3' },
+      { id: 'strings', label: 'Strings', description: 'Every text in the game, what it says now and what it said before', key: '3' },
       { id: 'patches', label: 'Patches', description: 'Fixes for known text bugs', key: '4' },
       { id: 'blueprints', label: 'Blueprints', description: 'Every blueprint, who owns it per character and channel, imports and StarOrg sync', key: '5' },
       { id: 'ships', label: 'Ships', description: 'Your fleet: order and rename ships in game lists', key: '6' },
@@ -40,7 +40,7 @@ export const NAV: NavGroup[] = [
     items: [
       { id: 'shops', label: 'Shops', description: 'What each shop sells, by category, from UEX market data', key: '' },
       { id: 'commodities', label: 'Commodities', description: 'Every tradable resource: refined form, quality, where it is mined, kiosk prices', key: '' },
-      { id: 'mining', label: 'Mining', description: 'Every mineable resource: where it spawns, quality by place, rock profile, difficulty and which laser it takes', key: '' },
+      { id: 'mining', label: 'Mining', description: 'Where each resource spawns, its quality there and how hard it is to mine', key: '' },
       { id: 'loot', label: 'Loot', description: 'What drops in each loot area, and where each item drops, with rough odds per box', key: '' },
       { id: 'wikelo', label: 'Wikelo', description: "Wikelo's trades: what each gives and everything to bring, down to raw materials", key: '' },
     ],
@@ -48,9 +48,9 @@ export const NAV: NavGroup[] = [
   {
     label: 'App',
     items: [
-      { id: 'backups', label: 'Backups', description: 'Restore or remove applied changes', key: '7' },
-      { id: 'activity', label: 'Activity', description: 'Applies, launch hooks and warnings', key: '8' },
-      { id: 'settings', label: 'Settings', description: 'Game, appearance, network, StarOrg Tools, hooks, diagnostics', key: '9' },
+      { id: 'backups', label: 'Backups', description: 'What changed the game text on this channel, with a backup to go back to', key: '7' },
+      { id: 'activity', label: 'Activity', description: 'What the app did: applies, game launches and warnings', key: '8' },
+      { id: 'settings', label: 'Settings', description: 'Your game, how the app looks, what goes online, storage and advanced options', key: '9' },
     ],
   },
 ];

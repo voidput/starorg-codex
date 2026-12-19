@@ -36,7 +36,7 @@
     version = '',
     dev = false,
     telemetry = false,
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Settings > Experimental). */ telemetry?: boolean } = $props();
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Settings > Advanced > Experimental). */ telemetry?: boolean } = $props();
 
   const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const NAV = $derived(navGroups(dev, telemetry));
@@ -114,10 +114,10 @@
 <svelte:window bind:innerWidth={vw} />
 
 {#if overlay}
-  <!-- The rail's place stays taken while the sidebar is open over the page; a click beside it closes it. -->
+  <!-- The rail's place stays taken while the sidebar is open over the page; the page is dimmed and a click beside it closes it. -->
   <div class="w-[52px] shrink-0" aria-hidden="true"></div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="fixed inset-0 z-30" aria-hidden="true" onclick={() => closePeek(false)}></div>
+  <div class="fixed inset-0 z-30 bg-black/40" aria-hidden="true" onclick={() => closePeek(false)}></div>
 {/if}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside

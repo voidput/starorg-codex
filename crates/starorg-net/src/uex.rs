@@ -1,6 +1,6 @@
 //! UEX Corp market data (spec obtain-hints): the three files WHERE TO GET's shop and sell
 //! lines, the Sources card and the MCP shop tools read, fetched from `api.uexcorp.space`
-//! while Settings -> Network -> "Download UEX market data" is on.
+//! while Settings -> Online and privacy -> "Download UEX market prices" is on.
 //!
 //! The first two match sibling `sc-gamedata`'s `fetch` exactly (`src/domains/uex-market.ts`);
 //! the third follows the same conventions (sc-gamedata has no fetch for it yet):
@@ -105,7 +105,7 @@ impl std::fmt::Display for UexError {
             Self::Network(m) => write!(f, "UEX could not be reached: {m}"),
             Self::Token(m) => write!(
                 f,
-                "UEX refused the token ({m}). Check it in Settings -> Network, or remove it: every file is public."
+                "UEX refused the token ({m}). Check it in Settings -> Online and privacy, or remove it: every file is public."
             ),
             Self::Refused(m) => write!(f, "UEX answered with an error: {m}"),
             Self::Bad(m) => write!(f, "UEX sent something unexpected: {m}"),

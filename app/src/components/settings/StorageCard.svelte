@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings > Storage: what the app keeps on this PC per area (game data cache, WHERE TO GET
+   * Settings > Storage and help: what the app keeps on this PC per area (game data cache, WHERE TO GET
    * datasets, UEX, asset exports, temporary folders, backups), the cache folder's cap
    * (least recently used goes first above it), "Clear asset cache" (refused while an asset
    * job runs) and the live telemetry session history's own Clear. Sizes are measured on the
@@ -19,9 +19,17 @@
   import type { StorageStatus } from '@/lib/contract/types';
   import { AREA_HINTS, areaText, backupRule, capPercent, capText, sizeText } from '@/lib/storage';
   import { toast } from '@/lib/stores/toast.svelte';
+  import { app } from '@/lib/stores/app.svelte';
+  import { AREA_ONE, DEV_AREAS } from '@/lib/settings';
+  import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
+  import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
+  import DevBadge from '@/components/settings/DevBadge.svelte';
 
-  let s = $state<StorageStatus | null>(null);
+  /** Bound by the screen, which shows the total in the category list. */
+  let { s = $bindable(null) }: { s?: StorageStatus | null } = $props();
   let busy = $state(false);
+  let more = $state(false);
+  const dev = $derived(app.settings?.advanced.developer_mode ?? false);
 
   /** `again`: "Measure again" walks the folders now; otherwise sizes kept from earlier serve. */
   async function load(again = false) {
@@ -70,15 +78,18 @@
       busy = false;
     }
   }
-  onMount(() => void load());
+  onMount(() => {
+    if (!s) void load();
+  });
   const assets = $derived(s?.areas.find((a) => a.id === 'asset-exports') ?? null);
   const pct = $derived(s ? capPercent(s) : 0);
+  const areas = $derived((Array.isArray(s?.areas) ? s.areas : []).filter((a) => dev || !DEV_AREAS.includes(a.id)));
 </script>
 
 <Card.Root id="storage">
   <Card.Header>
     <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Storage</Card.Title>
-    <Card.Description>What the app keeps on this PC. The cache folder has a cap: above it the least recently used goes first (asset exports, then older builds), never what is in use and never backups.</Card.Description>
+    <Card.Description>What the app keeps on this PC.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3" data-storage>
     {#if s}
@@ -87,34 +98,42 @@
           <span class="text-[13px] font-medium">Cache folder</span>
           <span class="text-muted-foreground text-[12px]">{capText(s)}</span>
         </div>
-        <PathText path={s.cache_path} class="text-[12px]" />
+        {#if dev}<PathText path={s.cache_path} class="text-[12px]" />{/if}
         <div class="bg-muted h-1.5 overflow-hidden rounded" role="meter" aria-label="Cache folder use of its cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div class="bg-primary h-full" style="width: {pct}%"></div></div>
-        <p class="text-muted-foreground text-[11.5px]">In all, with backups: {sizeText(s.total_bytes)}. The cap is <span class="mono">[storage] cache_max_mb</span> in config.toml.</p>
+        <p class="text-muted-foreground text-xs">Over the cap, the least recently used goes first; never what is in use, never backups. <DetailsToggle controls="storage-more" bind:open={more} /></p>
+        <DetailsPanel id="storage-more" open={more}>
+          <p>Asset exports go first, then older builds. Live telemetry recordings and history live in the data folder and are not counted toward the cap. In all, with backups: {sizeText(s.total_bytes)}.</p>
+          {#each areas as a (a.id)}
+            <p><span class="text-foreground">{a.label}:</span>{' '}{AREA_HINTS[a.id as keyof typeof AREA_HINTS] ?? ''}{a.id === 'asset-exports' ? ` Up to ${sizeText(s.asset_cap_bytes)}.` : ''}</p>
+          {/each}
+          <p>{backupRule(s)}</p>
+          {#if dev}<p>The cap is <span class="mono">[storage] cache_max_mb</span> in config.toml.</p>{/if}
+        </DetailsPanel>
       </div>
-      <ul class="grid gap-1.5" aria-label="Storage by area">
-        {#each Array.isArray(s.areas) ? s.areas : [] as a (a.id)}
-          <li class="grid gap-0.5 border-t pt-1.5" data-area={a.id}>
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <span class="text-[12.5px] font-medium">{a.label}</span>
-              <span class="text-muted-foreground mono text-[12px]">{areaText(a)}</span>
-            </div>
-            <p class="text-muted-foreground text-[11.5px]">{AREA_HINTS[a.id]}{a.id === 'asset-exports' ? ` Up to ${sizeText(s.asset_cap_bytes)}.` : ''}{a.in_cache ? '' : ' Not counted toward the cap.'}</p>
-            {#if a.id === 'backups'}<p class="text-muted-foreground text-[11.5px]">{backupRule(s)}</p>{/if}
+      <ul class="grid" aria-label="Storage by area">
+        {#each areas as a (a.id)}
+          <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-t py-2" data-area={a.id}>
+            <span class="flex items-center gap-2 text-[13px] font-medium">{a.label}{#if a.id === 'asset-exports'}<DevBadge />{/if}</span>
+            <span class="text-muted-foreground mono text-right text-[12px] whitespace-nowrap">{areaText(a)}</span>
+            <p class="text-muted-foreground col-span-full text-xs">
+              {AREA_ONE[a.id] ?? ''}{a.id === 'asset-exports' ? ` Up to ${sizeText(s.asset_cap_bytes)}.` : ''}
+              {#if a.id === 'backups'}{' '}<button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2" onclick={() => app.go('backups')}>Open Backups</button>{/if}
+            </p>
             {#if a.id === 'telemetry-sessions' && a.bytes > 0}
-              <div><ConfirmButton disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearSessions()}><Trash aria-hidden="true" /> Clear session history</ConfirmButton></div>
+              <div class="col-span-full mt-1"><ConfirmButton variant="outline" size="sm" disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearSessions()}><Trash aria-hidden="true" /> Clear shard history</ConfirmButton></div>
             {/if}
             {#if a.id === 'telemetry-missions' && a.bytes > 0}
-              <div><ConfirmButton disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearMissions()}><Trash aria-hidden="true" /> Clear mission history</ConfirmButton></div>
+              <div class="col-span-full mt-1"><ConfirmButton variant="outline" size="sm" disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearMissions()}><Trash aria-hidden="true" /> Clear mission history</ConfirmButton></div>
             {/if}
           </li>
         {/each}
       </ul>
-      {#if s.asset_busy}<p class="text-muted-foreground text-[12px]" role="status">{s.asset_busy}</p>{/if}
+      {#if s.asset_busy && dev}<p class="text-muted-foreground text-[12px]" role="status">{s.asset_busy}</p>{/if}
     {/if}
-    <div class="flex flex-wrap gap-1.5">
-      <Button variant="outline" size="xs" disabled={busy} onclick={() => void load(true)}><RefreshCw aria-hidden="true" /> Measure again</Button>
-      {#if s && assets}
-        <ConfirmButton disabled={busy || assets.files === 0 || !!s.asset_busy} confirmLabel={`Delete ${sizeText(assets.bytes)}?`} onconfirm={() => void clearAssets()}><Trash aria-hidden="true" /> Clear asset cache</ConfirmButton>
+    <div class="flex flex-wrap gap-2">
+      <Button variant="outline" size="sm" disabled={busy} onclick={() => void load(true)}><RefreshCw aria-hidden="true" /> Measure again</Button>
+      {#if s && assets && dev}
+        <span id="set-clear-assets"><ConfirmButton variant="outline" size="sm" disabled={busy || assets.files === 0 || !!s.asset_busy} confirmLabel={`Delete ${sizeText(assets.bytes)}?`} onconfirm={() => void clearAssets()}><Trash aria-hidden="true" /> Clear asset cache</ConfirmButton></span>
       {/if}
     </div>
   </Card.Content>

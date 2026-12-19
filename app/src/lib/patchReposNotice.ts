@@ -1,8 +1,8 @@
 /**
  * The start of patch repos at app start (spec patch-repos, Settings and storage): with
- * "Download patches from patch repositories" on (the default, also for people updating from a
+ * "Download text fixes from patch repositories" on (the default, also for people updating from a
  * version without it), a one-time notice before the first check, with a way to the switch
- * (Settings -> Network); then a background check of the repos that are due. With the switch
+ * (Settings -> Online and privacy); then a background check of the repos that are due. With the switch
  * off nothing is requested; on a first run the setup wizard names the switch instead. The order
  * is in patchrepos.ts (`startPatchRepos`).
  */
@@ -36,9 +36,9 @@ export function patchReposAtStart(): void {
     markSeen,
     notify: () => {
       toast(
-        'warning',
-        'Text fixes may now be downloaded from GitHub',
-        'New fixes for the game\'s text come from the official repository on github.com between app releases (the request names only the repository). Repositories you add are asked too. Turn this off in Settings → Network; patches already downloaded keep applying.',
+        'info',
+        'Text fixes now come from GitHub',
+        'The app checks github.com for fixes between releases. It sends nothing about you. You can turn this off in Settings.',
         {
           label: 'Settings',
           run: () => {

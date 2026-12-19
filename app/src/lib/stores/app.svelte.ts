@@ -14,7 +14,8 @@ import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
 import { findNav, isScreen, type ScreenId } from '@/lib/nav';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
-import { blockedReason } from '@/lib/messages';
+import { blockedReason, warningText } from '@/lib/messages';
+import { hiddenOlder, visibleChannels, type HiddenChannel } from '@/lib/channelvis';
 
 function initialScreen(): ScreenId {
   try {
@@ -72,8 +73,21 @@ class AppState {
   scaleNote = $state('');
 
   install = $derived(this.overview?.installs.find((i) => i.id === this.installId) ?? this.overview?.installs[0] ?? null);
-  channels = $derived(this.install?.channels ?? []);
-  channel = $derived(this.channels.find((c) => c.channel === this.channelName) ?? this.channels[0] ?? null);
+  /** Every channel of the install, older ones included (setup, diagnostics). */
+  allChannels = $derived(this.install?.channels ?? []);
+  /** Settings > Game > "Show older channels" (off until settings are read). */
+  showOlderChannels = $derived(!!this.settings?.show_older_channels);
+  /**
+   * The channels the app shows: the switcher, Home's other channels, the channel pickers. A
+   * non-LIVE channel older than LIVE is left out unless "Show older channels" is on (display
+   * only: nothing is deleted, launch hooks and auto re-apply still see it).
+   */
+  channels = $derived(visibleChannels(this.allChannels, this.showOlderChannels));
+  /** Channels left out because they are older than LIVE, with both versions (Settings' note);
+   * empty while "Show older channels" is on. Words: `hiddenReason` in lib/channelvis.ts. */
+  hiddenChannels = $derived<HiddenChannel[]>(this.showOlderChannels ? [] : hiddenOlder(this.allChannels));
+  /** A hidden current channel falls back to LIVE (then the first shown one). */
+  channel = $derived(this.channels.find((c) => c.channel === this.channelName) ?? this.channels.find((c) => c.channel.trim().toUpperCase() === 'LIVE') ?? this.channels[0] ?? null);
   target = $derived<T.ChannelRef | null>(this.install && this.channel ? { install: this.install.id, channel: this.channel.channel } : null);
   /** Stable key of the target, for effects that must not re-run on every refresh. */
   targetKey = $derived(this.install && this.channel ? `${this.install.id}/${this.channel.channel}` : '');
@@ -102,6 +116,7 @@ class AppState {
       if (!this.channelName || !inst?.channels.some((c) => c.channel === this.channelName)) {
         this.channelName = o.default_channel ?? inst?.channels.find((c) => c.set_up)?.channel ?? inst?.channels[0]?.channel ?? null;
       }
+      this.settleChannel();
     } catch (e) {
       this.error = toContractError(e);
     } finally {
@@ -123,6 +138,7 @@ class AppState {
       this.overview = o;
       this.error = null;
       this.rev++;
+      this.settleChannel();
     } catch {
       // The next full refresh reports it.
     }
@@ -163,9 +179,21 @@ class AppState {
       s.appearance.ui_scale = normalizeUiScale(s.appearance.ui_scale);
       this.settings = s;
       applyAppearance(this.settings.appearance);
+      this.settleChannel();
     } catch (e) {
       toast('error', 'Could not read settings', toContractError(e).message);
     }
+  }
+
+  /**
+   * The current channel is hidden (older than LIVE, "Show older channels" off): switch to the
+   * one shown in its place (LIVE), so turning the switch on again does not jump back. Waits for
+   * the settings, so a saved "on" is not undone by the first overview.
+   */
+  private settleChannel(): void {
+    if (!this.settings || !this.channelName) return;
+    const shown = this.channel?.channel;
+    if (shown && shown !== this.channelName && !this.channels.some((c) => c.channel === this.channelName)) this.channelName = shown;
   }
 
   /** Saves and resolves once Rust has written app.json; false when the save failed. */
@@ -175,6 +203,7 @@ class AppState {
     applyAppearance(s.appearance);
     try {
       this.settings = await api.saveSettings(s);
+      this.settleChannel();
       return true;
     } catch (e) {
       this.settings = before;
@@ -225,7 +254,10 @@ class AppState {
   }
 
   selectChannel(name: string): void {
-    if (name === this.channelName) return;
+    if (name === this.channelName || name === this.channel?.channel) {
+      this.channelName = name;
+      return;
+    }
     this.guarded('leave', `switch to ${name}`, () => {
       this.channelName = name;
     });
@@ -278,7 +310,10 @@ class AppState {
     if (this.busy) return null;
     this.busy = true;
     try {
-      const o = describeOutcome(await run(), action);
+      // Warnings in plain words (with the key or patch they are about) in the toast; the report
+      // keeps its raw detail.
+      const r = await run();
+      const o = describeOutcome(r, action, warningText);
       if (!o.done && opts.inline) throw new ContractError({ code: 'needs-decision', message: o.title, detail: o.detail });
       this.report(o);
       return o;

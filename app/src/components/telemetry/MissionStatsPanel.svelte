@@ -58,8 +58,8 @@
 <Card.Root aria-labelledby="tele-mission-stats">
   <Card.Header>
     <Card.Title id="tele-mission-stats" class="flex items-center gap-2"><ChartColumn class="size-4" aria-hidden="true" /> Mission stats</Card.Title>
-    <Card.Description>
-      Computed from the two history files on this computer: the shard history ("Shard history") and the mission history ("Missions"). Arena Commander and seat time are not counted yet.
+    <Card.Description class="text-[12px]">
+      Totals from the shard history and the mission history kept on this computer. Arena Commander and seat time are not counted yet.
     </Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-4 text-[12px]">
@@ -83,7 +83,7 @@
             {#each stats.days as d (d.day)}
               <li class="flex flex-wrap gap-x-3 gap-y-0.5 border-b py-0.5 last:border-b-0">
                 <span class="w-[9ch] shrink-0">{dayText(d.day)}</span>
-                <span class="mono">{durationText(d.play_s)}</span>
+                <span class="mono w-[8ch] shrink-0 text-right" aria-label={d.play_s > 0 ? undefined : 'No time on shards'}>{d.play_s > 0 ? durationText(d.play_s) : '—'}</span>
                 <span>{d.runs} run{d.runs === 1 ? '' : 's'}{#if d.runs}, {d.complete} complete{/if}</span>
               </li>
             {/each}
@@ -115,25 +115,25 @@
       {#if stats.regions.length || stats.ends.length}
         <div class="grid gap-4 @min-[520px]/tele:grid-cols-2">
           {#if stats.regions.length}
-            <section class="grid gap-1" aria-labelledby="tele-stats-regions">
+            <section class="grid content-start gap-1" aria-labelledby="tele-stats-regions">
               <h3 id="tele-stats-regions" class="text-[13px] font-medium">Regions</h3>
-              <ul class="grid gap-0.5">
+              <ul class="grid grid-cols-[max-content_max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5">
                 {#each stats.regions as r (r.region)}
-                  <li class="flex flex-wrap gap-x-3 gap-y-0.5">
+                  <li class="contents">
                     <span class="font-medium">{r.region}</span>
-                    <span class="mono">{durationText(r.time_s)}</span>
-                    <span class="text-muted-foreground">{r.stints} stays, {r.disconnects} dropped{#if r.drops_per_10h !== null} ({r.drops_per_10h} per 10 h){/if}</span>
+                    <span class="mono text-right">{durationText(r.time_s)}</span>
+                    <span class="text-muted-foreground">{r.stints} {r.stints === 1 ? 'stay' : 'stays'}, {r.disconnects} dropped{#if r.drops_per_10h !== null}{' '}({r.drops_per_10h} per 10 h){/if}</span>
                   </li>
                 {/each}
               </ul>
             </section>
           {/if}
           {#if stats.ends.length}
-            <section class="grid gap-1" aria-labelledby="tele-stats-ends">
+            <section class="grid content-start gap-1" aria-labelledby="tele-stats-ends">
               <h3 id="tele-stats-ends" class="text-[13px] font-medium">How stays ended</h3>
-              <ul class="grid gap-0.5">
+              <ul class="grid grid-cols-[max-content_max-content] gap-x-3 gap-y-0.5">
                 {#each stats.ends as e (e.reason)}
-                  <li class="flex flex-wrap gap-x-3"><span>{END_LABEL(e.reason)}</span><span class="mono">{e.n}</span></li>
+                  <li class="contents"><span>{END_LABEL(e.reason)}</span><span class="mono text-right">{e.n}</span></li>
                 {/each}
               </ul>
             </section>

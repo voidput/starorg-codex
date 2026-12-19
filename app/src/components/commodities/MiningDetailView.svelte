@@ -13,6 +13,7 @@
   import { pctText, qualityText, slotsText, spotPlace } from '@/lib/sources';
   import { numText } from '@/lib/commodities';
   import { airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, GRADE_LABEL, gradeTone, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, rangeText, timesText, scaleNote, shareText, sortPlaces, type PlaceSort, bestPicks, flyingWords, rankPlaces, FIRST_DIR, sortByColumn, type PlaceColumn, type SortDir, quantumText, quantumTitle, groundText, groundList } from '@/lib/mining';
+  import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
   interface Props {
@@ -48,7 +49,10 @@
   const ranks = $derived(rankPlaces(m.places));
   const picks = $derived(bestPicks(m.places));
   const key = placeKey;
-  const PLACE_GRID = 'grid grid-cols-[1rem_1.5rem_minmax(0,1.4fr)_3.5rem_3rem_3.5rem_3rem_4.5rem_5.5rem_4rem_minmax(0,1.3fr)_4rem_5rem_minmax(0,1.3fr)_4.5rem] gap-x-2';
+  /** Raw ids show only with Developer mode on. */
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // The place column keeps a readable minimum; below that the table scrolls inside its card.
+  const PLACE_GRID = 'grid grid-cols-[1rem_1.5rem_minmax(7rem,1.4fr)_3.5rem_3rem_3.5rem_3rem_4.5rem_5.5rem_4rem_minmax(0,1.3fr)_4rem_5rem_minmax(0,1.3fr)_4.5rem] gap-x-2';
   const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem_4.5rem] gap-x-2';
 </script>
 
@@ -59,6 +63,12 @@
     title={title ? `${title}. Click to sort` : 'Click to sort'}
     onclick={() => sortBy(c)}>{label}{col === c ? (dir === 'asc' ? ' ↑' : ' ↓') : ''}</button
   >
+{/snippet}
+
+{#snippet disclosure(label: string)}
+  <summary class="eyebrow text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm outline-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
+    <ChevronRight class="size-3.5 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />{label}
+  </summary>
 {/snippet}
 
 {#snippet quiet(text: string)}
@@ -78,7 +88,7 @@
   <header class="grid gap-1">
     <h2 id="mineral-title" class="text-[16px] font-semibold">{m.name}</h2>
     <p class="text-muted-foreground text-[12px]">
-      {m.kinds.map(kindLabel).join(', ') || 'No place in the mining data'}{m.tier ? ` · ${m.tier}` : ''} · <span class="mono select-all">{m.ores.join(', ') || m.id}</span>
+      {m.kinds.map(kindLabel).join(', ') || 'No place in the mining data'}{m.tier ? ` · ${m.tier}` : ''}{#if devOn}{' · '}<span class="mono select-all">{m.ores.join(', ') || m.id}</span>{/if}
     </p>
     {#if m.commodity}
       <p class="m-0 text-[12.5px]">Prices, cargo and volatility: {@render ref(m.commodity.id, `${m.commodity.name} on Commodities`)}</p>
@@ -89,7 +99,7 @@
     <h3 id="m-refined" class="eyebrow text-muted-foreground">Raw to refined</h3>
     {#if m.refined}
       <p class="m-0 text-[12.5px]">Refines into {@render ref(m.refined.id, m.refined.name)}.</p>
-      {@render quiet('Refining yield: not known. Yields, costs and times are worked out on the server, not in the game files.')}
+      {@render quiet('Refining yield: not known. The game files hold no yields, costs or times.')}
     {:else}
       {@render quiet('Not known: the game data names no refined form (sold as it is).')}
     {/if}
@@ -118,23 +128,23 @@
     {/if}
   </section>
 
-  <details class="grid gap-1">
-    <summary class="eyebrow text-muted-foreground cursor-pointer">Rock physics</summary>
+  <details class="group grid gap-1">
+    {@render disclosure('Rock physics')}
     {#if m.elements.length}
       {#each m.elements as e (e.ore)}
         <p class="m-0 text-[12.5px]">
-          {#if m.elements.length > 1}<span class="mono text-muted-foreground text-[11px]">{e.ore}</span> ·{/if}
+          {#if m.elements.length > 1}<span class="mono text-muted-foreground text-[11px]">{e.ore}</span>{' · '}{/if}
           resistance {numText(e.resistance, 3)} · instability {numText(e.instability, 2)} · optimal window at {e.window_midpoint !== null ? pctText(e.window_midpoint) : '–'}{e.window_randomness
             ? ` (± ${pctText(e.window_randomness)})`
             : ''}, thinness {numText(e.window_thinness, 3)}
           {#if e.explosion_multiplier !== null}· explosion ×{numText(e.explosion_multiplier, 2)}{/if}
         </p>
       {/each}
-      {@render quiet('From the MineableElement records. Rock mass: not known (rolled when a rock spawns; the records hold a placeholder).')}
+      {@render quiet("From the game's rock data. Rock mass: not known (the game rolls it when a rock spawns).")}
     {:else if !physics}
       {@render quiet('Not known yet: the mining physics of this build are not read. Read game data (above) adds them.')}
     {:else}
-      {@render quiet('Not known: no MineableElement record for this ore.')}
+      {@render quiet('Not known: the game data has no rock physics for this ore.')}
     {/if}
   </details>
 
@@ -157,7 +167,8 @@
           <span class="text-muted-foreground">· most good rocks for your search time{pick.flying.length ? `, ${pick.flying.join(', ')}` : ''} (est.)</span>
         </p>
       {/each}
-      <div role="table" aria-label="Places that spawn {m.name}" class="text-[12.5px]">
+      <div class="-mx-1 overflow-x-auto px-1 pb-1">
+      <div role="table" aria-label="Places that spawn {m.name}" class="min-w-[57rem] text-[12.5px]">
         <div role="row" class={cn(PLACE_GRID, 'text-muted-foreground border-b py-1 text-[11px]')}>
           <span role="columnheader"><span class="sr-only">Details</span></span>
           <span role="columnheader" class="text-right" aria-sort={col === 'rank' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}>{@render head('rank', '#', 'Rank among places mined the same way: 1 gives the most good rocks for the time spent searching. An estimate')}</span>
@@ -258,19 +269,21 @@
           {/if}
         {/each}
       </div>
-      <div class="text-muted-foreground grid gap-0.5 text-[12px]">
+      </div>
+      <details class="group text-muted-foreground grid gap-1 text-[12px]">
+        {@render disclosure('How to read this table')}
         <p class="m-0"><span class="text-foreground font-medium">Of patches:</span> rocks spawn in patches, each patch one kind of rock. Of the patches of that mining kind (hand, ROC or ship) at the place, this is the share that are {m.name}. At 6 %, about 6 of every 100 patches are.</p>
         <p class="m-0"><span class="text-foreground font-medium">Patch size and ≥ 700 a patch:</span> how many rocks one patch holds, and how many of them you can expect at quality 700 or more. Most rocks in a patch roll low; each rock rolls its own quality. Estimates.</p>
         <p class="m-0"><span class="text-foreground font-medium"># and Best pick:</span> an estimate of where you get the most good rocks for the time spent searching. It counts how often the patches show up, how many rocks a patch holds and how many of them are 700 or more, and takes a little off for thick air, high gravity and a long climb to quantum. Places are ranked only against others mined the same way. It does not know how far away a place is.</p>
         <p class="m-0"><span class="text-foreground font-medium">Air and gravity:</span> surface air pressure and gravity of the body, read from the game files. Thinner air means less drag, so ships fly faster near the ground; lower gravity makes hovering and climbing easier. The files give no speed figures.</p>
         <p class="m-0"><span class="text-foreground font-medium">To quantum:</span> how far you climb above the ground before quantum travel works. Every body asks for 2 km; with thick, deep air you climb until the air is thin enough. The air part is an estimate.</p>
         <p class="m-0"><span class="text-foreground font-medium">How many:</span> some places spawn more patches than others. “most” is the place with the most {m.name} patches; “0.5×” has half as many, so you search about twice as long there. The game files give no count per place, only this comparison.</p>
-      </div>
+      </details>
     {/if}
   </section>
 
   {#if !spotsRead && spawnsRead}
-    {@render quiet('Hand-placed spots: not read yet (the loot area data of this build). Read game data adds them.')}
+    {@render quiet('Hand-placed spots: not read yet. Read game data adds them.')}
   {/if}
   {#if m.spots.length}
     <section class="grid gap-1" aria-labelledby="m-spots">

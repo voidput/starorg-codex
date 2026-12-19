@@ -78,4 +78,7 @@ pub mod validate;
 /// `components.repair` and `ship_weapons.repair`), and the optional `repair` element of the
 /// component name tag.
 /// 16 = the `Self-repair:` line is on in the Recommended preset (it was off there).
-pub const OUTPUT_VERSION: u32 = 16;
+/// 17 = a stock value that is only `~mission(...)` placeholders (the game fills it in at run
+/// time, e.g. `Local_description`) is left as stock: no title tags, MISSION DETAILS or other
+/// text on it (blank Local mission titles and objectives in game).
+pub const OUTPUT_VERSION: u32 = 17;

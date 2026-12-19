@@ -401,16 +401,30 @@
   const gPer = (label: string) => groupPer(view, currentRow, shownDetail?.group_by ?? (view === 'areas' ? 'container' : 'place'), label);
   const LROW = 34;
   const DROW = 40;
-  const DGRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_5.5rem] items-center gap-3';
+  const DGRID3 = 'grid grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_5.5rem] items-center gap-3';
+  const DGRID2 = 'grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-3';
+  // Grouped by where in it: the group header already names the container, so a row's second
+  // column keeps only what is left (rarity, "always in it", a condition), and goes when empty.
+  const byContainer = $derived(shownDetail?.group_by === 'container');
+  const whereOf = (d: LootDrop) => (byContainer ? dropWhere({ ...d, container: '' }) : dropWhere(d));
+  const whereCol = $derived(!byContainer || drawn.some((r) => r.kind === 'drop' && whereOf(r.drop) !== ''));
+  const DGRID = $derived(whereCol ? DGRID3 : DGRID2);
+  /** The path above the title, without the title itself. */
+  const crumb = $derived.by(() => {
+    if (!currentRow) return '';
+    const parts = whereText(currentRow).split(' › ');
+    if (parts[parts.length - 1] === currentRow.name) parts.pop();
+    return parts.join(' › ');
+  });
 </script>
 
 {#if !app.target}
-  <FullEmpty icon={PackageOpen} title="No channel yet">Loot lists come from a channel's game data. Set up a channel on Home first.</FullEmpty>
+  <FullEmpty icon={PackageOpen} title="No game channel yet">Set one up on Home first.</FullEmpty>
 {:else if listError}
   <ErrorState title="Could not read the loot data" error={listError} onretry={() => tick++} />
 {:else if list && list.state === 'missing'}
-  <FullEmpty icon={PackageOpen} title="No loot data yet">
-    The loot lists are built from the game data of {app.target.channel} (loot tables and where they spawn). Nothing is written to the game; the first read of a build takes a minute or two.
+  <FullEmpty icon={PackageOpen} title="Game data of {app.target.channel} not read yet">
+    Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target.channel} on Home first.{/if}
     {#snippet actions()}
       <Button disabled={reading || !app.channel?.set_up} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
@@ -421,10 +435,11 @@
   </FullEmpty>
 {:else}
   <div class="grid gap-3">
-    <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]" role="note">
-      <Info class="size-3.5 shrink-0" aria-hidden="true" />
-      <span>Odds are rough, per spawned box: the chance one crate, rack or loose spot of that kind holds the item, assuming an even pick inside each loot pool. For an NPC, per body, from one pick of its loot table; for its worn gear, the chance it spawns wearing the item.</span>
-      {#if list?.build}<span aria-hidden="true">·</span><span>{list.build}</span>{/if}
+    <p class="text-muted-foreground flex items-start gap-2 text-[12px]" role="note">
+      <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <span
+        >Odds are rough: the chance that one crate, rack or loose spot holds the item. For an NPC it is the chance per body, and for worn gear the chance it spawns wearing the item.{#if list?.build}{' · '}{list.build}{/if}</span
+      >
     </p>
     {#if list && list.state === 'ready' && list.gear === 'missing' && view === 'areas'}
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-[12px]" role="note">
@@ -444,8 +459,8 @@
             ariaLabel="List"
             size="sm"
             options={[
-              { id: 'areas', label: 'By area', hint: 'Caves, derelicts, outposts, NPC bodies: what can drop there' },
-              { id: 'items', label: 'By item', hint: 'Every item that drops in an area or on an NPC: where' },
+              { id: 'areas', label: 'By area', hint: 'Pick a place (cave, derelict, outpost, NPC) to see what can drop there' },
+              { id: 'items', label: 'By item', hint: 'Pick an item to see every place it drops' },
             ]}
             value={view}
             onchange={(v) => setView(v as LootView)}
@@ -474,6 +489,11 @@
         {:else if !tree.rows.length}
           <p class="text-muted-foreground px-3 py-6 text-center text-[12px]">{list.rows.length ? `Nothing matches${query ? ` "${query}"` : ''}.` : view === 'areas' ? 'No loot area in this build.' : 'No item drops in a loot area in this build.'}</p>
         {:else}
+          <div class="text-muted-foreground flex items-center gap-1.5 border-b py-1 pr-3 pl-[1.375rem] text-[11px]" aria-hidden="true">
+            <span class="min-w-0 flex-1">{view === 'areas' ? 'Place' : 'Item'}</span>
+            <span class="shrink-0">{view === 'areas' ? 'Contains' : 'Found in'}</span>
+            <span class="w-14 shrink-0 text-right" title="Best rough odds below">Best odds</span>
+          </div>
           <div bind:this={treeEl} class="contents">
             <VirtualList
               items={tree.rows}
@@ -517,8 +537,8 @@
                   {#if branch}
                     <ChevronRight class={cn('text-muted-foreground size-3.5 shrink-0 transition-transform motion-reduce:transition-none', r.expanded && 'rotate-90')} aria-hidden="true" />
                     <span class={cn('min-w-0 flex-1 truncate text-[13px]', r.level === 1 && 'font-medium')} title={r.label}>{r.label}</span>
-                    <span class="mono text-muted-foreground shrink-0 text-[11px]" title={branchUnit(branch.id, branch.count)}>{int(branch.count)}</span>
-                    <span class="mono text-muted-foreground w-12 shrink-0 text-right text-[11px]" title="Best rough odds {branchPer(view, branch.id)} below">{oddsText(branch.best)}</span>
+                    <span class="text-muted-foreground shrink-0 text-[11px]">{branchUnit(branch.id, branch.count)}</span>
+                    <span class="mono text-muted-foreground w-14 shrink-0 text-right text-[11px]" title="Best rough odds {branchPer(view, branch.id)} below">{oddsText(branch.best)}</span>
                   {:else if leaf}
                     <span class="size-3.5 shrink-0" aria-hidden="true"></span>
                     {#if r.node.kind === 'leaf' && r.node.clash}
@@ -530,7 +550,7 @@
                       <span class={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-medium')} title={leaf.name}>{leaf.name}</span>
                     {/if}
                     <span class="text-muted-foreground shrink-0 text-[11px]">{view === 'areas' ? unit(leaf.count, 'item', 'items') : placesText(leaf)}</span>
-                    <span class="mono text-muted-foreground w-12 shrink-0 text-right text-[11px]" title="Best rough odds {rowPer(view, leaf)}">{oddsText(leaf.best)}</span>
+                    <span class="mono text-muted-foreground w-14 shrink-0 text-right text-[11px]" title="Best rough odds {rowPer(view, leaf)}">{oddsText(leaf.best)}</span>
                   {/if}
                 </div>
               {/snippet}
@@ -545,7 +565,7 @@
         {:else}
           <header class="flex flex-wrap items-start gap-x-3 gap-y-1">
             <div class="grid min-w-0 flex-1 gap-0.5">
-              <p class="text-muted-foreground truncate text-[11.5px]">{whereText(currentRow)}</p>
+              {#if crumb}<p class="text-muted-foreground truncate text-[11.5px]">{crumb}</p>{/if}
               <h2 id="loot-title" class="text-[16px] font-semibold">{currentRow.name}</h2>
               <p class="text-muted-foreground text-[12px]">
                 {view === 'areas'
@@ -553,7 +573,7 @@
                     ? `can spawn wearing ${unit(currentRow.count, 'item', 'items')}`
                     : `${unit(currentRow.count, 'item', 'items')} can drop here`
                   : `found in ${placesText(currentRow)}`} · best {oddsText(currentRow.best)} {rowPer(view, currentRow)}
-                <span class="mono block truncate text-[11px]" title={currentRow.id}>{currentRow.id}</span>
+                {#if devOn}<span class="mono block truncate text-[11px]" title={currentRow.id}>{currentRow.id}</span>{/if}
               </p>
               {#if view === 'areas' && (isNpc(currentRow.id) || isGear(currentRow.id))}
                 {@const npc = shownDetail?.npc ?? null}
@@ -573,21 +593,17 @@
                       <button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2" title="What this NPC type can spawn wearing" onclick={() => goTo(g.id)}>Worn gear: {g.name}</button>
                     {/each}
                   </div>
-                  {#if Array.isArray(npc.classes) && npc.classes.length > 1}
+                  {#if devOn && Array.isArray(npc.classes) && npc.classes.length > 1}
                     <p class="text-muted-foreground truncate pt-0.5 text-[11px]" title={npc.classes.join('\n')}>{int(npc.classes.length)} records with this gear: <span class="mono">{npc.classes.join(', ')}</span></p>
                   {/if}
                 {/if}
               {/if}
             </div>
-            {#if view === 'items' && shownDetail?.record}
+            {#if view === 'items' && shownDetail?.record && devOn}
               {@const rec = shownDetail.record}
-              {#if devOn}
-                <Button variant="outline" size="sm" onclick={() => openRecord(rec.guid)} title="Open {rec.class_name} in the Explorer">
-                  <ExternalLink aria-hidden="true" /> Open in Explorer
-                </Button>
-              {:else}
-                <span class="text-muted-foreground text-[11.5px]" title="Turn on Developer mode in Settings -> Advanced to open records in the Explorer">{rec.class_name}</span>
-              {/if}
+              <Button variant="outline" size="sm" onclick={() => openRecord(rec.guid)} title="Open {rec.class_name} in the Explorer">
+                <ExternalLink aria-hidden="true" /> Open in Explorer
+              </Button>
             {/if}
           </header>
           {#if detailError}
@@ -617,7 +633,7 @@
               <div role="rowgroup">
                 <div role="row" class={cn(DGRID, 'text-muted-foreground border-b px-1 py-1 text-[11px]')}>
                   <span role="columnheader">{view === 'areas' ? 'Item' : 'Place'}</span>
-                  <span role="columnheader">{view === 'areas' && isGear(current) ? 'Slot' : 'Where in it'}</span>
+                  {#if whereCol}<span role="columnheader">{view === 'areas' && isGear(current) ? 'Slot' : byContainer ? 'Details' : 'Where in it'}</span>{/if}
                   {#if view === 'areas' && isGear(current)}
                     <span role="columnheader" class="text-right" title="Estimated chance this NPC type spawns wearing the item (even picks assumed)">Chance</span>
                   {:else}
@@ -653,7 +669,7 @@
                             aria-label="{g.label}, {groupUnit(g.label, g.count)}, best {oddsText(g.best)} {gPer(g.label)}"
                             onclick={() => toggleGroup(g.key)}
                           >
-                            <span class="flex min-w-0 items-center gap-1.5 [grid-column:span_2]">
+                            <span class={cn('flex min-w-0 items-center gap-1.5', whereCol && '[grid-column:span_2]')}>
                               <ChevronRight class={cn('text-muted-foreground size-3.5 shrink-0 transition-transform motion-reduce:transition-none', r.open && 'rotate-90')} aria-hidden="true" />
                               <span class="min-w-0 truncate font-medium" title={g.label}>{g.label}</span>
                               <span class="text-muted-foreground shrink-0 text-[11px]">{groupUnit(g.label, g.count)}</span>
@@ -677,7 +693,7 @@
                             {#if twin}<span class="mono">{d.id}</span> · {/if}{d.group}
                           </span>
                         </span>
-                        <span role="cell" class="text-muted-foreground truncate" title={dropWhere(d)}>{dropWhere(d)}</span>
+                        {#if whereCol}<span role="cell" class="text-muted-foreground truncate" title={dropWhere(d)}>{whereOf(d) || '–'}</span>{/if}
                         <span role="cell" class="text-right font-medium tabular-nums">{oddsText(d.odds)}</span>
                       </div>
                     {:else if r.kind === 'more'}

@@ -22,7 +22,7 @@
 
 <div class="grid gap-3">
   <header class="grid gap-1">
-    <h2 class="m-0 text-lg font-semibold">{p.place}</h2>
+    <h2 class="m-0 text-[16px] font-semibold">{p.place}</h2>
     <p class="text-muted-foreground m-0 text-[12px]">
       {p.system ?? 'System not known'} · {p.ores.length} resource{p.ores.length === 1 ? '' : 's'}{facts.length ? ` · ${facts.join(' · ')}` : ''}
     </p>
@@ -31,7 +31,7 @@
   {#each kinds as k (k)}
     {@const rows = p.ores.filter((o) => (o.kind ?? '') === k)}
     <section class="grid gap-1" aria-label="{kindLabel(k)}-mined resources">
-      <h3 class="m-0 text-sm font-semibold">{kindLabel(k)}-mined</h3>
+      <h3 class="eyebrow text-muted-foreground m-0">{kindLabel(k)}-mined</h3>
       <div class="grid text-[13px]" role="table" aria-label="{kindLabel(k)}-mined resources at {p.place}">
         <div class="text-muted-foreground grid grid-cols-[minmax(0,1fr)_7rem_5rem_4.5rem_5rem] gap-2 border-b pb-1 text-[11px]" role="row">
           <span role="columnheader">Resource</span>

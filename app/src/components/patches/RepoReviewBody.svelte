@@ -70,7 +70,7 @@
     <dt class="text-muted-foreground">Address</dt>
     <dd class="mono break-all">{review.url}</dd>
     <dt class="text-muted-foreground">Version</dt>
-    <dd><span class="mono">{review.commit.slice(0, 12)}</span>{#if review.date} · {fmtDateTime(review.date)}{/if}</dd>
+    <dd><span class="mono">{review.commit.slice(0, 12)}</span>{#if review.date}{' · '}{fmtDateTime(review.date)}{/if}</dd>
     {#if review.declared_name}
       <dt class="text-muted-foreground">Calls itself</dt>
       <dd class="break-words">“{review.declared_name}”</dd>

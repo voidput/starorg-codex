@@ -212,7 +212,7 @@ pub fn categorise(game_type: Option<&str>, uex_category: Option<u64>) -> ShopCat
 #[serde(rename_all = "kebab-case")]
 pub enum ShopDataState {
     Ready,
-    /// One or both files are missing (Settings -> Network -> Fetch now).
+    /// One or both files are missing (Settings -> Online and privacy -> Fetch now).
     Missing,
 }
 

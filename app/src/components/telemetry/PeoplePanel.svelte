@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Live telemetry -> People (Settings > Experimental > "People", off by default): players
+   * Live telemetry -> People (Settings > Advanced > Experimental > "People", off by default): players
    * Game.log names, grouped by how they relate to you. Memory only, for the current Game.log;
    * never written to a file, the Activity log or a diagnostics report, and never looked up
    * anywhere. Clear forgets everyone listed.
@@ -23,7 +23,7 @@
       <Users class="size-4" aria-hidden="true" /> People
       {#if people}<span class="text-muted-foreground text-[13px] font-normal">{people.counts.total}</span>{/if}
     </Card.Title>
-    <Card.Description>Handles named in Game.log this session. {GAMELOG_LOCAL} Nothing is looked up either.</Card.Description>
+    <Card.Description class="text-[12px]">Handles named in Game.log this session. {GAMELOG_LOCAL} Kept in memory only and never looked up online.</Card.Description>
     <Card.Action>
       <Button size="xs" variant="ghost" onclick={onclear} disabled={!people || people.counts.total === 0}><Eraser aria-hidden="true" /> Clear</Button>
     </Card.Action>

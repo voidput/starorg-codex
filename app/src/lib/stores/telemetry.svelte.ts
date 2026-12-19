@@ -1,5 +1,5 @@
 /**
- * Live telemetry (experimental) state, shared by Settings > Experimental, the sidebar (the
+ * Live telemetry (experimental) state, shared by Settings > Advanced > Experimental, the sidebar (the
  * screen shows only while the feature is on) and the Live telemetry screen.
  *
  * Frames arrive at most 10 a second through one `onTelemetry` listener; the latest is kept in
@@ -251,7 +251,7 @@ class TelemetryState {
       }, r.waitMs);
   }
 
-  /** A list answered elsewhere (Settings > Storage's Clear): it is the newest. */
+  /** A list answered elsewhere (Settings > Storage and help's Clear): it is the newest. */
   takeSessions(v: TelemetrySessions): void {
     this.sessionsReq.next();
     this.sessions = v;

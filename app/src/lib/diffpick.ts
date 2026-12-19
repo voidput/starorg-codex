@@ -90,3 +90,23 @@ export function fetchTag(id: string | null | undefined): string | null {
 export function dumpId(tag: string): string {
   return `dump:${tag}`;
 }
+
+/** The game channel a `build:<CH>` or `cached:<CH>:<build>` source belongs to; null for folders and published builds. */
+export function sourceChannel(s: Pick<DevSource, 'id' | 'kind'>): string | null {
+  if (s.kind === 'build') return s.id.startsWith('build:') ? s.id.slice('build:'.length) || null : null;
+  if (s.kind === 'cached') return s.id.split(':')[1] || null;
+  return null;
+}
+
+/**
+ * The sources Diff offers: a channel's own build and its cached builds are left out while that
+ * channel is hidden as older than LIVE (Settings > "Show older channels" off, lib/channelvis.ts).
+ */
+export function visibleSources<S extends Pick<DevSource, 'id' | 'kind'>>(sources: readonly S[], hidden: Iterable<string>): S[] {
+  const h = new Set(hidden);
+  if (!h.size) return [...sources];
+  return sources.filter((s) => {
+    const ch = sourceChannel(s);
+    return ch === null || !h.has(ch);
+  });
+}

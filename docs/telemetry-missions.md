@@ -1,12 +1,12 @@
 ---
 title: "Live telemetry missions: contracts, cooldowns, earnings, server health and stats"
 tags: [docs]
-updated: 2026-12-18
+updated: 2026-12-19
 ---
 
 # Live telemetry missions: contracts, cooldowns, earnings, server health and stats
 
-The **Missions** switch (Settings -> Experimental -> Live telemetry -> More from Live
+The **Missions** switch (Settings -> Advanced -> Experimental -> Live telemetry -> More from Live
 telemetry, under **Read Game.log events**; `[experimental] telemetry_missions`, off by
 default) follows the contracts the channel's own `Game.log` names. It is a port of the
 missions part of `sc-telemetry` (`sctelemetry/missions.py`, commit `9d74f91`). Plan and build

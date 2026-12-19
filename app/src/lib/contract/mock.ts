@@ -32,6 +32,8 @@
  * People, Shard history and Missions on too; `&missions=empty|busy|bad` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
+ * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
+ * `&showolder=1` turns Settings > Game > "Show older channels" on.
  */
 import { clampGb, memoryView } from '../memory';
 import { fold, nameProblem, SEPARATORS, SYMBOLS } from '../shipnames';
@@ -241,6 +243,13 @@ const tagKind = (elements: string[], styles: Record<string, T.TagStyle> = {}): T
   enclosing: 'square',
   placement: 'prefix',
 });
+
+/** Same as `schema::preset_with_placement` in Rust: a preset with the wizard's component tag
+ *  placement. The placement is not part of a preset's identity, so the profile keeps `preset`. */
+function presetWithPlacement(p: T.Preset, placement: T.TagPlacement = 'prefix'): T.Profile {
+  const prof = presetProfile(p);
+  return { ...prof, tags: { ...prof.tags, components: { ...prof.tags.components, placement } } };
+}
 
 /** Same values as `mock::preset_profile` in Rust (= M2's presets). */
 function presetProfile(p: T.Preset): T.Profile {
@@ -608,14 +617,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const starorg: T.StarOrgStatus = { ...clone(SAMPLES.starorg_status), ...signedOut, expired: false, sync_characters: [] };
   const signIn = () =>
     Object.assign(starorg, { ...clone(SAMPLES.set_starorg_guild), sync_characters: starorg.sync_characters, push_count: starorg.push_count, last_sync: starorg.last_sync });
-  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> StarOrg Tools -> What to sync.`);
+  const syncOff = (what: string) => fail('invalid', `${what} is off under Settings -> Online and privacy -> StarOrg Tools -> What to sync.`);
   let hooks: T.HooksStatus = clone(SAMPLES.hooks_status);
   // `&hooks=windows`: no launch hooks (Windows); `&hooks=nolug`: Linux without the LUG Helper.
   if (params.get('hooks') === 'windows') hooks = { supported: false, cli_on_path: false, scripts: [] };
   if (params.get('hooks') === 'nolug') hooks = { ...hooks, scripts: hooks.scripts.map((x) => ({ ...x, path: null, is_link: false, status: { state: 'missing' } })) };
   let mcp: T.McpStatus = clone(params.get('mcp') === 'on' ? SAMPLES.set_mcp_enabled : SAMPLES.mcp_status);
   // The mock's machine: 32 GB, 18.4 GB free (the samples). `?memory=1.5` starts at that limit.
-  // `?tray=none`: a desktop without a system tray (Settings > Window says so).
+  // `?tray=none`: a desktop without a system tray (Settings > Look and window says so).
   let windowSettings: T.WindowSettings = { ...SAMPLES.window_settings, tray_available: params.get('tray') !== 'none' };
   let memory: T.MemoryStatus = memoryView(SAMPLES.memory_status, Number(params.get('memory')) || null);
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
@@ -629,7 +638,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const cancelled = new Set<string>();
   const patchFiles: [T.PatchView, string][] = [];
   const builtinIds = builtinRows().map((x) => x.id);
-  const setupProfile = (req: T.SetupRequest): T.Profile => ({ ...presetProfile(req.preset), patches_disabled: req.fix_known_bugs ? [] : [...builtinIds] });
+  const setupProfile = (req: T.SetupRequest): T.Profile => ({
+    ...presetWithPlacement(req.preset, req.component_tag_placement ?? 'prefix'),
+    patches_disabled: req.fix_known_bugs ? [] : [...builtinIds],
+  });
 
   const addLog = (level: T.LogLevel, job: T.JobKind | null, channel: string | null, message: string) => log.push({ id: nextLog++, time: NOW, level, job, channel, message });
   addLog('info', null, null, 'Found 2 installs: LUG Helper config, Lutris game entry');
@@ -706,8 +718,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       : (SAMPLES.list_characters.notice ?? null),
   });
   const starorgGuild = (): string => {
-    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Network first.');
-    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> StarOrg Tools).');
+    if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
+    if (!starorg.connected || !starorg.guild) fail('needs-decision', 'Sign in to StarOrg Tools first (Settings -> Online and privacy -> StarOrg Tools).');
     return starorg.guild!;
   };
   const firstRun = () => !installs.some((i) => i.channels.some((c) => c.set_up));
@@ -862,7 +874,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     fail: (c, m) => fail(c, m),
   });
 
-  /** Settings > Storage: the samples' fixed areas, with the asset cache as it is now. */
+  /** Settings > Storage and help: the samples' fixed areas, with the asset cache as it is now. */
   const storageView = (): T.StorageStatus => {
     const s = clone(SAMPLES.storage_status);
     const a = assets.handlers.asset_cache_status({}) as T.AssetCacheStatus;
@@ -1088,6 +1100,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const undo = offers(c).undo_last_apply ?? fail('needs-decision', 'No backup of an earlier apply for this build. Re-apply instead.');
       c.backups = c.backups.filter((b) => b.id !== undo);
       c.summary.status = { state: 'stale', reasons: ['profile'] };
+      addLog('info', 'restore', req.channel, `${req.channel}: restored ${undo}`);
       return { ...emptyReport(c.summary, 'restored'), backup: undo };
     },
     restore_backup: ({ req }) => {
@@ -1100,6 +1113,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       c.summary.status = { state: 'changed-by-another-tool', tool: b.foreign_tool };
       c.summary.foreign_file = b.origin === 'foreign';
       c.summary.foreign_tool = b.foreign_tool;
+      // As the real backend: the restore is logged (the Backups timeline shows it).
+      addLog('info', 'restore', req.target.channel, `${req.target.channel}: restored ${b.id}`);
       return { ...emptyReport(c.summary, 'restored'), backup: b.id };
     },
     list_backups: ({ req }) => {
@@ -1124,7 +1139,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return null;
     },
     // Like the real backend: no game data read for the channel yet -> an empty list.
-    build_preview: ({ req }) => (previewNoData && !dataRead.has(id(req.target)) ? [] : preview(req.profile ?? (req.preset ? presetProfile(req.preset) : chan(req.target).profile))),
+    build_preview: ({ req }) => (previewNoData && !dataRead.has(id(req.target)) ? [] : preview(req.profile ?? (req.preset ? presetWithPlacement(req.preset, req.component_tag_placement) : chan(req.target).profile))),
     // `&preview=nodata`: until this runs (or plan_setup), the preview stays empty.
     read_game_data: async ({ req }) => {
       const c = chan(req.target);
@@ -1148,7 +1163,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No network here: the three files appear with the sample's time.
     fetch_uex: () => {
-      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market data" under Settings -> Network first.');
+      if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings -> Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);
       addLog('info', 'uex', null, 'Downloaded UEX market data: 24,146 prices for 2,438 items, 2,598 for 124 commodities, at 826 terminals (7.9 MB)');
       return clone(uex);
@@ -1426,7 +1441,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return reposView();
     },
     preview_patch_repo: ({ req }) => {
-      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download patches from patch repositories" under Settings -> Network first.');
+      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings -> Online and privacy first.');
       return repoMock.preview(req.url);
     },
     cancel_patch_repo_preview: ({ req }) => {
@@ -1665,7 +1680,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     starorg_status: ({ channel }) => starorgView(channel),
     starorg_login: ({ channel }) => {
-      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Network first.');
+      if (!settings.network.starorg) fail('network-off', 'Turn on "Connect StarOrg Tools" under Settings -> Online and privacy first.');
       signIn();
       return starorgView(channel);
     },
@@ -1717,7 +1732,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     starorg_sync: async ({ channel }) => {
       starorgGuild();
       const p = settings.starorg;
-      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> StarOrg Tools -> What to sync.');
+      if (!p.push_blueprints && !p.pull_blueprints && !p.pull_fleet) fail('invalid', 'Nothing to sync: turn on a StarOrg switch under Settings -> Online and privacy -> StarOrg Tools -> What to sync.');
       const reports: T.SyncReport[] = [];
       const skipped: string[] = [];
       const target = { install: installs[0]!.id, channel };
@@ -1822,6 +1837,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         channels: inst.channels.map((c) => ({ channel: c.channel, consent: c.language === 'english', switch_language: false })),
         preset: 'recommended',
         fix_known_bugs: true,
+        component_tag_placement: 'prefix',
       },
     });
     // A lived-in state for renders: LIVE applied over Smart Citizen's old file, HOTFIX behind a game update.
@@ -1902,6 +1918,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     installs[0]!.channels.push(summary);
     chans.set(`${installs[0]!.id}/${name}`, { ...clone({ ...chans.get(`${installs[0]!.id}/PTU`)!, owned: new Map(), forgotten: new Set<string>() }), summary, owned: new Map(), forgotten: new Set() });
   }
+  // `&older=PTU,...`: those channels' game is older than LIVE's (hidden unless `&showolder=1`).
+  each('older', (c) => (c.summary.build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' }));
+  if (params.get('showolder') === '1') settings.show_older_channels = true;
   if (params.get('installs') === '0') installs.length = 0;
   const failing = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
   // `&busy=<n>`: the first n plan_setup calls find another process reading (code busy).
@@ -1954,8 +1973,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       if (cmd === 'apply') return (await readSerial(async () => (h.apply as Handler<'apply'>)(args as Args<'apply'>))) as Result<K>;
       const hold = slow.get(cmd);
       if (hold) await sleep(hold);
-      if (failOnce.delete(cmd)) fail('internal', `Could not read the game data (${cmd}).`, 'Data.p4k: The process cannot access the file because it is being used by another process. (os error 32)');
-      if (failing.has(cmd)) fail('internal', `Could not read the game folder (${cmd}).`, 'EACCES: permission denied, open .../StarCitizen/LIVE/Data.p4k');
+      if (failOnce.delete(cmd)) fail('internal', 'Could not read the game data.', 'Data.p4k: The process cannot access the file because it is being used by another process. (os error 32)');
+      if (failing.has(cmd)) fail('internal', 'Could not read the game folder.', 'EACCES: permission denied, open .../StarCitizen/LIVE/Data.p4k');
       const fn = h[cmd] as Handler<K>;
       return fn(args);
     },

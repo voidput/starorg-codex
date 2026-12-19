@@ -1,4 +1,4 @@
-// Settings > Storage wording (src/lib/storage.ts) and the TS mock's storage commands. Run: npm test.
+// Settings > Storage and help wording (src/lib/storage.ts) and the TS mock's storage commands. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AREA_HINTS, areaText, backupRule, capPercent, capText, sizeText } from '../src/lib/storage.ts';

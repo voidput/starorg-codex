@@ -89,7 +89,7 @@ fn backend() -> (
                     house.patch_repo_housekeeping();
                     house.storage_housekeeping()
                 });
-            // "Sync automatically after game exit" (Settings -> StarOrg Tools): a cheap
+            // "Sync automatically after game exit" (Settings -> Online and privacy -> StarOrg Tools): a cheap
             // check every 20 s that does nothing unless that switch, the network switch and
             // a sign-in are all on.
             std::thread::Builder::new()
@@ -142,7 +142,7 @@ pub fn run() {
         return;
     }
     let (state, dialogs, update_host, job_feed, tray_slot, background) = backend();
-    // `--minimized`: start without showing the window this once (Settings -> Window).
+    // `--minimized`: start without showing the window this once (Settings -> Look and window).
     let minimized = tray::minimized_flag(&std::env::args_os().collect::<Vec<_>>());
     // Single-instance first (its docs: before any other plugin), then deep-link: a second
     // launch (a `starorg-codex://` link, or the app started again) hands its arguments to
@@ -180,7 +180,7 @@ pub fn run() {
             use tauri::Emitter;
             let _ = handle.emit(contract::types::JOB_EVENT, p);
         }));
-        // Settings -> Window: the tray icon (only while a switch is on) and how the window
+        // Settings -> Look and window: the tray icon (only while a switch is on) and how the window
         // starts. A read error counts as all off: the window shows as always.
         use tauri::Manager;
         let prefs = app

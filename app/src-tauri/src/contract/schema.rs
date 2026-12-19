@@ -15,6 +15,16 @@ pub(crate) fn tag_kind(elements: &[&str], styles: &[(&str, TagStyle)]) -> TagKin
     }
 }
 
+/// The profile setup writes for a preset and the wizard's component name tag placement (and
+/// the wizard preview's). Every preset places tags before the name; the placement is not part
+/// of a preset's identity, so the profile still names `p` (as the real backend reads it back
+/// from `profile.toml`, which stores the preset plus that one override).
+pub fn preset_with_placement(p: Preset, placement: TagPlacement) -> Profile {
+    let mut prof = preset_profile(p);
+    prof.tags.components.placement = placement;
+    prof
+}
+
 /// The profile a preset starts from: the same values as M2's `Profile::preset`.
 pub fn preset_profile(p: Preset) -> Profile {
     let cats = p != Preset::Minimal;
