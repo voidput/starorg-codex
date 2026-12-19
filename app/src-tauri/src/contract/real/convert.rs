@@ -396,6 +396,7 @@ pub fn profile_to(core: &ep::Profile, disabled: Vec<String>) -> CmdResult<Profil
         obtain_shops: core.obtain_shops,
         obtain_prices: core.obtain_prices,
         missing_names: core.missing_names,
+        repair_time: core.repair_time,
         lines_off: core.lines_off.iter().cloned().collect(),
         stats_above: core.stats_above,
         header: core.header.clone(),
@@ -455,6 +456,7 @@ pub fn profile_from(p: &Profile) -> ep::Profile {
         obtain_shops: p.obtain_shops,
         obtain_prices: p.obtain_prices,
         missing_names: p.missing_names,
+        repair_time: p.repair_time,
         lines_off: p.lines_off.iter().cloned().collect(),
         stats_above: p.stats_above,
         header: p.header.clone(),
@@ -577,6 +579,22 @@ pub fn builtin_patch_ids(set: &patch::PatchSet) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The contract's preset mirror (`schema::preset_profile`, also used by the mock) holds
+    /// the same values as the core presets, so picking a preset in the app saves no
+    /// customisation and a changed core default cannot drift silently.
+    #[test]
+    fn contract_presets_equal_core_presets() {
+        for (p, name) in PRESETS {
+            let core = ep::Profile::preset(name).unwrap();
+            assert_eq!(profile_from(&preset_profile(p)), core, "{name}");
+            assert_eq!(
+                profile_to(&core, vec![]).unwrap(),
+                preset_profile(p),
+                "{name}"
+            );
+        }
+    }
 
     #[test]
     fn store_profile_writes_only_changes() {

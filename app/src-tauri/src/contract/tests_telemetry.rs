@@ -34,6 +34,7 @@ fn on(triggers: bool) -> TelemetrySettings {
         gamelog: false,
         people: false,
         sessions: false,
+        missions: false,
     }
 }
 
@@ -107,6 +108,143 @@ fn gamelog_sample() -> GameLogView {
     }
     log.end_poll(now);
     log.view("mock", true, 0)
+}
+
+/// The synthetic missions at a fixed time, as the samples carry them.
+fn missions_sample() -> MissionsView {
+    use starorg_telemetry::gamelog::{GameLog, missions::SharedMissions, mock};
+    let now = 1_795_123_456_789;
+    let m = SharedMissions::default();
+    let mut log = GameLog::new(false);
+    log.set_hook(Box::new(m.clone()));
+    for l in mock::session_lines(now, false)
+        .into_iter()
+        .chain(mock::mission_lines(now))
+    {
+        log.fold_line(&l);
+    }
+    // Wallet samples of live frames (step M7, synthetic balances): the delivery run that
+    // ended 500 s ago is paid 8 s later, then some is spent.
+    for (ago_s, balance) in MISSIONS_SAMPLE_BALANCES {
+        m.on_balance(balance, now - ago_s * 1000);
+    }
+    m.view(now)
+}
+
+/// Synthetic wallet balances fed to [`missions_sample`] (seconds before its time, balance):
+/// none of them may appear in a sample.
+const MISSIONS_SAMPLE_BALANCES: [(i64, i64); 4] = [
+    (520, 4_071_337),
+    (492, 4_083_837),
+    (240, 4_082_637),
+    (238, 4_082_237),
+];
+
+/// The synthetic missions as `telemetry_missions` serves them with a live frame tracking the
+/// open contract and game data joined (step M6): invented contract, pool and blueprints.
+fn missions_joined_sample() -> MissionsView {
+    use starorg_core::enhance::owned::OwnedList;
+    use starorg_core::model::{
+        Blueprint, BlueprintPool, BlueprintPoolEntry, BlueprintReward, Contract, CrimeStat,
+        GameData, ReputationReward, Wait,
+    };
+    use starorg_telemetry::gamelog::missions::tracked;
+    let mut v = missions_sample();
+    let frame = json!({"actor": {"state": {"tracked_contract": {"revision": 1, "details": {
+        "title": "Mock Salvage Job", "current_objective": {"text": "Reach the wreck"},
+        "objectives_completed": 0, "objectives_total": 2,
+        "ends_at_unix_ms": "1795125256789"}}}}});
+    tracked::overlay(&mut v, tracked::tracked_of(&frame));
+    let bp = |short: &str, id: &str, produces: &str| Blueprint {
+        record_name: format!("CraftingBlueprintRecord.{short}"),
+        id: id.into(),
+        produces: Some(produces.into()),
+        ..Blueprint::default()
+    };
+    let gd = GameData {
+        contracts: vec![Contract {
+            debug_name: "Mock_Salvage_Easy".into(),
+            cooldown: Some(Wait {
+                minutes: 30.0,
+                variation: 5.0,
+            }),
+            respawn: Some(Wait {
+                minutes: 5.0,
+                variation: 0.0,
+            }),
+            crime_stat: Some(CrimeStat { min: 0.0, max: 1.0 }),
+            reputation: vec![ReputationReward {
+                faction: Some("FactionReputation_Mock_Salvage".into()),
+                faction_name_key: None,
+                amount: 150.0,
+                on_success: true,
+                on_failure: false,
+            }],
+            systems: vec!["Stanton".into()],
+            blueprint_rewards: vec![BlueprintReward {
+                pool: "Pool_Mock_Salvage".into(),
+                chance: Some(0.5),
+            }],
+            ..Contract::default()
+        }],
+        blueprints: vec![
+            bp("BP_Mock_Scraper", "mock-bp-1", "Mock_Scraper_Head"),
+            bp("BP_Mock_Tractor", "mock-bp-2", "Mock_Tractor_Beam"),
+        ],
+        blueprint_pools: vec![BlueprintPool {
+            name: "Pool_Mock_Salvage".into(),
+            blueprints: ["BP_Mock_Scraper", "BP_Mock_Tractor"]
+                .into_iter()
+                .map(|b| BlueprintPoolEntry {
+                    blueprint: b.into(),
+                    weight: None,
+                })
+                .collect(),
+        }],
+        ..GameData::default()
+    };
+    let mut owned = OwnedList::default();
+    owned.ids.insert("mock-bp-1".into());
+    starorg_telemetry::gamelog::missions::details::MissionsIndex::build(&gd, None)
+        .annotate(&mut v, &owned);
+    v
+}
+
+/// The mission run history of the synthetic missions, then after a Clear at the same fixed
+/// time (a store in memory, as on the mock).
+fn mission_history_samples() -> (TelemetryMissionHistory, TelemetryMissionHistory) {
+    use starorg_telemetry::gamelog::missions::store::{MAX_ROWS, RunStore};
+    let now = 1_795_123_456_789;
+    let mut s = RunStore::new(None);
+    s.add(missions_sample().recent.into_iter().rev().collect());
+    let view = |s: &mut RunStore| TelemetryMissionHistory {
+        items: s.rows(),
+        max_items: MAX_ROWS as u32,
+        path: None,
+        revision: s.revision,
+        cleared_ms: s.cleared_ms(),
+        error: s.error.clone(),
+    };
+    let full = view(&mut s);
+    s.clear(now).unwrap();
+    (full, view(&mut s))
+}
+
+/// The cooldowns of the synthetic missions at the same fixed time: the mock's game data
+/// timers and one user entry (`[mission_cooldowns]`).
+fn mission_cooldowns_sample() -> MissionCooldowns {
+    use starorg_telemetry::gamelog::missions::cooldowns::{self, CooldownTable};
+    let now = 1_795_123_456_789;
+    let m = missions_sample();
+    let user = cooldowns::overrides_from_json(&json!({
+        "Mock_Bounty_Medium": {"cooldown_min": 30, "latest_min": 45}
+    }));
+    let t = CooldownTable::build(
+        &cooldowns::packaged(),
+        &MockBackend::default().telemetry_contract_timers(),
+        &user,
+    );
+    cooldowns::view(&m.recent, &m.active, &t, now)
 }
 
 /// One sample per telemetry command and both event kinds (fixed times, for the file).
@@ -199,6 +337,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         }),
         alerts: Vec::new(),
         gamelog: None,
+        context: None,
     };
     let mut frame = crate::telemetry::mock_frame(
         &schema,
@@ -211,9 +350,20 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         1,
         starorg_telemetry::live::LiveEvent::Status(starorg_telemetry::live::LinkStatus::Connected),
     );
-    let frame_ev = TelemetryEvent::of(
+    let mut frame_ev = TelemetryEvent::of(
         1,
         starorg_telemetry::live::LiveEvent::Frame(Box::new(frame)),
+    );
+    let mut context = starorg_telemetry::context::ContextTracker::default();
+    frame_ev.context = Some(
+        context
+            .update(
+                frame_ev.frame.as_ref().map(|f| &f.raw),
+                true,
+                &[],
+                1_795_123_456.789,
+            )
+            .context,
     );
     let alerts_off = b.telemetry_alerts().unwrap();
     let mut chosen = TelemetryAlertSettings {
@@ -245,9 +395,56 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
     let fresh = MockBackend::default();
     let sessions = fresh.telemetry_sessions().unwrap();
     let sessions_cleared = fresh.telemetry_sessions_clear().unwrap();
+    let (mission_history, mission_history_cleared) = mission_history_samples();
+    let control_states = {
+        // the mock ship, 0.4 s after its frame; game data says it cannot mine
+        let caps = starorg_telemetry::shipcaps::ShipCaps {
+            guns: true,
+            scan: true,
+            quantum: true,
+            ..Default::default()
+        };
+        let raw = frame_ev.frame.as_ref().map(|f| f.raw.clone()).unwrap();
+        starorg_telemetry::controls::view(
+            starorg_telemetry::controls::embedded(),
+            Some((&raw, 0.4)),
+            Some(&caps),
+        )
+    };
+    let bridge_off = fresh.telemetry_bridge_status().unwrap();
+    let bridge_on = fresh
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: starorg_core::config::BRIDGE_PORT,
+        })
+        .unwrap();
+    let bridge_keys = fresh
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_self_destruct".into()],
+        })
+        .unwrap();
     vec![
+        ("telemetry_bridge_status", json!(bridge_off)),
+        ("telemetry_bridge_configure", json!(bridge_on)),
+        ("telemetry_bridge_triggers", json!(bridge_keys)),
+        ("telemetry_control_states", json!(control_states)),
         ("telemetry_sessions", json!(sessions)),
         ("telemetry_sessions_clear", json!(sessions_cleared)),
+        ("telemetry_missions", json!(Some(missions_sample()))),
+        (
+            "telemetry_missions_joined",
+            json!(Some(missions_joined_sample())),
+        ),
+        ("telemetry_mission_history", json!(mission_history)),
+        (
+            "telemetry_mission_history_clear",
+            json!(mission_history_cleared),
+        ),
+        (
+            "telemetry_mission_cooldowns",
+            json!(Some(mission_cooldowns_sample())),
+        ),
         ("telemetry_event", json!(TELEMETRY_EVENT)),
         ("telemetry_gamelog", json!(Some(gamelog))),
         ("telemetry_people_clear", json!(None::<GameLogView>)),
@@ -281,7 +478,9 @@ fn notifications_are_off_by_default_and_their_own_choice() {
     let a = b.telemetry_alerts().unwrap();
     assert_eq!(a.settings.notifications, TelemetryNotifications::Off);
     assert!(!a.settings.speech && a.settings.overrides.is_empty());
-    assert!(a.rules.len() >= 15 && a.rules.iter().all(|r| r.enabled));
+    // Every rule on by default except sc-telemetry's own off one (a corpse nearby).
+    assert!(a.rules.len() >= 15 && a.rules.iter().all(|r| r.enabled == (r.id != "corpse")));
+    assert!(a.active.is_empty());
     // Metrics + actions on: notifications stay off.
     configure(&b, ptu(), on(true));
     assert_eq!(
@@ -748,12 +947,18 @@ fn ts_mirror_lists_every_variant_and_command() {
         R::NotListed,
         R::HoldNotAllowed,
         R::NeedsConfirm,
+        R::InFlight,
         R::Debounced,
     ]
     .iter()
     .map(|r| TelemetryRefusal::of(r).reason)
     .collect();
     assert_eq!(ts_union(&ts, "RefusalReason"), refusals);
+    use TelemetryBridgeState as B;
+    assert_eq!(
+        ts_union(&ts, "TelemetryBridgeState"),
+        names(&[B::Off, B::Waiting, B::Listening, B::PortInUse, B::Failed])
+    );
     use TelemetryNotifications as N;
     assert_eq!(
         ts_union(&ts, "TelemetryNotifications"),
@@ -768,6 +973,20 @@ fn ts_mirror_lists_every_variant_and_command() {
     assert_eq!(
         ts_union(&ts, "AlertScope"),
         names(&[P::Any, P::Vehicle, P::Pilot, P::OnFoot])
+    );
+    use starorg_telemetry::context::Mode as M;
+    assert_eq!(
+        ts_union(&ts, "ContextMode"),
+        names(&[
+            M::Offline,
+            M::Loading,
+            M::Menu,
+            M::Onfoot,
+            M::Eva,
+            M::Pilot,
+            M::Gunner,
+            M::Crew,
+        ])
     );
     use starorg_telemetry::gamelog::EventKind as K;
     assert_eq!(
@@ -799,6 +1018,54 @@ fn ts_mirror_lists_every_variant_and_command() {
         starorg_telemetry::gamelog::people::RELATIONS
     );
     assert_eq!(ts_union(&ts, "LeftReason"), names(&LeftReason::ALL));
+    assert_eq!(
+        ts_union(&ts, "MissionResult"),
+        names(&[
+            MissionResult::Complete,
+            MissionResult::Fail,
+            MissionResult::Abandon,
+            MissionResult::Withdrawn,
+            MissionResult::Expired,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "MissionPlace"),
+        names(&[MissionPlace::Menu, MissionPlace::Pu, MissionPlace::Arena])
+    );
+    assert_eq!(
+        ts_union(&ts, "MissionLimitBasis"),
+        names(&[
+            MissionLimitBasis::Gamedata,
+            MissionLimitBasis::Game,
+            MissionLimitBasis::None
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "TrackedMatch"),
+        names(&[
+            TrackedMatch::Title,
+            TrackedMatch::IdUnverified,
+            TrackedMatch::Synthesised,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "CooldownBasis"),
+        names(&[
+            CooldownBasis::Gamedata,
+            CooldownBasis::Config,
+            CooldownBasis::Observed,
+            CooldownBasis::None,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "HealthLevel"),
+        names(&[
+            HealthLevel::Ok,
+            HealthLevel::Degraded,
+            HealthLevel::Bad,
+            HealthLevel::Unknown,
+        ])
+    );
     let start = ts
         .find("export const TELEMETRY_COMMANDS = [")
         .expect("telemetry.ts has TELEMETRY_COMMANDS");
@@ -1000,4 +1267,577 @@ fn the_game_log_reader_stops_with_the_stream_and_a_new_stream_starts_its_own() {
     while rx.try_recv().is_ok() {}
     std::thread::sleep(Duration::from_millis(700));
     assert!(rx.try_recv().is_err(), "no Game.log view after the stop");
+}
+
+#[test]
+fn control_states_follow_the_latest_frame_and_read_no_data_without_one() {
+    let b = MockBackend::default();
+    let none = b.telemetry_control_states().unwrap();
+    assert!(none.stale && none.frame_age_s.is_none() && !none.caps_known);
+    assert_eq!(none.controls.len(), 100);
+    assert!(
+        none.controls
+            .iter()
+            .all(|c| c.reason.as_deref() == Some("no data"))
+    );
+    assert_eq!(none.groups.len(), 35);
+    configure(&b, ptu(), on(true));
+    let (s, rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    next_frame(&rx);
+    let v = b.telemetry_control_states().unwrap();
+    assert!(!v.stale, "a fresh frame");
+    assert!(v.frame_age_s.is_some_and(|a| a <= 3.0));
+    let lights = v
+        .controls
+        .iter()
+        .find(|c| c.action_name == "v_lights")
+        .unwrap();
+    assert!(lights.available && lights.verified && lights.text == "ON");
+    // the mock knows no game data: nothing is gated
+    let mining = v
+        .controls
+        .iter()
+        .find(|c| c.action_name == "v_set_mining_mode")
+        .unwrap();
+    assert!(mining.available);
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn control_state_unions_list_every_variant() {
+    use starorg_telemetry::controls::{Kind as K, Tone as T};
+    let ts = std::fs::read_to_string(app_src().join("telemetry.ts")).unwrap();
+    assert_eq!(
+        ts_union(&ts, "TelemetryControlTone"),
+        names(&[T::Lit, T::Muted, T::Na, T::Warn, T::Crit, T::Caution])
+    );
+    assert_eq!(
+        ts_union(&ts, "TelemetryControlKind"),
+        names(&[
+            K::Bool,
+            K::Enum,
+            K::Availability,
+            K::Annunciator,
+            K::Value,
+            K::AnyBool
+        ])
+    );
+}
+
+/// Wait up to 5 s for `f`.
+fn until(what: &str, mut f: impl FnMut() -> bool) {
+    let t0 = std::time::Instant::now();
+    while !f() {
+        assert!(t0.elapsed() < Duration::from_secs(5), "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn bridge(enabled: bool) -> starorg_core::config::BridgePrefs {
+    starorg_core::config::BridgePrefs {
+        enabled,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_bridge_stream_runs_with_the_screen_closed_only_while_both_switches_are_on() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    let hub = host.hub();
+    // The bridge on, Live telemetry off: no stream.
+    b.tele_set_bridge(bridge(true));
+    assert!(host.target().is_none() && host.background().is_none());
+    // Live telemetry on (with Game.log events), the bridge off: none either.
+    b.tele_set_bridge(bridge(false));
+    configure(&b, ptu(), with_gamelog(false));
+    assert!(host.target().is_none());
+    // Both on: the channel carrying the telemetry line streams, no screen attached.
+    b.tele_set_bridge(bridge(true));
+    assert_eq!(host.target(), Some(ptu()));
+    assert_eq!(host.background(), Some(ptu()));
+    assert!(!host.attached());
+    until("frames in the hub", || {
+        hub.snapshot(|_| None).frames_total > 2
+    });
+    until("the Game.log view in the hub", || hub.gamelog().is_some());
+    let snap = hub.snapshot(|_| None);
+    assert_eq!(
+        (snap.status.as_str(), snap.source.as_str()),
+        ("streaming", "mock")
+    );
+    assert!(!snap.stale && snap.frame.is_some());
+    assert!(hub.gamelog().unwrap().people.is_none());
+    // The screen sees no stream of its own.
+    let st = b.telemetry_status().unwrap();
+    assert!(st.streaming.is_none());
+    assert_eq!(st.link, starorg_telemetry::live::LinkStatus::Disabled);
+    // The screen opens: it takes the running stream over (same session, no restart).
+    let session = host.session();
+    let (s, rx) = sink();
+    let st = b.telemetry_start(ptu(), s).unwrap();
+    assert_eq!(st.streaming, Some(ptu()));
+    assert_eq!(host.session(), session, "not started again");
+    let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        first.status.is_some() && first.context.is_some(),
+        "the state at once"
+    );
+    assert!(first.gamelog.is_some_and(|g| g.people.is_none()));
+    let _ = next_frame(&rx);
+    // The screen closes: the stream goes on for the bridge.
+    let st = b.telemetry_stop().unwrap();
+    assert!(st.streaming.is_none());
+    assert_eq!(host.target(), Some(ptu()));
+    assert!(!host.attached());
+    let n = hub.snapshot(|_| None).frames_total;
+    until("frames go on", || hub.snapshot(|_| None).frames_total > n);
+    // The bridge off: the stream stops.
+    b.tele_set_bridge(bridge(false));
+    assert!(host.target().is_none());
+    assert_eq!(hub.snapshot(|_| None).status, "stream ended");
+    assert!(hub.gamelog().is_none());
+    // On again, then Live telemetry off: it stops too.
+    b.tele_set_bridge(bridge(true));
+    assert_eq!(host.target(), Some(ptu()));
+    configure(&b, ptu(), off());
+    assert!(host.target().is_none() && host.background().is_none());
+    // The app quits: nothing starts again.
+    configure(&b, ptu(), on(false));
+    assert_eq!(host.target(), Some(ptu()));
+    b.telemetry_shutdown();
+    assert!(host.target().is_none());
+    b.telemetry_bridge_sync().unwrap();
+    assert!(host.target().is_none() && host.background().is_none());
+    let (s, _rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    assert!(!host.detach(), "nothing is kept for the bridge once closed");
+    b.telemetry_stop().unwrap();
+    assert!(host.target().is_none());
+}
+
+#[test]
+fn without_the_bridge_closing_the_screen_stops_the_stream_and_the_hub_still_hears_it() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    let hub = host.hub();
+    configure(&b, ptu(), on(false));
+    assert!(host.target().is_none(), "no stream before the screen opens");
+    let (s, rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    let _ = next_frame(&rx);
+    assert!(hub.snapshot(|_| None).frames_total > 0);
+    b.telemetry_stop().unwrap();
+    assert!(host.target().is_none());
+    assert_eq!(hub.snapshot(|_| None).status, "stream ended");
+}
+
+#[test]
+fn a_replay_ends_into_the_bridge_stream_and_another_channel_hands_back() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    configure(&b, ptu(), on(false));
+    b.tele_set_bridge(bridge(true));
+    assert_eq!(host.target(), Some(ptu()));
+    // A replay replaces the stream while the screen plays it.
+    let name = b.telemetry_recordings().unwrap().items[0].name.clone();
+    let (s, _rx) = sink();
+    b.telemetry_replay_start(TelemetryRecordingRef { name: name.clone() }, s)
+        .unwrap();
+    assert!(host.target().is_none() && host.replay_state().is_some());
+    until("the hub serves the replay", || {
+        host.hub().snapshot(|_| None).source == format!("replay {name}")
+    });
+    // Stopped: the bridge's stream comes back without the screen.
+    b.telemetry_stop().unwrap();
+    assert!(host.replay_state().is_none());
+    assert_eq!(host.target(), Some(ptu()));
+    assert!(!host.attached());
+    // The screen on another channel that is not offered is refused; the stream stays.
+    let (s, _rx) = sink();
+    assert!(b.telemetry_start(live(), s).is_err());
+    assert_eq!(host.target(), Some(ptu()));
+}
+
+#[test]
+fn the_bridge_switch_is_off_by_default_and_saved_with_its_port() {
+    let b = MockBackend::default();
+    let st = b.telemetry_bridge_status().unwrap();
+    assert_eq!(st.state, TelemetryBridgeState::Off);
+    assert!(!st.settings.enabled);
+    assert_eq!(st.settings.port, starorg_core::config::BRIDGE_PORT);
+    assert_eq!(st.default_port, starorg_core::config::BRIDGE_PORT);
+    assert_eq!((st.listening_port, st.streams, st.detail), (None, 0, None));
+    // On with Live telemetry off: waiting, and saved with the port chosen.
+    let st = b
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: true,
+            port: 8766,
+        })
+        .unwrap();
+    assert_eq!(st.state, TelemetryBridgeState::Waiting);
+    assert!(st.detail.as_deref().unwrap().contains("Live telemetry"));
+    let saved = b.telemetry_bridge_prefs();
+    assert!(saved.enabled && saved.port == 8766);
+    // Key presses from the bridge are not this command's to change.
+    b.tele_set_bridge(starorg_core::config::BridgePrefs {
+        allow_triggers: true,
+        ..saved
+    });
+    b.telemetry_bridge_configure(TelemetryBridgeSettings {
+        enabled: false,
+        port: 8766,
+    })
+    .unwrap();
+    let saved = b.telemetry_bridge_prefs();
+    assert!(!saved.enabled && saved.allow_triggers);
+}
+
+#[test]
+fn bridge_key_presses_are_off_and_approve_only_dangerous_actions() {
+    let b = MockBackend::default();
+    let st = b.telemetry_bridge_status().unwrap();
+    assert!(!st.triggers.allow_triggers && st.triggers.approved.is_empty());
+    assert!(!st.game_actions_on);
+    assert_eq!(st.dangerous.len(), 9);
+    // Only dangerous actions can be approved; nothing is saved otherwise.
+    let e = b
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_eject".into(), "v_lights".into()],
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    assert!(e.message.contains("v_lights"));
+    assert_eq!(b.telemetry_bridge_prefs(), Default::default());
+    // Saved sorted and without repeats; the bridge's switch and port stay as they were.
+    b.telemetry_bridge_configure(TelemetryBridgeSettings {
+        enabled: true,
+        port: 8766,
+    })
+    .unwrap();
+    let st = b
+        .telemetry_bridge_triggers(TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_self_destruct".into(), "v_eject".into(), "v_eject".into()],
+        })
+        .unwrap();
+    assert_eq!(
+        st.triggers,
+        TelemetryBridgeTriggers {
+            allow_triggers: true,
+            approved: vec!["v_eject".into(), "v_self_destruct".into()],
+        }
+    );
+    assert!(st.settings.enabled && st.settings.port == 8766);
+    // The port command keeps them.
+    let st = b
+        .telemetry_bridge_configure(TelemetryBridgeSettings {
+            enabled: false,
+            port: 8766,
+        })
+        .unwrap();
+    assert!(st.triggers.allow_triggers && st.triggers.approved.len() == 2);
+    // Game actions on: the status says so.
+    configure(&b, ptu(), on(true));
+    assert!(b.telemetry_bridge_status().unwrap().game_actions_on);
+    // Activity notes the switch and the approvals, by action name only.
+    let log: Vec<String> = b
+        .activity(50)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    assert!(
+        log.iter()
+            .any(|m| m.contains("key presses from programs on this PC allowed"))
+    );
+    assert!(
+        log.iter()
+            .any(|m| m.ends_with("dangerous actions approved: v_eject, v_self_destruct"))
+    );
+    // The webview still asks for its own confirmation, approvals or not.
+    let (s, rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    let _ = next_frame(&rx);
+    let r = b
+        .telemetry_trigger(TelemetryTriggerRequest {
+            action: "v_power_set_off".into(),
+            hold_ms: None,
+            confirmed: false,
+        })
+        .unwrap();
+    assert_eq!(r.refused.unwrap().reason, "needs_confirm");
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn the_bridge_port_must_be_free_of_telemetrys_own_and_not_privileged() {
+    let b = MockBackend::default();
+    for port in [0, 80, 1023, starorg_core::telemetry::DEFAULT_PORT] {
+        let e = b
+            .telemetry_bridge_configure(TelemetryBridgeSettings {
+                enabled: true,
+                port,
+            })
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid, "{port}");
+    }
+    assert!(!b.telemetry_bridge_prefs().enabled, "nothing saved");
+}
+
+#[test]
+fn the_bridge_status_reads_listening_port_in_use_and_failed() {
+    use crate::bridge::BridgeStatus;
+    let on = starorg_core::config::BridgePrefs {
+        enabled: true,
+        ..Default::default()
+    };
+    let listening = BridgeStatus {
+        port: Some(8765),
+        streams: 2,
+        ..Default::default()
+    };
+    let v = bridge_status_view(&on, &listening, true, false);
+    assert_eq!(v.state, TelemetryBridgeState::Listening);
+    assert_eq!(
+        (v.listening_port, v.streams, v.detail),
+        (Some(8765), 2, None)
+    );
+    let taken = BridgeStatus {
+        error: Some("Port 8765 is already in use by another program.".into()),
+        port_in_use: true,
+        ..Default::default()
+    };
+    let v = bridge_status_view(&on, &taken, true, false);
+    assert_eq!(v.state, TelemetryBridgeState::PortInUse);
+    assert!(v.detail.unwrap().contains("already in use"));
+    let other = BridgeStatus {
+        error: Some("The bridge could not listen".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        bridge_status_view(&on, &other, true, false).state,
+        TelemetryBridgeState::Failed
+    );
+    let waiting = bridge_status_view(&on, &BridgeStatus::default(), true, false);
+    assert_eq!(waiting.state, TelemetryBridgeState::Waiting);
+    assert!(waiting.detail.unwrap().contains("game channel"));
+    // The switch off wins over a stale error.
+    let off = starorg_core::config::BridgePrefs::default();
+    assert_eq!(
+        bridge_status_view(&off, &taken, true, false).state,
+        TelemetryBridgeState::Off
+    );
+}
+
+#[test]
+fn missions_follow_game_log_only_with_their_own_switch() {
+    let b = MockBackend::default();
+    let (s, rx) = sink();
+    configure(&b, ptu(), with_gamelog(false));
+    b.telemetry_start(ptu(), s).unwrap();
+    let _ = next_gamelog(&rx);
+    assert_eq!(b.telemetry_missions().unwrap(), None, "off by default");
+
+    // On: the reader starts over with the missions fold (memory only).
+    let with_missions = TelemetrySettings {
+        missions: true,
+        ..with_gamelog(false)
+    };
+    let s = configure(&b, ptu(), with_missions).status.settings;
+    assert!(s.missions && s.missions_active());
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let v = loop {
+        if let Some(v) = b.telemetry_missions().unwrap()
+            && !v.active.is_empty()
+        {
+            break v;
+        }
+        assert!(std::time::Instant::now() < deadline, "no missions view");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(v.place, MissionPlace::Pu);
+    assert!(v.recent.len() >= 2 && v.recent.iter().any(|r| r.shared));
+    assert!(
+        v.active
+            .iter()
+            .all(|a| a.expires_ms.is_none() && a.expires_basis == MissionLimitBasis::None),
+        "no time limit in game data yet"
+    );
+    let json = serde_json::to_string(&v).unwrap();
+    assert!(!json.contains("TestPilot"), "no handle: {json}");
+    assert!(!json.contains("-4000-8000-"), "no mission id: {json}");
+    // M7: the mock's frames carry a steady synthetic balance: changes only, never it.
+    assert!(
+        !json.contains("1284550") && !json.contains("balance"),
+        "{json}"
+    );
+    // M6: the mock's frames track no contract and the mock has no game data to join.
+    assert!(!v.tracked_contract.present && !v.game_data);
+    assert!(
+        v.active
+            .iter()
+            .all(|a| a.tracked == Some(false) && a.details.is_none() && a.rewards.is_none())
+    );
+
+    // Missions ride on Game.log events: without them nothing runs.
+    let s = configure(
+        &b,
+        ptu(),
+        TelemetrySettings {
+            missions: true,
+            ..on(false)
+        },
+    )
+    .status
+    .settings;
+    assert!(s.missions && !s.missions_active());
+    assert_eq!(b.telemetry_missions().unwrap(), None);
+    b.telemetry_stop().unwrap();
+    assert_eq!(b.telemetry_missions().unwrap(), None);
+}
+
+/// Step M7: the samples carry the synthetic wallet's changes and the delivery run's payout,
+/// and no balance in any serialized view (every sample, the run history included).
+#[test]
+fn wallet_samples_carry_changes_and_payouts_but_never_the_balance() {
+    use starorg_telemetry::gamelog::missions::key_of;
+    let v = missions_sample();
+    let w = &v.wallet;
+    assert_eq!(
+        (w.income, w.spent, w.net),
+        (Some(12_500), Some(1_600), Some(10_900))
+    );
+    let delivery = key_of("00000000-0000-4000-8000-00000000000a");
+    assert_eq!(w.payouts.get(&delivery), Some(&12_500));
+    assert_eq!(w.payouts.len(), 1, "the shared bounty is never paid");
+    let all = serde_json::to_string(&telemetry_samples()).unwrap();
+    for (_, b) in MISSIONS_SAMPLE_BALANCES {
+        assert!(!all.contains(&b.to_string()), "balance {b} in the samples");
+    }
+    let history = serde_json::to_string(&mission_history_samples()).unwrap();
+    assert!(!history.contains("12500"), "no payout in the run history");
+}
+
+#[test]
+fn finished_missions_go_to_the_run_history_which_clears_for_good() {
+    let b = MockBackend::default();
+    let empty = b.telemetry_mission_history().unwrap();
+    assert!(
+        empty.items.is_empty() && empty.path.is_none(),
+        "memory only on the mock"
+    );
+    assert_eq!(empty.max_items, 2000);
+    let area = |b: &MockBackend| {
+        b.storage_status()
+            .unwrap()
+            .areas
+            .into_iter()
+            .find(|a| a.id == StorageAreaId::TelemetryMissions)
+            .unwrap()
+    };
+    assert_eq!(area(&b).bytes, 0);
+    assert!(!area(&b).in_cache);
+
+    // Off: Game.log events alone write no run.
+    let (s, rx) = sink();
+    configure(&b, ptu(), with_gamelog(false));
+    b.telemetry_start(ptu(), s).unwrap();
+    let _ = next_gamelog(&rx);
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(b.telemetry_mission_history().unwrap().items.is_empty());
+
+    // On: the synthetic runs that ended are written once each.
+    let with_missions = TelemetrySettings {
+        missions: true,
+        ..with_gamelog(false)
+    };
+    configure(&b, ptu(), with_missions);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let h = loop {
+        let h = b.telemetry_mission_history().unwrap();
+        if h.items.len() >= 2 {
+            break h;
+        }
+        assert!(std::time::Instant::now() < deadline, "no runs written");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(h.items.iter().all(|r| r.ended_ms.is_some()));
+    // No toast title is kept (it can name a player); the mock has no game data to fill one.
+    assert!(h.items.iter().all(|r| r.title.is_none()), "{h:?}");
+    assert!(
+        h.items[0].ended_ms >= h.items[1].ended_ms,
+        "newest end first"
+    );
+    let json = serde_json::to_string(&h).unwrap();
+    for bad in [
+        "TestPilot",
+        "-4000-8000-",
+        "giver",
+        "Hauler",
+        "shard",
+        "uec",
+    ] {
+        assert!(!json.contains(bad), "{bad} in {json}");
+    }
+    assert!(area(&b).bytes > 0);
+
+    // Clear: gone from the file and from the running fold, and the reader starting over (a
+    // settings change re-reads the log from its start) brings none of them back.
+    let cleared = b.telemetry_mission_history_clear().unwrap();
+    assert!(cleared.items.is_empty() && cleared.cleared_ms.is_some());
+    assert!(cleared.revision > h.revision);
+    assert!(b.telemetry_missions().unwrap().unwrap().recent.is_empty());
+    configure(&b, ptu(), with_gamelog(false));
+    configure(&b, ptu(), with_missions);
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(b.telemetry_mission_history().unwrap().items.is_empty());
+    let v = b.telemetry_missions().unwrap().unwrap();
+    assert!(v.recent.is_empty() && !v.active.is_empty());
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn mission_cooldowns_come_from_your_own_last_run_only_with_missions_on() {
+    let b = MockBackend::default();
+    assert_eq!(b.telemetry_mission_cooldowns().unwrap(), None, "no reader");
+    let (s, rx) = sink();
+    configure(&b, ptu(), with_gamelog(false));
+    b.telemetry_start(ptu(), s).unwrap();
+    let _ = next_gamelog(&rx);
+    assert_eq!(b.telemetry_mission_cooldowns().unwrap(), None, "off");
+
+    let with_missions = TelemetrySettings {
+        missions: true,
+        ..with_gamelog(false)
+    };
+    configure(&b, ptu(), with_missions);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let v = loop {
+        if let Some(v) = b.telemetry_mission_cooldowns().unwrap()
+            && !v.items.is_empty()
+        {
+            break v;
+        }
+        assert!(std::time::Instant::now() < deadline, "no cooldowns");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    // The delivery run (yours, completed) has game data's timer; the bounty was shared (no
+    // cooldown of yours) and the salvage job still runs.
+    let [c] = v.items.as_slice() else {
+        panic!("{v:?}")
+    };
+    assert_eq!(c.contract, "Mock_Delivery_Easy");
+    assert_eq!(c.basis, CooldownBasis::Gamedata);
+    assert_eq!(c.earliest_ms, Some(c.last_end_ms + 12 * 60_000));
+    assert_eq!(c.latest_ms, Some(c.last_end_ms + 18 * 60_000));
+    assert_eq!((v.gamedata_timers, v.config_timers), (2, 2));
+    let json = serde_json::to_string(&v).unwrap();
+    for bad in ["TestPilot", "-4000-8000-", "Hauler", "uec"] {
+        assert!(!json.contains(bad), "{bad} in {json}");
+    }
+    b.telemetry_stop().unwrap();
+    assert_eq!(b.telemetry_mission_cooldowns().unwrap(), None);
 }

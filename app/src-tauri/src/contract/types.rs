@@ -694,6 +694,9 @@ pub struct Profile {
     /// description key stock lacks (spec missing-names): adds keys; only placeholder stock
     /// lines are replaced.
     pub missing_names: bool,
+    /// `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On
+    /// in Recommended and Everything, off in Minimal.
+    pub repair_time: bool,
     /// Stat lines switched off, as `<category>.<line>` (keys from [`ProfileSchema`]).
     pub lines_off: Vec<String>,
     pub stats_above: bool,
@@ -1618,6 +1621,27 @@ pub struct Appearance {
     pub accent: Accent,
     pub palette: Palette,
     pub reduce_effects: bool,
+    /// Interface size in percent, one of [`UI_SCALES`]; the window's webview zoom. Missing in
+    /// older saved settings = 100.
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: u32,
+}
+
+/// The steps of Settings -> Appearance -> Interface size, in percent.
+pub const UI_SCALES: [u32; 8] = [80, 90, 100, 110, 125, 150, 175, 200];
+pub const DEFAULT_UI_SCALE: u32 = 100;
+
+fn default_ui_scale() -> u32 {
+    DEFAULT_UI_SCALE
+}
+
+/// The saved interface size when it is one of the steps, else 100 (a hand-edited app.json).
+pub fn ui_scale_or_default(p: u32) -> u32 {
+    if UI_SCALES.contains(&p) {
+        p
+    } else {
+        DEFAULT_UI_SCALE
+    }
 }
 
 /// All off by default (spec 11).
@@ -2831,6 +2855,58 @@ impl MemoryStatus {
     }
 }
 
+/// Settings > Window: the tray switches (`config.toml` `[window]`, all off by default).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSettingsRequest {
+    /// Closing the window hides it to the tray instead of quitting.
+    pub close_to_tray: bool,
+    /// Minimizing the window hides it to the tray.
+    pub minimize_to_tray: bool,
+    /// The app starts without showing its window (in the tray, else minimized).
+    pub start_minimized: bool,
+}
+
+/// Settings > Window: the saved switches and whether this desktop has a tray.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowSettings {
+    pub close_to_tray: bool,
+    pub minimize_to_tray: bool,
+    pub start_minimized: bool,
+    /// False when no tray icon can be shown here (Linux without an AppIndicator library or
+    /// without a tray in the panel). Then close quits, minimize minimizes to the taskbar and
+    /// "Start minimized" starts minimized to the taskbar.
+    pub tray_available: bool,
+}
+
+impl WindowSettingsRequest {
+    pub fn prefs(self) -> starorg_core::config::WindowPrefs {
+        starorg_core::config::WindowPrefs {
+            close_to_tray: self.close_to_tray,
+            minimize_to_tray: self.minimize_to_tray,
+            start_minimized: self.start_minimized,
+        }
+    }
+}
+
+impl WindowSettings {
+    pub fn of(p: starorg_core::config::WindowPrefs, tray_available: bool) -> Self {
+        WindowSettings {
+            close_to_tray: p.close_to_tray,
+            minimize_to_tray: p.minimize_to_tray,
+            start_minimized: p.start_minimized,
+            tray_available,
+        }
+    }
+
+    pub fn prefs(self) -> starorg_core::config::WindowPrefs {
+        starorg_core::config::WindowPrefs {
+            close_to_tray: self.close_to_tray,
+            minimize_to_tray: self.minimize_to_tray,
+            start_minimized: self.start_minimized,
+        }
+    }
+}
+
 /// One area of what the app keeps on this PC (Settings > Storage).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -2854,6 +2930,9 @@ pub enum StorageAreaId {
     /// Live telemetry (experimental): the server and shard join history from Game.log
     /// (`<data>/telemetry/sessions/`; not in the cache, bounded by its writer).
     TelemetrySessions,
+    /// Live telemetry (experimental): the finished contracts from Game.log
+    /// (`<data>/telemetry/missions/`; not in the cache, bounded by its writer).
+    TelemetryMissions,
     /// `global.ini` backups (app data folder; not in the cache, not under its cap).
     Backups,
 }
@@ -2882,7 +2961,8 @@ pub struct StorageStatus {
     /// Cache folder + backups (+ the asset cache when it is in a folder of its own).
     pub total_bytes: u64,
     /// In a fixed order: game data, WHERE TO GET, UEX, asset exports, temporary, live
-    /// telemetry schemas, live telemetry recordings, live telemetry session history, backups.
+    /// telemetry schemas, live telemetry recordings, live telemetry session history, live
+    /// telemetry mission history, backups.
     pub areas: Vec<StorageArea>,
     /// The asset cache's own cap.
     pub asset_cap_bytes: u64,
@@ -2923,6 +3003,10 @@ impl StorageStatus {
                         StorageAreaId::TelemetrySessions,
                         "Live telemetry session history",
                     ),
+                    Area::TelemetryMissions => (
+                        StorageAreaId::TelemetryMissions,
+                        "Live telemetry mission history",
+                    ),
                     Area::Backups => (StorageAreaId::Backups, "global.ini backups"),
                 };
                 StorageArea {
@@ -2932,9 +3016,10 @@ impl StorageStatus {
                     bytes: a.usage.bytes,
                     files: a.usage.files,
                     in_cache: match a.area {
-                        Area::Backups | Area::TelemetryRecordings | Area::TelemetrySessions => {
-                            false
-                        }
+                        Area::Backups
+                        | Area::TelemetryRecordings
+                        | Area::TelemetrySessions
+                        | Area::TelemetryMissions => false,
                         Area::AssetExports => assets_inside_cache,
                         _ => true,
                     },

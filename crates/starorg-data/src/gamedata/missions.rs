@@ -6,7 +6,8 @@ use serde_json::Value;
 use starorg_core::model::quest::system_of;
 use starorg_core::model::{
     Blueprint, BlueprintPool, BlueprintPoolEntry, BlueprintReward, BlueprintTier, Contract,
-    ItemReward, KeySource, QuestRef, QuestUse, ReputationReward, ReputationStanding,
+    CrimeStat, ItemReward, KeySource, QuestRef, QuestUse, ReputationReward, ReputationStanding,
+    Wait,
 };
 
 /// Lookups the mission parsers need, by normalised record path.
@@ -54,6 +55,22 @@ fn bool_param(overrides: Option<&Value>, param: &str) -> Option<bool> {
         .iter()
         .find(|p| text(p.get("param")) == Some(param))
         .and_then(|p| p.get("value")?.as_bool())
+}
+
+fn int_param(overrides: Option<&Value>, param: &str) -> Option<f64> {
+    array(overrides.and_then(|o| o.get("intParamOverrides")))
+        .iter()
+        .find(|p| text(p.get("param")) == Some(param))
+        .and_then(|p| num(p.get("value")))
+}
+
+/// A wait of `minutes` (none at 0 or below) with its variation.
+fn wait(minutes: Option<f64>, variation: Option<f64>) -> Option<Wait> {
+    let minutes = minutes.filter(|m| *m > 0.0)?;
+    Some(Wait {
+        minutes,
+        variation: variation.filter(|v| *v > 0.0).unwrap_or(0.0),
+    })
 }
 
 /// `propertyOverrides` of a `ContractParamOverrides`.
@@ -140,7 +157,9 @@ pub fn parse_contracts_with_items(
             .and_then(Value::as_bool)
             .unwrap_or(false);
         let gen_prereqs = array(availability.and_then(|a| a.get("prerequisites")));
-        for c in array(g.get("contracts")) {
+        let listed = array(g.get("contracts")).iter().map(|c| (c, false));
+        let intros = array(g.get("introContracts")).iter().map(|c| (c, true));
+        for (c, intro) in listed.chain(intros) {
             let Some(debug_name) = text(c.get("debugName")) else {
                 continue;
             };
@@ -171,8 +190,16 @@ pub fn parse_contracts_with_items(
             let systems = locality_systems(prereqs.clone());
             let mut chain = false;
             let mut min_standing = None;
+            let mut crime_stat = None;
             for p in prereqs {
                 match type_of(p) {
+                    Some("ContractPrerequisite_CrimeStat") if crime_stat.is_none() => {
+                        if let (Some(min), Some(max)) =
+                            (num(p.get("minCrimeStat")), num(p.get("maxCrimeStat")))
+                        {
+                            crime_stat = Some(CrimeStat { min, max });
+                        }
+                    }
                     Some("ContractPrerequisite_CompletedContractTags") => chain = true,
                     Some("ContractPrerequisite_Reputation") if min_standing.is_none() => {
                         min_standing =
@@ -181,6 +208,33 @@ pub fn parse_contracts_with_items(
                     _ => {}
                 }
             }
+            // Contract override, then the handler's shared override, then its availability.
+            let avail_num = |f: &str| availability.and_then(|a| num(a.get(f)));
+            let cooldown_time = |param: &str, field: &str| {
+                int_param(params, param)
+                    .or_else(|| int_param(gen_params, param))
+                    .or_else(|| avail_num(field))
+            };
+            let has_cooldown = bool_param(params, "HasPersonalCooldown")
+                .or_else(|| bool_param(gen_params, "HasPersonalCooldown"))
+                .or_else(|| availability?.get("hasPersonalCooldown")?.as_bool())
+                .unwrap_or(false);
+            let cooldown = has_cooldown
+                .then(|| {
+                    wait(
+                        cooldown_time("PersonalCooldownTime", "personalCooldownTime"),
+                        cooldown_time(
+                            "PersonalCooldownTimeVariation",
+                            "personalCooldownTimeVariation",
+                        ),
+                    )
+                })
+                .flatten();
+            let generation = c.get("generationParams");
+            let respawn = wait(
+                generation.and_then(|g| num(g.get("respawnTime"))),
+                generation.and_then(|g| num(g.get("respawnTimeVariation"))),
+            );
             let mut contract = Contract {
                 generator: gen_short.clone(),
                 handler: handler.clone(),
@@ -191,12 +245,16 @@ pub fn parse_contracts_with_items(
                 description_key,
                 description_from,
                 once_only: bool_param(params, "OnceOnly").unwrap_or(default_once),
+                cooldown,
+                respawn,
                 chain,
                 not_for_release: c.get("notForRelease") == Some(&Value::Bool(true)),
                 work_in_progress: c.get("workInProgress") == Some(&Value::Bool(true)),
                 difficulty: referenced_name(at(c, "contractResults.difficulty.difficultyProfile"))
                     .map(str::to_string),
                 min_standing,
+                crime_stat,
+                intro,
                 systems: systems.clone(),
                 ..Contract::default()
             };

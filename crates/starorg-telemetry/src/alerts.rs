@@ -5,10 +5,17 @@
 //!
 //! - **Rules** ([`Rule`]): `threshold` (with `rearm` hysteresis), `transition` (a value enters
 //!   a set: annunciators going `MAJOR_*`), `edge` (a boolean flips) and `composite`
-//!   (`all`/`any` of conditions). Each has a severity, a scope (any, vehicle, pilot, on foot),
-//!   a cooldown, a debounce (the condition must hold this long), an optional `when` guard and
-//!   `supersedes` (a stronger alert silences its weaker sibling). sc-telemetry's `event` rules
-//!   (Game.log signals) are not ported yet: the frames carry no events.
+//!   (`all`/`any`/`not` of conditions). Each has a severity, a scope (any, vehicle, pilot, on
+//!   foot), a cooldown, a debounce (the condition must hold this long), an optional `when`
+//!   guard and `supersedes` (a stronger alert silences its weaker sibling).
+//! - **Event rules** (`event`, [`AlertEngine::evaluate_event`]): a Game.log event
+//!   ([`crate::gamelog::LogEvent`], via [`EventInput::from_log`]) or a frame's own game event
+//!   ([`EventInput::frame`]) of a listed kind whose typed fields equal the rule's `match`. No
+//!   detail-text patterns (sc-telemetry's `detail_re`): codex's texts differ and the crate
+//!   takes no regex dependency. Older than [`EVENT_MAX_AGE_S`] (a Game.log read from its start)
+//!   never fires; only the cooldown applies.
+//! - **Holding now** ([`AlertEngine::active_now`]): the frame rules whose condition holds in
+//!   the latest frame, fired or not; empty again once the frame is gone or stale.
 //! - **Never spam** ([`AlertEngine::evaluate`]): the first frame, the first [`SETTLE_S`] after
 //!   the vehicle appears or changes, and the first frame after a gap of more than [`STALE_S`]
 //!   are a baseline: a condition already true then is latched and fires only once it has
@@ -24,7 +31,7 @@
 //! Delivery (toasts, tones, speech) is the app's: this module only says what fired.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
 pub use starorg_core::telemetry::{AlertSettings, Notifications, RuleOverride};
@@ -104,8 +111,11 @@ impl Op {
 }
 
 /// `{path, op, value}`, `{all: [...]}`, `{any: [...]}` or `{not: c}`. A `path` is a dotted
-/// frame path or a derived value: `$oxygen` (current / max), `$shield_faces_down` (faces at 0
-/// that are not tuned away), `$quantum_seen` (quantum fuel has read above 0 on this vehicle).
+/// frame path or a derived value: `$oxygen` (current / max), `$hunger` and `$thirst` (current /
+/// max clamped to 0..1; 1 is full; none while the game sends a max of 0), `$decoys` and `$noise`
+/// (countermeasures of that type, summed; none when the frame lists no such type),
+/// `$shield_faces_down` (faces at 0 that are not tuned away), `$quantum_seen` (quantum fuel has
+/// read above 0 on this vehicle).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Cond {
@@ -149,12 +159,21 @@ pub enum Trigger {
     },
     /// The boolean becomes `to`; arms again once it flips back.
     Edge { path: String, to: bool },
-    /// Every condition of `all` and one of `any` hold.
+    /// Every condition of `all` and one of `any` hold, and `not` does not.
     Composite {
         #[serde(default)]
         all: Vec<Cond>,
         #[serde(default)]
         any: Vec<Cond>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        not: Option<Box<Cond>>,
+    },
+    /// An event of one of these kinds ([`EventInput::kind`]) whose fields equal every entry of
+    /// `match`. Not evaluated on frames.
+    Event {
+        event: Vec<String>,
+        #[serde(default, rename = "match", skip_serializing_if = "BTreeMap::is_empty")]
+        matches: BTreeMap<String, Value>,
     },
 }
 
@@ -165,6 +184,7 @@ impl Trigger {
             Trigger::Transition { .. } => "transition",
             Trigger::Edge { .. } => "edge",
             Trigger::Composite { .. } => "composite",
+            Trigger::Event { .. } => "event",
         }
     }
 }
@@ -190,7 +210,8 @@ pub struct Rule {
     pub cooldown_s: f64,
     #[serde(default)]
     pub debounce_s: f64,
-    /// Toast text: `{value}`, `{pct}` (0..100), `{pct_words}`, `{value:.0f}`.
+    /// Toast text: `{value}`, `{pct}` (0..100), `{pct_words}`, `{value:.0f}`; an event rule
+    /// also `{detail}`, `{count}`, `{class}`, `{kind}`, `{text}` (the event's own fields).
     pub message: String,
     /// Short and speakable, or none.
     #[serde(default)]
@@ -235,6 +256,19 @@ pub struct Alert {
 struct RulesFile {
     rules: Vec<Rule>,
 }
+
+/// An event older than this (seconds, by its own time stamp) never fires: a Game.log read from
+/// its start, a backlog.
+pub const EVENT_MAX_AGE_S: f64 = 30.0;
+
+/// Fields a test alert of an event rule fills its text with.
+const TEST_FIELDS: [(&str, &str); 5] = [
+    ("detail", "example"),
+    ("count", "3"),
+    ("class", "example ship"),
+    ("kind", "example"),
+    ("text", "example"),
+];
 
 /// The default rules.
 pub fn defaults() -> Vec<Rule> {
@@ -356,6 +390,10 @@ fn clean(v: &Value) -> Option<Val<'_>> {
 #[derive(Debug, Default)]
 struct Derived {
     oxygen: Option<f64>,
+    hunger: Option<f64>,
+    thirst: Option<f64>,
+    decoys: Option<f64>,
+    noise: Option<f64>,
     faces_down: Option<f64>,
     quantum_seen: bool,
 }
@@ -368,6 +406,10 @@ fn resolve<'a>(frame: &'a Value, d: &Derived, path: &str) -> Option<Val<'a>> {
     if let Some(name) = path.strip_prefix('$') {
         return match name {
             "oxygen" => d.oxygen.map(Val::Num),
+            "hunger" => d.hunger.map(Val::Num),
+            "thirst" => d.thirst.map(Val::Num),
+            "decoys" => d.decoys.map(Val::Num),
+            "noise" => d.noise.map(Val::Num),
             "shield_faces_down" => d.faces_down.map(Val::Num),
             "quantum_seen" => Some(Val::Bool(d.quantum_seen)),
             _ => None,
@@ -510,6 +552,22 @@ fn plain(x: f64) -> String {
 /// Fill `{value}`, `{pct}`, `{pct_words}`, with `:.Nf` for a number of decimals. An unknown
 /// field or a missing value reads `?`; anything that is not a placeholder stays as written.
 pub fn render(template: &str, value: Option<f64>) -> String {
+    render_with(template, value, &Map::new())
+}
+
+/// An event's field as text: a string as it is, a number plainly, a boolean as `yes`/`no`.
+fn field_text(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => n.as_f64().filter(|x| x.is_finite()).map(plain),
+        Value::Bool(b) => Some(if *b { "yes" } else { "no" }.into()),
+        _ => None,
+    }
+}
+
+/// [`render`] with an event's fields for `{detail}`, `{count}`, `{class}`, `{kind}` and
+/// `{text}` (a format spec on them is ignored).
+pub fn render_with(template: &str, value: Option<f64>, fields: &Map<String, Value>) -> String {
     let pct = value.map(|v| (v.clamp(0.0, 1.0) * 100.0).round() as u32);
     let mut out = String::new();
     let mut rest = template;
@@ -534,6 +592,10 @@ pub fn render(template: &str, value: Option<f64>) -> String {
             _ => None,
         };
         let text = match (name, num) {
+            ("detail" | "count" | "class" | "kind" | "text", _) => fields
+                .get(name)
+                .and_then(field_text)
+                .unwrap_or_else(|| "?".into()),
             ("pct_words", _) => pct.map_or_else(|| "?".into(), words),
             ("value" | "pct", Some(x)) => match decimals {
                 Some(d) => format!("{x:.d$}"),
@@ -548,13 +610,19 @@ pub fn render(template: &str, value: Option<f64>) -> String {
     out.chars().take(TEXT_MAX).collect()
 }
 
-fn alert(r: &Rule, value: Option<f64>, at_ms: u64, test: bool) -> Alert {
-    let text = render(&r.message, value);
+fn alert(
+    r: &Rule,
+    value: Option<f64>,
+    fields: &Map<String, Value>,
+    at_ms: u64,
+    test: bool,
+) -> Alert {
+    let text = render_with(&r.message, value, fields);
     Alert {
         rule: r.id.clone(),
         severity: r.severity,
         text: if test { format!("TEST: {text}") } else { text },
-        speech: r.speech.as_deref().map(|s| render(s, value)),
+        speech: r.speech.as_deref().map(|s| render_with(s, value, fields)),
         sound: r.sound.clone(),
         value: value.map(|v| (v * 10_000.0).round() / 10_000.0),
         at_ms,
@@ -601,6 +669,8 @@ pub struct AlertEngine {
     quantum_seen: bool,
     /// Each face's share at full charge (its tuning), for "face down".
     face_shares: Option<Vec<f64>>,
+    /// Frame rules whose condition holds in the latest frame, in the rules' order.
+    holding: Vec<String>,
 }
 
 impl Default for AlertEngine {
@@ -689,8 +759,8 @@ fn active(
             }
             _ => (None, false, None),
         },
-        Trigger::Composite { all, any } => {
-            if all.is_empty() && any.is_empty() {
+        Trigger::Composite { all, any, not } => {
+            if all.is_empty() && any.is_empty() && not.is_none() {
                 return (None, false, None);
             }
             let a = all_of(
@@ -701,10 +771,80 @@ fn active(
                     } else {
                         any_of(any.iter().map(|c| cond(c, frame, d)))
                     },
+                    not.as_deref()
+                        .map_or(Some(true), |c| cond(c, frame, d).map(|b| !b)),
                 ]
                 .into_iter(),
             );
             (a, a == Some(false), None)
+        }
+        // Never on a frame (the frame loop skips them).
+        Trigger::Event { .. } => (None, false, None),
+    }
+}
+
+/// One event for the event rules: its kind, its own time and its typed fields.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct EventInput {
+    /// A Game.log [`crate::gamelog::EventKind`] by its serde name (`zone`, `qt_arrived`...),
+    /// or a frame's game event without `GAME_EVENT_TYPE_`, in lower case (`actor_dead`).
+    pub kind: String,
+    /// Unix seconds of the event itself; none: now.
+    pub t_s: Option<f64>,
+    /// Typed fields (`detail`, `self`, `count`, `class`, `armistice`...), matched by `match` and
+    /// filled into `{detail}`-style placeholders. Never an entity id, an address or a handle.
+    pub fields: Map<String, Value>,
+}
+
+impl EventInput {
+    /// A Game.log event: its kind, its log time and every field it carries besides `seq`,
+    /// `kind` and `t_ms` (a nested object of typed fields is lifted one level). A zone event
+    /// also says `armistice`: `true` entering one, `false` leaving one (codex's own zone
+    /// classifier, no pattern of the rule's).
+    pub fn from_log(ev: &crate::gamelog::LogEvent) -> Self {
+        let mut fields = Map::new();
+        let mut kind = String::new();
+        if let Ok(Value::Object(m)) = serde_json::to_value(ev) {
+            for (k, v) in m {
+                match (k.as_str(), v) {
+                    ("seq" | "t_ms", _) => {}
+                    ("kind", Value::String(s)) => kind = s,
+                    (_, Value::Object(inner)) => {
+                        for (ik, iv) in inner {
+                            fields.entry(ik).or_insert(iv);
+                        }
+                    }
+                    (_, v) => {
+                        fields.insert(k, v);
+                    }
+                }
+            }
+        }
+        if ev.kind == crate::gamelog::EventKind::Zone
+            && !fields.contains_key("armistice")
+            && let Some((_, _, Some(a), _)) = crate::gamelog::signals::classify_zone(&ev.detail)
+        {
+            fields.insert("armistice".into(), Value::Bool(a));
+        }
+        if let Some(d) = fields.get("detail").cloned() {
+            fields.entry("text").or_insert(d);
+        }
+        Self {
+            kind,
+            t_s: ev.t_ms.map(|t| t as f64 / 1000.0),
+            fields,
+        }
+    }
+
+    /// A frame's own game event (`GAME_EVENT_TYPE_ACTOR_DEAD` or `ACTOR_DEAD`), seen now.
+    pub fn frame(game_event: &str) -> Self {
+        let k = game_event
+            .strip_prefix("GAME_EVENT_TYPE_")
+            .unwrap_or(game_event);
+        Self {
+            kind: k.to_ascii_lowercase(),
+            t_s: None,
+            fields: Map::new(),
         }
     }
 }
@@ -720,11 +860,23 @@ impl AlertEngine {
             settle_until: f64::NEG_INFINITY,
             quantum_seen: false,
             face_shares: None,
+            holding: Vec::new(),
         }
     }
 
     pub fn rules(&self) -> &[Rule] {
         &self.rules
+    }
+
+    /// The frame rules (enabled, in scope, guard true) whose condition holds in the latest
+    /// frame, fired or not (sc-telemetry `active_now`): what is still going on.
+    pub fn active_now(&self) -> &[String] {
+        &self.holding
+    }
+
+    /// The stream went stale or stopped: nothing holds any more.
+    pub fn clear_active(&mut self) {
+        self.holding.clear();
     }
 
     /// New rules (the user changed one): every rule takes the next frame as its baseline
@@ -769,6 +921,32 @@ impl AlertEngine {
                 _ => cur,
             });
         }
+        // 1 = full; a gauge the game does not send (max 0) has no value.
+        for (name, slot) in [("hunger", &mut d.hunger), ("thirst", &mut d.thirst)] {
+            let cur = num(frame, &format!("actor.vitals.{name}.current"));
+            let mx = num(frame, &format!("actor.vitals.{name}.max"));
+            if let (Some(cur), Some(mx)) = (cur, mx)
+                && mx > 0.0
+            {
+                *slot = Some((cur / mx).clamp(0.0, 1.0));
+            }
+        }
+        // Keyed by type: only a type the frame lists gets a count.
+        if let Some(cms) = get(frame, "weapons.countermeasures").and_then(Value::as_array) {
+            for c in cms {
+                let (Some(t), Some(Val::Num(n))) = (
+                    c.get("type").and_then(Value::as_str),
+                    c.get("amount").and_then(clean),
+                ) else {
+                    continue;
+                };
+                for (slot, typ) in [(&mut d.decoys, "DECOY"), (&mut d.noise, "NOISE")] {
+                    if enum_str(t, typ) {
+                        *slot = Some(slot.unwrap_or(0.0) + n);
+                    }
+                }
+            }
+        }
         if let Some(vs) = get(frame, "vehicle.state").filter(|v| v.is_object()) {
             if num(vs, "flight.instruments.quantum_fuel").is_some_and(|q| q > 0.0) {
                 self.quantum_seen = true;
@@ -807,6 +985,7 @@ impl AlertEngine {
     /// The alerts `frame` fires at `now` (seconds), stamped `at_ms`.
     pub fn evaluate(&mut self, frame: &Value, now: f64, at_ms: u64) -> Vec<Alert> {
         if !frame.is_object() {
+            self.holding.clear();
             return Vec::new();
         }
         let vkey = get(frame, "vehicle.state")
@@ -834,7 +1013,11 @@ impl AlertEngine {
         let d = self.derive(frame);
         let settling = now < self.settle_until;
         let mut out: Vec<(usize, Alert)> = Vec::new();
+        self.holding.clear();
         for (i, (r, st)) in self.rules.iter().zip(self.state.iter_mut()).enumerate() {
+            if matches!(r.trigger, Trigger::Event { .. }) {
+                continue;
+            }
             if !r.enabled {
                 st.need_base = true;
                 st.pending = None;
@@ -859,6 +1042,9 @@ impl AlertEngine {
                 st.armed = !a;
                 st.pending = None;
                 continue;
+            }
+            if a {
+                self.holding.push(r.id.clone());
             }
             if st.need_base || settling {
                 st.need_base = false;
@@ -891,7 +1077,7 @@ impl AlertEngine {
             st.armed = false;
             st.pending = None;
             st.last_fire = now;
-            out.push((i, alert(r, value, at_ms, false)));
+            out.push((i, alert(r, value, &Map::new(), at_ms, false)));
         }
         // A stronger alert (boost empty) silences its weaker sibling in the same frame.
         let sup: HashSet<&str> = out
@@ -910,14 +1096,46 @@ impl AlertEngine {
         out.into_iter().map(|(_, a)| a).collect()
     }
 
-    /// A test alert of rule `id` (its threshold as the value), whatever its state.
+    /// The alerts event `ev` fires at `now` (Unix seconds, the clock of [`EventInput::t_s`]),
+    /// stamped `at_ms`: every enabled event rule of its kind whose `match` fields all equal the
+    /// event's, outside its cooldown. An event older than [`EVENT_MAX_AGE_S`] fires nothing.
+    pub fn evaluate_event(&mut self, ev: &EventInput, now: f64, at_ms: u64) -> Vec<Alert> {
+        if ev.kind.is_empty() || ev.t_s.is_some_and(|t| now - t > EVENT_MAX_AGE_S) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (r, st) in self.rules.iter().zip(self.state.iter_mut()) {
+            let Trigger::Event { event, matches } = &r.trigger else {
+                continue;
+            };
+            if !r.enabled || !event.contains(&ev.kind) {
+                continue;
+            }
+            if matches.iter().any(|(k, v)| ev.fields.get(k) != Some(v)) {
+                continue;
+            }
+            if now - st.last_fire < r.cooldown_s - 1e-6 {
+                continue;
+            }
+            st.last_fire = now;
+            out.push(alert(r, None, &ev.fields, at_ms, false));
+        }
+        out
+    }
+
+    /// A test alert of rule `id` (its threshold as the value; an event rule's fields read
+    /// `example`), whatever its state.
     pub fn test_alert(&self, id: &str, at_ms: u64) -> Option<Alert> {
         let r = self.rules.iter().find(|r| r.id == id)?;
         let v = match r.trigger {
             Trigger::Threshold { value, .. } => Some(value),
             _ => None,
         };
-        Some(alert(r, v, at_ms, true))
+        let fields: Map<String, Value> = TEST_FIELDS
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), Value::String((*v).to_owned())))
+            .collect();
+        Some(alert(r, v, &fields, at_ms, true))
     }
 }
 

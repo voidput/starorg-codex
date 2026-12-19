@@ -1,11 +1,17 @@
 //! StarOrg Codex desktop app: a thin Tauri 2 shell over `starorg-core` (spec 3.1, 9).
 
+pub mod bridge;
 pub mod commands;
 pub mod contract;
+pub mod deeplink;
 pub mod gpu;
 pub mod mcp;
+pub mod relay;
 pub mod telemetry;
+pub mod telemetry_hub;
 pub mod tokens;
+pub mod tray;
+pub mod uiscale;
 pub mod update;
 
 #[cfg(test)]
@@ -29,25 +35,34 @@ pub fn builder<R: tauri::Runtime>(
         ])
 }
 
+/// Background work the backend starts once this process is the app (in `setup`): a second
+/// instance, which only hands a link or a launch to the first and exits, never starts it.
+type Background = Box<dyn FnOnce() + Send>;
+
 /// The backend the app runs with: the real one over starorg-core, or the in-memory mock with
-/// the non-default `mock-backend` feature. The other values receive the native dialogs and
-/// the update opener/installer once the app exists.
+/// the non-default `mock-backend` feature. The other values receive the native dialogs, the
+/// update opener/installer and the tray icon once the app exists.
 fn backend() -> (
     BackendState,
     contract::real::DialogSlot,
     update::HostSlot,
     std::sync::Arc<contract::real::jobfeed::JobFeed>,
+    tray::TraySlot,
+    Background,
 ) {
     let slot = contract::real::DialogSlot::default();
     #[cfg(feature = "mock-backend")]
     {
         // Slow enough to see progress in the window, fast enough not to annoy.
         let b = contract::mock::MockBackend::new(std::time::Duration::from_millis(250));
+        let tray = b.tray_slot();
         (
             BackendState::new(b),
             slot,
             update::HostSlot::default(),
             Default::default(),
+            tray,
+            Box::new(|| {}),
         )
     }
     #[cfg(not(feature = "mock-backend"))]
@@ -60,31 +75,34 @@ fn backend() -> (
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
         b.log_folder_migration(&migration);
-        // Leftover extraction folders, the cache folder's cap and unfinished patch-repo
-        // previews, off the start-up path.
-        let house = b.clone();
-        let _ = std::thread::Builder::new()
-            .name("starorg-storage".into())
-            .spawn(move || {
-                house.patch_repo_housekeeping();
-                house.storage_housekeeping()
-            });
         let host = b.update_host();
         let feed = b.job_feed();
-        // "Sync automatically after game exit" (Settings -> StarOrg Tools): a cheap check
-        // every 20 s that does nothing unless that switch, the network switch and a sign-in
-        // are all on.
-        let watch = b.clone();
-        std::thread::Builder::new()
-            .name("starorg-auto-sync".into())
-            .spawn(move || {
-                loop {
-                    std::thread::sleep(std::time::Duration::from_secs(20));
-                    watch.starorg_auto_tick();
-                }
-            })
-            .expect("cannot start the StarOrg sync watcher");
-        (BackendState(b), slot, host, feed)
+        let tray = b.tray_slot();
+        let bg = b.clone();
+        let background: Background = Box::new(move || {
+            // Leftover extraction folders, the cache folder's cap and unfinished patch-repo
+            // previews, off the start-up path.
+            let house = bg.clone();
+            let _ = std::thread::Builder::new()
+                .name("starorg-storage".into())
+                .spawn(move || {
+                    house.patch_repo_housekeeping();
+                    house.storage_housekeeping()
+                });
+            // "Sync automatically after game exit" (Settings -> StarOrg Tools): a cheap
+            // check every 20 s that does nothing unless that switch, the network switch and
+            // a sign-in are all on.
+            std::thread::Builder::new()
+                .name("starorg-auto-sync".into())
+                .spawn(move || {
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(20));
+                        bg.starorg_auto_tick();
+                    }
+                })
+                .expect("cannot start the StarOrg sync watcher");
+        });
+        (BackendState(b), slot, host, feed, tray, background)
     }
 }
 
@@ -123,9 +141,24 @@ pub fn run() {
         refuse_elevated(context);
         return;
     }
-    let (state, dialogs, update_host, job_feed) = backend();
+    let (state, dialogs, update_host, job_feed, tray_slot, background) = backend();
+    // `--minimized`: start without showing the window this once (Settings -> Window).
+    let minimized = tray::minimized_flag(&std::env::args_os().collect::<Vec<_>>());
+    // Single-instance first (its docs: before any other plugin), then deep-link: a second
+    // launch (a `starorg-codex://` link, or the app started again) hands its arguments to
+    // this process and exits before `setup`. Both from Rust only, no webview permission.
+    let single = tauri_plugin_single_instance::Builder::new()
+        .callback(|app, args, _cwd| deeplink::on_second_instance(app, args));
+    // A dev build answers on its own session-bus name (Linux), so it runs next to an
+    // installed copy instead of handing everything to it.
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    let single = single.dbus_id("tools.starorg.codex.dev");
     let app = builder(tauri::Builder::default(), DiscoveryConfig::default(), state)
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(single.build())
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_dialog::init())
+        // Close and minimize to the tray, only while a switch is on and the icon is there.
+        .on_window_event(tray::on_window_event);
     // Used from Rust only (update::host); the webview has no updater permission. The key
     // comes from updater-public-key.txt, not from tauri.conf.json. Not in the Store
     // flavour: the Store updates that build, and nothing there may replace the app.
@@ -136,6 +169,8 @@ pub fn run() {
             .build(),
     );
     app.setup(move |app| {
+        // This process is the app (a second instance has exited by now).
+        background();
         dialogs.set(contract::real::TauriDialogs(app.handle().clone()));
         update_host.set(update::host::TauriUpdateHost(app.handle().clone()));
         // Every job step reaches the window, also from commands that take no progress
@@ -145,16 +180,74 @@ pub fn run() {
             use tauri::Emitter;
             let _ = handle.emit(contract::types::JOB_EVENT, p);
         }));
+        // Settings -> Window: the tray icon (only while a switch is on) and how the window
+        // starts. A read error counts as all off: the window shows as always.
+        use tauri::Manager;
+        let prefs = app
+            .state::<BackendState>()
+            .0
+            .window_settings()
+            .map(|w| w.prefs())
+            .unwrap_or_default();
+        // Settings -> Appearance -> Interface size, before the page has loaded: no visible
+        // jump at start-up. A read error counts as 100%.
+        let scale = app
+            .state::<BackendState>()
+            .0
+            .get_settings()
+            .map(|s| s.appearance.ui_scale)
+            .unwrap_or(contract::types::DEFAULT_UI_SCALE);
+        uiscale::apply(app.handle(), scale);
+        let st = tray::init(app.handle(), prefs, minimized);
+        tray_slot.set(tray::TauriTray::new(app.handle().clone(), st));
+        // The telemetry relay (crate::relay): its status goes to the window. Nothing starts
+        // here unless every condition of a share already holds (it needs a live game stream,
+        // so in practice nothing starts at launch).
+        {
+            use tauri::Emitter;
+            let b = app.state::<BackendState>().0.clone();
+            let handle = app.handle().clone();
+            b.relay_host().set_emitter(std::sync::Arc::new(
+                move |e: contract::relay::RelayEvent| {
+                    let _ = handle.emit(contract::relay::RELAY_EVENT, e);
+                },
+            ));
+            b.relay_host().set_telemetry_on(b.relay_telemetry_on());
+        }
+        // The telemetry bridge's stream with the screen closed (off by default): starts here
+        // only when Live telemetry and the bridge switch were both left on. Off the start-up
+        // path (a first stream of a build reads the schema from the exe).
+        {
+            let b = app.state::<BackendState>().0.clone();
+            // The bridge's routes read through the backend (game data, alert settings); a
+            // weak link, so the server never keeps the backend alive.
+            let weak: crate::bridge::BackendRef = std::sync::Arc::downgrade(&b) as _;
+            b.telemetry_host().bridge().attach_backend(weak);
+            let _ = std::thread::Builder::new()
+                .name("starorg-telemetry-bridge-sync".into())
+                .spawn(move || {
+                    let _ = b.telemetry_bridge_sync();
+                });
+        }
+        // The `starorg-codex://relay/join` link (crate::deeplink): the one this process was
+        // started with, later ones, and the scheme's registration for dev and portable runs.
+        // After the tray, so a link brings a window that started hidden to the front.
+        deeplink::at_setup(app.handle());
         Ok(())
     })
     .build(context)
     .expect("error while building StarOrg Codex")
     .run(|app, event| {
-        // The local MCP server (docs/mcp.md) and a live telemetry stream stop with the app.
+        // The local MCP server (docs/mcp.md), a live telemetry stream and the telemetry
+        // relay's connection stop with the app.
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             let b = app.state::<BackendState>().0.clone();
             let _ = b.set_mcp_enabled(contract::types::McpToggle { enabled: false });
+            contract::relay::RelayBackend::relay_host(b.as_ref()).shutdown();
+            // For good: the telemetry bridge's own stream and its loopback server stop too,
+            // and neither starts again.
+            b.telemetry_shutdown();
             let _ = b.telemetry_stop();
         }
     });

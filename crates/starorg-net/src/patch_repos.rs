@@ -35,7 +35,6 @@ use starorg_core::source::patch_repo::{
 };
 use std::io::Read;
 use std::time::Duration;
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 const API: &str = "https://api.github.com";
 const RAW: &str = "https://raw.githubusercontent.com";
@@ -65,12 +64,8 @@ impl GitHubPatchRepos {
     }
 
     fn build(api: &str, raw: &str, https_only: bool) -> Self {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::NativeTls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .build();
         let agent = ureq::Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(crate::tls_config())
             .https_only(https_only)
             .timeout_global(Some(Duration::from_secs(20)))
             .timeout_connect(Some(Duration::from_secs(10)))

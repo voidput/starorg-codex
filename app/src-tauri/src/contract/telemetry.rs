@@ -29,17 +29,45 @@
 //!   twice a second. "People" (another switch, off) adds the handles Game.log names, memory
 //!   only; `telemetry_people_clear` forgets them. "Shard history" (another switch, off) keeps
 //!   the shards joined in a file in the data folder and reads `logbackups/` in;
-//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good. Nothing
-//!   about any of them goes to the network.
+//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good.
+//!   "Missions" (another switch, off) follows the contracts Game.log names;
+//!   `telemetry_missions` reads them (no mission id, handle or wallet balance in it; with a
+//!   live stream it carries the session's wallet changes and contract payouts, memory only).
+//!   The runs that end are kept in a file in the data folder; `telemetry_mission_history` lists it,
+//!   `telemetry_mission_history_clear` empties it for good. `telemetry_mission_cooldowns` says
+//!   when the contracts you finished come back (computed on each call, nothing stored).
+//!   The missions view also carries the server health (step M8) and the run history's
+//!   revision; with "Missions" on, the channel's `logbackups/` are read into the run history.
+//!   Nothing about any of them goes to the network (the loopback bridge's `/api/missions`
+//!   serves only the server health).
 
 use super::types::*;
 use super::{BackendState, run};
 use serde::{Deserialize, Serialize};
+pub use starorg_telemetry::controls::{
+    ControlState as TelemetryControlState, ControlStatesView as TelemetryControlStates,
+    GroupInfo as TelemetryControlGroup,
+};
 use starorg_telemetry::frames::Frame;
+pub use starorg_telemetry::gamelog::missions::cooldowns::{
+    CooldownBasis, MissionCooldown, MissionCooldowns,
+};
+pub use starorg_telemetry::gamelog::missions::details::{
+    ContractDetails, ContractRewards, CrimeStatRange, MinutesRange, MissionJoin, MissionsIndex,
+    ReputationGain, StandingNeed,
+};
+pub use starorg_telemetry::gamelog::missions::health::{HealthLevel, ServerHealth};
+pub use starorg_telemetry::gamelog::missions::tracked::{TrackedContract, TrackedMatch};
+pub use starorg_telemetry::gamelog::missions::wallet::MissionWallet;
+pub use starorg_telemetry::gamelog::missions::{
+    ActiveMission, MissionCounts, MissionLimitBasis, MissionPlace, MissionResult, MissionRun,
+    MissionSession, MissionsView,
+};
 pub use starorg_telemetry::gamelog::{GameLogView, LeftReason, Stint as TelemetryStint};
 pub use starorg_telemetry::history::{HistoryView as TelemetryHistory, Series as TelemetrySeries};
 use starorg_telemetry::live::{LinkStatus, LiveEvent};
 pub use starorg_telemetry::record::RecordingInfo as TelemetryRecording;
+pub use starorg_telemetry::shipcaps::ShipCaps as TelemetryShipCaps;
 use starorg_telemetry::trigger::{Refusal, TriggerOutcome, TriggerableAction};
 use tauri::Emitter;
 
@@ -72,6 +100,10 @@ pub struct TelemetrySettings {
     /// Counts only with `gamelog`.
     #[serde(default)]
     pub sessions: bool,
+    /// "Missions": follow the contracts Game.log names (`telemetry_missions`); the runs that
+    /// end go into the mission run history file. Counts only with `gamelog`.
+    #[serde(default)]
+    pub missions: bool,
 }
 
 impl From<starorg_core::telemetry::Settings> for TelemetrySettings {
@@ -84,6 +116,7 @@ impl From<starorg_core::telemetry::Settings> for TelemetrySettings {
             gamelog: s.gamelog,
             people: s.people,
             sessions: s.sessions,
+            missions: s.missions,
         }
     }
 }
@@ -98,6 +131,7 @@ impl From<TelemetrySettings> for starorg_core::telemetry::Settings {
             gamelog: s.gamelog,
             people: s.people,
             sessions: s.sessions,
+            missions: s.missions,
         }
     }
 }
@@ -121,6 +155,10 @@ impl TelemetrySettings {
 
     pub fn sessions_active(&self) -> bool {
         self.gamelog_active() && self.sessions
+    }
+
+    pub fn missions_active(&self) -> bool {
+        self.gamelog_active() && self.missions
     }
 }
 
@@ -272,6 +310,22 @@ pub struct TelemetrySessions {
     pub revision: u64,
     /// `logbackups/` files still to read in while the reader runs.
     pub backfill_pending: u32,
+    /// The file could not be read or written.
+    pub error: Option<String>,
+}
+
+/// The mission run history ("Missions"), newest end first. No mission id, handle, giver,
+/// shard or amount: [`MissionRun`] rows only.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TelemetryMissionHistory {
+    pub items: Vec<MissionRun>,
+    pub max_items: u32,
+    /// The history file (shown only; `None` on the mock: memory only).
+    pub path: Option<String>,
+    /// Bumped at every change.
+    pub revision: u64,
+    /// The last Clear (wall time, Unix ms): no run that ended before it comes back.
+    pub cleared_ms: Option<i64>,
     /// The file could not be read or written.
     pub error: Option<String>,
 }
@@ -447,7 +501,14 @@ pub struct TelemetryEvent {
     pub alerts: Vec<TelemetryAlert>,
     /// The Game.log reader's whole view, sent when it changed (at most twice a second).
     pub gamelog: Option<Box<GameLogView>>,
+    /// The debounced game context of a live stream (`starorg_telemetry::context`), on its
+    /// frames and status changes, and while it has no recent frame; none in a replay.
+    pub context: Option<TelemetryContext>,
 }
+
+/// What the player is doing (`offline`, `loading`, `menu`, `onfoot`, `eva`, `pilot`,
+/// `gunner`, `crew`), the vehicle type, ship class and master mode, and since when (Unix s).
+pub type TelemetryContext = starorg_telemetry::context::ContextView;
 
 impl TelemetryEvent {
     pub fn of(session: u64, ev: LiveEvent) -> Self {
@@ -459,6 +520,7 @@ impl TelemetryEvent {
                 replay: None,
                 alerts: Vec::new(),
                 gamelog: None,
+                context: None,
             },
             LiveEvent::Frame(f) => Self {
                 session,
@@ -467,6 +529,7 @@ impl TelemetryEvent {
                 replay: None,
                 alerts: Vec::new(),
                 gamelog: None,
+                context: None,
             },
         }
     }
@@ -479,6 +542,7 @@ impl TelemetryEvent {
             replay: None,
             alerts: Vec::new(),
             gamelog: Some(Box::new(view)),
+            context: None,
         }
     }
 }
@@ -501,7 +565,7 @@ pub use starorg_telemetry::alerts::{
 pub struct TelemetryAlertRule {
     pub id: String,
     pub description: String,
-    /// `threshold`, `transition`, `edge` or `composite`.
+    /// `threshold`, `transition`, `edge`, `composite` or `event` (a Game.log or game event).
     pub kind: String,
     pub severity: AlertSeverity,
     pub scope: AlertScope,
@@ -539,6 +603,9 @@ pub struct TelemetryAlerts {
     pub recent_max: u32,
     /// A stream runs and notifications are on: frames are being checked.
     pub evaluating: bool,
+    /// Rules whose condition holds in the latest frame, fired or not (empty while nothing is
+    /// evaluated).
+    pub active: Vec<String>,
     /// Saved overrides that no longer fit a rule (skipped).
     pub warnings: Vec<String>,
 }
@@ -546,6 +613,124 @@ pub struct TelemetryAlerts {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetryAlertTestRequest {
     pub rule: String,
+}
+
+/// `telemetry_bridge_configure`: the telemetry bridge's switch and port (`[bridge]` in
+/// `config.toml`; saved). "Allow key presses from the bridge" is not part of it
+/// ([`TelemetryBridgeTriggers`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryBridgeSettings {
+    /// Serve the telemetry to programs on this PC (off by default).
+    pub enabled: bool,
+    /// The loopback port, 1024 to 65535 (not Live telemetry's own port).
+    pub port: u16,
+}
+
+/// `telemetry_bridge_triggers`: key presses from programs using the bridge
+/// (`POST /api/trigger`; `[bridge] allow_triggers` and `approved`, saved). Off and empty by
+/// default; counts only with "Allow game actions" on as well.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryBridgeTriggers {
+    /// "Allow key presses from the bridge".
+    pub allow_triggers: bool,
+    /// Dangerous actions a bridge client may press (with its own confirmation), sorted.
+    /// Every other dangerous action is refused over the bridge (`409`).
+    pub approved: Vec<String>,
+}
+
+/// Where the telemetry bridge stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryBridgeState {
+    /// The switch is off.
+    Off,
+    /// The switch is on, but Live telemetry is off or no channel carries the telemetry line.
+    Waiting,
+    /// Listening on `127.0.0.1:<port>`.
+    Listening,
+    /// Another program holds the port; the bridge stays off (never another port).
+    PortInUse,
+    /// The start failed for another reason (`error` says which).
+    Failed,
+}
+
+/// `telemetry_bridge_status`: the telemetry bridge for Settings -> Experimental.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryBridgeStatus {
+    pub settings: TelemetryBridgeSettings,
+    /// The port the bridge uses unless set otherwise (the one its clients expect).
+    pub default_port: u16,
+    pub state: TelemetryBridgeState,
+    /// Listening on this port (`state` is `listening`).
+    pub listening_port: Option<u16>,
+    /// Why it waits or failed, in plain words.
+    pub detail: Option<String>,
+    /// Programs reading the live event stream now.
+    pub streams: u32,
+    /// Key presses from the bridge (saved).
+    pub triggers: TelemetryBridgeTriggers,
+    /// "Allow game actions" in Live telemetry (key presses from the bridge need it too).
+    pub game_actions_on: bool,
+    /// The dangerous actions, sorted (the ones that can be approved).
+    pub dangerous: Vec<String>,
+}
+
+/// The Settings view of the bridge from its saved switches, the server's state and whether
+/// Live telemetry is on.
+pub fn bridge_status_view(
+    prefs: &starorg_core::config::BridgePrefs,
+    st: &crate::bridge::BridgeStatus,
+    telemetry_on: bool,
+    game_actions_on: bool,
+) -> TelemetryBridgeStatus {
+    let (state, detail) = if !prefs.enabled {
+        (TelemetryBridgeState::Off, None)
+    } else if st.port.is_some() {
+        (TelemetryBridgeState::Listening, None)
+    } else if let Some(e) = &st.error {
+        let state = if st.port_in_use {
+            TelemetryBridgeState::PortInUse
+        } else {
+            TelemetryBridgeState::Failed
+        };
+        (state, Some(e.clone()))
+    } else if !telemetry_on {
+        (
+            TelemetryBridgeState::Waiting,
+            Some("Waiting for Live telemetry to be turned on.".to_owned()),
+        )
+    } else {
+        (
+            TelemetryBridgeState::Waiting,
+            Some("Waiting for a game channel set up for Live telemetry.".to_owned()),
+        )
+    };
+    TelemetryBridgeStatus {
+        settings: TelemetryBridgeSettings {
+            enabled: prefs.enabled,
+            port: prefs.port,
+        },
+        default_port: starorg_core::config::BRIDGE_PORT,
+        state,
+        listening_port: st.port,
+        detail,
+        streams: u32::try_from(st.streams).unwrap_or(u32::MAX),
+        triggers: TelemetryBridgeTriggers {
+            allow_triggers: prefs.allow_triggers,
+            approved: approved_dangerous(&prefs.approved),
+        },
+        game_actions_on,
+        dangerous: crate::telemetry::dangerous(),
+    }
+}
+
+/// The saved approvals that name a dangerous action (anything else in the file is ignored).
+pub fn approved_dangerous(approved: &[String]) -> Vec<String> {
+    approved
+        .iter()
+        .filter(|a| starorg_telemetry::trigger::is_dangerous(a))
+        .cloned()
+        .collect()
 }
 
 /// `ok` when the build of `version` is offered, else the reason.
@@ -615,8 +800,319 @@ pub trait TelemetryBackend {
     }
     /// After a Clear: Settings > Storage measures again, Activity notes it (real backend).
     fn telemetry_sessions_cleared(&self) {}
+    /// The contracts Game.log names, open and finished (`None` while the reader does not run
+    /// or "Missions" is off). The view is memory only; open contracts with no end line for 12 hours are
+    /// dropped on read. Its `wallet` holds the session's wallet changes and payouts from live
+    /// frames (step M7), never the balance. Laid over on each call, nothing kept (step M6): the tracked contract
+    /// of the latest live frame, then details and blueprint rewards from the streamed
+    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]).
+    fn telemetry_missions(&self) -> CmdResult<Option<MissionsView>> {
+        use starorg_telemetry::gamelog::missions::tracked;
+        let host = self.telemetry_host();
+        let Some(mut v) = host.missions_view() else {
+            return Ok(None);
+        };
+        tracked::overlay(&mut v, host.tracked_contract().as_ref());
+        // Only rows with a contract name can be joined: none, no game data read at all.
+        if v.active.iter().any(|m| m.contract.is_some())
+            && let Some(j) = self.telemetry_mission_join()
+        {
+            j.index.annotate(&mut v, j.owned.as_ref());
+        }
+        Ok(Some(v))
+    }
+    /// Game data and the owned blueprints of the streamed channel for the missions view, in
+    /// process; `None` while its game data is not loaded or cached (never an extraction).
+    fn telemetry_mission_join(&self) -> Option<MissionJoin> {
+        None
+    }
+    /// Only the streamed channel's game data index (no owned blueprints), for the titles of
+    /// history rows; `None` while its game data is not loaded or cached.
+    fn telemetry_missions_index(&self) -> Option<std::sync::Arc<MissionsIndex>> {
+        None
+    }
+    /// The mission run history, newest end first (works with the reader off too). The file
+    /// keeps no title (a toast's title can name a player): each row's title is the contract's
+    /// in-game title from the streamed channel's game data, when that is loaded.
+    fn telemetry_mission_history(&self) -> CmdResult<TelemetryMissionHistory> {
+        let mut h = self.telemetry_host().mission_history();
+        if let Some(ix) = self.telemetry_missions_index() {
+            ix.fill_titles(&mut h.items);
+        }
+        Ok(h)
+    }
+    /// Forget the whole mission run history (Settings > Storage counts the file).
+    /// Fails (nothing cleared) when the file cannot be changed: a newer format, or unreadable.
+    fn telemetry_mission_history_clear(&self) -> CmdResult<TelemetryMissionHistory> {
+        let v = self.telemetry_host().clear_mission_history().map_err(|e| {
+            AppError::new(ErrorCode::Busy, format!("Mission history not cleared: {e}"))
+        })?;
+        self.telemetry_mission_history_cleared();
+        Ok(v)
+    }
+    /// After a Clear: Settings > Storage measures again, Activity notes it (real backend).
+    fn telemetry_mission_history_cleared(&self) {}
+    /// When the contracts you finished come back on the board, from your last own run of each
+    /// (docs/plans/specs/sc-telemetry-port.md, M5; `None` while the reader does not run or
+    /// "Missions" is off). Computed on each call from the run history, the open contracts, the
+    /// streamed channel's game data, the packaged timers and `[mission_cooldowns]` in
+    /// `config.toml`; nothing is stored or sent anywhere.
+    fn telemetry_mission_cooldowns(&self) -> CmdResult<Option<MissionCooldowns>> {
+        use starorg_telemetry::gamelog::missions::cooldowns;
+        let host = self.telemetry_host();
+        let Some(missions) = host.missions_view() else {
+            return Ok(None);
+        };
+        // The history file, and the fold's newest runs not written yet (one row per key,
+        // the later end wins).
+        let mut runs: std::collections::HashMap<String, MissionRun> =
+            std::collections::HashMap::new();
+        for r in host.mission_runs().into_iter().chain(missions.recent) {
+            match runs.get(&r.key) {
+                Some(have) if have.ended_ms >= r.ended_ms => {}
+                _ => {
+                    runs.insert(r.key.clone(), r);
+                }
+            }
+        }
+        let mut runs: Vec<MissionRun> = runs.into_values().collect();
+        if let Some(ix) = self.telemetry_missions_index() {
+            ix.fill_titles(&mut runs);
+        }
+        let table = cooldowns::CooldownTable::build(
+            &cooldowns::packaged(),
+            &self.telemetry_contract_timers(),
+            &self.telemetry_cooldown_overrides(),
+        );
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+        Ok(Some(cooldowns::view(&runs, &missions.active, &table, now)))
+    }
+    /// Contract timers from the streamed channel's game data, in process (empty while none
+    /// is loaded).
+    fn telemetry_contract_timers(
+        &self,
+    ) -> std::collections::BTreeMap<String, starorg_telemetry::gamelog::missions::cooldowns::Timer>
+    {
+        std::collections::BTreeMap::new()
+    }
+    /// The user's cooldown overrides, `[mission_cooldowns]` in `config.toml`.
+    fn telemetry_cooldown_overrides(
+        &self,
+    ) -> starorg_telemetry::gamelog::missions::cooldowns::Overrides {
+        starorg_telemetry::gamelog::missions::cooldowns::Overrides::new()
+    }
+    /// Every mapped action's state on the latest frame (the Actions panel polls it about once
+    /// a second while visible; it never rides on the frame event, being several times its
+    /// size). Reading only: nothing is sent to the game.
+    fn telemetry_control_states(&self) -> CmdResult<TelemetryControlStates> {
+        Ok(self
+            .telemetry_host()
+            .control_states(|class| self.telemetry_ship_caps(class)))
+    }
+    /// What game data says a ship class can do (`None`: unknown, so nothing is gated).
+    fn telemetry_ship_caps(&self, _class_name: &str) -> Option<TelemetryShipCaps> {
+        None
+    }
+    /// Every ship class the streamed channel's game data knows, sorted (the telemetry
+    /// bridge's `/api/ships`); empty while none is loaded.
+    fn telemetry_ship_classes(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The stream host of this backend.
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
+    /// `[bridge]`: the telemetry bridge's switches (off by default).
+    fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs;
+    /// Start, keep or stop the stream the telemetry bridge wants with the Live telemetry
+    /// screen closed (docs/plans/specs/sc-telemetry-port.md, D3): only while Live telemetry
+    /// and the bridge switch are both on, for the offered channel that carries the telemetry
+    /// line (the one streaming now first). A stream the screen holds is left alone: its stop
+    /// hands it over ([`crate::telemetry::TelemetryHost::detach`]). The bridge's loopback
+    /// server ([`crate::bridge`]) listens on the `[bridge]` port under the same conditions
+    /// and stops otherwise. Called after every change of either switch, after a stop and at
+    /// start-up.
+    fn telemetry_bridge_sync(&self) -> CmdResult<()> {
+        let host = self.telemetry_host();
+        if host.closed() {
+            return Ok(());
+        }
+        let st = self.telemetry_status()?;
+        let prefs = self.telemetry_bridge_prefs();
+        // A port Settings would refuse (only a hand-edited `config.toml` has one): the
+        // bridge shows as failed with the reason, and no stream runs for it. `0` never comes
+        // from `config.toml` (it reads as the default port); tests pass it so the system
+        // picks a free port.
+        let bad_port = (prefs.port != 0)
+            .then(|| bridge_port_problem(prefs.port, st.settings.port))
+            .flatten();
+        let want = st.settings.enabled && prefs.enabled;
+        let target = (want && bad_port.is_none())
+            .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
+            .flatten();
+        host.set_background(target.clone());
+        let changes = match &bad_port {
+            Some(reason) if want => host.bridge().refuse(reason),
+            _ => host.bridge().sync(target.as_ref().map(|_| prefs.port)),
+        };
+        if !changes.is_empty() {
+            self.telemetry_bridge_changed(&changes);
+        }
+        if host.attached() {
+            return Ok(());
+        }
+        let running = host.target();
+        match target {
+            // A stream run for the bridge alone goes once the bridge no longer wants it.
+            None if running.is_some() => host.stop(),
+            None => {}
+            // The bridge's channel already streams (with a schema): kept, no gap.
+            Some(t) if running.as_ref() == Some(&t) && host.schema().is_some() => {}
+            Some(t) => {
+                self.telemetry_start(t, std::sync::Arc::new(|_| {}))?;
+                if !host.detach() {
+                    // Not the stream wanted after all (a switch changed meanwhile).
+                    host.stop();
+                }
+            }
+        }
+        Ok(())
+    }
+    /// The bridge server started, stopped or failed to start (the real backend notes it in
+    /// Activity; nothing per request or stream tick).
+    fn telemetry_bridge_changed(&self, _changes: &[crate::bridge::BridgeChange]) {}
+    /// Save `[bridge]` (the whole section; the caller keeps the fields it does not change).
+    fn telemetry_bridge_save(&self, prefs: starorg_core::config::BridgePrefs) -> CmdResult<()>;
+    /// The telemetry bridge's switch, port and state for Settings (polled while shown).
+    fn telemetry_bridge_status(&self) -> CmdResult<TelemetryBridgeStatus> {
+        let prefs = self.telemetry_bridge_prefs();
+        let st = self.telemetry_host().bridge().status();
+        let settings = self.telemetry_status()?.settings;
+        Ok(bridge_status_view(
+            &prefs,
+            &st,
+            settings.enabled,
+            settings.triggers_active(),
+        ))
+    }
+    /// "Allow game actions" with Live telemetry on (the gate's switch). The real backend
+    /// reads its saved settings without looking at any `USER.cfg`.
+    fn telemetry_triggers_active(&self) -> bool {
+        self.telemetry_status()
+            .is_ok_and(|s| s.settings.triggers_active())
+    }
+    /// Save "Allow key presses from the bridge" and the approved dangerous actions (the
+    /// bridge's switch and port stay as saved). An approval that is not a dangerous action
+    /// refuses the whole request. Activity notes what changed (action names only).
+    fn telemetry_bridge_triggers(
+        &self,
+        req: TelemetryBridgeTriggers,
+    ) -> CmdResult<TelemetryBridgeStatus> {
+        if let Some(bad) = req
+            .approved
+            .iter()
+            .find(|a| !starorg_telemetry::trigger::is_dangerous(a))
+        {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                format!(
+                    "Only dangerous actions need approving; \"{}\" is not one of them.",
+                    bad.chars().take(64).collect::<String>()
+                ),
+            ));
+        }
+        let mut approved = req.approved;
+        approved.sort_unstable();
+        approved.dedup();
+        let old = self.telemetry_bridge_prefs();
+        let prefs = starorg_core::config::BridgePrefs {
+            allow_triggers: req.allow_triggers,
+            approved: approved.clone(),
+            ..old.clone()
+        };
+        self.telemetry_bridge_save(prefs)?;
+        if old.allow_triggers != req.allow_triggers {
+            self.telemetry_bridge_activity(
+                if req.allow_triggers {
+                    "Telemetry bridge: key presses from programs on this PC allowed"
+                } else {
+                    "Telemetry bridge: key presses from programs on this PC turned off"
+                },
+                false,
+            );
+        }
+        let before = approved_dangerous(&old.approved);
+        if before != approved {
+            let list = if approved.is_empty() {
+                "none".to_owned()
+            } else {
+                approved.join(", ")
+            };
+            self.telemetry_bridge_activity(
+                &format!("Telemetry bridge: dangerous actions approved: {list}"),
+                false,
+            );
+        }
+        self.telemetry_bridge_status()
+    }
+    /// One line for Activity from the telemetry bridge (a key press request, refusals
+    /// included; a change of its key-press settings). `warn` for a refusal. The real and
+    /// the mock backend log it; nothing per GET or stream tick.
+    fn telemetry_bridge_activity(&self, _line: &str, _warn: bool) {}
+    /// A key press from a bridge client, through the same gate as the Live telemetry
+    /// screen's (switch, allowlist, hold, in flight, debounce). `confirmed` only for a
+    /// dangerous action the user approved and the client confirmed. Mock and replay never
+    /// reach the game (the synthetic stream answers itself; a replay has no game).
+    fn telemetry_bridge_press(
+        &self,
+        action: &str,
+        hold_ms: Option<u32>,
+        confirmed: bool,
+    ) -> TelemetryTriggerResult {
+        let on = self.telemetry_triggers_active();
+        self.telemetry_host()
+            .trigger(action, hold_ms, confirmed, on)
+    }
+    /// Save the bridge's switch and port, then start, move or stop the server to match.
+    /// "Allow key presses from the bridge" stays as saved.
+    fn telemetry_bridge_configure(
+        &self,
+        req: TelemetryBridgeSettings,
+    ) -> CmdResult<TelemetryBridgeStatus> {
+        let st = self.telemetry_status()?;
+        if let Some(problem) = bridge_port_problem(req.port, st.settings.port) {
+            return Err(AppError::new(ErrorCode::Invalid, problem));
+        }
+        let prefs = starorg_core::config::BridgePrefs {
+            enabled: req.enabled,
+            port: req.port,
+            ..self.telemetry_bridge_prefs()
+        };
+        self.telemetry_bridge_save(prefs)?;
+        self.telemetry_bridge_sync()?;
+        self.telemetry_bridge_status()
+    }
+    /// The app quits: the stream stops for good and the bridge starts nothing any more.
+    fn telemetry_shutdown(&self) {
+        self.telemetry_host().shutdown();
+    }
+}
+
+/// Why `port` cannot be the bridge's (`None`: it can): below 1024, or Live telemetry's own
+/// port (`live_port`, the one the game listens on). Checked when Settings saves the port and
+/// again whenever the bridge would start, for a port typed into `config.toml` by hand.
+pub fn bridge_port_problem(port: u16, live_port: u16) -> Option<String> {
+    if port < 1024 {
+        return Some(format!(
+            "Port {port} cannot be used for the bridge. Choose a bridge port from 1024 to 65535."
+        ));
+    }
+    (port == live_port).then(|| {
+        format!(
+            "Port {port} is the one Live telemetry gives the game. Choose another port for the \
+             bridge."
+        )
+    })
 }
 
 macro_rules! telemetry_commands {
@@ -651,6 +1147,14 @@ telemetry_commands! {
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
     telemetry_sessions_clear() -> TelemetrySessions;
+    telemetry_missions() -> Option<MissionsView>;
+    telemetry_mission_history() -> TelemetryMissionHistory;
+    telemetry_mission_history_clear() -> TelemetryMissionHistory;
+    telemetry_mission_cooldowns() -> Option<MissionCooldowns>;
+    telemetry_control_states() -> TelemetryControlStates;
+    telemetry_bridge_status() -> TelemetryBridgeStatus;
+    telemetry_bridge_configure(req: TelemetryBridgeSettings) -> TelemetryBridgeStatus;
+    telemetry_bridge_triggers(req: TelemetryBridgeTriggers) -> TelemetryBridgeStatus;
 }
 
 /// The stream's events go to the window as [`TELEMETRY_EVENT`].
@@ -706,4 +1210,12 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_people_clear",
     "telemetry_sessions",
     "telemetry_sessions_clear",
+    "telemetry_missions",
+    "telemetry_mission_history",
+    "telemetry_mission_history_clear",
+    "telemetry_mission_cooldowns",
+    "telemetry_control_states",
+    "telemetry_bridge_status",
+    "telemetry_bridge_configure",
+    "telemetry_bridge_triggers",
 ];

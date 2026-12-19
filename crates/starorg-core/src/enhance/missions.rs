@@ -6,7 +6,7 @@ use super::owned::{BlueprintRef, Owned, OwnedBlueprints};
 use super::profile::{Mission, em};
 use super::{Category, Engine, Payload, items, stock_name, tags};
 use crate::ini::fold_key;
-use crate::model::{Blueprint, Contract, GameData, loc_key};
+use crate::model::{Blueprint, Contract, GameData, Wait, loc_key};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// `N` or `A–B` over the values present; `None` when there are none.
@@ -26,6 +26,54 @@ fn chance(c: &Contract) -> Option<f64> {
         .iter()
         .map(|r| r.chance.unwrap_or(1.0))
         .reduce(f64::max)
+}
+
+/// Minutes as days, hours and minutes: `5 min`, `1 h`, `1 h 45 min`, `2 d`, `7 d`.
+fn duration(minutes: f64) -> String {
+    let total = minutes.round().max(0.0) as u64;
+    let (d, h, m) = (total / 1440, total % 1440 / 60, total % 60);
+    let mut parts = Vec::new();
+    if d > 0 {
+        parts.push(format!("{d} d"));
+    }
+    if h > 0 {
+        parts.push(format!("{h} h"));
+    }
+    if m > 0 || parts.is_empty() {
+        parts.push(format!("{m} min"));
+    }
+    parts.join(" ")
+}
+
+/// A wait with its spread: `1 h`, `5 ± 2 min` (both under an hour), `1 h ± 5 min`.
+fn wait_text(w: Wait) -> String {
+    if w.variation <= 0.0 {
+        duration(w.minutes)
+    } else if w.minutes < 60.0 && w.variation < 60.0 {
+        format!("{} ± {}", int(w.minutes), duration(w.variation))
+    } else {
+        format!("{} ± {}", duration(w.minutes), duration(w.variation))
+    }
+}
+
+/// The shortest and longest of the waits: `15 min–1 h`; one text when they read the same.
+fn wait_range(waits: impl IntoIterator<Item = Wait>) -> Option<String> {
+    let v: Vec<Wait> = waits.into_iter().collect();
+    let lo = v
+        .iter()
+        .copied()
+        .min_by(|a, b| a.minutes.total_cmp(&b.minutes))?;
+    let hi = v
+        .iter()
+        .copied()
+        .max_by(|a, b| a.minutes.total_cmp(&b.minutes))?;
+    Some(if v.iter().all(|w| *w == lo) {
+        wait_text(lo)
+    } else if duration(lo.minutes) == duration(hi.minutes) {
+        duration(lo.minutes)
+    } else {
+        format!("{}–{}", duration(lo.minutes), duration(hi.minutes))
+    })
 }
 
 /// Difficulty words of contract debug names, in difficulty order, with the text shown.
@@ -814,8 +862,13 @@ pub fn description_body(
         };
         // A standing the contract requires but whose name does not resolve is "not known",
         // never "none" (that reads as no requirement).
+        // The reputation the standing starts at goes with its name; none at 0.
+        let with_rep = |min: f64, name: &str| match min > 0.0 {
+            true => format!("{name}, {} rep", int(min)),
+            false => name.to_string(),
+        };
         let req_name = |c: &Contract| match standing(c) {
-            Some((_, n)) => Some(n.to_string()),
+            Some((min, n)) => Some(with_rep(min, n)),
             None => c.min_standing.as_ref().map(|_| "not known".to_string()),
         };
         if group.iter().any(|c| standing(c).is_some()) {
@@ -827,12 +880,51 @@ pub fn description_body(
                     label("Requires"),
                     inline(&vs.values, m.max_list)
                 ));
-            } else if let Some((_, name)) = group
+            } else if let Some((min, name)) = group
                 .iter()
                 .filter_map(|c| standing(c))
                 .min_by(|a, b| a.0.total_cmp(&b.0))
             {
-                d.push(format!("{} {name}", label("Requires")));
+                d.push(format!("{} {}", label("Requires"), with_rep(min, name)));
+            }
+        }
+        // The crime-stat range the contract is offered in: `up to 2`, or `1–5`.
+        let crime_text = |min: f64, max: f64| match min > 0.0 {
+            true => format!("{}–{}", int(min), int(max)),
+            false => format!("up to {}", int(max)),
+        };
+        let crime = |c: &Contract| c.crime_stat.map(|s| crime_text(s.min, s.max));
+        let vs = per_variant(group, lk, None, crime);
+        note(&vs, values_of(&crime));
+        if let Some(vs) = vs {
+            d.push(format!(
+                "{} {}",
+                label("CrimeStat"),
+                inline(&vs.values, m.max_list)
+            ));
+        } else {
+            let stats = || group.iter().filter_map(|c| c.crime_stat);
+            let min = stats().map(|s| s.min).reduce(f64::min);
+            let max = stats().map(|s| s.max).reduce(f64::max);
+            if let (Some(min), Some(max)) = (min, max) {
+                d.push(format!("{} {}", label("CrimeStat"), crime_text(min, max)));
+            }
+        }
+        // Cooldown: the wait after completing it. Respawn: until the offer is generated again.
+        type WaitOf = fn(&Contract) -> Option<Wait>;
+        let waits: [(&str, WaitOf); 2] = [("Cooldown", |c| c.cooldown), ("Respawn", |c| c.respawn)];
+        for (name, of) in waits {
+            let text = |c: &Contract| of(c).map(wait_text);
+            let vs = per_variant(group, lk, None, text);
+            note(&vs, values_of(&text));
+            if let Some(vs) = vs {
+                d.push(format!(
+                    "{} {}",
+                    label(name),
+                    inline(&vs.values, m.max_list)
+                ));
+            } else if let Some(w) = wait_range(group.iter().filter_map(|c| of(c))) {
+                d.push(format!("{} {w}", label(name)));
             }
         }
         let mut kinds = Vec::new();

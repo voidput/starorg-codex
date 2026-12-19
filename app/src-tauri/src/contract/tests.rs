@@ -308,6 +308,7 @@ fn samples() -> Value {
         .into_iter()
         .chain(super::tests_loot::loot_samples())
         .chain(super::tests_loot::wikelo_samples())
+        .chain(super::tests_relay::relay_samples())
     {
         v[k] = x;
     }
@@ -323,6 +324,16 @@ fn samples() -> Value {
     for (k, x) in patch_repo_samples() {
         v[k] = x;
     }
+    let w = MockBackend::default();
+    v["window_settings"] = json!(w.window_settings().unwrap());
+    v["set_window_settings"] = json!(
+        w.set_window_settings(WindowSettingsRequest {
+            close_to_tray: true,
+            minimize_to_tray: false,
+            start_minimized: true,
+        })
+        .unwrap()
+    );
     v
 }
 
@@ -511,6 +522,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::Telemetry,
             StorageAreaId::TelemetryRecordings,
             StorageAreaId::TelemetrySessions,
+            StorageAreaId::TelemetryMissions,
             StorageAreaId::Backups,
         ]
     );
@@ -545,10 +557,60 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
         .find(|a| a.id == StorageAreaId::TelemetrySessions)
         .unwrap();
     assert!(!sessions.in_cache && sessions.files == 1);
+    let missions = s
+        .areas
+        .iter()
+        .find(|a| a.id == StorageAreaId::TelemetryMissions)
+        .unwrap();
+    assert!(
+        !missions.in_cache && missions.files == 0,
+        "nothing written yet"
+    );
     assert_eq!(
         s.total_bytes,
-        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes
+        s.cache_bytes + backups.bytes + recs.bytes + sessions.bytes + missions.bytes
     );
+}
+
+#[test]
+fn window_settings_are_off_by_default_and_round_trip_on_the_mock() {
+    let b = MockBackend::default();
+    let s = b.window_settings().unwrap();
+    assert!(!s.close_to_tray && !s.minimize_to_tray && !s.start_minimized);
+    // No window in tests: an empty tray slot counts as available.
+    assert!(s.tray_available);
+    let req = WindowSettingsRequest {
+        close_to_tray: false,
+        minimize_to_tray: true,
+        start_minimized: false,
+    };
+    let s = b.set_window_settings(req).unwrap();
+    assert!(s.minimize_to_tray && !s.close_to_tray && !s.start_minimized);
+    assert_eq!(b.window_settings().unwrap(), s);
+}
+
+#[test]
+fn ui_scale_defaults_to_100_takes_the_steps_and_refuses_the_rest() {
+    // Saved settings from before the key: 100%.
+    let old =
+        json!({"theme": "dark", "accent": "cyan", "palette": "void", "reduce_effects": false});
+    let a: Appearance = serde_json::from_value(old).unwrap();
+    assert_eq!(a.ui_scale, DEFAULT_UI_SCALE);
+    assert_eq!(ui_scale_or_default(130), 100);
+    assert_eq!(ui_scale_or_default(175), 175);
+    let b = MockBackend::default();
+    let mut s = b.get_settings().unwrap();
+    assert_eq!(s.appearance.ui_scale, 100);
+    for p in UI_SCALES {
+        s.appearance.ui_scale = p;
+        assert_eq!(b.save_settings(s.clone()).unwrap().appearance.ui_scale, p);
+    }
+    for p in [0, 79, 1001, 120, 300] {
+        s.appearance.ui_scale = p;
+        let e = b.save_settings(s.clone()).unwrap_err();
+        assert_eq!(e.code, ErrorCode::Invalid);
+    }
+    assert_eq!(b.get_settings().unwrap().appearance.ui_scale, 200);
 }
 
 #[test]
@@ -1522,7 +1584,8 @@ fn ts_client_lists_every_command() {
             src.contains(&format!("$crate::contract::{name},"))
                 || src.contains(&format!("$crate::contract::dev::{name},"))
                 || src.contains(&format!("$crate::contract::assets::{name},"))
-                || src.contains(&format!("$crate::contract::telemetry::{name},")),
+                || src.contains(&format!("$crate::contract::telemetry::{name},"))
+                || src.contains(&format!("$crate::contract::relay::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -2597,12 +2660,19 @@ fn preview_shows_marker_colours_and_the_colour_test() {
         .into_iter()
         .find(|i| i.key == key)
     };
+    // Recommended colours the [Owned] marker (owned_em 4, as in the core preset).
+    let desc = get(&p, "mission_DescSYN_Recovery").unwrap();
+    assert!(
+        desc.result
+            .contains("\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n")
+    );
+    assert!(get(&p, "mG_ContractsMgr_Select").is_none());
+    p.mission.owned_em = 0;
     let desc = get(&p, "mission_DescSYN_Recovery").unwrap();
     assert!(
         desc.result
             .contains("\\n- Sample Rifle [Owned]\\n- Sample Pistol\\n")
     );
-    assert!(get(&p, "mG_ContractsMgr_Select").is_none());
     p.mission.owned_em = 4;
     p.mission.missing_marker = true;
     p.mission.missing_em = 2;

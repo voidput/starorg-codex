@@ -37,6 +37,9 @@ pub struct Profile {
     /// `@item_Desc…` key (spec missing-names). Adds keys; only placeholder stock lines are
     /// replaced.
     pub missing_names: bool,
+    /// `Self-repair: 91s` in component and ship weapon stat blocks: the seconds one self-repair takes. On
+    /// in Recommended and Everything, off in Minimal. (In the name it is the tag element `repair`.)
+    pub repair_time: bool,
     /// Stat lines switched off, as `<category>.<line>` (e.g. `ships.boost`, `components.signatures`).
     pub lines_off: BTreeSet<String>,
     /// "Stats above prose" (spec 5.1).
@@ -104,7 +107,8 @@ pub struct Tags {
 #[serde(default, deny_unknown_fields)]
 pub struct TagStyle {
     pub enabled: bool,
-    /// Element names in order. Components: `class`, `size`, `grade`. Ship weapons:
+    /// Element names in order. Components: `class`, `size`, `grade`, and the optional
+    /// `repair` (self-repair seconds, in no preset). Ship weapons:
     /// `damage`, `size`. Missiles: `tracking`, `size`.
     pub elements: Vec<String>,
     /// Style per element: `short`, `medium` or `long`; elements not listed are `medium`.
@@ -254,6 +258,7 @@ impl Default for Profile {
             obtain_shops: false,
             obtain_prices: false,
             missing_names: true,
+            repair_time: true,
             lines_off: BTreeSet::new(),
             stats_above: false,
             header: "--- STATS ---".into(),
@@ -302,6 +307,7 @@ impl Profile {
             missions: false,
             quest_hints: false,
             obtain_mode: ObtainMode::Short,
+            repair_time: false,
             ..Self::default()
         }
     }

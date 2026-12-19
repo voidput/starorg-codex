@@ -161,9 +161,20 @@ fn contracts_blueprints_reputation() {
     let (gd, _) = fixture_gamedata();
     assert_eq!(
         gd.contracts.len(),
-        5,
-        "two here, one of the hauling generator, two of the spawn generator"
+        6,
+        "two here, two of the hauling generator (one an intro contract), two of the spawn generator"
     );
+    let intro = gd
+        .contracts
+        .iter()
+        .find(|c| c.debug_name == "TEST_Contract_Haul_Intro")
+        .unwrap();
+    assert!(intro.intro, "read from introContracts");
+    assert_eq!(intro.item_rewards[0].amount, 2.0);
+    let stat = intro
+        .crime_stat
+        .expect("the handler's crime-stat prerequisite");
+    assert_eq!((stat.min, stat.max), (0.0, 2.0));
     let easy = gd
         .contracts
         .iter()
@@ -174,6 +185,22 @@ fn contracts_blueprints_reputation() {
     assert_eq!(easy.description_key.as_deref(), Some("@TEST_shared_desc"));
     assert_eq!(easy.description_from, Some(KeySource::Generator));
     assert!(easy.once_only && easy.chain);
+    // The contract's own time over the handler's 5, with the handler's variation.
+    let cooldown = easy.cooldown.expect("HasPersonalCooldown of the handler");
+    assert_eq!((cooldown.minutes, cooldown.variation), (60.0, 5.0));
+    let respawn = easy.respawn.expect("generationParams.respawnTime");
+    assert_eq!((respawn.minutes, respawn.variation), (5.0, 2.0));
+    let phase2 = gd
+        .contracts
+        .iter()
+        .find(|c| c.debug_name == "TEST_Contract_Phase2")
+        .unwrap();
+    assert_eq!(
+        phase2.cooldown, None,
+        "HasPersonalCooldown overridden to false"
+    );
+    assert_eq!(phase2.respawn, None, "a respawn time of 0 is no wait");
+    assert_eq!(intro.cooldown, None, "its handler has no personal cooldown");
     assert_eq!(easy.reputation_gain(), Some(150.0));
     assert_eq!(easy.failure_penalty(), Some(-1000.0));
     assert_eq!(easy.blueprint_rewards[0].pool, "BP_MISSIONREWARD_TEST");

@@ -1,5 +1,5 @@
 {
-  "schema": 7,
+  "schema": 10,
   "build": null,
   "datacore": null,
   "components": [
@@ -512,6 +512,14 @@
       "descriptionKey": "@TEST_shared_desc",
       "descriptionFrom": "generator",
       "onceOnly": true,
+      "cooldown": {
+        "minutes": 60.0,
+        "variation": 5.0
+      },
+      "respawn": {
+        "minutes": 5.0,
+        "variation": 2.0
+      },
       "chain": true,
       "difficulty": "general",
       "blueprintRewards": [
@@ -561,6 +569,33 @@
       "id": "c-haul",
       "titleKey": "@TEST_haul_title",
       "titleFrom": "contract",
+      "crimeStat": {
+        "min": 0.0,
+        "max": 2.0
+      },
+      "systems": [
+        "Pyro"
+      ]
+    },
+    {
+      "generator": "TEST_HaulGenerator",
+      "handler": "TEST_Haul_Handler",
+      "debugName": "TEST_Contract_Haul_Intro",
+      "id": "c-haul-intro",
+      "titleKey": "@TEST_haul_title",
+      "titleFrom": "contract",
+      "itemRewards": [
+        {
+          "item": "TEST_QuestChip",
+          "nameKey": "@item_NameTEST_QuestChip",
+          "amount": 2.0
+        }
+      ],
+      "crimeStat": {
+        "min": 0.0,
+        "max": 2.0
+      },
+      "intro": true,
       "systems": [
         "Pyro"
       ]

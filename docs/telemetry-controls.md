@@ -1,0 +1,82 @@
+---
+title: Live telemetry control states
+tags: [docs]
+updated: 2026-12-18
+---
+
+# Live telemetry control states
+
+What the Actions panel shows next to an action ("Gear · DOWN"), where it comes from and what
+differs from sc-telemetry, the tool it was ported from (same owner, MIT; `sctelemetry/controlstate.py`,
+`shipcaps.py`, `data/action_state_map.json` and `docs/telemetry/action-state-map.md` at commit
+`9d74f91`). Code: `crates/starorg-telemetry/src/controls/` (map, resolver, tests),
+`crates/starorg-telemetry/data/action_state_map.json` (the map, byte for byte),
+`crates/starorg-telemetry/src/shipcaps.rs` (ship capabilities), the `telemetry_control_states`
+command (`app/src-tauri/src/contract/telemetry.rs`) and
+`app/src/components/telemetry/ActionsPanel.svelte`.
+
+## The map
+
+`action_state_map.json` links each triggerable action to the telemetry field its state shows:
+35 groups, 100 mapped actions, 25 stateless patterns (actions with no state, such as emotes, eject
+or `v_salvage_*`). A group has a dotted `path` into the frame (or `path_by_master` per NAV/SCM, an
+`alt_path` fallback), a `kind` and its actions, each `toggle`, `on`, `off`, `cycle`, `show` or
+`{active_when}`.
+
+| Kind | Reads | Shows |
+|---|---|---|
+| `bool` | true / false (`invert` flips) | the group's labels, `OFF` / `ON` by default |
+| `enum` | an enum name minus its prefix | the label for the key, `on` lists the keys that count as on |
+| `availability` | `{enabled, active}` | `ON` (active), `ARMED` (enabled only), `OFF` |
+| `annunciator` | `ANNUNCIATOR_STATE_*` | `NOM`, `MINOR`, `MINOR!` (warn), `MAJOR`, `MAJOR!` (crit) |
+| `value` | a number (the game's FLT_MAX means absent) | `format`, e.g. `peak 12.3 G` |
+| `any_bool` | `weapons[*].ready_to_fire` | `GUNS` / `NOT GUNS` |
+
+`caution` marks the state the pilot normally does not want: gear down (not while landed:
+`caution_unless`), doors open, door locks off, G-safe off, ship, shield, thruster or weapon
+power off. Only the field of `v_lights` was confirmed live as reacting to its action; 15 groups
+are `verified` (their field was seen changing in recordings), 20 are not.
+
+## What a button shows
+
+Resolved in Rust from the latest frame (live or replay), asked for by the panel about once a
+second while it is on screen; never sent with each frame (the list is several times a frame's
+size). Reading a state never presses anything.
+
+- The text is always there: `Group · STATE`. The colour adds to it and follows caution, not
+  on/off: amber with a warning icon for a state the pilot does not want, red for a `MAJOR`
+  annunciator, plain for the rest.
+- Resolution order: no frame for over 3 s reads `NO DATA`; no vehicle `NO SHIP`; a mode game data
+  says the ship lacks `NO MINING` (and the like); a field the frame does not carry `N/A` (neutral,
+  never a warning); else the state.
+- `?` after the state marks a group not yet seen changing in game; the legend line explains it.
+- Operator modes (`v_set_mining_mode`, salvage, refuel, scan, quantum, guns): the game answers OK
+  even on a hull without the hardware, so game data labels them. The label is information only:
+  the button stays pressable (game data can be stale, a loadout changed).
+- A press shows its answer on the chip for 1.5 s (`SENT`, `TOO SOON`, `REFUSED`, the game's
+  status). `FAILED` on a group with a known issue (doors, door locks) reads `UNSUPPORTED`, and that
+  group shows `N/A` for this ship class until Refresh.
+- A line under the action carries the group's known issue and note, and the capability text,
+  so touch users see what a tooltip would say.
+
+## Ship capabilities
+
+From the streamed channel's game data already in memory (`shipcaps::derive`): mining (a mining
+laser or a mining role), salvage and refuel (role), tractor, guns (a gun or a turret), scan
+(radar), quantum, quantum enforcement, EMP, missiles (racks), cargo and its SCU. Variants that
+share a class are merged (a capability counts if either has it). The class is the telemetry
+`class_name`, the record name minus `EntityClassDefinition.`. Only game data already read or
+cached is used: no extraction for this, no file of its own, no environment variable, no download.
+Without game data for the class nothing is labelled.
+
+## What differs from sc-telemetry
+
+- One resolver, in Rust, for the app (and later the bridge). The source's JavaScript emulation
+  layer is not ported; parity with the OpenDeck plugin's `actionstate.js` is held by golden
+  vectors generated once from it (`controls/golden.json`, 11 frames x 2 capability sets) and
+  number-format cases pinned as tests (`12.25` -> `peak 12.3 G`, `-0.04` -> `0`, `2.45` -> `2.5`).
+- Capabilities: no file candidates, mtime polling, cache file or hub download; no salvage
+  dataset list and no upstream `capabilities` object (the app's ship model has neither).
+- All 35 groups ship, the unverified ones with the `?` marker (not only the verified ones).
+- The dangerous list gained `v_jettison_volatile_cargo` (9 actions, as in the source). It stays
+  separate from the stateless list: the two overlap but mean different things.

@@ -53,6 +53,20 @@ fn script(people: bool) -> Vec<(i64, String)> {
                 .into(),
         ),
         (
+            890,
+            "[Notice] <CHubClient> connected - status[0] [Team_GameServices][Login]".into(),
+        ),
+        (
+            885,
+            "[Notice] <CHubClient> [LegacyLoginQueue] {READY} LoginQueue[0] [Team_GameServices][Login]"
+                .into(),
+        ),
+        (
+            882,
+            "[Notice] <CLoginSession> [CompleteAuthentication] {success} Fully authenticated : handle[TestPilot_Self] hub[1] in 3.25s [Team_GameServices][Login]"
+                .into(),
+        ),
+        (
             880,
             "[Notice] <Legacy login response> [CIG-net] User Login Success - Handle[TestPilot_Self] - Time[1] [Team_GameServices][Login]"
                 .into(),
@@ -64,6 +78,13 @@ fn script(people: bool) -> Vec<(i64, String)> {
         ),
         (840, "Loading screen for Stanton : Mock closed after 12.0 seconds".into()),
         (830, "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into()),
+        // Into the seat and out again at the pad: Game.log's own-ship source (route lines are
+        // only a hint for the telemetry vehicle).
+        (
+            820,
+            "[Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [1] releasing control token for 'AEGS_Gladius_000000000001' [1] [Team_CoreGameplayFeatures][Vehicle]"
+                .into(),
+        ),
         (800, hud("Entered Monitored Space")),
         (790, hud("Entering Armistice Zone - Combat Prohibited")),
         (700, nav("DRAK_Cutlass_Black_000000000011")),
@@ -178,4 +199,77 @@ pub fn ambient_line(i: u64, now_ms: i64) -> String {
         )),
     };
     format!("<{}> {body}", iso(now_ms))
+}
+
+/// Synthetic mission lines for the missions fold (`[experimental] telemetry_missions`), the
+/// last one at `now_ms`, to fold after [`session_lines`]: one contract completed, one shared
+/// by someone else and completed, one still open. Fake mission ids and handles only.
+pub fn mission_lines(now_ms: i64) -> Vec<String> {
+    const A: &str = "00000000-0000-4000-8000-00000000000a";
+    const B: &str = "00000000-0000-4000-8000-00000000000b";
+    const C: &str = "00000000-0000-4000-8000-00000000000c";
+    let toast = |text: &str, mid: &str, oid: &str| {
+        format!(
+            "[Notice] <SHUDEvent_OnNotification> Added notification \"{text}: \" [3] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [{oid}] [Team_CoreGameplayFeatures][Missions]"
+        )
+    };
+    let marker = |mid: &str, contract: &str| {
+        format!(
+            "[Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [{mid}], generator name [Mock_Generator], contract [{contract}], contractDefinitionId[mock], objectiveId [mock] [Team_CoreGameplayFeatures][Missions]"
+        )
+    };
+    let comms = |mid: &str, giver: &str, kind: &str| {
+        format!(
+            "[Notice] <CommsNotifications> SendCommsNotification +Missions.Organization.Mock.{giver},Missions.MissionType.{kind},Missions.CommsNotifications.MissionAccept - [mock] - Mission: [{mid}], Player: TestPilot_Self[1] [Team_CoreGameplayFeatures][Missions]"
+        )
+    };
+    let upsert = |mid: &str, oid: &str, state: &str| {
+        format!(
+            "[Notice] <ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id {mid} - objective_id {oid} - state MISSION_OBJECTIVE_STATE_{state} - created 1 - flags=ShowInLog [Team_CoreGameplayFeatures][Missions]"
+        )
+    };
+    let end = |mid: &str, ct: &str| {
+        format!(
+            "[Notice] <EndMission> Ending mission for player. MissionId[{mid}] Player[TestPilot_Self] PlayerId[1] CompletionType[{ct}] Reason[Mission Ended] [Team_CoreGameplayFeatures][Missions]"
+        )
+    };
+    let inventory = |result: &str| {
+        format!(
+            "[Notice] <Player Inventory Request Complete> Request[1] for 'TestPilot_Self' [1] Type[Store] Result[{result}] Item[0] [Team_CoreGameplayFeatures][Inventory]"
+        )
+    };
+    let v: Vec<(i64, String)> = vec![
+        (700, toast("Contract Accepted:  Mock Delivery Run", A, "")),
+        (700, marker(A, "Mock_Delivery_Easy_3")),
+        (700, comms(A, "Hauler", "Delivery")),
+        (
+            690,
+            toast("New Objective: Pick up the crates", A, "mock_o1"),
+        ),
+        (690, upsert(A, "mock_o1", "COMPLETED")),
+        (690, upsert(A, "mock_o2", "INPROGRESS")),
+        (520, inventory("Succeed")),
+        (500, end(A, "Complete")),
+        (460, toast("Contract Shared:  Mock Bounty", B, "")),
+        (455, toast("Contract Accepted:  Mock Bounty", B, "")),
+        (455, marker(B, "Mock_Bounty_Medium_1")),
+        (455, comms(B, "Security", "Bounty")),
+        (300, end(B, "Complete")),
+        (
+            200,
+            toast(
+                "Contract Accepted:  <EM4>[BP]</EM4> Mock Salvage Job",
+                C,
+                "",
+            ),
+        ),
+        (200, marker(C, "Mock_Salvage_Easy_0")),
+        (200, comms(C, "Salvage", "Salvage")),
+        (190, toast("New Objective: Reach the wreck", C, "mock_o3")),
+        (190, upsert(C, "mock_o3", "INPROGRESS")),
+        (120, inventory("Failed")),
+    ];
+    v.into_iter()
+        .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
+        .collect()
 }

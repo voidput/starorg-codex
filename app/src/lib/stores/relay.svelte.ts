@@ -1,0 +1,251 @@
+/**
+ * Telemetry relay (experimental) state, shared by Settings → Experimental → Share with a relay,
+ * the join dialog (mounted once in App.svelte) and the Live telemetry status strip.
+ *
+ * The status comes from `relay_status` and every command's answer; the `relay` event updates
+ * the connection and the frame count in between. While the Settings card is open it reads the
+ * status again once a second ([`watch`]), so the "Next frame" preview changes at most once a
+ * second. Nothing here ever holds the client token: the backend never hands it out.
+ *
+ * A poll answer asked before a change is dropped ([`StatusGate`]): `save` builds the whole
+ * `[relay]` table from the last status, so an old answer must never replace a newer one.
+ *
+ * Join links: [`openJoinLink`] takes the text of a pasted `starorg-codex://relay/join` link;
+ * [`startJoinLinks`] (App.svelte, once) takes the one the OS handed to the app, waiting at
+ * start or announced by `relay-link`. Both open the confirm dialog. Only "Use this relay" in that
+ * dialog calls `relay_accept_join`, which fills in the address and room and turns nothing on
+ * (it turns sharing off when the link names another relay or room).
+ */
+import { api, toContractError } from '@/lib/contract/client';
+import { relayApi, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
+import { StatusGate, cleanLink, watchJoinLinks } from '@/lib/relay';
+import { toast } from './toast.svelte';
+
+/** How often the open Settings card reads the status (and so the preview) again. */
+export const RELAY_POLL_MS = 1000;
+
+class RelayState {
+  status = $state.raw<RelayStatus | null>(null);
+  busy = $state(false);
+  /** A browser sign-in started from this window is waiting. */
+  signingIn = $state(false);
+  /** The confirm dialog's link and its check; null while closed. */
+  join = $state.raw<{ link: string; check: RelayLinkCheck } | null>(null);
+
+  enabled = $derived(!!this.status?.settings.enabled);
+
+  private unlisten: Promise<() => void> | null = null;
+  private gate = new StatusGate();
+  private watchers = 0;
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  private listen(): void {
+    this.unlisten ??= api.onRelay((e) => {
+      if (this.status) this.status = { ...this.status, publisher: e.publisher, frames_sent: e.frames_sent };
+    });
+  }
+
+  private take(s: RelayStatus): RelayStatus {
+    this.status = s;
+    return s;
+  }
+
+  /** A change: answers of polls asked before or during it are dropped. */
+  private async change(f: () => Promise<RelayStatus>): Promise<RelayStatus> {
+    this.gate.begin();
+    try {
+      return this.take(await f());
+    } finally {
+      this.gate.end();
+    }
+  }
+
+  async load(quiet = false): Promise<RelayStatus | null> {
+    this.listen();
+    const ticket = this.gate.ticket();
+    try {
+      const s = await relayApi.status();
+      // Asked before a change finished: the change's own answer is newer.
+      if (!this.gate.fresh(ticket)) return this.status ?? s;
+      return this.take(s);
+    } catch (e) {
+      if (!quiet) toast('error', 'Could not read the relay state', toContractError(e).message);
+      return null;
+    }
+  }
+
+  /** Read the status once a second while a view needs the preview; returns the stop function. */
+  watch(): () => void {
+    this.watchers++;
+    if (!this.timer) this.timer = setInterval(() => void this.load(true), RELAY_POLL_MS);
+    void this.load();
+    return () => {
+      this.watchers--;
+      if (this.watchers <= 0 && this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+        this.watchers = 0;
+      }
+    };
+  }
+
+  /** Saves run one after another, each on top of the one before (a field left by Tab saves while the next one is typed). */
+  private saving: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Save `[relay]`: only the keys in `patch` change (a group switch names only its own group).
+   * Throws so the caller can show the backend's reason inline.
+   */
+  save(patch: Partial<Omit<RelaySettings, 'groups'>> & { groups?: Partial<RelayGroups> }, password: string | null = null): Promise<RelayStatus> {
+    const run = async () => {
+      const cur = this.status ?? (await this.load());
+      if (!cur) throw new Error('The relay state could not be read.');
+      const settings: RelaySettings = { ...cur.settings, ...patch, groups: { ...cur.settings.groups, ...(patch.groups ?? {}) } };
+      this.busy = true;
+      try {
+        return await this.change(() => relayApi.setSettings({ settings, password }));
+      } finally {
+        this.busy = false;
+      }
+    };
+    const p = this.saving.then(run, run);
+    this.saving = p.catch(() => undefined);
+    return p;
+  }
+
+  /** The relay's Discord sign-in in the system browser. Resolves false when cancelled or failed. */
+  async signIn(): Promise<boolean> {
+    if (this.signingIn) return false;
+    this.signingIn = true;
+    // The backend reports `in_progress` too; read it so the Cancel shows at once.
+    setTimeout(() => void this.load(true), 300);
+    try {
+      // Not a change for the gate: the polls meanwhile show the waiting sign-in (Cancel).
+      this.take(await relayApi.signIn());
+      return true;
+    } catch (e) {
+      const c = toContractError(e);
+      if (c.code !== 'cancelled') toast('error', 'Not signed in', c.message);
+      void this.load(true);
+      return false;
+    } finally {
+      this.signingIn = false;
+    }
+  }
+
+  async cancelSignIn(): Promise<void> {
+    try {
+      this.take(await relayApi.cancelSignIn());
+    } catch (e) {
+      toast('error', 'Could not cancel the sign-in', toContractError(e).message);
+    }
+  }
+
+  /** The fallback: a client token copied from the relay's page. Throws with the reason. */
+  async pasteToken(token: string): Promise<void> {
+    this.busy = true;
+    try {
+      await this.change(() => relayApi.pasteToken(token));
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async signOut(): Promise<void> {
+    this.busy = true;
+    try {
+      await this.change(() => relayApi.signOut());
+      toast('success', 'Signed out of the relay', 'The sign-in was removed from this computer.');
+    } catch (e) {
+      toast('error', 'Not signed out', toContractError(e).message);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async retry(): Promise<void> {
+    try {
+      this.take(await relayApi.retry());
+    } catch (e) {
+      toast('error', 'Could not retry', toContractError(e).message);
+    }
+  }
+
+  /**
+   * Open the join confirm dialog for a link's text (pasted, or from the link handler). Changes
+   * nothing: a refused link shows its reason in the dialog.
+   */
+  async openJoinLink(text: string): Promise<void> {
+    const link = cleanLink(text);
+    if (!link) return;
+    try {
+      const check = await relayApi.parseLink(link);
+      if (!this.status) void this.load(true);
+      this.join = { link, check };
+    } catch (e) {
+      toast('error', 'Could not read the link', toContractError(e).message);
+    }
+  }
+
+  /**
+   * Open the confirm dialog for every join link the OS hands to the app: the one waiting at
+   * start (its event fired before this page loaded) and each later one. Call once (App.svelte);
+   * returns the stop function. Showing the dialog changes nothing.
+   */
+  startJoinLinks(): () => void {
+    return watchJoinLinks(
+      { pendingLink: () => relayApi.pendingLink(), onRelayLink: (cb) => api.onRelayLink(cb) },
+      (p) => {
+        if (!this.status) void this.load(true);
+        this.join = { link: p.link, check: p.check };
+      },
+      (e) => toast('error', 'Could not read the join link', toContractError(e).message),
+    );
+  }
+
+  closeJoin(): void {
+    this.join = null;
+  }
+
+  /** The "Set up relay sharing" wizard (RelayWizard.svelte, mounted once in App.svelte). */
+  wizardOpen = $state(false);
+  /** The relay panel on the Live telemetry page (the relay's settings live there). */
+  panelOpen = $state(false);
+
+  openWizard(): void {
+    if (!this.status) void this.load(true);
+    this.wizardOpen = true;
+  }
+
+  closeWizard(): void {
+    this.wizardOpen = false;
+  }
+
+  /** The wizard's link check: `relay_parse_link` only, so nothing changes. Throws with the reason. */
+  async checkLink(text: string): Promise<{ link: string; check: RelayLinkCheck } | null> {
+    const link = cleanLink(text);
+    if (!link) return null;
+    return { link, check: await relayApi.parseLink(link) };
+  }
+
+  /** "Use this relay" in the wizard, after it showed the link's host: fills in the address, room and invite only. Throws with the reason. */
+  async acceptLink(link: string): Promise<RelayStatus> {
+    this.busy = true;
+    try {
+      return await this.change(() => relayApi.acceptJoin(link));
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** "Use this relay" in the dialog: fills in the address and room only. Throws with the reason. */
+  async acceptJoin(): Promise<RelayStatus> {
+    const j = this.join;
+    if (!j?.check.join) throw new Error('This link cannot be used.');
+    const s = await this.change(() => relayApi.acceptJoin(j.link));
+    this.join = null;
+    return s;
+  }
+}
+
+export const relay = new RelayState();

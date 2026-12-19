@@ -58,7 +58,7 @@
       name: 'Published LIVE builds for Diff',
       on: !!net?.published_dumps,
       state: net?.published_dumps ? 'On (Developer mode)' : 'Off',
-      what: 'Developer mode only. The Datasets screen asks api.github.com for the release list of voidput/sc-gamedata-dumps; Download fetches that build from api.github.com and raw.githubusercontent.com, checked by checksum. Sends only the app name and version: no token, no install id. Used by Diff only; applying always reads Data.p4k on this computer.',
+      what: 'Developer mode only. The Datasets and Diff screens ask api.github.com for the release list of voidput/sc-gamedata-dumps; Download on Datasets, or picking a published build in the A or B list of Diff, fetches that build from api.github.com and raw.githubusercontent.com, checked by checksum. Sends only the app name and version: no token, no install id. Used by Diff only; applying always reads Data.p4k on this computer.',
     },
     {
       name: `StarOrg Tools (${host})`,

@@ -7,7 +7,7 @@
 //! stream without frames is normal, and an ended one is retried: after [`BACKOFF_MIN`],
 //! doubling to [`BACKOFF_MAX`], back to the minimum once a frame arrives.
 
-use crate::client::{ClientError, LoopbackAddr, TelemetryClient};
+use crate::client::{ClientError, LoopbackAddr, Passphrase, TelemetryClient};
 use crate::frames::{Frame, Snapshot, Throttle, UI_INTERVAL};
 use crate::json;
 use crate::schema::Schema;
@@ -56,6 +56,8 @@ pub struct LiveOptions {
     pub ui_interval: Duration,
     pub backoff_min: Duration,
     pub backoff_max: Duration,
+    /// The game's passphrase, for builds that ask for one.
+    pub passphrase: Option<Passphrase>,
 }
 
 impl Default for LiveOptions {
@@ -64,6 +66,7 @@ impl Default for LiveOptions {
             ui_interval: UI_INTERVAL,
             backoff_min: BACKOFF_MIN,
             backoff_max: BACKOFF_MAX,
+            passphrase: None,
         }
     }
 }
@@ -118,7 +121,8 @@ pub async fn run(
         }
         let failed = match TelemetryClient::connect(schema.clone(), addr).await {
             Err(e) => status_of(&e),
-            Ok(mut client) => {
+            Ok(client) => {
+                let mut client = client.with_passphrase(opts.passphrase.as_ref());
                 // Connected once the HTTP/2 handshake is done, as sc-telemetry reports it at
                 // `channel_ready()`: the stream call itself resolves on the response headers,
                 // which a game may hold back until the first frame (after spawning).

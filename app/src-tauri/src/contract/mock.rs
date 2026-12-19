@@ -124,9 +124,15 @@ pub struct MockBackend {
     mcp: crate::mcp::McpHost,
     /// The saved memory limit, GB (`None` = the default).
     memory_gb: Mutex<Option<f64>>,
+    /// Settings -> Window, in memory.
+    window: Mutex<starorg_core::config::WindowPrefs>,
+    /// The tray icon when the mock runs the window (feature `mock-backend`).
+    tray: crate::tray::TraySlot,
     /// Live telemetry: the synthetic stream (mock_telemetry.rs).
     pub(crate) telemetry: crate::telemetry::TelemetryHost,
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
+    /// The telemetry relay over stand-ins: no network, no keyring (mock_relay.rs).
+    pub(crate) relay: crate::relay::RelayHost,
 }
 
 /// Export or delete of a repo patch (as the real backend says it).
@@ -382,6 +388,7 @@ impl MockBackend {
                     palette: Palette::Void,
                     // Fixed, not per OS: the mock feeds samples.gen.json, which must match on every runner.
                     reduce_effects: true,
+                    ui_scale: DEFAULT_UI_SCALE,
                 },
                 network: NetworkSettings {
                     check_updates: false,
@@ -443,6 +450,12 @@ impl MockBackend {
             shop_read: BTreeSet::new(),
             repos: RepoMock::default(),
         };
+        let relay = crate::relay::RelayHost::new(crate::relay::fake::deps(
+            &crate::relay::fake::FakeRelay::default(),
+            std::sync::Arc::new(crate::relay::fake::FakeAuth::default()),
+        ));
+        let telemetry = super::mock_telemetry::mock_host();
+        telemetry.set_relay_tap(relay.tap());
         let me = Self {
             state: Mutex::new(state),
             strings: OnceLock::new(),
@@ -452,8 +465,11 @@ impl MockBackend {
             assets: Mutex::new(Default::default()),
             mcp: crate::mcp::McpHost::default(),
             memory_gb: Mutex::new(None),
-            telemetry: super::mock_telemetry::mock_host(),
+            window: Mutex::new(Default::default()),
+            tray: crate::tray::TraySlot::default(),
+            telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
+            relay,
         };
         me.log(
             LogLevel::Info,
@@ -2609,6 +2625,7 @@ impl Backend for MockBackend {
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
+        self.relay_to_log();
         let s = self.lock();
         Ok(s.log.iter().rev().take(limit as usize).cloned().collect())
     }
@@ -2618,6 +2635,12 @@ impl Backend for MockBackend {
     }
 
     fn save_settings(&self, req: Settings) -> CmdResult<Settings> {
+        if !UI_SCALES.contains(&req.appearance.ui_scale) {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "Pick one of the interface sizes.",
+            ));
+        }
         let mut s = self.lock();
         // Tokens are per environment: switching signs out (the UI asks first).
         let env_changed = s.settings.starorg.environment != req.starorg.environment;
@@ -3483,6 +3506,24 @@ impl Backend for MockBackend {
         super::assets::AssetBackend::asset_cache_clear(self)?;
         Ok(self.storage_view())
     }
+
+    fn window_settings(&self) -> CmdResult<WindowSettings> {
+        let p = *self.window.lock().unwrap_or_else(|p| p.into_inner());
+        Ok(WindowSettings::of(p, self.tray.available()))
+    }
+
+    fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings> {
+        let p = req.prefs();
+        *self.window.lock().unwrap_or_else(|p| p.into_inner()) = p;
+        Ok(WindowSettings::of(p, self.tray.apply(p)))
+    }
+}
+
+impl MockBackend {
+    /// Where the app puts its tray icon host when the mock runs the window.
+    pub fn tray_slot(&self) -> crate::tray::TraySlot {
+        self.tray.clone()
+    }
 }
 
 /// Fixed sizes of the mock's areas (about the dev machine's after compression; see
@@ -3545,6 +3586,15 @@ impl MockBackend {
                 usage: Usage { bytes, files },
             },
         );
+        let (bytes, files) = self.telemetry.missions_usage();
+        areas.insert(
+            areas.len() - 1,
+            AreaUsage {
+                area: Area::TelemetryMissions,
+                path: super::mock_telemetry::MISSIONS_DIR.into(),
+                usage: Usage { bytes, files },
+            },
+        );
         areas.insert(
             3,
             AreaUsage {
@@ -3563,7 +3613,10 @@ impl MockBackend {
             .filter(|a| {
                 !matches!(
                     a.area,
-                    Area::Backups | Area::TelemetryRecordings | Area::TelemetrySessions
+                    Area::Backups
+                        | Area::TelemetryRecordings
+                        | Area::TelemetrySessions
+                        | Area::TelemetryMissions
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.bytes)
@@ -3573,7 +3626,10 @@ impl MockBackend {
             .filter(|a| {
                 !matches!(
                     a.area,
-                    Area::Backups | Area::TelemetryRecordings | Area::TelemetrySessions
+                    Area::Backups
+                        | Area::TelemetryRecordings
+                        | Area::TelemetrySessions
+                        | Area::TelemetryMissions
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.files)
@@ -3614,6 +3670,12 @@ impl MockBackend {
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
+        }
+    }
+
+    fn relay_to_log(&self) {
+        for (level, msg) in self.relay.take_log() {
+            self.log(level, None, None, &msg);
         }
     }
 

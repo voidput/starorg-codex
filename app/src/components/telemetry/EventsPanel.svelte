@@ -9,13 +9,28 @@
   import * as Card from '@/components/ui/card';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import type { GameLogView } from '@/lib/contract/telemetry';
-  import { clock, eventLabel, eventTone, GAMELOG_LOCAL, recentEvents, whereText } from '@/lib/telemetry';
+  import { clock, durationText, eventLabel, eventTone, GAMELOG_LOCAL, recentEvents, whereText } from '@/lib/telemetry';
 
   let { view }: { view: GameLogView | null } = $props();
 
   const events = $derived(recentEvents(view));
   const s = $derived(view?.signals ?? null);
   const nearby = $derived(Array.isArray(s?.nearby) ? s.nearby.slice(0, 8) : []);
+  const session = $derived(view?.session ?? null);
+  const written = $derived(view?.log_written_ms ?? null);
+
+  /** Wall clock for the log's age (Game.log's write time does not move while the game is quiet). */
+  let now = $state(Date.now());
+  $effect(() => {
+    if (written === null) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 5000);
+    return () => clearInterval(id);
+  });
+
+  /** `3.2 s`; `—` without one. */
+  const secs = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? '—' : `${x.toFixed(1)} s`);
+  const OWN_SOURCE: Record<string, string> = { telemetry: 'telemetry', game_log: 'Game.log' };
 </script>
 
 <Card.Root aria-labelledby="tele-events">
@@ -29,7 +44,7 @@
     {:else if !view.found}
       <p class="text-muted-foreground text-[12px]">No Game.log in this channel's folder yet. It appears when the game starts.</p>
     {:else}
-      <dl class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px] sm:grid-cols-4">
+      <dl class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[12px] @min-[520px]/tele:grid-cols-4 [&_dd]:[overflow-wrap:anywhere]">
         <div><dt class="text-muted-foreground">Where</dt><dd>{whereText(view)}</dd></div>
         <div>
           <dt class="text-muted-foreground">Shard</dt>
@@ -44,16 +59,43 @@
           </dd>
         </div>
         <div><dt class="text-muted-foreground">Deaths / respawns</dt><dd class="mono">{s?.deaths ?? 0} / {s?.respawns ?? 0}</dd></div>
-        <div><dt class="text-muted-foreground">Own ship</dt><dd>{s?.own_ship?.display ?? '—'}</dd></div>
+        <div>
+          <dt class="text-muted-foreground">Own ship</dt>
+          <dd>{s?.own_ship?.display ?? '—'}{#if s?.own_ship}<span class="text-muted-foreground"> from {OWN_SOURCE[s.own_ship.source] ?? s.own_ship.source}</span>{/if}</dd>
+        </div>
         <div>
           <dt class="text-muted-foreground">Build</dt>
           <dd class="mono">{view.session.build ?? '—'}{#if view.session.channel}<span class="text-muted-foreground"> {view.session.channel}</span>{/if}</dd>
         </div>
-        {#if view.session.queue_position !== null}
-          <div><dt class="text-muted-foreground">Login queue</dt><dd class="mono">#{view.session.queue_position}</dd></div>
+        {#if session && session.queue_position !== null}
+          <div>
+            <dt class="text-muted-foreground">Login queue</dt>
+            <dd><span class="mono">#{session.queue_position}</span>{#if session.queue_eta_s !== null}<span class="text-muted-foreground"> ETA {durationText(session.queue_eta_s)}</span>{/if}{#if session.queue_name}<span class="text-muted-foreground"> · {session.queue_name}</span>{/if}</dd>
+          </div>
         {/if}
-        {#if view.session.disconnects > 0}
-          <div><dt class="text-muted-foreground">Disconnects</dt><dd>{view.session.disconnects}{#if view.session.last_disconnect_reason}<span class="text-muted-foreground"> · {view.session.last_disconnect_reason}</span>{/if}</dd></div>
+        {#if session && session.hub !== null}
+          <div>
+            <dt class="text-muted-foreground">Login hub</dt>
+            <dd>{session.hub === 'up' ? 'Connected' : 'Lost'}{#if session.hub_status !== null}<span class="mono text-muted-foreground"> (status {session.hub_status})</span>{/if}</dd>
+          </div>
+        {/if}
+        {#if session && session.disconnects > 0}
+          <div>
+            <dt class="text-muted-foreground">Disconnects</dt>
+            <dd>{session.disconnects}{#if session.last_disconnect_reason}<span class="text-muted-foreground"> · {session.last_disconnect_reason}</span>{/if}{#if session.last_disconnect_cause !== null}<span class="mono text-muted-foreground"> (cause {session.last_disconnect_cause})</span>{/if}{#if session.last_disconnect_uptime_s !== null}<span class="text-muted-foreground"> after {durationText(session.last_disconnect_uptime_s)}</span>{/if}</dd>
+          </div>
+        {/if}
+        {#if session && (session.last_load_s !== null || session.login_s !== null)}
+          <div>
+            <dt class="text-muted-foreground">Last load / login</dt>
+            <dd class="mono">{secs(session.last_load_s)} / {secs(session.login_s)}</dd>
+          </div>
+        {/if}
+        {#if written !== null}
+          <div>
+            <dt class="text-muted-foreground">Log written</dt>
+            <dd>{durationText(Math.max(0, (now - written) / 1000))} ago</dd>
+          </div>
         {/if}
       </dl>
 

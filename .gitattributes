@@ -6,3 +6,5 @@ app/src/lib/contract/samples.gen.json -text
 fixtures/ship-names-vectors.json -text
 # Golden files for the UI scripts (AppxManifest.xml is CRLF) are compared byte for byte.
 app/tests/fixtures/** -text
+# The action map is checked against the upstream file's sha256.
+crates/starorg-telemetry/data/action_state_map.json -text

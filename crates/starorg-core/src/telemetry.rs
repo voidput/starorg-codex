@@ -13,7 +13,8 @@
 //!   (read the channel's `Game.log` for events), `telemetry_people` (list the handles named
 //!   there; needs `telemetry_gamelog`) and `telemetry_sessions` ("Shard history": keep the
 //!   shards joined in a file in the data folder and read `logbackups/` in; needs
-//!   `telemetry_gamelog`).
+//!   `telemetry_gamelog`), and `telemetry_missions` (follow the contracts Game.log names,
+//!   memory only; needs `telemetry_gamelog`).
 //! - **5.0 or newer only** ([`eligible`]): PTU 5.0 today, LIVE by itself once LIVE reports 5.0.
 //!   An unknown game version is not offered.
 //! - **Loopback only** ([`endpoint`]; the client refuses any other host): nothing leaves the
@@ -43,6 +44,7 @@ const KEY_RECORD: &str = "telemetry_record";
 const KEY_GAMELOG: &str = "telemetry_gamelog";
 const KEY_PEOPLE: &str = "telemetry_people";
 const KEY_SESSIONS: &str = "telemetry_sessions";
+const KEY_MISSIONS: &str = "telemetry_missions";
 
 /// The port the game is told to use when the user sets none (`GRPC_CLIENT_SERVER_PORT`).
 pub const DEFAULT_PORT: u16 = 50051;
@@ -78,6 +80,9 @@ pub struct Settings {
     /// folder and read the channel's `logbackups/` in. The only part of the Game.log family
     /// that writes a file, so its own switch. Counts only with `gamelog` active.
     pub sessions: bool,
+    /// `telemetry_missions`: follow the contracts Game.log names (accepted, shared, finished)
+    /// in memory, for this run of the app. Counts only with `gamelog` active.
+    pub missions: bool,
 }
 
 impl Default for Settings {
@@ -90,6 +95,7 @@ impl Default for Settings {
             gamelog: false,
             people: false,
             sessions: false,
+            missions: false,
         }
     }
 }
@@ -119,6 +125,11 @@ impl Settings {
     pub fn sessions_active(&self) -> bool {
         self.gamelog_active() && self.sessions
     }
+
+    /// Missions count only while Game.log events are on.
+    pub fn missions_active(&self) -> bool {
+        self.gamelog_active() && self.missions
+    }
 }
 
 /// Read `[experimental]`; anything missing or of the wrong type is the default.
@@ -141,6 +152,7 @@ pub fn settings(cfg: &Config) -> Settings {
         gamelog: flag(KEY_GAMELOG).unwrap_or(d.gamelog),
         people: flag(KEY_PEOPLE).unwrap_or(d.people),
         sessions: flag(KEY_SESSIONS).unwrap_or(d.sessions),
+        missions: flag(KEY_MISSIONS).unwrap_or(d.missions),
     }
 }
 
@@ -168,6 +180,7 @@ pub fn set_settings(cfg: &mut Config, s: &Settings) -> Result<(), String> {
     t.insert(KEY_GAMELOG.into(), toml::Value::Boolean(s.gamelog));
     t.insert(KEY_PEOPLE.into(), toml::Value::Boolean(s.people));
     t.insert(KEY_SESSIONS.into(), toml::Value::Boolean(s.sessions));
+    t.insert(KEY_MISSIONS.into(), toml::Value::Boolean(s.missions));
     Ok(())
 }
 
@@ -356,6 +369,64 @@ pub fn game_exe(channel: &Channel) -> Result<Option<PathBuf>, ResolveError> {
     find_existing_ci(&channel.dir, &["Bin64", "StarCitizen.exe"])
 }
 
+/// The game's telemetry passphrase for this channel (builds 5.0.203 and newer ask for it on
+/// every call), or `None`. The saved game profile wins (`GameTelemetryPassphrase` in
+/// `user/client/0/Profiles/default/attributes.xml`: what the game itself wrote), then
+/// `server.game.telemetry.passphrase` in `USER.cfg`. A secret: the caller sends it to the
+/// game's loopback service and nowhere else, and never logs or stores it.
+pub fn passphrase(channel: &Channel) -> Option<String> {
+    let read = |parts: &[&str]| {
+        let p = find_existing_ci(&channel.dir, parts).ok().flatten()?;
+        Some(String::from_utf8_lossy(&std::fs::read(p).ok()?).into_owned())
+    };
+    read(&[
+        "user",
+        "client",
+        "0",
+        "Profiles",
+        "default",
+        "attributes.xml",
+    ])
+    .and_then(|t| passphrase_attr(&t))
+    .or_else(|| read(&["USER.cfg"]).and_then(|t| passphrase_cfg(&t)))
+}
+
+/// `value` of the first `<Attr name="...Telemetry...Pass..." value="...">` that has one.
+fn passphrase_attr(xml: &str) -> Option<String> {
+    let attr = |tag: &str, key: &str| -> Option<String> {
+        let at = tag.find(&format!("{key}=\""))? + key.len() + 2;
+        let v = &tag[at..at + tag[at..].find('"')?];
+        Some(
+            v.replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&"),
+        )
+    };
+    xml.split("<Attr").skip(1).find_map(|rest| {
+        let tag = &rest[..rest.find('>')?];
+        let name = attr(tag, " name")?.to_ascii_lowercase();
+        let at = name.find("telemetry")?;
+        name[at..].contains("pass").then_some(())?;
+        let v = attr(tag, " value")?;
+        let v = v.trim();
+        (!v.is_empty()).then(|| v.to_owned())
+    })
+}
+
+/// The value of the first `server.game.telemetry.passphrase = ...` line that has one.
+fn passphrase_cfg(cfg: &str) -> Option<String> {
+    const KEY: &str = "server.game.telemetry.passphrase";
+    cfg.lines().find_map(|l| {
+        let l = l.trim_start();
+        let head = l.get(..KEY.len())?;
+        head.eq_ignore_ascii_case(KEY).then_some(())?;
+        let v = l[KEY.len()..].trim_start().strip_prefix('=')?.trim();
+        (!v.is_empty()).then(|| v.to_owned())
+    })
+}
+
 /// Where the game's service listens: always `127.0.0.1`.
 pub fn endpoint(port: u16) -> SocketAddr {
     SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)
@@ -487,13 +558,20 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
         HelpOs::Linux => format!(
             "The game reads two environment variables from the RSI Launcher that starts it. \
              Wine passes the Linux environment through, so add them to whatever starts the \
-             launcher:\n\
+             launcher. They count for every channel started that way.\n\
              \n\
-             - LUG Helper or a plain Wine launch script: near the top, before the line that \
-             runs wine:\n\
+             - LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose \
+             at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES \
+             section near the top, below the other export lines:\n\
              \n\
              \x20   export GRPC_CLIENT_SERVER_ENABLED=1\n\
              \x20   export GRPC_CLIENT_SERVER_PORT={port}\n\
+             \n\
+             \x20  A Helper update that replaces sc-launch.sh takes them out again: check after \
+             updating.\n\
+             \n\
+             - Another Wine launch script: the same two lines, anywhere before the line that \
+             runs wine.\n\
              \n\
              - Lutris: right-click Star Citizen > Configure > System options > Environment \
              variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = {port}, \
@@ -506,7 +584,17 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
              - Anything else: put the two variables in front of the command that starts the \
              launcher.\n\
              \n\
-             Then quit the launcher completely and start it again the way you just changed. \
+             Then quit the launcher completely (no RSI Launcher or wineserver process left) and \
+             start it again the way you just changed.\n\
+             \n\
+             To check, start the game and look near the top of Game.log in the channel folder: \
+             its startup settings list\n\
+             \n\
+             \x20   [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n\
+             \x20   [Env Var] GRPC_CLIENT_SERVER_PORT={port}\n\
+             \n\
+             If they are missing, the launcher was started another way or was not restarted.\n\
+             \n\
              To undo, remove what you added.\n\
              \n\
              {warn}\n"

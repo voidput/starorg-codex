@@ -2,9 +2,10 @@
  * Diff's first A and B (addendum 7.6), as a pure function. A reads as the older side, B as
  * the newer: when the target channel has an older build kept in the dataset cache, A is the
  * newest of those and B the channel's current build ("what changed since the build I read
- * before"); otherwise the first two sources as listed (this build, then the next).
+ * before"); otherwise the first two sources as listed (this build, then the next). Also the
+ * A and B option list, published LIVE builds to download included (tests/diffpick.test.ts).
  */
-import type { DevSource } from './contract/dev';
+import type { DevSource, DumpRelease } from './contract/dev';
 
 export interface DiffPair {
   a: string | null;
@@ -48,4 +49,44 @@ export function keepPair(sources: DevSource[] | null | undefined, channel: strin
   }
   b ??= ready.find((s) => s.id !== a)?.id ?? null;
   return { a, b };
+}
+
+/** A or B option id of a published LIVE build not downloaded yet: picking it downloads it. */
+const FETCH = 'fetch:';
+
+export interface PickOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * The A and B options: the ready sources, then, only while the Network switch for published
+ * LIVE builds is on, the published builds not downloaded yet (a downloaded one is a source
+ * already, listed as `dump:<tag>`).
+ */
+export function pickOptions(sources: DevSource[] | null | undefined, releases: DumpRelease[] | null | undefined, dumpsOn: boolean): PickOption[] {
+  const ready = Array.isArray(sources) ? sources.filter((s) => s.state === 'ready') : [];
+  const listed = new Set(ready.map((s) => s.id));
+  const toFetch = dumpsOn && Array.isArray(releases) ? releases.filter((r) => !r.cached && !listed.has(dumpId(r.tag))) : [];
+  return [
+    ...ready.map((s) => ({ id: s.id, label: s.label })),
+    ...toFetch.map((r) => ({ id: FETCH + r.tag, label: `LIVE ${r.tag} · published, download` })),
+  ];
+}
+
+/** How many published builds {@link pickOptions} offers for download. */
+export function fetchCount(options: PickOption[]): number {
+  return options.filter((o) => fetchTag(o.id) !== null).length;
+}
+
+/** The tag a download option stands for, or null for a source id. */
+export function fetchTag(id: string | null | undefined): string | null {
+  if (typeof id !== 'string' || !id.startsWith(FETCH)) return null;
+  const tag = id.slice(FETCH.length);
+  return tag ? tag : null;
+}
+
+/** The source id of a downloaded published build. */
+export function dumpId(tag: string): string {
+  return `dump:${tag}`;
 }

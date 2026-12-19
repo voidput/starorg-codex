@@ -44,6 +44,11 @@ export const DISPLAY_NAME = 'StarOrg Codex';
 export const DESCRIPTION = 'Star Citizen text enhancements: component tags, ship and weapon stats, mission info.';
 /** Windows 10 1809: the oldest build the Tauri runtime and MSIX desktop apps support well. */
 export const MIN_VERSION = '10.0.17763.0';
+/** The relay's join link, `starorg-codex://relay/join?...` (docs/plans/specs/telemetry-relay.md).
+ *  tauri.conf.json's deep-link scheme does not reach this package: the manifest registers it.
+ *  The schema's strictest rule for a protocol name is `[a-z][-a-z0-9.+]{1,38}`; a hyphen is
+ *  allowed. A Rust test (src-tauri/src/deeplink_tests.rs) keeps this in step with the app. */
+export const URL_SCHEME = 'starorg-codex';
 export const MAX_VERSION_TESTED = '10.0.26100.0';
 
 /** First app version the Store accepts. Partner Center rejects a package whose first version
@@ -103,8 +108,9 @@ export function renderManifest(m: ManifestInput): string {
     '<Package',
     '  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"',
     '  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"',
+    '  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"',
     '  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"',
-    '  IgnorableNamespaces="uap rescap">',
+    '  IgnorableNamespaces="uap uap3 rescap">',
     `  <Identity Name="${xml(m.name)}" Publisher="${xml(m.publisher)}" Version="${m.version}" ProcessorArchitecture="x64" />`,
     '  <Properties>',
     `    <DisplayName>${xml(DISPLAY_NAME)}</DisplayName>`,
@@ -128,6 +134,13 @@ export function renderManifest(m: ManifestInput): string {
     '        Square44x44Logo="Assets\\Square44x44Logo.png">',
     '        <uap:DefaultTile Square71x71Logo="Assets\\Square71x71Logo.png" />',
     '      </uap:VisualElements>',
+    // The join link: Windows starts the app with the link as its only argument ("%1"), the
+    // one form the app reads (uap3: Parameters, for packaged full-trust apps).
+    '      <Extensions>',
+    '        <uap3:Extension Category="windows.protocol">',
+    `          <uap3:Protocol Name="${URL_SCHEME}" Parameters="&quot;%1&quot;" />`,
+    '        </uap3:Extension>',
+    '      </Extensions>',
     '    </Application>',
     '  </Applications>',
     '  <Capabilities>',

@@ -70,4 +70,12 @@ pub mod validate;
 /// hostiles, ships to protect), from its spawn groups and the vehicles their tags match.
 /// 13 = WHERE TO GET on ship components, ship weapons and missiles has no EM tags: the
 /// vehicle loadout screen prints them as written.
-pub const OUTPUT_VERSION: u32 = 13;
+/// 14 = MISSION DETAILS: reputation needed as a number next to the standing (`Requires:`)
+/// the crime-stat range a contract is offered in (`CrimeStat:`), `Cooldown:` and `Respawn:`; intro contracts get
+/// the same blocks, and their item rewards count for WHERE TO GET `Reward:`.
+/// 15 = `Self-repair:` line in component and ship weapon stat blocks: the seconds one
+/// self-repair takes (`repair_time`, on in Recommended and Everything since 16, off in Minimal; lines
+/// `components.repair` and `ship_weapons.repair`), and the optional `repair` element of the
+/// component name tag.
+/// 16 = the `Self-repair:` line is on in the Recommended preset (it was off there).
+pub const OUTPUT_VERSION: u32 = 16;

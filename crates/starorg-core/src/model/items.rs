@@ -519,6 +519,10 @@ pub struct Weapon {
     pub overheat_temperature: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capacitor: Option<Capacitor>,
+    /// Seconds one self-repair takes (schema 10; ship weapons, local only): as a
+    /// component's `stats.selfRepairTime`, absent when the record gives no repairs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_repair_time: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ammo: Option<WeaponAmmo>,
     #[serde(default)]

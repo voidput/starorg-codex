@@ -139,6 +139,23 @@ pub struct SpawnGroup {
     pub slots: Vec<SpawnSlot>,
 }
 
+/// A wait the game data gives in minutes, with the spread the game rolls around it.
+///
+/// Minutes, from the data and the game log: `PersonalCooldownTime` is 2880 and 10080 on the
+/// two-day and weekly contracts, and a contract with 60 was never offered again sooner than
+/// 65 minutes after it was completed (LIVE 4.10, Dec 2026).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Wait {
+    pub minutes: f64,
+    /// `...Variation`, minutes; 0 when the wait is fixed.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub variation: f64,
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Contract {
@@ -161,6 +178,15 @@ pub struct Contract {
     /// `OnceOnly` bool override, or the handler's `defaultAvailability.onceOnly`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub once_only: bool,
+    /// How long the player waits to be offered the contract again after completing it
+    /// (schema 9): `PersonalCooldownTime` of the contract, its handler's `contractParams`
+    /// or its `defaultAvailability`, when `HasPersonalCooldown` is on and it is above 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooldown: Option<Wait>,
+    /// How long until the game generates the offer again once it is taken (schema 9):
+    /// `generationParams.respawnTime`, when above 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub respawn: Option<Wait>,
     /// Has a completed-contract prerequisite (spec 6.4 "Chain").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chain: bool,
@@ -181,6 +207,13 @@ pub struct Contract {
     /// short name of an `SReputationStandingParams`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_standing: Option<String>,
+    /// Crime-stat range the contract is offered in (schema 8): the first
+    /// `ContractPrerequisite_CrimeStat` of the handler's availability or the contract.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crime_stat: Option<CrimeStat>,
+    /// One of the handler's `introContracts` (schema 8): offered before its `contracts`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub intro: bool,
     /// Star systems of its `ContractPrerequisite_Locality` entries (`Stanton`, `Pyro`),
     /// sorted (schema 6); empty = no locality prerequisite (offered anywhere, or not known).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -189,6 +222,13 @@ pub struct Contract {
     /// template's `contractProperties`, of type `MissionPropertyValue_ShipSpawnDescriptions`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spawns: Vec<SpawnGroup>,
+}
+
+/// `minCrimeStat` and `maxCrimeStat` of a `ContractPrerequisite_CrimeStat`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct CrimeStat {
+    pub min: f64,
+    pub max: f64,
 }
 
 impl Contract {
