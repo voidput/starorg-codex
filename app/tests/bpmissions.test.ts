@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_PREFS, missionTitle, query, type FinderPrefs } from '../src/lib/bpfinder.ts';
-import { missionKeys, missionList, missionSummary, missionWhere } from '../src/lib/bpmissions.ts';
+import { leftText, missionKeys, missionLeft, missionList, missionSummary, missionWhere, tally } from '../src/lib/bpmissions.ts';
+import { missionIndex } from '../src/lib/bpdetail.ts';
 import type { BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintOwner, BlueprintRow } from '../src/lib/contract/types.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -97,4 +98,58 @@ test('search: a mission by its own words lists everything it awards; a blueprint
   assert.deepEqual(by('alpha'), [['Loud Job', ['Alpha Rifle']], ['Quiet Job', ['Alpha Rifle']]]);
   assert.deepEqual(by('quiet plate'), [['Quiet Job', ['Bravo Plate']]]);
   assert.deepEqual(by('zz'), []);
+});
+
+// What a mission still holds for you: the detail's mission cards.
+
+test('tally: maybe counts as missing and is told apart', () => {
+  assert.deepEqual(tally(['owned', 'maybe', 'none', 'owned']), { total: 4, owned: 2, missing: 2, maybe: 1 });
+  assert.deepEqual(tally([]), { total: 0, owned: 0, missing: 0, maybe: 0 });
+});
+
+test('leftText: nothing new, or K of N still new (pool or not)', () => {
+  assert.equal(leftText({ total: 5, owned: 5, missing: 0, maybe: 0 }, 'guaranteed-pool'), 'Nothing new for you here: you own all 5');
+  assert.equal(leftText({ total: 1, owned: 1, missing: 0, maybe: 0 }, 'guaranteed'), 'Nothing new for you here: you own it');
+  assert.equal(leftText({ total: 5, owned: 2, missing: 3, maybe: 1 }, 'chance'), '3 of 5 in this pool still new to you');
+  assert.equal(leftText({ total: 2, owned: 1, missing: 1, maybe: 0 }, 'guaranteed'), '1 of 2 it awards still new to you');
+});
+
+test('missionLeft: every blueprint the mission awards on the channels, the shown one included', () => {
+  const data = synth(
+    [
+      mk('Alpha Rifle', { owners: [owner('p')], earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      mk('Bravo Rifle', { maybe: [owner('p')], earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      mk('Charlie Rifle', { owners: [owner('p')], earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      mk('Delta Rifle', { earn: [earn(0, { award: 'guaranteed-pool', odds: 'Guaranteed', pool: '4' })] }),
+      // Another build only: not counted on LIVE.
+      mk('Echo Rifle', { channels: ['PTU'], earn: [earn(0, { channels: ['PTU'] })], earn_read: ['PTU'] }),
+      mk('Foxtrot Rifle', { owners: [owner('p')], earn: [earn(1, { award: 'guaranteed', odds: 'Guaranteed', pool: '1' })] }),
+    ],
+    [mission('Pool Job'), mission('Sure Job')],
+  );
+  const idx = missionIndex(data);
+  const byKey = new Map(data.rows.map((r) => [r.key, r]));
+  const rowOf = (k: string) => byKey.get(k);
+  const left = missionLeft(idx, 0, LIVE, rowOf, ANY);
+  assert.deepEqual(left, { total: 4, owned: 2, missing: 2, maybe: 1 });
+  assert.equal(leftText(left, 'guaranteed-pool'), '2 of 4 in this pool still new to you');
+  const sure = missionLeft(idx, 1, LIVE, rowOf, ANY);
+  assert.equal(leftText(sure, 'guaranteed'), 'Nothing new for you here: you own it');
+  // Another character picked: nothing of p's counts.
+  assert.deepEqual(missionLeft(idx, 0, LIVE, rowOf, { ownerChans: LIVE, chars: ['q'] }), { total: 4, owned: 0, missing: 4, maybe: 0 });
+  // The Plan's Missions list says the same numbers for the same mission.
+  const plan = missionList(data, data.rows, ANY, LIVE, '', 'all').find((m) => m.mission.title === 'Pool Job')!;
+  assert.deepEqual({ total: plan.total, owned: plan.owned, missing: plan.missing, maybe: plan.maybe }, left);
+});
+
+test('the detail and the Plan agree on every mission of the samples', () => {
+  const idx = missionIndex(sample);
+  const byKey = new Map(sample.rows.map((r) => [r.key, r]));
+  const list = missionList(sample, base(sample), ANY, LIVE, '', 'all');
+  assert.ok(list.length > 0);
+  for (const m of list) {
+    const i = sample.missions.indexOf(m.mission);
+    const l = missionLeft(idx, i, LIVE, (k) => byKey.get(k), ANY);
+    assert.deepEqual({ total: m.total, owned: m.owned, missing: m.missing, maybe: m.maybe }, l, missionTitle(m.mission));
+  }
 });

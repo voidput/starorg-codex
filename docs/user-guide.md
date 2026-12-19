@@ -404,7 +404,12 @@ each layer comes from.
   with the chance per run when the game data gives it. Each mission shows its in-game title
   (or its contract record when it has none), the faction it pays reputation with, the star
   system when the game data names one, the type (Chain, Once only), the standing it requires,
-  and the in-game MISSION DETAILS odds with the pool size. **Also awards** lists the mission's
+  and the in-game MISSION DETAILS odds with the pool size. A pool mission also says how many of
+  its blueprints are still new to you (*3 of 5 in this pool still new to you*; maybe owned
+  counts as new), the same count as **N missing** in the Plan's Missions list. A blueprint you
+  already own has nothing to win, so its detail says **Where it comes from** instead: no best
+  bet and no chance, each mission saying what is left for you there (*Nothing new for you
+  here: you own all 5*), with the pool facts for reference. **Also awards** lists the mission's
   other blueprints: click one to show it. With Developer mode on, **Find in Explorer**
   searches the Explorer for the contract's record. A blueprint no mission awards says so;
   until a build's contracts have been read (a local read of the game data) its missions are
