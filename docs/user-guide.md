@@ -416,7 +416,9 @@ each layer comes from.
 - **Where ownership comes from:**
   - **Game logs.** The game writes `Received Blueprint: ...` to `Game.log`. Only the game's own
     notification line counts, not the same words inside another line (such as a channel name
-    another player chose). The app reads new lines when you open Blueprints; on Linux the
+    another player chose). It goes to the character the log's login line names; when a log
+    only names one character without marking it current (seen on game build 5.0), that
+    character gets it, and when it names several none does (shown as unattributed). The app reads new lines when you open Blueprints; on Linux the
     post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
     On Windows, a scheduled task can scan and re-apply for you
     ([windows](windows.md#after-playing-blueprints-and-re-apply)).
