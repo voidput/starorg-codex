@@ -71,8 +71,12 @@
         {/each}
       </ul>
       {#if !hs.cli_on_path}<p class="text-warning text-[12px]">The starorg-codex command is not on PATH; the hooks call it by full path.</p>{/if}
-      <div class="flex flex-wrap gap-2">
-        <Button size="sm" disabled={busy || !needsUpdate} onclick={() => run(() => api.hooksInstall(), installed ? 'Launch hooks updated' : 'Launch hooks installed')}><Plug aria-hidden="true" /> {installed ? 'Update hooks' : 'Install hooks'}</Button>
+      <div class="flex flex-wrap items-center gap-2">
+        {#if needsUpdate}
+          <Button size="sm" disabled={busy} onclick={() => run(() => api.hooksInstall(), installed ? 'Launch hooks updated' : 'Launch hooks installed')}><Plug aria-hidden="true" /> {installed ? 'Update hooks' : 'Install hooks'}</Button>
+        {:else}
+          <span class="text-muted-foreground text-[12px]">The hooks are up to date.</span>
+        {/if}
         {#if installed}
           <ConfirmButton variant="outline" size="sm" confirmLabel="Remove? Click again" onconfirm={() => run(() => api.hooksUninstall(), 'Launch hooks removed')}><Unplug aria-hidden="true" /> Remove hooks</ConfirmButton>
         {/if}

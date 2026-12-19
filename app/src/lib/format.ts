@@ -48,6 +48,45 @@ export function fmtBytes(n: number | null | undefined): string {
   return `${(n / 1024 / 1024).toFixed(1)} MiB`;
 }
 
+/**
+ * Sizes for players, one unit family everywhere ("10.7 MB", "350 KB", "1.2 GB"); steps of 1024 as
+ * `memory.ts` `gbText`, so a size and a memory figure on one screen agree.
+ */
+export function fmtSize(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return '—';
+  const K = 1024;
+  if (n < K) return `${n} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = n / K;
+  let i = 0;
+  while (v >= K && i < units.length - 1) {
+    v /= K;
+    i++;
+  }
+  const s = v.toFixed(v < 10 ? 1 : 0);
+  return `${s.endsWith('.0') ? s.slice(0, -2) : s} ${units[i]}`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The one short date: "14 Nov" this year, "14 Nov 2025" before it (UTC, so it reads the same everywhere). */
+export function fmtShortDate(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const year = d.getUTCFullYear() === now.getUTCFullYear() ? '' : ` ${d.getUTCFullYear()}`;
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${year}`;
+}
+
+/** A build with its parts named, for players: "4.10.0 (build 13165946)", "build 13165946", "4.10.0". */
+export function buildText(b: Build | null | undefined): string {
+  if (!b) return 'unknown version';
+  const v = b.game_version ?? b.version;
+  if (v && b.change) return `${v} (build ${b.change})`;
+  if (v) return v;
+  return b.change ? `build ${b.change}` : 'unknown version';
+}
+
 export const fmtMs = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 /** Same build = same change number and branch (addendum §1), never by ordering versions. */

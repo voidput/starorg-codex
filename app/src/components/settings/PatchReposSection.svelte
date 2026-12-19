@@ -31,7 +31,7 @@
   {onchange}
 />
 {#if repos?.length}
-  <div class="text-muted-foreground mb-1 ml-11 grid gap-0.5 text-[12px]">
+  <div class="text-muted-foreground mb-1 ml-[42px] grid gap-0.5 text-[12px]">
     <span>It covers:</span>
     <ul class="grid gap-0.5" aria-label="Patch repositories">
       {#each repos as r (r.key)}

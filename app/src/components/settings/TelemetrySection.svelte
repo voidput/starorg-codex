@@ -37,6 +37,7 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import Radio from '@lucide/svelte/icons/radio';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { cn } from '@/lib/utils';
 
   $effect(() => {
     if (!telemetry.status) void telemetry.load();
@@ -48,6 +49,9 @@
   const installName = (id: string) => app.overview?.installs.find((i) => i.id === id)?.found_by_label ?? id;
   const offered = $derived(st?.channels.filter((c) => c.offered) ?? []);
   const key = (c: { install: string; channel: string }) => `${c.install}/${c.channel}`;
+  /** "Needs 5.0 or newer" is said once under the list, not on every row (the version column shows why). */
+  const OLD = /needs 5\.0 or newer/;
+  const anyOld = $derived(st?.channels.some((c) => !c.offered && OLD.test(c.reason ?? '')) ?? false);
   /**
    * The channel whose USER.cfg gets the lines: the one picked (kept in the store while the app
    * runs), the streaming one, the one whose USER.cfg has the line, the app's channel, else the
@@ -160,24 +164,29 @@
       </p>
     </div>
     <div class="grid gap-2 pl-0">
-      <ul class="grid gap-1 text-[12px]" aria-label="Channels for live telemetry">
+      <ul
+        class={cn('grid items-center gap-x-3 gap-y-1 text-[12px]', multi ? 'grid-cols-[4rem_minmax(0,10rem)_4rem_max-content_minmax(0,1fr)]' : 'grid-cols-[4rem_4rem_max-content_minmax(0,1fr)]')}
+        aria-label="Channels for live telemetry"
+      >
         {#each st.channels as c (key(c))}
-          <li class="flex flex-wrap items-center gap-2">
-            <span class="w-16 font-medium">{c.channel}</span>
-            {#if multi}<span class="text-muted-foreground w-40 truncate" title={c.install}>{installName(c.install)}</span>{/if}
-            <span class="mono text-muted-foreground w-14">{c.game_version ?? '?'}</span>
+          <li class="col-span-full grid grid-cols-subgrid items-center justify-items-start">
+            <span class="font-medium">{c.channel}</span>
+            {#if multi}<span class="text-muted-foreground truncate" title={c.install}>{installName(c.install)}</span>{/if}
+            <span class="mono text-muted-foreground">{c.game_version ?? '?'}</span>
             {#if c.offered}
               <ToneBadge tone="success" label="Offered" />
-              {#if !c.exe_found}<span class="text-warning">No Bin64/StarCitizen.exe to read the schema from.</span>{/if}
+              <span class="text-warning">{#if !c.exe_found}No Bin64/StarCitizen.exe to read the schema from.{/if}</span>
             {:else}
               <ToneBadge tone="muted" label="Not offered" />
-              <span class="text-muted-foreground">{c.reason}</span>
+              <span class="text-muted-foreground">{OLD.test(c.reason ?? '') ? '' : c.reason}</span>
             {/if}
           </li>
         {/each}
       </ul>
       {#if offered.length === 0}
         <p class="text-muted-foreground text-[12px]">None of your channels runs 5.0 or newer yet. When one does (LIVE once it reaches 5.0), you can turn this on for it.</p>
+      {:else if anyOld}
+        <p class="text-muted-foreground text-[12px]">Live telemetry needs game version 5.0 or newer, so older channels are not offered.</p>
       {/if}
       {#if target && (st.settings.enabled || offered.length > 1)}
         <div class="flex flex-wrap items-center gap-2 text-[12px]">

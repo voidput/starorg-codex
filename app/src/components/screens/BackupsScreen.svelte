@@ -10,6 +10,7 @@
   import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
   import Pin from '@lucide/svelte/icons/pin';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Copy from '@lucide/svelte/icons/copy';
   import * as Alert from '@/components/ui/alert';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
@@ -19,9 +20,10 @@
   import PathText from '@/components/common/PathText.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
+  import Empty from '@/components/common/Empty.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { BackupList, BackupView, Build } from '@/lib/contract/types';
-  import { BACKUP_REASON, buildLabel, fmtBytes, fmtDateTime, sameBuild } from '@/lib/format';
+  import { BACKUP_REASON, buildText, fmtDateTime, fmtSize, sameBuild } from '@/lib/format';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -44,7 +46,10 @@
   });
 
   const ch = $derived(app.channel);
+  const devOn = $derived(!!app.settings?.advanced.developer_mode);
   const mismatch = (b: Build) => !!ch && !sameBuild(b, ch.build);
+  /** "Older game version" when the change numbers say so; otherwise just another one. */
+  const mismatchLabel = (b: Build) => (ch?.build.change != null && b.change != null && b.change < ch.build.change ? 'Older game version' : 'Other game version');
   const originLabel = (b: BackupView) => (b.origin === 'ours' ? 'Our file' : b.origin === 'foreign' ? `${b.foreign_tool ?? 'Another tool'}'s file` : 'No file (stock text)');
 
   const open = (d: typeof dialog, b: BackupView | null = null) => {
@@ -81,17 +86,25 @@
     if (!app.target) return;
     try {
       const b = await api.backupNow(app.target);
-      toast('success', 'Backed up', `${originLabel(b)} saved as ${b.id}.`);
+      toast('success', 'Backed up', devOn ? `${originLabel(b)} saved as ${b.id}.` : `${originLabel(b)} saved.`);
       tick++;
     } catch (e) {
       toast('error', 'Backup failed', toContractError(e).message);
+    }
+  }
+  async function copyFolder(path: string) {
+    try {
+      await navigator.clipboard.writeText(path);
+      toast('success', 'Folder location copied', 'Paste it into your file manager to open the backups folder.');
+    } catch {
+      toast('error', 'Copy failed', 'The clipboard is not available.');
     }
   }
   async function del(b: BackupView) {
     if (!app.target) return;
     try {
       list = await api.deleteBackup({ target: app.target, backup: b.id });
-      toast('success', 'Backup deleted', b.id);
+      toast('success', 'Backup deleted', devOn ? b.id : null);
     } catch (e) {
       toast('error', 'Not deleted', toContractError(e).message);
     }
@@ -108,34 +121,34 @@
     {#if running}
       <Alert.Root variant="warning"><TriangleAlert aria-hidden="true" /><Alert.Description>{running}</Alert.Description></Alert.Root>
     {/if}
-    <section aria-label="Restore actions" class="grid items-start gap-3 lg:grid-cols-3">
-      <div class="bg-card flex flex-col gap-3 self-start rounded-lg border p-4">
+    <section aria-label="Restore actions" class="grid gap-3 lg:grid-cols-3">
+      <div class="bg-card flex flex-col gap-3 rounded-lg border p-4">
         <div>
           <h2 class="font-semibold">Remove StarOrg changes</h2>
           <p class="text-muted-foreground mt-1 text-[12.5px]">Back to the game's stock text. {o.remove_foreign ? `The file in place is from ${ch.foreign_tool ?? 'another tool'}; it is backed up, then removed.` : ''}</p>
+          {#if !o.remove}<p class="text-muted-foreground mt-1 text-[12px]">Nothing to remove: the game shows stock text.</p>{/if}
         </div>
-        <div><Button variant="outline" size="sm" disabled={!o.remove || !!running} onclick={() => open('remove')}><Eraser aria-hidden="true" /> Remove changes</Button></div>
-        {#if !o.remove}<p class="text-muted-foreground text-[12px]">Nothing to remove: the game shows stock text.</p>{/if}
+        <div class="mt-auto"><Button variant="outline" size="sm" disabled={!o.remove || !!running} onclick={() => open('remove')}><Eraser aria-hidden="true" /> Remove changes</Button></div>
       </div>
-      <div class="bg-card flex flex-col gap-3 self-start rounded-lg border p-4">
+      <div class="bg-card flex flex-col gap-3 rounded-lg border p-4">
         <div>
           <h2 class="font-semibold">Undo last apply</h2>
           <p class="text-muted-foreground mt-1 text-[12.5px]">
             {#if undoBackup}Goes back to the file from {fmtDateTime(undoBackup.created)}, before the last apply.{:else}Put back the file from before the last apply, for this build.{/if}
           </p>
+          {#if !o.undo_last_apply}<p class="text-muted-foreground mt-1 text-[12px]">No earlier apply of this build to go back to.</p>{/if}
         </div>
-        <div><Button variant="outline" size="sm" disabled={!o.undo_last_apply || !!running} onclick={() => open('undo')}><Undo2 aria-hidden="true" /> Undo last apply</Button></div>
-        {#if !o.undo_last_apply}<p class="text-muted-foreground text-[12px]">No earlier apply of this build to go back to.</p>{/if}
+        <div class="mt-auto"><Button variant="outline" size="sm" disabled={!o.undo_last_apply || !!running} onclick={() => open('undo')}><Undo2 aria-hidden="true" /> Undo last apply</Button></div>
       </div>
       {#if o.restore_foreign}
         {@const f = o.restore_foreign}
-        <div class="bg-card flex flex-col gap-3 self-start rounded-lg border p-4">
+        <div class="bg-card flex flex-col gap-3 rounded-lg border p-4">
           <div>
             <h2 class="font-semibold">Restore the file from before StarOrg Codex</h2>
-            <p class="text-muted-foreground mt-1 text-[12.5px]">{f.tool ?? 'Another tool'}'s file, made for <span class="mono">{buildLabel(f.made_for)}</span>.</p>
-            {#if f.build_mismatch}<p class="text-warning mt-1 flex items-center gap-1 text-[12px]"><TriangleAlert class="size-3.5" aria-hidden="true" /> Made for another game build</p>{/if}
+            <p class="text-muted-foreground mt-1 text-[12.5px]">{f.tool ?? 'Another tool'}'s file, made for game version {buildText(f.made_for)}.</p>
+            {#if f.build_mismatch}<p class="text-warning mt-1 flex items-center gap-1 text-[12px]"><TriangleAlert class="size-3.5" aria-hidden="true" /> Made for another game version</p>{/if}
           </div>
-          <div><Button variant="outline" size="sm" disabled={!!running} onclick={() => open('foreign')}><History aria-hidden="true" /> Restore it</Button></div>
+          <div class="mt-auto"><Button variant="outline" size="sm" disabled={!!running} onclick={() => open('foreign')}><History aria-hidden="true" /> Restore it</Button></div>
         </div>
       {/if}
     </section>
@@ -144,30 +157,31 @@
       <div class="flex flex-wrap items-center gap-2">
         <h2 id="tl-title" class="eyebrow text-muted-foreground">Timeline · {list.channel}</h2>
         <span class="flex-1"></span>
-        <span class="text-muted-foreground hidden max-w-[50%] text-[11.5px] lg:inline"><PathText path={list.folder} /></span>
-        <Button variant="outline" size="sm" onclick={backupNow}><HardDriveDownload aria-hidden="true" /> Back up now</Button>
+        {#if devOn}<span class="text-muted-foreground hidden max-w-[50%] text-[11.5px] lg:inline"><PathText path={list.folder} /></span>{/if}
+        <div class="flex shrink-0 items-center gap-2">
+          <Button variant="ghost" size="sm" onclick={() => copyFolder(list!.folder)}><Copy aria-hidden="true" /> Copy folder location</Button>
+          <Button variant="outline" size="sm" onclick={backupNow}><HardDriveDownload aria-hidden="true" /> Back up now</Button>
+        </div>
       </div>
       {#if !list.backups.length}
-        <p class="text-muted-foreground bg-card rounded-lg border py-8 text-center">No backups yet. The first apply keeps the file that was there before.</p>
+        <Empty class="bg-card rounded-lg border py-8">No backups yet. The first apply keeps the file that was there before.</Empty>
       {:else}
         <ol class="bg-card divide-y rounded-lg border">
           {#each list.backups as b (b.id)}
             <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium">{BACKUP_REASON[b.reason]}</span>
-                  {#if b.pinned}<ToneBadge tone="info" icon={Pin} label="Kept" hint="The file from before StarOrg Codex is never deleted by retention" />{/if}
-                  {#if mismatch(b.build)}<ToneBadge tone="warning" label="Other build" hint="Made for {buildLabel(b.build)}" />{/if}
+                  <span class="font-medium">{originLabel(b)}</span>
+                  {#if b.pinned}<ToneBadge tone="info" icon={Pin} label="Always kept" hint="The file from before StarOrg Codex is never deleted by retention" />{/if}
+                  {#if mismatch(b.build)}<ToneBadge tone="warning" label={mismatchLabel(b.build)} hint="Made for game version {buildText(b.build)}" />{/if}
                 </div>
                 <div class="text-muted-foreground text-[12px]">
-                  {fmtDateTime(b.created)} · {originLabel(b)} · <span class="mono">{buildLabel(b.build)}</span> · {fmtBytes(b.size)}
+                  {BACKUP_REASON[b.reason]}{' · '}{fmtDateTime(b.created)}{' · '}Game {buildText(b.build)}{b.size != null ? ` · ${fmtSize(b.size)}` : ''}
                 </div>
               </div>
               <div class="flex items-center gap-1.5">
-                <Button variant="ghost" size="sm" disabled={!!running} aria-label={`Restore backup from ${fmtDateTime(b.created)}`} onclick={() => open('restore', b)}>Restore</Button>
-                {#if b.pinned}
-                  <span class="text-muted-foreground px-2 text-[12px]">Always kept</span>
-                {:else}
+                <Button variant="outline" size="sm" disabled={!!running} aria-label={`Restore backup from ${fmtDateTime(b.created)}`} onclick={() => open('restore', b)}>Restore</Button>
+                {#if !b.pinned}
                   <ConfirmButton size="sm" variant="ghost" confirmLabel="Delete? Click again" aria-label={`Delete backup from ${fmtDateTime(b.created)}`} onconfirm={() => del(b)}>Delete</ConfirmButton>
                 {/if}
               </div>
@@ -192,7 +206,7 @@
     disabledReason={running}
     onconfirm={doUndo}
   >
-    <p>Backup <span class="mono">{o.undo_last_apply}</span>. Settings that changed since stay changed; the channel shows “Re-apply needed”.</p>
+    <p>{#if devOn}Backup <span class="mono">{o.undo_last_apply}</span>. {/if}Settings that changed since stay changed; the channel shows “Re-apply needed”.</p>
   </ActionDialog>
 
   {#if o.restore_foreign}
@@ -209,10 +223,14 @@
       onconfirm={() => doRestore(f.backup, f.build_mismatch)}
     >
       <p>Our text is backed up first. Run only one text tool per channel.</p>
-      <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
-        <dt class="text-muted-foreground">Made for</dt><dd class="mono">{buildLabel(f.made_for)}</dd>
-        <dt class="text-muted-foreground">Game is now</dt><dd class="mono">{buildLabel(f.current)}</dd>
-      </dl>
+      {#if f.build_mismatch}
+        <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+          <dt class="text-muted-foreground">Made for</dt><dd>{buildText(f.made_for)}</dd>
+          <dt class="text-muted-foreground">Game is now</dt><dd>{buildText(f.current)}</dd>
+        </dl>
+      {:else}
+        <p>Made for the game version you have now, {buildText(f.current)}.</p>
+      {/if}
       {#if f.build_mismatch}
         <Alert.Root variant="warning"><TriangleAlert aria-hidden="true" /><Alert.Title>Made for another game build</Alert.Title><Alert.Description>Keys the game added since then are missing from this file and show as raw @keys in game.</Alert.Description></Alert.Root>
       {/if}
@@ -232,10 +250,14 @@
       ack={mismatch(b.build) ? 'I understand that this file was made for another build and new text may show as raw @keys.' : b.origin === 'foreign' ? `Put ${b.foreign_tool ?? 'the other tool'}'s file back instead of ours.` : null}
       onconfirm={() => doRestore(b.id, mismatch(b.build))}
     >
-      <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
-        <dt class="text-muted-foreground">Made for</dt><dd class="mono">{buildLabel(b.build)}</dd>
-        <dt class="text-muted-foreground">Game is now</dt><dd class="mono">{buildLabel(ch.build)}</dd>
-      </dl>
+      {#if mismatch(b.build)}
+        <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+          <dt class="text-muted-foreground">Made for</dt><dd>{buildText(b.build)}</dd>
+          <dt class="text-muted-foreground">Game is now</dt><dd>{buildText(ch.build)}</dd>
+        </dl>
+      {:else}
+        <p>Made for the game version you have now, {buildText(ch.build)}.</p>
+      {/if}
       {#if mismatch(b.build)}
         <Alert.Root variant="warning"><TriangleAlert aria-hidden="true" /><Alert.Description>Made for another game build: keys added since then show as raw @keys.</Alert.Description></Alert.Root>
       {/if}

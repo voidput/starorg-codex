@@ -11,7 +11,7 @@
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import { Skeleton } from '@/components/ui/skeleton';
-  import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import SwitchRow, { SWITCH_INDENT } from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { McpStatus } from '@/lib/contract/types';
@@ -24,6 +24,7 @@
   import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { cn } from '@/lib/utils';
 
   /** Turning the server on asks first: its extraction workers can use several GB (7.18). */
   let warning = $state(false);
@@ -86,7 +87,7 @@
         onchange={(on) => (on ? (warning = true) : void toggle(false))}
       />
       <MemoryWarningDialog bind:open={warning} what="mcp" onconfirm={() => toggle(true)} />
-      <p class="text-muted-foreground -mt-1 pl-11 text-[12px]" data-memory-reminder>Reading a dataset the first time: {reminderText(memory.status)}</p>
+      <p class={cn('text-muted-foreground -mt-1 text-[12px]', SWITCH_INDENT)} data-memory-reminder>Reading a dataset the first time: {reminderText(memory.status)}</p>
       {#if st.error && !st.running}
         <p class="text-destructive text-[12px]">Not started: {st.error}</p>
       {/if}
@@ -119,12 +120,16 @@
           </p>
         </div>
       {/if}
-      <div class="flex flex-wrap items-center gap-2 text-[12px]">
-        <span class="text-muted-foreground">Without the app, over stdio (no token):</span>
-        <span class="mono">{st.stdio}</span>
-        <Button variant="ghost" size="xs" onclick={() => copy(st!.stdio, 'the command')}><Copy aria-hidden="true" /> Copy</Button>
-        {#if st.stdio_prompt}<Button variant="ghost" size="xs" title="A prompt to paste into Claude Code: it sets up the command line server once (no token)" onclick={() => copy(st!.stdio_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude Code</Button>{/if}
-        {#if st.chat_prompt}<Button variant="ghost" size="xs" title="A prompt to paste into the Claude chat app (Claude Desktop): it walks you through adding the command line server to the app's config file" onclick={() => copy(st!.chat_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude chat</Button>{/if}
+      <div class="grid gap-1.5 text-[12px]">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground">Without the app, over stdio (no token):</span>
+          <span class="mono">{st.stdio}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onclick={() => copy(st!.stdio, 'the command')}><Copy aria-hidden="true" /> Copy command</Button>
+          {#if st.stdio_prompt}<Button variant="outline" size="sm" title="A prompt to paste into Claude Code: it sets up the command line server once (no token)" onclick={() => copy(st!.stdio_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude Code</Button>{/if}
+          {#if st.chat_prompt}<Button variant="outline" size="sm" title="A prompt to paste into the Claude chat app (Claude Desktop): it walks you through adding the command line server to the app's config file" onclick={() => copy(st!.chat_prompt ?? null, 'the setup prompt')}><Copy aria-hidden="true" /> Prompt for Claude chat</Button>{/if}
+        </div>
       </div>
     {/if}
     <TelemetrySection />

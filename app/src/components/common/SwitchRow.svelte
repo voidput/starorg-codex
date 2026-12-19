@@ -1,3 +1,12 @@
+<script lang="ts" module>
+  /**
+   * Left padding that lines nested content up with a SwitchRow's label text: switch width plus
+   * the gap (32 + 10 px; small switch 24 + 10 px). Use it instead of guessing `pl-11`.
+   */
+  export const SWITCH_INDENT = 'pl-[42px]';
+  export const SWITCH_INDENT_SM = 'pl-[34px]';
+</script>
+
 <script lang="ts">
   /** A setting as a switch with its label and hint — the one row shape for Settings, the popup, Watching, Friends. */
   import type { Snippet } from 'svelte';

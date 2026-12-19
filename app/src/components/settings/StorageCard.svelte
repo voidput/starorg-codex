@@ -73,6 +73,11 @@
   onMount(() => void load());
   const assets = $derived(s?.areas.find((a) => a.id === 'asset-exports') ?? null);
   const pct = $derived(s ? capPercent(s) : 0);
+  /** An empty history has nothing to clear: drop the "Clear it here" sentence then. */
+  const hint = (id: string, bytes: number) => {
+    const h = AREA_HINTS[id as keyof typeof AREA_HINTS] ?? '';
+    return bytes > 0 ? h : h.replace(/\s*Clear it here;[^.]*\./, '');
+  };
 </script>
 
 <Card.Root id="storage">
@@ -98,23 +103,23 @@
               <span class="text-[12.5px] font-medium">{a.label}</span>
               <span class="text-muted-foreground mono text-[12px]">{areaText(a)}</span>
             </div>
-            <p class="text-muted-foreground text-[11.5px]">{AREA_HINTS[a.id]}{a.id === 'asset-exports' ? ` Up to ${sizeText(s.asset_cap_bytes)}.` : ''}{a.in_cache ? '' : ' Not counted toward the cap.'}</p>
+            <p class="text-muted-foreground text-[11.5px]">{hint(a.id, a.bytes)}{a.id === 'asset-exports' ? ` Up to ${sizeText(s.asset_cap_bytes)}.` : ''}{a.in_cache ? '' : ' Not counted toward the cap.'}</p>
             {#if a.id === 'backups'}<p class="text-muted-foreground text-[11.5px]">{backupRule(s)}</p>{/if}
             {#if a.id === 'telemetry-sessions' && a.bytes > 0}
-              <div><ConfirmButton disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearSessions()}><Trash aria-hidden="true" /> Clear session history</ConfirmButton></div>
+              <div><ConfirmButton variant="outline" size="sm" disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearSessions()}><Trash aria-hidden="true" /> Clear session history</ConfirmButton></div>
             {/if}
             {#if a.id === 'telemetry-missions' && a.bytes > 0}
-              <div><ConfirmButton disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearMissions()}><Trash aria-hidden="true" /> Clear mission history</ConfirmButton></div>
+              <div><ConfirmButton variant="outline" size="sm" disabled={busy} confirmLabel="Clear the history?" onconfirm={() => void clearMissions()}><Trash aria-hidden="true" /> Clear mission history</ConfirmButton></div>
             {/if}
           </li>
         {/each}
       </ul>
       {#if s.asset_busy}<p class="text-muted-foreground text-[12px]" role="status">{s.asset_busy}</p>{/if}
     {/if}
-    <div class="flex flex-wrap gap-1.5">
-      <Button variant="outline" size="xs" disabled={busy} onclick={() => void load(true)}><RefreshCw aria-hidden="true" /> Measure again</Button>
+    <div class="flex flex-wrap gap-2">
+      <Button variant="outline" size="sm" disabled={busy} onclick={() => void load(true)}><RefreshCw aria-hidden="true" /> Measure again</Button>
       {#if s && assets}
-        <ConfirmButton disabled={busy || assets.files === 0 || !!s.asset_busy} confirmLabel={`Delete ${sizeText(assets.bytes)}?`} onconfirm={() => void clearAssets()}><Trash aria-hidden="true" /> Clear asset cache</ConfirmButton>
+        <ConfirmButton variant="outline" size="sm" disabled={busy || assets.files === 0 || !!s.asset_busy} confirmLabel={`Delete ${sizeText(assets.bytes)}?`} onconfirm={() => void clearAssets()}><Trash aria-hidden="true" /> Clear asset cache</ConfirmButton>
       {/if}
     </div>
   </Card.Content>

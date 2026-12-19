@@ -89,7 +89,7 @@
       </p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="xs" disabled={fetching} onclick={fetchNow}><Download class={cn(fetching && 'animate-pulse')} aria-hidden="true" /> {fetching ? 'Downloading…' : 'Fetch now'}</Button>
+      <Button variant="outline" size="sm" disabled={fetching} onclick={fetchNow}><Download class={cn(fetching && 'animate-pulse')} aria-hidden="true" /> {fetching ? 'Downloading…' : 'Fetch now'}</Button>
       {#if files}<p class="text-muted-foreground text-[12px]" role="status">{uexFilesText(files)}</p>{/if}
     </div>
     {#if files}<p class="text-muted-foreground text-[12px]">Into <span class="mono select-all break-all">{files.uex_folder}</span>, shared with the Explorer Sources card and the local MCP server. Apply again afterwards.</p>{/if}

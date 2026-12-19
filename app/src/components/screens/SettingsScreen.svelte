@@ -16,6 +16,7 @@
   import FolderSearch from '@lucide/svelte/icons/folder-search';
   import SelectField from '@/components/common/SelectField.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import PathText from '@/components/common/PathText.svelte';
   import StarOrgCard from '@/components/settings/StarOrgCard.svelte';
   import HooksCard from '@/components/settings/HooksCard.svelte';
   import DoctorCard from '@/components/settings/DoctorCard.svelte';
@@ -43,7 +44,6 @@
     { id: 'storage', label: 'Storage' },
     { id: 'advanced', label: 'Advanced' },
     { id: 'experimental', label: 'Experimental' },
-    { id: 'cli', label: 'Command line' },
   ];
   const jump = (id: string) => void jumpToSection(id);
 
@@ -103,13 +103,13 @@
       <Card.Content class="grid gap-3">
         {#if app.install}
           <div class="grid gap-0.5">
-            <div class="mono truncate" title={app.install.root}>{app.install.root}</div>
-            <div class="text-muted-foreground text-[12px]">Found by {app.install.found_by_label}{app.install.prefix ? ` · Wine prefix ${app.install.prefix}` : ''}</div>
+            <PathText path={app.install.root} />
+            <div class="text-muted-foreground text-[12px]">Found by {app.install.found_by_label}{#if app.install.prefix}{' · '}Wine prefix <PathText path={app.install.prefix} class="font-sans" />{/if}</div>
           </div>
-          <ul class="grid gap-1" aria-label="Channels">
+          <ul class="grid grid-cols-[5rem_max-content] items-center gap-x-3 gap-y-1" aria-label="Channels">
             {#each app.channels as c (c.channel)}
               {@const v = statusView(c.status, c.set_up)}
-              <li class="flex items-center gap-3"><span class="w-16 font-medium">{c.channel}</span><ToneBadge tone={c.set_up ? 'success' : 'muted'} label={c.set_up ? 'Set up' : 'Not set up'} /><span class="text-muted-foreground text-[12px]">{v.label}</span></li>
+              <li class="col-span-full grid grid-cols-subgrid items-center justify-items-start"><span class="font-medium">{c.channel}</span><ToneBadge tone={v.tone} label={v.label} hint={v.hint} /></li>
             {/each}
           </ul>
           <div class="flex flex-wrap items-center gap-3">
@@ -127,7 +127,7 @@
         {/if}
         <div class="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onclick={() => (app.wizard = true)}><Wand aria-hidden="true" /> Run setup again</Button>
-          <Button variant="ghost" size="sm" disabled={rescanning} onclick={rescan}><FolderSearch aria-hidden="true" /> {rescanning ? 'Looking…' : 'Re-scan'}</Button>
+          <Button variant="outline" size="sm" disabled={rescanning} onclick={rescan}><FolderSearch aria-hidden="true" /> {rescanning ? 'Looking…' : 'Re-scan'}</Button>
         </div>
       </Card.Content>
     </Card.Root>
@@ -190,12 +190,14 @@
     <Card.Root id="network">
       <Card.Header>
         <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Network</Card.Title>
-        <Card.Description>Off by default, except "Download patches from patch repositories". With these and Game data -> "Download prebuilt game data" off, StarOrg Codex' own code makes no network request.</Card.Description>
+        <Card.Description>Off by default, except patch downloads. With everything here and "Download prebuilt game data" (under Game data) off, the app itself makes no network request.</Card.Description>
       </Card.Header>
       <Card.Content class="grid gap-1">
         <UpdatesSection checked={s.network.check_updates} onchange={(v) => patch((x) => (x.network.check_updates = v))} />
         <PatchReposSection checked={s.patch_repos?.download ?? true} onchange={(v) => patch((x) => (x.patch_repos = { ...x.patch_repos, download: v }))} />
-        <SwitchRow id="net-dumps" label="Download published LIVE builds for Diff" hint="Developer mode only: downloads the data of past LIVE builds from github.com/voidput/sc-gamedata-dumps so Diff can compare old vs new. Checked by checksum, read as data only. Applying always reads Data.p4k on this computer." checked={s.network.published_dumps} onchange={(v) => patch((x) => (x.network.published_dumps = v))} />
+        {#if s.advanced.developer_mode}
+          <SwitchRow id="net-dumps" label="Download published LIVE builds for Diff" hint="Developer mode only: downloads the data of past LIVE builds from github.com/voidput/sc-gamedata-dumps so Diff can compare old vs new. Checked by checksum, read as data only. Applying always reads Data.p4k on this computer." checked={s.network.published_dumps} onchange={(v) => patch((x) => (x.network.published_dumps = v))} />
+        {/if}
         <SwitchRow id="net-starorg" label="Connect StarOrg Tools" hint="Lets you sign in to StarOrg Tools (starorg.tools, or dev.starorg.tools below) in your browser. Nothing is sent until you sign in, and then only what you turn on under StarOrg Tools -> What to sync." checked={s.network.starorg} onchange={(v) => patch((x) => (x.network.starorg = v))} />
         <UexSection checked={s.network.uex} onchange={(v) => patch((x) => (x.network.uex = v))} />
         <p class="text-muted-foreground mt-2 text-[12px]">No telemetry, crash upload or analytics exists in the app. On Windows the window is drawn by Microsoft's WebView2 runtime, which has its own update traffic that the app cannot fully switch off. On Linux the window loads only the app's own pages.</p>
@@ -212,7 +214,7 @@
       <Card.Content class="grid gap-1">
         <SwitchRow
           id="data-prebuilt"
-          label="Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build"
+          label="Download prebuilt game data when it matches your game build"
           hint="On by default. When the exact build you have installed is published there, the datasets the app can use are downloaded from github.com instead of being extracted, each checked by checksum and shape. The request names your game build number; it sends nothing about you. No match, a failed check or no network: read from Data.p4k as before. The game text is always read from Data.p4k. Off: data downloaded before is read from Data.p4k again. Activity says per step what was downloaded and what was read locally."
           checked={s.data?.prebuilt_dumps ?? true}
           onchange={(v) => patch((x) => (x.data = { ...x.data, prebuilt_dumps: v }))}
@@ -238,16 +240,11 @@
           <AssetCacheRow />
           <MemoryLimitRow />
         {/if}
-      </Card.Content>
-    </Card.Root>
-    <McpCard />
-    <Card.Root id="cli">
-      <Card.Header>
-        <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Command line</Card.Title>
-        <Card.Description>Everything the app does is also a command; scripts and launch hooks use it.</Card.Description>
-      </Card.Header>
-      <Card.Content class="grid gap-2">
-        <pre class="mono bg-background/60 overflow-x-auto rounded-md border p-3 text-[12px] leading-relaxed">starorg-codex status --json
+        <details id="cli" class="group mt-2 border-t pt-3">
+          <summary class="focus-visible:ring-ring/60 w-fit cursor-pointer rounded-sm text-[13px] font-medium outline-none focus-visible:ring-2">Command line</summary>
+          <div class="mt-2 grid gap-2">
+            <p class="text-muted-foreground text-[12px]">Everything the app does is also a command; scripts and launch hooks use it.</p>
+            <pre class="mono bg-background/60 overflow-x-auto rounded-md border p-3 text-[12px] leading-relaxed">starorg-codex status --json
 starorg-codex apply --channel LIVE
 starorg-codex apply --all --if-stale --timeout 20
 starorg-codex remove --channel LIVE
@@ -263,8 +260,11 @@ starorg-codex dev export-sounds AEGS_Gladius --out DIR
 starorg-codex sync set --import-game-log off
 starorg-codex doctor
 starorg-codex mcp            # experimental: MCP server on stdio</pre>
-        <p class="text-muted-foreground text-[12px]">Exit codes: 0 done, 5 applied with warnings, other values an error named in the output. Before uninstalling, run <span class="mono">starorg-codex remove --all</span> to put stock text back.</p>
+            <p class="text-muted-foreground text-[12px]">Exit codes: 0 done, 5 applied with warnings, other values an error named in the output. Before uninstalling, run <span class="mono">starorg-codex remove --all</span> to put stock text back.</p>
+          </div>
+        </details>
       </Card.Content>
     </Card.Root>
+    <McpCard />
   </div>
 {/if}

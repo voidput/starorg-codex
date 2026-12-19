@@ -75,7 +75,7 @@
     <Dialog.Footer>
       <Button variant="ghost" onclick={() => (open = false)}>Close</Button>
       <Button variant="outline" disabled={!d} onclick={copy}><Copy aria-hidden="true" /> Copy</Button>
-      <Button disabled={!d} onclick={save}><Download aria-hidden="true" /> Save {d?.file_name ?? ''}</Button>
+      <Button disabled={!d} onclick={save}><Download aria-hidden="true" /> Save as file</Button>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

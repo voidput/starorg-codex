@@ -143,7 +143,7 @@
   }
 
   const anyNetwork = $derived(!!so && (so.push_blueprints || so.pull_blueprints || so.pull_fleet));
-  const syncBlocked = $derived(!enabled ? 'Turn on “Connect StarOrg Tools” first.' : !st?.connected ? 'Sign in first.' : !anyNetwork ? 'Turn on what to sync above.' : null);
+  const syncBlocked = $derived(!enabled ? 'Turn on “Connect StarOrg Tools” first.' : !st?.connected ? 'Sign in first.' : !anyNetwork ? 'Turn on a Push or Pull switch above to sync.' : null);
 </script>
 
 <Card.Root id="starorg">
