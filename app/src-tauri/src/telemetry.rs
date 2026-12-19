@@ -2413,6 +2413,77 @@ mod tests {
         )
     }
 
+    /// Where `v` carries one of `figures` (dotted paths): a number equal to one (either sign),
+    /// or a key or string with a run of digits equal to one, plain or grouped ("7919393",
+    /// "7,919,393", "7.919.393"). Compared whole, so an epoch-ms time that only contains the
+    /// digits (`1797704250002` holds "2500") is no match.
+    fn figures_in(v: &serde_json::Value, figures: &[i64], path: &str, out: &mut Vec<String>) {
+        let in_text = |t: &str| {
+            t.split(|c: char| !(c.is_ascii_digit() || c == ',' || c == '.'))
+                .flat_map(|run| {
+                    // "2,500" and "2.500" group; "2500.0" is a decimal.
+                    let whole = run.split_once(".0").map_or(run, |(w, _)| w);
+                    [whole.replace([',', '.'], ""), run.replace([',', '.'], "")]
+                })
+                .any(|d| {
+                    figures
+                        .iter()
+                        .any(|f| d.trim_start_matches('0') == f.unsigned_abs().to_string())
+                })
+        };
+        match v {
+            serde_json::Value::Number(n) => {
+                let hit = figures.iter().any(|f| {
+                    let a = f.unsigned_abs();
+                    n.as_u64() == Some(a)
+                        || n.as_i64() == Some(-(a as i64))
+                        || n.as_f64().is_some_and(|x| x.abs() == a as f64)
+                });
+                if hit {
+                    out.push(format!("{path} = {n}"));
+                }
+            }
+            serde_json::Value::String(s) if in_text(s) => out.push(format!("{path} = {s:?}")),
+            serde_json::Value::Array(a) => {
+                for (i, x) in a.iter().enumerate() {
+                    figures_in(x, figures, &format!("{path}[{i}]"), out);
+                }
+            }
+            serde_json::Value::Object(o) => {
+                for (k, x) in o {
+                    let p = format!("{path}.{k}");
+                    if in_text(k) {
+                        out.push(format!("key {p}"));
+                    }
+                    figures_in(x, figures, &p, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn figures_are_found_whole_never_inside_a_longer_number() {
+        let v = serde_json::json!({
+            "t_ms": 1_797_704_250_002u64, "ok": "at 1797704250002", "n": [2500, -2500, 2500.0],
+            "s": "paid 2,500 aUEC", "b": "7919393", "2500": null
+        });
+        let mut out = Vec::new();
+        figures_in(&v, &[2500, 7_919_393], "", &mut out);
+        out.sort();
+        assert_eq!(
+            out,
+            [
+                ".b = \"7919393\"",
+                ".n[0] = 2500",
+                ".n[1] = -2500",
+                ".n[2] = 2500.0",
+                ".s = \"paid 2,500 aUEC\"",
+                "key .2500"
+            ]
+        );
+    }
+
     /// Wait up to 5 s for `f`.
     fn until(what: &str, mut f: impl FnMut() -> bool) {
         let t0 = Instant::now();
@@ -2667,12 +2738,24 @@ mod tests {
         );
         // The mock's runs ended minutes ago: plain income, no payout.
         assert!(v.wallet.payouts.is_empty() && v.wallet.mission_income.is_none());
-        let json = serde_json::to_string(&v).unwrap();
-        for b in [SECRET, SECRET + 2500] {
-            assert!(!json.contains(&b.to_string()), "{json}");
-        }
-        let gl = serde_json::to_string(&host.gamelog_view()).unwrap();
-        assert!(!gl.contains("2500") && !gl.contains(&SECRET.to_string()));
+        // Neither balance anywhere in the missions view, and no wallet figure at all in the
+        // Game.log view (which can be shared). Values are compared whole: the views carry
+        // epoch-ms times, and one such as 1797704250002 holds the digits "2500" about once in
+        // a hundred runs.
+        let mut found = Vec::new();
+        figures_in(
+            &serde_json::to_value(&v).unwrap(),
+            &[SECRET, SECRET + 2500],
+            "missions",
+            &mut found,
+        );
+        figures_in(
+            &serde_json::to_value(host.gamelog_view().expect("the reader runs")).unwrap(),
+            &[2500, SECRET, SECRET + 2500],
+            "gamelog",
+            &mut found,
+        );
+        assert!(found.is_empty(), "{found:?}");
         host.stop();
     }
 
