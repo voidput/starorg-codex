@@ -242,6 +242,23 @@ fn only_your_own_ship_counts_lost_or_disabled() {
 }
 
 #[test]
+fn a_level_back_to_0_is_not_a_lost_ship() {
+    let (mut log, m) = reader();
+    fold(
+        &mut log,
+        &[
+            started(0),
+            join(5, "pub_euw1b_1_010"),
+            seat(10, "AEGS_Gladius_000000000001"),
+            // Repaired (or a level we cannot read): no type, so neither lost nor disabled.
+            destroyed(20, "AEGS_Gladius_000000000001", "AEGS_Gladius", 1, 0),
+        ],
+    );
+    let s = m.view(at(60)).summary;
+    assert_eq!((s.ships_lost, s.ships_disabled), (0, 0));
+}
+
+#[test]
 fn a_death_is_only_a_respawn_after_a_corpse_list() {
     let (mut log, m) = reader();
     fold(

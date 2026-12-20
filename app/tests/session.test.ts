@@ -79,6 +79,9 @@ test('shardVisits: first visit, same instance, replaced, no instance', () => {
   assert.equal(shardVisits(items, noInstance)!.instance, null, 'nothing is said without an instance');
   assert.equal(shardVisits([stint(NOW - 100 * MIN, 'mock_a')], cur)!.instance, null);
   assert.equal(shardVisitText(shardVisits([], cur), NOW)!.visit, 'First visit');
+  // The stay you are on, when it is in the saved list too, is not an earlier visit.
+  assert.deepEqual(shardVisits([cur], cur), { visit: 1, lastHereMs: null, instance: null });
+  assert.equal(shardVisits([...items, cur], cur)!.visit, 3);
 });
 
 test('the last disconnect in words', () => {

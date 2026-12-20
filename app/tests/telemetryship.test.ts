@@ -149,7 +149,7 @@ const snap = (patch: Partial<NonNullable<TelemetrySnapshot['ship']>>, vitals: Pa
 const lamp = (key: string, level: TelemetryLamp['level'], flashing = false): TelemetryLamp => ({ key, level, flashing });
 
 test('warnings: lit lamps first with their tone and "(flashing)", then thresholds; the shields lamp drops the shields threshold', () => {
-  const s = snap({ lamps: [lamp('pwr', 'nominal'), lamp('shld', 'minor'), lamp('prox', 'minor', true), lamp('misl', 'major', true), lamp('hit', 'off')], shield: 0.05, hydrogen_fuel: 0.05 });
+  const s = snap({ lamps: [lamp('pwr', 'nominal'), lamp('shld', 'minor'), lamp('prox', 'minor', true), lamp('misl', 'major', true), lamp('hit', 'off'), lamp('radr', 'unknown')], shield: 0.05, hydrogen_fuel: 0.05 });
   const w = annunciators(s, frame.raw);
   assert.deepEqual(
     w.map((a) => [a.id, a.label, a.tone]),
@@ -160,6 +160,9 @@ test('warnings: lit lamps first with their tone and "(flashing)", then threshold
       ['fuel', 'Hydrogen low', 'warning'],
     ],
   );
+  // A lamp in an unknown state (enum 0, or a name this build does not know) is not lit.
+  assert.equal(lampLevel('ANNUNCIATOR_STATE_UNKNOWN').level, 'unknown');
+  assert.deepEqual(annunciators(snap({ lamps: [lamp('pwr', 'unknown'), lamp('wpn', 'unknown', true)] }), frame.raw), []);
   // Without the lamp lit the threshold speaks again.
   const noLamp = annunciators(snap({ shield: 0.05 }), frame.raw).map((a) => a.id);
   assert.deepEqual(noLamp, ['shields-down']);

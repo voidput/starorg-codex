@@ -137,6 +137,9 @@ test('awayView: closed, menu, loading, arena, and null in the PU', () => {
   assert.equal(awayView({ ...base, liveFrame: false, gamelog: null, context: null }), null, 'no stream at all: the setup standby');
   // A stale context without a live frame is not the menu.
   assert.equal(awayView({ ...base, liveFrame: false, context: ctx('menu') }), null);
+  // The fold's menu place is not a match.
+  assert.equal(awayView({ ...base, place: 'menu' }), null);
+  assert.equal(awayView({ ...base, liveFrame: false, context: null, gamelog: null, place: 'menu' }), null);
 });
 
 test('the away block: "unknown" without data, never 0; the last session only when known', () => {
@@ -171,6 +174,10 @@ test('the away block: "unknown" without data, never 0; the last session only whe
     ['1h 20m', '2', '7', 'MOCK Fighter (6h 10m)'],
   );
   assert.equal(awayBlock('loading', { since_ms: null, summary: null, wallet: null, stints: [], complete: 0, usage: null, now: NOW }).totals[2]!.text, '0', 'a read history with none completed is 0');
+  // A most-flown ship with no seat time yet is not named, and a start in the future is no duration.
+  const odd = awayBlock('menu', { since_ms: NOW + MIN, summary: null, wallet: null, stints: null, complete: null, usage: totals({ ships: [ship('MOCK_Fighter', 'pilot', 'Pilot', 0, 3)] }), now: NOW });
+  assert.equal(odd.since, null);
+  assert.equal(odd.totals[3]!.text, UNKNOWN);
 });
 
 test('the arena chip: mode and map, this match\'s deaths and ships lost', () => {

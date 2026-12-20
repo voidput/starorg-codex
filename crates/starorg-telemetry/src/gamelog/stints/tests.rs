@@ -571,6 +571,32 @@ fn a_stint_takes_the_node_of_its_disconnect_or_one_just_before_its_join() {
 }
 
 #[test]
+fn the_first_node_of_a_stint_is_its_node() {
+    let node = |ms: i64, n: &str| {
+        at(
+            ms,
+            &format!(
+                "[Notice] <ContextEstablisher Remote Change State Success> x node_id={n} playerGEID=1 [Team_Network][Network]"
+            ),
+        )
+    };
+    let lines = [
+        header("Mon Nov 23 08:00:00 2026"),
+        vec![
+            join(T0, "pub_use1b_1_010"),
+            node(T0 + 10_000, NODE_A),
+            node(T0 + 20_000, NODE_B),
+            system(T0 + 90_000, "Frontend_Main"),
+        ],
+    ]
+    .concat();
+    assert_eq!(
+        fold(&lines)[0].instance,
+        node_hash(&format!("node_id={NODE_A}"))
+    );
+}
+
+#[test]
 fn the_instance_round_trips_and_an_old_file_without_it_loads() {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path().join("sessions");

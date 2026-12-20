@@ -326,3 +326,29 @@ fn the_file_keeps_no_log_text_beyond_the_launch_mark_and_no_amount() {
         "{text}"
     );
 }
+
+#[test]
+fn a_shard_id_line_inside_a_match_keeps_the_arena_interval() {
+    let mut l = start(T0, LOG);
+    l.push(join(T0, "pub_euw1b_0_001"));
+    l.push(arena(T0 + MIN));
+    // A match server logs a shard id of its own (a change, as a shard was known): not a join
+    // of the PU.
+    l.push(at(
+        T0 + 5 * MIN,
+        "[Notice] <Update Shard Id> New Shard Id: ea_mock_0_001. Old Shard Id [Team_X]",
+    ));
+    l.push(menu(T0 + 11 * MIN));
+    let u = totals(pieces(&l));
+    assert_eq!(u.arena_s, (10 * 60) as f64);
+}
+
+#[test]
+fn a_match_before_since_does_not_count() {
+    let mut l = start(T0, LOG);
+    l.push(join_match(T0 + MIN));
+    l.push(join_match(T0 + 8 * MIN));
+    let mut s = Store::new(None);
+    s.apply(pieces(&l), T0 + 5 * MIN);
+    assert_eq!(s.usage().arena_matches, 1);
+}

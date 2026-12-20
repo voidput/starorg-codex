@@ -381,3 +381,36 @@ fn rows_that_show_up_while_settling_or_with_new_timers_are_only_stored() {
     assert!(t.check(&fresh, at(96)).is_empty());
     assert_eq!(t.check(&fresh, at(110)).len(), 1);
 }
+
+#[test]
+fn a_failed_run_earns_nothing_not_the_median() {
+    let runs = [
+        done("a", "X", 0, 5),
+        done("b", "X", 6, 10),
+        run("c", "X", 11, 15, MissionResult::Fail),
+    ];
+    let p = pay(&[("a", 10_000), ("b", 12_000)]);
+    let s = f(&runs, &[], &[], &p, 15).session.unwrap();
+    assert_eq!((s.runs, s.earned), (3, Some(22_000)));
+    assert!(!s.estimated && !s.partial);
+}
+
+#[test]
+fn someone_elses_open_contract_is_not_your_running_row() {
+    let runs = [done("a", "X", 0, 5), done("b", "X", 6, 10)];
+    let mut theirs = open("X", 11);
+    theirs.shared = true;
+    let rows = f(
+        &runs,
+        &[theirs],
+        &[cooling("X", 10, 22, Some(28))],
+        &pay(&[]),
+        12,
+    )
+    .rows;
+    let [r] = rows.as_slice() else {
+        panic!("{rows:?}")
+    };
+    assert_eq!((r.key.as_str(), r.running_since_ms), ("coolX", None));
+    assert_eq!(r.last_end_ms, Some(at(10)));
+}
