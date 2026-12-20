@@ -18,9 +18,10 @@
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { LEFT_REASON, durationText, whenText } from '@/lib/telemetry';
   import { missionStats } from '@/lib/missions';
+  import { historyCounts } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
 
-  let { historyRev = null, onruns }: { historyRev?: number | null; onruns?: (n: number) => void } = $props();
+  let { historyRev = null, onruns }: { historyRev?: number | null; onruns?: (c: { runs: number; complete: number }) => void } = $props();
 
   let history = $state.raw<TelemetryMissionHistory | null>(null);
   let error = $state<string | null>(null);
@@ -36,7 +37,7 @@
         if (n !== req) return;
         history = h;
         error = null;
-        onruns?.(Array.isArray(h.items) ? h.items.length : 0);
+        onruns?.(historyCounts(h));
       })
       .catch((e: unknown) => {
         if (n === req) error = e instanceof Error ? e.message : String(e);

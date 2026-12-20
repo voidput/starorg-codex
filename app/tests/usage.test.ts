@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { arenaChip, awayBlock, awayView, classText, CLOSED_LOG_AGE_MS, connections, playtime, seatRows, serverRows, shipRows, UNKNOWN } from '../src/lib/usage.ts';
+import { arenaChip, awayBlock, awayView, classText, CLOSED_LOG_AGE_MS, connections, historyCounts, historyReadKey, playtime, seatRows, serverRows, shipRows, UNKNOWN } from '../src/lib/usage.ts';
 import { createTelemetryMock, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import type { GameLogView, ShipUse, TelemetryContext, TelemetryEvent, TelemetryStint, TelemetryUsage, TelemetryUsageTotals } from '../src/lib/contract/telemetry.ts';
 
@@ -178,6 +178,23 @@ test('the away block: "unknown" without data, never 0; the last session only whe
   const odd = awayBlock('menu', { since_ms: NOW + MIN, summary: null, wallet: null, stints: null, complete: null, usage: totals({ ships: [ship('MOCK_Fighter', 'pilot', 'Pilot', 0, 3)] }), now: NOW });
   assert.equal(odd.since, null);
   assert.equal(odd.totals[3]!.text, UNKNOWN);
+});
+
+test('the away block\'s completed count follows the run history: read again on a new revision and on going away', () => {
+  assert.deepEqual(historyCounts(null), { runs: 0, complete: 0 });
+  const run = (result: string) => ({ result }) as never;
+  assert.deepEqual(historyCounts({ items: [run('complete'), run('fail'), run('complete')] }), { runs: 3, complete: 2 });
+  // The key moves with the revision (a run ended, a Clear) and when you go away, not with the kind of away.
+  assert.notEqual(historyReadKey(4, null), historyReadKey(5, null));
+  assert.notEqual(historyReadKey(4, null), historyReadKey(4, 'closed'));
+  assert.equal(historyReadKey(4, 'menu'), historyReadKey(4, 'closed'));
+  // The screen reads it with that key, not once on open, and the stats panel hands back the completed count.
+  const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /historyReadKey\(missionsRev, awayKind\)/);
+  assert.match(screen, /savedComplete = c\.complete/);
+  assert.doesNotMatch(screen, /onMount\(\(\) => \{[^}]*missionHistory/s);
+  const panel = readFileSync(new URL('../src/components/telemetry/MissionStatsPanel.svelte', import.meta.url), 'utf8');
+  assert.match(panel, /onruns\?\.\(historyCounts\(h\)\)/);
 });
 
 test('the arena chip: mode and map, this match\'s deaths and ships lost', () => {

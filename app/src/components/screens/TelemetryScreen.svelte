@@ -81,7 +81,7 @@
     type SectionId,
     type TelemetryTab,
   } from '@/lib/telemetry';
-  import { awayBlock, awayView, usageHeld as held } from '@/lib/usage';
+  import { awayBlock, awayView, historyCounts, historyReadKey, usageHeld as held } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -135,7 +135,7 @@
   const savedSessions = $derived(Array.isArray(telemetry.sessions?.items) ? telemetry.sessions.items.length : 0);
   /** "Missions": open contracts, cooldowns, earnings and server health (its own switch under Game.log events). */
   const missionsOn = $derived(gamelogOn && !!st?.settings.missions);
-  /** Rows of the mission run history (read once here; the stats panel keeps it current). */
+  /** Rows of the mission run history (read here, and kept current by the stats panel too). */
   let savedRuns = $state(0);
   /** Completed runs in that history (the away block; null until read). */
   let savedComplete = $state<number | null>(null);
@@ -149,14 +149,6 @@
     void telemetryAlerts.load();
     void telemetry.loadRecordings();
     void telemetry.pollHistory();
-    telemetryApi
-      .missionHistory()
-      .then((h) => {
-        const items = Array.isArray(h.items) ? h.items : [];
-        savedRuns = items.length;
-        savedComplete = items.filter((r) => r.result === 'complete').length;
-      })
-      .catch(() => {});
   });
   /** What the privacy note says about the relay (always `local` in a build without it). */
   const note = $derived(sharingNote(relay.status));
@@ -327,6 +319,25 @@
           now: awayNow,
         }),
   );
+  // The run history's counts: on open, when its revision moves (a run ended, a Clear) and when
+  // you go away; a primitive key, so no reload loop.
+  const historyKey = $derived(historyReadKey(missionsRev, awayKind));
+  $effect(() => {
+    void historyKey;
+    let alive = true;
+    telemetryApi
+      .missionHistory()
+      .then((h) => {
+        if (!alive) return;
+        const c = historyCounts(h);
+        savedRuns = c.runs;
+        savedComplete = c.complete;
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  });
   const away = $derived.by(() => {
     const k = awayKind;
     if (k === null || k === 'arena') return null;
@@ -428,7 +439,7 @@
             </div>
           {/if}
           {#if missionsOn || savedRuns > 0}
-            <MissionStatsPanel historyRev={missionsOn ? missionsRev : null} onruns={(n) => (savedRuns = n)} />
+            <MissionStatsPanel historyRev={missionsOn ? missionsRev : null} onruns={(c) => ((savedRuns = c.runs), (savedComplete = c.complete))} />
           {/if}
           {#if gamelogOn || savedSessions > 0}
             <SessionsPanel current={telemetry.gamelog?.stint ?? null} rev={telemetry.gamelog?.sessions_rev ?? null} reading={sessionsOn} />

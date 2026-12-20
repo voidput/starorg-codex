@@ -2,7 +2,7 @@
 // D): play time in the PU, the arena and at the menu, launches, connections, the servers with
 // most time, ships and seats by time, and what the Now tab shows while you are away from the
 // PU. Pure: no clock (callers pass `now`), no store; missing values read "unknown", never 0.
-import type { ArenaInfo, GameLogView, MissionPlace, MissionWallet, ShipUse, SessionSummary, TelemetryContext, TelemetryStint, TelemetryUsageTotals } from './contract/telemetry';
+import type { ArenaInfo, GameLogView, MissionPlace, MissionWallet, ShipUse, SessionSummary, TelemetryContext, TelemetryMissionHistory, TelemetryStint, TelemetryUsageTotals } from './contract/telemetry';
 import { auec, missionStats } from './missions.ts';
 import { durationText, shipLabel } from './telemetry.ts';
 
@@ -180,6 +180,21 @@ export function awayView(s: { context: TelemetryContext | null | undefined; plac
   if (s.liveFrame && s.context?.mode === 'loading') return 'loading';
   if (s.place === 'arena') return 'arena';
   return null;
+}
+
+/** The run history's rows and completed runs (the Stats tab's count and the away block's "Contracts completed"). */
+export function historyCounts(h: Pick<TelemetryMissionHistory, 'items'> | null | undefined): { runs: number; complete: number } {
+  const items = Array.isArray(h?.items) ? h.items : [];
+  return { runs: items.length, complete: items.filter((r) => r.result === 'complete').length };
+}
+
+/**
+ * When the screen reads the run history again for the away block: on open, whenever its
+ * revision moves (a run ended, a backup read, a Clear) and whenever you go away (so a count
+ * read long ago is not shown). A primitive, for an effect's key.
+ */
+export function historyReadKey(rev: number | null | undefined, away: AwayKind | null): string {
+  return `${rev ?? 'none'}:${away === null ? 'here' : 'away'}`;
 }
 
 export const AWAY_TITLE: Record<Exclude<AwayKind, 'arena'>, string> = {
