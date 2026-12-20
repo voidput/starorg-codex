@@ -108,15 +108,16 @@ impl HelloGate {
         self.lock().closed = true;
     }
 
-    /// [`Self::shut`], then wait for a hello on its way (at most `wait`).
-    fn close(&self, wait: Duration) {
+    /// [`Self::shut`], then wait for a hello on its way (at most `wait`). `false`: one is
+    /// still on its way.
+    fn close(&self, wait: Duration) -> bool {
         let deadline = std::time::Instant::now() + wait;
         let mut s = self.lock();
         s.closed = true;
         while s.sending {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
-                return;
+                return false;
             }
             s = self
                 .done
@@ -124,6 +125,7 @@ impl HelloGate {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .0;
         }
+        true
     }
 }
 
@@ -229,7 +231,7 @@ pub struct Publisher {
 
 impl Drop for Publisher {
     fn drop(&mut self) {
-        self.gate.close(HELLO_WAIT);
+        let _ = self.gate.close(HELLO_WAIT);
     }
 }
 
@@ -1314,6 +1316,11 @@ mod tests {
     }
 
     fn session_rig() -> SessionRig {
+        session_rig_gated(Arc::default())
+    }
+
+    /// [`session_rig`] with the hello's commit point `gate`.
+    fn session_rig_gated(gate: Arc<HelloGate>) -> SessionRig {
         let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
         let token = ClientToken::parse(&fake_token("client", 2_000_000_000))
             .unwrap()
@@ -1337,7 +1344,6 @@ mod tests {
                 inp: inp_rx,
             };
             let sent = AtomicU64::new(0);
-            let gate = HelloGate::default();
             session(
                 &mut link,
                 &cfg,
@@ -1404,6 +1410,67 @@ mod tests {
         r.tx.send_modify(|i| i.selection = Selection::none());
         assert_eq!((&mut r.task).await.unwrap(), Outcome::Idle);
         assert!(r.out.try_recv().is_err(), "something was sent");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_session_whose_publisher_was_dropped_before_the_commit_point_sends_no_hello() {
+        // The inputs still say go (the handle's drop shuts the gate before its sender goes):
+        // only the gate stands between the open socket and the hello.
+        for gate in [
+            {
+                let g = HelloGate::default();
+                g.shut();
+                g
+            },
+            {
+                let g = HelloGate::default();
+                g.close(Duration::ZERO);
+                g
+            },
+        ] {
+            let mut r = session_rig_gated(Arc::new(gate));
+            assert_eq!((&mut r.task).await.unwrap(), Outcome::Stopped);
+            assert!(r.out.try_recv().is_err(), "something was sent");
+            drop(r.tx);
+        }
+    }
+
+    #[test]
+    fn a_shut_gate_lets_no_hello_begin_and_an_idle_close_returns_at_once() {
+        let g = HelloGate::default();
+        {
+            let on_its_way = g.begin();
+            assert!(on_its_way.is_some(), "an open gate refused a hello");
+        }
+        g.shut();
+        assert!(g.begin().is_none(), "a hello began after shut()");
+
+        let g = HelloGate::default();
+        let t = std::time::Instant::now();
+        // Nothing on its way: no wait at all, even with a long one allowed.
+        assert!(g.close(Duration::from_secs(60)));
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+        assert!(g.begin().is_none(), "a hello began after close()");
+    }
+
+    #[test]
+    fn close_waits_for_a_hello_on_its_way() {
+        let g = Arc::new(HelloGate::default());
+        let (began_tx, began) = std::sync::mpsc::channel();
+        let (out_tx, out) = std::sync::mpsc::channel::<()>();
+        let g2 = g.clone();
+        let sender = std::thread::spawn(move || {
+            let on_its_way = g2.begin().expect("open gate");
+            began_tx.send(()).unwrap();
+            out.recv().unwrap();
+            drop(on_its_way);
+        });
+        began.recv().unwrap();
+        // Still on its way: a short close gives up and says so.
+        assert!(!g.close(Duration::from_millis(50)));
+        out_tx.send(()).unwrap();
+        assert!(g.close(Duration::from_secs(60)));
+        sender.join().unwrap();
     }
 
     #[tokio::test(start_paused = true)]
