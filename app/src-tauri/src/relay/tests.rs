@@ -2936,23 +2936,31 @@ fn a_commands_answer_is_never_checking_because_a_poll_held_the_secrets() {
 }
 
 #[test]
-fn a_publisher_whose_watcher_cannot_start_is_stopped_at_once() {
+fn a_publisher_whose_watcher_cannot_start_is_never_made() {
     let (h, relay, _) = host();
     h.inner.no_watcher.store(true, Ordering::SeqCst);
     ready(&h);
     h.reconcile();
-    assert!(relay.seen().spawned > 0, "never started");
+    assert_eq!(relay.seen().spawned, 0, "a publisher made unwatched");
     assert!(!h.is_running(), "a publisher runs unwatched");
     assert_eq!(h.status().publisher, Status::Off);
+    let log = h.take_log();
     assert!(
-        h.take_log()
-            .iter()
-            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not start the thread"))
+        log.iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not start the thread")),
+        "{log:?}"
     );
-    // The thread can be started again: the next change shares, watched.
-    h.inner.no_watcher.store(false, Ordering::SeqCst);
+    assert!(
+        !log.iter().any(|(_, m)| m.contains("sharing with")),
+        "logged as shared: {log:?}"
+    );
+    // Any reconcile tries again: once the thread can start, it shares, watched.
     h.reconcile();
+    assert_eq!(relay.seen().spawned, 0);
+    h.inner.no_watcher.store(false, Ordering::SeqCst);
+    h.retry();
     assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 1);
 }
 
 /// A client token of another account than [`TOKEN`] (synthetic, expires in 2100).

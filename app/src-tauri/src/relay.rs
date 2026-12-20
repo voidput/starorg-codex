@@ -1575,6 +1575,23 @@ impl RelayHost {
         if s.run.is_some() {
             self.stop_locked(s, SETTINGS_CHANGED);
         }
+        // The watcher first: without it nothing would end the publisher at the end of the
+        // link's grace time, renew its token or report its status. When it cannot start, no
+        // publisher is made (no connection is tried, nothing is logged as shared). The watcher
+        // looks only after this lock is let go, and ends at once unless publisher `epoch` runs.
+        let epoch = s.epoch + 1;
+        if !self.watch(epoch) {
+            s.status = Status::Off;
+            s.frames_sent = 0;
+            s.note(
+                LogLevel::Warn,
+                "Telemetry relay: not sharing: the app could not start the thread that \
+                 watches the connection; sharing is tried again at the next change (Retry \
+                 included)"
+                    .into(),
+            );
+            return Some((Status::Off, 0));
+        }
         let config = PublisherConfig {
             relay: p.relay.clone(),
             room: p.room,
@@ -1591,8 +1608,7 @@ impl RelayHost {
         if let Some(v) = &s.session {
             port.set_session(v.clone());
         }
-        s.epoch += 1;
-        let epoch = s.epoch;
+        s.epoch = epoch;
         s.status = port.status();
         s.frames_sent = 0;
         s.refresh_tried = false;
@@ -1612,18 +1628,6 @@ impl RelayHost {
             port,
             token: p.token,
         });
-        // Never unwatched: without its watcher nothing would end it at the end of the link's
-        // grace time, renew its token or report its status. Stopped at once, under this lock.
-        if !self.watch(epoch) {
-            s.note(
-                LogLevel::Warn,
-                "Telemetry relay: sharing stopped: the app could not start the thread that \
-                 watches the connection; turn sharing off and on to try again"
-                    .into(),
-            );
-            self.stop_locked(s, "the connection could not be watched");
-            return Some((Status::Off, 0));
-        }
         Some((s.status.clone(), 0))
     }
 
