@@ -11,6 +11,12 @@
  * of a recording comes through the same events, with its position in `replay`. The Game.log
  * view (Events, Sessions and People panels) comes through the same listener, at most twice a
  * second, also as one raw value.
+ *
+ * Two windows can show it (the main window's Live screen and the telemetry display): each has
+ * its own instance of this store over the one stream. A window's view `release`s the stream
+ * when it closes (it stops only when no other window holds it), and a status change made by
+ * the other window's command (`telemetry-status`) makes this one read the status again. Only
+ * the main window sounds and shows alerts (`quietAlerts` in the display).
  */
 import { api, toContractError } from '@/lib/contract/client';
 import {
@@ -31,6 +37,7 @@ import {
 } from '@/lib/contract/telemetry';
 import type { ChannelRef } from '@/lib/contract/types';
 import { Latest, mergeHistory, sessionStep, sessionsReload } from '@/lib/telemetry';
+import { windowLabel } from '@/lib/display';
 import { toast } from './toast.svelte';
 import { telemetryAlerts } from './telemetryAlerts.svelte';
 
@@ -73,8 +80,21 @@ class TelemetryState {
   enabled = $derived(!!this.status?.settings.enabled);
   streaming = $derived(this.status?.streaming ?? null);
 
+  /** This window does not play or toast alerts (the telemetry display; the main window does). */
+  quietAlerts = false;
+
   private session = 0;
   private unlisten: Promise<() => void> | null = null;
+  private unlistenStatus: Promise<() => void> | null = null;
+
+  /** Read the status again when another window's command changed it (once per page). */
+  followOthers(): void {
+    if (typeof window === 'undefined') return;
+    const me = windowLabel(window.location.search);
+    this.unlistenStatus ??= api.onTelemetryStatus((e) => {
+      if (e.from !== me) void this.load();
+    });
+  }
 
   private listen(): void {
     this.unlisten ??= api.onTelemetry((e) => {
@@ -97,7 +117,7 @@ class TelemetryState {
         this.frame = e.frame;
         this.count++;
       }
-      if (e.alerts?.length) telemetryAlerts.take(e.alerts);
+      if (e.alerts?.length && !this.quietAlerts) telemetryAlerts.take(e.alerts);
     });
   }
 
@@ -123,6 +143,7 @@ class TelemetryState {
   }
 
   async load(): Promise<TelemetryStatus | null> {
+    this.followOthers();
     try {
       return this.take(await telemetryApi.status());
     } catch (e) {
@@ -151,7 +172,7 @@ class TelemetryState {
     }
   }
 
-  /** A stream is wanted (the screen is open); a stop while a start is on its way wins. */
+  /** A stream is wanted (the screen is open); a stop or release while a start is on its way wins. */
   private wanted = false;
 
   /** A channel asked for while a start was on its way; started after it. */
@@ -172,7 +193,8 @@ class TelemetryState {
       await this.unlisten;
       const s = await telemetryApi.start(target);
       if (!this.wanted) {
-        this.take(await telemetryApi.stop());
+        // The view closed meanwhile: let go (another window may hold the stream).
+        this.take(await telemetryApi.release());
         return;
       }
       this.take(s);
@@ -207,6 +229,27 @@ class TelemetryState {
       this.replay = null;
       this.gamelog = null;
       this.link = { state: 'disabled' };
+    } catch (e) {
+      toast('error', 'Live telemetry not stopped', toContractError(e).message);
+    }
+  }
+
+  /**
+   * This window's view closed: let go of the stream. It stops (as `stop` does) only when no other
+   * window holds it; the telemetry display keeps it running. Always asked: this window's status
+   * may be older than the other window's last change.
+   */
+  async release(): Promise<void> {
+    this.wanted = false;
+    this.queued = null;
+    try {
+      const s = this.take(await telemetryApi.release());
+      if (!s.streaming && !s.replay) {
+        this.frame = null;
+        this.replay = null;
+        this.gamelog = null;
+        this.link = { state: 'disabled' };
+      }
     } catch (e) {
       toast('error', 'Live telemetry not stopped', toContractError(e).message);
     }

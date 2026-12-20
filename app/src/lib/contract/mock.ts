@@ -1993,6 +1993,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onTelemetry(cb) {
       return telemetry.onTelemetry(cb);
     },
+    // One mock per page: no other window changes its status.
+    async onTelemetryStatus() {
+      return () => {};
+    },
     async onRelay(cb) {
       return relay.onRelay(cb);
     },

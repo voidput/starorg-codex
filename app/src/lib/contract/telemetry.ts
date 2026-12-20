@@ -9,6 +9,17 @@ import type { ChannelRef } from './types';
 
 /** Event name of `TelemetryEvent`. */
 export const TELEMETRY_EVENT = 'telemetry';
+/**
+ * Event name of a status change made by one window's command (start, stop, release, replay,
+ * configure, record): the other windows read the status again (`TELEMETRY_STATUS_EVENT` in
+ * contract/telemetry.rs).
+ */
+export const TELEMETRY_STATUS_EVENT = 'telemetry-status';
+
+/** `TELEMETRY_STATUS_EVENT`'s payload: the label of the window whose command changed it. */
+export interface TelemetryStatusEvent {
+  from: string;
+}
 
 export interface TelemetrySettings {
   enabled: boolean;
@@ -1148,6 +1159,7 @@ export interface TelemetryCommandMap {
   telemetry_bridge_status: [Record<string, never>, TelemetryBridgeStatus];
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
+  telemetry_release: [Record<string, never>, TelemetryStatus];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -1180,6 +1192,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
+  'telemetry_release',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -1190,7 +1203,10 @@ export const telemetryApi = {
   configure: (req: TelemetryConfigureRequest) => call('telemetry_configure', { req }),
   /** Streams one channel; events arrive through `onTelemetry`. */
   start: (req: ChannelRef) => call('telemetry_start', { req }),
+  /** The explicit stop (Stop, Back to live): for every window. */
   stop: () => call('telemetry_stop', none),
+  /** This window's view closed: the stream stops only if no other window (the telemetry display) still holds it. */
+  release: () => call('telemetry_release', none),
   actions: () => call('telemetry_actions', none),
   trigger: (req: TelemetryTriggerRequest) => call('telemetry_trigger', { req }),
   /** The graphs' history since the last answer (`epoch`/`since_ms` of it; null for all). */

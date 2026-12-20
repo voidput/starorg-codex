@@ -97,7 +97,10 @@ the stream running.
   screen's close did before (including the bridge's detach). The Live screen's close now
   releases instead of stopping.
 - **`telemetry_stop`** stays the explicit stop for everyone (Stop, Back to live, the cockpit's
-  Start) and clears the holds.
+  Start). The holds stay: the next Start by either window starts it again, and the last window
+  out still stops whatever runs then.
+- A replay is never joined: a window starting a channel during a replay starts the channel
+  (as before). The display does not hold a replay the main window plays.
 - A webview closed by the user runs no JS cleanup, so the display's `Destroyed` window event
   releases its hold in Rust.
 - **`telemetry-status`** (`{ from }`, the window label) is emitted app-wide after a start, stop,

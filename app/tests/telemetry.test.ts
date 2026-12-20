@@ -874,3 +874,21 @@ test('contextWord: one short word for the strip, only while connected', () => {
   assert.deepEqual(contextWord({ mode: 'onfoot', vehicle_type: null, ship: null, master: null, since: null }, true), { word: 'On foot', hint: 'On foot' });
   assert.equal(contextWord({ ...c, mode: 'eva', ship: null, master: null }, true)?.word, 'EVA');
 });
+
+test('the TS mock: a release is the last window out (one mock, one window) and stops the stream', async () => {
+  const { h } = mock();
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false), replace_other: false } });
+  const st = await h.telemetry_start({ req: ptu });
+  assert.deepEqual(st.streaming, ptu);
+  const r = await h.telemetry_release({});
+  assert.equal(r.streaming, null);
+});
+
+test('the Live screen releases the stream on close and the store follows the other window', () => {
+  const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /onDestroy\(\(\) => void telemetry\.release\(\)\)/);
+  assert.doesNotMatch(screen, /onDestroy\(\(\) => void telemetry\.stop\(\)\)/);
+  const store = readFileSync(new URL('../src/lib/stores/telemetry.svelte.ts', import.meta.url), 'utf8');
+  assert.match(store, /onTelemetryStatus\(\(e\) => \{\s*if \(e\.from !== me\) void this\.load\(\);/);
+  assert.match(store, /e\.alerts\?\.length && !this\.quietAlerts/);
+});

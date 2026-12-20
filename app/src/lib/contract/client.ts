@@ -9,12 +9,14 @@
 import type * as T from './types';
 import type { DevCommandMap } from './dev';
 import type { AssetCommandMap } from './assets';
-import type { TelemetryCommandMap, TelemetryEvent } from './telemetry';
+import type { TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
 import type { RelayCommandMap, RelayEvent } from './relay';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
 const TELEMETRY_EVENT = 'telemetry';
+/** Event name of a telemetry status change made by one window (telemetry.ts has it too). */
+const TELEMETRY_STATUS_EVENT = 'telemetry-status';
 /** Event name of the telemetry relay's connection (relay.ts has it too). */
 const RELAY_EVENT = 'relay';
 /** Event name of "a join link is waiting" (relay.ts has it too). */
@@ -324,6 +326,7 @@ export const COMMANDS = [
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
+  'telemetry_release',
   'relay_status',
   'set_relay_settings',
   'relay_sign_in',
@@ -349,6 +352,8 @@ export interface Transport {
   onJob(cb: (p: T.JobProgress) => void): Promise<() => void>;
   /** Subscribe to live telemetry events (status changes and frames); returns the unsubscribe function. */
   onTelemetry(cb: (e: TelemetryEvent) => void): Promise<() => void>;
+  /** Subscribe to telemetry status changes made by a window's command (the mock has one window: never). */
+  onTelemetryStatus(cb: (e: TelemetryStatusEvent) => void): Promise<() => void>;
   /** Subscribe to the telemetry relay's connection events; returns the unsubscribe function. */
   onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
   /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
@@ -393,6 +398,9 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onTelemetry(cb) {
       return listen<TelemetryEvent>(TELEMETRY_EVENT, (ev) => cb(ev.payload));
+    },
+    async onTelemetryStatus(cb) {
+      return listen<TelemetryStatusEvent>(TELEMETRY_STATUS_EVENT, (ev) => cb(ev.payload));
     },
     async onRelay(cb) {
       return listen<RelayEvent>(RELAY_EVENT, (ev) => cb(ev.payload));
@@ -587,6 +595,8 @@ export const api = {
   onJob: async (cb: (p: T.JobProgress) => void) => (await getTransport()).onJob(cb),
   /** Live telemetry events of the running stream (Settings > Advanced > Experimental). */
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),
+  /** A window's command changed the telemetry status (another window reads it again). */
+  onTelemetryStatus: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryStatus(cb),
   /** The telemetry relay's connection (Settings > Live telemetry > Share with a relay). */
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
   /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */

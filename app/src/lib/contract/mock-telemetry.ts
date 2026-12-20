@@ -129,6 +129,7 @@ export interface TelemetryHandlers {
   telemetry_configure: H<{ req: L.TelemetryConfigureRequest }, L.TelemetryConfigureResult>;
   telemetry_start: H<{ req: T.ChannelRef }, L.TelemetryStatus>;
   telemetry_stop: H<Record<string, never>, L.TelemetryStatus>;
+  telemetry_release: H<Record<string, never>, L.TelemetryStatus>;
   telemetry_actions: H<Record<string, never>, L.TelemetryActions>;
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
   telemetry_history: H<{ req: L.TelemetryHistoryRequest }, L.TelemetryHistory>;
@@ -796,6 +797,11 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return status();
     },
     telemetry_stop: () => {
+      stop();
+      return status();
+    },
+    // One mock per page, so one window: its release is the last one out and stops.
+    telemetry_release: () => {
       stop();
       return status();
     },

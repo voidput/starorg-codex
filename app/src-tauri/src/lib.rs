@@ -29,6 +29,8 @@ pub fn builder<R: tauri::Runtime>(
 ) -> tauri::Builder<R> {
     b.manage(discovery)
         .manage(backend)
+        // The windows holding the live telemetry stream (the Live screen, the display).
+        .manage(contract::telemetry::ScreenHolds::default())
         .invoke_handler(contract_handler![
             commands::list_channels,
             commands::app_info

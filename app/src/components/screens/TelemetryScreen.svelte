@@ -26,7 +26,8 @@
    * Replay: a recording plays into the same panels in place of the game (a "Replay" badge and
    * its controls replace the connection and Start/Stop); "Back to live" reads the game again.
    *
-   * Lazy: the stream starts when the screen opens and stops when it closes. The derived state
+   * Lazy: the stream starts when the screen opens and stops when it closes, unless the telemetry
+   * display window still holds it (`telemetry.release`). The derived state
    * lives in `createTelemetryView` (lib/stores/telemetryView.svelte.ts). Frames come at most
    * 10 a second into one raw state; each panel reads only its values from it. Only the shown
    * tab's panels are mounted. With the mock backend the frames are synthetic.
@@ -134,7 +135,8 @@
   const note = $derived(sharingNote(relay.status));
   const openSettings = () => ((app.settingsSection = 'experimental'), app.go('settings'));
 
-  onDestroy(() => void telemetry.stop());
+  // Leaving the screen lets go of the stream: it stops unless the telemetry display holds it.
+  onDestroy(() => void telemetry.release());
 
   const frame = $derived(v.frame);
   const hasFrame = $derived(v.hasFrame);
