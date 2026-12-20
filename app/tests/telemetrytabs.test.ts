@@ -3,6 +3,7 @@
 // Synthetic values only. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { SECTION_TAB, TELEMETRY_TABS, glanceItems, lastEventSeq, parseTab, rowsForTab, sectionPlan, stepTab, tabBadges, type TelemetryTab } from '../src/lib/telemetry.ts';
 
 test('parseTab keeps a known id and falls back to now', () => {
@@ -123,6 +124,19 @@ test('glanceItems: ship, on foot, none', () => {
   assert.equal(ship.crimeStat, null);
 });
 
+test('the glance bar: the CrimeStat chip and the warning count sit outside the clipped values, the quantum item drops under 760px', () => {
+  const src = readFileSync(new URL('../src/components/telemetry/GlanceBar.svelte', import.meta.url), 'utf8');
+  const clipped = src.indexOf('<span class="flex min-w-0 flex-1 items-center gap-x-4 overflow-hidden">');
+  const end = src.indexOf('{/each}\n    </span>', clipped);
+  assert.ok(clipped > 0 && end > clipped, 'the clipped values span');
+  for (const marker of ['CrimeStat {g.crimeStat}', '{warnings} {warnings === 1']) {
+    const at = src.indexOf(marker);
+    assert.ok(at > end && at < src.lastIndexOf('Open cockpit'), `${marker} after the clipped span, before Open cockpit`);
+  }
+  assert.match(src, /it\.narrow && 'tele-glance-narrow'/);
+  assert.match(src, /max-width: 760px\) \{\s*\.tele-glance-bar,\s*\.tele-glance-narrow \{\s*display: none;/);
+});
+
 test('glanceItems: a blind seat reads unknown speed and quantum fuel, as the cockpit', () => {
   const zero = { ship: { name: 'Mock_Ship', speed: 0, heading: 0, hull: 1, shield: 1, hydrogen_fuel: 0, quantum_fuel: 0 }, vitals: { health: 90, oxygen: 1 } } as never;
   const text = (g: ReturnType<typeof glanceItems>, id: string) => g.items.find((i) => i.id === id)!;
@@ -143,6 +157,9 @@ test('glanceItems: place name, quantum ETA only while traveling, CrimeStat only 
   assert.equal(traveling.crimeStat, 2);
   const qt = traveling.items.find((i) => i.id === 'qt');
   assert.deepEqual([qt?.label, qt?.text], ['Quantum', '0:42']);
+  // Dropped under 760px, so it never pushes Hull and Shields out; the others stay.
+  assert.equal(qt?.narrow, true);
+  assert.deepEqual(traveling.items.filter((i) => i.narrow).map((i) => i.id), ['qt']);
   assert.equal(new Set(traveling.items.map((i) => i.id)).size, traveling.items.length, 'ids are unique');
   const noEta = glanceItems({ ship: { ...base, quantum: { state: 'traveling', spool: 1, calibration: 1, destination: null, eta_s: null, distance_m: null } }, vitals: { health: 90, oxygen: 1 } } as never);
   assert.equal(noEta.items.find((i) => i.id === 'qt')?.text, 'traveling');

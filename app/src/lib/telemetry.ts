@@ -1333,8 +1333,10 @@ export interface GlanceItem {
   /** 0..1 for a small bar; null for none. */
   bar: number | null;
   low: boolean;
-  /** Dropped first when the bar is narrow. */
+  /** Dropped first when the bar is narrow (under 1000px). */
   optional: boolean;
+  /** Dropped too when the bar is very narrow (under 760px). */
+  narrow?: boolean;
 }
 
 /**
@@ -1356,7 +1358,7 @@ export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> & P
   const seen = seatView(snap, mode);
   const unknown = (id: string, label: string, optional = false): GlanceItem => ({ id, label, text: 'unknown', bar: null, low: false, optional });
   const q = ship.quantum ?? null;
-  const travel: GlanceItem[] = q && q.state === 'traveling' ? [{ id: 'qt', label: 'Quantum', text: q.eta_s === null ? 'traveling' : clockText(q.eta_s * 1000), bar: null, low: false, optional: false }] : [];
+  const travel: GlanceItem[] = q && q.state === 'traveling' ? [{ id: 'qt', label: 'Quantum', text: q.eta_s === null ? 'traveling' : clockText(q.eta_s * 1000), bar: null, low: false, optional: false, narrow: true }] : [];
   return {
     title: shipLabel(ship.name) ?? 'In a ship',
     place,
