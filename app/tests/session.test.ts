@@ -83,7 +83,7 @@ test('shardVisits: first visit, same instance, replaced, no instance', () => {
 
 test('the last disconnect in words', () => {
   const s = { disconnects: 1, last_disconnect_reason: 'Timed out', last_disconnect_cause: 30000, last_disconnect_expected: false, last_disconnect_uptime_s: 3600, last_disconnect_at_ms: NOW - 2 * MIN };
-  assert.equal(lastDisconnect(s, NOW), 'dropped · Timed out · code 30000 · server up 1h 00m · 2 min ago');
+  assert.equal(lastDisconnect(s, NOW), 'dropped · Timed out · code 30000 · connected for 1h 00m · 2 min ago');
   assert.equal(lastDisconnect({ ...s, disconnects: 0 }, NOW), null);
   assert.equal(lastDisconnect({ ...s, last_disconnect_expected: true, last_disconnect_cause: null, last_disconnect_uptime_s: null, last_disconnect_at_ms: null }, NOW), 'your own exit · Timed out');
 });

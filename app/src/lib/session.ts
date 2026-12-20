@@ -126,7 +126,7 @@ export function agoText(ms: number): string {
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 }
 
-/** The last disconnect in words: code, reason, whose doing, the server's uptime and when. */
+/** The last disconnect in words: code, reason, whose doing, how long that connection was up and when. */
 export function lastDisconnect(s: Pick<GameLogSession, 'disconnects' | 'last_disconnect_reason' | 'last_disconnect_cause' | 'last_disconnect_expected' | 'last_disconnect_uptime_s' | 'last_disconnect_at_ms'> | null | undefined, now: number): string | null {
   if (!s || s.disconnects === 0) return null;
   const who = s.last_disconnect_expected === null ? null : s.last_disconnect_expected ? 'your own exit' : 'dropped';
@@ -134,7 +134,7 @@ export function lastDisconnect(s: Pick<GameLogSession, 'disconnects' | 'last_dis
     who,
     s.last_disconnect_reason ?? null,
     s.last_disconnect_cause !== null ? `code ${s.last_disconnect_cause}` : null,
-    s.last_disconnect_uptime_s !== null ? `server up ${durationText(s.last_disconnect_uptime_s)}` : null,
+    s.last_disconnect_uptime_s !== null ? `connected for ${durationText(s.last_disconnect_uptime_s)}` : null,
     s.last_disconnect_at_ms !== null ? `${agoText(now - s.last_disconnect_at_ms)} ago` : null,
   ].filter((x): x is string => !!x);
   return parts.join(' · ');

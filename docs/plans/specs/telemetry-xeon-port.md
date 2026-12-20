@@ -507,7 +507,8 @@ Money, counts and mission income are the existing `wallet` and `session.counts`.
   another hash is "Replaced since your last visit". No instance: nothing is said.
 - **Here for**: now minus the current stint's join time.
 - **Last disconnect**: code, reason, "your own exit" or "dropped" (`last_disconnect_expected`),
-  the server's uptime (`last_disconnect_uptime_s`), when (`last_disconnect_at_ms`).
+  how long that connection was up, "connected for <duration>" (`last_disconnect_uptime_s`,
+  the Channel Disconnected line's `uptime_secs`; not the server's uptime), when (`last_disconnect_at_ms`).
 
 Already folded and now shown: `signals.jurisdiction` (Server card, when the frame gives no
 place), `signals.vehicles_destroyed` ("Ships destroyed nearby: N"), `qt.since_ms` (route

@@ -1078,9 +1078,9 @@ cards above the events:
   have been on this shard, which visit it is and when you were last here (with Shard history
   on), *Same server as ...* or *Replaced since your last visit* when the log named the server
   node both times (not yet confirmed on 5.0 builds, so often nothing is said), the last
-  disconnect (dropped or your own exit, reason, code, the server's uptime, when), the last
-  place a location inventory was opened, the jurisdiction when the live frame gives no place,
-  inventory requests, ships destroyed nearby, and this session's counts.
+  disconnect (dropped or your own exit, reason, code, how long you had been connected, when),
+  the last place a location inventory was opened, the jurisdiction when the live frame gives no
+  place, inventory requests, ships destroyed nearby, and this session's counts.
 
 The **Events** card's timeline then has two views: **Highlights** (joins, shard moves,
 contracts accepted and ended, income and spend, disconnects, blueprints, deaths, ships, Arena
