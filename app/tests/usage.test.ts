@@ -215,6 +215,15 @@ test('the away block\'s completed count follows the run history: read again on a
   assert.match(panel, /onruns\?\.\(historyCounts\(h\)\)/);
 });
 
+test('the Sessions card says its Clear empties the Play time and Ships totals too, and those cards say how they are cleared', () => {
+  const read = (f: string) => readFileSync(new URL(`../src/components/telemetry/${f}`, import.meta.url), 'utf8');
+  const sessions = read('SessionsPanel.svelte');
+  assert.match(sessions, /Clear also empties the Play time and Ships totals\./);
+  assert.match(sessions, /confirmLabel="Clear history and totals\?"/);
+  assert.match(read('PlaytimePanel.svelte'), /Clear on the Sessions card empties these/);
+  assert.match(read('ShipsPanel.svelte'), /Clear on the Sessions card empties them/);
+});
+
 test('the arena chip: mode and map, this match\'s deaths and ships lost', () => {
   assert.equal(arenaChip(null), null);
   assert.deepEqual(arenaChip({ mode: 'Mock Mode', map: 'Mock Arena', since_ms: NOW, deaths: 1, ships_lost: 2 }), { text: 'Arena Commander: Mock Mode · Mock Arena', counts: '1 death, 2 ships lost' });

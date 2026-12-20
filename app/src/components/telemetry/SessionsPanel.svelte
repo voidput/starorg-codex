@@ -51,11 +51,11 @@
       {#if total}<span class="text-muted-foreground text-[13px] font-normal">{total}</span>{/if}
     </Card.Title>
     <Card.Description class="text-[12px]">
-      Shards you joined (the shard history), from Game.log and its backups. No server address, session id or player name is kept.
+      Shards you joined (the shard history), from Game.log and its backups. No server address, session id or player name is kept. Clear also empties the Play time and Ships totals.
       {#if list?.backfill_pending}Reading {list.backfill_pending} older logs…{/if}
     </Card.Description>
     <Card.Action>
-      <ConfirmButton variant="ghost" confirmLabel="Clear all?" disabled={total === 0 && !usageHeld} aria-label="Clear the session history and the play time totals" onconfirm={() => void telemetry.clearSessions()}><Eraser aria-hidden="true" /> Clear</ConfirmButton>
+      <ConfirmButton variant="ghost" confirmLabel="Clear history and totals?" disabled={total === 0 && !usageHeld} aria-label="Clear the session history and the play time totals" onconfirm={() => void telemetry.clearSessions()}><Eraser aria-hidden="true" /> Clear</ConfirmButton>
     </Card.Action>
   </Card.Header>
   <Card.Content class="grid gap-3 text-[12px]">

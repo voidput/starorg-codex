@@ -950,8 +950,10 @@ when you joined, how long you stayed, the star systems you went to, and why it e
 with a warning sign) or **Log ended** (the game closed while on the shard). *Same shard as
 before* marks a rejoin of the shard your previous session on that channel was on. The stint
 you are on now is shown on top (after a disconnect, with how it ended, until the next line of
-the log). Filter by channel and region; **Clear** forgets the whole history for good: a session
-that started before the Clear never comes back, even when the same logs are read again. A row is saved when the stint ends; when the screen opens, the app also reads the
+the log). Filter by channel and region; **Clear** forgets the whole history for good, and empties the
+**Play time** and **Ships** totals with it (the button asks *Clear history and totals?*): a
+session that started before the Clear never comes back, even when the same logs are read
+again. A row is saved when the stint ends; when the screen opens, the app also reads the
 newest 40 older logs in the channel's `logbackups` folder (once each, a few MB at a time, at
 most 128 MB of each; one that cannot be read right then is tried again the next time) so the
 history starts with your past sessions. With Shard history off nothing is saved and no older

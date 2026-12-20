@@ -22,7 +22,7 @@
   <Card.Header>
     <Card.Title id="tele-ships" class="flex items-center gap-2"><Rocket class="size-4" aria-hidden="true" /> Ships</Card.Title>
     <Card.Description class="text-[12px]">
-      Time in a ship's seat from the live data, and flights (times you left the pilot seat) from Game.log{#if u?.since_ms != null}, since {whenText(u.since_ms)}{/if}.
+      Time in a ship's seat from the live data, and flights (times you left the pilot seat) from Game.log{#if u?.since_ms != null}, since {whenText(u.since_ms)}{/if}. Clear on the Sessions card empties them.
     </Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-4 text-[12px]">

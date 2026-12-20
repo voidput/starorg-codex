@@ -36,7 +36,7 @@
   <Card.Header>
     <Card.Title id="tele-playtime" class="flex items-center gap-2"><Clock class="size-4" aria-hidden="true" /> Play time</Card.Title>
     <Card.Description class="text-[12px]">
-      Time on shards from the shard history; Arena Commander, main menu and launches from the totals kept beside it. No server address or player name is kept.
+      Time on shards from the shard history; Arena Commander, main menu and launches from the totals kept beside it. No server address or player name is kept. Clear on the Sessions card empties these with the history.
     </Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-4 text-[12px]">
