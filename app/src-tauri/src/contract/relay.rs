@@ -370,7 +370,7 @@ pub trait RelayBackend {
 
     /// The host. A relay command never writes the Live telemetry switch into it: a value read
     /// here could be older than a switch-off the telemetry settings command just gave the
-    /// host (`RelayHost::set_telemetry_on`, the only writer besides the start).
+    /// host (`RelayHost::sync_telemetry_on`, the only writer besides the start).
     fn relay(&self) -> &crate::relay::RelayHost {
         self.relay_host()
     }

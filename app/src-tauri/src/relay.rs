@@ -351,37 +351,86 @@ pub trait SignedOutStore: Send + Sync {
     /// The origins; an error when they cannot be read.
     fn load(&self) -> Result<Vec<String>, String>;
     fn save(&self, origins: &[String]) -> Result<(), String>;
+    /// Sign out's save: like [`Self::save`], but a store with a second place keeps the
+    /// sign-outs there when the first cannot be written ([`SignedOutFile`]).
+    fn save_sign_out(&self, origins: &[String]) -> Result<(), String> {
+        self.save(origins)
+    }
 }
 
-/// `relay-signed-out.json` in the app's data folder (the real backend).
-pub struct SignedOutFile(pub PathBuf);
+/// `relay-signed-out.json` in the app's data folder (the real backend), and a second copy
+/// (`backup`, in the config folder beside the token files) that Sign out writes when the
+/// first cannot be written: a keyring that refuses the delete and a data folder that refuses
+/// the mark leave the sign-out kept all the same. The second copy holds sign-outs only, never
+/// a relay signed in to again; it is read with the first (what it names stays signed out, a
+/// mark for every relay drops every let-in) and removed by the next save of the first. One
+/// that cannot be read counts as every relay signed out.
+pub struct SignedOutFile {
+    pub path: PathBuf,
+    pub backup: PathBuf,
+}
 
 #[derive(Serialize, Deserialize)]
 struct SignedOutRecord {
     signed_out: Vec<String>,
 }
 
+fn read_marks(path: &std::path::Path) -> Result<Vec<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<SignedOutRecord>(&text)
+            .map(|r| r.signed_out)
+            .map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+fn write_marks(path: &std::path::Path, origins: &[String]) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&SignedOutRecord {
+        signed_out: origins.to_vec(),
+    })
+    .map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    starorg_core::fsutil::write_atomic(path, text.as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 impl SignedOutStore for SignedOutFile {
     fn load(&self) -> Result<Vec<String>, String> {
-        match std::fs::read_to_string(&self.0) {
-            Ok(text) => serde_json::from_str::<SignedOutRecord>(&text)
-                .map(|r| r.signed_out)
-                .map_err(|e| format!("{}: {e}", self.0.display())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(format!("{}: {e}", self.0.display())),
+        let mut marks = read_marks(&self.path)?;
+        for m in read_marks(&self.backup)? {
+            if !m.starts_with(LET_IN) {
+                mark_out(&mut marks, &m);
+            }
+        }
+        Ok(marks)
+    }
+
+    /// The first copy; the second goes once the first holds everything (what was loaded,
+    /// the second copy included, and changed since).
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        write_marks(&self.path, origins)?;
+        match std::fs::remove_file(&self.backup) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("{}: {e}", self.backup.display())),
         }
     }
 
-    fn save(&self, origins: &[String]) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(&SignedOutRecord {
-            signed_out: origins.to_vec(),
-        })
-        .map_err(|e| e.to_string())?;
-        if let Some(dir) = self.0.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    fn save_sign_out(&self, origins: &[String]) -> Result<(), String> {
+        let first = match self.save(origins) {
+            Ok(()) => return Ok(()),
+            Err(e) => e,
+        };
+        // The sign-outs only: the first copy's let-ins are not this copy's to keep.
+        let mut out = read_marks(&self.backup).unwrap_or_default();
+        out.retain(|m| !m.starts_with(LET_IN));
+        for m in origins.iter().filter(|m| !m.starts_with(LET_IN)) {
+            mark_out(&mut out, m);
         }
-        starorg_core::fsutil::write_atomic(&self.0, text.as_bytes())
-            .map_err(|e| format!("{}: {e}", self.0.display()))
+        write_marks(&self.backup, &out).map_err(|second| format!("{first}; {second}"))
     }
 }
 
@@ -412,13 +461,17 @@ pub struct RelayDeps {
 
 impl RelayDeps {
     /// The app: `config.toml`, the keyring (or the owner-only files in `token_dir`), the
-    /// signed-out marks in the data folder, the real publisher and sign-in, the system browser.
+    /// signed-out marks in the data folder (Sign out's second copy in `token_dir`), the real
+    /// publisher and sign-in, the system browser.
     pub fn system(dirs: starorg_core::appdirs::AppDirs, token_dir: PathBuf) -> Self {
-        let signed_out = dirs.data.join("relay-signed-out.json");
+        let signed_out = SignedOutFile {
+            path: dirs.data.join("relay-signed-out.json"),
+            backup: token_dir.join("relay-signed-out.json"),
+        };
         Self {
             config: Arc::new(TomlConfig(dirs)),
             tokens: Arc::new(crate::tokens::KeyringOrFile::new(token_dir)),
-            signed_out: Arc::new(SignedOutFile(signed_out)),
+            signed_out: Arc::new(signed_out),
             spawn: tauri_spawn(),
             auth: Arc::new(NetAuth),
             browser: Arc::new(|url| open::that_detached(url).map_err(|e| e.to_string())),
@@ -451,13 +504,17 @@ struct DoorRecord {
 enum Forgot {
     /// Gone from every place, and the relays signed out of are marked.
     Gone,
-    /// Gone from every place; the marks could not be saved (not needed: nothing is left).
+    /// Gone from every place this session can tell of; the marks could not be saved. Not
+    /// reported as done: a keyring the session cannot reach (another session's, or one counted
+    /// absent without a session bus) may still hold it, and nothing marks it signed out.
     GoneUnmarked,
-    /// Still in the keyring (or the file); marked as signed out of, so never used.
-    Kept,
-    /// Still in the keyring, and the marks could not be saved: ignored until the app closes,
-    /// then the keyring may give it back as a sign-in.
-    KeptUnmarked,
+    /// Still in the place named ([`crate::tokens::kept_in`]); marked as signed out of, so
+    /// never used.
+    Kept(&'static str),
+    /// Still in the place named, and the marks could not be saved in either place
+    /// ([`SignedOutStore::save_sign_out`]): ignored until the app closes, then the keyring may
+    /// give it back as a sign-in.
+    KeptUnmarked(&'static str),
 }
 
 /// A kept token, bound to its relay.
@@ -538,10 +595,13 @@ struct State {
     /// A renewal thread is on its way ([`RelayHost::renew`]): never two at once, also across
     /// a publisher restart.
     renewing: bool,
+    /// The running publisher asked for a new sign-in while a renewal was on its way: its own
+    /// renewal starts once that one is done (the ask is an edge, it does not come again).
+    renew_asked: bool,
     log: Vec<(LogLevel, String)>,
     /// Counts the changes of what [`RelayHost::reconcile`] reads: the stream (`live`), the
-    /// Live telemetry switch, and every reconcile asked for (a caller asks after it changed
-    /// `config.toml` or the keyring). A reconcile whose view is older than this when it would
+    /// Live telemetry switch, a renewed token kept, and every reconcile asked for (a caller
+    /// asks after it changed `config.toml` or the keyring). A reconcile whose view is older than this when it would
     /// act reads again, so a stop that lands meanwhile is never undone.
     inputs: u64,
     /// The highest stream session known to have ended ([`RelayFeed::Ended`]): a link state,
@@ -572,6 +632,8 @@ struct Inner {
     emit: Mutex<Option<RelayEmit>>,
     /// One reconcile at a time.
     reconciling: Mutex<()>,
+    /// One read-and-note of the Live telemetry switch at a time ([`RelayHost::sync_telemetry_on`]).
+    telemetry_switch: Mutex<()>,
     /// A `starorg-codex://relay/join` link waiting for the user's confirm dialog
     /// ([`crate::deeplink`]). Held only; nothing here acts on it.
     links: crate::deeplink::PendingLinks,
@@ -589,6 +651,9 @@ struct Inner {
     /// Tests: the `starorg-relay-renew` threads started by [`RelayHost::watch_once`].
     #[cfg(test)]
     renews: std::sync::atomic::AtomicU32,
+    /// Tests: the watcher thread cannot be started ([`RelayHost::watch`]).
+    #[cfg(test)]
+    no_watcher: AtomicBool,
 }
 
 /// The telemetry relay of one backend. Cheap to clone (shared state).
@@ -639,6 +704,18 @@ fn turns_sharing_off(prefs: &RelayPrefs, j: &starorg_relay::JoinRequest) -> bool
 
 /// Why a publisher stopped for new settings.
 const SETTINGS_CHANGED: &str = "the relay settings changed";
+
+/// Why a publisher stopped for a sign-in of another account.
+const ACCOUNT_CHANGED: &str = "the relay sign-in changed to another account";
+
+/// Whether `a` and `b` are the same relay account (the `sub` claim of both, read; never a
+/// decision about access, only whether a running publisher may keep sending meanwhile).
+fn same_account(a: &ClientToken, b: &ClientToken) -> bool {
+    match (a.claims(), b.claims()) {
+        (Some(x), Some(y)) => !x.sub.is_empty() && x.sub == y.sub,
+        _ => false,
+    }
+}
 
 /// Saving `after` (and `password`, when one is given) over `before` changes where or what is
 /// shared beyond adding to it: another relay, room or name in the room, a new room password,
@@ -704,6 +781,7 @@ impl RelayHost {
                     signin_error: None,
                     refresh_tried: false,
                     renewing: false,
+                    renew_asked: false,
                     log: Vec::new(),
                     inputs: 0,
                     ended: 0,
@@ -712,6 +790,7 @@ impl RelayHost {
                 }),
                 emit: Mutex::new(None),
                 reconciling: Mutex::new(()),
+                telemetry_switch: Mutex::new(()),
                 links: crate::deeplink::PendingLinks::default(),
                 secrets: Mutex::new(SecretCache::default()),
                 #[cfg(test)]
@@ -722,6 +801,8 @@ impl RelayHost {
                 waiting: Default::default(),
                 #[cfg(test)]
                 renews: Default::default(),
+                #[cfg(test)]
+                no_watcher: AtomicBool::new(false),
             }),
         }
     }
@@ -790,20 +871,26 @@ impl RelayHost {
     /// Off stops at once, under the state lock: not after a reconcile in flight, which may wait
     /// in a keyring unlock prompt for as long as the user leaves it open.
     pub fn set_telemetry_on(&self, on: bool) {
-        if on {
-            self.note_telemetry_on(true);
-        } else {
-            let stopped = {
-                let mut s = self.state();
-                if s.telemetry_on {
-                    s.telemetry_on = false;
-                    s.inputs += 1;
-                }
-                self.stop_locked(&mut s, RelayBlock::TelemetryOff.describe())
-            };
-            if stopped {
-                self.emit(Status::Off, 0);
+        self.sync_telemetry_on(|| on);
+    }
+
+    /// [`Self::set_telemetry_on`] with the switch as `read` finds it saved now. Each caller
+    /// reads it after its own save, and one at a time with what it changes here: of two
+    /// configures racing (one on, one off), the last to get here reads the last save, so the
+    /// host never stays on with the switch saved off.
+    pub fn sync_telemetry_on(&self, read: impl FnOnce() -> bool) {
+        let stopped = {
+            let _one = lock(&self.inner.telemetry_switch);
+            let on = read();
+            let mut s = self.state();
+            if s.telemetry_on != on {
+                s.telemetry_on = on;
+                s.inputs += 1;
             }
+            !on && self.stop_locked(&mut s, RelayBlock::TelemetryOff.describe())
+        };
+        if stopped {
+            self.emit(Status::Off, 0);
         }
         self.reconcile();
     }
@@ -1065,22 +1152,25 @@ impl RelayHost {
         if let Ok(r) = RelayAddress::parse_setting(&prefs.address) {
             mark_out(&mut marks, r.origin());
         }
-        let mut saved = self.deps().signed_out.save(&marks);
+        let mut saved = self.deps().signed_out.save_sign_out(&marks);
         let deleted = self.deps().tokens.delete(Slot::RelayToken);
-        if deleted.is_err() && origin.is_none() && !marks.iter().any(|m| m == ANY_RELAY) {
+        if deleted.is_err() && origin.is_none() {
             // Kept, and which relay it is for was not read (a keyring that refused the read
-            // reads as nothing): it may be for any relay.
+            // reads as nothing): it may be for any relay, one let in since an earlier mark for
+            // every relay included. Every let-in goes with it.
+            let before = marks.clone();
             mark_out(&mut marks, ANY_RELAY);
-            saved = saved.and(self.deps().signed_out.save(&marks));
+            if marks != before {
+                saved = saved.and(self.deps().signed_out.save_sign_out(&marks));
+            }
         }
         c.signed_out = Some(marks);
         c.token = deleted.is_ok().then_some(None);
         Ok(match (deleted, saved) {
             (Ok(()), Ok(())) => Forgot::Gone,
-            // Gone: the mark is not needed.
             (Ok(()), Err(_)) => Forgot::GoneUnmarked,
-            (Err(_), Ok(())) => Forgot::Kept,
-            (Err(_), Err(_)) => Forgot::KeptUnmarked,
+            (Err(e), Ok(())) => Forgot::Kept(crate::tokens::kept_in(&e)),
+            (Err(e), Err(_)) => Forgot::KeptUnmarked(crate::tokens::kept_in(&e)),
         })
     }
 
@@ -1376,6 +1466,25 @@ impl RelayHost {
         })
     }
 
+    /// [`Self::change`] for a write that keeps `token`: unless a publisher runs as the same
+    /// account, the write holds every start until it is done ([`Self::change_stopping`]). A
+    /// publisher running as another account (or one that cannot be told) is stopped before the
+    /// wait, so it never keeps sending as the old account while the write sits in a keyring
+    /// prompt; with none running, a reconcile in flight (in its own keyring prompt, say) starts
+    /// none as the old account before the new token is written.
+    fn change_for<T>(&self, token: &ClientToken, write: impl FnOnce() -> T) -> T {
+        let other = self
+            .state()
+            .run
+            .as_ref()
+            .is_none_or(|r| !same_account(&r.token, token));
+        if other {
+            self.change_stopping(ACCOUNT_CHANGED, write)
+        } else {
+            self.change(write)
+        }
+    }
+
     /// [`Self::reconcile`] with the reconciling lock held (`_one`).
     fn reconcile_locked(&self, _one: &MutexGuard<'_, ()>) {
         let mut tries = 0;
@@ -1494,6 +1603,7 @@ impl RelayHost {
         s.status = port.status();
         s.frames_sent = 0;
         s.refresh_tried = false;
+        s.renew_asked = false;
         s.note(
             LogLevel::Info,
             format!(
@@ -1509,18 +1619,34 @@ impl RelayHost {
             port,
             token: p.token,
         });
-        self.watch(epoch);
+        // Never unwatched: without its watcher nothing would end it at the end of the link's
+        // grace time, renew its token or report its status. Stopped at once, under this lock.
+        if !self.watch(epoch) {
+            s.note(
+                LogLevel::Warn,
+                "Telemetry relay: sharing stopped: the app could not start the thread that \
+                 watches the connection; turn sharing off and on to try again"
+                    .into(),
+            );
+            self.stop_locked(s, "the connection could not be watched");
+            return Some((Status::Off, 0));
+        }
         Some((s.status.clone(), 0))
     }
 
-    /// The watcher of publisher `epoch`: status events and Activity lines, the token renewal,
-    /// the end of the link's grace time. Ends with the publisher.
-    fn watch(&self, epoch: u64) {
+    /// Start the watcher of publisher `epoch`: status events and Activity lines, the token
+    /// renewal, the end of the link's grace time. Ends with the publisher. `false`: it could
+    /// not be started.
+    fn watch(&self, epoch: u64) -> bool {
         if !self.available() {
-            return;
+            return false;
+        }
+        #[cfg(test)]
+        if self.inner.no_watcher.load(Ordering::SeqCst) {
+            return false;
         }
         let me = self.clone();
-        let _ = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("starorg-relay-watch".into())
             .spawn(move || {
                 let mut last_count = Instant::now();
@@ -1530,7 +1656,8 @@ impl RelayHost {
                         return;
                     }
                 }
-            });
+            })
+            .is_ok()
     }
 
     /// One look at publisher `epoch`; `false` once it is gone.
@@ -1554,12 +1681,21 @@ impl RelayHost {
                 .token
                 .claims()
                 .is_some_and(|c| c.exp > 0 && now_s() + REFRESH_AHEAD_S >= c.exp);
-            let asks = matches!(changed, Some(Status::NeedsSignIn));
-            if (asks || expiring) && !s.refresh_tried && !s.renewing {
-                s.refresh_tried = true;
-                s.renewing = true;
-                let run = s.run.as_ref().expect("checked above");
-                refresh = Some((run.relay.clone(), run.token.clone()));
+            let asks = match &changed {
+                Some(st) => *st == Status::NeedsSignIn,
+                None => s.renew_asked,
+            };
+            s.renew_asked = false;
+            if (asks || expiring) && !s.refresh_tried {
+                if s.renewing {
+                    // One is on its way (an earlier publisher's): this ask waits for it.
+                    s.renew_asked = asks;
+                } else {
+                    s.refresh_tried = true;
+                    s.renewing = true;
+                    let run = s.run.as_ref().expect("checked above");
+                    refresh = Some((run.relay.clone(), run.token.clone()));
+                }
             }
             if let Some(st) = changed {
                 let line = match &st {
@@ -1577,7 +1713,7 @@ impl RelayHost {
                             "Telemetry relay: another connection of this account took over at {host}"
                         ),
                     )),
-                    Status::NeedsSignIn if refresh.is_none() => Some((
+                    Status::NeedsSignIn if refresh.is_none() && !s.renew_asked => Some((
                         LogLevel::Warn,
                         format!("Telemetry relay: sign in to {host} again"),
                     )),
@@ -1642,7 +1778,9 @@ impl RelayHost {
     /// that landed while the renewal was on its way is never undone. It goes to the publisher
     /// running now when that one still uses `token` (publisher `epoch`, or the one a settings
     /// change started meanwhile on the token kept). Only then does it touch the sign-in state
-    /// (the one try, the error), never on a card signed out meanwhile.
+    /// (the one try, the error), never on a card signed out meanwhile. A kept renewal counts as
+    /// an input ([`State::inputs`]): a reconcile that read the old token before it was kept
+    /// and acts after reads again.
     fn renew(&self, epoch: u64, relay: &RelayAddress, token: &ClientToken) {
         /// Ends [`State::renewing`], however the renewal ends.
         struct Done<'a>(&'a RelayHost);
@@ -1672,6 +1810,11 @@ impl RelayHost {
                     kept.is_some_and(|k| k.token == *token)
                 });
                 let mut s = self.state();
+                if matches!(stored, Ok(true)) {
+                    // The keyring changed: a reconcile in flight that read the old token reads
+                    // again, so a publisher it starts gets the new one.
+                    s.inputs += 1;
+                }
                 if matches!(stored, Ok(false)) {
                     s.note(
                         LogLevel::Info,
@@ -1687,6 +1830,7 @@ impl RelayHost {
                     run.port.set_token(grant.token.clone());
                     run.token = grant.token;
                     s.refresh_tried = false;
+                    s.renew_asked = false;
                     s.signin_error = None;
                 }
                 match stored {
@@ -1726,8 +1870,19 @@ impl RelayHost {
 
     // -- the commands ---------------------------------------------------------------------
 
-    /// The status for Settings.
+    /// The status for Settings' poll: never waits for another caller that reads the keyring
+    /// (`sign_in.checking` instead).
     pub fn status(&self) -> RelayStatus {
+        self.status_of(false)
+    }
+
+    /// The status a command answers with: it waits for the secrets (a poll reading them at
+    /// that moment), so the answer is never `checking` for a change just made.
+    fn command_status(&self) -> RelayStatus {
+        self.status_of(true)
+    }
+
+    fn status_of(&self, wait: bool) -> RelayStatus {
         if !self.available() {
             return RelayStatus::unavailable();
         }
@@ -1765,6 +1920,7 @@ impl RelayHost {
         let held = match self.inner.secrets.try_lock() {
             Ok(c) => Some(c),
             Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) if wait => Some(lock(&self.inner.secrets)),
             Err(std::sync::TryLockError::WouldBlock) => None,
         };
         let (eval, kept, door, checking) = match held {
@@ -1932,7 +2088,7 @@ impl RelayHost {
             Some(why) => self.change_stopping(why, write)?,
             None => self.change(write)?,
         }
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// The write of [`Self::set_settings`], under [`Self::change`]: what it replaces is read
@@ -2077,7 +2233,7 @@ impl RelayHost {
         };
         let out = match res {
             // Kept and acted on in one step ([`Self::change`]).
-            Ok(grant) => self.change(|| {
+            Ok(grant) => self.change_for(&grant.token.clone(), || {
                 let out = match self
                     .store_token_if(&grant.token, &relay, true, |c, _| c.token_writes == writes)
                 {
@@ -2101,7 +2257,7 @@ impl RelayHost {
             }
         };
         out?;
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// Stop a waiting sign-in (it then fails with `cancelled`).
@@ -2137,7 +2293,7 @@ impl RelayHost {
             ));
         }
         let token = token.for_relay(&relay);
-        self.change(|| {
+        self.change_for(&token, || {
             self.store_token(&token, &relay)?;
             let mut s = self.state();
             s.signin_error = None;
@@ -2148,7 +2304,7 @@ impl RelayHost {
             );
             Ok::<_, AppError>(())
         })?;
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// Forget the token (sharing stops). Signed out for good, also when the keyring does not
@@ -2169,43 +2325,53 @@ impl RelayHost {
                     s.note(LogLevel::Info, "Telemetry relay: signed out".into());
                     Ok(())
                 }
+                // Gone as far as this session can tell (a keyring another session holds, or
+                // one counted absent with no session bus, may still have it): without the mark
+                // that is no promise.
                 Ok(Forgot::GoneUnmarked) => {
-                    s.note(
-                        LogLevel::Warn,
-                        "Telemetry relay: signed out; the sign-out mark could not be saved in \
-                         the app folder (not needed: the sign-in is gone)"
-                            .into(),
-                    );
-                    Ok(())
+                    let msg = "Signed out and sharing stopped, and the relay sign-in was removed \
+                               from the keyring and the app folder as far as this session can \
+                               tell, but the sign-out could not be saved in the app's data \
+                               folder nor in its config folder. A keyring this session cannot \
+                               reach may still hold the sign-in and hand it back after a \
+                               restart: sign out again once the app folder can be written.";
+                    s.note(LogLevel::Warn, format!("Telemetry relay: {msg}"));
+                    Err(err(ErrorCode::Internal, msg))
                 }
-                Ok(Forgot::Kept) => {
+                Ok(Forgot::Kept(place)) => {
                     s.note(
                         LogLevel::Warn,
-                        "Telemetry relay: signed out, but the sign-in could not be removed \
-                         from the keyring or the app folder; it stays unused and its removal \
-                         is tried again at Retry and at the next start"
-                            .into(),
+                        format!(
+                            "Telemetry relay: signed out, but the sign-in could not be removed \
+                             from {place}; it stays unused and its removal is tried again at \
+                             Retry and at the next start"
+                        ),
                     );
                     Err(err(
                         ErrorCode::Internal,
-                        "Signed out and sharing stopped, but the relay sign-in could not be \
-                         removed from the keyring or the app folder. It will not be used; the \
-                         app tries to remove it again at Retry and at the next start.",
+                        format!(
+                            "Signed out and sharing stopped, but the relay sign-in could not be \
+                             removed from {place}. It will not be used; the app tries to remove \
+                             it again at Retry and at the next start."
+                        ),
                     ))
                 }
-                Ok(Forgot::KeptUnmarked) => {
-                    let msg = "Signed out and sharing stopped, but the relay sign-in could not \
-                               be removed from the keyring, and the sign-out could not be saved \
-                               in the app folder. After the app restarts the sign-in may be \
-                               used again: remove the relay-token entry of starorg-codex from \
-                               the keyring by hand.";
+                Ok(Forgot::KeptUnmarked(place)) => {
+                    let msg = format!(
+                        "Signed out and sharing stopped, but the relay sign-in could not be \
+                         removed from {place}, and the sign-out could not be saved in the app's \
+                         data folder nor in its config folder. After the app restarts the \
+                         sign-in may be used again: remove it by hand (the relay-token entry \
+                         of starorg-codex in the keyring, relay.token in the app's config \
+                         folder)."
+                    );
                     s.note(LogLevel::Warn, format!("Telemetry relay: {msg}"));
                     Err(err(ErrorCode::Internal, msg))
                 }
                 Err(e) => Err(err(ErrorCode::Internal, e)),
             }
         })?;
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// Connect again now. Reads the keyring again too (a locked keyring unlocked since).
@@ -2224,7 +2390,7 @@ impl RelayHost {
                 r.port.retry();
             }
         });
-        self.status()
+        self.command_status()
     }
 
     /// A join link for the confirm dialog. Changes nothing.
@@ -2293,7 +2459,7 @@ impl RelayHost {
         } else {
             self.change(write)?;
         }
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// The write of [`Self::accept_join`], under [`Self::change`].

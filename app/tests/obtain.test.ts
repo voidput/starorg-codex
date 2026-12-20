@@ -2,7 +2,8 @@
 // line switches, UEX file age. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fileAge, obtainPreview, OBTAIN_MODES, roughPrice, shortDay, uexFilesText, uexTokenText } from '../src/lib/obtain.ts';
+import { fileAge, obtainPreview, OBTAIN_MODES, roughPrice, shortDay, uexFilesText, uexTokenFailTitle, uexTokenText } from '../src/lib/obtain.ts';
+import { readFileSync } from 'node:fs';
 import { sectionPreview } from '../src/lib/previewsection.ts';
 import type { ObtainStatus, PreviewItem, Profile, UexTokenStatus } from '../src/lib/contract/types.ts';
 import samples from '../src/lib/contract/samples.gen.json' with { type: 'json' };
@@ -116,4 +117,21 @@ test('UEX file ages and token status read without the token', () => {
   assert.equal(uexTokenText(samples.set_uex_token as UexTokenStatus), 'Token saved (keyring)');
   assert.equal(uexTokenText({ set: true, store: 'file' }), 'Token saved (file)');
   assert.ok(!JSON.stringify(samples.set_uex_token).includes('sample-token'));
+});
+
+test('a failed UEX token removal says what happened and the card is read again', () => {
+  // The backend forgot the token but the keyring refused the delete: no longer used.
+  const title = uexTokenFailTitle(false, { set: false, store: null } as UexTokenStatus);
+  assert.match(title, /no longer used/);
+  assert.doesNotMatch(title, /^Token not removed/);
+  // Still saved (or the status could not be read): not removed.
+  assert.equal(uexTokenFailTitle(false, { set: true, store: 'keyring' } as UexTokenStatus), 'Token not removed');
+  assert.equal(uexTokenFailTitle(false, null), 'Token not removed');
+  assert.equal(uexTokenFailTitle(true, null), 'Token not saved');
+  // The section reads the status again after a failure and titles the toast with it.
+  const src = readFileSync(new URL('../src/components/settings/UexSection.svelte', import.meta.url), 'utf8');
+  const caught = src.slice(src.indexOf('} catch (e) {'), src.indexOf('} finally {'));
+  assert.match(caught, /api\.uexTokenStatus\(\)/);
+  assert.match(caught, /token = after/);
+  assert.match(caught, /uexTokenFailTitle\(/);
 });

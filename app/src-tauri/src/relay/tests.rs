@@ -1305,11 +1305,19 @@ fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
 #[test]
 fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out() {
     let t = tempfile::tempdir().unwrap();
-    let f = SignedOutFile(t.path().join("data").join("relay-signed-out.json"));
+    let f = SignedOutFile {
+        path: t.path().join("data").join("relay-signed-out.json"),
+        backup: t.path().join("config").join("relay-signed-out.json"),
+    };
     assert_eq!(f.load().unwrap(), Vec::<String>::new());
     f.save(&[ORIGIN.to_string()]).unwrap();
     assert_eq!(f.load().unwrap(), vec![ORIGIN.to_string()]);
-    std::fs::write(&f.0, "{not json").unwrap();
+    std::fs::write(&f.path, "{not json").unwrap();
+    assert!(f.load().is_err());
+    // A second copy that cannot be read counts the same.
+    f.save(&[]).unwrap();
+    std::fs::create_dir_all(f.backup.parent().unwrap()).unwrap();
+    std::fs::write(&f.backup, "{not json").unwrap();
     assert!(f.load().is_err());
     // A host over marks that cannot be read: no kept token is a sign-in.
     struct Broken;
@@ -1339,6 +1347,121 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Internal);
     assert!(!h.status().sign_in.signed_in);
+}
+
+/// The marks file in a folder that can be read but not written (a read-only data folder),
+/// the second copy in another folder.
+#[cfg(unix)]
+fn read_only_marks(t: &tempfile::TempDir) -> SignedOutFile {
+    use std::os::unix::fs::PermissionsExt;
+    let data = t.path().join("data");
+    let f = SignedOutFile {
+        path: data.join("relay-signed-out.json"),
+        backup: t.path().join("config").join("relay-signed-out.json"),
+    };
+    f.save(&[]).unwrap();
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o555)).unwrap();
+    assert!(f.save(&[]).is_err(), "the data folder is writable (root?)");
+    f
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sign_out_the_keyring_and_the_data_folder_both_refused_survives_a_restart() {
+    let t = tempfile::tempdir().unwrap();
+    let relay = FakeRelay::default();
+    let config = Arc::new(MemoryConfig::default());
+    let tokens = Arc::new(KeepingStore::default());
+    let start = || {
+        on(RelayDeps {
+            config: config.clone(),
+            tokens: tokens.clone(),
+            signed_out: Arc::new(SignedOutFile {
+                path: t.path().join("data").join("relay-signed-out.json"),
+                backup: t.path().join("config").join("relay-signed-out.json"),
+            }),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        })
+    };
+    let h = start();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let _ = read_only_marks(&t);
+    tokens.refuse.store(true, Ordering::SeqCst);
+    let e = h.sign_out().unwrap_err();
+    // Kept in the second copy: the sign-out holds, so the promise is made.
+    assert!(e.message.contains("will not be used"), "{}", e.message);
+    assert!(!h.is_running());
+    // The app starts again, the keyring still holds the token: never a sign-in.
+    h.shutdown();
+    let h = start();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    h.reconcile();
+    assert!(
+        !h.status().sign_in.signed_in,
+        "a restart undid the Sign out"
+    );
+    assert!(!h.is_running(), "sharing resumed after a restart");
+    assert_eq!(relay.seen().spawned, 1);
+    // A sign-in needs the first copy written again: refused while it cannot be.
+    assert!(
+        h.paste_token(RelayTokenRequest {
+            token: TOKEN.into(),
+        })
+        .is_err()
+    );
+    assert!(!h.is_running());
+    // The data folder is writable again: a new sign-in takes the relay out of both copies.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            t.path().join("data"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    tokens.refuse.store(false, Ordering::SeqCst);
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert!(h.is_running());
+    assert!(
+        !t.path()
+            .join("config")
+            .join("relay-signed-out.json")
+            .exists()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_second_copy_keeps_sign_outs_only() {
+    const X: &str = "https://other.example.org";
+    let t = tempfile::tempdir().unwrap();
+    let f = read_only_marks(&t);
+    // A let-in is never kept by the second copy: what it names stays signed out.
+    f.save_sign_out(&[
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{ORIGIN}"),
+        X.to_string(),
+    ])
+    .unwrap();
+    let m = f.load().unwrap();
+    assert!(
+        marked_out(&m, Some(ORIGIN)) && marked_out(&m, Some(X)),
+        "{m:?}"
+    );
+    assert!(marked_out(&m, None));
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(
+        t.path().join("data"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -2178,6 +2301,48 @@ fn a_sign_out_over_a_token_whose_relay_was_never_read_is_never_undone() {
     );
 }
 
+#[test]
+fn a_sign_out_over_an_unread_token_removes_every_let_in() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(LockedStore::default());
+    // An earlier Sign out marked every relay; the other relay was signed in to again since.
+    let marks = Arc::new(MemorySignedOut(Mutex::new(vec![
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{}", origin_of(OTHER)),
+    ])));
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The keyring holds the other relay's token, is locked (reads as nothing, refuses the
+    // delete), and Settings name this relay.
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    tokens.locked.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in);
+    assert!(h.sign_out().is_err());
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    assert!(
+        !m.iter().any(|m| m.starts_with(LET_IN)),
+        "a let-in survived: {m:?}"
+    );
+    // Unlocked, Retry, Settings switched to the other relay, every condition there.
+    tokens.locked.store(false, Ordering::SeqCst);
+    h.retry();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
+    assert!(!s.sign_in.signed_in, "Sign out undone for the let-in relay");
+    assert!(!h.is_running(), "sharing on a token signed out of");
+    assert_eq!(relay.seen().spawned, 0);
+}
+
 /// A [`crate::tokens::MemoryStore`] that notes the signed-out marks at each token delete.
 struct MarksAtDelete {
     inner: crate::tokens::MemoryStore,
@@ -2349,7 +2514,8 @@ impl SignedOutStore for ReadOnlyMarks {
 
 #[test]
 fn a_sign_out_whose_mark_cannot_be_saved_says_what_it_means() {
-    // The token is gone: the mark is not needed, and Sign out is done.
+    // The token is gone as far as this session can tell, but nothing marks the sign-out: a
+    // keyring the session cannot reach may hold it. No success without the mark.
     let relay = FakeRelay::default();
     let tokens = Arc::new(crate::tokens::MemoryStore::default());
     let h = on(RelayDeps {
@@ -2360,8 +2526,12 @@ fn a_sign_out_whose_mark_cannot_be_saved_says_what_it_means() {
     ready(&h);
     h.reconcile();
     assert!(h.is_running());
-    let s = h.sign_out().expect("the token is gone: signed out");
-    assert!(!s.sign_in.signed_in);
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(e.message.contains("could not be saved"), "{}", e.message);
+    assert!(e.message.contains("sign out again"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.status().sign_in.signed_in);
     assert!(!h.is_running());
     assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
 
@@ -2617,4 +2787,226 @@ fn never_two_renewals_at_once() {
     h.state().renewing = false;
     relay.set_status(Status::NeedsSignIn);
     until("renewal", || auth.refreshed.load(Ordering::SeqCst) == 1);
+}
+
+#[test]
+fn a_renewal_kept_during_a_reconcile_reaches_the_publisher_it_starts() {
+    let (h, _relay, auth, tokens) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    // A settings change restarts the publisher; its reconcile reads the keyring (the old
+    // token), and the renewal is kept right after that read, before it acts.
+    let pending = Mutex::new(Some((release, renewal)));
+    *lock(&h.inner.after_eval) = Some(Arc::new(move || {
+        if let Some((release, renewal)) = lock(&pending).take() {
+            release.send(()).unwrap();
+            renewal.join().unwrap();
+        }
+    }));
+    save(&h, settings(true, RELAY, "beta", ship()), Some(PASSWORD));
+    *lock(&h.inner.after_eval) = None;
+    let kept = tokens.get(Slot::RelayToken).unwrap().unwrap().0;
+    assert!(kept.contains(RENEWED), "the renewal was not kept");
+    let (next, addr, now) = running(&h);
+    assert_ne!(next, epoch, "not restarted");
+    assert!(
+        now == ClientToken::parse(RENEWED).unwrap().for_relay(&addr),
+        "the new publisher runs on the token replaced by the renewal"
+    );
+}
+
+#[test]
+fn a_sign_in_ask_during_another_renewal_is_renewed_once_that_one_is_done() {
+    let (h, relay, auth, _) = renew_host(true);
+    until("connected", || {
+        matches!(h.status().publisher, Status::Connected { .. })
+    });
+    // A renewal of an earlier publisher is on its way when this one asks (once: an edge).
+    h.state().renewing = true;
+    relay.set_status(Status::NeedsSignIn);
+    until("seen", || h.status().publisher == Status::NeedsSignIn);
+    assert_eq!(h.inner.renews.load(Ordering::SeqCst), 0, "a second renewal");
+    assert!(
+        !h.take_log()
+            .iter()
+            .any(|(_, l)| l.contains("sign in again")),
+        "the user asked while the renewal waits"
+    );
+    // That one is done; the publisher asks nothing more: its own ask is renewed all the same.
+    h.state().renewing = false;
+    until("the waiting ask renewed", || {
+        auth.refreshed.load(Ordering::SeqCst) == 1
+    });
+}
+
+#[test]
+fn a_commands_answer_is_never_checking_because_a_poll_held_the_secrets() {
+    let (h, _relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    // A status poll holds the secrets (a cached read) just when the command answers.
+    let (held_tx, held) = std::sync::mpsc::channel();
+    let (done_tx, done) = std::sync::mpsc::channel::<()>();
+    let me = h.clone();
+    let poll = std::thread::spawn(move || {
+        let _c = lock(&me.inner.secrets);
+        held_tx.send(()).unwrap();
+        let _ = done.recv_timeout(Duration::from_millis(150));
+    });
+    held.recv().unwrap();
+    // Sharing off: a save that writes config.toml only (no keyring read before the answer).
+    let s = save(&h, settings(false, RELAY, "alpha", ship()), None);
+    let _ = done_tx.send(());
+    poll.join().unwrap();
+    assert!(!s.sign_in.checking, "the command answered 'checking'");
+    assert!(s.sign_in.signed_in);
+    assert_eq!(s.door, Some(RelayDoorKind::Password));
+}
+
+#[test]
+fn a_publisher_whose_watcher_cannot_start_is_stopped_at_once() {
+    let (h, relay, _) = host();
+    h.inner.no_watcher.store(true, Ordering::SeqCst);
+    ready(&h);
+    h.reconcile();
+    assert!(relay.seen().spawned > 0, "never started");
+    assert!(!h.is_running(), "a publisher runs unwatched");
+    assert_eq!(h.status().publisher, Status::Off);
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not start the thread"))
+    );
+    // The thread can be started again: the next change shares, watched.
+    h.inner.no_watcher.store(false, Ordering::SeqCst);
+    h.reconcile();
+    assert!(h.is_running());
+}
+
+/// A client token of another account than [`TOKEN`] (synthetic, expires in 2100).
+const OTHER_ACCOUNT: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyMDAwMDAwMDAwMDAwMDAwMDIiLCJuYW1lIjoiT3RoZXIgUGlsb3QiLCJpYXQiOjEsImV4cCI6NDEwMjQ0NDgwMCwiYXV0aCI6MSwidHlwIjoiY2xpZW50In0.c3ludGhldGljLW90aGVyLWFjY291bnQ";
+
+#[test]
+fn a_token_of_another_account_never_waits_behind_a_keyring_prompt_with_the_old_one_sending() {
+    let (h, relay, tokens, _, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    // The next keyring read is held in its unlock prompt; a token of another account is
+    // pasted meanwhile.
+    lock(&h.inner.secrets).token = None;
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let paste = std::thread::spawn(move || {
+        me.paste_token(RelayTokenRequest {
+            token: OTHER_ACCOUNT.into(),
+        })
+    });
+    prompt.recv().unwrap();
+    assert!(
+        !h.is_running(),
+        "still sending as the old account behind the keyring prompt"
+    );
+    answer.send(()).unwrap();
+    paste.join().unwrap().unwrap();
+    let (_, addr, now) = running(&h);
+    assert!(now == ClientToken::parse(OTHER_ACCOUNT).unwrap().for_relay(&addr));
+    // A token of the same account keeps the publisher (no restart).
+    let spawned = relay.seen().spawned;
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    let before = relay.seen().spawned;
+    assert!(before > spawned, "another account again: restarted");
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert_eq!(relay.seen().spawned, before, "same account: restarted");
+    assert!(h.is_running());
+}
+
+#[test]
+fn another_account_pasted_during_a_reconcile_in_a_keyring_prompt_never_starts_the_old_one() {
+    // No publisher runs; a reconcile is in flight, held in its keyring unlock prompt with the
+    // old account's token about to be read. Another account's token is pasted meanwhile: the
+    // reconcile must not start a publisher as the old account before the new token is written.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(GatedStore::default());
+    let started: Arc<Mutex<Vec<ClientToken>>> = Arc::default();
+    let spawn = relay.spawn();
+    let seen = started.clone();
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        spawn: Arc::new(move |cfg, token: ClientToken, sel| {
+            lock(&seen).push(token.clone());
+            spawn(cfg, token, sel)
+        }),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.drop_publisher();
+    lock(&started).clear();
+    lock(&h.inner.secrets).token = None;
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let in_flight = std::thread::spawn(move || me.reconcile());
+    prompt.recv().unwrap();
+    assert!(!h.is_running());
+    let me = h.clone();
+    let paste = std::thread::spawn(move || {
+        me.paste_token(RelayTokenRequest {
+            token: OTHER_ACCOUNT.into(),
+        })
+    });
+    until("the paste waiting for the reconcile", || {
+        h.inner.waiting.load(Ordering::SeqCst) > 0
+    });
+    answer.send(()).unwrap();
+    in_flight.join().unwrap();
+    paste.join().unwrap().unwrap();
+    let (_, addr, now) = running(&h);
+    let other = ClientToken::parse(OTHER_ACCOUNT).unwrap().for_relay(&addr);
+    assert!(now == other, "not running as the pasted account");
+    let started = lock(&started);
+    assert!(
+        started.iter().all(|t| *t == other),
+        "a publisher started as the old account behind the keyring prompt"
+    );
+    assert_eq!(started.len(), 1);
+}
+
+#[test]
+fn racing_live_telemetry_switches_end_as_the_switch_is_saved() {
+    let (h, _relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    // A configure that saved "on" reads it back; a configure that saves "off" lands meanwhile.
+    let saved_on = Arc::new(AtomicBool::new(true));
+    let (read_tx, read) = std::sync::mpsc::channel();
+    let (go_tx, go) = std::sync::mpsc::channel::<()>();
+    let (me, cfg) = (h.clone(), saved_on.clone());
+    let on = std::thread::spawn(move || {
+        me.sync_telemetry_on(|| {
+            let v = cfg.load(Ordering::SeqCst);
+            read_tx.send(()).unwrap();
+            go.recv().unwrap();
+            v
+        })
+    });
+    read.recv().unwrap();
+    saved_on.store(false, Ordering::SeqCst);
+    let (me, cfg) = (h.clone(), saved_on.clone());
+    let off = std::thread::spawn(move || me.sync_telemetry_on(|| cfg.load(Ordering::SeqCst)));
+    settle();
+    go_tx.send(()).unwrap();
+    on.join().unwrap();
+    off.join().unwrap();
+    assert!(!h.state().telemetry_on, "on, with the switch saved off");
+    assert!(!h.is_running());
 }

@@ -286,8 +286,8 @@ impl TokenStore for KeyringOrFile {
 }
 
 /// The delete of [`KeyringOrFile`]: the keyring entry (`keyring`), then the file, always both.
-/// A keyring that keeps the entry never leaves a fallback copy in the file behind; the
-/// keyring's error, if any, is the answer.
+/// A keyring that keeps the entry never leaves a fallback copy in the file behind. Every place
+/// that failed is in the error (`keyring: ...`, `token file: ...`; see [`kept_in`]).
 fn delete_everywhere(
     keyring: impl FnOnce() -> Result<(), String>,
     file: &FileStore,
@@ -295,7 +295,24 @@ fn delete_everywhere(
 ) -> Result<(), String> {
     let keyring = keyring();
     let file = file.delete(slot);
-    keyring.and(file)
+    match (keyring, file) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(k), Ok(())) => Err(k),
+        (Ok(()), Err(f)) => Err(f),
+        (Err(k), Err(f)) => Err(format!("{k}; {f}")),
+    }
+}
+
+/// Where a failed [`TokenStore::delete`] of [`KeyringOrFile`] may have left the secret, read
+/// from its error: `the keyring`, `the app folder` (the owner-only file), or both. An error
+/// that names neither (another store) may be either.
+pub fn kept_in(err: &str) -> &'static str {
+    match (err.contains("keyring:"), err.contains("token file:")) {
+        (true, false) => "the keyring",
+        (false, true) => "the app folder",
+        (true, true) => "the keyring and the app folder",
+        (false, false) => "the keyring or the app folder",
+    }
 }
 
 /// Whether a keyring entry is gone after `deleted`, the answer of its delete. Only a delete
@@ -600,6 +617,24 @@ mod tests {
             file.get(Slot::RelayToken).unwrap().is_none(),
             "the file copy was left behind"
         );
+        // The file refuses too: both are named.
+        std::fs::create_dir_all(file.path(Slot::RelayToken).join("busy")).unwrap();
+        let e = delete_everywhere(
+            || Err("keyring: the item is locked".into()),
+            &file,
+            Slot::RelayToken,
+        )
+        .unwrap_err();
+        assert!(
+            e.contains("keyring:") && e.contains("token file:"),
+            "a failure dropped: {e}"
+        );
+        assert_eq!(kept_in(&e), "the keyring and the app folder");
+        let e = delete_everywhere(|| Ok(()), &file, Slot::RelayToken).unwrap_err();
+        assert_eq!(kept_in(&e), "the app folder");
+        std::fs::remove_dir_all(file.path(Slot::RelayToken)).unwrap();
+        assert_eq!(kept_in("keyring: no reply"), "the keyring");
+        assert_eq!(kept_in("refused"), "the keyring or the app folder");
         // Both gone: done.
         file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
         assert!(delete_everywhere(|| Ok(()), &file, Slot::RelayToken).is_ok());

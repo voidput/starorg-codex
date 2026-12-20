@@ -516,8 +516,9 @@ impl RealBackend {
         self.save_app_file(&a)?;
         if let Err(e) = removed {
             let host = core_env(env).host();
+            let place = crate::tokens::kept_in(&e);
             let msg = format!(
-                "Signed out of {host} in the app, but the sign-in token could not be removed from the keyring ({e}); remove it there by hand"
+                "Signed out of {host} in the app, but the sign-in token could not be removed from {place} ({e}); remove it there by hand"
             );
             self.log(LogLevel::Warn, Some(JobKind::Sync), None, &msg);
             return Ok(Some(msg));
