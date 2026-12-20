@@ -595,10 +595,13 @@ struct State {
     /// A renewal thread is on its way ([`RelayHost::renew`]): never two at once, also across
     /// a publisher restart.
     renewing: bool,
+    /// The running publisher asked for a new sign-in while a renewal was on its way: its own
+    /// renewal starts once that one is done (the ask is an edge, it does not come again).
+    renew_asked: bool,
     log: Vec<(LogLevel, String)>,
     /// Counts the changes of what [`RelayHost::reconcile`] reads: the stream (`live`), the
-    /// Live telemetry switch, and every reconcile asked for (a caller asks after it changed
-    /// `config.toml` or the keyring). A reconcile whose view is older than this when it would
+    /// Live telemetry switch, a renewed token kept, and every reconcile asked for (a caller
+    /// asks after it changed `config.toml` or the keyring). A reconcile whose view is older than this when it would
     /// act reads again, so a stop that lands meanwhile is never undone.
     inputs: u64,
     /// The highest stream session known to have ended ([`RelayFeed::Ended`]): a link state,
@@ -761,6 +764,7 @@ impl RelayHost {
                     signin_error: None,
                     refresh_tried: false,
                     renewing: false,
+                    renew_asked: false,
                     log: Vec::new(),
                     inputs: 0,
                     ended: 0,
@@ -1554,6 +1558,7 @@ impl RelayHost {
         s.status = port.status();
         s.frames_sent = 0;
         s.refresh_tried = false;
+        s.renew_asked = false;
         s.note(
             LogLevel::Info,
             format!(
@@ -1614,12 +1619,21 @@ impl RelayHost {
                 .token
                 .claims()
                 .is_some_and(|c| c.exp > 0 && now_s() + REFRESH_AHEAD_S >= c.exp);
-            let asks = matches!(changed, Some(Status::NeedsSignIn));
-            if (asks || expiring) && !s.refresh_tried && !s.renewing {
-                s.refresh_tried = true;
-                s.renewing = true;
-                let run = s.run.as_ref().expect("checked above");
-                refresh = Some((run.relay.clone(), run.token.clone()));
+            let asks = match &changed {
+                Some(st) => *st == Status::NeedsSignIn,
+                None => s.renew_asked,
+            };
+            s.renew_asked = false;
+            if (asks || expiring) && !s.refresh_tried {
+                if s.renewing {
+                    // One is on its way (an earlier publisher's): this ask waits for it.
+                    s.renew_asked = asks;
+                } else {
+                    s.refresh_tried = true;
+                    s.renewing = true;
+                    let run = s.run.as_ref().expect("checked above");
+                    refresh = Some((run.relay.clone(), run.token.clone()));
+                }
             }
             if let Some(st) = changed {
                 let line = match &st {
@@ -1637,7 +1651,7 @@ impl RelayHost {
                             "Telemetry relay: another connection of this account took over at {host}"
                         ),
                     )),
-                    Status::NeedsSignIn if refresh.is_none() => Some((
+                    Status::NeedsSignIn if refresh.is_none() && !s.renew_asked => Some((
                         LogLevel::Warn,
                         format!("Telemetry relay: sign in to {host} again"),
                     )),
@@ -1702,7 +1716,9 @@ impl RelayHost {
     /// that landed while the renewal was on its way is never undone. It goes to the publisher
     /// running now when that one still uses `token` (publisher `epoch`, or the one a settings
     /// change started meanwhile on the token kept). Only then does it touch the sign-in state
-    /// (the one try, the error), never on a card signed out meanwhile.
+    /// (the one try, the error), never on a card signed out meanwhile. A kept renewal counts as
+    /// an input ([`State::inputs`]): a reconcile that read the old token before it was kept
+    /// and acts after reads again.
     fn renew(&self, epoch: u64, relay: &RelayAddress, token: &ClientToken) {
         /// Ends [`State::renewing`], however the renewal ends.
         struct Done<'a>(&'a RelayHost);
@@ -1732,6 +1748,11 @@ impl RelayHost {
                     kept.is_some_and(|k| k.token == *token)
                 });
                 let mut s = self.state();
+                if matches!(stored, Ok(true)) {
+                    // The keyring changed: a reconcile in flight that read the old token reads
+                    // again, so a publisher it starts gets the new one.
+                    s.inputs += 1;
+                }
                 if matches!(stored, Ok(false)) {
                     s.note(
                         LogLevel::Info,
@@ -1747,6 +1768,7 @@ impl RelayHost {
                     run.port.set_token(grant.token.clone());
                     run.token = grant.token;
                     s.refresh_tried = false;
+                    s.renew_asked = false;
                     s.signin_error = None;
                 }
                 match stored {

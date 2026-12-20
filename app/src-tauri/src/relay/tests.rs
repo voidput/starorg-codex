@@ -2788,3 +2788,56 @@ fn never_two_renewals_at_once() {
     relay.set_status(Status::NeedsSignIn);
     until("renewal", || auth.refreshed.load(Ordering::SeqCst) == 1);
 }
+
+#[test]
+fn a_renewal_kept_during_a_reconcile_reaches_the_publisher_it_starts() {
+    let (h, _relay, auth, tokens) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    // A settings change restarts the publisher; its reconcile reads the keyring (the old
+    // token), and the renewal is kept right after that read, before it acts.
+    let pending = Mutex::new(Some((release, renewal)));
+    *lock(&h.inner.after_eval) = Some(Arc::new(move || {
+        if let Some((release, renewal)) = lock(&pending).take() {
+            release.send(()).unwrap();
+            renewal.join().unwrap();
+        }
+    }));
+    save(&h, settings(true, RELAY, "beta", ship()), Some(PASSWORD));
+    *lock(&h.inner.after_eval) = None;
+    let kept = tokens.get(Slot::RelayToken).unwrap().unwrap().0;
+    assert!(kept.contains(RENEWED), "the renewal was not kept");
+    let (next, addr, now) = running(&h);
+    assert_ne!(next, epoch, "not restarted");
+    assert!(
+        now == ClientToken::parse(RENEWED).unwrap().for_relay(&addr),
+        "the new publisher runs on the token replaced by the renewal"
+    );
+}
+
+#[test]
+fn a_sign_in_ask_during_another_renewal_is_renewed_once_that_one_is_done() {
+    let (h, relay, auth, _) = renew_host(true);
+    until("connected", || {
+        matches!(h.status().publisher, Status::Connected { .. })
+    });
+    // A renewal of an earlier publisher is on its way when this one asks (once: an edge).
+    h.state().renewing = true;
+    relay.set_status(Status::NeedsSignIn);
+    until("seen", || h.status().publisher == Status::NeedsSignIn);
+    assert_eq!(h.inner.renews.load(Ordering::SeqCst), 0, "a second renewal");
+    assert!(
+        !h.take_log()
+            .iter()
+            .any(|(_, l)| l.contains("sign in again")),
+        "the user asked while the renewal waits"
+    );
+    // That one is done; the publisher asks nothing more: its own ask is renewed all the same.
+    h.state().renewing = false;
+    until("the waiting ask renewed", || {
+        auth.refreshed.load(Ordering::SeqCst) == 1
+    });
+}
