@@ -400,7 +400,7 @@ const INACTIVE: Record<SectionId, Omit<InactiveRow, 'id'>> = {
   actions: { label: 'Actions', text: 'Listed once the game is read.', settings: false },
   history: { label: 'History', text: 'Fills in once frames arrive.', settings: false },
   gamelog: { label: 'Game.log events', text: 'Off. Where you are, shard, deaths and respawns.', settings: true },
-  missions: { label: 'Missions', text: 'Off. Open contracts, cooldowns, earnings and server health from Game.log.', settings: true },
+  missions: { label: 'Missions', text: 'Off. Open contracts, cooldowns, the session summary, earnings and server health from Game.log.', settings: true },
   recordings: { label: 'Recordings', text: 'Record sessions is off.', settings: true },
   raw: { label: 'Raw frame', text: 'No frame yet.', settings: false },
 };
@@ -1185,16 +1185,16 @@ export function whenText(ms: number, tz?: string): string {
   return new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz });
 }
 
-// ---- Tabs (Now, Actions, Missions, Events, Stats, Recordings) -------------------------------
+// ---- Tabs (Now, Actions, Missions, Session, Stats, Recordings) ------------------------------
 
-/** The Live telemetry screen's tabs, in order. */
+/** The Live telemetry screen's tabs, in order. The Session tab keeps the id `events` (and its saved value). */
 export type TelemetryTab = 'now' | 'actions' | 'missions' | 'events' | 'stats' | 'recordings';
 
 export const TELEMETRY_TABS: readonly { id: TelemetryTab; label: string; hint: string }[] = [
   { id: 'now', label: 'Now', hint: 'Cockpit, alerts and history' },
   { id: 'actions', label: 'Actions', hint: 'Game actions and their states' },
   { id: 'missions', label: 'Missions', hint: 'Open contracts, cooldowns and earnings' },
-  { id: 'events', label: 'Events', hint: 'Game.log events and people' },
+  { id: 'events', label: 'Session', hint: 'This session, the server, events and people' },
   { id: 'stats', label: 'Stats', hint: 'Mission and shard history' },
   { id: 'recordings', label: 'Recordings', hint: 'Recorded sessions and the raw frame' },
 ];
@@ -1225,10 +1225,12 @@ export const SECTION_TAB: Record<SectionId, TelemetryTab> = {
   raw: 'recordings',
 };
 
-/** The "Not active" rows of one tab. */
+/** The "Not active" rows of one tab. The Session tab also lists Missions when Game.log events are on (its session and server cards need it). */
 export function rowsForTab(rows: readonly InactiveRow[] | null | undefined, tab: TelemetryTab): InactiveRow[] {
   if (!Array.isArray(rows)) return [];
-  return (rows as readonly InactiveRow[]).filter((r) => SECTION_TAB[r.id] === tab);
+  const list = rows as readonly InactiveRow[];
+  const gamelogOff = list.some((r) => r.id === 'gamelog');
+  return list.filter((r) => SECTION_TAB[r.id] === tab || (tab === 'events' && r.id === 'missions' && !gamelogOff));
 }
 
 export interface TabBadge {
@@ -1264,7 +1266,7 @@ export function tabBadges(s: {
   warnings: number;
   /** null while Game.log events are off. */
   events: readonly Pick<GameLogEvent, 'seq' | 'kind'>[] | null;
-  /** The last event seq seen on the Events tab (null: none yet). */
+  /** The last event seq seen on the Session tab (id `events`) (null: none yet). */
   eventsSeen: number | null;
   /** Open contracts now; null while Missions is off or not read yet. */
   openContracts: number | null;

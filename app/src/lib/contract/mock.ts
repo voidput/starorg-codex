@@ -29,7 +29,7 @@
  * Memory limit: `&memory=1.5` (that limit in GB instead of the default).
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
  * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
- * People, Shard history and Missions on too; `&missions=empty|busy|bad` picks a Missions panel
+ * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),

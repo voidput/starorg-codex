@@ -183,13 +183,13 @@ test('the browser mock moves the missions to now and shows each demo state', asy
   const before = Date.now();
   const h = await demo({ missionsNow: true });
   const v = (await h.telemetry_missions({})) as MissionsView;
-  const latest = Math.max(...v.active.map((a) => a.accepted_ms ?? 0), ...v.recent.map((r) => r.ended_ms ?? 0));
+  const latest = Math.max(...v.active.map((a) => a.accepted_ms ?? 0), ...v.recent.map((r) => r.ended_ms ?? 0), ...v.summary.timeline.map((e) => e.t_ms ?? 0));
   assert.ok(latest >= before - 61_000 && latest <= Date.now(), 'the latest time a minute ago');
   const c = await h.telemetry_mission_cooldowns({});
   assert.ok(c && c.items.every((x) => x.last_end_ms > before - 3600_000), 'cooldowns moved too');
   assert.equal(v.history_rev, (await h.telemetry_mission_history({})).revision);
 
-  assert.deepEqual(MISSIONS_DEMO_STATES, ['empty', 'busy', 'bad', 'quiet']);
+  assert.deepEqual(MISSIONS_DEMO_STATES, ['empty', 'busy', 'bad', 'quiet', 'arena']);
   const empty = (await (await demo({ missionsDemo: 'empty' })).telemetry_missions({})) as MissionsView;
   assert.deepEqual([empty.active.length, empty.recent.length, empty.wallet.net], [0, 0, null]);
   const bad = (await (await demo({ missionsDemo: 'bad' })).telemetry_missions({})) as MissionsView;

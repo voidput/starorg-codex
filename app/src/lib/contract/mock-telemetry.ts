@@ -46,8 +46,8 @@ export interface TelemetryMockData {
   missionsDemo?: MissionsDemo | null;
 }
 
-/** `?missions=<state>` in the browser preview: `empty` (nothing accepted yet), `busy` (two weeks of runs for the stats), `bad` (a bad server health), `quiet` (joined, no contract touched on this visit: the farm and the timers hide). */
-export const MISSIONS_DEMO_STATES = ['empty', 'busy', 'bad', 'quiet'] as const;
+/** `?missions=<state>` in the browser preview: `empty` (nothing accepted yet), `busy` (two weeks of runs for the stats), `bad` (a bad server health, with poor debug values), `quiet` (joined, no contract touched on this visit: the farm and the timers hide), `arena` (an Arena Commander match: the Rust mock's second scene). */
+export const MISSIONS_DEMO_STATES = ['empty', 'busy', 'bad', 'quiet', 'arena'] as const;
 export type MissionsDemo = (typeof MISSIONS_DEMO_STATES)[number];
 
 /** Every Unix-ms time of a missions view moved by `d`. */
@@ -65,11 +65,20 @@ function shiftMissions(v: L.MissionsView, d: number): void {
   }
   v.tracked_contract.ends_at_ms = m(v.tracked_contract.ends_at_ms);
   v.wallet.series = v.wallet.series.map(([t, n]) => [t + d, n] as [number, number]);
+  for (const e of v.summary.timeline) e.t_ms = m(e.t_ms);
+  if (v.summary.arena) v.summary.arena.since_ms = m(v.summary.arena.since_ms);
+}
+
+/** The play time and the per-hour rate at `now`, as the Rust view works them out (to now while the game runs; per hour only from 15 minutes). */
+export function summaryAt(s: L.SessionSummary, startMs: number | null, net: number | null, now: number): L.SessionSummary {
+  const play_s = startMs === null ? null : Math.round(Math.max(0, now - startMs) / 100) / 10;
+  const rate_h = play_s !== null && net !== null && play_s >= 900 ? Math.round((net / play_s) * 3600) : null;
+  return { ...s, play_s, rate_h };
 }
 
 /** The latest time a missions view carries (null: none). */
 function latestOf(v: L.MissionsView): number | null {
-  const ts = [...v.active.map((a) => a.accepted_ms), ...v.recent.map((r) => r.ended_ms), v.session.start_ms].filter((x): x is number => x !== null);
+  const ts = [...v.active.map((a) => a.accepted_ms), ...v.recent.map((r) => r.ended_ms), v.session.start_ms, ...(v.summary?.timeline ?? []).map((e) => e.t_ms)].filter((x): x is number => x !== null);
   return ts.length ? Math.max(...ts) : null;
 }
 
@@ -394,6 +403,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       v.session.counts = { accepted: 0, complete: 0, fail: 0, abandon: 0, withdrawn: 0, expired: 0, dropped: 0, inventory_ok: 0, inventory_failed: 0 };
       v.wallet = { net: null, income: null, spent: null, partial: true, series: [], mission_income: null, payouts: {} };
       v.tracked_contract = { present: false, has_details: false, title: null, objective: null, objectives_completed: null, objectives_total: null, ends_at_ms: null, matched: null };
+      v.summary = { ...v.summary, deaths: 0, blueprints: 0, blueprint_names: [], ships_lost: 0, ships_disabled: 0, last_place: null, timeline: v.summary.timeline.filter((e) => e.kind === 'join') };
+      v.net = null;
     } else if (data.missionsDemo === 'quiet') {
       // Joined and touched nothing since: the farm goes quiet (the runs stay).
       v.active = [];
@@ -401,6 +412,17 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     } else if (data.missionsDemo === 'bad') {
       v.health = { level: 'bad', score: 35, reasons: ['inventory 40% failed (5 min, 15 requests)', 'backend hub link down', '1 dropped connection in the last hour'], inventory_fail_pct: 40, inventory_requests: 15, disconnects_1h: 1, hub_down: true };
       v.session.counts.dropped = 1;
+      v.net = { ping_ms: 450, packet_loss_pct: 5.5, server_fps: 4.2 };
+      const drop: L.TimelineEntry = { t_ms: v.session.start_ms === null ? null : v.session.start_ms + 600_000, kind: 'disconnect', text: 'Dropped: Mock timeout (after 9m 00s)', auec: null };
+      v.summary = { ...v.summary, disconnects: 1, timeline: [drop, ...v.summary.timeline].sort((a, b) => (b.t_ms ?? 0) - (a.t_ms ?? 0)) };
+    } else if (data.missionsDemo === 'arena') {
+      // The Rust mock's arena scene (gamelog::mock::arena_lines): a match, no contracts.
+      const since = (data.missionsNow ? Date.now() : (latest ?? 0)) - 30_000;
+      v.place = 'arena';
+      v.active = [];
+      v.session.start_ms = since;
+      v.session.counts = { accepted: 0, complete: 0, fail: 0, abandon: 0, withdrawn: 0, expired: 0, dropped: 0, inventory_ok: 0, inventory_failed: 0 };
+      v.summary = { play_s: null, rate_h: null, shards: 0, disconnects: 0, deaths: 0, blueprints: 0, blueprint_names: [], ships_lost: 0, ships_disabled: 0, last_place: null, arena: { mode: 'Mock Mode', map: 'Mock Arena', since_ms: since, deaths: 0, ships_lost: 0 }, timeline: [{ t_ms: since, kind: 'arena', text: 'Arena Commander: Mock Mode · Mock Arena', auec: null }] };
     }
     return v;
   })();
@@ -410,6 +432,12 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     const latest = latestOf(data.missions);
     return latest === null ? 0 : Date.now() - 60_000 - latest;
   })();
+  // The shard history and the stint you are on move with the missions (the Server card's
+  // "here for" and "last here" stay in step with the session).
+  if (missionsShift) {
+    const m = (x: number | null) => (x === null ? null : x + missionsShift);
+    sessions = { ...sessions, items: sessions.items.map((r) => ({ ...r, joined_ms: r.joined_ms + missionsShift, left_ms: m(r.left_ms) })) };
+  }
   if (data.missionsDemo === 'busy') missionHistory = { ...missionHistory, items: demoRuns(Date.now()), revision: 1 };
   const missionsView = (): L.MissionsView | null => {
     if (!gamelogView() || !settings.missions || !missionsBase) return null;
@@ -426,6 +454,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     }
     v.history_rev = missionHistory.revision;
     v.backfill_pending = 0;
+    // The browser preview's clock moves: the play time runs on to now.
+    if (data.missionsNow) v.summary = summaryAt(v.summary, v.session.start_ms, v.wallet.net, Date.now());
     return v;
   };
   const history = new MockHistory();
@@ -571,6 +601,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   function gamelogView(): L.GameLogView | null {
     if (!streaming || !settings.enabled || !settings.gamelog || !data.gamelog) return null;
     const v = clone(data.gamelog);
+    if (v.stint && missionsShift) v.stint = { ...v.stint, joined_ms: v.stint.joined_ms + missionsShift, left_ms: v.stint.left_ms === null ? null : v.stint.left_ms + missionsShift };
     if (!settings.people) v.people = null;
     else if (peopleCleared && v.people) v.people = { ...v.people, people: [], counts: { crew: 0, party: 0, party_likely: 0, nearby: 0, total: 0 } };
     return v;

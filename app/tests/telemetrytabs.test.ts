@@ -15,7 +15,7 @@ test('parseTab keeps a known id and falls back to now', () => {
 });
 
 test('six tabs in the mock order', () => {
-  assert.deepEqual(TELEMETRY_TABS.map((t) => t.label), ['Now', 'Actions', 'Missions', 'Events', 'Stats', 'Recordings']);
+  assert.deepEqual(TELEMETRY_TABS.map((t) => t.label), ['Now', 'Actions', 'Missions', 'Session', 'Stats', 'Recordings']);
 });
 
 test('stepTab wraps both ways', () => {
@@ -34,6 +34,10 @@ test('every section lives on one tab, and rowsForTab filters the Not active rows
   assert.deepEqual(rowsForTab(plan.rows, 'recordings').map((r) => r.id), ['recordings', 'raw']);
   assert.deepEqual(rowsForTab(plan.rows, 'stats'), []);
   assert.deepEqual(rowsForTab(null, 'now'), []);
+  // Game.log on, Missions off: the Session tab says Missions is off (its cards need it).
+  const noMissions = sectionPlan({ alertsOn: false, alertCount: 0, connected: false, replay: false, hasFrame: false, historySamples: 0, gamelogOn: true, missionsOn: false, recordOn: false, recordingCount: 0, recordingNow: false, recordError: false });
+  assert.deepEqual(rowsForTab(noMissions.rows, 'events').map((r) => r.id), ['missions']);
+  assert.deepEqual(rowsForTab(noMissions.rows, 'missions').map((r) => r.id), ['missions']);
 });
 
 const base = { tab: 'now' as TelemetryTab, warnings: 0, events: null, eventsSeen: null, openContracts: null, openSeen: 0, recordings: 0, recordingNow: false, recordError: false };
