@@ -212,8 +212,8 @@ fn get<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     path.iter().try_fold(v, |v, k| v.as_object()?.get(*k))
 }
 
-/// server.py `_num`.
-fn num(v: &Value, path: &[&str]) -> Option<f64> {
+/// server.py `_num`: the one number rule (not finite or `|v| > 1e30` is `None`).
+pub(crate) fn num(v: &Value, path: &[&str]) -> Option<f64> {
     let x = get(v, path)?.as_f64()?;
     if !x.is_finite() || x.abs() > 1e30 {
         return None;

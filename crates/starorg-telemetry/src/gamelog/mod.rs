@@ -96,6 +96,19 @@ pub enum EventData {
     Zone { kind: String },
     /// A corpse's item list: how many items.
     CorpseItems { count: u32 },
+    /// A respawn: `died` when a corpse list near you came just before it (the only death rule:
+    /// a corpse list alone is not yours).
+    Respawned { died: bool },
+    /// A vehicle destroyed (`level [a] -> [b]`): its class, whether it is a ship you flew,
+    /// `soft` for `b == 1` (disabled; `b >= 2` is lost).
+    VehicleDestroyed {
+        class: String,
+        own: bool,
+        soft: bool,
+    },
+    /// An Arena Commander loading screen (`<rules>` starts with `EA_`): the mode and the map
+    /// tokens as the log writes them (`EA_FreeFlight`).
+    Arena { mode: String, map: Option<String> },
 }
 
 /// One line of the Events panel. Never carries an entity id, an address or a handle.
@@ -186,6 +199,11 @@ pub trait LineHook: Send + std::fmt::Debug {
     /// The events of one session line (numbered, as the Events panel gets them); a session line
     /// without an event is not passed on.
     fn session(&mut self, events: &[LogEvent]) -> bool;
+    /// The events of one signal line (respawns, vehicles destroyed...), as the Events panel
+    /// gets them; called after [`Self::line`] saw the same line. Default: nothing.
+    fn signal(&mut self, _events: &[LogEvent]) -> bool {
+        false
+    }
     /// A new Game.log (rotation, truncation, file gone): start over.
     fn reset(&mut self);
 }
@@ -357,6 +375,10 @@ impl GameLog {
             self.last_t = t;
         }
         self.stints.saw(t);
+        // Before the session fold: a disconnect line's node belongs to the stint it ends.
+        if let Some(h) = stints::node_hash(body) {
+            self.stints.node(h, t);
+        }
         if let Some(evs) = self.session.apply(body, t) {
             self.stints.observe(&evs, &self.session, t);
             let started = evs.iter().any(|e| e.kind == EventKind::LogStarted);
@@ -393,7 +415,12 @@ impl GameLog {
         }
         if let Some(evs) = self.signals.apply(body, t) {
             self.version += 1;
-            self.push(evs);
+            let kept = self.push(evs);
+            if !kept.is_empty()
+                && let Some(h) = &mut self.hook
+            {
+                h.signal(&kept);
+            }
             return;
         }
         if changed {

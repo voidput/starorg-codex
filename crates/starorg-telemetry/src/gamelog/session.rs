@@ -6,8 +6,11 @@
 //! read into this state at all (sc-telemetry kept them behind a guarded API; we do not need
 //! them).
 
-use super::{Ev, EventKind, between, ev};
+use super::{Ev, EventData, EventKind, between, ev};
 use serde::Serialize;
+
+/// Longest arena mode or map token kept (characters).
+const TEXT_MAX: usize = 120;
 
 /// Regions in shard names (`ptu_use1b_...`).
 const REGIONS: &[(&str, &str)] = &[
@@ -79,6 +82,8 @@ pub struct SessionView {
 pub struct SessionState {
     v: SessionView,
     last_dc: Option<i64>,
+    /// The last loading screen's `<rules>` token (an arena's mode is announced when it moves).
+    rules: Option<String>,
     /// `uptime_secs` of the last disconnect counted (for the join history; the raw line is
     /// never kept).
     pub(crate) last_dc_uptime_s: Option<f64>,
@@ -298,9 +303,23 @@ impl SessionState {
         }
         if let Some(rest) = body.strip_prefix("Loading screen for ")
             && rest.contains(" closed after")
-            && let Some((sys, _)) = rest.split_once(" : ")
+            && let Some((raw_sys, after)) = rest.split_once(" : ")
         {
-            let sys = system_name(sys.trim());
+            // `<rules>` (sc-telemetry `gamelog.py` `loading`): `SC_Frontend`, `SC_Default`, or
+            // `EA_<mode>` for an Arena Commander match.
+            let rules = after
+                .split_once(" closed after")
+                .map(|(r, _)| r.trim())
+                .filter(|r| !r.is_empty() && !r.contains(char::is_whitespace));
+            let arena = rules
+                .filter(|r| r.starts_with("EA_"))
+                .map(|mode| EventData::Arena {
+                    mode: mode.chars().take(TEXT_MAX).collect(),
+                    map: Some(raw_sys.trim())
+                        .filter(|m| !m.is_empty())
+                        .map(|m| m.chars().take(TEXT_MAX).collect()),
+                });
+            let sys = system_name(raw_sys.trim());
             let secs = rest
                 .split_once(" closed after ")
                 .and_then(|(_, s)| lead_secs(s));
@@ -308,7 +327,9 @@ impl SessionState {
                 // A repeat screen for the same place updates the timing only.
                 self.v.last_load_s = secs;
             }
-            if self.v.system.as_deref() != Some(sys.as_str()) {
+            let new_mode = arena.is_some() && self.rules.as_deref() != rules;
+            self.rules = rules.map(str::to_owned);
+            if self.v.system.as_deref() != Some(sys.as_str()) || new_mode {
                 if sys == "Main menu" && (self.v.joined_ms.is_some() || self.v.shard.is_some()) {
                     // Back at the menu: the shard session is over.
                     let left = self.shard_label();
@@ -317,7 +338,11 @@ impl SessionState {
                     out.push(ev(EventKind::SessionLeave, t, left));
                 }
                 self.v.system = Some(sys.clone());
-                out.push(ev(EventKind::SessionSystem, t, sys));
+                let e = ev(EventKind::SessionSystem, t, sys);
+                out.push(match arena {
+                    Some(a) => e.with(a),
+                    None => e,
+                });
             }
             return Some(out);
         }

@@ -223,7 +223,9 @@ PC. Nothing leaves this PC."
 - **Shard history** (its own switch under Read Game.log events, off by default; turning on
   Game.log events never turns it on): one row per shard you joined (channel, build, shard id
   and region, join and leave times, how long, the star systems you went to, why it ended, how
-  many disconnects and whether it dropped), saved in one file in the app's data folder
+  many disconnects and whether it dropped, and, when the log names the server node, a short
+  code made from the node's id that cannot be turned back into it, only to tell whether a
+  later stay is on the same server), saved in one file in the app's data folder
   (`telemetry/sessions/history.json`). To start it with your past sessions it also reads the
   channel's own `logbackups/*.log` (the newest 40, each once, read only, at most 128 MB of
   each, a few MB at a time, never held open). With it off, no row is written and no backup is
@@ -249,13 +251,19 @@ PC. Nothing leaves this PC."
   read, and no amount or wallet balance is taken from them. A contract's title is kept as the
   game wrote it, and the game can put a player's name in it (the target of a bounty, for
   example): titles stay in memory only, for the panel, and are never written to a file. A
-  synthesised row for the tracked contract has no giver. After 5 minutes with Game.log quiet
+  synthesised row for the tracked contract has no giver. The session card adds counts (shards,
+  deaths, blueprints and the last 3 blueprint names, your own ships lost or disabled), the
+  last place a location inventory was opened, an Arena Commander mode and map, and a timeline
+  of up to 60 entries with income and spend amounts (never the balance), all in memory only
+  and gone with the session. With the live stream on, the game's debug ping, packet loss and
+  server fps (when a frame carries them) are kept for 30 s, in memory only. After 5 minutes with Game.log quiet
   and no live frame the game counts as closed and the open contracts go. None of it goes
   into Activity or a diagnostics report, and none of it reaches the relay. The telemetry bridge serves only the server health worked out from
   it (below).
 - **Server health** (with Missions on) is worked out from Game.log only: the share of
   inventory requests that failed in the last 5 minutes, connections dropped in the last hour
-  and whether the backend hub link is down. It is a level, a score from 0 to 100 and up to
+  and whether the backend hub link is down, and with the live stream on the game's debug
+  ping, packet loss and server fps when a frame carried them in the last 30 s. It is a level, a score from 0 to 100 and up to
   three short reasons, kept in memory only. The telemetry bridge serves it (and nothing else
   of the missions) at `/api/missions`, for a Stream Deck key; no shard name, address or
   disconnect reason is in it.

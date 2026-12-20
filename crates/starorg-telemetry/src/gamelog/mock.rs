@@ -34,6 +34,9 @@ const NAV: &str = "[Notice] <Local Route Guard - Server Rerouted> [ItemNavigatio
 const HUD: &str = "[Notice] <SHUDEvent_OnNotification> Added notification \"{t}: \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]";
 const TAIL: &str = ": \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]";
 
+/// The mock shard's node id (fake): only its hash is kept ([`super::stints::node_hash`]).
+pub const MOCK_NODE: &str = "4d4f434b-0000-4000-8000-000000000001";
+
 fn nav(e: &str) -> String {
     NAV.replace("{e}", e)
 }
@@ -75,6 +78,13 @@ fn script(people: bool) -> Vec<(i64, String)> {
             860,
             "[Notice] <Join PU> address[203.0.113.10] port[64000] shard[mock_use1b_0_001] locationId[0] [Team_GameServices][Login]"
                 .into(),
+        ),
+        // The shard's node (sc-telemetry's test line shape; a fake uuid): kept as a hash only.
+        (
+            858,
+            format!(
+                "[Notice] <ContextEstablisher Remote Change State Success> x node_id={MOCK_NODE} playerGEID=1 [Team_Network][Network]"
+            ),
         ),
         (840, "Loading screen for Stanton : Mock closed after 12.0 seconds".into()),
         (830, "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into()),
@@ -305,4 +315,49 @@ pub fn mission_lines(now_ms: i64) -> Vec<String> {
     v.into_iter()
         .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
         .collect()
+}
+
+/// Synthetic lines for the session summary (package C), the last one at `now_ms`, to fold
+/// after [`mission_lines`]: two blueprint toasts of one name, a location inventory and your
+/// own ship disabled then destroyed. Fake names and ids only.
+pub fn summary_lines(now_ms: i64) -> Vec<String> {
+    let blueprint = |name: &str| {
+        format!(
+            "[Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: {name}: \" [3] to queue. New queue size: 1, MissionId: [], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]"
+        )
+    };
+    let destroyed = |a: u32, b: u32| {
+        format!(
+            "[Notice] <Vehicle Destroyed> Vehicle 'AEGS_Gladius_000000000001' [000000000001] class 'AEGS_Gladius' (owner player [000000000040], driver [0]) destroyed: reason [Combat] level [{a}] -> [{b}] flags [0] killer 'TestPilot_D' [000000000042] authority [0] [Team_X][Vehicle]"
+        )
+    };
+    let v: Vec<(i64, String)> = vec![
+        (
+            480,
+            "[Notice] <RequestLocationInventory> Player[TestPilot_Self] requested inventory for Location[Mock_Outpost] [Team_CoreGameplayFeatures][Inventory]".into(),
+        ),
+        (290, blueprint("Mock Blueprint A")),
+        (288, blueprint("Mock Blueprint A")),
+        (236, destroyed(0, 1)),
+        (234, destroyed(1, 2)),
+    ];
+    v.into_iter()
+        .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
+        .collect()
+}
+
+/// A second scene: an Arena Commander match (its loading screen names the mode and the map),
+/// the last line at `now_ms`. Fake mode and map names.
+pub fn arena_lines(now_ms: i64) -> Vec<String> {
+    [
+        (60, "Log started on Mon Nov 23 11:00:00 2026".to_owned()),
+        (
+            30,
+            "Loading screen for EA_MockArena_MockMode : EA_MockMode closed after 3.2 seconds"
+                .into(),
+        ),
+    ]
+    .into_iter()
+    .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
+    .collect()
 }

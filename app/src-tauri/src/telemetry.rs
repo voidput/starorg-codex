@@ -1102,6 +1102,15 @@ impl TelemetryHost {
             {
                 m.on_balance(balance, now_ms() as i64);
             }
+            // The frame's `game.debug` values (UNVERIFIED) for the session card and the health
+            // score; a frame without that block changes nothing.
+            if let LiveEvent::Frame(f) = &ev
+                && let Some(m) = r.gamelog.as_ref().and_then(|g| g.missions.as_ref())
+                && let Some(net) =
+                    starorg_telemetry::gamelog::missions::health::ServerNet::of(&f.raw)
+            {
+                m.on_net(net, now_ms() as i64);
+            }
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
             ((channel, key), alerts, context, live_game, r.sink.clone())
@@ -2108,7 +2117,10 @@ impl TelemetryHost {
                 g.log.fold_line(&l);
             }
             if missions.is_some() {
-                for l in gamelog::mock::mission_lines(now()) {
+                for l in gamelog::mock::mission_lines(now())
+                    .into_iter()
+                    .chain(gamelog::mock::summary_lines(now()))
+                {
                     g.log.fold_line(&l);
                 }
             }

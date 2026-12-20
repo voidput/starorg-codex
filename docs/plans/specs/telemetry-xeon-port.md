@@ -417,7 +417,11 @@ New Game.log patterns:
 | `Loading screen for <map> : <rules> closed after` | `<rules>` when it starts with `EA_` (the arena mode), `<map>` as the arena map | BR `gamelog.py:64` `loading`, `missions.py` `on_session_event` | verified in the catalog (`gamerules="EA_*"`) |
 | `<Join Match> ... type[<n>]` | already read (enters the arena); the number says nothing about the mode and is not shown | BR `match` | verified |
 | `<RequestLocationInventory> ... Location[<place>]` | `<place>`, 1 to 60 chars | BR `place` | seen in real logs (catalog); shown labelled |
-| `node_id=<uuid>` | SHA-256 of the uuid, first 12 hex digits; a uuid starting `00000000-0000-0000-0000` is the local client and is skipped | BR `node`, `statsdb.py:142` | UNVERIFIED on 5.0: hidden when no node was read |
+| `node_id=<uuid>` | SHA-256 of the uuid, first 12 hex digits; a uuid starting `00000000-0000-0000-0000` is the local client and is skipped | BR `node`, `statsdb.py:142`; line shape from BR's test (`<ContextEstablisher Remote Change State Success> x node_id=<uuid> ...`) | UNVERIFIED on 5.0: hidden when no node was read |
+
+As built: `GameLog` reads the node on any line, before the session fold. It goes to the stint
+that is open and has no disconnect yet; otherwise it waits up to 5 s for the next join (BR's
+test puts the line just before the join).
 
 `Standby, Local Emergency Services Are En Route` is not used: the catalog marks it 4.x only.
 Deaths stay the existing rule (a corpse item list followed within 60 s by your own respawn).
@@ -431,7 +435,7 @@ On `MissionsView` (TS twins with the same names):
 
 ```rust
 pub summary: SessionSummary,
-pub net: Option<ServerNet>,          // overlaid from the latest live frame at read time
+pub net: Option<ServerNet>,          // from the last live frame that carried game.debug, for 30 s
 
 pub struct SessionSummary {
     pub play_s: Option<f64>,         // now (or the log's last line when the game is closed) minus session.start_ms
@@ -458,6 +462,11 @@ pub struct ServerNet { pub ping_ms: Option<f64>, pub packet_loss_pct: Option<f64
 seen in a real frame; they need the game's debug display switch). A ping of exactly 0 and an
 fps of 0 or less are "no value". `net` is `None` when none of the three is there.
 
+As built: the api-reference says `game` comes in about 4% of frames, so "the latest frame at
+read time" would mostly read nothing. The missions fold keeps the values of the last frame
+that carried `game.debug` and serves them (and their health terms, also on the bridge's
+`/api/missions`, with no new field there) for 30 s.
+
 `Stint` (and so `history.json`, additive with `#[serde(default)]`, format stays 1) gains
 `instance: Option<String>`: the node hash of that stay. `docs/privacy.md` gets one line for it.
 
@@ -471,9 +480,15 @@ Money, counts and mission income are the existing `wallet` and `session.counts`.
   else disabled.
 - **Timeline** (BR `_event`, OXE `EVENT_KINDS`): join ("Joined <shard short>"), shard
   ("Moved to ..."), accept, end ("Complete: ..."), income and spend (wallet changes; changes
-  of one kind within 2 s are one entry with the amounts summed), disconnect ("Dropped
-  (<code>): <reason>"), blueprint, death, ship, arena. Reset with the session (a new server
-  connection or game start). Accept and end entries are left out while quiet (package B).
+  of one kind within 2 s are one entry with the amounts summed), disconnect ("Dropped:
+  <reason and uptime>", the event's detail: the code is not in the event, the Server card
+  shows it from the session view), blueprint, death ("Died and respawned"), ship ("Ship
+  destroyed: <class>" or "Ship disabled: ..."), arena ("Arena Commander: <mode> · <map>").
+  Reset with the session (a new server connection or game start). Accept and end entries are
+  kept only while on a PU shard (that is the quiet rule of package B for this list). The view
+  sorts by time, newest first: wallet entries carry wall time, the rest log time.
+- **Blueprint names**: distinct, newest first; the count counts each name and time once.
+- **Last place**: underscores read as spaces ("Mock Outpost"); cleared on leaving the shard.
 - **Per hour**: `wallet.net / play_s * 3600`, only from 15 minutes of play; labelled
   "partial" when `wallet.partial`.
 - **Health score** (`health.rs`, BR `health:942`), on top of today's terms, each only when
@@ -521,6 +536,15 @@ closed after 3.2 seconds`. Mock frame: `game.debug.network.ping_ms` 48,
 `mock-telemetry.ts`: a summary with play 1 h 12 m, 2 shards, 1 disconnect, 1 death, 2
 blueprints, 1 ship lost, 1 disabled, last place "Mock Outpost", a 12 entry timeline covering
 every kind, `net` as above.
+
+As built: the samples are the Rust fold of the mock lines (`missions_fold_sample`), so the
+summary is what those lines give: 1 shard, 1 death, 2 blueprints, 1 ship lost, 1 disabled,
+last place "Mock Outpost", join, accept, end, income, spend, blueprint, death and ship entries,
+and `net` as above. The browser mock runs the play time on from the session start to now.
+Disconnect entries show in the `?missions=bad` demo (with poor debug values), the arena in the
+new `?missions=arena` demo (the second mock scene). The seed stints give the two stays on
+`mock_use1b_0_001` instance hashes of fake node ids, the later one the mock lines' node, so
+the Server card says "Same server as ...".
 
 ### Tests
 

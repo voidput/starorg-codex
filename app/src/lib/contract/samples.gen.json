@@ -30208,7 +30208,7 @@
         "path": "/synthetic/data/telemetry/recordings"
       },
       {
-        "bytes": 1298,
+        "bytes": 1350,
         "files": 1,
         "id": "telemetry-sessions",
         "in_cache": false,
@@ -30239,7 +30239,7 @@
     "cache_bytes": 90884000,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 131101298
+    "total_bytes": 131101350
   },
   "storage_status": {
     "areas": [
@@ -30300,7 +30300,7 @@
         "path": "/synthetic/data/telemetry/recordings"
       },
       {
-        "bytes": 1298,
+        "bytes": 1350,
         "files": 1,
         "id": "telemetry-sessions",
         "in_cache": false,
@@ -30331,7 +30331,7 @@
     "cache_bytes": 138884000,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 179101298
+    "total_bytes": 179101350
   },
   "string_detail": {
     "also_used_by": [],
@@ -34447,6 +34447,17 @@
             }
           }
         },
+        "game": {
+          "debug": {
+            "network": {
+              "packet_loss_percent": 0.2,
+              "ping_ms": 48.0
+            },
+            "server": {
+              "fps": 28.5
+            }
+          }
+        },
         "vehicle": {
           "state": {
             "annunciators": {
@@ -34798,6 +34809,17 @@
             "thirst": {
               "current": 63.9875,
               "max": 100.0
+            }
+          }
+        },
+        "game": {
+          "debug": {
+            "network": {
+              "packet_loss_percent": 0.2,
+              "ping_ms": 48.0
+            },
+            "server": {
+              "fps": 28.5
             }
           }
         },
@@ -35186,7 +35208,12 @@
           "t_ms": 1795123156789
         },
         {
-          "data": null,
+          "data": {
+            "class": "AEGS_Gladius",
+            "own": false,
+            "soft": false,
+            "type": "vehicle_destroyed"
+          },
           "detail": "AEGS Gladius nearby was destroyed (Combat)",
           "kind": "vehicle_destroyed",
           "seq": 12,
@@ -35210,7 +35237,10 @@
           "t_ms": 1795123306789
         },
         {
-          "data": null,
+          "data": {
+            "died": true,
+            "type": "respawned"
+          },
           "detail": "Respawned after a death (3 items left on the body)",
           "kind": "respawned",
           "seq": 15,
@@ -35414,6 +35444,7 @@
         "channel": "PTU",
         "disconnects": 0,
         "dropped": false,
+        "instance": "b5219ddfff77",
         "joined_ms": 1795122596789,
         "left_ms": null,
         "left_reason": null,
@@ -35557,7 +35588,12 @@
         "t_ms": 1795123156789
       },
       {
-        "data": null,
+        "data": {
+          "class": "AEGS_Gladius",
+          "own": false,
+          "soft": false,
+          "type": "vehicle_destroyed"
+        },
         "detail": "AEGS Gladius nearby was destroyed (Combat)",
         "kind": "vehicle_destroyed",
         "seq": 12,
@@ -35581,7 +35617,10 @@
         "t_ms": 1795123306789
       },
       {
-        "data": null,
+        "data": {
+          "died": true,
+          "type": "respawned"
+        },
         "detail": "Respawned after a death (3 items left on the body)",
         "kind": "respawned",
         "seq": 15,
@@ -35785,6 +35824,7 @@
       "channel": "PTU",
       "disconnects": 0,
       "dropped": false,
+      "instance": "b5219ddfff77",
       "joined_ms": 1795122596789,
       "left_ms": null,
       "left_reason": null,
@@ -36096,6 +36136,11 @@
       "score": 100
     },
     "history_rev": 0,
+    "net": {
+      "packet_loss_pct": 0.2,
+      "ping_ms": 48.0,
+      "server_fps": 28.5
+    },
     "place": "pu",
     "recent": [
       {
@@ -36193,6 +36238,185 @@
       "start_ms": 1795122596789,
       "visit_touched": 16
     },
+    "summary": {
+      "arena": null,
+      "blueprint_names": [
+        "Mock Blueprint A"
+      ],
+      "blueprints": 2,
+      "deaths": 1,
+      "disconnects": 0,
+      "last_place": "Mock Outpost",
+      "play_s": 860.0,
+      "rate_h": null,
+      "shards": 1,
+      "ships_disabled": 1,
+      "ships_lost": 1,
+      "timeline": [
+        {
+          "auec": null,
+          "kind": "death",
+          "t_ms": 1795123346789,
+          "text": "Died and respawned"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795123256789,
+          "text": "Accepted: Mock Salvage Job"
+        },
+        {
+          "auec": null,
+          "kind": "ship",
+          "t_ms": 1795123222789,
+          "text": "Ship destroyed: AEGS Gladius"
+        },
+        {
+          "auec": null,
+          "kind": "ship",
+          "t_ms": 1795123220789,
+          "text": "Ship disabled: AEGS Gladius"
+        },
+        {
+          "auec": 1600,
+          "kind": "spend",
+          "t_ms": 1795123216789,
+          "text": "Spent"
+        },
+        {
+          "auec": null,
+          "kind": "blueprint",
+          "t_ms": 1795123168789,
+          "text": "Blueprint: Mock Blueprint A"
+        },
+        {
+          "auec": null,
+          "kind": "blueprint",
+          "t_ms": 1795123166789,
+          "text": "Blueprint: Mock Blueprint A"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795123156789,
+          "text": "Complete: Mock Bounty"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795123036789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795123001789,
+          "text": "Accepted: Mock Bounty"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795122964789,
+          "text": "Payout: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795122956789,
+          "text": "Complete: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795122756789,
+          "text": "Accepted: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795122676789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "join",
+          "t_ms": 1795122596789,
+          "text": "Joined USE1B · 001"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795122556789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795122326789,
+          "text": "Payout: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795122316789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795122196789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795121966789,
+          "text": "Payout: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795121956789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795121836789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795121756789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795121561789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795121466789,
+          "text": "Payout: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795121456789,
+          "text": "Complete: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795121156789,
+          "text": "Accepted: Mock Delivery Run"
+        }
+      ]
+    },
     "tracked_contract": {
       "ends_at_ms": null,
       "has_details": false,
@@ -36203,7 +36427,7 @@
       "present": false,
       "title": null
     },
-    "version": 52,
+    "version": 59,
     "wallet": {
       "income": 50000,
       "mission_income": 12500,
@@ -36327,6 +36551,11 @@
       "score": 100
     },
     "history_rev": 0,
+    "net": {
+      "packet_loss_pct": 0.2,
+      "ping_ms": 48.0,
+      "server_fps": 28.5
+    },
     "place": "pu",
     "recent": [
       {
@@ -36424,6 +36653,185 @@
       "start_ms": 1795122596789,
       "visit_touched": 16
     },
+    "summary": {
+      "arena": null,
+      "blueprint_names": [
+        "Mock Blueprint A"
+      ],
+      "blueprints": 2,
+      "deaths": 1,
+      "disconnects": 0,
+      "last_place": "Mock Outpost",
+      "play_s": 860.0,
+      "rate_h": null,
+      "shards": 1,
+      "ships_disabled": 1,
+      "ships_lost": 1,
+      "timeline": [
+        {
+          "auec": null,
+          "kind": "death",
+          "t_ms": 1795123346789,
+          "text": "Died and respawned"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795123256789,
+          "text": "Accepted: Mock Salvage Job"
+        },
+        {
+          "auec": null,
+          "kind": "ship",
+          "t_ms": 1795123222789,
+          "text": "Ship destroyed: AEGS Gladius"
+        },
+        {
+          "auec": null,
+          "kind": "ship",
+          "t_ms": 1795123220789,
+          "text": "Ship disabled: AEGS Gladius"
+        },
+        {
+          "auec": 1600,
+          "kind": "spend",
+          "t_ms": 1795123216789,
+          "text": "Spent"
+        },
+        {
+          "auec": null,
+          "kind": "blueprint",
+          "t_ms": 1795123168789,
+          "text": "Blueprint: Mock Blueprint A"
+        },
+        {
+          "auec": null,
+          "kind": "blueprint",
+          "t_ms": 1795123166789,
+          "text": "Blueprint: Mock Blueprint A"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795123156789,
+          "text": "Complete: Mock Bounty"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795123036789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795123001789,
+          "text": "Accepted: Mock Bounty"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795122964789,
+          "text": "Payout: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795122956789,
+          "text": "Complete: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795122756789,
+          "text": "Accepted: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795122676789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "join",
+          "t_ms": 1795122596789,
+          "text": "Joined USE1B · 001"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795122556789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795122326789,
+          "text": "Payout: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795122316789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795122196789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795121966789,
+          "text": "Payout: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795121956789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795121836789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795121756789,
+          "text": "Complete: Mock Courier Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795121561789,
+          "text": "Accepted: Mock Courier Run"
+        },
+        {
+          "auec": 12500,
+          "kind": "income",
+          "t_ms": 1795121466789,
+          "text": "Payout: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "end",
+          "t_ms": 1795121456789,
+          "text": "Complete: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "accept",
+          "t_ms": 1795121156789,
+          "text": "Accepted: Mock Delivery Run"
+        }
+      ]
+    },
     "tracked_contract": {
       "ends_at_ms": 1795125256789,
       "has_details": true,
@@ -36434,7 +36842,7 @@
       "present": true,
       "title": "Mock Salvage Job"
     },
-    "version": 52,
+    "version": 59,
     "wallet": {
       "income": 50000,
       "mission_income": 12500,
@@ -36911,6 +37319,7 @@
         "channel": "PTU",
         "disconnects": 0,
         "dropped": false,
+        "instance": "b5219ddfff77",
         "joined_ms": 1795004800000,
         "left_ms": 1795006600000,
         "left_reason": "shard_change",
@@ -36929,6 +37338,7 @@
         "channel": "PTU",
         "disconnects": 1,
         "dropped": true,
+        "instance": "fe848fcd94ff",
         "joined_ms": 1795000000000,
         "left_ms": 1795004500000,
         "left_reason": "dropped",

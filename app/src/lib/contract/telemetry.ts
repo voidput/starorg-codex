@@ -386,7 +386,13 @@ export type GameLogEventData =
   | { type: 'qt_arrived'; class: string; own: boolean }
   | { type: 'nearby_ship'; count: number; class: string | null; classes: string[] }
   | { type: 'zone'; kind: string }
-  | { type: 'corpse_items'; count: number };
+  | { type: 'corpse_items'; count: number }
+  /** A respawn; `died` when a corpse list near you came just before it. */
+  | { type: 'respawned'; died: boolean }
+  /** A vehicle destroyed: `own` = a ship you flew; `soft` = disabled (level 1), else lost. */
+  | { type: 'vehicle_destroyed'; class: string; own: boolean; soft: boolean }
+  /** An Arena Commander loading screen: the mode and map tokens as the log writes them. */
+  | { type: 'arena'; mode: string; map: string | null };
 
 /** One line of the Events panel; never carries an entity id, an address or a handle. */
 export interface GameLogEvent {
@@ -538,6 +544,8 @@ export interface TelemetryStint {
   systems: string[];
   disconnects: number;
   dropped: boolean;
+  /** A short hash of the shard's node on this stint (absent: none read; unverified on 5.0). Never the node id itself. */
+  instance?: string;
 }
 
 /** The server and shard join history, newest first. */
@@ -705,6 +713,56 @@ export interface ServerHealth {
   hub_down: boolean;
 }
 
+/** What a session timeline entry is about. */
+export type TimelineKind = 'join' | 'shard' | 'accept' | 'end' | 'income' | 'spend' | 'disconnect' | 'blueprint' | 'death' | 'ship' | 'arena';
+
+/** One session timeline entry; `auec` only for income and spend (memory only, never the balance). */
+export interface TimelineEntry {
+  /** Log time (wall time for wallet changes), Unix ms. */
+  t_ms: number | null;
+  kind: TimelineKind;
+  text: string;
+  auec: number | null;
+}
+
+/** An Arena Commander match in progress. The log has no score, kills or wave for you. */
+export interface ArenaInfo {
+  mode: string | null;
+  map: string | null;
+  since_ms: number | null;
+  deaths: number;
+  ships_lost: number;
+}
+
+/** The session card (package C). Memory only. */
+export interface SessionSummary {
+  /** Seconds from the session's start to now (to the log's last line once the game is closed). */
+  play_s: number | null;
+  /** Net per hour; null under 15 minutes of play or without a net. */
+  rate_h: number | null;
+  shards: number;
+  /** Unexpected disconnects. */
+  disconnects: number;
+  deaths: number;
+  blueprints: number;
+  /** Newest first, at most 3. */
+  blueprint_names: string[];
+  ships_lost: number;
+  ships_disabled: number;
+  /** The last location inventory opened on this shard. */
+  last_place: string | null;
+  arena: ArenaInfo | null;
+  /** Newest first, at most 60. */
+  timeline: TimelineEntry[];
+}
+
+/** The live frame's `game.debug` values (unverified: never seen in a real frame). Each null when absent. */
+export interface ServerNet {
+  ping_ms: number | null;
+  packet_loss_pct: number | null;
+  server_fps: number | null;
+}
+
 /** `telemetry_missions`: the contracts Game.log names (the view is memory only; no mission id, handle or wallet balance). */
 export interface MissionsView {
   version: number;
@@ -722,8 +780,12 @@ export interface MissionsView {
   game_data: boolean;
   /** Wallet changes of this session and payouts (needs a live stream). */
   wallet: MissionWallet;
-  /** Server health from Game.log (also what the bridge's `/api/missions` serves). */
+  /** Server health from Game.log, with the debug terms when fresh ones came (also what the bridge's `/api/missions` serves). */
   health: ServerHealth;
+  /** The session card. */
+  summary: SessionSummary;
+  /** The live frame's debug values; null when none came in the last 30 s. */
+  net: ServerNet | null;
   /** The run history file's revision: read `telemetry_mission_history` again when it moves. */
   history_rev: number;
   /** `logbackups/` files still to read into the run history. */

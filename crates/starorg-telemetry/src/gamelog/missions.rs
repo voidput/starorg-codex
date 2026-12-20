@@ -39,13 +39,18 @@
 //! - **Farm** (package B, [`farm`], pure): the contracts you run again and again, the farm
 //!   session's earnings and the "contract is back" tracker; `visit_touched` of the session
 //!   drives its quiet mode.
+//! - **Session summary** (package C, [`summary`], memory only): the session card's counts
+//!   (shards, deaths, blueprints, ships lost and disabled, the last place) and a timeline of
+//!   the session, from the same lines, the session and signal events ([`LineHook::signal`])
+//!   and the wallet changes. The live frame's `game.debug` values ([`health::ServerNet`],
+//!   UNVERIFIED) are kept [`NET_FRESH_MS`] and served with the view and the health.
 //! - **Read time additions** (step M6, applied by the host to a [`MissionsView`]): the
 //!   tracked contract of the latest live frame ([`tracked`]) and details and blueprint
 //!   rewards from game data ([`details`]).
 //!
 //! Tests use synthetic lines with fake ids and handles only.
 
-use super::{EventKind, LineHook, LogEvent, OwnShipTest, between};
+use super::{EventData, EventKind, LineHook, LogEvent, OwnShipTest, between};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -72,6 +77,10 @@ pub const CLOSED_LOG_AGE_MS: i64 = 300_000;
 pub fn game_closed(log_written_ms: Option<i64>, live_frame: bool, now_ms: i64) -> bool {
     !live_frame && log_written_ms.is_some_and(|w| now_ms - w > CLOSED_LOG_AGE_MS)
 }
+
+/// The live frame's `game.debug` values are served this long after the last frame that
+/// carried them (the game sends that block in a few frames only).
+pub const NET_FRESH_MS: i64 = 30_000;
 
 /// Hex digits of a row key.
 const KEY_HEX: usize = 12;
@@ -250,6 +259,14 @@ enum Line {
         ok: bool,
     },
     JoinMatch,
+    /// `Received Blueprint: <name>` (the name, at most [`summary::NAME_MAX`]).
+    Blueprint {
+        name: String,
+    },
+    /// `<RequestLocationInventory> ... Location[<place>]` (1 to 60 characters).
+    Place {
+        place: String,
+    },
 }
 
 const TOAST: &str = "<SHUDEvent_OnNotification> Added notification \"";
@@ -261,6 +278,7 @@ const ENDED: &str = "<MissionEnded> ";
 const UPSERT: &str = "<ObjectiveUpserted> ";
 const INVENTORY: &str = "<Player Inventory Request Complete> ";
 const MATCH: &str = "<Join Match> ";
+const PLACE: &str = "<RequestLocationInventory> ";
 
 /// One Game.log line body (time stamp cut off) -> the mission line it is, if any. Pure.
 fn parse(body: &str) -> Option<Line> {
@@ -381,6 +399,17 @@ fn parse(body: &str) -> Option<Line> {
             (n > 0 && r[n..].starts_with(']')).then_some(Line::JoinMatch)
         });
     }
+    // sc-telemetry `place`: `Location[` then 1 to 60 characters up to `]`.
+    if let Some(i) = body.find(PLACE) {
+        let rest = &body[i + PLACE.len()..];
+        return occurrences(rest, "Location[").find_map(|r| {
+            let end = r.find(']')?;
+            let place = &r[..end];
+            (!place.is_empty() && place.chars().count() <= summary::NAME_MAX).then(|| Line::Place {
+                place: place.to_owned(),
+            })
+        });
+    }
     None
 }
 
@@ -405,6 +434,12 @@ fn toast(rest: &str) -> Option<Line> {
     })?;
     let mid = (is_uuid(mid) && mid.bytes().any(|b| b != b'0' && b != b'-'))
         .then(|| mid.to_ascii_lowercase());
+    // A blueprint reward (no mission id in the line): its name, folded as a title.
+    if let Some(t) = text.strip_prefix("Received Blueprint:") {
+        let (name, _) = clean_title(t);
+        let name: String = name.chars().take(summary::NAME_MAX).collect();
+        return (!name.is_empty()).then_some(Line::Blueprint { name });
+    }
     for (prefix, which) in [
         ("Contract Accepted:", 0),
         ("Contract Shared:", 1),
@@ -587,8 +622,14 @@ pub struct MissionsView {
     pub game_data: bool,
     /// Wallet changes of this session and payouts (step M7, memory only; never the balance).
     pub wallet: wallet::MissionWallet,
-    /// How the server looks from what Game.log says (step M8, [`health`]).
+    /// How the server looks from what Game.log says (step M8, [`health`]), with the live
+    /// frame's debug terms when there are any.
     pub health: health::ServerHealth,
+    /// The session card (package C, [`summary`]).
+    pub summary: summary::SessionSummary,
+    /// The live frame's `game.debug` values (UNVERIFIED); `None` when none came in the last
+    /// [`NET_FRESH_MS`] or none of the three is there.
+    pub net: Option<health::ServerNet>,
     /// The run history file's revision (set by the host; the panels read the file again when
     /// it moves).
     pub history_rev: u64,
@@ -637,6 +678,14 @@ pub struct MissionsState {
     payouts: wallet::Payouts,
     /// Server health inputs (step M8).
     health: health::Health,
+    /// The session card's state (package C).
+    summary: summary::Summary,
+    /// The newest log time read (the play time's end when the game is closed).
+    last_t: Option<i64>,
+    /// [`Self::game_closed`] ran and no line came since.
+    closed: bool,
+    /// The last live frame's `game.debug` values and when they came (wall ms).
+    net: Option<(health::ServerNet, i64)>,
     version: u64,
 }
 
@@ -702,6 +751,7 @@ impl MissionsState {
     /// One Game.log line body (time stamp cut off) and its log time. True when it changed
     /// something.
     pub fn line(&mut self, body: &str, t: Option<i64>) -> bool {
+        self.saw(t);
         let Some(l) = parse(body) else {
             return false;
         };
@@ -721,16 +771,82 @@ impl MissionsState {
         let delta = self.wallet.sample(balance, now_ms)?;
         self.version += 1;
         if delta < 0 {
+            self.summary.wallet(now_ms, delta, None);
             return None;
         }
-        self.payouts.rise(&self.runs, now_ms, delta)
+        let unpaid: Vec<usize> = (0..self.runs.len())
+            .filter(|i| self.payouts.of(&self.runs[*i].key).is_none())
+            .collect();
+        let paid = self.payouts.rise(&self.runs, now_ms, delta);
+        // The run it was credited to (the one that has a payout now).
+        let title = paid.and_then(|_| {
+            unpaid
+                .into_iter()
+                .map(|i| &self.runs[i])
+                .find(|r| self.payouts.of(&r.key).is_some())
+                .map(|r| r.title.clone().unwrap_or_else(|| "contract".into()))
+        });
+        self.summary.wallet(now_ms, delta, title.as_deref());
+        paid
+    }
+
+    /// The `game.debug` block of a live frame at `now_ms` (wall clock); a frame without one
+    /// changes nothing (the game sends it in a few frames only).
+    pub fn on_net(&mut self, net: health::ServerNet, now_ms: i64) {
+        let had = self.net.map(|(n, _)| n);
+        self.net = Some((net, now_ms));
+        if had != Some(net) {
+            self.version += 1;
+        }
+    }
+
+    /// The debug values served at `now_ms`: fresh and at least one there.
+    fn net_at(&self, now_ms: Option<i64>) -> Option<health::ServerNet> {
+        let (n, at) = self.net?;
+        let now = now_ms?;
+        (now - at <= NET_FRESH_MS && n.any()).then_some(n)
+    }
+
+    fn saw(&mut self, t: Option<i64>) {
+        self.closed = false;
+        if t.is_some() && t > self.last_t {
+            self.last_t = t;
+        }
+    }
+
+    /// The events of one signal line (respawns, vehicles destroyed): the summary's deaths and
+    /// ships.
+    pub fn signal_events(&mut self, events: &[LogEvent]) -> bool {
+        let mut changed = false;
+        for e in events {
+            match &e.data {
+                Some(EventData::Respawned { died: true }) => {
+                    self.summary.death(e.t_ms);
+                    changed = true;
+                }
+                Some(EventData::VehicleDestroyed {
+                    class,
+                    own: true,
+                    soft,
+                }) => {
+                    self.summary.ship(e.t_ms, class, *soft);
+                    changed = true;
+                }
+                _ => {}
+            }
+        }
+        if changed {
+            self.version += 1;
+        }
+        changed
     }
 
     /// The events of one session line.
     pub fn session_events(&mut self, events: &[LogEvent]) -> bool {
         let mut changed = false;
         for e in events {
-            changed |= self.session_event(e.kind, e.t_ms, &e.detail);
+            self.saw(e.t_ms);
+            changed |= self.session_event(e.kind, e.t_ms, &e.detail, e.data.as_ref());
         }
         if changed {
             self.version += 1;
@@ -745,6 +861,7 @@ impl MissionsState {
         self.shared = None;
         self.place = MissionPlace::Menu;
         self.session = MissionSession::default();
+        self.summary.new_session();
         self.wallet.reset();
         self.health.new_launch();
         self.version += 1;
@@ -775,9 +892,13 @@ impl MissionsState {
     }
 
     /// Only the server health at `now_ms` (wall clock): what the bridge's `/api/missions`
-    /// serves.
+    /// serves (with the debug terms when fresh ones came; no new field).
     pub fn health(&self, now_ms: i64) -> health::ServerHealth {
-        self.health.view(now_ms, self.place == MissionPlace::Pu)
+        self.health.view(
+            now_ms,
+            self.place == MissionPlace::Pu,
+            self.net_at(Some(now_ms)).as_ref(),
+        )
     }
 
     /// [`Self::view`], with the wallet series drawn on to `now_ms` (wall clock) while samples
@@ -832,9 +953,11 @@ impl MissionsState {
             .take(RECENT_CAP)
             .cloned()
             .collect();
+        let net = self.net_at(now_ms);
         let health = self.health.view(
             now_ms.or_else(|| self.health.last_t()).unwrap_or(0),
             self.place == MissionPlace::Pu,
+            net.as_ref(),
         );
         let mut wallet = self.wallet.view(self.session.start_ms, now_ms);
         wallet.mission_income = self.payouts.since(&self.runs, self.session.start_ms);
@@ -842,6 +965,20 @@ impl MissionsState {
             .iter()
             .filter_map(|r| Some((r.key.clone(), self.payouts.of(&r.key)?)))
             .collect();
+        // To now while the game runs; to the log's last line once it is closed (or without a
+        // clock).
+        let end = if self.closed {
+            self.last_t
+        } else {
+            now_ms.or(self.last_t)
+        };
+        let play_s = match (self.session.start_ms, end) {
+            (Some(s), Some(e)) => Some(((e - s).max(0) as f64 / 100.0).round() / 10.0),
+            _ => None,
+        };
+        let summary = self
+            .summary
+            .view(play_s, wallet.net, self.session.counts.dropped);
         MissionsView {
             version: self.version,
             place: self.place,
@@ -853,6 +990,8 @@ impl MissionsState {
             game_data: false,
             wallet,
             health,
+            summary,
+            net,
             history_rev: 0,
             backfill_pending: 0,
         }
@@ -886,6 +1025,7 @@ impl MissionsState {
     /// something changed.
     pub fn game_closed(&mut self) -> bool {
         let changed = self.leave();
+        self.closed = true;
         if changed {
             self.version += 1;
         }
@@ -911,6 +1051,7 @@ impl MissionsState {
             counts: MissionCounts::default(),
             visit_touched: 0,
         };
+        self.summary.new_session();
         self.wallet.new_session();
     }
 
@@ -921,6 +1062,7 @@ impl MissionsState {
         let changed = self.place != MissionPlace::Menu || !self.active.is_empty();
         self.place = MissionPlace::Menu;
         self.active.clear();
+        self.summary.left();
         changed
     }
 
@@ -928,9 +1070,18 @@ impl MissionsState {
         self.leave();
         self.new_session(t);
         self.place = MissionPlace::Arena;
+        self.summary.arena(t);
     }
 
-    fn session_event(&mut self, kind: EventKind, t: Option<i64>, detail: &str) -> bool {
+    fn session_event(
+        &mut self,
+        kind: EventKind,
+        t: Option<i64>,
+        detail: &str,
+        data: Option<&EventData>,
+    ) -> bool {
+        // The shard id of a join or shard change (`<id> (<region>)`).
+        let shard = || detail.split(" (").next().unwrap_or(detail);
         match kind {
             EventKind::LogStarted => {
                 self.reset();
@@ -939,26 +1090,38 @@ impl MissionsState {
                 true
             }
             EventKind::SessionJoin => {
-                if self.place != MissionPlace::Pu {
+                let moved = self.place == MissionPlace::Pu;
+                if !moved {
                     // Connecting to a server is a new session; a shard move inside the PU is not.
                     self.new_session(t);
                 }
                 self.place = MissionPlace::Pu;
+                self.summary.joined(shard(), t, moved);
                 true
             }
             EventKind::SessionShardChange => match self.place {
-                // A shard move inside the PU keeps everything; a match server's shard is
-                // not the PU.
-                MissionPlace::Arena | MissionPlace::Pu => false,
+                // A match server's shard is not the PU.
+                MissionPlace::Arena => false,
+                // A shard move inside the PU keeps everything but the last place.
+                MissionPlace::Pu => {
+                    self.summary.joined(shard(), t, true);
+                    true
+                }
                 MissionPlace::Menu => {
                     self.new_session(t);
                     self.place = MissionPlace::Pu;
+                    self.summary.joined(shard(), t, false);
                     true
                 }
             },
-            EventKind::SessionSystem if detail.starts_with("EA_") => {
+            EventKind::SessionSystem
+                if detail.starts_with("EA_") || matches!(data, Some(EventData::Arena { .. })) =>
+            {
                 if self.place != MissionPlace::Arena {
                     self.enter_arena(t);
+                }
+                if let Some(EventData::Arena { mode, map }) = data {
+                    self.summary.arena_mode(t, mode, map.as_deref());
                 }
                 true
             }
@@ -968,6 +1131,7 @@ impl MissionsState {
                 self.session.counts.dropped += 1;
                 self.health.dropped(t);
                 self.leave();
+                self.summary.dropped(t, detail);
                 true
             }
             EventKind::SessionHubDown => {
@@ -994,6 +1158,14 @@ impl MissionsState {
                 }
             }
             Line::JoinMatch => self.enter_arena(t),
+            Line::Blueprint { name } => return self.summary.blueprint(t, &name),
+            Line::Place { place } => {
+                // Only on a shard (sc-telemetry: a location inventory off a shard is not a place).
+                if self.place != MissionPlace::Pu {
+                    return false;
+                }
+                return self.summary.place(&place);
+            }
             Line::Shared { title } => self.shared = Some((t, title)),
             Line::Accept {
                 mid,
@@ -1003,6 +1175,9 @@ impl MissionsState {
                 if self.active.get(&mid).is_none_or(|m| m.title.is_none()) {
                     self.session.counts.accepted += 1;
                     self.session.visit_touched += 1;
+                    if self.place == MissionPlace::Pu {
+                        self.summary.accepted(t, &title);
+                    }
                 }
                 let shared = self.shared.as_ref().is_some_and(|(st, stitle)| {
                     *stitle == title
@@ -1100,6 +1275,10 @@ impl MissionsState {
                 };
                 *self.session.counts.result(result) += 1;
                 self.session.visit_touched += 1;
+                if self.place == MissionPlace::Pu {
+                    self.summary
+                        .ended(t, result, run.title.as_deref().unwrap_or("Contract"));
+                }
                 // Ended before the history's last Clear (the log read again): counted in the
                 // session, never kept as a run.
                 if self
@@ -1154,6 +1333,10 @@ impl LineHook for MissionsState {
         self.session_events(events)
     }
 
+    fn signal(&mut self, events: &[LogEvent]) -> bool {
+        self.signal_events(events)
+    }
+
     fn reset(&mut self) {
         MissionsState::reset(self);
     }
@@ -1200,6 +1383,11 @@ impl SharedMissions {
         self.with(|m| m.on_balance(balance, now_ms))
     }
 
+    /// See [`MissionsState::on_net`].
+    pub fn on_net(&self, net: health::ServerNet, now_ms: i64) {
+        self.with(|m| m.on_net(net, now_ms));
+    }
+
     pub fn version(&self) -> u64 {
         self.with(|m| m.version())
     }
@@ -1229,6 +1417,10 @@ impl LineHook for SharedMissions {
         self.with(|m| m.session_events(events))
     }
 
+    fn signal(&mut self, events: &[LogEvent]) -> bool {
+        self.with(|m| m.signal_events(events))
+    }
+
     fn reset(&mut self) {
         self.with(MissionsState::reset);
     }
@@ -1240,6 +1432,7 @@ pub mod details;
 pub mod farm;
 pub mod health;
 pub mod store;
+pub mod summary;
 pub mod tracked;
 pub mod wallet;
 

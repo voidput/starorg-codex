@@ -224,6 +224,7 @@ fn row(joined: i64, shard: &str, started: &str) -> Stint {
         systems: Vec::new(),
         disconnects: 0,
         dropped: false,
+        instance: None,
     }
 }
 
@@ -496,4 +497,103 @@ fn the_current_stint_after_a_disconnect_reads_as_ended() {
         g.drain_stints().is_empty(),
         "still open until the next line"
     );
+}
+
+// ---- package C: the shard instance ----------------------------------------------------------
+
+/// A disconnect line carrying a (fake) node id, as the catalog lists for `<Channel Disconnected>`.
+fn dc_node(ms: i64, node: &str) -> String {
+    at(
+        ms,
+        &format!(
+            "[Notice] <Channel Disconnected> cause=30000 reason=\"Timed out\" frame=1 map=\"pu\" gamerules=\"SC_Default\" remoteAddr=203.0.113.7:64090 node_id={node} uptime_secs=60.0 [Team_Network][Network]"
+        ),
+    )
+}
+
+const NODE_A: &str = "aaaaaaaa-1111-4222-8333-000000000001";
+const NODE_B: &str = "bbbbbbbb-1111-4222-8333-000000000002";
+
+#[test]
+fn the_node_id_is_kept_as_a_short_hash_only() {
+    let h = node_hash(&format!("x node_id={NODE_A} y")).unwrap();
+    assert_eq!(h.len(), 12);
+    assert!(h.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_ne!(Some(h), node_hash(&format!("node_id={NODE_B}")));
+    assert_eq!(
+        node_hash("node_id=00000000-0000-0000-0000-000000000007"),
+        None,
+        "the local client"
+    );
+    assert_eq!(node_hash("node_id=not-a-uuid"), None);
+    assert_eq!(
+        node_hash("node_id=AAAAAAAA-1111-4222-8333-000000000001"),
+        None,
+        "lower case only"
+    );
+    assert_eq!(node_hash("no node here"), None);
+}
+
+#[test]
+fn a_stint_takes_the_node_of_its_disconnect_or_one_just_before_its_join() {
+    let lines: Vec<String> = [
+        header("Mon Nov 23 08:00:00 2026"),
+        vec![
+            join(T0, "pub_use1b_1_010"),
+            dc_node(T0 + 60_000, NODE_A),
+            // A node line 3 s before the next join belongs to it.
+            at(T0 + 117_000, &format!("[Notice] <ContextEstablisher Remote Change State Success> x node_id={NODE_B} playerGEID=1 [Team_Network][Network]")),
+            join(T0 + 120_000, "pub_use1b_1_010"),
+            system(T0 + 180_000, "Frontend_Main"),
+        ],
+    ]
+    .concat();
+    let s = fold(&lines);
+    assert_eq!(s.len(), 2);
+    assert_eq!(s[0].instance, node_hash(&format!("node_id={NODE_A}")));
+    assert_eq!(s[1].instance, node_hash(&format!("node_id={NODE_B}")));
+    let json = serde_json::to_string(&s).unwrap();
+    assert!(
+        !json.contains(NODE_A) && !json.contains("203.0.113"),
+        "{json}"
+    );
+    // A node line long before a join is not its node.
+    let late = [
+        header("Mon Nov 23 08:00:00 2026"),
+        vec![
+            at(T0, &format!("[Notice] <ContextEstablisher Remote Change State Success> x node_id={NODE_B} playerGEID=1 [Team_Network][Network]")),
+            join(T0 + 60_000, "pub_use1b_1_010"),
+            system(T0 + 90_000, "Frontend_Main"),
+        ],
+    ]
+    .concat();
+    assert_eq!(fold(&late)[0].instance, None);
+}
+
+#[test]
+fn the_instance_round_trips_and_an_old_file_without_it_loads() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path().join("sessions");
+    let mut s = Store::new(Some(d.clone()));
+    let mut r = row(T0, "a", "L1");
+    r.instance = Some("0123456789ab".into());
+    s.add(vec![r.clone(), row(T0 + 5, "b", "L1")], None);
+    let rows = Store::new(Some(d.clone())).rows();
+    assert_eq!(rows[1], r);
+    assert_eq!(rows[0].instance, None);
+    let text = std::fs::read_to_string(d.join(FILE_NAME)).unwrap();
+    assert_eq!(
+        text.matches("instance").count(),
+        1,
+        "absent when none: {text}"
+    );
+    // A file written before package C.
+    std::fs::write(
+        d.join(FILE_NAME),
+        r#"{"format":1,"scanned":[],"stints":[{"channel":"LIVE","build":null,"shard":"a","shard_short":null,"region_code":null,"region":null,"log_started":"L1","joined_ms":1795000000000,"left_ms":null,"left_reason":null,"uptime_s":null,"systems":[],"disconnects":0,"dropped":false}]}"#,
+    )
+    .unwrap();
+    let rows = Store::new(Some(d)).rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].instance, None);
 }

@@ -125,6 +125,7 @@ fn missions_fold_sample() -> (MissionsView, std::collections::BTreeMap<String, i
     for l in mock::session_lines(now, false)
         .into_iter()
         .chain(mock::mission_lines(now))
+        .chain(mock::summary_lines(now))
     {
         log.fold_line(&l);
     }
@@ -133,6 +134,15 @@ fn missions_fold_sample() -> (MissionsView, std::collections::BTreeMap<String, i
     for (ago_s, balance) in MISSIONS_SAMPLE_BALANCES {
         m.on_balance(balance, now - ago_s * 1000);
     }
+    // The mock frame's game.debug values (package C), a second before the sample's time.
+    m.on_net(
+        starorg_telemetry::gamelog::missions::health::ServerNet {
+            ping_ms: Some(48.0),
+            packet_loss_pct: Some(0.2),
+            server_fps: Some(28.5),
+        },
+        now - 1000,
+    );
     (m.view(now), m.payouts())
 }
 
@@ -1094,6 +1104,25 @@ fn ts_mirror_lists_every_variant_and_command() {
             HealthLevel::Unknown,
         ])
     );
+    {
+        use starorg_telemetry::gamelog::missions::summary::TimelineKind as K;
+        assert_eq!(
+            ts_union(&ts, "TimelineKind"),
+            names(&[
+                K::Join,
+                K::Shard,
+                K::Accept,
+                K::End,
+                K::Income,
+                K::Spend,
+                K::Disconnect,
+                K::Blueprint,
+                K::Death,
+                K::Ship,
+                K::Arena,
+            ])
+        );
+    }
     let start = ts
         .find("export const TELEMETRY_COMMANDS = [")
         .expect("telemetry.ts has TELEMETRY_COMMANDS");

@@ -399,6 +399,24 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             ],
         ),
         msg("Vehicle", &[F("state", 1, Message, "VehicleState")]),
+        // `game.debug` (GameDebugInfo): only the values the session card reads; the game sends
+        // the block only with its debug display switch on (UNVERIFIED: never seen in a frame).
+        msg(
+            "NetworkStats",
+            &[
+                F("ping_ms", 1, Float, ""),
+                F("packet_loss_percent", 2, Float, ""),
+            ],
+        ),
+        msg("ServerPerformance", &[F("fps", 1, Float, "")]),
+        msg(
+            "GameDebugInfo",
+            &[
+                F("network", 7, Message, "NetworkStats"),
+                F("server", 8, Message, "ServerPerformance"),
+            ],
+        ),
+        msg("GameFrame", &[F("debug", 5, Message, "GameDebugInfo")]),
         msg(
             "WeaponSettings",
             &[
@@ -459,6 +477,7 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("actor", 1, Message, "Actor"),
                 F("vehicle", 2, Message, "Vehicle"),
                 F("weapons", 3, Message, "Weapons"),
+                F("game", 4, Message, "GameFrame"),
             ],
         ),
         msg("ListTriggerableActionsRequest", &[]),
@@ -750,6 +769,10 @@ pub fn frame(schema: &Schema, t: f64, state: &MockState) -> DynamicMessage {
     controls(&mut m, t, state);
     quantum(&mut m, t);
     countermeasures(&mut m);
+    // The debug values (package C's server card): steady, plainly synthetic.
+    set(&mut m, "game.debug.network.ping_ms", f(48.0));
+    set(&mut m, "game.debug.network.packet_loss_percent", f(0.2));
+    set(&mut m, "game.debug.server.fps", f(28.5));
     m
 }
 

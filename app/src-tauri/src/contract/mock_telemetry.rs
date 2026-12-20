@@ -47,7 +47,8 @@ pub const SESSIONS_DIR: &str = "/synthetic/data/telemetry/sessions";
 pub const MISSIONS_DIR: &str = "/synthetic/data/telemetry/missions";
 
 /// Synthetic join history rows, oldest first (fixed times and fake shard ids, for the samples):
-/// a stint that dropped, a rejoin of the same shard, a shard change and a quit.
+/// a stint that dropped, a rejoin of the same shard, a shard change and a quit. The two stays
+/// on one shard carry instance hashes of fake node ids.
 pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
     use starorg_telemetry::gamelog::{LeftReason, Stint, session::parse_shard};
     let row = |channel: &str,
@@ -75,9 +76,10 @@ pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
                 LeftReason::Dropped | LeftReason::Disconnect
             )),
             dropped: reason == LeftReason::Dropped,
+            instance: None,
         }
     };
-    vec![
+    let mut rows = vec![
         row(
             "LIVE",
             "mock_euw1a_0_004",
@@ -110,7 +112,13 @@ pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
             LeftReason::Disconnect,
             &["Pyro", "Stanton"],
         ),
-    ]
+    ];
+    // The shard instance (package C): the first stay on mock_use1b_0_001 was on another node
+    // than the rejoin, which is the node the mock lines name now ("same server").
+    use starorg_telemetry::gamelog::{mock::MOCK_NODE, stints::node_hash};
+    rows[1].instance = node_hash("node_id=4d4f434b-0000-4000-8000-0000000000ff");
+    rows[2].instance = node_hash(&format!("node_id={MOCK_NODE}"));
+    rows
 }
 
 /// The mock backend's host: recordings and the join history in memory, seeded.

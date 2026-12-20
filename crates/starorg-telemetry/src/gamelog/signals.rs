@@ -528,11 +528,21 @@ impl SignalsState {
             } else {
                 format!("{} nearby", display_class(cls))
             };
-            out.push(ev(
+            let e = ev(
                 EventKind::VehicleDestroyed,
                 t,
                 format!("{who} was {what} ({reason})"),
-            ));
+            );
+            // Typed only with a level we can read (`b >= 1`): `soft` is `b == 1`.
+            let level = to.and_then(|b| b.parse::<u32>().ok()).filter(|b| *b >= 1);
+            out.push(match level {
+                Some(b) => e.with(EventData::VehicleDestroyed {
+                    class: cls.chars().take(TEXT_MAX).collect(),
+                    own,
+                    soft: b == 1,
+                }),
+                None => e,
+            });
             return Some(out);
         }
         if body.contains(
@@ -583,7 +593,9 @@ impl SignalsState {
                 }
                 None => "Respawned".into(),
             };
-            out.push(ev(EventKind::Respawned, t, d));
+            out.push(ev(EventKind::Respawned, t, d).with(EventData::Respawned {
+                died: died.is_some(),
+            }));
             return Some(out);
         }
         None
