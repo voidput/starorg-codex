@@ -9,13 +9,13 @@
    */
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import type { TelemetryFrame } from '@/lib/contract/telemetry';
+  import type { ContextMode, TelemetryFrame } from '@/lib/contract/telemetry';
   import { barWidth, glanceItems } from '@/lib/telemetry';
   import { cn } from '@/lib/utils';
 
-  let { frame, warnings, onopen }: { frame: TelemetryFrame | null; warnings: number; onopen: () => void } = $props();
+  let { frame, mode = null, warnings, onopen }: { frame: TelemetryFrame | null; mode?: ContextMode | null; warnings: number; onopen: () => void } = $props();
 
-  const g = $derived(glanceItems(frame?.snapshot ?? null));
+  const g = $derived(glanceItems(frame?.snapshot ?? null, mode));
 </script>
 
 <div class="flex min-h-9 items-center gap-x-4 overflow-hidden border-b px-0.5 py-1.5 text-[12px] whitespace-nowrap" role="group" aria-label="Cockpit at a glance">

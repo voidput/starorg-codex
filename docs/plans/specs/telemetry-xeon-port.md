@@ -156,10 +156,13 @@ the snapshot field of the same name. Ring size and interval do not change.
 ### Derived rules
 
 - **Blind seat** (BR `ship_view`): when the context mode is not `pilot` and hydrogen and
-  quantum fuel both read 0 or `None`, hydrogen, quantum fuel, speed and heading are shown as
-  "unknown" (other seats read 0 for the pilot's instruments). Done in a pure TS function
-  `seatView(snapshot, mode)`; the snapshot keeps the raw values. Without a context (a replay
-  has none) the values are shown as they are.
+  quantum fuel both read 0 or `None`, hydrogen and quantum fuel are shown as "unknown"
+  (other seats read 0 for the pilot's instruments); speed and heading only when both read 0
+  too (as the reference: a real speed in another seat stays), and vertical speed and G by
+  the same pair rule. Done in a pure TS function `seatView(snapshot, mode)`; the snapshot
+  keeps the raw values. The glance bar (`glanceItems(snap, mode)`) and the warnings
+  (`annunciators`: no fuel thresholds while blind) follow it too. Without a context (a
+  replay has none) the values are shown as they are.
 - **Shields without emitters** (OXE `shields_of:344`): `vs.power.shield_emitters == false`
   shows the level as "Off" and the faces as dashes. Faces stay F1..Fn; a face at full charge
   shows its share of the tuning, so no face is ever called "low" from its value alone while

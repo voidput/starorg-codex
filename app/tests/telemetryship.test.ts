@@ -181,12 +181,22 @@ test('G-safe off is a warning in the pilot seat only', () => {
   assert.deepEqual(annunciators(snap({ g_safe: null }), frame.raw, 'pilot'), []);
 });
 
+test('blind seat: no fuel warnings while the fuels read 0 in another seat', () => {
+  const zero = snap({ hydrogen_fuel: 0, quantum_fuel: 0 });
+  assert.deepEqual(annunciators(zero, frame.raw, 'gunner'), []);
+  assert.deepEqual(annunciators(zero, frame.raw, 'pilot').map((a) => a.id), ['fuel', 'qfuel']);
+  assert.deepEqual(annunciators(snap({ hydrogen_fuel: 0.1, quantum_fuel: 0 }), frame.raw, 'gunner').map((a) => a.id), ['fuel', 'qfuel'], 'not blind with a real fuel value');
+});
+
 test('blind seat: another seat reading 0 fuel shows the pilot instruments as unknown', () => {
-  const zero = snap({ hydrogen_fuel: 0, quantum_fuel: null, speed: 0, heading: 0 });
-  assert.deepEqual(seatView(zero, 'gunner'), { blind: true, hydrogen_fuel: null, quantum_fuel: null, speed: null, heading: null });
+  const zero = snap({ hydrogen_fuel: 0, quantum_fuel: null, speed: 0, heading: 0, vsi: 0, g: 0 });
+  assert.deepEqual(seatView(zero, 'gunner'), { blind: true, hydrogen_fuel: null, quantum_fuel: null, speed: null, heading: null, vsi: null, g: null });
   assert.deepEqual(seatView(zero, 'crew').blind, true);
   // The pilot reads what the frame says, even 0.
-  assert.deepEqual(seatView(zero, 'pilot'), { blind: false, hydrogen_fuel: 0, quantum_fuel: null, speed: 0, heading: 0 });
+  assert.deepEqual(seatView(zero, 'pilot'), { blind: false, hydrogen_fuel: 0, quantum_fuel: null, speed: 0, heading: 0, vsi: 0, g: 0 });
+  // A real speed (or heading) in another seat stays, as the reference does; so do vertical and G.
+  const moving = seatView(snap({ hydrogen_fuel: 0, quantum_fuel: 0, speed: 120, heading: 0, vsi: 0, g: 1.2 }), 'gunner');
+  assert.deepEqual([moving.blind, moving.speed, moving.heading, moving.hydrogen_fuel, moving.vsi, moving.g], [true, 120, 0, null, 0, 1.2]);
   // Another seat with real fuel values is not blind.
   assert.equal(seatView(snap({ hydrogen_fuel: 0.4, quantum_fuel: 0 }), 'gunner').blind, false);
   // No context (a replay) and no ship: taken as they are.

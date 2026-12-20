@@ -123,6 +123,18 @@ test('glanceItems: ship, on foot, none', () => {
   assert.equal(ship.crimeStat, null);
 });
 
+test('glanceItems: a blind seat reads unknown speed and quantum fuel, as the cockpit', () => {
+  const zero = { ship: { name: 'Mock_Ship', speed: 0, heading: 0, hull: 1, shield: 1, hydrogen_fuel: 0, quantum_fuel: 0 }, vitals: { health: 90, oxygen: 1 } } as never;
+  const text = (g: ReturnType<typeof glanceItems>, id: string) => g.items.find((i) => i.id === id)!;
+  const blind = glanceItems(zero, 'gunner');
+  assert.equal(text(blind, 'speed').text, 'unknown');
+  assert.deepEqual([text(blind, 'qfuel').text, text(blind, 'qfuel').low, text(blind, 'qfuel').bar], ['unknown', false, null]);
+  const pilot = glanceItems(zero, 'pilot');
+  assert.deepEqual([text(pilot, 'speed').text, text(pilot, 'qfuel').text, text(pilot, 'qfuel').low], ['0 m/s', '0%', true]);
+  // Without a context (a replay) as the frame says.
+  assert.equal(text(glanceItems(zero), 'speed').text, '0 m/s');
+});
+
 test('glanceItems: place name, quantum ETA only while traveling, CrimeStat only at 1 or more', () => {
   const base = { name: 'Mock_Ship', speed: 10, hull: 1, shield: 1, quantum_fuel: 0.5 };
   const place = { path: ['Mock System', 'Mock Planet', 'Mock Station'], name: 'Mock Station', jurisdiction: null, armistice: null };

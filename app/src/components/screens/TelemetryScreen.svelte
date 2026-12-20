@@ -402,7 +402,7 @@
     <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
     <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">
       <TelemetryTabs {tab} {badges} idBase={uid} onselect={selectTab} />
-      {#if tab !== 'now'}<GlanceBar {frame} {warnings} onopen={() => showTab('now')} />{/if}
+      {#if tab !== 'now'}<GlanceBar {frame} mode={replay ? null : (telemetry.context?.mode ?? null)} {warnings} onopen={() => showTab('now')} />{/if}
     </div>
 
     <div id="{uid}-panel" role="tabpanel" aria-labelledby="{uid}-tab-{tab}" tabindex="0" class="focus-visible:ring-ring/60 grid gap-3 rounded-xl outline-none focus-visible:ring-2">

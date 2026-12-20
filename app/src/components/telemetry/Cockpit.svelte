@@ -114,11 +114,12 @@
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
   const mode = $derived(ship?.master_mode ?? null);
   const seen = $derived(seatView(snap, mode_));
-  const speedText = $derived(seen.blind ? 'unknown' : fixed(seen.speed, 0));
-  const vsiText = $derived(fixed(ship?.vsi, 1, 'm/s'));
-  const gText = $derived(fixed(ship?.g, 2));
+  const blindText = (v: number | null, text: string) => (seen.blind && v === null ? 'unknown' : text);
+  const speedText = $derived(blindText(seen.speed, fixed(seen.speed, 0)));
+  const vsiText = $derived(blindText(seen.vsi, fixed(seen.vsi, 1, 'm/s')));
+  const gText = $derived(blindText(seen.g, fixed(seen.g, 2)));
   const gPeakText = $derived(fixed(ship?.g_peak, 1));
-  const headingText_ = $derived(seen.blind ? 'unknown' : headingText(seen.heading));
+  const headingText_ = $derived(blindText(seen.heading, headingText(seen.heading)));
   const altText = $derived(altitudeText(ship));
   const gearText = $derived(ship?.gear ?? '—');
   const hull = $derived(ship?.hull ?? null);
@@ -273,7 +274,7 @@
             {@render readout('Mode', mode ?? '—')}
             {@render readout('Gear', gearText)}
           </div>
-          {#if seen.blind}<p class="text-muted-foreground max-w-prose text-[11.5px]">This seat does not get the pilot's instruments: speed, heading and fuel are unknown here.</p>{/if}
+          {#if seen.blind}<p class="text-muted-foreground max-w-prose text-[11.5px]">This seat does not get the pilot's instruments: fuel is unknown here, and so are speed, heading, vertical and G while they read 0.</p>{/if}
         </div>
 
         <div class="ck-shipgrp grid content-start gap-3 @min-[520px]/tele:order-last @min-[520px]/tele:col-span-2 @min-[860px]/tele:order-none @min-[860px]/tele:col-span-1" role="group" aria-label="Ship">

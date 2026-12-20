@@ -533,8 +533,10 @@ export function annunciators(s: TelemetrySnapshot, raw: Obj, mode: ContextMode |
   const sh = s.ship;
   if (sh) {
     if (sh.hull !== null && sh.hull < 0.3) out.push({ id: 'hull', label: 'Hull critical', tone: 'destructive' });
-    if (sh.hydrogen_fuel !== null && sh.hydrogen_fuel < 0.15) out.push({ id: 'fuel', label: 'Hydrogen low', tone: 'warning' });
-    if (sh.quantum_fuel !== null && sh.quantum_fuel < 0.15) out.push({ id: 'qfuel', label: 'Quantum fuel low', tone: 'warning' });
+    // A blind seat reads 0 fuel: unknown, not low.
+    const seen = seatView(s, mode);
+    if (seen.hydrogen_fuel !== null && seen.hydrogen_fuel < 0.15) out.push({ id: 'fuel', label: 'Hydrogen low', tone: 'warning' });
+    if (seen.quantum_fuel !== null && seen.quantum_fuel < 0.15) out.push({ id: 'qfuel', label: 'Quantum fuel low', tone: 'warning' });
     if (shieldLamp) {
       // the lamp already says it
     } else if (flag(raw, 'vehicle.state.power.shield_generators') === false) out.push({ id: 'shields-off', label: 'Shields off', tone: 'warning' });
@@ -588,17 +590,33 @@ export function powerOffText(ship: Pick<TelemetryShip, 'power_off' | 'power_know
   return off.length ? off.map((k) => POWER_LABEL[k] ?? humanName(k)).join(', ') : 'None';
 }
 
+/** The flight values as a seat reads them ([`seatView`]). */
+export interface SeatValues {
+  blind: boolean;
+  hydrogen_fuel: number | null;
+  quantum_fuel: number | null;
+  speed: number | null;
+  heading: number | null;
+  vsi: number | null;
+  g: number | null;
+}
+
 /**
  * The flight values as a seat can read them (BR `ship_view`): outside the pilot seat the game
  * reads 0 for the pilot's instruments, so when hydrogen and quantum fuel both read 0 (or
- * nothing) hydrogen, quantum fuel, speed and heading are unknown, not empty or standing still.
- * Without a context (a replay) the values are taken as they are.
+ * nothing) the seat is blind and both fuels are unknown, not empty. Speed and heading are
+ * unknown there only when both read 0 too (as the reference does: a real speed in another seat
+ * stays); vertical speed and G follow the same pair rule (not in the reference; the same 0
+ * reading). Without a context (a replay) the values are taken as they are.
  */
-export function seatView(snap: Pick<TelemetrySnapshot, 'ship'> | null | undefined, mode: ContextMode | null | undefined): { blind: boolean; hydrogen_fuel: number | null; quantum_fuel: number | null; speed: number | null; heading: number | null } {
+export function seatView(snap: Pick<TelemetrySnapshot, 'ship'> | null | undefined, mode: ContextMode | null | undefined): SeatValues {
   const sh = snap?.ship ?? null;
-  const values = { hydrogen_fuel: sh?.hydrogen_fuel ?? null, quantum_fuel: sh?.quantum_fuel ?? null, speed: sh?.speed ?? null, heading: sh?.heading ?? null };
+  const values = { hydrogen_fuel: sh?.hydrogen_fuel ?? null, quantum_fuel: sh?.quantum_fuel ?? null, speed: sh?.speed ?? null, heading: sh?.heading ?? null, vsi: sh?.vsi ?? null, g: sh?.g ?? null };
   const blind = !!sh && !!mode && mode !== 'pilot' && !values.hydrogen_fuel && !values.quantum_fuel;
-  return blind ? { blind, hydrogen_fuel: null, quantum_fuel: null, speed: null, heading: null } : { blind, ...values };
+  if (!blind) return { blind, ...values };
+  const still = !values.speed && !values.heading;
+  const level = !values.vsi && !values.g;
+  return { blind, hydrogen_fuel: null, quantum_fuel: null, speed: still ? null : values.speed, heading: still ? null : values.heading, vsi: level ? null : values.vsi, g: level ? null : values.g };
 }
 
 /**
@@ -1323,8 +1341,9 @@ export interface GlanceItem {
  * The glance bar (same low marks as the cockpit): in a ship speed, hull, shields, health,
  * quantum fuel, oxygen; on foot health and oxygen. Also the innermost place name (`place`), a
  * quantum item only while traveling ("Quantum 0:42" to arrival) and the CrimeStat only at 1 or more.
+ * `mode`: the live context's, so a blind seat reads "unknown" as on the cockpit ([`seatView`]).
  */
-export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> & Partial<Pick<TelemetrySnapshot, 'actor' | 'place'>> | null | undefined): { title: string | null; place: string | null; crimeStat: number | null; items: GlanceItem[] } {
+export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> & Partial<Pick<TelemetrySnapshot, 'actor' | 'place'>> | null | undefined, mode: ContextMode | null = null): { title: string | null; place: string | null; crimeStat: number | null; items: GlanceItem[] } {
   if (!snap) return { title: null, place: null, crimeStat: null, items: [] };
   const ship = snap.ship;
   const place = snap.place?.name ?? null;
@@ -1334,6 +1353,8 @@ export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> & P
   const oxygen = snap.vitals.oxygen ?? null;
   const item = (id: string, label: string, v: number | null, low: number, optional = false): GlanceItem => ({ id, label, text: pct(v), bar: v, low: isLow(v, low), optional });
   if (!ship) return { title: 'On foot', place, crimeStat, items: [item('health', 'Health', health, 0.3), item('oxygen', 'Oxygen', oxygen, 0.2)] };
+  const seen = seatView(snap, mode);
+  const unknown = (id: string, label: string, optional = false): GlanceItem => ({ id, label, text: 'unknown', bar: null, low: false, optional });
   const q = ship.quantum ?? null;
   const travel: GlanceItem[] = q && q.state === 'traveling' ? [{ id: 'qt', label: 'Quantum', text: q.eta_s === null ? 'traveling' : clockText(q.eta_s * 1000), bar: null, low: false, optional: false }] : [];
   return {
@@ -1341,12 +1362,12 @@ export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> & P
     place,
     crimeStat,
     items: [
-      { id: 'speed', label: 'Speed', text: fixed(ship.speed, 0, 'm/s'), bar: null, low: false, optional: false },
+      seen.blind && seen.speed === null ? unknown('speed', 'Speed') : { id: 'speed', label: 'Speed', text: fixed(seen.speed, 0, 'm/s'), bar: null, low: false, optional: false },
       ...travel,
       item('hull', 'Hull', ship.hull ?? null, 0.3),
       item('shields', 'Shields', ship.shield ?? null, 0.1),
       item('health', 'Health', health, 0.3),
-      item('qfuel', 'Quantum fuel', ship.quantum_fuel ?? null, 0.15, true),
+      seen.blind ? unknown('qfuel', 'Quantum fuel', true) : item('qfuel', 'Quantum fuel', seen.quantum_fuel, 0.15, true),
       item('oxygen', 'Oxygen', oxygen, 0.2, true),
     ],
   };
