@@ -656,7 +656,12 @@ As built (differs from or adds to the plan above):
   and net when known, four long-term numbers (time in the PU, sessions, contracts completed,
   most flown ship) and "Open Stats". Arena keeps the live cockpit and adds a header chip
   "Arena Commander: <mode> · <map>" with this match's deaths and ships lost. The setup
-  standby (no stream at all) still wins when there is no frame and no Game.log.
+  standby (no stream at all) still wins when there is no frame and no Game.log, and
+  whenever it carries an action or a problem (USER.cfg line missing, cannot read this build,
+  cannot reach the game, stopped): `awayShown` lets "closed" replace only the plain
+  "Waiting for the game" standby with the line set.
+  Played time (`play_s`) ends at the leave's log time while at the menu (main menu loading
+  screen, leave, disconnect), not at now.
 
   As built (the TS side):
   - The numbers live in a new `app/src/lib/usage.ts` (`connections`, `serverRows`,

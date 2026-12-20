@@ -5,9 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { arenaChip, awayBlock, awayView, classText, CLOSED_LOG_AGE_MS, connections, historyCounts, historyReadKey, playtime, seatRows, serverRows, shipRows, UNKNOWN } from '../src/lib/usage.ts';
+import { arenaChip, awayBlock, awayShown, awayView, classText, CLOSED_LOG_AGE_MS, connections, historyCounts, historyReadKey, playtime, seatRows, serverRows, shipRows, UNKNOWN } from '../src/lib/usage.ts';
 import { createTelemetryMock, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
-import type { GameLogView, ShipUse, TelemetryContext, TelemetryEvent, TelemetryStint, TelemetryUsage, TelemetryUsageTotals } from '../src/lib/contract/telemetry.ts';
+import { statusHero, type PagePhase } from '../src/lib/telemetry.ts';
+import type { CvarState, GameLogView, ShipUse, TelemetryContext, TelemetryEvent, TelemetryStint, TelemetryUsage, TelemetryUsageTotals } from '../src/lib/contract/telemetry.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const NOW = Date.UTC(2026, 10, 20, 12, 0, 0);
@@ -140,6 +141,23 @@ test('awayView: closed, menu, loading, arena, and null in the PU', () => {
   // The fold's menu place is not a match.
   assert.equal(awayView({ ...base, place: 'menu' }), null);
   assert.equal(awayView({ ...base, liveFrame: false, context: null, gamelog: null, place: 'menu' }), null);
+});
+
+test('awayShown: the setup hero wins with an action or a problem; closed only replaces plain waiting with the line set', () => {
+  const at = (phase: PagePhase, line: CvarState | null, reason?: string) => ({ phase, hero: statusHero(phase, line, reason), inShip: false });
+  assert.equal(awayShown('closed', at('waiting', 'set')), true, 'waiting for the game, line set');
+  assert.equal(awayShown('closed', at('waiting', 'missing')), false, 'one line is missing: its Settings button stays');
+  assert.equal(awayShown('closed', at('waiting', null)), false, 'line not known: the steps stay');
+  assert.equal(awayShown('closed', at('no_schema', 'set', 'mock')), false, 'cannot read this build: Start stays');
+  assert.equal(awayShown('closed', at('unreachable', 'set', 'mock')), false, 'cannot reach the game');
+  assert.equal(awayShown('closed', at('stopped', 'set')), false, 'stopped: Start stays');
+  assert.equal(awayShown('closed', at('connecting', 'set')), false);
+  assert.equal(awayShown('closed', { phase: 'on_foot', hero: null, inShip: false }), true);
+  assert.equal(awayShown('menu', { phase: 'on_foot', hero: null, inShip: false }), true);
+  assert.equal(awayShown('loading', { phase: 'in_ship', hero: null, inShip: true }), false, 'not over a ship');
+  assert.equal(awayShown(null, at('waiting', 'set')), false);
+  const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /!awayShown\(k, \{ phase, hero, inShip \}\)\) return null/);
 });
 
 test('the away block: "unknown" without data, never 0; the last session only when known', () => {

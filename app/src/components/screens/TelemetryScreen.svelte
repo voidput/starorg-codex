@@ -81,7 +81,7 @@
     type SectionId,
     type TelemetryTab,
   } from '@/lib/telemetry';
-  import { awayBlock, awayView, historyCounts, historyReadKey, usageHeld as held } from '@/lib/usage';
+  import { awayBlock, awayShown, awayView, historyCounts, historyReadKey, usageHeld as held } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -340,7 +340,7 @@
   });
   const away = $derived.by(() => {
     const k = awayKind;
-    if (k === null || k === 'arena') return null;
+    if (k === null || k === 'arena' || !awayShown(k, { phase, hero, inShip })) return null;
     const since = k === 'closed' ? (telemetry.gamelog?.log_written_ms ?? null) : telemetry.context?.since != null ? telemetry.context.since * 1000 : null;
     const block = awayBlock(k, {
       since_ms: since,

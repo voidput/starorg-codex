@@ -4,7 +4,7 @@
 // PU. Pure: no clock (callers pass `now`), no store; missing values read "unknown", never 0.
 import type { ArenaInfo, GameLogView, MissionPlace, MissionWallet, ShipUse, SessionSummary, TelemetryContext, TelemetryMissionHistory, TelemetryStint, TelemetryUsageTotals } from './contract/telemetry';
 import { auec, missionStats } from './missions.ts';
-import { durationText, shipLabel } from './telemetry.ts';
+import { durationText, shipLabel, type PagePhase, type StatusHero } from './telemetry.ts';
 
 /** What a missing value reads (never 0). */
 export const UNKNOWN = 'unknown';
@@ -180,6 +180,22 @@ export function awayView(s: { context: TelemetryContext | null | undefined; plac
   if (s.liveFrame && s.context?.mode === 'loading') return 'loading';
   if (s.place === 'arena') return 'arena';
   return null;
+}
+
+/**
+ * Whether the cockpit shows the away card (`kind`) rather than the setup hero or the live body.
+ * The hero wins whenever it carries an action or a problem ("One line is missing in USER.cfg"
+ * with Settings, "Cannot read this build" with Start, "Cannot reach the game", Stopped).
+ * `closed` shows only in the plain waiting phase with the USER.cfg line set (or with no hero);
+ * `menu` and `loading` only without a ship (the context lags the frame a little).
+ */
+export function awayShown(kind: Exclude<AwayKind, 'arena'> | null, s: { phase: PagePhase; hero: Pick<StatusHero, 'action' | 'tone' | 'steps'> | null; inShip: boolean }): boolean {
+  if (kind === null) return false;
+  const h = s.hero;
+  const steps = h && Array.isArray(h.steps) ? h.steps : [];
+  if (h && (h.action !== null || h.tone === 'warning' || h.tone === 'destructive' || steps.some((x) => x.state === 'problem'))) return false;
+  if (kind === 'closed') return h === null || (s.phase === 'waiting' && steps.some((x) => x.id === 'line' && x.state === 'done'));
+  return !s.inShip;
 }
 
 /** The run history's rows and completed runs (the Stats tab's count and the away block's "Contracts completed"). */

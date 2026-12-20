@@ -12,10 +12,12 @@
    *   with food and drink, and the systems as pills with the power switches that read off and
    *   the decoy and noise counts (docs/plans/specs/telemetry-xeon-port.md, package A).
    * - away (package D, `AwayCard`): the game closed, at the main menu or loading: the state, since
-   *   when, the last session and four long-term numbers, in place of the empty on-foot body (the
-   *   setup standby still wins when there is no stream and no Game.log: the screen passes no
-   *   `away` then). In an Arena Commander match the live body stays and a chip names the mode,
-   *   map, deaths and ships lost.
+   *   when, the last session and four long-term numbers, in place of the empty on-foot body. The
+   *   setup standby wins whenever it has an action or a problem (USER.cfg line missing, cannot
+   *   read this build, cannot reach the game, stopped); "closed" replaces only the plain waiting
+   *   standby with the line set (`awayShown`; the screen passes no `away` otherwise). In an
+   *   Arena Commander match the live body stays and a chip names the mode, map, deaths and ships
+   *   lost.
    * Another seat reads 0 for the pilot's instruments: those show "unknown" there (`seatView`).
    * Layout follows the screen's `@container/tele` (520px and 860px), not the window. Each value
    * is derived here from the frame and passed on as a primitive. Two more layouts in the style
@@ -130,7 +132,7 @@
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
-  /** Closed always; menu and loading only without a ship (the context lags the frame a little). */
+  /** The screen passes it only when it wins over the hero and the live body (`awayShown`); menu and loading never over a ship. */
   const awayNow = $derived(away && (away.kind === 'closed' || !ship) ? away : null);
   const chip = $derived(arenaChip(arena));
 </script>
