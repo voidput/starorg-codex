@@ -75,20 +75,39 @@ times. `MissionsView.backfill_pending` counts the files left; the panel shows it
 
 ## The panels
 
-On the Live telemetry page (section `missions` of `sectionPlan`, after Events):
+On the Live telemetry page (section `missions` of `sectionPlan`, on the Missions and Session tabs):
 
-- **Missions** (`components/telemetry/MissionsPanel.svelte`): server and session (place,
-  health badge and reasons, counts), open contracts (tracked mark, details, rewards), cooldowns
+- **Missions** (`components/telemetry/MissionsPanel.svelte`): a one-line health badge with
+  its first reason and a button to the Session tab, open contracts (tracked mark, details with
+  respawn time, systems and item reward count, rewards), cooldowns
   (the latest time firm, the earliest marked as an estimate, never "available" before the
   latest; a timer with no latest, such as a `config.toml` entry with `cooldown_min` only,
-  shows the estimate only), earnings this session (no balance; payouts marked as estimates),
-  recent runs with payouts. Polled every 2 s while
+  shows the estimate only), recent runs with payouts. Polled every 2 s while
   on screen and the window is shown; the cooldowns when the view or the history changed, or
   every 15 s. Game data has no contract time limits yet (spec step M1), so an open contract
   shows an end time only when the game tracks it. Each cooldown row carries its stage ("May be
   up" from the earliest time, "Up" from the latest; `readyStage`, the Rust
   `cooldowns::ready_stage`) and a window bar from the last end to the latest time with a tick
   at the earliest, with the same in words ("back between 14:05 and 14:20").
+- **Session tab** (package C; tab id `events`): `SessionPanel.svelte` (This session) and
+  `ServerPanel.svelte` (Server) above `EventsPanel.svelte`, fed by the screen's own
+  `telemetry_missions` poll (2 s on this tab). `MissionsView.summary`
+  (`gamelog::missions::summary`, memory only): `play_s` (to now, to the log's last line once
+  the game is closed), `rate_h` (net per hour from 15 minutes), shards, disconnects, deaths
+  (a corpse list then your respawn: `EventData::Respawned { died }`), blueprints (toast
+  `Received Blueprint:`; names distinct, newest 3), own ships lost (level 2 or more) or
+  disabled (level 1) from `EventData::VehicleDestroyed`, the last `RequestLocationInventory`
+  place on a PU shard, an arena (`EventData::Arena` from the loading line's `EA_` rules: mode
+  and map in words, deaths, ships lost), and a timeline of up to 60 entries (wallet changes of
+  one kind within 2 s merged; accept and end only on a PU shard), sorted newest first.
+  `MissionsView.net` (`health::ServerNet`): the live frame's `game.debug` ping, packet loss and
+  server fps, kept from the last frame that carried them (about 4% of frames) for 30 s; they
+  add UNVERIFIED health terms (fps under 10 / 5, ping from 200 / 400 ms, loss from 2 / 5 %).
+  `Stint.instance`: SHA-256 of a `node_id=` uuid, first 12 hex digits (never the id), on the
+  stint open without a disconnect or the next join within 5 s; `shardVisits` in
+  `app/src/lib/session.ts` turns it into "Same server as ..." or "Replaced since your last
+  visit". The timeline's Highlights / All switch is `timelineRows`. Mock: `gamelog::mock::
+  summary_lines` and `arena_lines`; the browser preview's `?missions=bad` and `?missions=arena`.
 - **Farming now** (`components/telemetry/FarmPanel.svelte`, first on the right, only with a
   row), from `telemetry_mission_cooldowns.farm` (`starorg_telemetry::gamelog::missions::farm`,
   pure). The farm session: your own runs, newest back, while the idle gap from a run's end to

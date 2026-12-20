@@ -48,6 +48,8 @@
   import MissionStatsPanel from '@/components/telemetry/MissionStatsPanel.svelte';
   import PeoplePanel from '@/components/telemetry/PeoplePanel.svelte';
   import SessionsPanel from '@/components/telemetry/SessionsPanel.svelte';
+  import SessionPanel from '@/components/telemetry/SessionPanel.svelte';
+  import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
@@ -56,7 +58,7 @@
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { sharingNote } from '@/lib/relay';
-  import { telemetryApi, type TelemetryChannel } from '@/lib/contract/telemetry';
+  import { telemetryApi, type MissionsView, type TelemetryChannel } from '@/lib/contract/telemetry';
   import {
     TELEMETRY_LOCAL,
     TELEMETRY_TAB_KEY,
@@ -224,7 +226,7 @@
   const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw, telemetry.context?.mode ?? null).length : 0);
   const events = $derived(gamelogOn && Array.isArray(telemetry.gamelog?.events) ? telemetry.gamelog.events : null);
   const lastSeq = $derived(lastEventSeq(events));
-  /** The newest event seen on the Events tab; the first read is the baseline (nothing is "new" on open). */
+  /** The newest event seen on the Session tab (id `events`); the first read is the baseline (nothing is "new" on open). */
   let eventsSeen = $state<number | null>(null);
   $effect(() => {
     const last = lastSeq;
@@ -233,6 +235,10 @@
   });
   /** Open contracts: the Missions panel's own count while shown, else read here every 5 s. */
   let openContracts = $state<number | null>(null);
+  /** The missions view read here (every 2 s on the Session tab, for its session and server cards; every 5 s elsewhere but Missions). */
+  let missionsView = $state.raw<MissionsView | null>(null);
+  let missionsLoaded = $state(false);
+  let missionsAt = $state(Date.now());
   let openSeen = $state<number | null>(null);
   $effect(() => {
     const n = openContracts;
@@ -249,10 +255,15 @@
           if (!alive) return;
           openContracts = v && Array.isArray(v.active) ? v.active.length : null;
           if (v) missionsRev = v.history_rev ?? missionsRev;
+          missionsView = v;
+          missionsLoaded = true;
+          missionsAt = Date.now();
         })
-        .catch(() => {});
+        .catch(() => {
+          if (alive) missionsLoaded = true;
+        });
     void poll();
-    const t = setInterval(poll, 5000);
+    const t = setInterval(poll, tab === 'events' ? 2000 : 5000);
     return () => {
       alive = false;
       clearInterval(t);
@@ -272,6 +283,11 @@
     }),
   );
   const tabRows = $derived(rowsForTab(plan.rows, tab));
+  // The Server card's visit count reads the saved shard history (when Shard history is on).
+  const sessionsRev = $derived(telemetry.gamelog?.sessions_rev ?? null);
+  $effect(() => {
+    if (tab === 'events' && missionsOn && sessionsOn) telemetry.sessionsChanged(sessionsRev);
+  });
   const statsShown = $derived(gamelogOn || savedSessions > 0 || missionsOn || savedRuns > 0);
 </script>
 
@@ -335,11 +351,17 @@
       {:else if tab === 'actions'}
         {#if showActions}<ActionsPanel raw={frame?.raw ?? null} {connected} />{/if}
       {:else if tab === 'missions'}
-        {#if card('missions')}<MissionsPanel bind:historyRev={missionsRev} bind:openCount={openContracts} />{/if}
+        {#if card('missions')}<MissionsPanel bind:historyRev={missionsRev} bind:openCount={openContracts} onsession={() => showTab('events')} />{/if}
       {:else if tab === 'events'}
+        {#if card('missions')}
+          <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
+            <SessionPanel view={missionsView} loaded={missionsLoaded} />
+            <ServerPanel view={missionsView} log={telemetry.gamelog} stints={sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={missionsAt} />
+          </div>
+        {/if}
         {#if card('gamelog')}
           <div class={cn('grid gap-3', peopleOn && '@min-[860px]/tele:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[1500px]/tele:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')}>
-            <EventsPanel view={telemetry.gamelog} />
+            <EventsPanel view={telemetry.gamelog} summary={card('missions') ? (missionsView?.summary ?? null) : null} />
             {#if peopleOn}<PeoplePanel people={telemetry.gamelog?.people ?? null} onclear={() => void telemetry.clearPeople()} />{/if}
           </div>
         {/if}

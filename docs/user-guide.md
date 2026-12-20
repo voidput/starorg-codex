@@ -840,8 +840,8 @@ pinned while the page scrolls (arrow keys move between them; the app remembers t
 
 - **Now**: the replay bar, the Cockpit, Alerts and History;
 - **Actions**: game actions;
-- **Missions**: open contracts, cooldowns, earnings and server health;
-- **Events**: Game.log events and People;
+- **Missions**: open contracts, cooldowns, recent runs and a one-line server health badge;
+- **Session**: this session, the server, the events timeline and People;
 - **Stats**: mission stats and shard history;
 - **Recordings**: recordings, the raw frame, the game's local address and the schema line.
 
@@ -1035,26 +1035,50 @@ turned off)
 
 With Read Game.log events and Missions on, the Live telemetry page has a **Missions** card:
 
-- **Server and session:** where you are (a Persistent Universe server, an Arena Commander or
-  Star Marine match, or the main menu), and a health badge: **Server OK**, **Server
-  degraded**, **Server bad** or **Not on a PU server** (and nothing dropped), with a score from 0 to 100 and up to
-  three reasons. It is worked out from Game.log only: the share of inventory requests that
-  failed in the last 5 minutes (once there are at least 8), connections dropped in the last
-  hour (more when one is in the last 10 minutes), and the backend hub link being down. It
-  describes now and predicts nothing. Below it, this session's counts: accepted, complete,
-  failed, abandoned, withdrawn, expired, dropped.
+- **Server:** one line with the health badge (below) and its first reason, and a **Session
+  and server** button that opens the Session tab.
 - **Open contracts:** title, type, giver, since when, objectives, the tracked mark, and the
-  details and blueprint rewards from game data. Game data has no time limits, so only the
+  details (cooldown, how long until the board offers it again, the star systems, how many
+  item rewards) and blueprint rewards from game data. Game data has no time limits, so only the
   tracked contract shows an end time.
 - **Cooldowns:** each contract you finished, with *Maybe in ... (estimate)* for the earliest
   and *back ... at the latest* for the firm time, then *Back on the board* once the latest has
   passed, and the basis (game data, your config, observed, none).
-- **Earnings this session:** net, income, spent and from contracts (an estimate), with a line
-  of the net over time; *partial* when the stream started late. The balance is never shown.
 - **Recent runs:** the last ten contracts that ended, their time taken and payout (*about*:
   an estimate).
 
 It is read every 2 seconds while it is on screen and the window is shown.
+
+### The Session tab
+
+With Read Game.log events and Missions on, the **Session** tab (it was called Events) has two
+cards above the events:
+
+- **This session:** played, net, earned, spent, per hour (from 15 minutes of play), missions
+  done of accepted, from contracts (an estimate), shards, dropped connections, deaths,
+  blueprints (with the last 3 names), your own ships lost and disabled, and a line of the net
+  over time. A value the app does not have reads *unknown*, never 0; *partial* when the stream
+  started late. In an Arena Commander match it shows the mode, the map, deaths and ships lost
+  (the log has no score, kills or wave for you). The balance is never shown.
+- **Server:** where you are, the health badge: **Server OK**, **Server degraded**, **Server
+  bad** or **Not on a PU server** (and nothing dropped), with a score from 0 to 100 and up to
+  three reasons. It is worked out from Game.log: the share of inventory requests that failed
+  in the last 5 minutes (once there are at least 8), connections dropped in the last hour
+  (more when one is in the last 10 minutes), and the backend hub link being down; with the
+  live stream on, also the game's debug ping, packet loss and server fps when a frame carried
+  them in the last 30 seconds (shown under *From the game's debug values, not yet confirmed*:
+  no real frame has had them yet). It describes now and predicts nothing. Then how long you
+  have been on this shard, which visit it is and when you were last here (with Shard history
+  on), *Same server as ...* or *Replaced since your last visit* when the log named the server
+  node both times (not yet confirmed on 5.0 builds, so often nothing is said), the last
+  disconnect (dropped or your own exit, reason, code, the server's uptime, when), the last
+  place a location inventory was opened, the jurisdiction when the live frame gives no place,
+  inventory requests, ships destroyed nearby, and this session's counts.
+
+The **Events** card's timeline then has two views: **Highlights** (joins, shard moves,
+contracts accepted and ended, income and spend, disconnects, blueprints, deaths, ships, Arena
+Commander matches; up to 60, newest first) and **All log events** (the quantum route shows how
+old it is). With Missions off only the events show, with Missions in the *Not active* list.
 
 **Older logs.** With Missions on, the app also reads the channel's older logs in
 `logbackups` (the newest 40, one at a time, at most 128 MB of each) into the mission history,
