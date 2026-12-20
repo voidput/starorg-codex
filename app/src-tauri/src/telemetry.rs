@@ -252,6 +252,8 @@ pub const READY_EVERY: Duration = Duration::from_secs(2);
 struct FarmInputs {
     table: Option<CooldownTable>,
     index: Option<Arc<MissionsIndex>>,
+    /// Moves when the timers change (the ready alert stores again then).
+    generation: u64,
 }
 
 /// The cooldowns and the farm at `now` (wall ms) from the run history `history`, the fold's
@@ -876,7 +878,10 @@ impl TelemetryHost {
     /// (the backend hands them over whenever it builds them; nothing is stored on disk).
     pub fn set_farm_inputs(&self, table: CooldownTable, index: Option<Arc<MissionsIndex>>) {
         let mut f = lock(&self.farm_inputs);
-        f.table = Some(table);
+        if f.table.as_ref() != Some(&table) {
+            f.generation += 1;
+            f.table = Some(table);
+        }
         f.index = index;
     }
 
@@ -2211,7 +2216,6 @@ impl TelemetryHost {
         // only stores what it sees).
         let mut ready = ReadyTracker::default();
         let mut last_ready: Option<Instant> = None;
-        let mut log_session = 0u64;
         while !stop.load(Ordering::Relaxed) {
             let more = match &mut tail {
                 Some(t) => {
@@ -2282,14 +2286,16 @@ impl TelemetryHost {
                     }
                     lock(shared).missions_backfill_pending = mission_backfill.pending() as u32;
                 }
-                if last_ready.is_none_or(|t| t.elapsed() >= READY_EVERY) {
+                // A new Game.log (rotation) or new timers: the tracker stores again before it
+                // reports; nothing is checked while a long log or the backups are still read
+                // (rows that show up then are not "just back"). Every poll, so no catch-up
+                // step between two checks is missed.
+                let rotations = u64::from(lock(shared).rotations);
+                let generation = lock(inputs).generation;
+                let settled =
+                    ready.settle(rotations, generation, more || !mission_backfill.is_done());
+                if settled && last_ready.is_none_or(|t| t.elapsed() >= READY_EVERY) {
                     last_ready = Some(Instant::now());
-                    // A new Game.log (rotation): the tracker stores again before it reports.
-                    let rotations = u64::from(lock(shared).rotations);
-                    if rotations != log_session {
-                        log_session = rotations;
-                        ready.reset();
-                    }
                     let alerts = Self::ready_alerts(m, runs, inputs, &mut ready, state, session);
                     if !alerts.is_empty() {
                         hub.push_alerts(&alerts);
@@ -2681,6 +2687,30 @@ mod tests {
         assert!(lock(&host.state).gate.actions().is_empty());
         assert!(host.actions(true).actions.is_empty());
         host.stop();
+    }
+
+    #[test]
+    fn the_farm_inputs_generation_moves_only_with_new_timers() {
+        let host = TelemetryHost::default();
+        let table = |o: &cooldowns::Overrides| {
+            CooldownTable::build(&cooldowns::packaged(), &Default::default(), o)
+        };
+        let gen_ = || lock(&host.farm_inputs).generation;
+        host.set_farm_inputs(table(&Default::default()), None);
+        assert_eq!(gen_(), 1, "the first timers");
+        // The same timers again (every cooldowns read hands them over): no move.
+        host.set_farm_inputs(table(&Default::default()), None);
+        assert_eq!(gen_(), 1);
+        let mut o = cooldowns::Overrides::default();
+        o.insert(
+            "Mock_Contract".into(),
+            cooldowns::Override {
+                earliest_min: 10.0,
+                latest_min: None,
+            },
+        );
+        host.set_farm_inputs(table(&o), None);
+        assert_eq!(gen_(), 2, "new timers");
     }
 
     /// A sink into a channel.

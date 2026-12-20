@@ -330,7 +330,11 @@ re-exported from `farm.rs`. The host joins runs, cooldowns and farm in one funct
 - **Ready alert** (OXE `ready_alerts`): `farm::ReadyTracker` keeps, per contract, the pair
   `(last_end_ms, stage)`. On each host poll it reports a farm row once when its pair changed
   and the row is certain: stage `up`, or stage `maybe` with no `latest`. The first check
-  after the tracker is created or after a reset only stores the pairs (nothing replays). The
+  after the tracker is created or after a reset only stores the pairs (nothing replays).
+  `ReadyTracker::settle` resets it on every poll while a long Game.log is still caught up or
+  the run backfill still reads backups, and when the log rotates or the cooldown timers
+  change (a generation in `set_farm_inputs`), so rows that show up or change their times then
+  are stored, not reported. The
   report goes to the alerts host as `EventInput { kind: "contract_ready", fields: { detail,
   stage, text } }` and fires the new default rule `contract_ready` (kind `event`, severity
   info, cooldown 0, sound `info`). Built differently from the first draft: the rules file has

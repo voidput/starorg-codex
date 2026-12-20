@@ -351,3 +351,33 @@ fn a_running_row_has_no_stage_and_reports_nothing() {
     assert!(t.check(&farm, at(12)).is_empty());
     assert!(t.check(&farm, at(500)).is_empty());
 }
+
+#[test]
+fn rows_that_show_up_while_settling_or_with_new_timers_are_only_stored() {
+    let mut t = ReadyTracker::default();
+    let empty = f(&[], &[], &[], &pay(&[]), 0);
+    assert!(!empty.quiet);
+    assert!(t.settle(0, 0, false));
+    assert!(t.check(&empty, at(1)).is_empty(), "seeded with no rows");
+    // A long log (or a backup) is still read: no check, and the next one only stores.
+    assert!(!t.settle(0, 0, true));
+    let long_ago = cooling_farm(20, Some(30), 10);
+    assert!(t.settle(0, 0, false));
+    assert!(
+        t.check(&long_ago, at(90)).is_empty(),
+        "cooldown ended long ago"
+    );
+    // New timers move the row's times: stored, not reported.
+    let retimed = cooling_farm(15, Some(25), 10);
+    assert!(t.settle(0, 1, false));
+    assert!(t.check(&retimed, at(91)).is_empty(), "new timers");
+    // A new Game.log as well.
+    let next = cooling_farm(70, Some(80), 60);
+    assert!(t.settle(1, 1, false));
+    assert!(t.check(&next, at(92)).is_empty(), "new log");
+    // Settled and unchanged: a cooldown that comes up now is reported.
+    let fresh = cooling_farm(100, Some(110), 95);
+    assert!(t.settle(1, 1, false));
+    assert!(t.check(&fresh, at(96)).is_empty());
+    assert_eq!(t.check(&fresh, at(110)).len(), 1);
+}

@@ -292,9 +292,25 @@ pub struct ReadyReport {
 pub struct ReadyTracker {
     seen: HashMap<String, (Option<i64>, Option<ReadyStage>)>,
     seeded: bool,
+    /// What the stored pairs were built from: `(log, inputs)` of [`Self::settle`].
+    epoch: Option<(u64, u64)>,
 }
 
 impl ReadyTracker {
+    /// Before a check. `log` names the Game.log read (a rotation moves it), `inputs` the
+    /// cooldown timers the rows were built with (new timers move it). While `settling` (a
+    /// long log still caught up, backups still read into the run history) or when either
+    /// moved, the tracker forgets, so the first settled check after only stores: a row that
+    /// shows up or changes its times then is not reported as just back. True when a check
+    /// may run now.
+    pub fn settle(&mut self, log: u64, inputs: u64, settling: bool) -> bool {
+        if settling || self.epoch != Some((log, inputs)) {
+            self.reset();
+            self.epoch = Some((log, inputs));
+        }
+        !settling
+    }
+
     /// The farm rows that just came back at `now_ms` (wall clock). Only a certain stage is
     /// reported (`up`, or `maybe` when no latest time is known); the first check (after
     /// [`Self::new`](Default::default) or [`Self::reset`]) only stores the pairs; nothing is
