@@ -11,6 +11,11 @@
    *   G, peak G, heading, altitude, mode, gear), hull / shields / hydrogen / quantum, the pilot
    *   with food and drink, and the systems as pills with the power switches that read off and
    *   the decoy and noise counts (docs/plans/specs/telemetry-xeon-port.md, package A).
+   * - away (package D, `AwayCard`): the game closed, at the main menu or loading: the state, since
+   *   when, the last session and four long-term numbers, in place of the empty on-foot body (the
+   *   setup standby still wins when there is no stream and no Game.log: the screen passes no
+   *   `away` then). In an Arena Commander match the live body stays and a chip names the mode,
+   *   map, deaths and ships lost.
    * Another seat reads 0 for the pilot's instruments: those show "unknown" there (`seatView`).
    * Layout follows the screen's `@container/tele` (520px and 860px), not the window. Each value
    * is derived here from the frame and passed on as a primitive. Two more layouts in the style
@@ -27,11 +32,13 @@
   import Settings from '@lucide/svelte/icons/settings';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
+  import AwayCard from '@/components/telemetry/AwayCard.svelte';
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
   import LampStrip from '@/components/telemetry/LampStrip.svelte';
   import QuantumStrip from '@/components/telemetry/QuantumStrip.svelte';
   import WarningBand from '@/components/telemetry/WarningBand.svelte';
-  import type { TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
   import { altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
@@ -45,6 +52,9 @@
     canStart,
     onstart,
     onsettings,
+    away = null,
+    arena = null,
+    onstats,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -56,6 +66,11 @@
     canStart: boolean;
     onstart: () => void;
     onsettings: () => void;
+    /** The away body (closed, menu, loading) and its texts; null in the PU, a replay or with no Game.log and no stream. */
+    away?: { kind: Exclude<AwayKind, 'arena'>; block: AwayBlock } | null;
+    /** This Arena Commander match (the missions fold's), for the header chip. */
+    arena?: ArenaInfo | null;
+    onstats?: () => void;
     class?: string;
   } = $props();
 
@@ -115,6 +130,9 @@
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
+  /** Closed always; menu and loading only without a ship (the context lags the frame a little). */
+  const awayNow = $derived(away && (away.kind === 'closed' || !ship) ? away : null);
+  const chip = $derived(arenaChip(arena));
 </script>
 
 {#snippet small(label: string, value: number | null, low: number, hue: string, quiet: boolean = false)}
@@ -147,6 +165,15 @@
   {#if crime !== null && crime >= 1}<span class="border-warning/50 bg-warning/10 text-warning rounded-md border px-1.5 py-px text-[11.5px] font-semibold">CrimeStat {crime}</span>{/if}
 {/snippet}
 
+{#snippet arenaLine()}
+  {#if chip}
+    <p class="border-info/40 bg-info/5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md border px-2.5 py-1 text-[12.5px]">
+      <span class="text-info font-medium break-words">{chip.text}</span>
+      <span class="text-muted-foreground">This match: {chip.counts}</span>
+    </p>
+  {/if}
+{/snippet}
+
 {#snippet vitalsRow()}
   <div class="ck-vitals flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
     <span><span class="text-muted-foreground">Heart rate</span> <span class="mono">{heartText}</span></span>
@@ -156,7 +183,10 @@
 {/snippet}
 
 <section aria-label="Cockpit" class={cn('bg-card text-card-foreground rounded-xl border', className)}>
-  {#if hero}
+  {#if awayNow}
+    <!-- Away: the game closed, at the main menu or loading. -->
+    <AwayCard kind={awayNow.kind} block={awayNow.block} {onstats} />
+  {:else if hero}
     <!-- Standby: no frame yet. -->
     <div class="ck-standby tactical-grid grid min-h-[200px] items-center gap-5 rounded-[inherit] px-5 py-5 @min-[860px]/tele:grid-cols-[3fr_2fr]" role="status" aria-live="polite">
       <div class="grid content-center justify-items-start gap-2">
@@ -187,6 +217,7 @@
   {:else if frame && !ship}
     <!-- On foot. -->
     <div class="grid gap-3 p-4">
+      {@render arenaLine()}
       <WarningBand items={warn} />
       <div class="ck-foot grid gap-3 @min-[860px]/tele:grid-cols-[2.2fr_1fr]">
         <div class="ck-foot-pilot grid content-start gap-3" aria-label="Pilot" role="group">
@@ -218,6 +249,7 @@
         {#if seat.vehicle || seat.since}<span class="text-muted-foreground text-[12px]">{[seat.vehicle, seat.since].filter(Boolean).join(', ')}</span>{/if}
         {@render whereLine()}
       </div>
+      {@render arenaLine()}
       <WarningBand items={warn} />
       <LampStrip lamps={ship.lamps ?? null} />
       <QuantumStrip quantum={ship.quantum ?? null} />

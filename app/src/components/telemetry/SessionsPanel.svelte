@@ -4,7 +4,8 @@
    * history" under "Read Game.log events", each off by default), one row per shard stint, newest
    * first, with the stint you are on now on top (or the last one, once it disconnected). Filters by channel and region; marks a drop and a rejoin of the shard you were
    * on before. The file lives in the app's data folder (Settings > Storage and help counts it); it holds
-   * no server address, port, session id or handle. The list is read again only when its
+   * no server address, port, session id or handle. Its Clear also empties the long-term totals
+   * kept beside it (Play time and Ships). The list is read again only when its
    * revision moves, at most once a second (a backfill moves it many times), never per frame.
    */
   import Eraser from '@lucide/svelte/icons/eraser';
@@ -17,6 +18,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import type { TelemetryStint } from '@/lib/contract/telemetry';
   import { LEFT_REASON, clock, durationText, regionOf, sessionFilters, sessionRows, whenText } from '@/lib/telemetry';
+  import { usageHeld as held } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
 
   let { current, rev, reading }: { current: TelemetryStint | null; rev: number | null; reading: boolean } = $props();
@@ -37,6 +39,8 @@
   const rows = $derived(sessionRows(list?.items, channel, region));
   const shown = $derived(rows.slice(0, SHOWN));
   const total = $derived(Array.isArray(list?.items) ? list.items.length : 0);
+  /** The long-term totals beside the history (the same Clear empties them). */
+  const usageHeld = $derived(held(telemetry.usage?.usage));
   const opt = (all: string, xs: string[]) => [{ id: 'all', label: all }, ...xs.map((x) => ({ id: x, label: x }))];
 </script>
 
@@ -51,7 +55,7 @@
       {#if list?.backfill_pending}Reading {list.backfill_pending} older logs…{/if}
     </Card.Description>
     <Card.Action>
-      <ConfirmButton variant="ghost" confirmLabel="Clear all?" disabled={total === 0} aria-label="Clear the session history" onconfirm={() => void telemetry.clearSessions()}><Eraser aria-hidden="true" /> Clear</ConfirmButton>
+      <ConfirmButton variant="ghost" confirmLabel="Clear all?" disabled={total === 0 && !usageHeld} aria-label="Clear the session history and the play time totals" onconfirm={() => void telemetry.clearSessions()}><Eraser aria-hidden="true" /> Clear</ConfirmButton>
     </Card.Action>
   </Card.Header>
   <Card.Content class="grid gap-3 text-[12px]">

@@ -4,8 +4,8 @@
    * the window from the two capped history files on this computer, the shard history
    * (`telemetry_sessions`, "Shard history") and the mission run history
    * (`telemetry_mission_history`, "Missions"). No database. Shown while "Missions" is on or
-   * either file holds rows. Arena Commander sessions and seat time are not counted (follow-ups
-   * in the spec).
+   * either file holds rows. Arena Commander, menu and seat time are on the Play time and Ships
+   * cards beside it (package D).
    *
    * The run history is read on mount and again when its revision moves (`historyRev`, from the
    * Missions panel's view), at most every few seconds; the shard history comes from the
@@ -59,7 +59,7 @@
   <Card.Header>
     <Card.Title id="tele-mission-stats" class="flex items-center gap-2"><ChartColumn class="size-4" aria-hidden="true" /> Mission stats</Card.Title>
     <Card.Description class="text-[12px]">
-      Totals from the shard history and the mission history kept on this computer. Arena Commander and seat time are not counted yet.
+      Totals from the shard history and the mission history kept on this computer. Arena Commander and seat time are on the Play time and Ships cards.
     </Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-4 text-[12px]">

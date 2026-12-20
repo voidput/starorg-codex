@@ -842,7 +842,9 @@ pinned while the page scrolls (arrow keys move between them; the app remembers t
 - **Actions**: game actions;
 - **Missions**: open contracts, cooldowns, recent runs and a one-line server health badge;
 - **Session**: this session, the server, the events timeline and People;
-- **Stats**: mission stats and shard history;
+- **Stats**: play time (in the PU, Arena Commander, the main menu, launches, connections,
+  the servers with most time), the ships and seats you used most, mission stats and shard
+  history;
 - **Recordings**: recordings, the raw frame, the game's local address and the schema line.
 
 A tab shows a count or a dot for something new you have not looked at (new events, more open
@@ -853,7 +855,12 @@ Each tab lists its own **Not active** rows. What the panels show:
 - the **Cockpit**, always there. Before the first frame it says what it waits for, with
   three steps: the **USER.cfg line** (with **Open Settings** when it is missing), **Game
   running** and **Spawned**. On foot it shows a warning band, health and oxygen large, heart
-  rate, body temperature and gravity, and where you are (with Game.log events on). In a ship:
+  rate, body temperature and gravity, and where you are (with Game.log events on). Away from
+  the PU (the game closed, the main menu or a loading screen) it says so, for how long, the
+  last session's play time and net when known, and four long-term numbers (time in the PU,
+  sessions, contracts completed, most flown ship, *unknown* when not counted), with **Open
+  Stats**; in an Arena Commander match it names the mode and map with this match's deaths and
+  ships lost. In a ship:
   the ship's name and class, master mode, the warning band (low health, oxygen, hull or fuel,
   shields off, high G; the worst first, *All clear.* when none), speed, vertical speed, G,
   mode and gear; **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own

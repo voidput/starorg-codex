@@ -234,6 +234,15 @@ PC. Nothing leaves this PC."
   Settings -> Storage and help) empties it for good: the file keeps only when you cleared it, and no
   session that started before then is added again, even when the same Game.log or one of its
   backups is read again. Activity notes only that it was cleared.
+- **Play time totals** (with Shard history, in `telemetry/sessions/usage.json` beside it):
+  time at the main menu and in Arena Commander, launches and matches counted from the
+  channel's own Game.log, and time per ship class and seat (pilot, gunner or crew, the seat's
+  label) counted from the game's live data, with how often you left a ship's pilot seat. Per
+  log it also keeps the log's start time and how far it counted, so a log read again adds
+  nothing. No player name, balance, amount, address or shard id. Counting starts when the
+  file is first written, not from older logs; replays and synthetic frames add nothing. At
+  most 300 ship rows and 256 KB. The same **Clear** empties it, and Storage and help counts it
+  with the shard history.
 - **People** (another switch under it, off by default) also keeps the player handles Game.log
   names (crew channels, party notices, quantum calibration notices, players named in ship
   kills near you) and your own, to list them by how they relate to you. They stay in memory
