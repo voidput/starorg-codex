@@ -653,6 +653,24 @@ As built (differs from or adds to the plan above):
   "Arena Commander: <mode> · <map>" with this match's deaths and ships lost. The setup
   standby (no stream at all) still wins when there is no frame and no Game.log.
 
+  As built (the TS side):
+  - The numbers live in a new `app/src/lib/usage.ts` (`connections`, `serverRows`,
+    `shipRows`, `seatRows`, `playtime`, `awayView`, `awayBlock`, `arenaChip`, `usageHeld`)
+    instead of growing `missionStats`, which `playtime` reuses for the PU time, shards and the
+    typical stay (the median stay over a minute).
+  - Servers carry visits and drops (stints that ended dropped, as the Regions table). Seats
+    group by seat label, else the role in words ("Gunner"), over every ship. Ships group a
+    class's rows over every seat; the class shows with underscores as spaces.
+  - Arena, menu and launches read "unknown" until anything was counted (`since_ms` null).
+  - `awayView` also takes whether a live frame came and the time: `closed` needs no live frame
+    and a Game.log not written for 5 min (no file time, as for the mock, is never closed);
+    `menu` and `loading` need a live frame (a stale context is not the menu). The block shows
+    for menu and loading only without a ship in the frame (the context lags it a little).
+  - "Sessions" in the away block is the number of shard stays. Contracts completed is read
+    from the run history when the screen opens ("unknown" until read). "Since when" is the
+    context's commit time, or Game.log's last write once closed.
+  - The Sessions card's Clear is enabled while the totals hold something, even with no stays.
+
 ### Where it shows
 
 | Value | Tab | Component | New or existing |
