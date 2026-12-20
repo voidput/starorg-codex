@@ -29,7 +29,7 @@ impl TokenStore for CountingStore {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.inner.delete(slot)
     }

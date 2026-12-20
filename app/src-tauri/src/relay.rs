@@ -508,13 +508,12 @@ enum Forgot {
     /// reported as done: a keyring the session cannot reach (another session's, or one counted
     /// absent without a session bus) may still hold it, and nothing marks it signed out.
     GoneUnmarked,
-    /// Still in the place named ([`crate::tokens::kept_in`]); marked as signed out of, so
-    /// never used.
-    Kept(&'static str),
+    /// Still in the place named; marked as signed out of, so never used.
+    Kept(crate::tokens::KeptIn),
     /// Still in the place named, and the marks could not be saved in either place
     /// ([`SignedOutStore::save_sign_out`]): ignored until the app closes, then the keyring may
     /// give it back as a sign-in.
-    KeptUnmarked(&'static str),
+    KeptUnmarked(crate::tokens::KeptIn),
 }
 
 /// A kept token, bound to its relay.
@@ -1162,8 +1161,8 @@ impl RelayHost {
         Ok(match (deleted, saved) {
             (Ok(()), Ok(())) => Forgot::Gone,
             (Ok(()), Err(_)) => Forgot::GoneUnmarked,
-            (Err(e), Ok(())) => Forgot::Kept(crate::tokens::kept_in(&e)),
-            (Err(e), Err(_)) => Forgot::KeptUnmarked(crate::tokens::kept_in(&e)),
+            (Err(e), Ok(())) => Forgot::Kept(e.kept_in),
+            (Err(e), Err(_)) => Forgot::KeptUnmarked(e.kept_in),
         })
     }
 
@@ -1215,7 +1214,7 @@ impl RelayHost {
         }
         let r = self.deps().tokens.delete(slot);
         *c.slot(slot) = r.is_ok().then_some(None);
-        r
+        r.map_err(|e| e.why)
     }
 
     fn parse_kept(raw: &Secret) -> Option<KeptToken> {

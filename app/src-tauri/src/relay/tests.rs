@@ -771,7 +771,7 @@ impl TokenStore for CountingStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         self.inner.delete(slot)
     }
 }
@@ -799,7 +799,7 @@ impl TokenStore for GatedStore {
         }
         r
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         let r = self.inner.delete(slot);
         if slot == Slot::RelayToken {
             self.delete_token.pass();
@@ -1168,7 +1168,7 @@ impl TokenStore for HalfDeleteStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         self.inner.delete(slot)?;
         Err("token file: permission denied".into())
     }
@@ -1209,7 +1209,7 @@ impl TokenStore for KeepingStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         self.deletes.fetch_add(1, Ordering::SeqCst);
         if self.refuse.load(Ordering::SeqCst) {
             return Err("keyring: platform failure: no reply".into());
@@ -2253,7 +2253,7 @@ impl TokenStore for LockedStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         if self.locked.load(Ordering::SeqCst) {
             return Err("keyring: the item is locked (synthetic)".into());
         }
@@ -2361,7 +2361,7 @@ impl TokenStore for AbsentKeyring {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         if self.absent.load(Ordering::SeqCst) {
             return Ok(());
         }
@@ -2426,7 +2426,7 @@ impl TokenStore for MarksAtDelete {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         if slot == Slot::RelayToken {
             lock(&self.seen).push(lock(&self.marks.0).clone());
         }
