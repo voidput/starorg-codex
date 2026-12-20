@@ -5,7 +5,8 @@
    * dashboard (same owner, MIT) in this app's style.
    *
    * Top: the status strip (channel, link or Replay badge, relay pill and the "Relay settings"
-   * button, the game context in one word, frame number, Start/Stop), the privacy note and one
+   * button, the game context in one word, frame number, "Open telemetry display" for the second
+   * window, Start/Stop), the privacy note and one
    * short live line (replay, recording). Then six tabs, the last one remembered
    * (`TELEMETRY_TAB_KEY`), each with a badge when something new or alerting happened there
    * ([`tabBadges`]):
@@ -34,6 +35,7 @@
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
+  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
   import { Button } from '@/components/ui/button';
@@ -68,6 +70,10 @@
   import { usageHeld as held } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
+  import { api, toContractError } from '@/lib/contract/client';
+  import { telemetryApi } from '@/lib/contract/telemetry';
+  import { DISPLAY_GEOMETRY_KEY, parseGeometry } from '@/lib/display';
+  import { toast } from '@/lib/stores/toast.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
@@ -165,6 +171,42 @@
   const showRecordings = $derived(card('recordings'));
   const showRaw = $derived(card('raw'));
 
+  // ---- The telemetry display window (docs/plans/specs/telemetry-display-window.md) ----------
+  let displayOpen = $state(false);
+  let displayBusy = $state(false);
+  onMount(() => {
+    let alive = true;
+    telemetryApi
+      .displayStatus()
+      .then((d) => alive && (displayOpen = d.open))
+      .catch(() => {});
+    const off = api.onTelemetryDisplay((d) => (displayOpen = d.open));
+    return () => {
+      alive = false;
+      void off.then((f) => f());
+    };
+  });
+  /** Open it at its last size and place (the display saved them), or close it. */
+  async function toggleDisplay() {
+    displayBusy = true;
+    try {
+      if (displayOpen) displayOpen = (await telemetryApi.displayClose()).open;
+      else {
+        let g = null;
+        try {
+          g = parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY));
+        } catch {
+          /* storage blocked: the default size */
+        }
+        displayOpen = (await telemetryApi.displayOpen({ width: g?.width ?? null, height: g?.height ?? null, x: g?.x ?? null, y: g?.y ?? null, fullscreen: g?.fullscreen ?? false, monitor: g?.monitor ?? null })).open;
+      }
+    } catch (e) {
+      toast('error', 'Telemetry display', toContractError(e).message);
+    } finally {
+      displayBusy = false;
+    }
+  }
+
   const toggle = () => v.toggle();
   const startFresh = () => v.startFresh();
   const backToLive = () => v.backToLive();
@@ -246,6 +288,10 @@
       <span class="flex-1"></span>
       {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
       {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
+      <Button size="sm" variant="outline" onclick={() => void toggleDisplay()} disabled={displayBusy}>
+        <MonitorUp aria-hidden="true" />
+        {displayOpen ? 'Close telemetry display' : 'Open telemetry display'}
+      </Button>
       {#if !replay}
         <Button size="sm" variant="outline" onclick={toggle} disabled={!target || telemetry.starting}>
           {#if running}<Square aria-hidden="true" /> Stop{:else if telemetry.starting}<Play aria-hidden="true" /> Starting…{:else}<Play aria-hidden="true" /> Start{/if}

@@ -2141,3 +2141,43 @@ fn a_replay_is_not_joined_by_a_channel_start() {
     );
     b.telemetry_stop().unwrap();
 }
+
+#[test]
+fn the_display_window_destroyed_releases_its_hold() {
+    let (_app, main, display, seen) = two_windows(on_ptu());
+    let req = json!({ "req": ptu() });
+    invoke(&main, "telemetry_start", req.clone());
+    invoke(&display, "telemetry_start", req);
+    invoke(&main, "telemetry_release", json!({}));
+    let open = invoke(&main, "telemetry_display_status", json!({}));
+    assert_eq!(open["open"], json!(true));
+    // The user closes the display: no JS runs, Rust lets go for it.
+    let window = display.as_ref().window();
+    crate::display::on_window_event(&window, &tauri::WindowEvent::Destroyed);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let st = invoke(&main, "telemetry_status", json!({}));
+        if st["streaming"].is_null() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the stream should stop"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|l| l == "telemetry-display")
+        || seen.lock().unwrap().last().map(String::as_str) != Some("telemetry-display")
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the release is announced"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}

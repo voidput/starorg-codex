@@ -918,7 +918,18 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
   const telemetry = createTelemetryMock(
     { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')) },
-    { fail: (c, m) => fail(c, m), log: (m, ch) => addLog('info', null, ch, m) },
+    {
+      fail: (c, m) => fail(c, m),
+      log: (m, ch) => addLog('info', null, ch, m),
+      // The display page with the same mock parameters, in a popup of its last size.
+      openDisplay: (req) => {
+        if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
+        const q = new URLSearchParams(window.location.search);
+        q.set('window', 'display');
+        q.delete('screen');
+        return window.open(`?${q}`, 'starorg-telemetry-display', `popup,width=${req.width ?? 1280},height=${req.height ?? 360}`);
+      },
+    },
   );
   // `&telemetry=missions` (or `gamelog`) also turns on Game.log events and Missions;
   // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES), `&away=<state>` an
@@ -928,6 +939,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
     if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
+    // The telemetry display page (`&window=display`) joins the stream the main window runs: in
+    // the preview its mock streams already, as if the main window had started it.
+    if (ptu && params.get('window') === 'display') void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
   }
 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
@@ -1911,6 +1925,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   each('nobackups', (c) => (c.backups = []));
   if (params.get('accent')) settings.appearance.accent = params.get('accent') as T.Accent;
   if (params.get('palette')) settings.appearance.palette = params.get('palette') as T.Palette;
+  // `?theme=light|dark` (headless renders): the saved theme too, so loading the settings keeps it.
+  if (params.get('theme') === 'light' || params.get('theme') === 'dark') settings.appearance.theme = params.get('theme') as T.Theme;
   each('interrupted', (c) => (c.summary.interrupted_apply = true));
   each('builderr', (c) => (c.summary.build_error = 'Data.p4k: Branch record not found (file is being written?)'));
   each('foreign', (c) => {
@@ -1996,6 +2012,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // One mock per page: no other window changes its status.
     async onTelemetryStatus() {
       return () => {};
+    },
+    async onTelemetryDisplay(cb) {
+      return telemetry.onDisplay(cb);
     },
     async onRelay(cb) {
       return relay.onRelay(cb);

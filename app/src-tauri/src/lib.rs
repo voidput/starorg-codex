@@ -4,6 +4,7 @@ pub mod bridge;
 pub mod commands;
 pub mod contract;
 pub mod deeplink;
+pub mod display;
 pub mod gpu;
 pub mod mcp;
 pub mod relay;
@@ -159,8 +160,12 @@ pub fn run() {
         .plugin(single.build())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
-        // Close and minimize to the tray, only while a switch is on and the icon is there.
-        .on_window_event(tray::on_window_event);
+        // Close and minimize to the tray, only while a switch is on and the icon is there; the
+        // telemetry display's zoom and release, and its close with the main window.
+        .on_window_event(|w, e| {
+            tray::on_window_event(w, e);
+            display::on_window_event(w, e);
+        });
     // Used from Rust only (update::host); the webview has no updater permission. The key
     // comes from updater-public-key.txt, not from tauri.conf.json. Not in the Store
     // flavour: the Store updates that build, and nothing there may replace the app.

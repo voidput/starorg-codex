@@ -1406,6 +1406,35 @@ pub async fn telemetry_replay_control<R: tauri::Runtime>(
     .await
 }
 
+/// Open the telemetry display window, or bring it to the front (`crate::display`). Async:
+/// a window built from a sync command deadlocks on Windows.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_open<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    req: crate::display::DisplayOpenRequest,
+) -> CmdResult<crate::display::DisplayStatus> {
+    crate::display::open(&app, &req).map_err(|e| {
+        AppError::new(
+            ErrorCode::Internal,
+            format!("The telemetry display did not open: {e}"),
+        )
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_close<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::close(&app))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_status<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::status(&app))
+}
+
 /// Command names, in handler order (the TS client's `TELEMETRY_COMMANDS` matches).
 pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_status",
@@ -1437,4 +1466,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",
     "telemetry_release",
+    "telemetry_display_open",
+    "telemetry_display_close",
+    "telemetry_display_status",
 ];

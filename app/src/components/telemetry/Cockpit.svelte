@@ -54,6 +54,7 @@
     canStart,
     onstart,
     onsettings,
+    layout = 'page',
     away = null,
     arena = null,
     onstats,
@@ -67,7 +68,10 @@
     starting: boolean;
     canStart: boolean;
     onstart: () => void;
-    onsettings: () => void;
+    /** "Open Settings" in standby; without it (the telemetry display) the button is not shown. */
+    onsettings?: () => void;
+    /** `page`: the Live screen. `strip`: the telemetry display's wide, short window (four columns when wide). */
+    layout?: 'page' | 'strip';
     /** The away body (closed, menu, loading) and its texts; null in the PU, a replay or with no Game.log and no stream. */
     away?: { kind: Exclude<AwayKind, 'arena'>; block: AwayBlock } | null;
     /** This Arena Commander match (the missions fold's), for the header chip. */
@@ -185,7 +189,7 @@
   </div>
 {/snippet}
 
-<section aria-label="Cockpit" class={cn('bg-card text-card-foreground rounded-xl border', className)}>
+<section aria-label="Cockpit" class={cn('bg-card text-card-foreground rounded-xl border', layout === 'strip' && 'ck-strip', className)}>
   {#if awayNow}
     <!-- Away: the game closed, at the main menu or loading. -->
     <AwayCard kind={awayNow.kind} block={awayNow.block} {onstats} />
@@ -200,7 +204,7 @@
           <Button class="mt-1" onclick={onstart} disabled={!canStart || starting}>
             <Play aria-hidden="true" />{starting ? 'Starting…' : 'Start'}
           </Button>
-        {:else if hero.action === 'settings'}
+        {:else if hero.action === 'settings' && onsettings}
           <Button class="mt-1" onclick={onsettings}><Settings aria-hidden="true" />Open Settings</Button>
         {/if}
       </div>

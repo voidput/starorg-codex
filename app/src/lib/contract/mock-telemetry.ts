@@ -121,6 +121,8 @@ export interface TelemetryMockCtx {
   log(message: string, channel: string | null): void;
   /** `setInterval` / `clearInterval`, swappable in tests. */
   every?(ms: number, f: () => void): () => void;
+  /** Open the telemetry display page (a browser popup); none in tests. */
+  openDisplay?(req: L.DisplayOpenRequest): { closed: boolean; close(): void; focus(): void } | null;
 }
 
 type H<A, R> = (args: A) => R | Promise<R>;
@@ -130,6 +132,9 @@ export interface TelemetryHandlers {
   telemetry_start: H<{ req: T.ChannelRef }, L.TelemetryStatus>;
   telemetry_stop: H<Record<string, never>, L.TelemetryStatus>;
   telemetry_release: H<Record<string, never>, L.TelemetryStatus>;
+  telemetry_display_open: H<{ req: L.DisplayOpenRequest }, L.DisplayStatus>;
+  telemetry_display_close: H<Record<string, never>, L.DisplayStatus>;
+  telemetry_display_status: H<Record<string, never>, L.DisplayStatus>;
   telemetry_actions: H<Record<string, never>, L.TelemetryActions>;
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
   telemetry_history: H<{ req: L.TelemetryHistoryRequest }, L.TelemetryHistory>;
@@ -391,6 +396,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return () => clearInterval(id);
     });
   const listeners = new Set<(e: L.TelemetryEvent) => void>();
+  const displayListeners = new Set<(e: L.DisplayStatus) => void>();
+  let display: { closed: boolean; close(): void; focus(): void } | null = null;
   const template = (data.frame.frame?.raw ?? {}) as Obj;
   const base = data.status;
   let settings: L.TelemetrySettings = clone(base.settings);
@@ -805,6 +812,25 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       stop();
       return status();
     },
+    // In a browser: the display page in a popup (its own mock and synthetic stream); in tests
+    // and headless renders, where no popup opens, it stays closed.
+    telemetry_display_open: ({ req }) => {
+      if (display && !display.closed) {
+        display.focus();
+        return { open: true };
+      }
+      display = ctx.openDisplay?.(req) ?? null;
+      const open = !!display;
+      for (const l of displayListeners) l({ open });
+      return { open };
+    },
+    telemetry_display_close: () => {
+      display?.close();
+      display = null;
+      for (const l of displayListeners) l({ open: false });
+      return { open: false };
+    },
+    telemetry_display_status: () => ({ open: !!display && !display.closed }),
     telemetry_actions: () => ({ ...clone(data.actions), triggers_active: triggersOn(), source: streaming ? 'mock' : 'none', actions: streaming ? clone(data.actions.actions) : [] }),
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });
@@ -948,6 +974,10 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     onTelemetry(cb: (e: L.TelemetryEvent) => void): () => void {
       listeners.add(cb);
       return () => listeners.delete(cb);
+    },
+    onDisplay(cb: (e: L.DisplayStatus) => void): () => void {
+      displayListeners.add(cb);
+      return () => displayListeners.delete(cb);
     },
   };
 }

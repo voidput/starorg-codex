@@ -1,0 +1,221 @@
+// Headless renders and touch checks of the telemetry display window (docs/plans/specs/
+// telemetry-display-window.md) against `vite preview` on the mock backend: the Corsair Xeneon
+// Edge lying down (2560x720) and upright (720x2560), 1920x540 and 1280x360, dark and light, with
+// touch on. Never opens a window. The webview zoom Rust sets (display.rs `zoom_for`) is
+// reproduced with a smaller viewport and a device scale factor: 2560x720 at zoom 1.5 is a
+// 1707x480 page at DPR 1.5.
+//
+//   npm run build && npx vite preview --host 127.0.0.1 --port 4317
+//   PLAYWRIGHT_CORE=/path/to/playwright-core node scripts/render-display.cjs [filter]
+//
+// Writes PNGs to ../.tmp/renders/display (RENDER_DIR overrides) and exits non-zero when a check
+// fails: horizontal overflow, a control under 44x44 CSS px or closer than 8 px to the next,
+// text under 16 device px at the Edge sizes, a cockpit taller than the 2560x720 window in a
+// ship, a context menu that is not prevented, tabs that do not follow a tap or a swipe, keys.
+// `main` renders the main window's Live screen too (its "Open telemetry display" button).
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const fs = require('fs');
+const path = require('path');
+const OUT = (process.env.RENDER_DIR || path.resolve(__dirname, '../../.tmp/renders')) + '/display';
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:4317/';
+const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+fs.mkdirSync(OUT, { recursive: true });
+
+/** Window size -> the page the zoomed webview shows (logical px / zoom) and the zoom. */
+function zoomFor(w, h) {
+  return Math.round(Math.min(3, Math.max(1, Math.min(w, h) / 480)) * 20) / 20;
+}
+const SIZES = [
+  { id: '2560x720', w: 2560, h: 720, edge: true },
+  { id: '720x2560', w: 720, h: 2560, edge: true },
+  { id: '1920x540', w: 1920, h: 540 },
+  { id: '1280x360', w: 1280, h: 360 },
+];
+const STATES = [
+  { id: 'ship', q: '&telemetry=missions' },
+  { id: 'menu', q: '&telemetry=missions&away=menu' },
+  { id: 'busy', q: '&telemetry=missions&missions=busy', page: 'missions' },
+  { id: 'quiet', q: '&telemetry=missions&missions=quiet', page: 'missions' },
+  { id: 'session', q: '&telemetry=missions', page: 'session' },
+  { id: 'nomissions', q: '&telemetry=on', page: 'missions' },
+  { id: 'off', q: '' },
+];
+
+const failures = [];
+const fail = (tag, msg) => {
+  failures.push(`${tag}: ${msg}`);
+  console.log(`FAIL ${tag}: ${msg}`);
+};
+
+/** Every visible control in the display: size and the gap to its nearest neighbour. */
+const measureTargets = () => {
+  const root = document.querySelector('.td-root');
+  const shown = (el) => {
+    if (el.closest('[inert]')) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  };
+  const els = [...root.querySelectorAll('button, [role="tab"], [role="button"], a[href], summary, select, input:not([type="hidden"])')].filter(shown);
+  const rects = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
+  const name = (el) => (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
+  const small = rects.filter(({ r }) => r.width < 43.5 || r.height < 43.5).map(({ el, r }) => `${name(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+  const close = [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i].r;
+      const b = rects[j].r;
+      if (rects[i].el.contains(rects[j].el) || rects[j].el.contains(rects[i].el)) continue;
+      const dx = Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right));
+      const dy = Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom));
+      if (Math.max(dx, dy) < 7.5) close.push(`${name(rects[i].el)} / ${name(rects[j].el)} ${Math.round(Math.max(dx, dy))}px`);
+    }
+  }
+  return { count: rects.length, small, close };
+};
+
+/** The smallest visible text, in CSS px, and where. */
+const smallestText = () => {
+  const root = document.querySelector('.td-root');
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let min = Infinity;
+  let where = '';
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    const el = n.parentElement;
+    if (!el || el.closest('[inert], .sr-only, [aria-hidden="true"]')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+    const px = parseFloat(cs.fontSize);
+    if (px < min) {
+      min = px;
+      where = n.textContent.trim().slice(0, 40);
+    }
+  }
+  return { min, where, dpr: devicePixelRatio };
+};
+
+(async () => {
+  const browser = await chromium.launch();
+  for (const size of SIZES) {
+    const zoom = zoomFor(size.w, size.h);
+    const viewport = { width: Math.round(size.w / zoom), height: Math.round(size.h / zoom) };
+    for (const theme of ['dark', 'light']) {
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: zoom, hasTouch: true, isMobile: false, colorScheme: theme, reducedMotion: 'reduce' });
+      for (const s of STATES) {
+        const tag = `${size.id}-${s.id}-${theme}`;
+        if (only && !only.test(tag)) continue;
+        // The other states once, in dark: the sizes and themes are what the ship state is for.
+        if (s.id !== 'ship' && theme === 'light' && !size.edge) continue;
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(String(e)));
+        await page.addInitScript((p) => {
+          try {
+            if (p) localStorage.setItem('starorg.telemetry.display.page', p);
+            else localStorage.removeItem('starorg.telemetry.display.page');
+          } catch {
+            /* none */
+          }
+        }, s.page ?? null);
+        await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=${theme}${s.q}`);
+        await page.locator('.td-root').waitFor();
+        await page.waitForTimeout(s.id === 'off' ? 600 : 1600);
+        await page.screenshot({ path: `${OUT}/${tag}.png` });
+        if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
+
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (over > 1) fail(tag, `horizontal document overflow ${over}px`);
+        const t = await page.evaluate(measureTargets);
+        if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
+        if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+        if (size.edge) {
+          const txt = await page.evaluate(smallestText);
+          if (txt.min * txt.dpr < 15.95) fail(tag, `text ${txt.min}px x DPR ${txt.dpr} = ${(txt.min * txt.dpr).toFixed(1)} device px ("${txt.where}")`);
+        }
+        if (s.id === 'ship' && size.id === '2560x720') {
+          const v = await page.evaluate(() => {
+            const p = document.getElementById('td-panel-cockpit');
+            return p ? p.scrollHeight - p.clientHeight : -1;
+          });
+          if (v > 1) fail(tag, `cockpit page overflows vertically by ${v}px`);
+        }
+        await page.close();
+      }
+      await ctx.close();
+    }
+  }
+
+  // Behaviour: context menu, tabs by tap and by swipe, keys (2560x720, dark).
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1707, height: 480 }, deviceScaleFactor: 1.5, hasTouch: true, colorScheme: 'dark' });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}?window=display&backend=mock&state=ready&telemetry=missions`);
+    await page.locator('.td-root').waitFor();
+    await page.waitForTimeout(800);
+    const prevented = await page.evaluate(() => {
+      const el = document.querySelector('.td-root main') || document.body;
+      const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    });
+    if (!prevented) fail('behaviour', 'the context menu is not prevented');
+    const selected = () => page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? '');
+    for (const p of ['missions', 'session', 'cockpit']) {
+      await page.locator(`#td-tab-${p}`).tap();
+      await page.waitForTimeout(1500);
+      if ((await selected()) !== `td-tab-${p}`) fail('behaviour', `a tap on ${p} did not select it`);
+      const left = await page.evaluate(() => document.querySelector('.td-pages').scrollLeft);
+      const want = ['cockpit', 'missions', 'session'].indexOf(p) * 1707;
+      if (Math.abs(left - want) > 2) fail('behaviour', `the ${p} tab scrolled to ${left}, not ${want}`);
+    }
+    await page.evaluate(() => {
+      const el = document.querySelector('.td-pages');
+      el.scrollTo({ left: el.clientWidth * 2, behavior: 'auto' });
+    });
+    await page.waitForTimeout(1500);
+    if ((await selected()) !== 'td-tab-session') fail('behaviour', 'a swipe to the last page did not select its tab');
+    await page.locator('#td-tab-session').focus();
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(1500);
+    if ((await selected()) !== 'td-tab-cockpit') fail('behaviour', 'Home on the tabs did not select the first page');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(1500);
+    if ((await selected()) !== 'td-tab-missions') fail('behaviour', 'ArrowRight did not select the next page');
+    const inert = await page.evaluate(() => [...document.querySelectorAll('[role="tabpanel"]')].map((p) => p.hasAttribute('inert')));
+    if (JSON.stringify(inert) !== JSON.stringify([true, false, true])) fail('behaviour', `inactive pages are not inert: ${inert}`);
+    // F11 asks for fullscreen (the browser preview's Fullscreen API; Tauri's in the app).
+    const label = () => page.locator('.td-bar button', { hasText: /fullscreen/i }).first().innerText();
+    await page.keyboard.press('F11');
+    await page.waitForTimeout(400);
+    const after = await label();
+    if (!/Exit fullscreen/.test(after)) console.log(`note: F11 in headless Chromium left "${after.trim()}" (no fullscreen there)`);
+    else {
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(400);
+      if (!/^\s*Fullscreen/.test(await label())) fail('behaviour', 'Escape did not leave fullscreen');
+    }
+    await page.screenshot({ path: `${OUT}/behaviour-missions.png` });
+    await ctx.close();
+  }
+
+  // The main window's Live screen with its new button (1280x800).
+  if (!only || only.test('main')) {
+    for (const theme of ['dark', 'light']) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}?backend=mock&state=ready&screen=telemetry&telemetry=missions&theme=${theme}`);
+      await page.getByRole('button', { name: 'Open telemetry display' }).waitFor();
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${OUT}/main-live-${theme}.png` });
+      await ctx.close();
+    }
+  }
+
+  await browser.close();
+  console.log(failures.length ? `${failures.length} check(s) failed` : 'all display checks passed');
+  process.exit(failures.length ? 1 : 0);
+})();

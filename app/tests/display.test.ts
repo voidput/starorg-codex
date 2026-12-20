@@ -69,3 +69,61 @@ test('orientation and the webview zoom from the short side', () => {
   assert.equal(zoomFor(7680, 4320), 3, 'never above 3');
   assert.equal(zoomFor(0, 0), 1);
 });
+
+test('the zoom rule is the same in Rust', () => {
+  const rs = readFileSync(new URL('../src-tauri/src/display.rs', import.meta.url), 'utf8');
+  assert.match(rs, /\/ 480\.0\)\.clamp\(1\.0, 3\.0\)/);
+  assert.match(rs, /\* 20\.0\)\.round\(\) \/ 20\.0/);
+});
+
+test('the display root: touch rules, keys, no context menu, quiet alerts', () => {
+  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  assert.match(src, /oncontextmenu=\{noMenu\}/);
+  assert.match(src, /document\.addEventListener\('contextmenu', noMenu\)/);
+  assert.match(src, /min-height: 44px;\s*min-width: 44px;/);
+  assert.match(src, /gap: max\(8px/);
+  assert.match(src, /user-select: none;/);
+  assert.match(src, /-webkit-touch-callout: none;/);
+  assert.match(src, /e\.key === 'F11'/);
+  assert.match(src, /e\.key === 'Escape' && fullscreen/);
+  assert.match(src, /telemetry\.quietAlerts = true/);
+  assert.match(src, /autoStart: false/);
+  assert.match(src, /onDestroy\([\s\S]*void telemetry\.release\(\)/);
+  assert.doesNotMatch(src, /telemetry\.stop\(/, 'the display never stops the stream');
+});
+
+test('main.ts picks the root by the query; the display has no relay, sidebar or other screen', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.match(main, /isDisplayWindow\(window\.location\.search\) \? import\('\.\/DisplayApp\.svelte'\) : import\('\.\/App\.svelte'\)/);
+  const files = ['../src/DisplayApp.svelte', '../src/components/telemetry/display/DisplayBar.svelte', '../src/components/telemetry/display/DisplayPages.svelte'];
+  for (const f of files) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /Relay|relay\.svelte|lib\/relay/, `${f} imports no relay code`);
+    assert.doesNotMatch(src, /Sidebar|CommandPalette|screens\//, `${f} mounts no main-window shell`);
+  }
+});
+
+test('the bar and pages: labelled controls, tabs pattern, swipe strip', () => {
+  const bar = readFileSync(new URL('../src/components/telemetry/display/DisplayBar.svelte', import.meta.url), 'utf8');
+  assert.match(bar, /role="tablist"/);
+  assert.match(bar, /aria-selected=\{page === p\}/);
+  assert.match(bar, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/);
+  assert.match(bar, /Exit fullscreen/);
+  assert.match(bar, /<X class="size-5" aria-hidden="true" \/> Close/);
+  assert.match(bar, /onpointerdown=\{onDown\}/);
+  assert.match(bar, /data-tauri-drag-region/);
+  const pages = readFileSync(new URL('../src/components/telemetry/display/DisplayPages.svelte', import.meta.url), 'utf8');
+  assert.match(pages, /scroll-snap-type: x mandatory/);
+  assert.match(pages, /inert=\{p !== page\}/);
+  assert.match(pages, /prefers-reduced-motion: reduce/);
+  assert.match(pages, /overscroll-behavior: contain/);
+});
+
+test('only the display capability can drag, go fullscreen and close; the main window keeps core:default', () => {
+  const main = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/default.json', import.meta.url), 'utf8'));
+  assert.deepEqual(main.windows, ['main']);
+  assert.deepEqual(main.permissions, ['core:default']);
+  const d = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/telemetry-display.json', import.meta.url), 'utf8'));
+  assert.deepEqual(d.windows, [DISPLAY_LABEL]);
+  assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
+});
