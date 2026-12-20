@@ -1305,11 +1305,19 @@ fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
 #[test]
 fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out() {
     let t = tempfile::tempdir().unwrap();
-    let f = SignedOutFile(t.path().join("data").join("relay-signed-out.json"));
+    let f = SignedOutFile {
+        path: t.path().join("data").join("relay-signed-out.json"),
+        backup: t.path().join("config").join("relay-signed-out.json"),
+    };
     assert_eq!(f.load().unwrap(), Vec::<String>::new());
     f.save(&[ORIGIN.to_string()]).unwrap();
     assert_eq!(f.load().unwrap(), vec![ORIGIN.to_string()]);
-    std::fs::write(&f.0, "{not json").unwrap();
+    std::fs::write(&f.path, "{not json").unwrap();
+    assert!(f.load().is_err());
+    // A second copy that cannot be read counts the same.
+    f.save(&[]).unwrap();
+    std::fs::create_dir_all(f.backup.parent().unwrap()).unwrap();
+    std::fs::write(&f.backup, "{not json").unwrap();
     assert!(f.load().is_err());
     // A host over marks that cannot be read: no kept token is a sign-in.
     struct Broken;
@@ -1339,6 +1347,121 @@ fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out()
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Internal);
     assert!(!h.status().sign_in.signed_in);
+}
+
+/// The marks file in a folder that can be read but not written (a read-only data folder),
+/// the second copy in another folder.
+#[cfg(unix)]
+fn read_only_marks(t: &tempfile::TempDir) -> SignedOutFile {
+    use std::os::unix::fs::PermissionsExt;
+    let data = t.path().join("data");
+    let f = SignedOutFile {
+        path: data.join("relay-signed-out.json"),
+        backup: t.path().join("config").join("relay-signed-out.json"),
+    };
+    f.save(&[]).unwrap();
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o555)).unwrap();
+    assert!(f.save(&[]).is_err(), "the data folder is writable (root?)");
+    f
+}
+
+#[cfg(unix)]
+#[test]
+fn a_sign_out_the_keyring_and_the_data_folder_both_refused_survives_a_restart() {
+    let t = tempfile::tempdir().unwrap();
+    let relay = FakeRelay::default();
+    let config = Arc::new(MemoryConfig::default());
+    let tokens = Arc::new(KeepingStore::default());
+    let start = || {
+        on(RelayDeps {
+            config: config.clone(),
+            tokens: tokens.clone(),
+            signed_out: Arc::new(SignedOutFile {
+                path: t.path().join("data").join("relay-signed-out.json"),
+                backup: t.path().join("config").join("relay-signed-out.json"),
+            }),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        })
+    };
+    let h = start();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let _ = read_only_marks(&t);
+    tokens.refuse.store(true, Ordering::SeqCst);
+    let e = h.sign_out().unwrap_err();
+    // Kept in the second copy: the sign-out holds, so the promise is made.
+    assert!(e.message.contains("will not be used"), "{}", e.message);
+    assert!(!h.is_running());
+    // The app starts again, the keyring still holds the token: never a sign-in.
+    h.shutdown();
+    let h = start();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    h.reconcile();
+    assert!(
+        !h.status().sign_in.signed_in,
+        "a restart undid the Sign out"
+    );
+    assert!(!h.is_running(), "sharing resumed after a restart");
+    assert_eq!(relay.seen().spawned, 1);
+    // A sign-in needs the first copy written again: refused while it cannot be.
+    assert!(
+        h.paste_token(RelayTokenRequest {
+            token: TOKEN.into(),
+        })
+        .is_err()
+    );
+    assert!(!h.is_running());
+    // The data folder is writable again: a new sign-in takes the relay out of both copies.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            t.path().join("data"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    tokens.refuse.store(false, Ordering::SeqCst);
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert!(h.is_running());
+    assert!(
+        !t.path()
+            .join("config")
+            .join("relay-signed-out.json")
+            .exists()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_second_copy_keeps_sign_outs_only() {
+    const X: &str = "https://other.example.org";
+    let t = tempfile::tempdir().unwrap();
+    let f = read_only_marks(&t);
+    // A let-in is never kept by the second copy: what it names stays signed out.
+    f.save_sign_out(&[
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{ORIGIN}"),
+        X.to_string(),
+    ])
+    .unwrap();
+    let m = f.load().unwrap();
+    assert!(
+        marked_out(&m, Some(ORIGIN)) && marked_out(&m, Some(X)),
+        "{m:?}"
+    );
+    assert!(marked_out(&m, None));
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(
+        t.path().join("data"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
 }
 
 #[test]

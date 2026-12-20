@@ -193,9 +193,14 @@ must be checked before anything ships, because the relay already emits this name
   status poll), and only when the marks were read: marks that cannot be read ignore the token
   and leave it. Only a new sign-in or pasted token clears it, for its own relay only, a renewal
   never: a `*` mark (also what marks that cannot be read count as) stays, with that relay let
-  out of it (`!origin`), so every other relay stays signed out. A mark that cannot be saved:
-  Sign out is done when the token is gone; when the keyring keeps it, Sign out says the
-  sign-in may be used again after a restart and to remove it from the keyring by hand.
+  out of it (`!origin`), so every other relay stays signed out. A mark that cannot be saved
+  in the data folder goes to a second copy beside the token files (`SignedOutFile::backup`,
+  config folder; sign-outs only, never a let-in; read with the first, a mark for every relay
+  there dropping every let-in; removed by the next save of the first, so a sign-in needs the
+  first written; unreadable counts as every relay signed out; changed 2026-12-19). A mark that
+  cannot be saved in either: Sign out is done when the token is gone; when the keyring keeps
+  it, Sign out says the sign-in may be used again after a restart and to remove it from the
+  keyring by hand.
   Sharing stops either way (changed 2026-12-19). The UI says "signed out, but the sign-in is
   still in the keyring" for such an answer, and while `sign_in.checking` is set it shows the
   sign-in and the door as being checked, never as missing.

@@ -351,37 +351,86 @@ pub trait SignedOutStore: Send + Sync {
     /// The origins; an error when they cannot be read.
     fn load(&self) -> Result<Vec<String>, String>;
     fn save(&self, origins: &[String]) -> Result<(), String>;
+    /// Sign out's save: like [`Self::save`], but a store with a second place keeps the
+    /// sign-outs there when the first cannot be written ([`SignedOutFile`]).
+    fn save_sign_out(&self, origins: &[String]) -> Result<(), String> {
+        self.save(origins)
+    }
 }
 
-/// `relay-signed-out.json` in the app's data folder (the real backend).
-pub struct SignedOutFile(pub PathBuf);
+/// `relay-signed-out.json` in the app's data folder (the real backend), and a second copy
+/// (`backup`, in the config folder beside the token files) that Sign out writes when the
+/// first cannot be written: a keyring that refuses the delete and a data folder that refuses
+/// the mark leave the sign-out kept all the same. The second copy holds sign-outs only, never
+/// a relay signed in to again; it is read with the first (what it names stays signed out, a
+/// mark for every relay drops every let-in) and removed by the next save of the first. One
+/// that cannot be read counts as every relay signed out.
+pub struct SignedOutFile {
+    pub path: PathBuf,
+    pub backup: PathBuf,
+}
 
 #[derive(Serialize, Deserialize)]
 struct SignedOutRecord {
     signed_out: Vec<String>,
 }
 
+fn read_marks(path: &std::path::Path) -> Result<Vec<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str::<SignedOutRecord>(&text)
+            .map(|r| r.signed_out)
+            .map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+fn write_marks(path: &std::path::Path, origins: &[String]) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&SignedOutRecord {
+        signed_out: origins.to_vec(),
+    })
+    .map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    starorg_core::fsutil::write_atomic(path, text.as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 impl SignedOutStore for SignedOutFile {
     fn load(&self) -> Result<Vec<String>, String> {
-        match std::fs::read_to_string(&self.0) {
-            Ok(text) => serde_json::from_str::<SignedOutRecord>(&text)
-                .map(|r| r.signed_out)
-                .map_err(|e| format!("{}: {e}", self.0.display())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(format!("{}: {e}", self.0.display())),
+        let mut marks = read_marks(&self.path)?;
+        for m in read_marks(&self.backup)? {
+            if !m.starts_with(LET_IN) {
+                mark_out(&mut marks, &m);
+            }
+        }
+        Ok(marks)
+    }
+
+    /// The first copy; the second goes once the first holds everything (what was loaded,
+    /// the second copy included, and changed since).
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        write_marks(&self.path, origins)?;
+        match std::fs::remove_file(&self.backup) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(format!("{}: {e}", self.backup.display())),
         }
     }
 
-    fn save(&self, origins: &[String]) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(&SignedOutRecord {
-            signed_out: origins.to_vec(),
-        })
-        .map_err(|e| e.to_string())?;
-        if let Some(dir) = self.0.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    fn save_sign_out(&self, origins: &[String]) -> Result<(), String> {
+        let first = match self.save(origins) {
+            Ok(()) => return Ok(()),
+            Err(e) => e,
+        };
+        // The sign-outs only: the first copy's let-ins are not this copy's to keep.
+        let mut out = read_marks(&self.backup).unwrap_or_default();
+        out.retain(|m| !m.starts_with(LET_IN));
+        for m in origins.iter().filter(|m| !m.starts_with(LET_IN)) {
+            mark_out(&mut out, m);
         }
-        starorg_core::fsutil::write_atomic(&self.0, text.as_bytes())
-            .map_err(|e| format!("{}: {e}", self.0.display()))
+        write_marks(&self.backup, &out).map_err(|second| format!("{first}; {second}"))
     }
 }
 
@@ -412,13 +461,17 @@ pub struct RelayDeps {
 
 impl RelayDeps {
     /// The app: `config.toml`, the keyring (or the owner-only files in `token_dir`), the
-    /// signed-out marks in the data folder, the real publisher and sign-in, the system browser.
+    /// signed-out marks in the data folder (Sign out's second copy in `token_dir`), the real
+    /// publisher and sign-in, the system browser.
     pub fn system(dirs: starorg_core::appdirs::AppDirs, token_dir: PathBuf) -> Self {
-        let signed_out = dirs.data.join("relay-signed-out.json");
+        let signed_out = SignedOutFile {
+            path: dirs.data.join("relay-signed-out.json"),
+            backup: token_dir.join("relay-signed-out.json"),
+        };
         Self {
             config: Arc::new(TomlConfig(dirs)),
             tokens: Arc::new(crate::tokens::KeyringOrFile::new(token_dir)),
-            signed_out: Arc::new(SignedOutFile(signed_out)),
+            signed_out: Arc::new(signed_out),
             spawn: tauri_spawn(),
             auth: Arc::new(NetAuth),
             browser: Arc::new(|url| open::that_detached(url).map_err(|e| e.to_string())),
@@ -455,8 +508,9 @@ enum Forgot {
     GoneUnmarked,
     /// Still in the keyring (or the file); marked as signed out of, so never used.
     Kept,
-    /// Still in the keyring, and the marks could not be saved: ignored until the app closes,
-    /// then the keyring may give it back as a sign-in.
+    /// Still in the keyring, and the marks could not be saved in either place
+    /// ([`SignedOutStore::save_sign_out`]): ignored until the app closes, then the keyring may
+    /// give it back as a sign-in.
     KeptUnmarked,
 }
 
@@ -1065,7 +1119,7 @@ impl RelayHost {
         if let Ok(r) = RelayAddress::parse_setting(&prefs.address) {
             mark_out(&mut marks, r.origin());
         }
-        let mut saved = self.deps().signed_out.save(&marks);
+        let mut saved = self.deps().signed_out.save_sign_out(&marks);
         let deleted = self.deps().tokens.delete(Slot::RelayToken);
         if deleted.is_err() && origin.is_none() {
             // Kept, and which relay it is for was not read (a keyring that refused the read
@@ -1074,7 +1128,7 @@ impl RelayHost {
             let before = marks.clone();
             mark_out(&mut marks, ANY_RELAY);
             if marks != before {
-                saved = saved.and(self.deps().signed_out.save(&marks));
+                saved = saved.and(self.deps().signed_out.save_sign_out(&marks));
             }
         }
         c.signed_out = Some(marks);
@@ -2200,9 +2254,9 @@ impl RelayHost {
                 Ok(Forgot::KeptUnmarked) => {
                     let msg = "Signed out and sharing stopped, but the relay sign-in could not \
                                be removed from the keyring, and the sign-out could not be saved \
-                               in the app folder. After the app restarts the sign-in may be \
-                               used again: remove the relay-token entry of starorg-codex from \
-                               the keyring by hand.";
+                               in the app's data folder nor in its config folder. After the app \
+                               restarts the sign-in may be used again: remove the relay-token \
+                               entry of starorg-codex from the keyring by hand.";
                     s.note(LogLevel::Warn, format!("Telemetry relay: {msg}"));
                     Err(err(ErrorCode::Internal, msg))
                 }
