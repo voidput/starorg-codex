@@ -198,11 +198,14 @@ must be checked before anything ships, because the relay already emits this name
   config folder; sign-outs only, never a let-in; read with the first, a mark for every relay
   there dropping every let-in; removed by the next save of the first, so a sign-in needs the
   first written; unreadable counts as every relay signed out; changed 2026-12-19). A mark that
-  cannot be saved in either: Sign out is done when the token is gone; when the keyring keeps
-  it, Sign out says the sign-in may be used again after a restart and to remove it from the
-  keyring by hand.
-  Sharing stops either way (changed 2026-12-19). The UI says "signed out, but the sign-in is
-  still in the keyring" for such an answer, and while `sign_in.checking` is set it shows the
+  cannot be saved in either: Sign out is never reported as done, also when the token is gone
+  as far as the session can tell (a keyring it cannot reach, another session's or one counted
+  absent without a session bus, may still hold it; changed 2026-12-19); when the keyring keeps
+  it, Sign out says the sign-in may be used again after a restart and to remove it by hand.
+  Its errors name the places that kept the token (`tokens::kept_in`: the keyring, the app
+  folder or both; `delete_everywhere` reports every failed place).
+  Sharing stops either way (changed 2026-12-19). The UI says "signed out, but the sign-in may
+  still be on this computer" for such an answer, and while `sign_in.checking` is set it shows the
   sign-in and the door as being checked, never as missing.
 - `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
   on, a live game stream is connected, the switch is on, the address is valid, a room and its

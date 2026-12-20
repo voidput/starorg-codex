@@ -504,14 +504,17 @@ struct DoorRecord {
 enum Forgot {
     /// Gone from every place, and the relays signed out of are marked.
     Gone,
-    /// Gone from every place; the marks could not be saved (not needed: nothing is left).
+    /// Gone from every place this session can tell of; the marks could not be saved. Not
+    /// reported as done: a keyring the session cannot reach (another session's, or one counted
+    /// absent without a session bus) may still hold it, and nothing marks it signed out.
     GoneUnmarked,
-    /// Still in the keyring (or the file); marked as signed out of, so never used.
-    Kept,
-    /// Still in the keyring, and the marks could not be saved in either place
+    /// Still in the place named ([`crate::tokens::kept_in`]); marked as signed out of, so
+    /// never used.
+    Kept(&'static str),
+    /// Still in the place named, and the marks could not be saved in either place
     /// ([`SignedOutStore::save_sign_out`]): ignored until the app closes, then the keyring may
     /// give it back as a sign-in.
-    KeptUnmarked,
+    KeptUnmarked(&'static str),
 }
 
 /// A kept token, bound to its relay.
@@ -1135,10 +1138,9 @@ impl RelayHost {
         c.token = deleted.is_ok().then_some(None);
         Ok(match (deleted, saved) {
             (Ok(()), Ok(())) => Forgot::Gone,
-            // Gone: the mark is not needed.
             (Ok(()), Err(_)) => Forgot::GoneUnmarked,
-            (Err(_), Ok(())) => Forgot::Kept,
-            (Err(_), Err(_)) => Forgot::KeptUnmarked,
+            (Err(e), Ok(())) => Forgot::Kept(crate::tokens::kept_in(&e)),
+            (Err(e), Err(_)) => Forgot::KeptUnmarked(crate::tokens::kept_in(&e)),
         })
     }
 
@@ -2227,36 +2229,46 @@ impl RelayHost {
                     s.note(LogLevel::Info, "Telemetry relay: signed out".into());
                     Ok(())
                 }
+                // Gone as far as this session can tell (a keyring another session holds, or
+                // one counted absent with no session bus, may still have it): without the mark
+                // that is no promise.
                 Ok(Forgot::GoneUnmarked) => {
-                    s.note(
-                        LogLevel::Warn,
-                        "Telemetry relay: signed out; the sign-out mark could not be saved in \
-                         the app folder (not needed: the sign-in is gone)"
-                            .into(),
-                    );
-                    Ok(())
+                    let msg = "Signed out and sharing stopped, and the relay sign-in was removed \
+                               from the keyring and the app folder as far as this session can \
+                               tell, but the sign-out could not be saved in the app's data \
+                               folder nor in its config folder. A keyring this session cannot \
+                               reach may still hold the sign-in and hand it back after a \
+                               restart: sign out again once the app folder can be written.";
+                    s.note(LogLevel::Warn, format!("Telemetry relay: {msg}"));
+                    Err(err(ErrorCode::Internal, msg))
                 }
-                Ok(Forgot::Kept) => {
+                Ok(Forgot::Kept(place)) => {
                     s.note(
                         LogLevel::Warn,
-                        "Telemetry relay: signed out, but the sign-in could not be removed \
-                         from the keyring or the app folder; it stays unused and its removal \
-                         is tried again at Retry and at the next start"
-                            .into(),
+                        format!(
+                            "Telemetry relay: signed out, but the sign-in could not be removed \
+                             from {place}; it stays unused and its removal is tried again at \
+                             Retry and at the next start"
+                        ),
                     );
                     Err(err(
                         ErrorCode::Internal,
-                        "Signed out and sharing stopped, but the relay sign-in could not be \
-                         removed from the keyring or the app folder. It will not be used; the \
-                         app tries to remove it again at Retry and at the next start.",
+                        format!(
+                            "Signed out and sharing stopped, but the relay sign-in could not be \
+                             removed from {place}. It will not be used; the app tries to remove \
+                             it again at Retry and at the next start."
+                        ),
                     ))
                 }
-                Ok(Forgot::KeptUnmarked) => {
-                    let msg = "Signed out and sharing stopped, but the relay sign-in could not \
-                               be removed from the keyring, and the sign-out could not be saved \
-                               in the app's data folder nor in its config folder. After the app \
-                               restarts the sign-in may be used again: remove the relay-token \
-                               entry of starorg-codex from the keyring by hand.";
+                Ok(Forgot::KeptUnmarked(place)) => {
+                    let msg = format!(
+                        "Signed out and sharing stopped, but the relay sign-in could not be \
+                         removed from {place}, and the sign-out could not be saved in the app's \
+                         data folder nor in its config folder. After the app restarts the \
+                         sign-in may be used again: remove it by hand (the relay-token entry \
+                         of starorg-codex in the keyring, relay.token in the app's config \
+                         folder)."
+                    );
                     s.note(LogLevel::Warn, format!("Telemetry relay: {msg}"));
                     Err(err(ErrorCode::Internal, msg))
                 }

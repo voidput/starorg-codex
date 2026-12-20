@@ -56,7 +56,14 @@ test('a Sign out answered with an error says it signed out and what is left', ()
     message: 'Signed out and sharing stopped, but the relay sign-in could not be removed from the keyring or the app folder.',
   });
   assert.equal(kept.tone, 'warning');
-  assert.equal(kept.title, 'Signed out, but the sign-in is still in the keyring');
+  assert.equal(kept.title, 'Signed out, but the sign-in may still be on this computer');
+  // A sign-out whose mark could not be saved: the title never claims where the sign-in is.
+  const unmarked = signOutFailure({
+    code: 'internal',
+    message: 'Signed out and sharing stopped, and the relay sign-in was removed from the keyring and the app folder as far as this session can tell, but the sign-out could not be saved.',
+  });
+  assert.equal(unmarked.tone, 'warning');
+  assert.doesNotMatch(unmarked.title, /keyring/);
   assert.doesNotMatch(kept.title, /not signed out/i);
   assert.match(kept.detail, /^Signed out and sharing stopped/);
   // Only a build without the relay is no sign-out.

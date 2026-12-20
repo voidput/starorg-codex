@@ -2514,7 +2514,8 @@ impl SignedOutStore for ReadOnlyMarks {
 
 #[test]
 fn a_sign_out_whose_mark_cannot_be_saved_says_what_it_means() {
-    // The token is gone: the mark is not needed, and Sign out is done.
+    // The token is gone as far as this session can tell, but nothing marks the sign-out: a
+    // keyring the session cannot reach may hold it. No success without the mark.
     let relay = FakeRelay::default();
     let tokens = Arc::new(crate::tokens::MemoryStore::default());
     let h = on(RelayDeps {
@@ -2525,8 +2526,12 @@ fn a_sign_out_whose_mark_cannot_be_saved_says_what_it_means() {
     ready(&h);
     h.reconcile();
     assert!(h.is_running());
-    let s = h.sign_out().expect("the token is gone: signed out");
-    assert!(!s.sign_in.signed_in);
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(e.message.contains("could not be saved"), "{}", e.message);
+    assert!(e.message.contains("sign out again"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.status().sign_in.signed_in);
     assert!(!h.is_running());
     assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
 

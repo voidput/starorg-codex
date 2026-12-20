@@ -107,8 +107,9 @@ impl RealBackend {
                 a.uex_token = None;
                 self.save_app_file(&a)?;
                 if let Err(e) = removed {
+                    let place = crate::tokens::kept_in(&e);
                     let msg = format!(
-                        "UEX token no longer used, but it could not be removed from the keyring ({e}); remove it there by hand"
+                        "UEX token no longer used, but it could not be removed from {place} ({e}); remove it there by hand"
                     );
                     self.log(LogLevel::Warn, Some(JobKind::Uex), None, &msg);
                     return Err(err(ErrorCode::Internal, msg));

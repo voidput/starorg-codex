@@ -138,11 +138,13 @@ export function needsText(blocked: RelayBlock[] | null | undefined): string | nu
 /**
  * The toast for a Sign out the backend answered with an error. With the relay in this build, the
  * backend answers an error only after it signed out and stopped sharing: the sign-in could not be
- * removed from the keyring (or the sign-out mark not saved). Only "not available" is no sign-out.
+ * removed from the keyring or the app folder, or the sign-out mark could not be saved (then a
+ * keyring this session cannot reach may still hold it). The message says which. Only "not
+ * available" is no sign-out.
  */
 export function signOutFailure(e: { code: string; message: string }): { tone: 'warning' | 'error'; title: string; detail: string } {
   if (e.code === 'not-implemented') return { tone: 'error', title: 'Not signed out', detail: e.message };
-  return { tone: 'warning', title: 'Signed out, but the sign-in is still in the keyring', detail: e.message };
+  return { tone: 'warning', title: 'Signed out, but the sign-in may still be on this computer', detail: e.message };
 }
 
 /**
