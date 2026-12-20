@@ -11,7 +11,11 @@
    * - Cooldowns of the contracts you finished: the latest time is firm, the earliest an
    *   estimate (decision 15), never shown as "available";
    * - Earnings of this session from the live stream's wallet changes (memory only, never the
-   *   balance) and the recent runs with their payouts.
+   *   balance) and the recent runs with their payouts;
+   * - Farming now (package B, FarmPanel, first on the right): the contracts you farm, each
+   *   cooldown's stage and window bar. While quiet (joined, no contract touched on this visit)
+   *   the farm and the cooldowns hide behind one line with a "Show them" button that holds for
+   *   the visit (the session's start).
    *
    * Polled every 2 s while on screen and the window is shown (`telemetry_missions`); the
    * cooldowns when the view or the history moved, or every 15 s. Nothing per frame.
@@ -20,10 +24,13 @@
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import * as Card from '@/components/ui/card';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import { Button } from '@/components/ui/button';
+  import CooldownBar from './CooldownBar.svelte';
+  import FarmPanel from './FarmPanel.svelte';
   import type { MissionCooldowns, MissionsView } from '@/lib/contract/telemetry';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { clock, durationText } from '@/lib/telemetry';
-  import { HEALTH_VIEW, PAYOUT_RULE, RESULT_VIEW, auec, cooldownLine, netPath, objectivesText, relText, signed } from '@/lib/missions';
+  import { HEALTH_VIEW, PAYOUT_RULE, QUIET_TEXT, RESULT_VIEW, STAGE_VIEW, auec, cooldownLine, netPath, objectivesText, quietHidden, relText, signed, windowBar } from '@/lib/missions';
 
   /** The run history's revision as the view last said (null: no view), for the stats panel. */
   let { historyRev = $bindable(null), openCount = $bindable(null) }: { historyRev?: number | null; openCount?: number | null } = $props();
@@ -111,6 +118,11 @@
   const path = $derived(netPath(wallet?.series, 200, 40));
   const placeText = $derived(view ? (view.place === 'pu' ? 'On a Persistent Universe server' : view.place === 'arena' ? 'In an Arena Commander or Star Marine match (no contracts)' : 'At the main menu, or not joined yet') : '');
   const tracked = $derived(view?.tracked_contract ?? null);
+  const farm = $derived(cooldowns?.farm ?? null);
+  /** This visit (the session's start; -1 before one): "Show them" holds for it only. */
+  const visit = $derived(view?.session.start_ms ?? -1);
+  let shownFor = $state<number | null>(null);
+  const hidden = $derived(quietHidden(farm, shownFor, visit));
 </script>
 
 <div bind:this={root}>
@@ -180,20 +192,28 @@
             </section>
 
             <section class="grid gap-1.5" aria-labelledby="tele-missions-cool">
-              <h3 id="tele-missions-cool" class="text-[13px] font-medium">Cooldowns <span class="text-muted-foreground font-normal">{cool.length}</span></h3>
-              {#if cool.length === 0}
+              <h3 id="tele-missions-cool" class="text-[13px] font-medium">Cooldowns {#if !hidden}<span class="text-muted-foreground font-normal">{cool.length}</span>{/if}</h3>
+              {#if hidden}
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-muted-foreground">{QUIET_TEXT}</p>
+                  <Button size="xs" variant="outline" onclick={() => (shownFor = visit)}>Show them</Button>
+                </div>
+              {:else if cool.length === 0}
                 <p class="text-muted-foreground">No contract of yours on cooldown. A contract you finish shows here until it is back on the board.</p>
               {:else}
                 <ul class="grid gap-1" aria-label="Cooldowns, soonest first">
                   {#each cool as c (c.key)}
                     {@const line = cooldownLine(c, now)}
                     {@const rv = RESULT_VIEW[c.result]}
+                    {@const bar = windowBar(c.last_end_ms, c.earliest_ms, c.latest_ms, now)}
                     <li class="grid gap-0.5 rounded-md border px-2 py-1.5">
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="font-medium [overflow-wrap:anywhere]">{c.title}</span>
                         <ToneBadge tone={rv.tone} label={rv.label} hint={rv.hint} />
+                        {#if line.stage}{@const sv = STAGE_VIEW[line.stage]}<ToneBadge tone={sv.tone} label={sv.label} hint={sv.hint} />{/if}
                       </div>
                       <div class={line.back ? 'text-success' : ''}>{line.text}</div>
+                      {#if bar}<CooldownBar {bar} />{/if}
                       <div class="text-muted-foreground">Ended {clock(c.last_end_ms)} · from {line.basis}</div>
                     </li>
                   {/each}
@@ -226,6 +246,7 @@
             </section>
           </div>
           <div class="grid content-start gap-4">
+            {#if farm && !hidden}<FarmPanel {farm} {now} />{/if}
             <section class="grid gap-1.5" aria-labelledby="tele-missions-earn">
               <h3 id="tele-missions-earn" class="text-[13px] font-medium">Earnings this session</h3>
               {#if !wallet || wallet.net === null}
