@@ -26,7 +26,8 @@
    * Replay: a recording plays into the same panels in place of the game (a "Replay" badge and
    * its controls replace the connection and Start/Stop); "Back to live" reads the game again.
    *
-   * Lazy: the stream starts when the screen opens and stops when it closes. Frames come at most
+   * Lazy: the stream starts when the screen opens and stops when it closes. The derived state
+   * lives in `createTelemetryView` (lib/stores/telemetryView.svelte.ts). Frames come at most
    * 10 a second into one raw state; each panel reads only its values from it. Only the shown
    * tab's panels are mounted. With the mock backend the frames are synthetic.
    */
@@ -62,27 +63,10 @@
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { sharingNote } from '@/lib/relay';
-  import { telemetryApi, type MissionsView, type TelemetryChannel } from '@/lib/contract/telemetry';
-  import {
-    TELEMETRY_LOCAL,
-    TELEMETRY_TAB_KEY,
-    annunciators,
-    contextWord,
-    lastEventSeq,
-    linkView,
-    pagePhase,
-    parseTab,
-    rowsForTab,
-    sectionPlan,
-    statusHero,
-    tabBadges,
-    telemetryTarget,
-    whereText,
-    type SectionId,
-    type TelemetryTab,
-  } from '@/lib/telemetry';
-  import { awayBlock, awayShown, awayView, historyCounts, historyReadKey, usageHeld as held } from '@/lib/usage';
+  import { TELEMETRY_LOCAL, TELEMETRY_TAB_KEY, lastEventSeq, parseTab, rowsForTab, sectionPlan, tabBadges, type SectionId, type TelemetryTab } from '@/lib/telemetry';
+  import { usageHeld as held } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
@@ -117,30 +101,26 @@
     document.getElementById(`${uid}-tab-${t}`)?.focus({ preventScroll: true });
   }
 
-  const st = $derived(telemetry.status);
-  const offered = $derived(st?.channels.filter((c) => c.offered) ?? []);
+  // The page's derived state and its Start / Stop, shared with the telemetry display window.
+  const v = createTelemetryView({ autoStart: true, missionsPollMs: () => (tab === 'missions' ? 0 : tab === 'events' ? 2000 : 5000) });
+  const st = $derived(v.st);
+  const offered = $derived(v.offered);
   const key = (c: { install: string; channel: string }) => `${c.install}/${c.channel}`;
-  const target = $derived<TelemetryChannel | null>(telemetryTarget(offered, telemetry.picked, st?.streaming ?? null, app.targetKey));
-  const targetKey = $derived(target ? key(target) : '');
-  const running = $derived(!!st?.streaming);
-  const view = $derived(linkView(telemetry.link, running));
-  const replay = $derived(telemetry.replay ?? st?.replay ?? null);
+  const target = $derived(v.target);
+  const targetKey = $derived(v.targetKey);
+  const running = $derived(v.running);
+  const view = $derived(v.view);
+  const replay = $derived(v.replay);
 
-  const enabled = $derived(!!st?.settings.enabled);
-  const gamelogOn = $derived(enabled && !!st?.settings.gamelog);
-  const peopleOn = $derived(gamelogOn && !!st?.settings.people);
+  const enabled = $derived(v.enabled);
+  const gamelogOn = $derived(v.gamelogOn);
+  const peopleOn = $derived(v.peopleOn);
   /** "Shard history": rows are kept and logbackups read in (its own switch under Game.log events). */
-  const sessionsOn = $derived(gamelogOn && !!st?.settings.sessions);
+  const sessionsOn = $derived(v.sessionsOn);
   /** Rows of the join history kept from earlier (its panel shows with Game.log off too). */
   const savedSessions = $derived(Array.isArray(telemetry.sessions?.items) ? telemetry.sessions.items.length : 0);
   /** "Missions": open contracts, cooldowns, earnings and server health (its own switch under Game.log events). */
-  const missionsOn = $derived(gamelogOn && !!st?.settings.missions);
-  /** Rows of the mission run history (read here, and kept current by the stats panel too). */
-  let savedRuns = $state(0);
-  /** Completed runs in that history (the away block; null until read). */
-  let savedComplete = $state<number | null>(null);
-  /** The run history's revision as the Missions panel last read it. */
-  let missionsRev = $state<number | null>(null);
+  const missionsOn = $derived(v.missionsOn);
   // The screen reads the alerts, the recordings and the history itself: whether each is a card
   // or a row of the "Not active" list depends on them.
   onMount(() => {
@@ -154,32 +134,18 @@
   const note = $derived(sharingNote(relay.status));
   const openSettings = () => ((app.settingsSection = 'experimental'), app.go('settings'));
 
-  // Start for the chosen channel when the screen opens or the channel changes; keyed on
-  // primitives only, so a Stop (a new status) does not start it again.
-  $effect(() => {
-    const k = targetKey;
-    if (!k || !enabled) return;
-    untrack(() => {
-      const t = offered.find((c) => key(c) === k);
-      if (t && (!st?.streaming || key(st.streaming) !== k)) void telemetry.start({ install: t.install, channel: t.channel });
-    });
-  });
   onDestroy(() => void telemetry.stop());
 
-  const frame = $derived(telemetry.frame);
-  const hasFrame = $derived(!!frame);
-  const inShip = $derived(!!frame?.snapshot.ship);
-  const inReplay = $derived(!!replay);
-  const linkReason = $derived(telemetry.link.state === 'unreachable' || telemetry.link.state === 'no_schema' ? telemetry.link.reason : undefined);
-  const lineState = $derived(target?.telemetry_line.state ?? null);
-  const phase = $derived(pagePhase({ link: telemetry.link, running, starting: telemetry.starting, replay: inReplay, hasFrame, inShip }));
-  const hero = $derived(statusHero(phase, lineState, linkReason));
-  const where = $derived(gamelogOn && telemetry.gamelog ? whereText(telemetry.gamelog) : null);
+  const frame = $derived(v.frame);
+  const hasFrame = $derived(v.hasFrame);
+  const inReplay = $derived(v.inReplay);
+  const hero = $derived(v.hero);
+  const where = $derived(v.where);
 
   const alertsOn = $derived((telemetryAlerts.settings?.notifications ?? 'off') !== 'off');
   const alertCount = $derived(Array.isArray(telemetryAlerts.recent) ? telemetryAlerts.recent.length : 0);
-  const connected = $derived(!inReplay && telemetry.link.state === 'connected');
-  const gameContext = $derived(contextWord(telemetry.context, connected));
+  const connected = $derived(v.connected);
+  const gameContext = $derived(v.gameContext);
   const historySamples = $derived(telemetry.history?.t_ms.length ?? 0);
   const recordOn = $derived(enabled && !!st?.settings.record);
   const recordingCount = $derived(Array.isArray(telemetry.recordings?.items) ? telemetry.recordings.items.length : 0);
@@ -197,37 +163,12 @@
   const showRecordings = $derived(card('recordings'));
   const showRaw = $derived(card('raw'));
 
-  function toggle() {
-    if (running) {
-      // Keep the channel that was streaming: without the pin, Stop would fall back to
-      // another channel and the effect above would start that one.
-      if (targetKey) telemetry.picked = targetKey;
-      void telemetry.stop();
-    } else if (target) void telemetry.start({ install: target.install, channel: target.channel });
-  }
-
-  /**
-   * The cockpit's Start: always (re)starts the channel. A stream that is set but not reading
-   * (no schema, a link that dropped) is stopped first, so this never lands on "Stopped".
-   */
-  async function startFresh() {
-    const t = target;
-    if (!t) return;
-    if (running) {
-      // Pinned, so the effect above does not pick another channel between stop and start.
-      telemetry.picked = key(t);
-      await telemetry.stop();
-    }
-    void telemetry.start({ install: t.install, channel: t.channel });
-  }
-
-  async function backToLive() {
-    await telemetry.stop();
-    if (target) void telemetry.start({ install: target.install, channel: target.channel });
-  }
+  const toggle = () => v.toggle();
+  const startFresh = () => v.startFresh();
+  const backToLive = () => v.backToLive();
 
   // ---- Badges --------------------------------------------------------------------------------
-  const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw, telemetry.context?.mode ?? null).length : 0);
+  const warnings = $derived(v.warnings);
   const events = $derived(gamelogOn && Array.isArray(telemetry.gamelog?.events) ? telemetry.gamelog.events : null);
   const lastSeq = $derived(lastEventSeq(events));
   /** The newest event seen on the Session tab (id `events`); the first read is the baseline (nothing is "new" on open). */
@@ -237,41 +178,17 @@
     if (last === null) return;
     if (tab === 'events' || untrack(() => eventsSeen) === null) eventsSeen = last;
   });
-  /** Open contracts: the Missions panel's own count while shown, else read here every 5 s. */
-  let openContracts = $state<number | null>(null);
-  /** The missions view read here (every 2 s on the Session tab, for its session and server cards; every 5 s elsewhere but Missions). */
-  let missionsView = $state.raw<MissionsView | null>(null);
-  let missionsLoaded = $state(false);
-  let missionsAt = $state(Date.now());
+  /** Open contracts: the Missions panel's own count while shown, else read by the view every 5 s (2 s on the Session tab). */
+  const openContracts = $derived(v.openContracts);
+  /** The missions view read by the view (for the Session tab's session and server cards). */
+  const missionsView = $derived(v.missionsView);
+  const missionsLoaded = $derived(v.missionsLoaded);
+  const missionsAt = $derived(v.missionsAt);
   let openSeen = $state<number | null>(null);
   $effect(() => {
     const n = openContracts;
     if (n === null) return;
     if (tab === 'missions' || untrack(() => openSeen) === null) openSeen = n;
-  });
-  $effect(() => {
-    if (!missionsOn || tab === 'missions') return;
-    let alive = true;
-    const poll = () =>
-      telemetryApi
-        .missions()
-        .then((v) => {
-          if (!alive) return;
-          openContracts = v && Array.isArray(v.active) ? v.active.length : null;
-          if (v) missionsRev = v.history_rev ?? missionsRev;
-          missionsView = v;
-          missionsLoaded = true;
-          missionsAt = Date.now();
-        })
-        .catch(() => {
-          if (alive) missionsLoaded = true;
-        });
-    void poll();
-    const t = setInterval(poll, tab === 'events' ? 2000 : 5000);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
   });
   const badges = $derived(
     tabBadges({
@@ -294,66 +211,11 @@
   });
   /** The long-term totals hold something (they show with Game.log off too). */
   const usageHeld = $derived(held(telemetry.usage?.usage));
+  const savedRuns = $derived(v.savedRuns);
   const statsShown = $derived(gamelogOn || savedSessions > 0 || missionsOn || savedRuns > 0 || usageHeld);
-  /** The long-term totals' revision: read again when it moves (the away block and the Stats tab). */
-  const usageRev = $derived(telemetry.gamelog?.usage_rev ?? null);
-  $effect(() => {
-    telemetry.usageChanged(usageRev);
-  });
-
-  // ---- Away (package D) ----------------------------------------------------------------------
-  /** A slow clock for "the game is closed" (the log's age) and "for how long". */
-  let awayNow = $state(Date.now());
-  $effect(() => {
-    const t = setInterval(() => (awayNow = Date.now()), 15_000);
-    return () => clearInterval(t);
-  });
-  const awayKind = $derived(
-    inReplay
-      ? null
-      : awayView({
-          context: telemetry.context,
-          place: missionsOn ? (missionsView?.place ?? null) : null,
-          gamelog: gamelogOn ? telemetry.gamelog : null,
-          liveFrame: connected && hasFrame,
-          now: awayNow,
-        }),
-  );
-  // The run history's counts: on open, when its revision moves (a run ended, a Clear) and when
-  // you go away; a primitive key, so no reload loop.
-  const historyKey = $derived(historyReadKey(missionsRev, awayKind));
-  $effect(() => {
-    void historyKey;
-    let alive = true;
-    telemetryApi
-      .missionHistory()
-      .then((h) => {
-        if (!alive) return;
-        const c = historyCounts(h);
-        savedRuns = c.runs;
-        savedComplete = c.complete;
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  });
-  const away = $derived.by(() => {
-    const k = awayKind;
-    if (k === null || k === 'arena' || !awayShown(k, { phase, hero, inShip })) return null;
-    const since = k === 'closed' ? (telemetry.gamelog?.log_written_ms ?? null) : telemetry.context?.since != null ? telemetry.context.since * 1000 : null;
-    const block = awayBlock(k, {
-      since_ms: since,
-      summary: missionsOn ? (missionsView?.summary ?? null) : null,
-      wallet: missionsOn ? (missionsView?.wallet ?? null) : null,
-      stints: telemetry.sessions?.items ?? null,
-      complete: savedComplete,
-      usage: telemetry.usage?.usage ?? null,
-      now: awayNow,
-    });
-    return { kind: k, block };
-  });
-  const arena = $derived(awayKind === 'arena' ? (missionsView?.summary.arena ?? null) : null);
+  const usageRev = $derived(v.usageRev);
+  const away = $derived(v.away);
+  const arena = $derived(v.arena);
 </script>
 
 {#if !st?.settings.enabled}
@@ -416,7 +278,7 @@
       {:else if tab === 'actions'}
         {#if showActions}<ActionsPanel raw={frame?.raw ?? null} {connected} />{/if}
       {:else if tab === 'missions'}
-        {#if card('missions')}<MissionsPanel bind:historyRev={missionsRev} bind:openCount={openContracts} onsession={() => showTab('events')} />{/if}
+        {#if card('missions')}<MissionsPanel bind:historyRev={v.missionsRev} bind:openCount={v.openContracts} onsession={() => showTab('events')} />{/if}
       {:else if tab === 'events'}
         {#if card('missions')}
           <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
@@ -439,7 +301,7 @@
             </div>
           {/if}
           {#if missionsOn || savedRuns > 0}
-            <MissionStatsPanel historyRev={missionsOn ? missionsRev : null} onruns={(c) => ((savedRuns = c.runs), (savedComplete = c.complete))} />
+            <MissionStatsPanel historyRev={missionsOn ? v.missionsRev : null} onruns={(c) => ((v.savedRuns = c.runs), (v.savedComplete = c.complete))} />
           {/if}
           {#if gamelogOn || savedSessions > 0}
             <SessionsPanel current={telemetry.gamelog?.stint ?? null} rev={telemetry.gamelog?.sessions_rev ?? null} reading={sessionsOn} />
