@@ -1605,6 +1605,9 @@ impl RelayHost {
             );
             return Some((Status::Off, 0));
         }
+        // Consumed as soon as a watcher holds it: a spawn that panics never leaves it to the
+        // next publisher, whose watcher would then share it.
+        s.epoch = epoch;
         let config = PublisherConfig {
             relay: p.relay.clone(),
             room: p.room,
@@ -1621,7 +1624,6 @@ impl RelayHost {
         if let Some(v) = &s.session {
             port.set_session(v.clone());
         }
-        s.epoch = epoch;
         s.status = port.status();
         s.frames_sent = 0;
         s.refresh_tried = false;
