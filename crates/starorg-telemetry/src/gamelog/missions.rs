@@ -690,6 +690,9 @@ pub struct MissionsState {
     last_t: Option<i64>,
     /// [`Self::game_closed`] ran and no line came since.
     closed: bool,
+    /// The log time this session left the PU or a match (menu, disconnect): the play time's
+    /// end while at the menu. Cleared by a new session.
+    left_ms: Option<i64>,
     /// The last live frame's `game.debug` values and when they came (wall ms).
     net: Option<(health::ServerNet, i64)>,
     version: u64,
@@ -866,6 +869,7 @@ impl MissionsState {
         self.active.clear();
         self.shared = None;
         self.place = MissionPlace::Menu;
+        self.left_ms = None;
         self.session = MissionSession::default();
         self.summary.new_session();
         self.wallet.reset();
@@ -973,8 +977,11 @@ impl MissionsState {
             .collect();
         // To now while the game runs; to the log's last line once it is closed (or without a
         // clock).
+        // At the menu after a leave, to the leave.
         let end = if self.closed {
             self.last_t
+        } else if self.place == MissionPlace::Menu && self.left_ms.is_some() {
+            self.left_ms
         } else {
             now_ms.or(self.last_t)
         };
@@ -1030,7 +1037,7 @@ impl MissionsState {
     /// menu, so the server health reads `unknown` (unless a drop is in its window). True when
     /// something changed.
     pub fn game_closed(&mut self) -> bool {
-        let changed = self.leave();
+        let changed = self.leave(None);
         self.closed = true;
         if changed {
             self.version += 1;
@@ -1057,6 +1064,7 @@ impl MissionsState {
             counts: MissionCounts::default(),
             visit_touched: 0,
         };
+        self.left_ms = None;
         self.summary.new_session();
         self.wallet.new_session();
     }
@@ -1064,8 +1072,12 @@ impl MissionsState {
     /// Back at the menu, disconnected, or off to a match: open contracts are dropped without
     /// a run (no result, no cooldown). If the game still has one after a rejoin, it logs the
     /// markers again and the row comes back.
-    fn leave(&mut self) -> bool {
+    /// `t`: the leave's log time (the play time ends there; none: the last line read).
+    fn leave(&mut self, t: Option<i64>) -> bool {
         let changed = self.place != MissionPlace::Menu || !self.active.is_empty();
+        if self.place != MissionPlace::Menu {
+            self.left_ms = t.or(self.last_t);
+        }
         self.place = MissionPlace::Menu;
         self.active.clear();
         self.summary.left();
@@ -1073,7 +1085,7 @@ impl MissionsState {
     }
 
     fn enter_arena(&mut self, t: Option<i64>) {
-        self.leave();
+        self.leave(t);
         self.new_session(t);
         self.place = MissionPlace::Arena;
         self.summary.arena(t);
@@ -1131,12 +1143,12 @@ impl MissionsState {
                 }
                 true
             }
-            EventKind::SessionSystem if detail == "Main menu" => self.leave(),
-            EventKind::SessionLeave | EventKind::SessionDisconnect => self.leave(),
+            EventKind::SessionSystem if detail == "Main menu" => self.leave(t),
+            EventKind::SessionLeave | EventKind::SessionDisconnect => self.leave(t),
             EventKind::SessionDropped => {
                 self.session.counts.dropped += 1;
                 self.health.dropped(t);
-                self.leave();
+                self.leave(t);
                 self.summary.dropped(t, detail);
                 true
             }

@@ -419,6 +419,26 @@ fn the_play_time_ends_at_the_last_line_once_the_game_is_closed() {
 }
 
 #[test]
+fn the_play_time_ends_at_the_leave_while_at_the_menu() {
+    let (mut log, m) = reader();
+    fold(
+        &mut log,
+        &[
+            started(0),
+            join(60, "pub_euw1b_1_010"),
+            loading(660, "Frontend_Main", "Frontend_Main"),
+        ],
+    );
+    assert_eq!(m.view(at(7860)).summary.play_s, Some(600.0));
+    // A disconnect ends it as well.
+    fold(&mut log, &[join(8000, "pub_euw1b_1_011"), dropped(8300)]);
+    assert_eq!(m.view(at(9999)).summary.play_s, Some(300.0));
+    // Back on the PU: to now again.
+    fold(&mut log, &[join(10_000, "pub_euw1b_1_012")]);
+    assert_eq!(m.view(at(10_120)).summary.play_s, Some(120.0));
+}
+
+#[test]
 fn an_arena_loading_screen_names_the_mode_and_the_map() {
     let (mut log, m) = reader();
     fold(
