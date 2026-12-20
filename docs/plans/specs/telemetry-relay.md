@@ -216,7 +216,12 @@ must be checked before anything ships, because the relay already emits this name
   A publisher whose watcher thread cannot be started is stopped at once with a warning, never
   left running unwatched (changed 2026-12-19). Every stream feed carries its telemetry session; anything of a session already ended is
   dropped under the host's lock. Shutdown at app exit is terminal, and a publisher stopped
-  while connecting never sends its hello. Each write of `config.toml` or the relay keyring
+  while connecting never sends its hello: dropping the publisher closes its hello gate and
+  waits (at most 2 s) for a hello already on its way, so once the drop returns no hello goes
+  out (changed 2026-12-19). A pasted token or a browser sign-in of another account stops a
+  running publisher before its keyring write, and the Live telemetry switch is read back from
+  `config.toml` one caller at a time (`RelayHost::sync_telemetry_on`), so racing telemetry
+  configures never leave the host on with the switch saved off (changed 2026-12-19). Each write of `config.toml` or the relay keyring
   entries runs with its reconcile as one step under the host's reconciling lock (a reconcile in
   flight never acts on a token or switch it read before the write). Stop sharing, Sign out, a
   save with no group or without the door, and Live telemetry off drop the publisher at once,

@@ -212,7 +212,7 @@ pub fn run() {
                     let _ = handle.emit(contract::relay::RELAY_EVENT, e);
                 },
             ));
-            b.relay_host().set_telemetry_on(b.relay_telemetry_on());
+            b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
         }
         // The telemetry bridge's stream with the screen closed (off by default): starts here
         // only when Live telemetry and the bridge switch were both left on. Off the start-up

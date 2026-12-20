@@ -56,6 +56,76 @@ const WELCOME_TIMEOUT: Duration = Duration::from_secs(15);
 const LOBBY_TIMEOUT: Duration = Duration::from_secs(11 * 60);
 /// Largest message accepted from the relay (it sends 64 KB at most).
 const MAX_INBOUND: usize = 1 << 20;
+/// How long dropping a [`Publisher`] waits for a hello already on its way.
+const HELLO_WAIT: Duration = Duration::from_secs(2);
+
+/// The hello's commit point, shared by the task and its [`Publisher`]. The task sends a hello
+/// only after it marked it as on its way under the lock with the publisher not closed; dropping
+/// the handle closes it under the same lock, then waits for a hello on its way (at most
+/// [`HELLO_WAIT`]). So once the drop returns no hello goes out: a stop that lands between the
+/// connect and the hello either comes first (no hello) or waits for the hello to be out.
+#[derive(Default)]
+pub(crate) struct HelloGate {
+    state: std::sync::Mutex<HelloState>,
+    done: std::sync::Condvar,
+}
+
+#[derive(Default)]
+struct HelloState {
+    closed: bool,
+    sending: bool,
+}
+
+/// A hello on its way ([`HelloGate::begin`]); dropping it says it is out (or failed).
+pub(crate) struct Sending<'a>(&'a HelloGate);
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        self.0.lock().sending = false;
+        self.0.done.notify_all();
+    }
+}
+
+impl HelloGate {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HelloState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A hello may go now; `None`: closed.
+    fn begin(&self) -> Option<Sending<'_>> {
+        let mut s = self.lock();
+        if s.closed {
+            return None;
+        }
+        s.sending = true;
+        Some(Sending(self))
+    }
+
+    /// No hello starts from now on.
+    fn shut(&self) {
+        self.lock().closed = true;
+    }
+
+    /// [`Self::shut`], then wait for a hello on its way (at most `wait`).
+    fn close(&self, wait: Duration) {
+        let deadline = std::time::Instant::now() + wait;
+        let mut s = self.lock();
+        s.closed = true;
+        while s.sending {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            s = self
+                .done
+                .wait_timeout(s, left)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
+        }
+    }
+}
 
 /// Where and how to publish. The token is passed separately and can be replaced.
 #[derive(Debug, Clone)]
@@ -147,12 +217,20 @@ impl Inputs {
     }
 }
 
-/// Handle to the publisher task. Dropping it stops the task (the socket is closed).
+/// Handle to the publisher task. Dropping it stops the task (the socket is closed); once the
+/// drop returns no hello goes out ([`HelloGate`]).
 pub struct Publisher {
     tx: watch::Sender<Inputs>,
     status: watch::Receiver<Status>,
     sent: Arc<AtomicU64>,
-    task: tokio::task::JoinHandle<()>,
+    task: Option<tokio::task::JoinHandle<()>>,
+    gate: Arc<HelloGate>,
+}
+
+impl Drop for Publisher {
+    fn drop(&mut self) {
+        self.gate.close(HELLO_WAIT);
+    }
 }
 
 impl Publisher {
@@ -169,21 +247,35 @@ impl Publisher {
         token: ClientToken,
         selection: Selection,
     ) -> Self {
+        Self::spawn_with(rt, config, token, selection, |relay| async move {
+            connect(&relay).await
+        })
+    }
+
+    /// [`Self::spawn_on`] over `open` (tests: channels instead of a socket).
+    pub(crate) fn spawn_with<L, F, Fut>(
+        rt: &tokio::runtime::Handle,
+        config: PublisherConfig,
+        token: ClientToken,
+        selection: Selection,
+        open: F,
+    ) -> Self
+    where
+        L: Link + Send + 'static,
+        F: FnMut(RelayAddress) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<L, String>> + Send + 'static,
+    {
         let (tx, rx) = watch::channel(Inputs::new(token, selection));
         let (status_tx, status) = watch::channel(Status::Off);
         let sent = Arc::new(AtomicU64::new(0));
-        let task = rt.spawn(run(
-            config,
-            rx,
-            status_tx,
-            sent.clone(),
-            |relay| async move { connect(&relay).await },
-        ));
+        let gate = Arc::new(HelloGate::default());
+        let task = rt.spawn(run(config, rx, status_tx, sent.clone(), gate.clone(), open));
         Self {
             tx,
             status,
             sent,
-            task,
+            task: Some(task),
+            gate,
         }
     }
 
@@ -251,9 +343,13 @@ impl Publisher {
     }
 
     /// Close the socket and wait for the task to end.
-    pub async fn stop(self) {
+    pub async fn stop(mut self) {
         self.tx.send_modify(|i| i.stop = true);
-        let _ = self.task.await;
+        // No hello starts; one on its way is waited for with the task, not by blocking here.
+        self.gate.shut();
+        if let Some(task) = self.task.take() {
+            let _ = task.await;
+        }
     }
 }
 
@@ -406,6 +502,7 @@ async fn run<L, F, Fut>(
     mut rx: watch::Receiver<Inputs>,
     status: watch::Sender<Status>,
     sent: Arc<AtomicU64>,
+    gate: Arc<HelloGate>,
     mut open: F,
 ) where
     L: Link,
@@ -471,6 +568,7 @@ async fn run<L, F, Fut>(
                     &mut rx,
                     &status,
                     &sent,
+                    &gate,
                 )
                 .await
             }
@@ -614,6 +712,7 @@ async fn session<L: Link>(
     rx: &mut watch::Receiver<Inputs>,
     status: &watch::Sender<Status>,
     sent: &AtomicU64,
+    gate: &HelloGate,
 ) -> Outcome {
     // Stopped, a new token or nothing to send any more while connecting: no hello (it carries
     // the token, the room and its password or invite, and the member name).
@@ -624,7 +723,13 @@ async fn session<L: Link>(
         return o;
     }
     let hello = protocol::hello_json(token, &cfg.room, &cfg.door, cfg.member_name.as_deref());
-    if let Err(reason) = link.send(Out::Text(hello)).await {
+    // The commit point: a drop of the handle before it sends nothing, one after waits for it.
+    let Some(on_its_way) = gate.begin() else {
+        return Outcome::Stopped;
+    };
+    let said = link.send(Out::Text(hello)).await;
+    drop(on_its_way);
+    if let Err(reason) = said {
         return Outcome::Lost {
             reason,
             welcomed: false,
@@ -1232,7 +1337,17 @@ mod tests {
                 inp: inp_rx,
             };
             let sent = AtomicU64::new(0);
-            session(&mut link, &cfg, (&token, 0), &mut rx, &status_tx, &sent).await
+            let gate = HelloGate::default();
+            session(
+                &mut link,
+                &cfg,
+                (&token, 0),
+                &mut rx,
+                &status_tx,
+                &sent,
+                &gate,
+            )
+            .await
         });
         SessionRig {
             tx,
@@ -1319,15 +1434,22 @@ mod tests {
                 inp: inp_rx,
             },
         ));
-        let task = tokio::spawn(run(cfg, rx, status_tx, Arc::default(), move |_| {
-            let p = pending.take();
-            async move {
-                let (entered, release, link) = p.ok_or("one connection only")?;
-                entered.send(()).map_err(|_| "test gone")?;
-                let _ = release.await;
-                Ok(link)
-            }
-        }));
+        let task = tokio::spawn(run(
+            cfg,
+            rx,
+            status_tx,
+            Arc::default(),
+            Arc::default(),
+            move |_| {
+                let p = pending.take();
+                async move {
+                    let (entered, release, link) = p.ok_or("one connection only")?;
+                    entered.send(()).map_err(|_| "test gone")?;
+                    let _ = release.await;
+                    Ok(link)
+                }
+            },
+        ));
         entered.await.unwrap();
         assert_eq!(*status.borrow_and_update(), Status::Connecting);
         // The app drops the publisher (sharing stopped): the run ends with the connection
@@ -1342,6 +1464,81 @@ mod tests {
         let _ = release.send(());
         assert!(out.try_recv().is_err(), "the hello went out after the stop");
         drop(inp);
+    }
+
+    /// A link whose hello reports that it is on its way, then goes out only when released;
+    /// `out` is set once it went out.
+    struct SlowHello {
+        entered: Option<tokio::sync::oneshot::Sender<()>>,
+        release: Option<tokio::sync::oneshot::Receiver<()>>,
+        out: Arc<std::sync::atomic::AtomicBool>,
+        inp: mpsc::UnboundedReceiver<In>,
+    }
+
+    impl Link for SlowHello {
+        async fn send(&mut self, out: Out) -> Result<(), String> {
+            if let Out::Text(_) = out
+                && let (Some(entered), Some(release)) = (self.entered.take(), self.release.take())
+            {
+                let _ = entered.send(());
+                let _ = release.await;
+                self.out.store(true, Ordering::SeqCst);
+            }
+            Ok(())
+        }
+        async fn recv(&mut self) -> Option<In> {
+            self.inp.recv().await
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn once_a_dropped_publisher_returns_no_hello_goes_out() {
+        let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000))
+            .unwrap()
+            .for_relay(&relay);
+        let cfg = PublisherConfig {
+            relay,
+            room: "alpha".into(),
+            door: Door::Password(crate::Secret::new("pw")),
+            member_name: None,
+        };
+        let (entered_tx, entered) = tokio::sync::oneshot::channel();
+        let (release, release_rx) = tokio::sync::oneshot::channel();
+        let out = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (_inp, inp_rx) = mpsc::unbounded_channel();
+        let mut link = Some(SlowHello {
+            entered: Some(entered_tx),
+            release: Some(release_rx),
+            out: out.clone(),
+            inp: inp_rx,
+        });
+        let p = Publisher::spawn_with(
+            &tokio::runtime::Handle::current(),
+            cfg,
+            token,
+            Selection::none().with(Group::Pilot),
+            move |_| {
+                let l = link.take();
+                async move { l.ok_or_else(|| "one connection only".to_string()) }
+            },
+        );
+        // Connected, the hello on its way: the app stops sharing now.
+        entered.await.unwrap();
+        let seen = out.clone();
+        let dropped = std::thread::spawn(move || {
+            drop(p);
+            seen.load(Ordering::SeqCst)
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let _ = release.send(());
+        let out_at_return = tokio::task::spawn_blocking(move || dropped.join().unwrap())
+            .await
+            .unwrap();
+        assert!(
+            out_at_return,
+            "the drop returned with the hello still to go out"
+        );
     }
 
     #[tokio::test(start_paused = true)]

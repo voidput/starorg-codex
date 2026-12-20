@@ -632,6 +632,8 @@ struct Inner {
     emit: Mutex<Option<RelayEmit>>,
     /// One reconcile at a time.
     reconciling: Mutex<()>,
+    /// One read-and-note of the Live telemetry switch at a time ([`RelayHost::sync_telemetry_on`]).
+    telemetry_switch: Mutex<()>,
     /// A `starorg-codex://relay/join` link waiting for the user's confirm dialog
     /// ([`crate::deeplink`]). Held only; nothing here acts on it.
     links: crate::deeplink::PendingLinks,
@@ -702,6 +704,18 @@ fn turns_sharing_off(prefs: &RelayPrefs, j: &starorg_relay::JoinRequest) -> bool
 
 /// Why a publisher stopped for new settings.
 const SETTINGS_CHANGED: &str = "the relay settings changed";
+
+/// Why a publisher stopped for a sign-in of another account.
+const ACCOUNT_CHANGED: &str = "the relay sign-in changed to another account";
+
+/// Whether `a` and `b` are the same relay account (the `sub` claim of both, read; never a
+/// decision about access, only whether a running publisher may keep sending meanwhile).
+fn same_account(a: &ClientToken, b: &ClientToken) -> bool {
+    match (a.claims(), b.claims()) {
+        (Some(x), Some(y)) => !x.sub.is_empty() && x.sub == y.sub,
+        _ => false,
+    }
+}
 
 /// Saving `after` (and `password`, when one is given) over `before` changes where or what is
 /// shared beyond adding to it: another relay, room or name in the room, a new room password,
@@ -776,6 +790,7 @@ impl RelayHost {
                 }),
                 emit: Mutex::new(None),
                 reconciling: Mutex::new(()),
+                telemetry_switch: Mutex::new(()),
                 links: crate::deeplink::PendingLinks::default(),
                 secrets: Mutex::new(SecretCache::default()),
                 #[cfg(test)]
@@ -856,20 +871,26 @@ impl RelayHost {
     /// Off stops at once, under the state lock: not after a reconcile in flight, which may wait
     /// in a keyring unlock prompt for as long as the user leaves it open.
     pub fn set_telemetry_on(&self, on: bool) {
-        if on {
-            self.note_telemetry_on(true);
-        } else {
-            let stopped = {
-                let mut s = self.state();
-                if s.telemetry_on {
-                    s.telemetry_on = false;
-                    s.inputs += 1;
-                }
-                self.stop_locked(&mut s, RelayBlock::TelemetryOff.describe())
-            };
-            if stopped {
-                self.emit(Status::Off, 0);
+        self.sync_telemetry_on(|| on);
+    }
+
+    /// [`Self::set_telemetry_on`] with the switch as `read` finds it saved now. Each caller
+    /// reads it after its own save, and one at a time with what it changes here: of two
+    /// configures racing (one on, one off), the last to get here reads the last save, so the
+    /// host never stays on with the switch saved off.
+    pub fn sync_telemetry_on(&self, read: impl FnOnce() -> bool) {
+        let stopped = {
+            let _one = lock(&self.inner.telemetry_switch);
+            let on = read();
+            let mut s = self.state();
+            if s.telemetry_on != on {
+                s.telemetry_on = on;
+                s.inputs += 1;
             }
+            !on && self.stop_locked(&mut s, RelayBlock::TelemetryOff.describe())
+        };
+        if stopped {
+            self.emit(Status::Off, 0);
         }
         self.reconcile();
     }
@@ -1443,6 +1464,22 @@ impl RelayHost {
             drop(hold);
             out
         })
+    }
+
+    /// [`Self::change`] for a write that keeps `token`: a publisher running as another account
+    /// (or one that cannot be told) is stopped before the wait ([`Self::change_stopping`]), so
+    /// it never keeps sending as the old account while the write sits in a keyring prompt.
+    fn change_for<T>(&self, token: &ClientToken, write: impl FnOnce() -> T) -> T {
+        let other = self
+            .state()
+            .run
+            .as_ref()
+            .is_some_and(|r| !same_account(&r.token, token));
+        if other {
+            self.change_stopping(ACCOUNT_CHANGED, write)
+        } else {
+            self.change(write)
+        }
     }
 
     /// [`Self::reconcile`] with the reconciling lock held (`_one`).
@@ -2193,7 +2230,7 @@ impl RelayHost {
         };
         let out = match res {
             // Kept and acted on in one step ([`Self::change`]).
-            Ok(grant) => self.change(|| {
+            Ok(grant) => self.change_for(&grant.token.clone(), || {
                 let out = match self
                     .store_token_if(&grant.token, &relay, true, |c, _| c.token_writes == writes)
                 {
@@ -2253,7 +2290,7 @@ impl RelayHost {
             ));
         }
         let token = token.for_relay(&relay);
-        self.change(|| {
+        self.change_for(&token, || {
             self.store_token(&token, &relay)?;
             let mut s = self.state();
             s.signin_error = None;

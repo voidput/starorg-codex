@@ -2885,3 +2885,78 @@ fn a_publisher_whose_watcher_cannot_start_is_stopped_at_once() {
     h.reconcile();
     assert!(h.is_running());
 }
+
+/// A client token of another account than [`TOKEN`] (synthetic, expires in 2100).
+const OTHER_ACCOUNT: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyMDAwMDAwMDAwMDAwMDAwMDIiLCJuYW1lIjoiT3RoZXIgUGlsb3QiLCJpYXQiOjEsImV4cCI6NDEwMjQ0NDgwMCwiYXV0aCI6MSwidHlwIjoiY2xpZW50In0.c3ludGhldGljLW90aGVyLWFjY291bnQ";
+
+#[test]
+fn a_token_of_another_account_never_waits_behind_a_keyring_prompt_with_the_old_one_sending() {
+    let (h, relay, tokens, _, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    // The next keyring read is held in its unlock prompt; a token of another account is
+    // pasted meanwhile.
+    lock(&h.inner.secrets).token = None;
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let paste = std::thread::spawn(move || {
+        me.paste_token(RelayTokenRequest {
+            token: OTHER_ACCOUNT.into(),
+        })
+    });
+    prompt.recv().unwrap();
+    assert!(
+        !h.is_running(),
+        "still sending as the old account behind the keyring prompt"
+    );
+    answer.send(()).unwrap();
+    paste.join().unwrap().unwrap();
+    let (_, addr, now) = running(&h);
+    assert!(now == ClientToken::parse(OTHER_ACCOUNT).unwrap().for_relay(&addr));
+    // A token of the same account keeps the publisher (no restart).
+    let spawned = relay.seen().spawned;
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    let before = relay.seen().spawned;
+    assert!(before > spawned, "another account again: restarted");
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert_eq!(relay.seen().spawned, before, "same account: restarted");
+    assert!(h.is_running());
+}
+
+#[test]
+fn racing_live_telemetry_switches_end_as_the_switch_is_saved() {
+    let (h, _relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    // A configure that saved "on" reads it back; a configure that saves "off" lands meanwhile.
+    let saved_on = Arc::new(AtomicBool::new(true));
+    let (read_tx, read) = std::sync::mpsc::channel();
+    let (go_tx, go) = std::sync::mpsc::channel::<()>();
+    let (me, cfg) = (h.clone(), saved_on.clone());
+    let on = std::thread::spawn(move || {
+        me.sync_telemetry_on(|| {
+            let v = cfg.load(Ordering::SeqCst);
+            read_tx.send(()).unwrap();
+            go.recv().unwrap();
+            v
+        })
+    });
+    read.recv().unwrap();
+    saved_on.store(false, Ordering::SeqCst);
+    let (me, cfg) = (h.clone(), saved_on.clone());
+    let off = std::thread::spawn(move || me.sync_telemetry_on(|| cfg.load(Ordering::SeqCst)));
+    settle();
+    go_tx.send(()).unwrap();
+    on.join().unwrap();
+    off.join().unwrap();
+    assert!(!h.state().telemetry_on, "on, with the switch saved off");
+    assert!(!h.is_running());
+}
