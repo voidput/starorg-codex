@@ -558,7 +558,10 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
         .iter()
         .find(|a| a.id == StorageAreaId::TelemetrySessions)
         .unwrap();
-    assert!(!sessions.in_cache && sessions.files == 1);
+    assert!(
+        !sessions.in_cache && sessions.files == 2,
+        "the join history and the long-term totals beside it"
+    );
     let missions = s
         .areas
         .iter()

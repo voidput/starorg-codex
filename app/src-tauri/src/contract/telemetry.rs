@@ -29,7 +29,9 @@
 //!   twice a second. "People" (another switch, off) adds the handles Game.log names, memory
 //!   only; `telemetry_people_clear` forgets them. "Shard history" (another switch, off) keeps
 //!   the shards joined in a file in the data folder and reads `logbackups/` in;
-//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good.
+//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good. Beside it,
+//!   `telemetry_usage` serves the long-term totals (menu and arena time, launches, seat time
+//!   and flights per ship; package D), kept with the same switch and emptied by the same Clear.
 //!   "Missions" (another switch, off) follows the contracts Game.log names;
 //!   `telemetry_missions` reads them (no mission id, handle or wallet balance in it; with a
 //!   live stream it carries the session's wallet changes and contract payouts, memory only).
@@ -310,6 +312,19 @@ pub struct TelemetrySessions {
     pub revision: u64,
     /// `logbackups/` files still to read in while the reader runs.
     pub backfill_pending: u32,
+    /// The file could not be read or written.
+    pub error: Option<String>,
+}
+
+/// The long-term totals ("Shard history"; `usage.json` beside the join history): no player
+/// name, balance, amount or shard id.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TelemetryUsage {
+    pub usage: starorg_telemetry::gamelog::usage::Usage,
+    /// The file (shown only; `None` on the mock: memory only).
+    pub path: Option<String>,
+    /// Bumped at every write and Clear (the Game.log view carries it as `usage_rev`).
+    pub revision: u64,
     /// The file could not be read or written.
     pub error: Option<String>,
 }
@@ -813,6 +828,11 @@ pub trait TelemetryBackend {
     }
     /// After a Clear: Settings > Storage and help measures again, Activity notes it (real backend).
     fn telemetry_sessions_cleared(&self) {}
+    /// The long-term totals (works with the reader off too; counted only with "Shard history"
+    /// on, from the game's own Game.log and live frames).
+    fn telemetry_usage(&self) -> CmdResult<TelemetryUsage> {
+        Ok(self.telemetry_host().usage_view())
+    }
     /// The contracts Game.log names, open and finished (`None` while the reader does not run
     /// or "Missions" is off). The view is memory only; open contracts with no end line for 12 hours are
     /// dropped on read. Its `wallet` holds the session's wallet changes and payouts from live
@@ -1158,6 +1178,7 @@ telemetry_commands! {
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
     telemetry_sessions_clear() -> TelemetrySessions;
+    telemetry_usage() -> TelemetryUsage;
     telemetry_missions() -> Option<MissionsView>;
     telemetry_mission_history() -> TelemetryMissionHistory;
     telemetry_mission_history_clear() -> TelemetryMissionHistory;
@@ -1221,6 +1242,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_people_clear",
     "telemetry_sessions",
     "telemetry_sessions_clear",
+    "telemetry_usage",
     "telemetry_missions",
     "telemetry_mission_history",
     "telemetry_mission_history_clear",

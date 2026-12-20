@@ -14,6 +14,8 @@
 //! - **Missions** ([`missions`], its own switch): contracts accepted, shared and finished, a
 //!   [`LineHook`] over the same lines; the runs that end go to a capped file
 //!   ([`missions::store`]) through the host. The game's mission id never leaves that module.
+//! - **Usage** ([`usage`]): time at the menu and in Arena Commander, launches, matches and
+//!   flights, for the long-term totals the host keeps with the join history.
 //!
 //! All of it is the game's unofficial debug logging: formats change between patches, and a
 //! line we do not recognise is skipped. [`tail::Tail`] follows the file (only new bytes, a
@@ -27,6 +29,7 @@ pub mod session;
 pub mod signals;
 pub mod stints;
 pub mod tail;
+pub mod usage;
 
 #[cfg(test)]
 mod tests;
@@ -149,6 +152,9 @@ pub struct GameLogView {
     /// The join history's revision (the host's [`stints::Store`]): when it moves, the
     /// Sessions panel reads the list again. 0 from [`GameLog::view`].
     pub sessions_rev: u64,
+    /// The long-term totals' revision (the host's [`usage::Store`]): when it moves, the Stats
+    /// tab reads `telemetry_usage` again. 0 from [`GameLog::view`].
+    pub usage_rev: u64,
 }
 
 /// An event before it gets its number (what the session and signal folds return).
@@ -215,6 +221,7 @@ pub struct GameLog {
     signals: signals::SignalsState,
     people: Option<people::PeopleState>,
     stints: stints::Tracker,
+    usage: usage::LogTracker,
     events: VecDeque<LogEvent>,
     seq: u64,
     version: u64,
@@ -237,6 +244,7 @@ impl GameLog {
             signals: signals::SignalsState::default(),
             people: people.then(people::PeopleState::default),
             stints: stints::Tracker::default(),
+            usage: usage::LogTracker::default(),
             events: VecDeque::new(),
             seq: 0,
             version: 0,
@@ -283,6 +291,7 @@ impl GameLog {
     pub fn reset(&mut self) {
         // The old file ended: a stint still open on it ends with it.
         self.stints.end_log();
+        self.usage.end_log();
         self.session = session::SessionState::default();
         self.signals.reset_log();
         if let Some(p) = &mut self.people {
@@ -375,6 +384,7 @@ impl GameLog {
             self.last_t = t;
         }
         self.stints.saw(t);
+        self.usage.saw(t);
         // Before the session fold: a disconnect line's node belongs to the stint it ends.
         if let Some(h) = stints::node_hash(body) {
             self.stints.node(h, t);
@@ -403,6 +413,8 @@ impl GameLog {
             }
             self.version += 1;
             let kept = self.push(evs);
+            self.usage
+                .session(&kept, self.session.view().log_started.as_deref());
             if !kept.is_empty()
                 && let Some(h) = &mut self.hook
             {
@@ -410,12 +422,16 @@ impl GameLog {
             }
             return;
         }
+        if missions::is_join_match(body) {
+            self.usage.join_match(t);
+        }
         if let Some(h) = &mut self.hook {
             changed |= h.line(body, t, &OwnShipTest(&self.signals));
         }
         if let Some(evs) = self.signals.apply(body, t) {
             self.version += 1;
             let kept = self.push(evs);
+            self.usage.signal(&kept);
             if !kept.is_empty()
                 && let Some(h) = &mut self.hook
             {
@@ -440,6 +456,11 @@ impl GameLog {
         self.stints.drain()
     }
 
+    /// What the long-term totals gained since the last call ([`usage::LogTracker::drain`]).
+    pub fn drain_usage(&mut self) -> Vec<usage::Piece> {
+        self.usage.drain()
+    }
+
     pub fn view(&self, source: &str, found: bool, rotations: u32) -> GameLogView {
         GameLogView {
             source: source.into(),
@@ -453,6 +474,7 @@ impl GameLog {
             people: self.people.as_ref().map(people::PeopleState::view),
             stint: self.stints.current(),
             sessions_rev: 0,
+            usage_rev: 0,
         }
     }
 }

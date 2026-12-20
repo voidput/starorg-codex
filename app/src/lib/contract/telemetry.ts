@@ -522,6 +522,8 @@ export interface GameLogView {
   stint: TelemetryStint | null;
   /** The join history's revision: when it moves, read `telemetry_sessions` again. */
   sessions_rev: number;
+  /** The long-term totals' revision: when it moves, read `telemetry_usage` again. */
+  usage_rev: number;
 }
 
 /** Mirrors `starorg_telemetry::gamelog::LeftReason`. */
@@ -557,6 +559,40 @@ export interface TelemetrySessions {
   revision: number;
   /** logbackups files still to read in while the reader runs. */
   backfill_pending: number;
+  error: string | null;
+}
+
+/** Time in one ship class, in one role and seat (mirrors `gamelog::usage::ShipUse`). */
+export interface ShipUse {
+  /** The game's class name (`MOCK_Fighter`). */
+  class: string;
+  /** pilot | gunner | crew */
+  role: string;
+  /** The seat's label (`Copilot`); null when the frame gave none. */
+  seat: string | null;
+  seconds: number;
+  /** Times you left the pilot seat of this class (pilot rows only). */
+  flights: number;
+}
+
+/** The long-term totals (mirrors `gamelog::usage::Usage`): no player name, balance, amount or shard id. */
+export interface TelemetryUsageTotals {
+  /** When counting started, or the last Clear (Unix ms); null before anything was counted. */
+  since_ms: number | null;
+  /** Game starts seen by the live reader. */
+  launches: number;
+  menu_s: number;
+  arena_s: number;
+  arena_matches: number;
+  ships: ShipUse[];
+}
+
+/** `telemetry_usage`: the totals kept beside the join history ("Shard history", same Clear). */
+export interface TelemetryUsage {
+  usage: TelemetryUsageTotals;
+  /** The file (null on the mock: memory only). */
+  path: string | null;
+  revision: number;
   error: string | null;
 }
 
@@ -1103,6 +1139,7 @@ export interface TelemetryCommandMap {
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
   telemetry_sessions_clear: [Record<string, never>, TelemetrySessions];
+  telemetry_usage: [Record<string, never>, TelemetryUsage];
   telemetry_missions: [Record<string, never>, MissionsView | null];
   telemetry_mission_history: [Record<string, never>, TelemetryMissionHistory];
   telemetry_mission_history_clear: [Record<string, never>, TelemetryMissionHistory];
@@ -1134,6 +1171,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_usage',
   'telemetry_missions',
   'telemetry_mission_history',
   'telemetry_mission_history_clear',
@@ -1175,6 +1213,8 @@ export const telemetryApi = {
   /** The server and shard join history, newest first. */
   sessions: () => call('telemetry_sessions', none),
   clearSessions: () => call('telemetry_sessions_clear', none),
+  /** The long-term totals: menu and arena time, launches, seat time and flights per ship. */
+  usage: () => call('telemetry_usage', none),
   /** The contracts Game.log names (null while the reader does not run or "Missions" is off). */
   missions: () => call('telemetry_missions', none),
   /** The runs that ended, kept in the data folder, newest end first (works with the reader off). */

@@ -602,6 +602,11 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     assert!(v.items.is_empty() && v.backfill_pending == 0, "{v:?}");
     assert!(!dir.join("history.json").exists());
     f.backend.telemetry_stop().unwrap();
+    // Nor the long-term totals beside it (package D): they follow the same switch.
+    assert!(!dir.join("usage.json").exists());
+    let u = f.backend.telemetry_usage().unwrap();
+    assert_eq!(u.usage.launches, 0);
+    assert!(u.path.as_deref().is_some_and(|p| p.ends_with("usage.json")));
     // "Shard history", its own switch.
     s.sessions = true;
     f.configure(Some("PTU"), s).unwrap();
@@ -653,6 +658,16 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     );
     assert!(area(&f).bytes < a.bytes);
     assert!(f.backend.telemetry_sessions().unwrap().items.is_empty());
+    // The same Clear empties the totals and writes when they count from.
+    let u = f.backend.telemetry_usage().unwrap();
+    assert!(
+        u.usage.ships.is_empty() && u.usage.since_ms.is_some(),
+        "{u:?}"
+    );
+    let text = std::fs::read_to_string(dir.join("usage.json")).unwrap();
+    for bad in ["203.0.113", "ptu_euw1a", "TestPilot"] {
+        assert!(!text.contains(bad), "{bad} in {text}");
+    }
     // And stays cleared: the reader starts again and folds the same Game.log from its start,
     // and the backup shows up again under another name (as the live log does once rotated).
     std::fs::copy(

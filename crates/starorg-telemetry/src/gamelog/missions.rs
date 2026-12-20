@@ -280,6 +280,12 @@ const INVENTORY: &str = "<Player Inventory Request Complete> ";
 const MATCH: &str = "<Join Match> ";
 const PLACE: &str = "<RequestLocationInventory> ";
 
+/// A `<Join Match> ... type[<n>]` line (an Arena Commander match; sc-telemetry `missions.py`
+/// `match`), read by the long-term totals ([`super::usage`]) whatever the Missions switch. Pure.
+pub(crate) fn is_join_match(body: &str) -> bool {
+    body.contains(MATCH) && matches!(parse(body), Some(Line::JoinMatch))
+}
+
 /// One Game.log line body (time stamp cut off) -> the mission line it is, if any. Pure.
 fn parse(body: &str) -> Option<Line> {
     if let Some(i) = body.find(TOAST) {

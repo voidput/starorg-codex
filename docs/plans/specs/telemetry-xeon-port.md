@@ -598,19 +598,44 @@ New command `telemetry_usage` (Rust `TELEMETRY_COMMAND_NAMES`, TS `TELEMETRY_COM
 `TelemetryCommandMap`), answer `TelemetryUsage`. `GameLogView` gains `usage_rev: u64` so the
 Stats tab reloads when it moves (as `sessions_rev`).
 
+As built (differs from or adds to the plan above):
+- `ShipUse` and `Usage` live in `usage.rs`; `TelemetryUsage` sits in the app's contract
+  module beside `TelemetrySessions`.
+- The file also keeps, per log (its `Log started` text, at most 64), how far it counted
+  (`logs`), so reading the same Game.log again (the app restarted while the game runs) adds
+  nothing. No other log text is kept.
+- `since_ms` is set when the first thing is counted; nothing before it counts (the current
+  Game.log's earlier part included), and a Clear moves it to the time of the Clear.
+- `telemetry_usage` answers with the switch off too (as `telemetry_sessions`); only counting
+  needs "Shard history" on. Menu and arena time come from the channel's own Game.log only,
+  never the mock's synthetic lines.
+- The mock backend's storage row counts both files (`files: 2`).
+
 ### Derived rules
 
 - **Menu and arena time** (BR `_new_session`, `_enter_arena`, `_leave_pu`): a tracker over the
   session events, by log time: menu runs from `Log started` or a leave to the next join or
   arena entry; arena from an `EA_` loading screen (or `Join Match`) to the next leave or
   join. An interval open when the log ends is closed at the log's last line. One interval
-  longer than 24 h is dropped.
+  longer than 24 h is dropped. As built: the real `Log started` line has no time stamp, so
+  the launch and the menu start at the next time-stamped line; a disconnect line (expected
+  or dropped) also starts the menu; each `Join Match` is a new match, and an `EA_` screen
+  is one only when not already in a match; a shard change inside a match is not a join. The
+  live reader reports an open interval up to the last line read at every poll and the store
+  adds only the new part, so time shows while it runs; an interval that passes 24 h stops
+  adding (what it added before stays).
 - **Seat time** (BR `on_ship:644`): on each live frame (never the mock generator's own
   process time, never a replay), with a ship class and a mode of pilot, gunner or crew, add
   the time since the previous such frame when it is over 0 and at most 5 s, to the row
-  (class, role, seat label). Written at most once a minute and when the stream ends.
+  (class, role, seat label). Written at most once a minute and when the stream ends. As
+  built: the mode and class are the committed context's, the seat label package A's
+  `actor.seat`; a frame off a seat breaks the chain; menu and arena time are written on the
+  same once-a-minute rule.
 - **Flights**: one per `VehicleReleased` event (leaving the pilot seat), on the class's
-  pilot row (BR `pilot_end`).
+  pilot row (BR `pilot_end`). As built: the class is read back from the event's text
+  (`Left the pilot seat of <class>`, spaces back to underscores), so `EventData` does not
+  grow; the row is the class's pilot row with the most time, or a new pilot row without a
+  seat.
 - **Stats tab numbers** (pure TS, `missionStats` extended): time in the PU (existing, from
   stints), in arena and at the menu (usage); launches (usage); connections = stints whose
   predecessor in the same game start did not end with a shard change; shards and typical

@@ -415,6 +415,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
     let gamelog_ev = TelemetryEvent::gamelog(1, gamelog.clone());
     let fresh = MockBackend::default();
     let sessions = fresh.telemetry_sessions().unwrap();
+    let usage = fresh.telemetry_usage().unwrap();
     let sessions_cleared = fresh.telemetry_sessions_clear().unwrap();
     let (mission_history, mission_history_cleared) = mission_history_samples();
     let control_states = {
@@ -452,6 +453,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_control_states", json!(control_states)),
         ("telemetry_sessions", json!(sessions)),
         ("telemetry_sessions_clear", json!(sessions_cleared)),
+        ("telemetry_usage", json!(usage)),
         ("telemetry_missions", json!(Some(missions_sample()))),
         (
             "telemetry_missions_joined",
@@ -1201,6 +1203,41 @@ fn the_join_history_lists_newest_first_clears_and_is_counted_by_storage() {
     let cleared = b.telemetry_sessions_clear().unwrap();
     assert!(cleared.items.is_empty());
     assert!(cleared.revision > v.revision);
+    assert_eq!(area(&b).bytes, 0);
+}
+
+#[test]
+fn the_long_term_totals_are_seeded_cleared_with_the_join_history_and_counted_by_storage() {
+    let b = MockBackend::default();
+    let area = |b: &MockBackend| {
+        b.storage_status()
+            .unwrap()
+            .areas
+            .into_iter()
+            .find(|a| a.id == StorageAreaId::TelemetrySessions)
+            .unwrap()
+    };
+    let with_both = area(&b);
+    let u = b.telemetry_usage().unwrap();
+    assert!(u.path.is_none(), "memory only on the mock");
+    assert_eq!((u.usage.launches, u.usage.arena_matches), (14, 3));
+    assert_eq!(u.usage.ships.len(), 4);
+    let json = serde_json::to_string(&u).unwrap();
+    for bad in ["balance", "auec", "TestPilot", "shard"] {
+        assert!(!json.contains(bad), "{bad} in {json}");
+    }
+    // The storage row counts the totals beside the join history.
+    let sessions_only = {
+        let s = b.telemetry_sessions().unwrap();
+        serde_json::to_vec(&s.items).unwrap().len() as u64
+    };
+    assert!(with_both.bytes > sessions_only, "{with_both:?}");
+    // One Clear empties both and counting starts again from then.
+    b.telemetry_sessions_clear().unwrap();
+    let after = b.telemetry_usage().unwrap();
+    assert!(after.usage.ships.is_empty() && after.usage.launches == 0);
+    assert!(after.usage.since_ms > u.usage.since_ms);
+    assert!(after.revision > u.revision);
     assert_eq!(area(&b).bytes, 0);
 }
 

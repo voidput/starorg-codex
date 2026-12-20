@@ -30208,8 +30208,8 @@
         "path": "/synthetic/data/telemetry/recordings"
       },
       {
-        "bytes": 1350,
-        "files": 1,
+        "bytes": 1815,
+        "files": 2,
         "id": "telemetry-sessions",
         "in_cache": false,
         "label": "Live telemetry session history",
@@ -30239,7 +30239,7 @@
     "cache_bytes": 90884000,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 131101350
+    "total_bytes": 131101815
   },
   "storage_status": {
     "areas": [
@@ -30300,8 +30300,8 @@
         "path": "/synthetic/data/telemetry/recordings"
       },
       {
-        "bytes": 1350,
-        "files": 1,
+        "bytes": 1815,
+        "files": 2,
         "id": "telemetry-sessions",
         "in_cache": false,
         "label": "Live telemetry session history",
@@ -30331,7 +30331,7 @@
     "cache_bytes": 138884000,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
-    "total_bytes": 179101350
+    "total_bytes": 179101815
   },
   "string_detail": {
     "also_used_by": [],
@@ -35457,7 +35457,8 @@
           "Stanton"
         ],
         "uptime_s": null
-      }
+      },
+      "usage_rev": 0
     },
     "replay": null,
     "session": 1,
@@ -35837,7 +35838,8 @@
         "Stanton"
       ],
       "uptime_s": null
-    }
+    },
+    "usage_rev": 0
   },
   "telemetry_history": {
     "capacity": 600,
@@ -37752,6 +37754,48 @@
     "refused": {
       "message": "this action needs a confirmation",
       "reason": "needs_confirm"
+    }
+  },
+  "telemetry_usage": {
+    "error": null,
+    "path": null,
+    "revision": 1,
+    "usage": {
+      "arena_matches": 3,
+      "arena_s": 2700.0,
+      "launches": 14,
+      "menu_s": 7500.0,
+      "ships": [
+        {
+          "class": "MOCK_Fighter",
+          "flights": 9,
+          "role": "pilot",
+          "seat": "Pilot",
+          "seconds": 22200.0
+        },
+        {
+          "class": "MOCK_Hauler",
+          "flights": 2,
+          "role": "pilot",
+          "seat": "Pilot",
+          "seconds": 10800.0
+        },
+        {
+          "class": "MOCK_Hauler",
+          "flights": 0,
+          "role": "crew",
+          "seat": "Copilot",
+          "seconds": 2400.0
+        },
+        {
+          "class": "MOCK_Gunship",
+          "flights": 0,
+          "role": "gunner",
+          "seat": "Turret Top",
+          "seconds": 1500.0
+        }
+      ],
+      "since_ms": 1792414600000
     }
   },
   "uex_token_status": {

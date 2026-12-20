@@ -121,11 +121,40 @@ pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
     rows
 }
 
-/// The mock backend's host: recordings and the join history in memory, seeded.
+/// Synthetic long-term totals (fixed times, fake ship classes, for the samples): counted since
+/// 30 days before the last seeded stay, 14 launches, 2 h 5 m at the menu, 45 m of Arena
+/// Commander in 3 matches, and four seat rows.
+pub fn seed_usage() -> starorg_telemetry::gamelog::usage::Usage {
+    use starorg_telemetry::gamelog::usage::{ShipUse, Usage};
+    let row = |class: &str, role: &str, seat: Option<&str>, mins: f64, flights: u32| ShipUse {
+        class: class.into(),
+        role: role.into(),
+        seat: seat.map(str::to_owned),
+        seconds: mins * 60.0,
+        flights,
+    };
+    Usage {
+        since_ms: Some(1_795_006_600_000 - 30 * 86_400_000),
+        launches: 14,
+        menu_s: 125.0 * 60.0,
+        arena_s: 45.0 * 60.0,
+        arena_matches: 3,
+        ships: vec![
+            row("MOCK_Fighter", "pilot", Some("Pilot"), 370.0, 9),
+            row("MOCK_Hauler", "pilot", Some("Pilot"), 180.0, 2),
+            row("MOCK_Hauler", "crew", Some("Copilot"), 40.0, 0),
+            row("MOCK_Gunship", "gunner", Some("Turret Top"), 25.0, 0),
+        ],
+    }
+}
+
+/// The mock backend's host: recordings, the join history and the long-term totals in memory,
+/// seeded.
 pub fn mock_host() -> TelemetryHost {
     let h = TelemetryHost::default();
     h.seed_mock_recordings(seed_recordings());
     h.seed_mock_sessions(seed_sessions());
+    h.seed_mock_usage(seed_usage());
     h
 }
 

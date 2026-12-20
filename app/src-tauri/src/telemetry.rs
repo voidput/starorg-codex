@@ -81,6 +81,7 @@ use starorg_telemetry::gamelog::missions::farm::{self, ReadyStage, ReadyTracker}
 use starorg_telemetry::gamelog::missions::store::{self as mission_store, RunStore};
 use starorg_telemetry::gamelog::missions::{MissionRun, MissionsView, SharedMissions};
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
+use starorg_telemetry::gamelog::usage::{self, Store as UsageStore};
 use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
 use starorg_telemetry::history::{History, HistoryView};
 use starorg_telemetry::live::{self, LinkStatus, LiveEvent, LiveOptions};
@@ -210,9 +211,10 @@ struct GameLogShared {
 }
 
 impl GameLogShared {
-    fn view(&self, sessions_rev: u64) -> GameLogView {
+    fn view(&self, sessions_rev: u64, usage_rev: u64) -> GameLogView {
         let mut v = self.log.view(self.source, self.found, self.rotations);
         v.sessions_rev = sessions_rev;
+        v.usage_rev = usage_rev;
         v
     }
 }
@@ -619,6 +621,8 @@ pub struct TelemetryHost {
     rec: Arc<Mutex<RecSlot>>,
     /// The server and shard join history (a file in the data folder; memory on the mock).
     sessions: Arc<Mutex<Store>>,
+    /// The long-term totals beside it (`usage.json`; same switch and Clear, package D).
+    usage: Arc<Mutex<UsageStore>>,
     /// The mission run history ("Missions"; a file in the data folder, memory on the mock).
     mission_runs: Arc<Mutex<RunStore>>,
     /// The latest frame (live or replay), when it came and the replay session it came from
@@ -857,6 +861,7 @@ impl TelemetryHost {
             state: Arc::default(),
             history: Arc::default(),
             rec: Arc::new(Mutex::new(RecSlot::new(recordings))),
+            usage: Arc::new(Mutex::new(UsageStore::new(sessions.clone()))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
             mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
@@ -1033,6 +1038,8 @@ impl TelemetryHost {
         // A new stream starts with a baseline, never with what the last one saw.
         r.alerts.engine.reset();
         r.context = LiveContext::default();
+        // The old stream's seat time is written; the next one starts its own clock.
+        lock(&self.usage).end_stream();
         if let Some(g) = r.gamelog.take() {
             g.stop();
         }
@@ -1061,7 +1068,7 @@ impl TelemetryHost {
     /// also goes into the history, with "Record sessions" on and the screen attached the
     /// recording, and through the alerts (none while Notifications is Off).
     fn forward(&self, session: u64, ev: LiveEvent) -> bool {
-        let (meta, alerts, context, live_game, sink) = {
+        let meta = {
             let mut r = lock(&self.state);
             if r.session != session {
                 return false;
@@ -1113,8 +1120,39 @@ impl TelemetryHost {
             }
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
-            ((channel, key), alerts, context, live_game, r.sink.clone())
+            // Seat time (package D): frames of the game itself with "Shard history" on; never
+            // the mock generator, never a replay (it does not come through here).
+            let seat = match &ev {
+                LiveEvent::Frame(f)
+                    if live_game && r.gamelog.as_ref().is_some_and(|g| g.sessions) =>
+                {
+                    Some((
+                        f.received_ms as i64,
+                        usage::seat_key(
+                            context.ship.as_deref(),
+                            context.mode.as_str(),
+                            f.snapshot.actor.seat.as_deref(),
+                        ),
+                    ))
+                }
+                _ => None,
+            };
+            (
+                (channel, key),
+                alerts,
+                context,
+                live_game,
+                r.sink.clone(),
+                seat,
+            )
         };
+        let (meta, alerts, context, live_game, sink, seat) = meta;
+        // Outside the state lock (the reader thread takes the usage lock on its own).
+        if let Some((at, key)) = seat {
+            let mut u = lock(&self.usage);
+            u.frame(at, key);
+            u.tick(now_ms() as i64);
+        }
         // Outside the state lock: a stop or a new stream may land before this feed; the relay
         // then drops it ([`RelayTap`]).
         if live_game {
@@ -1364,10 +1402,29 @@ impl TelemetryHost {
     }
 
     /// Forget the whole join history for good: no stint that joined before now comes back
-    /// when a log is read again (backups read stay read).
+    /// when a log is read again (backups read stay read). The long-term totals beside it go
+    /// too (they count again from now).
     pub fn clear_sessions(&self) -> crate::contract::telemetry::TelemetrySessions {
-        lock(&self.sessions).clear(now_ms() as i64);
+        let now = now_ms() as i64;
+        lock(&self.sessions).clear(now);
+        lock(&self.usage).clear(now);
         self.sessions_view()
+    }
+
+    /// Synthetic long-term totals (the mock backend; ignored with a folder).
+    pub fn seed_mock_usage(&self, u: usage::Usage) {
+        lock(&self.usage).seed(u);
+    }
+
+    /// The long-term totals (`telemetry_usage`; works with the reader off too).
+    pub fn usage_view(&self) -> crate::contract::telemetry::TelemetryUsage {
+        let mut u = lock(&self.usage);
+        crate::contract::telemetry::TelemetryUsage {
+            usage: u.usage(),
+            path: u.path().map(|p| p.display().to_string()),
+            revision: u.revision,
+            error: u.error.clone(),
+        }
     }
 
     /// The mission run history, newest end first (works with the reader off too).
@@ -1412,14 +1469,16 @@ impl TelemetryHost {
         lock(&self.mission_runs).usage()
     }
 
-    /// The history file and its size (the mock's Storage row).
+    /// The history file and the totals file beside it, and their size (the mock's Storage row).
     pub fn sessions_usage(&self) -> (u64, u64) {
-        let mut s = lock(&self.sessions);
-        let rows = s.rows();
-        if rows.is_empty() {
-            return (0, 0);
+        let rows = lock(&self.sessions).rows();
+        let totals = lock(&self.usage).bytes();
+        let (mut bytes, mut files) = (totals, u64::from(totals > 0));
+        if !rows.is_empty() {
+            bytes += serde_json::to_vec(&rows).map_or(0, |v| v.len() as u64);
+            files += 1;
         }
-        (serde_json::to_vec(&rows).map_or(0, |v| v.len() as u64), 1)
+        (bytes, files)
     }
 
     /// The graphs' history since the caller's last answer.
@@ -1596,6 +1655,7 @@ impl TelemetryHost {
         }
         self.relay_feed(r.session, RelayFeed::Ended);
         lock(&self.rec).close(r.session);
+        lock(&self.usage).end_stream();
         if let Some(g) = r.gamelog.take() {
             g.stop();
         }
@@ -1693,7 +1753,8 @@ impl TelemetryHost {
             let now = now_ms() as f64 / 1000.0;
             let context = stale_context(&mut r, now).unwrap_or_else(|| r.context.tracker.view());
             let rev = lock(&self.sessions).revision;
-            let gamelog = r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev));
+            let urev = lock(&self.usage).revision;
+            let gamelog = r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev, urev));
             (r.session, r.link.clone(), context, gamelog)
         };
         sink(TelemetryEvent {
@@ -2045,6 +2106,7 @@ impl TelemetryHost {
         let session = r.session;
         let state = self.state.clone();
         let store = self.sessions.clone();
+        let use_store = self.usage.clone();
         let runs = self.mission_runs.clone();
         let relay = self.relay.clone();
         let hub = self.hub.clone();
@@ -2054,8 +2116,8 @@ impl TelemetryHost {
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
-                    &state, &sh, &st, session, src, people, sessions, fl, &store, &runs, &relay,
-                    &hub, &inputs,
+                    &state, &sh, &st, session, src, people, sessions, fl, &store, &use_store,
+                    &runs, &relay, &hub, &inputs,
                 )
             });
         if started.is_ok() {
@@ -2076,7 +2138,10 @@ impl TelemetryHost {
     /// ("Shard history" on), shard stints that end go to the join history, and one chunk of a
     /// `logbackups/` file is read in per poll until the newest backups are all in; without it
     /// nothing is written and no backup is opened. With `missions` (the fold, "Missions" on),
-    /// the runs that ended go to the mission run history `runs` once per poll.
+    /// the runs that ended go to the mission run history `runs` once per poll. With
+    /// `sessions` and the channel's own Game.log (never the synthetic lines), menu and arena
+    /// time, launches, matches and flights go to the long-term totals `usage` (written at most
+    /// once a minute, and when the reader stops).
     #[allow(clippy::too_many_arguments)]
     fn run_gamelog(
         state: &Mutex<Running>,
@@ -2088,12 +2153,21 @@ impl TelemetryHost {
         sessions: bool,
         missions: Option<SharedMissions>,
         store: &Mutex<Store>,
+        usage: &Mutex<UsageStore>,
         runs: &Mutex<RunStore>,
         relay: &Mutex<Option<RelayTap>>,
         hub: &BridgeHub,
         inputs: &Mutex<FarmInputs>,
     ) {
         let now = || now_ms() as i64;
+        // However the reader ends, what the totals gained is written.
+        struct FlushUsage<'a>(&'a Mutex<UsageStore>);
+        impl Drop for FlushUsage<'_> {
+            fn drop(&mut self) {
+                lock(self.0).flush();
+            }
+        }
+        let _flush = FlushUsage(usage);
         let mut tail = match &source {
             GameLogSource::Channel(dir) => Some(gamelog::tail::Tail::for_channel(dir)),
             GameLogSource::Mock => None,
@@ -2127,7 +2201,7 @@ impl TelemetryHost {
             g.log.end_poll(now());
             g.found = true;
         }
-        let mut sent: Option<(u64, u64)> = None;
+        let mut sent: Option<(u64, u64, u64)> = None;
         // The newest event seen by the event rules.
         let mut last_seq = 0u64;
         let mut last_emit: Option<Instant> = None;
@@ -2161,6 +2235,13 @@ impl TelemetryHost {
                     false
                 }
             };
+            // The long-term totals (dropped with Shard history off, and for the mock's lines).
+            let pieces = lock(shared).log.drain_usage();
+            if sessions && matches!(source, GameLogSource::Channel(_)) {
+                let mut u = lock(usage);
+                u.apply(pieces, now());
+                u.tick(now());
+            }
             // Ended stints into the history (dropped with Shard history off); then one chunk of
             // a backup (file IO unlocked).
             let ended = lock(shared).log.drain_stints();
@@ -2222,11 +2303,12 @@ impl TelemetryHost {
                 }
             }
             let rev = lock(store).revision;
+            let urev = lock(usage).revision;
             let due = last_emit.is_none_or(|t| t.elapsed() >= GAMELOG_EMIT);
             let view = {
                 let g = lock(shared);
-                let v = (g.log.version(), rev);
-                (due && sent != Some(v)).then(|| (v, g.view(rev)))
+                let v = (g.log.version(), rev, urev);
+                (due && sent != Some(v)).then(|| (v, g.view(rev, urev)))
             };
             if let Some((v, view)) = view {
                 // New events through the event rules (an old one, of a log read from its
@@ -2346,8 +2428,9 @@ impl TelemetryHost {
     /// What the Game.log reader holds now (`None` while it does not run).
     pub fn gamelog_view(&self) -> Option<GameLogView> {
         let rev = lock(&self.sessions).revision;
+        let urev = lock(&self.usage).revision;
         let r = lock(&self.state);
-        r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev))
+        r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev, urev))
     }
 
     /// What the missions fold holds now, its stale open contracts dropped first (`None` while
@@ -2423,11 +2506,12 @@ impl TelemetryHost {
     /// lines naming you are still not listed).
     pub fn clear_people(&self) -> Option<GameLogView> {
         let rev = lock(&self.sessions).revision;
+        let urev = lock(&self.usage).revision;
         let r = lock(&self.state);
         r.gamelog.as_ref().map(|g| {
             let mut s = lock(&g.shared);
             s.log.clear_people();
-            s.view(rev)
+            s.view(rev, urev)
         })
     }
 
@@ -2955,6 +3039,88 @@ mod tests {
         );
         assert!(found.is_empty(), "{found:?}");
         host.stop();
+    }
+
+    /// A frame of a fake ship with you in its pilot seat, `received_ms` as given.
+    fn seated(seq: u64, received_ms: u64) -> LiveEvent {
+        let raw = serde_json::json!({
+            "vehicle": {"state": {"class_name": "MOCK_Fighter", "type": "VEHICLE_TYPE_SPACESHIP"}},
+            "actor": {"state": {"crew_role": "ACTOR_CREW_ROLE_PILOT",
+                "seat_name": "MOCK_Fighter_Seat_Pilot_000000000001"}}
+        });
+        LiveEvent::Frame(Box::new(Frame {
+            seq,
+            received_ms,
+            snapshot: Snapshot::from_json(&raw),
+            raw,
+        }))
+    }
+
+    fn seat_seconds(host: &TelemetryHost) -> f64 {
+        host.usage_view()
+            .usage
+            .ships
+            .iter()
+            .map(|s| s.seconds)
+            .sum()
+    }
+
+    #[test]
+    fn seat_time_comes_from_the_games_own_frames_with_shard_history_on_only() {
+        let t0 = now_ms();
+        let host = TelemetryHost::default();
+        let sink = quiet();
+        let s = host.test_live_game(target("LIVE"), &sink);
+        // "Shard history" off: nothing is counted.
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, false);
+        for i in 0..4 {
+            assert!(host.test_forward(&sink, s, seated(i, t0 + i * 1000)));
+        }
+        host.stop();
+        assert_eq!(seat_seconds(&host), 0.0);
+        // On: each gap of a second goes to the pilot seat's row.
+        let s = host.test_live_game(target("LIVE"), &sink);
+        host.set_gamelog(Some(GameLogSource::Mock), false, true, false);
+        for i in 0..4 {
+            assert!(host.test_forward(&sink, s, seated(i, t0 + i * 1000)));
+        }
+        host.stop();
+        let u = host.usage_view().usage;
+        assert_eq!(u.ships.len(), 1, "{:?}", u.ships);
+        let row = &u.ships[0];
+        assert_eq!(
+            (row.class.as_str(), row.role.as_str(), row.seat.as_deref()),
+            ("MOCK_Fighter", "pilot", Some("Pilot"))
+        );
+        assert_eq!(row.seconds, 3.0);
+        assert!(host.usage_view().revision > 0, "the stream's end writes");
+        // The mock's synthetic Game.log adds no menu or arena time and no launch.
+        assert_eq!((u.launches, u.menu_s, u.arena_s), (0, 0.0, 0.0));
+        // A Clear empties it with the join history.
+        host.clear_sessions();
+        assert_eq!(seat_seconds(&host), 0.0);
+    }
+
+    #[test]
+    fn the_mock_stream_and_a_replay_add_no_seat_time() {
+        let host = TelemetryHost::default();
+        host.set_caps(fast_caps());
+        host.set_record(true);
+        host.start_mock(target("PTU"), quiet());
+        host.set_gamelog(Some(GameLogSource::Mock), false, true, false);
+        until("frames recorded", || {
+            host.recordings().first().and_then(|r| r.duration_ms) >= Some(300)
+        });
+        host.stop();
+        assert_eq!(seat_seconds(&host), 0.0, "the mock generator's time");
+        // A replay's frames never go through the live path.
+        let name = host.recordings()[0].name.clone();
+        let (sink, rx) = channel();
+        host.start_replay(&name, sink).unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        host.stop();
+        assert_eq!(seat_seconds(&host), 0.0, "a replay's time");
     }
 
     #[test]
