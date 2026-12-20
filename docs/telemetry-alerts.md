@@ -130,7 +130,9 @@ Notes on the table:
   every 2 s ([missions](telemetry-missions.md)) and reports each farmed contract's cooldown
   once when it is certainly back: past its latest time ("Contract is back: ..."), or past its
   earliest when no latest is known ("Contract may be back (estimate): ..."). The first check
-  after the reader starts only takes note, and nothing fires while the farm is quiet. The
+  after the reader starts only takes note, and so does the first after a long Game.log or the
+  older logs have been read in, after a new Game.log and after new cooldown timers (so a
+  cooldown that ended long ago never fires); nothing fires while the farm is quiet. The
   name is game data's title or the contract's debug name, never the toast's title.
 
 ## Kept different from sc-telemetry on purpose

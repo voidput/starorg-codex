@@ -93,7 +93,8 @@ On the Live telemetry page (section `missions` of `sectionPlan`, on the Missions
   `ServerPanel.svelte` (Server) above `EventsPanel.svelte`, fed by the screen's own
   `telemetry_missions` poll (2 s on this tab). `MissionsView.summary`
   (`gamelog::missions::summary`, memory only): `play_s` (to now, to the log's last line once
-  the game is closed), `rate_h` (net per hour from 15 minutes), shards, disconnects, deaths
+  the game is closed, to the leave's log time while at the menu after a leave or
+  disconnect), `rate_h` (net per hour from 15 minutes), shards, disconnects, deaths
   (a corpse list then your respawn: `EventData::Respawned { died }`), blueprints (toast
   `Received Blueprint:`; names distinct, newest 3), own ships lost (level 2 or more) or
   disabled (level 1) from `EventData::VehicleDestroyed`, the last `RequestLocationInventory`
