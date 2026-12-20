@@ -53,3 +53,7 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 - [ ] Package C: session card, timeline and server values on the Session tab ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Package D: long-term totals, ships flown, the away view ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Owner: answer the spec's three open questions (tab rename, shard instance hash, `usage.json` switch) ([#103](https://github.com/voidput/starorg-codex/pull/103))
+
+Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md))
+
+- [ ] Second window for the Corsair Xeneon Edge, opened from the Live telemetry page ([#104](https://github.com/voidput/starorg-codex/issues/104)); owner: check it on the real panel (touch, fullscreen, Wayland placement)
