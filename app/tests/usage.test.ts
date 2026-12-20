@@ -224,6 +224,13 @@ test('the Sessions card says its Clear empties the Play time and Ships totals to
   assert.match(read('ShipsPanel.svelte'), /Clear on the Sessions card empties them/);
 });
 
+test('the away card announces its state only, not the duration that moves every 15 s', () => {
+  const src = readFileSync(new URL('../src/components/telemetry/AwayCard.svelte', import.meta.url), 'utf8');
+  const markup = src.slice(src.indexOf('</script>'));
+  assert.equal(markup.match(/aria-live/g)?.length, 1, 'one live region');
+  assert.match(markup, /<div role="status" aria-live="polite"><h2[^>]*>\{block\.title\}<\/h2><\/div>/);
+});
+
 test('the arena chip: mode and map, this match\'s deaths and ships lost', () => {
   assert.equal(arenaChip(null), null);
   assert.deepEqual(arenaChip({ mode: 'Mock Mode', map: 'Mock Arena', since_ms: NOW, deaths: 1, ships_lost: 2 }), { text: 'Arena Commander: Mock Mode · Mock Arena', counts: '1 death, 2 ships lost' });

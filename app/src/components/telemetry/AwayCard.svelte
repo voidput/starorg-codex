@@ -5,6 +5,7 @@
    * state in words and for how long, the last session's played time and net when known, four
    * long-term numbers (time in the PU, sessions, contracts completed, most flown ship; "unknown"
    * when not known, never 0) and "Open Stats". The texts come from `awayBlock` (lib/usage.ts).
+   * Only the title is a live region: the duration changes every 15 s and is not announced.
    */
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -20,10 +21,11 @@
   const Icon = $derived(icon[kind]);
 </script>
 
-<div class="tactical-grid grid min-h-[200px] items-center gap-5 rounded-[inherit] px-5 py-5 @min-[860px]/tele:grid-cols-[3fr_2fr]" role="status" aria-live="polite">
+<div class="tactical-grid grid min-h-[200px] items-center gap-5 rounded-[inherit] px-5 py-5 @min-[860px]/tele:grid-cols-[3fr_2fr]">
   <div class="grid content-center justify-items-start gap-2">
     <Icon class={cn('text-muted-foreground size-7', kind === 'loading' && 'motion-safe:animate-spin')} aria-hidden="true" />
-    <h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold">{block.title}</h2>
+    <!-- Only the state is announced: "For 5m 15s" moves every 15 s and would repeat the block. -->
+    <div role="status" aria-live="polite"><h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold">{block.title}</h2></div>
     <p class="text-muted-foreground text-[13px]">{block.since ?? 'Since when: unknown'}</p>
     {#if block.last.length}
       <p class="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px]">
