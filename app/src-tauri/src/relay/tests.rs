@@ -771,7 +771,7 @@ impl TokenStore for CountingStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         self.inner.delete(slot)
     }
 }
@@ -799,7 +799,7 @@ impl TokenStore for GatedStore {
         }
         r
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         let r = self.inner.delete(slot);
         if slot == Slot::RelayToken {
             self.delete_token.pass();
@@ -1168,7 +1168,7 @@ impl TokenStore for HalfDeleteStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         self.inner.delete(slot)?;
         Err("token file: permission denied".into())
     }
@@ -1209,7 +1209,7 @@ impl TokenStore for KeepingStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         self.deletes.fetch_add(1, Ordering::SeqCst);
         if self.refuse.load(Ordering::SeqCst) {
             return Err("keyring: platform failure: no reply".into());
@@ -2253,7 +2253,7 @@ impl TokenStore for LockedStore {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         if self.locked.load(Ordering::SeqCst) {
             return Err("keyring: the item is locked (synthetic)".into());
         }
@@ -2343,6 +2343,210 @@ fn a_sign_out_over_an_unread_token_removes_every_let_in() {
     assert_eq!(relay.seen().spawned, 0);
 }
 
+/// A keyring that counts as absent for now (no session bus): reads as nothing, and a delete
+/// answers done, while what it holds (another session's keyring) stays.
+#[derive(Default)]
+struct AbsentKeyring {
+    inner: crate::tokens::MemoryStore,
+    absent: AtomicBool,
+}
+
+impl TokenStore for AbsentKeyring {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        if self.absent.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
+        if self.absent.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+#[test]
+fn a_sign_out_whose_token_read_as_nothing_removes_every_let_in() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(AbsentKeyring::default());
+    // An earlier Sign out marked every relay; the other relay was signed in to again since.
+    let marks = Arc::new(MemorySignedOut(Mutex::new(vec![
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{}", origin_of(OTHER)),
+    ])));
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The keyring holds the other relay's token but counts as absent: the status reads
+    // nothing, and the delete answers done.
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    tokens.absent.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in);
+    h.sign_out().unwrap();
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    assert!(
+        !m.iter().any(|m| m.starts_with(LET_IN)),
+        "a let-in survived: {m:?}"
+    );
+    // The keyring answers again, Retry, Settings switched to the other relay, every
+    // condition there.
+    tokens.absent.store(false, Ordering::SeqCst);
+    h.retry();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
+    assert!(!s.sign_in.signed_in, "Sign out undone for the let-in relay");
+    assert!(!h.is_running(), "sharing on a token signed out of");
+    assert_eq!(relay.seen().spawned, 0);
+}
+
+/// A keyring for [`crate::tokens::KeyringOrFile`] that does not answer while `quiet` and
+/// counts as absent then (no session bus: every call fails as "no keyring service"), while
+/// what it holds stays for when it answers again.
+#[derive(Default)]
+struct QuietKeyring {
+    kept: Mutex<Vec<(Slot, String)>>,
+    quiet: AtomicBool,
+}
+
+impl QuietKeyring {
+    fn no_service() -> keyring::Error {
+        keyring::Error::PlatformFailure("no session bus (synthetic)".into())
+    }
+}
+
+impl crate::tokens::Keyring for QuietKeyring {
+    fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
+        if self.quiet.load(Ordering::SeqCst) {
+            return Err(Self::no_service());
+        }
+        lock(&self.kept)
+            .iter()
+            .find(|(s, _)| *s == slot)
+            .map(|(_, v)| v.clone())
+            .ok_or(keyring::Error::NoEntry)
+    }
+    fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
+        if self.quiet.load(Ordering::SeqCst) {
+            return Err(Self::no_service());
+        }
+        let mut kept = lock(&self.kept);
+        kept.retain(|(s, _)| *s != slot);
+        kept.push((slot, secret.to_string()));
+        Ok(())
+    }
+    fn delete(&self, slot: Slot) -> Result<(), keyring::Error> {
+        if self.quiet.load(Ordering::SeqCst) {
+            return Err(Self::no_service());
+        }
+        lock(&self.kept).retain(|(s, _)| *s != slot);
+        Ok(())
+    }
+    fn absent(&self, err: &keyring::Error) -> bool {
+        self.quiet.load(Ordering::SeqCst) && matches!(err, keyring::Error::PlatformFailure(_))
+    }
+}
+
+#[test]
+fn a_sign_out_over_a_token_read_from_the_file_removes_every_let_in() {
+    let relay = FakeRelay::default();
+    let t = tempfile::tempdir().unwrap();
+    let keyring = Arc::new(QuietKeyring::default());
+    let store = Arc::new(crate::tokens::KeyringOrFile::with_keyring(
+        t.path().join("starorg-tokens"),
+        keyring.clone(),
+    ));
+    // The keyring holds the other relay's token but does not answer (counted absent); the
+    // file holds this relay's. Both relays were let in since a mark for every relay.
+    crate::tokens::Keyring::set(&*keyring, Slot::RelayToken, &token_record_for(OTHER)).unwrap();
+    keyring.quiet.store(true, Ordering::SeqCst);
+    let p = store.file_path(Slot::RelayToken);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, token_record_for(RELAY)).unwrap();
+    let marks = Arc::new(MemorySignedOut(Mutex::new(vec![
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{}", origin_of(OTHER)),
+        format!("{LET_IN}{}", origin_of(RELAY)),
+    ])));
+    let h = on(RelayDeps {
+        tokens: store.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(
+        h.status().sign_in.signed_in,
+        "the file's token is a sign-in"
+    );
+    // The delete answers done: the keyring counts as absent, the file is removed.
+    h.sign_out().expect("a clean sign-out");
+    assert!(!p.exists());
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    assert!(
+        !m.iter().any(|m| m.starts_with(LET_IN)),
+        "a let-in survived: {m:?}"
+    );
+    // The keyring answers again, Retry, Settings switched to the other relay, every
+    // condition there.
+    keyring.quiet.store(false, Ordering::SeqCst);
+    h.retry();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
+    assert!(!s.sign_in.signed_in, "Sign out undone for the let-in relay");
+    assert!(!h.is_running(), "sharing on a token signed out of");
+    assert_eq!(relay.seen().spawned, 0);
+    assert!(
+        crate::tokens::Keyring::get(&*keyring, Slot::RelayToken).is_err(),
+        "not removed once the keyring answered"
+    );
+}
+
+#[test]
+fn without_a_keyring_a_sign_in_after_a_sign_out_lets_its_relay_in_again() {
+    let (h, _t, store, marks) = over_keyring(false, false);
+    h.sign_out().expect("the file copy was all there was");
+    assert!(!h.is_running());
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    assert!(m.iter().any(|m| m == ORIGIN), "{m:?}");
+    // A new sign-in, kept in the file again: this relay is let in, the others stay out.
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert!(store.file_path(Slot::RelayToken).exists());
+    let m = lock(&marks.0).clone();
+    assert!(!m.iter().any(|m| m == ORIGIN), "{m:?}");
+    assert!(m.contains(&format!("{LET_IN}{ORIGIN}")), "{m:?}");
+    assert!(h.status().sign_in.signed_in);
+    // A restart reads it from the file: still a sign-in.
+    h.retry();
+    assert!(h.status().sign_in.signed_in);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.reconcile();
+    assert!(h.is_running(), "sharing again after the new sign-in");
+    // And signs out cleanly again.
+    h.sign_out().expect("signed out again");
+    assert!(!h.is_running());
+    assert!(!store.file_path(Slot::RelayToken).exists());
+    assert!(!h.status().sign_in.signed_in);
+}
+
 /// A [`crate::tokens::MemoryStore`] that notes the signed-out marks at each token delete.
 struct MarksAtDelete {
     inner: crate::tokens::MemoryStore,
@@ -2357,7 +2561,7 @@ impl TokenStore for MarksAtDelete {
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
         self.inner.set(slot, token)
     }
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), crate::tokens::DeleteError> {
         if slot == Slot::RelayToken {
             lock(&self.seen).push(lock(&self.marks.0).clone());
         }
@@ -2867,23 +3071,31 @@ fn a_commands_answer_is_never_checking_because_a_poll_held_the_secrets() {
 }
 
 #[test]
-fn a_publisher_whose_watcher_cannot_start_is_stopped_at_once() {
+fn a_publisher_whose_watcher_cannot_start_is_never_made() {
     let (h, relay, _) = host();
     h.inner.no_watcher.store(true, Ordering::SeqCst);
     ready(&h);
     h.reconcile();
-    assert!(relay.seen().spawned > 0, "never started");
+    assert_eq!(relay.seen().spawned, 0, "a publisher made unwatched");
     assert!(!h.is_running(), "a publisher runs unwatched");
     assert_eq!(h.status().publisher, Status::Off);
+    let log = h.take_log();
     assert!(
-        h.take_log()
-            .iter()
-            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not start the thread"))
+        log.iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not start the thread")),
+        "{log:?}"
     );
-    // The thread can be started again: the next change shares, watched.
-    h.inner.no_watcher.store(false, Ordering::SeqCst);
+    assert!(
+        !log.iter().any(|(_, m)| m.contains("sharing with")),
+        "logged as shared: {log:?}"
+    );
+    // Any reconcile tries again: once the thread can start, it shares, watched.
     h.reconcile();
+    assert_eq!(relay.seen().spawned, 0);
+    h.inner.no_watcher.store(false, Ordering::SeqCst);
+    h.retry();
     assert!(h.is_running());
+    assert_eq!(relay.seen().spawned, 1);
 }
 
 /// A client token of another account than [`TOKEN`] (synthetic, expires in 2100).

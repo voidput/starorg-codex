@@ -186,10 +186,13 @@ must be checked before anything ships, because the relay already emits this name
   answers `ServiceUnknown` for the Secret Service, or there is no session bus) count as gone,
   and the fallback file is deleted whatever the keyring answers. Sign out first writes a
   signed-out mark per relay origin (`RelayDeps::signed_out`, `relay-signed-out.json` in the
-  data folder, origins only; the kept token's relay and the one in Settings; `*` when the token
-  was never read, or when the delete fails on a token whose relay was not read, a refused read
-  reading as nothing): while it is set a token for that relay found in the keyring is ignored
-  and its delete is tried again at each keyring read (Retry, the next start; never at each
+  data folder, origins only), before the delete: the relay in Settings, and the kept token's
+  relay when it is positively known; whenever it is not (`RelayHost::forget_token`: the token
+  was never read, read as nothing, is not a record, or was read from or written to the
+  fallback file, which `KeyringOrFile::get` answers with when the keyring is empty or does not
+  answer while the keyring may still hold a token for another relay), `*`, every let-in
+  dropped (changed 2026-12-19). While a mark is set a token for that relay found in the
+  keyring is ignored and its delete is tried again at each keyring read (Retry, the next start; never at each
   status poll), and only when the marks were read: marks that cannot be read ignore the token
   and leave it. Only a new sign-in or pasted token clears it, for its own relay only, a renewal
   never: a `*` mark (also what marks that cannot be read count as) stays, with that relay let
@@ -202,8 +205,9 @@ must be checked before anything ships, because the relay already emits this name
   as far as the session can tell (a keyring it cannot reach, another session's or one counted
   absent without a session bus, may still hold it; changed 2026-12-19); when the keyring keeps
   it, Sign out says the sign-in may be used again after a restart and to remove it by hand.
-  Its errors name the places that kept the token (`tokens::kept_in`: the keyring, the app
-  folder or both; `delete_everywhere` reports every failed place).
+  Its errors name the places that kept the token (`tokens::DeleteError::kept_in`, a typed
+  `tokens::KeptIn`: the keyring, the app folder or both, never read back from the error text;
+  `delete_everywhere` reports every failed place).
   Sharing stops either way (changed 2026-12-19). The UI says "signed out, but the sign-in may
   still be on this computer" for such an answer, and while `sign_in.checking` is set it shows the
   sign-in and the door as being checked, never as missing.
@@ -213,8 +217,10 @@ must be checked before anything ships, because the relay already emits this name
   added as a condition: the relay refuses every hello without a password or invite. A lost link
   keeps sharing for 15 s; a stopped stream, a replay or the mock stops it at once (the mock and
   replays never reach the host). One renewal on `needs_sign_in` or 5 min before expiry.
-  A publisher whose watcher thread cannot be started is stopped at once with a warning, never
-  left running unwatched (changed 2026-12-19). Every stream feed carries its telemetry session; anything of a session already ended is
+  The watcher thread is started before the publisher (`apply_locked`, which consumes its epoch
+  as soon as it starts); when it cannot start, no publisher is made at all (no connection is
+  tried, nothing is logged as shared), the status is off with a warning, and sharing is tried
+  again at the next change, Retry included (changed 2026-12-19). Every stream feed carries its telemetry session; anything of a session already ended is
   dropped under the host's lock. Shutdown at app exit is terminal, and a publisher stopped
   while connecting never sends its hello: dropping the publisher closes its hello gate and
   waits (at most 2 s) for a hello already on its way; one still stuck in its send then is cut

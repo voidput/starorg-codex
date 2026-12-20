@@ -58,8 +58,75 @@ pub trait TokenStore: Send + Sync {
     fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String>;
     /// Returns where it was put.
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String>;
-    /// Gone from every place it could be.
-    fn delete(&self, slot: Slot) -> Result<(), String>;
+    /// Gone from every place it could be. Else where it may still be, and why.
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError>;
+}
+
+/// Where a failed [`TokenStore::delete`] may have left the secret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptIn {
+    /// The OS keyring.
+    Keyring,
+    /// The owner-only file in the app's config folder.
+    AppFolder,
+    /// Both.
+    KeyringAndAppFolder,
+    /// A store that does not say (tests, the browser mock): either.
+    Unknown,
+}
+
+impl KeptIn {
+    /// The place as the user is told it: `the keyring`, `the app folder`, ...
+    pub fn place(self) -> &'static str {
+        match self {
+            Self::Keyring => "the keyring",
+            Self::AppFolder => "the app folder",
+            Self::KeyringAndAppFolder => "the keyring and the app folder",
+            Self::Unknown => "the keyring or the app folder",
+        }
+    }
+}
+
+impl std::fmt::Display for KeptIn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.place())
+    }
+}
+
+/// A failed [`TokenStore::delete`]: where the secret may still be ([`KeptIn`], typed, never
+/// read back from the text) and what failed (`why`, never a secret).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteError {
+    pub kept_in: KeptIn,
+    pub why: String,
+}
+
+impl DeleteError {
+    pub fn new(kept_in: KeptIn, why: impl Into<String>) -> Self {
+        Self {
+            kept_in,
+            why: why.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for DeleteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
+/// A store that does not say where it failed: [`KeptIn::Unknown`].
+impl From<String> for DeleteError {
+    fn from(why: String) -> Self {
+        Self::new(KeptIn::Unknown, why)
+    }
+}
+
+impl From<&str> for DeleteError {
+    fn from(why: &str) -> Self {
+        Self::new(KeptIn::Unknown, why)
+    }
 }
 
 /// Owner-only files `<dir>/<slot>.token` (0600 in a 0700 folder on Unix; on Windows the
@@ -122,11 +189,14 @@ impl TokenStore for FileStore {
         Ok(TokenStoreKind::File)
     }
 
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError> {
         match std::fs::remove_file(self.path(slot)) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("token file: {e}")),
+            Err(e) => Err(DeleteError::new(
+                KeptIn::AppFolder,
+                format!("token file: {e}"),
+            )),
         }
     }
 }
@@ -275,7 +345,7 @@ impl TokenStore for KeyringOrFile {
         self.file.set(slot, token)
     }
 
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError> {
         let k = &self.keyring;
         delete_everywhere(
             || keyring_gone(k.delete(slot), || k.get(slot), |e| k.absent(e)),
@@ -287,31 +357,23 @@ impl TokenStore for KeyringOrFile {
 
 /// The delete of [`KeyringOrFile`]: the keyring entry (`keyring`), then the file, always both.
 /// A keyring that keeps the entry never leaves a fallback copy in the file behind. Every place
-/// that failed is in the error (`keyring: ...`, `token file: ...`; see [`kept_in`]).
+/// that failed is named in the error, as [`KeptIn`] (from which delete failed, never from its
+/// text) and in its text (`keyring: ...`, `token file: ...`).
 fn delete_everywhere(
     keyring: impl FnOnce() -> Result<(), String>,
     file: &FileStore,
     slot: Slot,
-) -> Result<(), String> {
+) -> Result<(), DeleteError> {
     let keyring = keyring();
     let file = file.delete(slot);
     match (keyring, file) {
         (Ok(()), Ok(())) => Ok(()),
-        (Err(k), Ok(())) => Err(k),
-        (Ok(()), Err(f)) => Err(f),
-        (Err(k), Err(f)) => Err(format!("{k}; {f}")),
-    }
-}
-
-/// Where a failed [`TokenStore::delete`] of [`KeyringOrFile`] may have left the secret, read
-/// from its error: `the keyring`, `the app folder` (the owner-only file), or both. An error
-/// that names neither (another store) may be either.
-pub fn kept_in(err: &str) -> &'static str {
-    match (err.contains("keyring:"), err.contains("token file:")) {
-        (true, false) => "the keyring",
-        (false, true) => "the app folder",
-        (true, true) => "the keyring and the app folder",
-        (false, false) => "the keyring or the app folder",
+        (Err(k), Ok(())) => Err(DeleteError::new(KeptIn::Keyring, k)),
+        (Ok(()), Err(f)) => Err(DeleteError::new(KeptIn::AppFolder, f.why)),
+        (Err(k), Err(f)) => Err(DeleteError::new(
+            KeptIn::KeyringAndAppFolder,
+            format!("{k}; {}", f.why),
+        )),
     }
 }
 
@@ -361,7 +423,7 @@ impl TokenStore for MemoryStore {
         Ok(TokenStoreKind::Keyring)
     }
 
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError> {
         self.0
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -591,6 +653,8 @@ mod tests {
             .set(Slot::Uex, "synthetic-fallback")
             .unwrap();
         let e = s.delete(Slot::Uex).unwrap_err();
+        assert_eq!(e.kept_in, KeptIn::Keyring);
+        let e = e.why;
         assert!(e.starts_with("keyring:"), "{e}");
         assert!(
             !e.contains("synthetic-kept") && !e.contains("synthetic-fallback"),
@@ -626,15 +690,29 @@ mod tests {
         )
         .unwrap_err();
         assert!(
-            e.contains("keyring:") && e.contains("token file:"),
+            e.why.contains("keyring:") && e.why.contains("token file:"),
             "a failure dropped: {e}"
         );
-        assert_eq!(kept_in(&e), "the keyring and the app folder");
+        assert_eq!(e.kept_in, KeptIn::KeyringAndAppFolder);
+        assert_eq!(e.kept_in.place(), "the keyring and the app folder");
         let e = delete_everywhere(|| Ok(()), &file, Slot::RelayToken).unwrap_err();
-        assert_eq!(kept_in(&e), "the app folder");
+        assert_eq!(e.kept_in, KeptIn::AppFolder);
+        assert_eq!(e.kept_in.place(), "the app folder");
         std::fs::remove_dir_all(file.path(Slot::RelayToken)).unwrap();
-        assert_eq!(kept_in("keyring: no reply"), "the keyring");
-        assert_eq!(kept_in("refused"), "the keyring or the app folder");
+        // The place comes from which delete failed, never from the words of its error: a
+        // keyring failure whose text happens to name a token file is the keyring alone.
+        let e = delete_everywhere(
+            || Err("keyring: the daemon said token file: busy".into()),
+            &file,
+            Slot::RelayToken,
+        )
+        .unwrap_err();
+        assert_eq!(e.kept_in, KeptIn::Keyring, "{e}");
+        assert_eq!(e.kept_in.place(), "the keyring");
+        assert_eq!(
+            DeleteError::from("refused").kept_in.place(),
+            "the keyring or the app folder"
+        );
         // Both gone: done.
         file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
         assert!(delete_everywhere(|| Ok(()), &file, Slot::RelayToken).is_ok());

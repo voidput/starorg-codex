@@ -107,7 +107,7 @@ impl RealBackend {
                 a.uex_token = None;
                 self.save_app_file(&a)?;
                 if let Err(e) = removed {
-                    let place = crate::tokens::kept_in(&e);
+                    let place = e.kept_in.place();
                     let msg = format!(
                         "UEX token no longer used, but it could not be removed from {place} ({e}); remove it there by hand"
                     );
