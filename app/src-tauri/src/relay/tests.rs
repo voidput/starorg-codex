@@ -2178,6 +2178,48 @@ fn a_sign_out_over_a_token_whose_relay_was_never_read_is_never_undone() {
     );
 }
 
+#[test]
+fn a_sign_out_over_an_unread_token_removes_every_let_in() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(LockedStore::default());
+    // An earlier Sign out marked every relay; the other relay was signed in to again since.
+    let marks = Arc::new(MemorySignedOut(Mutex::new(vec![
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{}", origin_of(OTHER)),
+    ])));
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The keyring holds the other relay's token, is locked (reads as nothing, refuses the
+    // delete), and Settings name this relay.
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    tokens.locked.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in);
+    assert!(h.sign_out().is_err());
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    assert!(
+        !m.iter().any(|m| m.starts_with(LET_IN)),
+        "a let-in survived: {m:?}"
+    );
+    // Unlocked, Retry, Settings switched to the other relay, every condition there.
+    tokens.locked.store(false, Ordering::SeqCst);
+    h.retry();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
+    assert!(!s.sign_in.signed_in, "Sign out undone for the let-in relay");
+    assert!(!h.is_running(), "sharing on a token signed out of");
+    assert_eq!(relay.seen().spawned, 0);
+}
+
 /// A [`crate::tokens::MemoryStore`] that notes the signed-out marks at each token delete.
 struct MarksAtDelete {
     inner: crate::tokens::MemoryStore,

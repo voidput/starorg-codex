@@ -1067,11 +1067,15 @@ impl RelayHost {
         }
         let mut saved = self.deps().signed_out.save(&marks);
         let deleted = self.deps().tokens.delete(Slot::RelayToken);
-        if deleted.is_err() && origin.is_none() && !marks.iter().any(|m| m == ANY_RELAY) {
+        if deleted.is_err() && origin.is_none() {
             // Kept, and which relay it is for was not read (a keyring that refused the read
-            // reads as nothing): it may be for any relay.
+            // reads as nothing): it may be for any relay, one let in since an earlier mark for
+            // every relay included. Every let-in goes with it.
+            let before = marks.clone();
             mark_out(&mut marks, ANY_RELAY);
-            saved = saved.and(self.deps().signed_out.save(&marks));
+            if marks != before {
+                saved = saved.and(self.deps().signed_out.save(&marks));
+            }
         }
         c.signed_out = Some(marks);
         c.token = deleted.is_ok().then_some(None);
