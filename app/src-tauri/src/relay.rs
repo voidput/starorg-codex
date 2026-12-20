@@ -37,7 +37,7 @@
 //! control at all.
 
 use crate::contract::relay::*;
-use crate::contract::types::{AppError, CmdResult, ErrorCode, LogLevel};
+use crate::contract::types::{AppError, CmdResult, ErrorCode, LogLevel, TokenStoreKind};
 use crate::telemetry::{RelayFeed, RelayTap};
 use crate::tokens::{Slot, TokenStore};
 use serde::{Deserialize, Serialize};
@@ -530,6 +530,10 @@ struct KeptToken {
 #[derive(Default)]
 struct SecretCache {
     token: Option<Option<Secret>>,
+    /// The token in [`Self::token`] came from the app folder's file, not the keyring (a
+    /// keyring with nothing in it, or one that did not answer: it may still hold a token for
+    /// another relay). Its relay is then not positively known to Sign out.
+    token_in_file: bool,
     door: Option<Option<Secret>>,
     /// Counts the writes and deletes of [`Slot::RelayToken`] (kept by [`RelayHost::retry`]):
     /// a sign-in whose exchange was in flight meanwhile (a Sign out, a pasted token) keeps
@@ -1077,12 +1081,11 @@ impl RelayHost {
         if let Some(v) = c.slot(slot).clone() {
             return v.filter(|raw| slot != Slot::RelayToken || !self.signed_out_of(c, raw));
         }
-        let v = self
-            .deps()
-            .tokens
-            .get(slot)
-            .ok()?
-            .map(|(raw, _)| Secret::new(raw));
+        let got = self.deps().tokens.get(slot).ok()?;
+        if slot == Slot::RelayToken {
+            c.token_in_file = matches!(got, Some((_, TokenStoreKind::File)));
+        }
+        let v = got.map(|(raw, _)| Secret::new(raw));
         if slot == Slot::RelayToken
             && let Some(raw) = &v
             && self.signed_out_of(c, raw)
@@ -1127,7 +1130,8 @@ impl RelayHost {
 
     /// Sign out's write: the relays signed out of are marked first (the token kept now, as
     /// last read, and the relay in Settings; every relay, every let-in gone, whenever the
-    /// token's relay is not known for sure: never read, read as nothing or not a record), then
+    /// token's relay is not positively known: never read, read as nothing, not a record, or
+    /// read from or written to the app folder's file rather than the keyring), then
     /// the token is removed from every place it may be. Marked in memory even when the marks
     /// cannot be saved. Never names a secret.
     fn forget_token(&self, prefs: &RelayPrefs) -> Result<Forgot, String> {
@@ -1137,18 +1141,20 @@ impl RelayHost {
         let mut c = lock(&self.inner.secrets);
         c.token_writes += 1;
         let mut marks = self.signed_out_marks(&mut c);
-        // The relay of the token kept now, when it was read and named one.
+        // The relay of the token kept now, when it was read from the keyring and named one.
         let origin = match &c.token {
-            Some(Some(raw)) => Self::parse_kept(raw).map(|k| k.origin),
+            Some(Some(raw)) if !c.token_in_file => Self::parse_kept(raw).map(|k| k.origin),
             _ => None,
         };
         match &origin {
             Some(o) => mark_out(&mut marks, o),
-            // Which relay a kept token is for is not known for sure: never read, read as
-            // nothing (a keyring that did not answer reads as the file's answer, and a delete
-            // there counts as done when the keyring counts as absent, while another session's
-            // keyring may still hold it), or not a record. It may be for any relay, one let in
-            // since an earlier mark for every relay included: every relay, every let-in gone.
+            // Which relay a kept token is for is not positively known: never read, read as
+            // nothing, not a record, or read from (or written to) the app folder's file. A
+            // keyring that did not answer reads as the file's answer, and a delete there counts
+            // as done when the keyring counts as absent, while the keyring (another session's,
+            // or this one's once it answers) may still hold a token for another relay. It may be
+            // for any relay, one let in since an earlier mark for every relay included: every
+            // relay, every let-in gone.
             None => mark_out(&mut marks, ANY_RELAY),
         }
         if let Ok(r) = RelayAddress::parse_setting(&prefs.address) {
@@ -1158,6 +1164,7 @@ impl RelayHost {
         let deleted = self.deps().tokens.delete(Slot::RelayToken);
         c.signed_out = Some(marks);
         c.token = deleted.is_ok().then_some(None);
+        c.token_in_file = false;
         Ok(match (deleted, saved) {
             (Ok(()), Ok(())) => Forgot::Gone,
             (Ok(()), Err(_)) => Forgot::GoneUnmarked,
@@ -1198,9 +1205,13 @@ impl RelayHost {
         if slot == Slot::RelayToken {
             c.token_writes += 1;
         }
-        let r = self.deps().tokens.set(slot, text).map(|_| ());
+        let r = self.deps().tokens.set(slot, text);
+        if slot == Slot::RelayToken {
+            // Written to the file: the keyring did not take it, and may hold another token.
+            c.token_in_file = matches!(r, Ok(TokenStoreKind::File));
+        }
         *c.slot(slot) = r.is_ok().then(|| Some(Secret::new(text)));
-        r
+        r.map(drop)
     }
 
     fn delete_slot(&self, slot: Slot) -> Result<(), String> {
@@ -1214,6 +1225,9 @@ impl RelayHost {
         }
         let r = self.deps().tokens.delete(slot);
         *c.slot(slot) = r.is_ok().then_some(None);
+        if slot == Slot::RelayToken {
+            c.token_in_file = false;
+        }
         r.map_err(|e| e.why)
     }
 
@@ -2379,6 +2393,7 @@ impl RelayHost {
             {
                 let mut c = lock(&self.inner.secrets);
                 c.token = None;
+                c.token_in_file = false;
                 c.door = None;
             }
             let s = self.state();
