@@ -1,7 +1,9 @@
 <script lang="ts">
   /**
-   * The Live cockpit's warning band: the frame's annunciators (Health low, Hull critical, …),
-   * destructive ones first, each as icon + label in a tinted outline (never colour alone).
+   * The Live cockpit's warning band, from two sources (`annunciators()` in lib/telemetry.ts):
+   * the game's own cockpit lamps that are lit (minor as a warning, major as destructive,
+   * "(flashing)" when they blink), then the app's thresholds (Health low, Hull critical, G-safe
+   * off, …). Destructive ones first, each as icon + label in a tinted outline (never colour alone).
    * "All clear." at the same height when there are none, so nothing below jumps.
    */
   import CircleCheck from '@lucide/svelte/icons/circle-check';

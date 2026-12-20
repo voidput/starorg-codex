@@ -221,7 +221,7 @@
   }
 
   // ---- Badges --------------------------------------------------------------------------------
-  const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw).length : 0);
+  const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw, telemetry.context?.mode ?? null).length : 0);
   const events = $derived(gamelogOn && Array.isArray(telemetry.gamelog?.events) ? telemetry.gamelog.events : null);
   const lastSeq = $derived(lastEventSeq(events));
   /** The newest event seen on the Events tab; the first read is the baseline (nothing is "new" on open). */
@@ -328,7 +328,7 @@
       {#if tab === 'now'}
         <div class="grid">
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
-          <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} />
+          <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} />
         </div>
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}

@@ -1,8 +1,11 @@
 <script lang="ts">
   /**
-   * Live telemetry -> History: the last minutes of speed, G, fuel, hull, shields, health and
-   * oxygen as small line graphs (sc-telemetry's sparklines, same owner, MIT), from the host's
-   * 10-minute ring (one sample a second). Plain SVG paths, no chart library.
+   * Live telemetry -> History: the last minutes as small line graphs (sc-telemetry's
+   * sparklines, same owner, MIT), from the host's 10-minute ring (one sample a second), in
+   * three groups of four: Flight (speed, vertical speed, G, boost), Ship (hull, shields,
+   * hydrogen, quantum fuel) and Pilot (health, oxygen, heart rate, body temperature). The group
+   * follows the seat (pilot: Flight, another seat: Ship, on foot: Pilot) until one is picked;
+   * the pick is kept in localStorage. Plain SVG paths, no chart library.
    *
    * The store polls the ring once a second while this panel is mounted and not folded away
    * (its CollapsibleCard), so the graphs redraw at 1 Hz whatever the frame rate, and a folded
@@ -12,7 +15,7 @@
   import * as Card from '@/components/ui/card';
   import { getCardCollapse } from '@/components/ui/card/collapse';
   import Segmented from '@/components/common/Segmented.svelte';
-  import { SERIES, WINDOWS, latestValue, seriesRange, sparkPath, windowStats } from '@/lib/telemetry';
+  import { HISTORY_GROUPS, HISTORY_GROUP_KEY, SERIES, WINDOWS, historyGroup, latestValue, seriesRange, sparkPath, windowStats, type HistoryGroup } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { cn } from '@/lib/utils';
 
@@ -23,6 +26,27 @@
     if (!open) return;
     return telemetry.watchHistory();
   });
+
+  function readGroup(): string | null {
+    try {
+      return localStorage.getItem(HISTORY_GROUP_KEY);
+    } catch {
+      return null;
+    }
+  }
+  /** The picked group, null until one is picked (then the seat decides). */
+  let picked = $state<string | null>(readGroup());
+  const ctxMode = $derived(telemetry.context?.mode ?? null);
+  const group = $derived(historyGroup(picked, ctxMode));
+  function pick(g: HistoryGroup) {
+    picked = g;
+    try {
+      localStorage.setItem(HISTORY_GROUP_KEY, g);
+    } catch {
+      // storage off: the choice holds while the page is open
+    }
+  }
+  const keys = $derived(HISTORY_GROUPS.find((g) => g.id === group)?.keys ?? []);
 
   type WindowId = (typeof WINDOWS)[number]['id'];
   let win = $state<WindowId>('300');
@@ -38,7 +62,7 @@
     const end = h.t_ms.at(-1)!;
     const start = end - span;
     const gapMs = h.interval_ms * 3;
-    return SERIES.map((spec) => {
+    return SERIES.filter((spec) => keys.includes(spec.key)).map((spec) => {
       const v = h.series[spec.key];
       const visible = v.filter((_, i) => h.t_ms[i]! >= start);
       const r = seriesRange(visible, spec);
@@ -63,7 +87,10 @@
       <Card.Title id="tele-history">History</Card.Title>
       <Card.Description class="text-[12px]">One sample a second, the last 10 minutes at most. Kept while the app runs, never saved (Record sessions saves a session).</Card.Description>
     </div>
-    <Segmented ariaLabel="Graph window" size="sm" options={WINDOWS.map((w) => ({ id: w.id, label: w.label }))} bind:value={win} />
+    <div class="flex flex-wrap items-center gap-2">
+      <Segmented ariaLabel="Graph group" size="sm" options={HISTORY_GROUPS.map((g) => ({ id: g.id, label: g.label }))} bind:value={() => group, (g) => pick(g)} />
+      <Segmented ariaLabel="Graph window" size="sm" options={WINDOWS.map((w) => ({ id: w.id, label: w.label }))} bind:value={win} />
+    </div>
   </Card.Header>
   <Card.Content>
     {#if graphs.length === 0}

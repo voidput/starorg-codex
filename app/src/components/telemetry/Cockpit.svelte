@@ -5,8 +5,13 @@
    * - standby (`hero` set, no frame): what the screen waits for, one button at most, and the
    *   three setup steps (USER.cfg line, game running, spawned);
    * - on foot: warnings, then Health and Oxygen large, heart rate, body temperature, gravity;
-   * - in a ship: warnings, flight numbers, hull / shields / hydrogen / quantum, the pilot, and
-   *   the systems as pills.
+   * - in a ship: a header (ship, seat and operator mode, vehicle type and since when, where
+   *   from the frame's place with armistice and CrimeStat badges), warnings, the game's ten
+   *   lamps, a quantum strip while it has something to say, flight numbers (speed, vertical,
+   *   G, peak G, heading, altitude, mode, gear), hull / shields / hydrogen / quantum, the pilot
+   *   with food and drink, and the systems as pills with the power switches that read off and
+   *   the decoy and noise counts (docs/plans/specs/telemetry-xeon-port.md, package A).
+   * Another seat reads 0 for the pilot's instruments: those show "unknown" there (`seatView`).
    * Layout follows the screen's `@container/tele` (520px and 860px), not the window. Each value
    * is derived here from the frame and passed on as a primitive. Two more layouts in the style
    * block below: a tall page (portrait window, under 860px) stacks into one column with larger
@@ -23,14 +28,17 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
+  import LampStrip from '@/components/telemetry/LampStrip.svelte';
+  import QuantumStrip from '@/components/telemetry/QuantumStrip.svelte';
   import WarningBand from '@/components/telemetry/WarningBand.svelte';
-  import type { TelemetryFrame } from '@/lib/contract/telemetry';
-  import { annunciators, barWidth, faceLabels, fixed, isLow, pct, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
+  import type { TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
   let {
     frame,
+    context = null,
     hero,
     where,
     starting,
@@ -40,6 +48,8 @@
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
+    /** The live stream's game context (null in a replay). */
+    context?: TelemetryContext | null;
     hero: StatusHero | null;
     where: string | null;
     starting: boolean;
@@ -59,7 +69,8 @@
   // ---- Frame values (all primitives) ----
   const snap = $derived(frame?.snapshot ?? null);
   const ship = $derived(snap?.ship ?? null);
-  const warn = $derived(frame ? annunciators(frame.snapshot, frame.raw) : []);
+  const mode_ = $derived(context?.mode ?? null);
+  const warn = $derived(frame ? annunciators(frame.snapshot, frame.raw, mode_) : []);
   const sys = $derived(frame && ship ? systems(frame.raw) : []);
 
   const health = $derived(snap?.vitals.health ?? null);
@@ -70,27 +81,44 @@
   const heartText = $derived(fixed(snap?.vitals.heart_rate, 0, 'bpm'));
   const tempText = $derived(fixed(snap?.vitals.body_temperature, 1, '°C'));
   const gravityText = $derived(fixed(snap?.vitals.gravity, 2, 'G'));
+  const hunger = $derived(snap?.vitals.hunger ?? null);
+  const thirst = $derived(snap?.vitals.thirst ?? null);
+
+  // ---- Where and who (frame's place, else the Game.log line; seat and operator mode) ----
+  const place = $derived(snap?.place ?? null);
+  const placeLine = $derived(placeText(place));
+  const armistice = $derived(place?.armistice === true);
+  const crime = $derived(snap?.actor?.crime_stat ?? null);
+  const seat = $derived(seatLine(context, snap?.actor ?? null));
 
   const shipName = $derived(shipLabel(ship?.name));
   const className_ = $derived(shipLabel(ship?.class_name));
   /** The game's class name only in Developer mode. */
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
   const mode = $derived(ship?.master_mode ?? null);
-  const speedText = $derived(fixed(ship?.speed, 0));
+  const seen = $derived(seatView(snap, mode_));
+  const speedText = $derived(seen.blind ? 'unknown' : fixed(seen.speed, 0));
   const vsiText = $derived(fixed(ship?.vsi, 1, 'm/s'));
   const gText = $derived(fixed(ship?.g, 2));
+  const gPeakText = $derived(fixed(ship?.g_peak, 1));
+  const headingText_ = $derived(seen.blind ? 'unknown' : headingText(seen.heading));
+  const altText = $derived(altitudeText(ship));
   const gearText = $derived(ship?.gear ?? '—');
   const hull = $derived(ship?.hull ?? null);
-  const shield = $derived(ship?.shield ?? null);
-  const hydrogen = $derived(ship?.hydrogen_fuel ?? null);
-  const quantum = $derived(ship?.quantum_fuel ?? null);
+  const shields = $derived(shieldView(ship));
+  const shield = $derived(shields.level);
+  const hydrogen = $derived(seen.hydrogen_fuel);
+  const quantum = $derived(seen.quantum_fuel);
+  const fuelText = (v: number | null) => (seen.blind ? 'unknown' : pct(v));
   const boost = $derived(ship?.boost ?? null);
-  const faces = $derived(Array.isArray(ship?.shield_faces) ? ship.shield_faces : []);
+  const faces = $derived(shields.faces);
   const labels = $derived(faceLabels(faces.length));
+  const powerOff = $derived(powerOffText(ship));
+  const cm = $derived(ship?.countermeasures ?? null);
 </script>
 
-{#snippet small(label: string, value: number | null, low: number, hue: string)}
-  {@const lowNow = isLow(value, low)}
+{#snippet small(label: string, value: number | null, low: number, hue: string, quiet: boolean = false)}
+  {@const lowNow = !quiet && isLow(value, low)}
   <div class="grid min-w-0 gap-1">
     <div class="flex flex-wrap items-baseline justify-between gap-x-2 text-[11.5px]">
       <span class="text-muted-foreground">{label}</span>
@@ -107,6 +135,16 @@
     <div class="text-muted-foreground text-[11.5px]">{label}</div>
     <div class="ck-rv mono text-[16px] font-semibold break-words">{text}</div>
   </div>
+{/snippet}
+
+{#snippet whereLine()}
+  {#if placeLine}
+    <span class="text-muted-foreground text-[12px] break-words"><span class="@max-[860px]/tele:hidden">{placeLine.full}</span><span class="@min-[860px]/tele:hidden">{placeLine.short}</span></span>
+  {:else if where}
+    <span class="text-muted-foreground text-[12px] break-words">{where}</span>
+  {/if}
+  {#if armistice}<span class="border-info/40 text-info rounded-md border px-1.5 py-px text-[11.5px]">Armistice zone</span>{/if}
+  {#if crime !== null && crime >= 1}<span class="border-warning/50 bg-warning/10 text-warning rounded-md border px-1.5 py-px text-[11.5px] font-semibold">CrimeStat {crime}</span>{/if}
 {/snippet}
 
 {#snippet vitalsRow()}
@@ -162,9 +200,11 @@
             {@render readout('Gravity', gravityText)}
           </div>
         </div>
-        <div class="bg-muted/40 grid content-start gap-1 rounded-lg border px-3 py-2.5">
+        <div class="bg-muted/40 grid content-start gap-2 rounded-lg border px-3 py-2.5">
           <p class="text-muted-foreground max-w-prose text-[13px]">Not in a vehicle.</p>
-          {#if where}<p class="text-[12px] break-words"><span class="text-muted-foreground">Where:</span> {where}</p>{/if}
+          {#if placeLine || where || armistice || (crime !== null && crime >= 1)}<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] break-words"><span class="text-muted-foreground">Where:</span> {@render whereLine()}</p>{/if}
+          {#if hunger !== null}{@render small('Food', hunger, 0.25, 'bg-em4')}{/if}
+          {#if thirst !== null}{@render small('Drink', thirst, 0.25, 'bg-em4')}{/if}
         </div>
       </div>
     </div>
@@ -174,9 +214,13 @@
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 class="text-[16px] font-semibold break-words">{shipName ?? 'Ship'}</h2>
         {#if devOn && className_ && className_ !== shipName}<span class="mono text-muted-foreground text-[12px] break-all">{className_}</span>{/if}
-        {#if where}<span class="text-muted-foreground text-[12px] break-words">{where}</span>{/if}
+        {#if seat.seat}<span class="text-[12.5px] font-medium">{seat.seat}</span>{/if}
+        {#if seat.vehicle || seat.since}<span class="text-muted-foreground text-[12px]">{[seat.vehicle, seat.since].filter(Boolean).join(', ')}</span>{/if}
+        {@render whereLine()}
       </div>
       <WarningBand items={warn} />
+      <LampStrip lamps={ship.lamps ?? null} />
+      <QuantumStrip quantum={ship.quantum ?? null} />
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
         <div class="grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight">
           <div>
@@ -189,27 +233,31 @@
           <div class="ck-readouts grid grid-cols-2 gap-x-4 gap-y-2">
             {@render readout('Vertical', vsiText)}
             {@render readout('G', gText)}
+            {@render readout('Peak G', gPeakText)}
+            {@render readout('Heading', headingText_)}
+            {#if altText !== null}{@render readout('Altitude', altText)}{/if}
             {@render readout('Mode', mode ?? '—')}
             {@render readout('Gear', gearText)}
           </div>
+          {#if seen.blind}<p class="text-muted-foreground max-w-prose text-[11.5px]">This seat does not get the pilot's instruments: speed, heading and fuel are unknown here.</p>{/if}
         </div>
 
         <div class="ck-shipgrp grid content-start gap-3 @min-[520px]/tele:order-last @min-[520px]/tele:col-span-2 @min-[860px]/tele:order-none @min-[860px]/tele:col-span-1" role="group" aria-label="Ship">
           <div class="ck-gauges grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-2">
             <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" />
-            <BigGauge label="Shields" value={shield} text={pct(shield)} low={0.1} hue="primary" />
-            <BigGauge label="Hydrogen" value={hydrogen} text={pct(hydrogen)} low={0.15} hue="success" />
-            <BigGauge label="Quantum" value={quantum} text={pct(quantum)} low={0.15} hue="info" />
+            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" />
+            <BigGauge label="Hydrogen" value={hydrogen} text={fuelText(hydrogen)} low={0.15} hue="success" />
+            <BigGauge label="Quantum" value={quantum} text={fuelText(quantum)} low={0.15} hue="info" />
           </div>
           {@render small('Boost', boost, 0.1, 'bg-em4')}
           {#if faces.length}
             <div class="grid gap-1.5">
               <div class="grid gap-x-3 gap-y-1.5" style="grid-template-columns: repeat({Math.min(faces.length, 4)}, minmax(0, 1fr))" role="group" aria-label="Shield faces">
                 {#each faces as v, i (i)}
-                  {@render small(labels[i] ?? `F${i + 1}`, v, 0.1, 'bg-primary')}
+                  {@render small(labels[i] ?? `F${i + 1}`, v, 0.1, 'bg-primary', !shields.faceLow[i])}
                 {/each}
               </div>
-              <p class="text-muted-foreground max-w-prose text-[11.5px]">Face order is not confirmed for every ship yet: F1, F2… as the game lists them.</p>
+              <p class="text-muted-foreground max-w-prose text-[11.5px]">Face order is not confirmed for every ship yet: F1, F2… as the game lists them. At full charge a face shows its share of the tuning.</p>
             </div>
           {/if}
         </div>
@@ -217,6 +265,12 @@
         <div class="ck-pilot grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[200px]" role="group" aria-label="Pilot">
           <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} hue="em4" />
           <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} hue="em4" />
+          {#if hunger !== null || thirst !== null}
+            <div class="grid grid-cols-2 gap-x-3">
+              {@render small('Food', hunger, 0.25, 'bg-em4')}
+              {@render small('Drink', thirst, 0.25, 'bg-em4')}
+            </div>
+          {/if}
           {@render vitalsRow()}
         </div>
       </div>
@@ -228,7 +282,19 @@
               <span class={cn('mono text-[11.5px]', s.on === true ? 'text-success' : s.on === false ? 'text-muted-foreground' : 'text-muted-foreground/60')}>{s.text ?? (s.on === null ? '—' : s.on ? 'ON' : 'OFF')}</span>
             </li>
           {/each}
+          {#if cm?.decoy !== null && cm?.decoy !== undefined}
+            <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Decoys</span><span class="mono text-[11.5px]">{cm.decoy}</span></li>
+          {/if}
+          {#if cm?.noise !== null && cm?.noise !== undefined}
+            <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Noise</span><span class="mono text-[11.5px]">{cm.noise}</span></li>
+          {/if}
         </ul>
+      {/if}
+      {#if powerOff !== null}
+        <p class="text-[12px] break-words">
+          <span class="text-muted-foreground">Off:</span> <span class={cn(powerOff !== 'None' && 'font-medium')}>{powerOff}</span>
+          <span class="text-muted-foreground block text-[11.5px]">The game reports these as off. A ship without the part reads off too.</span>
+        </p>
       {/if}
     </div>
   {:else}
