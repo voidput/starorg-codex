@@ -2343,6 +2343,75 @@ fn a_sign_out_over_an_unread_token_removes_every_let_in() {
     assert_eq!(relay.seen().spawned, 0);
 }
 
+/// A keyring that counts as absent for now (no session bus): reads as nothing, and a delete
+/// answers done, while what it holds (another session's keyring) stays.
+#[derive(Default)]
+struct AbsentKeyring {
+    inner: crate::tokens::MemoryStore,
+    absent: AtomicBool,
+}
+
+impl TokenStore for AbsentKeyring {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        if self.absent.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        if self.absent.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+#[test]
+fn a_sign_out_whose_token_read_as_nothing_removes_every_let_in() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(AbsentKeyring::default());
+    // An earlier Sign out marked every relay; the other relay was signed in to again since.
+    let marks = Arc::new(MemorySignedOut(Mutex::new(vec![
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{}", origin_of(OTHER)),
+    ])));
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The keyring holds the other relay's token but counts as absent: the status reads
+    // nothing, and the delete answers done.
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    tokens.absent.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in);
+    h.sign_out().unwrap();
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    assert!(
+        !m.iter().any(|m| m.starts_with(LET_IN)),
+        "a let-in survived: {m:?}"
+    );
+    // The keyring answers again, Retry, Settings switched to the other relay, every
+    // condition there.
+    tokens.absent.store(false, Ordering::SeqCst);
+    h.retry();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
+    assert!(!s.sign_in.signed_in, "Sign out undone for the let-in relay");
+    assert!(!h.is_running(), "sharing on a token signed out of");
+    assert_eq!(relay.seen().spawned, 0);
+}
+
 /// A [`crate::tokens::MemoryStore`] that notes the signed-out marks at each token delete.
 struct MarksAtDelete {
     inner: crate::tokens::MemoryStore,

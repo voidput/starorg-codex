@@ -1127,10 +1127,10 @@ impl RelayHost {
     }
 
     /// Sign out's write: the relays signed out of are marked first (the token kept now, as
-    /// last read, and the relay in Settings; every relay when the token was never read), then
-    /// the token is removed from every place it may be. A token the removal leaves whose relay
-    /// was not read (a refused read is read as nothing) marks every relay. Marked in memory
-    /// even when the marks cannot be saved. Never names a secret.
+    /// last read, and the relay in Settings; every relay, every let-in gone, whenever the
+    /// token's relay is not known for sure: never read, read as nothing or not a record), then
+    /// the token is removed from every place it may be. Marked in memory even when the marks
+    /// cannot be saved. Never names a secret.
     fn forget_token(&self, prefs: &RelayPrefs) -> Result<Forgot, String> {
         if !self.available() {
             return Err(NOT_AVAILABLE.into());
@@ -1143,27 +1143,20 @@ impl RelayHost {
             Some(Some(raw)) => Self::parse_kept(raw).map(|k| k.origin),
             _ => None,
         };
-        match (&c.token, &origin) {
-            (_, Some(o)) => mark_out(&mut marks, o),
-            // Never read: it may be for any relay.
-            (None, None) => mark_out(&mut marks, ANY_RELAY),
-            _ => {}
+        match &origin {
+            Some(o) => mark_out(&mut marks, o),
+            // Which relay a kept token is for is not known for sure: never read, read as
+            // nothing (a keyring that did not answer reads as the file's answer, and a delete
+            // there counts as done when the keyring counts as absent, while another session's
+            // keyring may still hold it), or not a record. It may be for any relay, one let in
+            // since an earlier mark for every relay included: every relay, every let-in gone.
+            None => mark_out(&mut marks, ANY_RELAY),
         }
         if let Ok(r) = RelayAddress::parse_setting(&prefs.address) {
             mark_out(&mut marks, r.origin());
         }
-        let mut saved = self.deps().signed_out.save_sign_out(&marks);
+        let saved = self.deps().signed_out.save_sign_out(&marks);
         let deleted = self.deps().tokens.delete(Slot::RelayToken);
-        if deleted.is_err() && origin.is_none() {
-            // Kept, and which relay it is for was not read (a keyring that refused the read
-            // reads as nothing): it may be for any relay, one let in since an earlier mark for
-            // every relay included. Every let-in goes with it.
-            let before = marks.clone();
-            mark_out(&mut marks, ANY_RELAY);
-            if marks != before {
-                saved = saved.and(self.deps().signed_out.save_sign_out(&marks));
-            }
-        }
         c.signed_out = Some(marks);
         c.token = deleted.is_ok().then_some(None);
         Ok(match (deleted, saved) {
