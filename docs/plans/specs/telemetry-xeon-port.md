@@ -271,7 +271,7 @@ pub const SESSION_GAP_MS: i64 = 30 * 60_000;      // BR missions.py:43
 pub const RATE_MIN_SPAN_MS: i64 = 15 * 60_000;    // BR missions.py:44
 pub const LAST_RUNS: usize = 5;
 
-pub enum ReadyStage { Maybe, Up }                 // serde snake_case
+pub use super::cooldowns::{ReadyStage, ready_stage}; // enum Maybe | Up, serde snake_case
 pub struct FarmRun { pub ended_ms: i64, pub dur_s: Option<f64>, pub auec: Option<i64> }
 pub struct FarmRow {
     pub key: String, pub contract: String, pub title: String,
@@ -293,7 +293,11 @@ pub struct MissionFarm { pub session: Option<FarmSession>, pub rows: Vec<FarmRow
 ```
 
 Served as `MissionCooldowns.farm: MissionFarm` (the `telemetry_mission_cooldowns` answer,
-which already joins runs, open contracts and the cooldown table). `MissionSession` gains
+which already joins runs, open contracts and the cooldown table). Built (package B): the
+stage is not served; it is worked out at read time (`cooldowns::ready_stage`, TS
+`readyStage`), so `ReadyStage` is defined beside `ready_stage` in `cooldowns.rs` and
+re-exported from `farm.rs`. The host joins runs, cooldowns and farm in one function
+(`telemetry::mission_cooldowns_of`) that both the command and the reader's ready alert use. `MissionSession` gains
 `visit_touched: u32`. TS twins: `ReadyStage = 'maybe' | 'up'`, `FarmRun`, `FarmRow`,
 `FarmSession`, `MissionFarm`, `MissionCooldowns.farm`, `MissionSession.visit_touched`.
 
@@ -307,7 +311,8 @@ which already joins runs, open contracts and the cooldown table). `MissionSessio
 - **Value of a run**: not complete is 0; complete is its measured payout, else the
   contract's median (`estimated`), else unknown (`partial`). `earned` is the sum of the known
   values, `None` when none is known. `rate_h = earned / span * 3600`, rounded, only when the
-  span (newest end minus start) is at least 15 minutes and `earned` is known.
+  span (newest end minus start) is at least 15 minutes and `earned` is known. `runs` counts
+  every run of the chain, failed ones too (BR `len(chain)`).
 - **Farm row** (OXE `farm_rows:280`): a contract completed at least 2 times, own, with an end
   at or after the farm session's start, that is open again or has a cooldown row. Most runs
   first, then title; at most 4. Without a farm session, runs of the last 3 hours count.
@@ -327,9 +332,15 @@ which already joins runs, open contracts and the cooldown table). `MissionSessio
   and the row is certain: stage `up`, or stage `maybe` with no `latest`. The first check
   after the tracker is created or after a reset only stores the pairs (nothing replays). The
   report goes to the alerts host as `EventInput { kind: "contract_ready", fields: { detail,
-  stage } }` and fires the new default rule `contract_ready` (kind `event`, severity info,
-  cooldown 0, message "Contract is back: {detail}", the rules file's existing completion
-  sound). It is a normal rule: Notifications off silences it, and its switch is in the rule
+  stage, text } }` and fires the new default rule `contract_ready` (kind `event`, severity
+  info, cooldown 0, sound `info`). Built differently from the first draft: the rules file has
+  no completion sound (its tones are `info`, `warn`, `critical`), and a fixed "Contract is
+  back" would call an estimate "back", so the message is "Contract {text}: {detail}" with
+  `text` "is back" (`up`) or "may be back (estimate)" (`maybe` with no latest time). The
+  Game.log reader checks the farm every 2 s (`READY_EVERY`) with the cooldown timers and
+  game data titles the backend last handed over (`TelemetryHost::set_farm_inputs`, at the
+  reader's start and on each cooldowns call; the packaged timers alone before that), and
+  sends the alert on an alerts-only event. It is a normal rule: Notifications off silences it, and its switch is in the rule
   list. `detail` is the game-data title (`MissionsIndex::title_for`) or the contract's debug
   name, never the toast title, because a toast title can name a player and recent alerts are
   served on the local bridge.
@@ -353,10 +364,13 @@ which already joins runs, open contracts and the cooldown table). `MissionSessio
 
 `gamelog/mock.rs` adds lines for one contract ("Mock Courier Run", debug name
 `Mock_Courier_Run`) accepted and completed three times 6 minutes apart and a fourth accept,
-plus one shared run that must not count. `mock_telemetry.rs` and `mock-telemetry.ts` give a
-farm session (3 runs, 37 500 earned, one estimated, 62 000 per hour), two farm rows (one
-running, one cooling with stage `maybe`), a cooldown with stage `up`, and `visit_touched` 4.
-A second TS mock state has `quiet: true`.
+plus one shared run that must not count. Built: an earlier delivery run too, so the
+delivery contract is the second farm row (cooling; in the live mock its stage moves from
+none to `maybe` to `up` and the ready alert fires). The samples' fold (fixed time) gives a
+farm session of 5 own runs, 62 500 earned (four measured payouts, the third courier run
+estimated at the courier median), a rate per hour, two farm rows (courier running, delivery
+cooling) and `visit_touched` 16. `mock-telemetry.ts` serves the samples' farm moved to now,
+and its `?missions=quiet` state has `quiet: true`.
 
 ### Tests
 
@@ -370,7 +384,8 @@ A second TS mock state has `quiet: true`.
 - `missions/tests.rs`: `visit_touched` over join, accept, end, shard move (kept), menu and
   rejoin (reset).
 - Alerts: `contract_ready` fires through `evaluate_event`, obeys its switch and Notifications
-  off; its text never carries a toast title.
+  off; its text never carries a toast title. (The rule count test goes from 46 to 47; the
+  cooldowns command's "no balance" test checks `balance`, as `auec` is now a farm field.)
 - TS `missions.test.ts`: `readyStage` twin vectors, window bar geometry, farm text
   (partial, estimates), quiet view.
 

@@ -36,6 +36,9 @@
 //! - **Server health** (step M8, [`health`]): inventory request results, unexpected
 //!   disconnects and the backend hub link, scored as the source does; the `game.debug` terms
 //!   are left out until a real frame has carried them.
+//! - **Farm** (package B, [`farm`], pure): the contracts you run again and again, the farm
+//!   session's earnings and the "contract is back" tracker; `visit_touched` of the session
+//!   drives its quiet mode.
 //! - **Read time additions** (step M6, applied by the host to a [`MissionsView`]): the
 //!   tracked contract of the latest live frame ([`tracked`]) and details and blueprint
 //!   rewards from game data ([`details`]).
@@ -558,6 +561,10 @@ pub struct MissionSession {
     /// When the game was started (`Log started`), Unix ms.
     pub game_start_ms: Option<i64>,
     pub counts: MissionCounts,
+    /// Contracts accepted or ended on this visit (package B's quiet mode, OXE
+    /// `missions_this_visit`): reset with the session when a server is joined from outside the
+    /// Persistent Universe; a shard move keeps it.
+    pub visit_touched: u32,
 }
 
 /// What the missions fold holds now. No mission id, handle, address or wallet balance; the
@@ -679,6 +686,12 @@ impl MissionsState {
         self.finished.retain(keep);
         self.payouts.retain_runs(&self.runs);
         self.version += 1;
+    }
+
+    /// Every payout measured this app run, by run key (memory only; the farm's typical
+    /// payout and earnings, [`farm`]).
+    pub fn payouts(&self) -> BTreeMap<String, i64> {
+        self.payouts.all()
     }
 
     /// The run history's Clear watermark, if any.
@@ -896,6 +909,7 @@ impl MissionsState {
             start_ms: t,
             game_start_ms: self.session.game_start_ms,
             counts: MissionCounts::default(),
+            visit_touched: 0,
         };
         self.wallet.new_session();
     }
@@ -988,6 +1002,7 @@ impl MissionsState {
             } => {
                 if self.active.get(&mid).is_none_or(|m| m.title.is_none()) {
                     self.session.counts.accepted += 1;
+                    self.session.visit_touched += 1;
                 }
                 let shared = self.shared.as_ref().is_some_and(|(st, stitle)| {
                     *stitle == title
@@ -1084,6 +1099,7 @@ impl MissionsState {
                     shared: m.shared,
                 };
                 *self.session.counts.result(result) += 1;
+                self.session.visit_touched += 1;
                 // Ended before the history's last Clear (the log read again): counted in the
                 // session, never kept as a run.
                 if self
@@ -1188,6 +1204,11 @@ impl SharedMissions {
         self.with(|m| m.version())
     }
 
+    /// See [`MissionsState::payouts`].
+    pub fn payouts(&self) -> BTreeMap<String, i64> {
+        self.with(|m| m.payouts())
+    }
+
     /// See [`MissionsState::drain_finished`].
     pub fn drain_finished(&self) -> Vec<MissionRun> {
         self.with(MissionsState::drain_finished)
@@ -1216,6 +1237,7 @@ impl LineHook for SharedMissions {
 pub mod backfill;
 pub mod cooldowns;
 pub mod details;
+pub mod farm;
 pub mod health;
 pub mod store;
 pub mod tracked;

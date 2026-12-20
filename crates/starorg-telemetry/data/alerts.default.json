@@ -997,6 +997,21 @@
       "sound": "info",
       "verified": true,
       "enabled": false
+    },
+    {
+      "id": "contract_ready",
+      "description": "Missions: a contract you farm is back after its cooldown (its latest time passed, or its earliest when no latest is known). Once per cooldown; never while no contract was touched on this server",
+      "kind": "event",
+      "event": [
+        "contract_ready"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 0,
+      "message": "Contract {text}: {detail}",
+      "speech": null,
+      "sound": "info",
+      "verified": false
     }
   ]
 }

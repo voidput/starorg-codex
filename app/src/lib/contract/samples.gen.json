@@ -31614,6 +31614,28 @@
         "threshold": null,
         "unit": null,
         "verified": true
+      },
+      {
+        "cooldown_s": 0.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 0.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Missions: a contract you farm is back after its cooldown (its latest time passed, or its earliest when no latest is known). Once per cooldown; never while no contract was touched on this server",
+        "enabled": true,
+        "id": "contract_ready",
+        "kind": "event",
+        "message": "Contract {text}: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": false
       }
     ],
     "settings": {
@@ -32640,6 +32662,28 @@
         "threshold": null,
         "unit": null,
         "verified": true
+      },
+      {
+        "cooldown_s": 0.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 0.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Missions: a contract you farm is back after its cooldown (its latest time passed, or its earliest when no latest is known). Once per cooldown; never while no contract was touched on this server",
+        "enabled": true,
+        "id": "contract_ready",
+        "kind": "event",
+        "message": "Contract {text}: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": false
       }
     ],
     "settings": {
@@ -35830,6 +35874,72 @@
   },
   "telemetry_mission_cooldowns": {
     "config_timers": 3,
+    "farm": {
+      "quiet": false,
+      "rows": [
+        {
+          "contract": "Mock_Courier_Run",
+          "earliest_ms": null,
+          "key": "5ba39b7cfa53",
+          "last_end_ms": null,
+          "last_runs": [
+            {
+              "auec": null,
+              "dur_s": 120.0,
+              "ended_ms": 1795122676789
+            },
+            {
+              "auec": 12500,
+              "dur_s": 120.0,
+              "ended_ms": 1795122316789
+            },
+            {
+              "auec": 12500,
+              "dur_s": 120.0,
+              "ended_ms": 1795121956789
+            }
+          ],
+          "latest_ms": null,
+          "running_since_ms": 1795123036789,
+          "runs": 3,
+          "title": "Mock Courier Run",
+          "typical_auec": 12500,
+          "typical_samples": 2
+        },
+        {
+          "contract": "Mock_Delivery_Easy",
+          "earliest_ms": 1795123676789,
+          "key": "1ad35d608dd7",
+          "last_end_ms": 1795122956789,
+          "last_runs": [
+            {
+              "auec": 12500,
+              "dur_s": 200.0,
+              "ended_ms": 1795122956789
+            },
+            {
+              "auec": 12500,
+              "dur_s": 300.0,
+              "ended_ms": 1795121456789
+            }
+          ],
+          "latest_ms": 1795124036789,
+          "running_since_ms": null,
+          "runs": 2,
+          "title": "Mock Delivery Run",
+          "typical_auec": 12500,
+          "typical_samples": 2
+        }
+      ],
+      "session": {
+        "earned": 62500,
+        "estimated": true,
+        "partial": false,
+        "rate_h": 125000,
+        "runs": 5,
+        "start_ms": 1795121156789
+      }
+    },
     "gamedata_timers": 2,
     "items": [
       {
@@ -35870,6 +35980,61 @@
         "result": "complete",
         "shared": false,
         "title": null
+      },
+      {
+        "accepted_ms": 1795122556789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795122676789,
+        "key": "dd7df1164681",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": null
+      },
+      {
+        "accepted_ms": 1795122196789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795122316789,
+        "key": "85d027de6061",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": null
+      },
+      {
+        "accepted_ms": 1795121836789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795121956789,
+        "key": "11674f4feea0",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": null
+      },
+      {
+        "accepted_ms": 1795121561789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 195.0,
+        "ended_ms": 1795121756789,
+        "key": "d1bb035b1234",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": true,
+        "title": null
+      },
+      {
+        "accepted_ms": 1795121156789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 300.0,
+        "ended_ms": 1795121456789,
+        "key": "8bbdd19ecb78",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": null
       }
     ],
     "max_items": 2000,
@@ -35900,6 +36065,22 @@
         "objectives_total": 1,
         "shared": false,
         "title": "Mock Salvage Job",
+        "tracked": false
+      },
+      {
+        "accepted_ms": 1795123036789,
+        "blueprint": false,
+        "contract": "Mock_Courier_Run",
+        "expires_basis": "none",
+        "expires_ms": null,
+        "giver": "Hauler",
+        "key": "5ba39b7cfa53",
+        "mission_type": "Delivery",
+        "objective": null,
+        "objectives_done": null,
+        "objectives_total": null,
+        "shared": false,
+        "title": "Mock Courier Run",
         "tracked": false
       }
     ],
@@ -35938,14 +36119,69 @@
         "result": "complete",
         "shared": false,
         "title": "Mock Delivery Run"
+      },
+      {
+        "accepted_ms": 1795122556789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795122676789,
+        "key": "dd7df1164681",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795122196789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795122316789,
+        "key": "85d027de6061",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795121836789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795121956789,
+        "key": "11674f4feea0",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795121561789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 195.0,
+        "ended_ms": 1795121756789,
+        "key": "d1bb035b1234",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": true,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795121156789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 300.0,
+        "ended_ms": 1795121456789,
+        "key": "8bbdd19ecb78",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Delivery Run"
       }
     ],
-    "runs_held": 2,
+    "runs_held": 7,
     "session": {
       "counts": {
         "abandon": 0,
-        "accepted": 3,
-        "complete": 2,
+        "accepted": 9,
+        "complete": 7,
         "dropped": 0,
         "expired": 0,
         "fail": 0,
@@ -35954,7 +36190,8 @@
         "withdrawn": 0
       },
       "game_start_ms": null,
-      "start_ms": 1795122596789
+      "start_ms": 1795122596789,
+      "visit_touched": 16
     },
     "tracked_contract": {
       "ends_at_ms": null,
@@ -35966,27 +36203,42 @@
       "present": false,
       "title": null
     },
-    "version": 25,
+    "version": 52,
     "wallet": {
-      "income": 12500,
+      "income": 50000,
       "mission_income": 12500,
-      "net": 10900,
-      "partial": true,
+      "net": 48400,
+      "partial": false,
       "payouts": {
-        "1ad35d608dd7": 12500
+        "11674f4feea0": 12500,
+        "1ad35d608dd7": 12500,
+        "85d027de6061": 12500,
+        "8bbdd19ecb78": 12500
       },
       "series": [
         [
-          1795122936789,
+          1795121446789,
           0
         ],
         [
-          1795122964789,
+          1795121466789,
           12500
         ],
         [
+          1795121966789,
+          25000
+        ],
+        [
+          1795122326789,
+          37500
+        ],
+        [
+          1795122964789,
+          50000
+        ],
+        [
           1795123216789,
-          10900
+          48400
         ]
       ],
       "spent": 1600
@@ -36045,6 +36297,22 @@
         "shared": false,
         "title": "Mock Salvage Job",
         "tracked": true
+      },
+      {
+        "accepted_ms": 1795123036789,
+        "blueprint": false,
+        "contract": "Mock_Courier_Run",
+        "expires_basis": "none",
+        "expires_ms": null,
+        "giver": "Hauler",
+        "key": "5ba39b7cfa53",
+        "mission_type": "Delivery",
+        "objective": null,
+        "objectives_done": null,
+        "objectives_total": null,
+        "shared": false,
+        "title": "Mock Courier Run",
+        "tracked": false
       }
     ],
     "backfill_pending": 0,
@@ -36082,14 +36350,69 @@
         "result": "complete",
         "shared": false,
         "title": "Mock Delivery Run"
+      },
+      {
+        "accepted_ms": 1795122556789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795122676789,
+        "key": "dd7df1164681",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795122196789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795122316789,
+        "key": "85d027de6061",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795121836789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 120.0,
+        "ended_ms": 1795121956789,
+        "key": "11674f4feea0",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795121561789,
+        "contract": "Mock_Courier_Run",
+        "dur_s": 195.0,
+        "ended_ms": 1795121756789,
+        "key": "d1bb035b1234",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": true,
+        "title": "Mock Courier Run"
+      },
+      {
+        "accepted_ms": 1795121156789,
+        "contract": "Mock_Delivery_Easy",
+        "dur_s": 300.0,
+        "ended_ms": 1795121456789,
+        "key": "8bbdd19ecb78",
+        "mission_type": "Delivery",
+        "result": "complete",
+        "shared": false,
+        "title": "Mock Delivery Run"
       }
     ],
-    "runs_held": 2,
+    "runs_held": 7,
     "session": {
       "counts": {
         "abandon": 0,
-        "accepted": 3,
-        "complete": 2,
+        "accepted": 9,
+        "complete": 7,
         "dropped": 0,
         "expired": 0,
         "fail": 0,
@@ -36098,7 +36421,8 @@
         "withdrawn": 0
       },
       "game_start_ms": null,
-      "start_ms": 1795122596789
+      "start_ms": 1795122596789,
+      "visit_touched": 16
     },
     "tracked_contract": {
       "ends_at_ms": 1795125256789,
@@ -36110,27 +36434,42 @@
       "present": true,
       "title": "Mock Salvage Job"
     },
-    "version": 25,
+    "version": 52,
     "wallet": {
-      "income": 12500,
+      "income": 50000,
       "mission_income": 12500,
-      "net": 10900,
-      "partial": true,
+      "net": 48400,
+      "partial": false,
       "payouts": {
-        "1ad35d608dd7": 12500
+        "11674f4feea0": 12500,
+        "1ad35d608dd7": 12500,
+        "85d027de6061": 12500,
+        "8bbdd19ecb78": 12500
       },
       "series": [
         [
-          1795122936789,
+          1795121446789,
           0
         ],
         [
-          1795122964789,
+          1795121466789,
           12500
         ],
         [
+          1795121966789,
+          25000
+        ],
+        [
+          1795122326789,
+          37500
+        ],
+        [
+          1795122964789,
+          50000
+        ],
+        [
           1795123216789,
-          10900
+          48400
         ]
       ],
       "spent": 1600

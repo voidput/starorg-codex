@@ -53,7 +53,11 @@
 //! 128 MiB of a file at most). Each frame of a stream (never a replay)
 //! hands its wallet balance to the fold for the session's wallet changes and payouts
 //! ([`starorg_telemetry::gamelog::missions::wallet`], memory only); the balance goes no
-//! further.
+//! further. Every [`READY_EVERY`] the reader also works out the farm
+//! ([`starorg_telemetry::gamelog::missions::farm`]) and, through its `ReadyTracker`, fires the
+//! `contract_ready` alert once per stage of a farmed contract's cooldown (named by game data's
+//! title or the contract's debug name, never the toast's title); the cooldown timers and the
+//! titles it uses are the ones the backend last handed over ([`TelemetryHost::set_farm_inputs`]).
 //!
 //! The telemetry relay (crate::relay) gets its input through a [`RelayTap`]: the link state,
 //! the raw frames and the Game.log values of a live stream of the game only. The mock
@@ -71,6 +75,9 @@ use starorg_telemetry::client::{LoopbackAddr, Passphrase, TelemetryClient};
 use starorg_telemetry::context::{ContextTracker, FrameEvents};
 use starorg_telemetry::frames::{Frame, Snapshot, UI_INTERVAL};
 use starorg_telemetry::gamelog::missions::backfill::{self as mission_backfill, MissionBackfill};
+use starorg_telemetry::gamelog::missions::cooldowns::{self, CooldownTable, MissionCooldowns};
+use starorg_telemetry::gamelog::missions::details::MissionsIndex;
+use starorg_telemetry::gamelog::missions::farm::{self, ReadyStage, ReadyTracker};
 use starorg_telemetry::gamelog::missions::store::{self as mission_store, RunStore};
 use starorg_telemetry::gamelog::missions::{MissionRun, MissionsView, SharedMissions};
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
@@ -233,6 +240,77 @@ const GAMELOG_EMIT: Duration = Duration::from_millis(500);
 const GAMELOG_MOCK_EVERY: Duration = Duration::from_secs(4);
 /// The wait between two reads while a long Game.log is caught up.
 const GAMELOG_CATCH_UP: Duration = Duration::from_millis(200);
+/// The farm is worked out for the ready alert this often (package B).
+pub const READY_EVERY: Duration = Duration::from_secs(2);
+
+/// What the farm needs from the backend ([`TelemetryHost::set_farm_inputs`]): the cooldown
+/// timers (packaged, game data, the user's) and game data's titles. Before the first hand-over
+/// the packaged timers alone, and no titles.
+#[derive(Default)]
+struct FarmInputs {
+    table: Option<CooldownTable>,
+    index: Option<Arc<MissionsIndex>>,
+}
+
+/// The cooldowns and the farm at `now` (wall ms) from the run history `history`, the fold's
+/// view `v` (its newest runs, its open contracts, place and visit) and its measured
+/// `payouts`: one run per key, the later end winning; titles from game data when `index` is
+/// given. Nothing is stored.
+pub fn mission_cooldowns_of(
+    history: Vec<MissionRun>,
+    v: &MissionsView,
+    payouts: &std::collections::BTreeMap<String, i64>,
+    table: &CooldownTable,
+    index: Option<&MissionsIndex>,
+    now: i64,
+) -> MissionCooldowns {
+    let mut runs: std::collections::HashMap<String, MissionRun> = std::collections::HashMap::new();
+    for r in history.into_iter().chain(v.recent.iter().cloned()) {
+        match runs.get(&r.key) {
+            Some(have) if have.ended_ms >= r.ended_ms => {}
+            _ => {
+                runs.insert(r.key.clone(), r);
+            }
+        }
+    }
+    let mut runs: Vec<MissionRun> = runs.into_values().collect();
+    if let Some(ix) = index {
+        ix.fill_titles(&mut runs);
+    }
+    let mut c = cooldowns::view(&runs, &v.active, table, now);
+    c.farm = farm::farm(
+        &runs,
+        &v.active,
+        &c.items,
+        payouts,
+        v.place,
+        v.session.visit_touched,
+        now,
+    );
+    c
+}
+
+/// The `contract_ready` event of one report: `detail` is game data's title of the contract,
+/// else its debug name (never the toast's title, which can name a player: recent alerts are
+/// served on the local bridge); `text` says how sure it is.
+pub fn ready_event(r: &farm::ReadyReport, index: Option<&MissionsIndex>) -> EventInput {
+    let detail = index
+        .and_then(|ix| ix.title_for(&r.contract))
+        .unwrap_or_else(|| r.contract.clone());
+    let (stage, text) = match r.stage {
+        ReadyStage::Up => ("up", "is back"),
+        ReadyStage::Maybe => ("maybe", "may be back (estimate)"),
+    };
+    let mut fields = serde_json::Map::new();
+    fields.insert("detail".into(), detail.into());
+    fields.insert("stage".into(), stage.into());
+    fields.insert("text".into(), text.into());
+    EventInput {
+        kind: "contract_ready".into(),
+        t_s: None,
+        fields,
+    }
+}
 
 struct Running {
     /// Bumped at every start and stop; events of an older stream are dropped.
@@ -553,6 +631,8 @@ pub struct TelemetryHost {
     hub: BridgeHub,
     /// The telemetry bridge's loopback server (crate::bridge), serving `hub`.
     bridge: crate::bridge::BridgeHost,
+    /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
+    farm_inputs: Arc<Mutex<FarmInputs>>,
 }
 
 impl Default for TelemetryHost {
@@ -783,7 +863,41 @@ impl TelemetryHost {
             relay: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
             hub,
+            farm_inputs: Arc::default(),
         }
+    }
+
+    /// The cooldown timers and game data's titles for the Game.log reader's ready alert
+    /// (the backend hands them over whenever it builds them; nothing is stored on disk).
+    pub fn set_farm_inputs(&self, table: CooldownTable, index: Option<Arc<MissionsIndex>>) {
+        let mut f = lock(&self.farm_inputs);
+        f.table = Some(table);
+        f.index = index;
+    }
+
+    /// `telemetry_mission_cooldowns` (`None` while the reader does not run or "Missions" is
+    /// off): the cooldowns and the farm with `table`'s timers and `index`'s titles.
+    pub fn mission_cooldowns(
+        &self,
+        table: &CooldownTable,
+        index: Option<&MissionsIndex>,
+    ) -> Option<MissionCooldowns> {
+        let v = self.missions_view()?;
+        let payouts = self.mission_fold()?.payouts();
+        Some(mission_cooldowns_of(
+            self.mission_runs(),
+            &v,
+            &payouts,
+            table,
+            index,
+            now_ms() as i64,
+        ))
+    }
+
+    /// The running missions fold, if any.
+    fn mission_fold(&self) -> Option<SharedMissions> {
+        let r = lock(&self.state);
+        r.gamelog.as_ref().and_then(|g| g.missions.clone())
     }
 
     /// The telemetry bridge's view of the streams (shared: a clone reads the same state).
@@ -1925,13 +2039,14 @@ impl TelemetryHost {
         let runs = self.mission_runs.clone();
         let relay = self.relay.clone();
         let hub = self.hub.clone();
+        let inputs = self.farm_inputs.clone();
         let (sh, st, src, fl) = (shared.clone(), stop.clone(), source.clone(), fold.clone());
         let started = std::thread::Builder::new()
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
                     &state, &sh, &st, session, src, people, sessions, fl, &store, &runs, &relay,
-                    &hub,
+                    &hub, &inputs,
                 )
             });
         if started.is_ok() {
@@ -1967,6 +2082,7 @@ impl TelemetryHost {
         runs: &Mutex<RunStore>,
         relay: &Mutex<Option<RelayTap>>,
         hub: &BridgeHub,
+        inputs: &Mutex<FarmInputs>,
     ) {
         let now = || now_ms() as i64;
         let mut tail = match &source {
@@ -2005,6 +2121,11 @@ impl TelemetryHost {
         let mut last_emit: Option<Instant> = None;
         let mut last_mock = Instant::now();
         let mut mock_i = 0u64;
+        // The farm's ready alert: each stage of each farmed cooldown once (the first check
+        // only stores what it sees).
+        let mut ready = ReadyTracker::default();
+        let mut last_ready: Option<Instant> = None;
+        let mut log_session = 0u64;
         while !stop.load(Ordering::Relaxed) {
             let more = match &mut tail {
                 Some(t) => {
@@ -2067,6 +2188,25 @@ impl TelemetryHost {
                         None => {}
                     }
                     lock(shared).missions_backfill_pending = mission_backfill.pending() as u32;
+                }
+                if last_ready.is_none_or(|t| t.elapsed() >= READY_EVERY) {
+                    last_ready = Some(Instant::now());
+                    // A new Game.log (rotation): the tracker stores again before it reports.
+                    let rotations = u64::from(lock(shared).rotations);
+                    if rotations != log_session {
+                        log_session = rotations;
+                        ready.reset();
+                    }
+                    let alerts = Self::ready_alerts(m, runs, inputs, &mut ready, state, session);
+                    if !alerts.is_empty() {
+                        hub.push_alerts(&alerts);
+                        let sink = lock(state).sink.clone();
+                        if let Some(sink) = sink {
+                            let mut e = TelemetryEvent::of_alerts(session);
+                            e.alerts = alerts;
+                            sink(e);
+                        }
+                    }
                 }
             }
             let rev = lock(store).revision;
@@ -2143,6 +2283,52 @@ impl TelemetryHost {
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
+    }
+
+    /// The farm now and the `contract_ready` alerts it fires (none while notifications are
+    /// off, the farm is quiet, or on the tracker's first check), each kept in the recent list.
+    fn ready_alerts(
+        m: &SharedMissions,
+        runs: &Mutex<RunStore>,
+        inputs: &Mutex<FarmInputs>,
+        tracker: &mut ReadyTracker,
+        state: &Mutex<Running>,
+        session: u64,
+    ) -> Vec<Alert> {
+        let now = now_ms() as i64;
+        let v = m.view(now);
+        let history = lock(runs).rows();
+        let (c, index) = {
+            let f = lock(inputs);
+            let packaged;
+            let table = match &f.table {
+                Some(t) => t,
+                None => {
+                    packaged = CooldownTable::build(
+                        &cooldowns::packaged(),
+                        &Default::default(),
+                        &Default::default(),
+                    );
+                    &packaged
+                }
+            };
+            let c = mission_cooldowns_of(history, &v, &m.payouts(), table, f.index.as_deref(), now);
+            (c, f.index.clone())
+        };
+        let reports = tracker.check(&c.farm, now);
+        if reports.is_empty() {
+            return Vec::new();
+        }
+        let mut r = lock(state);
+        if r.session != session {
+            return Vec::new();
+        }
+        let at = now_ms();
+        reports
+            .iter()
+            .map(|rep| ready_event(rep, index.as_deref()))
+            .flat_map(|e| r.alerts.event(&e, at as f64 / 1000.0, at))
+            .collect()
     }
 
     /// What the Game.log reader holds now (`None` while it does not run).
@@ -2997,6 +3183,52 @@ mod tests {
         };
         assert!(h.event(&ev, 2000.0, 0).is_empty());
         assert_eq!(h.event(&ev, 1001.0, 0)[0].text, "Disconnected: test");
+    }
+
+    #[test]
+    fn a_contract_ready_alert_names_the_contract_never_the_toast_and_obeys_notifications() {
+        use starorg_telemetry::gamelog::missions::farm::ReadyReport;
+        let rep = ReadyReport {
+            contract: "Mock_Courier_Run".into(),
+            stage: ReadyStage::Up,
+        };
+        // No game data: the debug name, whatever the toast said.
+        let ev = ready_event(&rep, None);
+        assert_eq!(ev.fields["detail"], "Mock_Courier_Run");
+        assert_eq!(ev.fields["stage"], "up");
+        let mut off = hub(Notifications::Off, false);
+        assert!(off.event(&ev, 1.0, 0).is_empty(), "Notifications off");
+        let mut h = hub(Notifications::InAppSound, false);
+        let a = h.event(&ev, 1.0, 0);
+        assert_eq!(a[0].text, "Contract is back: Mock_Courier_Run");
+        assert_eq!(a[0].sound.as_deref(), Some("info"));
+        assert_eq!(h.recent.len(), 1, "kept in the recent list");
+        let maybe = ready_event(
+            &ReadyReport {
+                stage: ReadyStage::Maybe,
+                ..rep
+            },
+            None,
+        );
+        assert_eq!(
+            h.event(&maybe, 2.0, 0)[0].text,
+            "Contract may be back (estimate): Mock_Courier_Run"
+        );
+        // Switched off in the rule list.
+        let mut o = std::collections::BTreeMap::new();
+        o.insert(
+            "contract_ready".to_owned(),
+            alerts::RuleOverride {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        );
+        let (rules, _) = alerts::apply_overrides(&alerts::defaults(), &o);
+        let mut h = AlertHub {
+            engine: AlertEngine::new(rules),
+            ..hub(Notifications::InApp, false)
+        };
+        assert!(h.event(&ev, 1.0, 0).is_empty(), "its switch off");
     }
 
     #[test]

@@ -443,6 +443,9 @@ impl TelemetryBackend for MockBackend {
             s.sessions_active(),
             s.missions_active(),
         );
+        if s.missions_active() {
+            self.telemetry_farm_inputs();
+        }
         Ok(self.tele_status())
     }
 

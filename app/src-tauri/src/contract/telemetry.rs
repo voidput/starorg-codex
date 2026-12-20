@@ -534,6 +534,19 @@ impl TelemetryEvent {
         }
     }
 
+    /// Alerts only (the farm's `contract_ready`, fired by the Game.log reader between views).
+    pub fn of_alerts(session: u64) -> Self {
+        Self {
+            session,
+            status: None,
+            frame: None,
+            replay: None,
+            alerts: Vec::new(),
+            gamelog: None,
+            context: None,
+        }
+    }
+
     pub fn gamelog(session: u64, view: GameLogView) -> Self {
         Self {
             session,
@@ -856,38 +869,36 @@ pub trait TelemetryBackend {
     /// (docs/plans/specs/sc-telemetry-port.md, M5; `None` while the reader does not run or
     /// "Missions" is off). Computed on each call from the run history, the open contracts, the
     /// streamed channel's game data, the packaged timers and `[mission_cooldowns]` in
-    /// `config.toml`; nothing is stored or sent anywhere.
+    /// `config.toml`; nothing is stored or sent anywhere. Its `farm` (package B): the contracts
+    /// you farm, the farm session and the quiet flag, from the same runs and the payouts the
+    /// fold measured this app run (memory only).
     fn telemetry_mission_cooldowns(&self) -> CmdResult<Option<MissionCooldowns>> {
-        use starorg_telemetry::gamelog::missions::cooldowns;
         let host = self.telemetry_host();
-        let Some(missions) = host.missions_view() else {
+        if host.missions_view().is_none() {
             return Ok(None);
-        };
-        // The history file, and the fold's newest runs not written yet (one row per key,
-        // the later end wins).
-        let mut runs: std::collections::HashMap<String, MissionRun> =
-            std::collections::HashMap::new();
-        for r in host.mission_runs().into_iter().chain(missions.recent) {
-            match runs.get(&r.key) {
-                Some(have) if have.ended_ms >= r.ended_ms => {}
-                _ => {
-                    runs.insert(r.key.clone(), r);
-                }
-            }
         }
-        let mut runs: Vec<MissionRun> = runs.into_values().collect();
-        if let Some(ix) = self.telemetry_missions_index() {
-            ix.fill_titles(&mut runs);
-        }
+        let (table, index) = self.telemetry_farm_inputs();
+        Ok(host.mission_cooldowns(&table, index.as_deref()))
+    }
+    /// The cooldown table (packaged, game data, `[mission_cooldowns]`) and game data's titles,
+    /// built now and handed to the host too, so the Game.log reader's ready alert uses the same
+    /// timers and names ([`crate::telemetry::TelemetryHost::set_farm_inputs`]).
+    fn telemetry_farm_inputs(
+        &self,
+    ) -> (
+        starorg_telemetry::gamelog::missions::cooldowns::CooldownTable,
+        Option<std::sync::Arc<MissionsIndex>>,
+    ) {
+        use starorg_telemetry::gamelog::missions::cooldowns;
         let table = cooldowns::CooldownTable::build(
             &cooldowns::packaged(),
             &self.telemetry_contract_timers(),
             &self.telemetry_cooldown_overrides(),
         );
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-        Ok(Some(cooldowns::view(&runs, &missions.active, &table, now)))
+        let index = self.telemetry_missions_index();
+        self.telemetry_host()
+            .set_farm_inputs(table.clone(), index.clone());
+        (table, index)
     }
     /// Contract timers from the streamed channel's game data, in process (empty while none
     /// is loaded).

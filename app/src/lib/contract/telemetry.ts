@@ -667,6 +667,8 @@ export interface MissionSession {
   start_ms: number | null;
   game_start_ms: number | null;
   counts: MissionCounts;
+  /** Contracts accepted or ended on this visit (reset by a join from outside the PU; a shard move keeps it): the farm's quiet mode. */
+  visit_touched: number;
 }
 
 /** The session's wallet changes from live frames and contract payouts (memory only). Never the balance itself. */
@@ -757,6 +759,59 @@ export interface MissionCooldown {
   basis: CooldownBasis;
 }
 
+/** How far a cooldown has run: `maybe` from its earliest time (an estimate: "May be up"), `up` from its latest (the firm bound). Not served: `readyStage` in lib/missions.ts works it out (the Rust `cooldowns::ready_stage`). */
+export type ReadyStage = 'maybe' | 'up';
+
+/** One completed run of a farm row. */
+export interface FarmRun {
+  ended_ms: number;
+  dur_s: number | null;
+  /** Its measured payout (memory only); null when none was seen. */
+  auec: number | null;
+}
+
+/** A contract you farm: completed at least twice since the farm session's start, and open again or on cooldown. */
+export interface FarmRow {
+  key: string;
+  contract: string;
+  title: string;
+  /** Completed, your own, since the farm session's start. */
+  runs: number;
+  /** Median of the payouts measured for it this app run. */
+  typical_auec: number | null;
+  /** How many payouts that median comes from. */
+  typical_samples: number;
+  /** Open again now: since its accept. */
+  running_since_ms: number | null;
+  /** On cooldown: its last end and the cooldown's bounds. */
+  last_end_ms: number | null;
+  earliest_ms: number | null;
+  latest_ms: number | null;
+  /** Newest first, at most 5. */
+  last_runs: FarmRun[];
+}
+
+/** The chain of your runs with idle gaps of at most 30 minutes that ends now. */
+export interface FarmSession {
+  start_ms: number;
+  runs: number;
+  /** Known values summed; null while no completed run has a value. */
+  earned: number | null;
+  /** Some completed run has no value at all. */
+  partial: boolean;
+  /** Some value is the contract's median payout, not a measured one. */
+  estimated: boolean;
+  /** aUEC per hour; null under 15 minutes of session or without earnings. */
+  rate_h: number | null;
+}
+
+/** The farm: its session, at most 4 rows, and quiet (not on a PU server, or nothing touched on this visit and nothing open). */
+export interface MissionFarm {
+  session: FarmSession | null;
+  rows: FarmRow[];
+  quiet: boolean;
+}
+
 /** `telemetry_mission_cooldowns`: soonest first, at most 8 (computed on each call; nothing stored). */
 export interface MissionCooldowns {
   items: MissionCooldown[];
@@ -766,6 +821,8 @@ export interface MissionCooldowns {
   config_timers: number;
   /** Gaps an `observed` time needs. */
   observed_min_samples: number;
+  /** The contracts you farm and the farm session (memory only). */
+  farm: MissionFarm;
 }
 
 export interface TelemetryEvent {

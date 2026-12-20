@@ -203,11 +203,20 @@ pub fn ambient_line(i: u64, now_ms: i64) -> String {
 
 /// Synthetic mission lines for the missions fold (`[experimental] telemetry_missions`), the
 /// last one at `now_ms`, to fold after [`session_lines`]: one contract completed, one shared
-/// by someone else and completed, one still open. Fake mission ids and handles only.
+/// by someone else and completed, one still open. For the farm (package B): the delivery run
+/// done twice, a courier run done three times 6 minutes apart and accepted a fourth time, and
+/// one courier run someone else shared (it must not count). Fake mission ids and handles only.
 pub fn mission_lines(now_ms: i64) -> Vec<String> {
     const A: &str = "00000000-0000-4000-8000-00000000000a";
     const B: &str = "00000000-0000-4000-8000-00000000000b";
     const C: &str = "00000000-0000-4000-8000-00000000000c";
+    // The farm: an earlier delivery run, a shared courier run, four courier runs.
+    const D: &str = "00000000-0000-4000-8000-00000000000d";
+    const S: &str = "00000000-0000-4000-8000-00000000000e";
+    const E1: &str = "00000000-0000-4000-8000-00000000000f";
+    const E2: &str = "00000000-0000-4000-8000-000000000010";
+    const E3: &str = "00000000-0000-4000-8000-000000000011";
+    const E4: &str = "00000000-0000-4000-8000-000000000012";
     let toast = |text: &str, mid: &str, oid: &str| {
         format!(
             "[Notice] <SHUDEvent_OnNotification> Added notification \"{text}: \" [3] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [{oid}] [Team_CoreGameplayFeatures][Missions]"
@@ -238,7 +247,27 @@ pub fn mission_lines(now_ms: i64) -> Vec<String> {
             "[Notice] <Player Inventory Request Complete> Request[1] for 'TestPilot_Self' [1] Type[Store] Result[{result}] Item[0] [Team_CoreGameplayFeatures][Inventory]"
         )
     };
-    let v: Vec<(i64, String)> = vec![
+    let courier = |ago: i64, mid: &str| {
+        vec![
+            (ago, toast("Contract Accepted:  Mock Courier Run", mid, "")),
+            (ago, marker(mid, "Mock_Courier_Run_1")),
+            (ago, comms(mid, "Hauler", "Delivery")),
+        ]
+    };
+    let mut v: Vec<(i64, String)> = vec![
+        (2300, toast("Contract Accepted:  Mock Delivery Run", D, "")),
+        (2300, marker(D, "Mock_Delivery_Easy_2")),
+        (2300, comms(D, "Hauler", "Delivery")),
+        (2000, end(D, "Complete")),
+        (1900, toast("Contract Shared:  Mock Courier Run", S, "")),
+    ];
+    v.extend(courier(1895, S));
+    v.push((1700, end(S, "Complete")));
+    for (acc, done, mid) in [(1620, 1500, E1), (1260, 1140, E2), (900, 780, E3)] {
+        v.extend(courier(acc, mid));
+        v.push((done, end(mid, "Complete")));
+    }
+    v.extend([
         (700, toast("Contract Accepted:  Mock Delivery Run", A, "")),
         (700, marker(A, "Mock_Delivery_Easy_3")),
         (700, comms(A, "Hauler", "Delivery")),
@@ -268,7 +297,11 @@ pub fn mission_lines(now_ms: i64) -> Vec<String> {
         (190, toast("New Objective: Reach the wreck", C, "mock_o3")),
         (190, upsert(C, "mock_o3", "INPROGRESS")),
         (120, inventory("Failed")),
-    ];
+    ]);
+    // The fourth courier run, still open (between the bounty's accept and its end).
+    let fourth = courier(420, E4);
+    let at = v.iter().position(|(ago, _)| *ago < 420).unwrap_or(v.len());
+    v.splice(at..at, fourth);
     v.into_iter()
         .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
         .collect()

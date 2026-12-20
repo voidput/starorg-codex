@@ -402,3 +402,35 @@ fn rows_carry_no_mission_id() {
         assert!(!s.contains(field), "{field} in {s}");
     }
 }
+
+#[test]
+fn ready_stage_goes_maybe_at_the_earliest_and_up_at_the_latest() {
+    // The vectors the TS twin `readyStage` (app/tests/missions.test.ts) checks too.
+    let (e, l) = (BASE + 12 * MIN, BASE + 18 * MIN);
+    assert_eq!(ready_stage(Some(e), Some(l), e - 1), None, "before");
+    assert_eq!(
+        ready_stage(Some(e), Some(l), e),
+        Some(ReadyStage::Maybe),
+        "at earliest"
+    );
+    assert_eq!(
+        ready_stage(Some(e), Some(l), l - 1),
+        Some(ReadyStage::Maybe)
+    );
+    assert_eq!(
+        ready_stage(Some(e), Some(l), l),
+        Some(ReadyStage::Up),
+        "at latest"
+    );
+    assert_eq!(
+        ready_stage(Some(e), None, l + 3_600_000),
+        Some(ReadyStage::Maybe),
+        "no latest: never up"
+    );
+    assert_eq!(ready_stage(None, Some(l), l), None, "no earliest: no stage");
+    assert_eq!(ready_stage(None, None, l), None);
+    assert_eq!(
+        serde_json::to_value(ReadyStage::Maybe).unwrap(),
+        serde_json::json!("maybe")
+    );
+}

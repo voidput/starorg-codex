@@ -112,6 +112,11 @@ fn gamelog_sample() -> GameLogView {
 
 /// The synthetic missions at a fixed time, as the samples carry them.
 fn missions_sample() -> MissionsView {
+    missions_fold_sample().0
+}
+
+/// [`missions_sample`] and the payouts its fold measured.
+fn missions_fold_sample() -> (MissionsView, std::collections::BTreeMap<String, i64>) {
     use starorg_telemetry::gamelog::{GameLog, missions::SharedMissions, mock};
     let now = 1_795_123_456_789;
     let m = SharedMissions::default();
@@ -128,12 +133,18 @@ fn missions_sample() -> MissionsView {
     for (ago_s, balance) in MISSIONS_SAMPLE_BALANCES {
         m.on_balance(balance, now - ago_s * 1000);
     }
-    m.view(now)
+    (m.view(now), m.payouts())
 }
 
 /// Synthetic wallet balances fed to [`missions_sample`] (seconds before its time, balance):
 /// none of them may appear in a sample.
-const MISSIONS_SAMPLE_BALANCES: [(i64, i64); 4] = [
+const MISSIONS_SAMPLE_BALANCES: [(i64, i64); 8] = [
+    // The farm (package B): the first delivery run and two courier runs paid; the third
+    // courier run is not, so the farm's total includes one estimate.
+    (2010, 4_033_837),
+    (1990, 4_046_337),
+    (1490, 4_058_837),
+    (1130, 4_071_337),
     (520, 4_071_337),
     (492, 4_083_837),
     (240, 4_082_637),
@@ -235,7 +246,7 @@ fn mission_history_samples() -> (TelemetryMissionHistory, TelemetryMissionHistor
 fn mission_cooldowns_sample() -> MissionCooldowns {
     use starorg_telemetry::gamelog::missions::cooldowns::{self, CooldownTable};
     let now = 1_795_123_456_789;
-    let m = missions_sample();
+    let (m, payouts) = missions_fold_sample();
     let user = cooldowns::overrides_from_json(&json!({
         "Mock_Bounty_Medium": {"cooldown_min": 30, "latest_min": 45}
     }));
@@ -244,7 +255,7 @@ fn mission_cooldowns_sample() -> MissionCooldowns {
         &MockBackend::default().telemetry_contract_timers(),
         &user,
     );
-    cooldowns::view(&m.recent, &m.active, &t, now)
+    crate::telemetry::mission_cooldowns_of(Vec::new(), &m, &payouts, &t, None, now)
 }
 
 /// One sample per telemetry command and both event kinds (fixed times, for the file).
@@ -1067,6 +1078,13 @@ fn ts_mirror_lists_every_variant_and_command() {
             CooldownBasis::None,
         ])
     );
+    {
+        use starorg_telemetry::gamelog::missions::cooldowns::ReadyStage;
+        assert_eq!(
+            ts_union(&ts, "ReadyStage"),
+            names(&[ReadyStage::Maybe, ReadyStage::Up])
+        );
+    }
     assert_eq!(
         ts_union(&ts, "HealthLevel"),
         names(&[
@@ -1709,6 +1727,37 @@ fn missions_follow_game_log_only_with_their_own_switch() {
     assert_eq!(b.telemetry_missions().unwrap(), None);
 }
 
+/// Package B: the sample's farm (the mock lines): the courier run farmed and running, the
+/// delivery run cooling, one estimate in the session's total; no toast title as a detail.
+#[test]
+fn the_cooldowns_sample_carries_the_farm() {
+    let c = mission_cooldowns_sample();
+    let f = &c.farm;
+    assert!(!f.quiet);
+    let rows: Vec<(&str, u32, bool)> = f
+        .rows
+        .iter()
+        .map(|r| (r.contract.as_str(), r.runs, r.running_since_ms.is_some()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Mock_Courier_Run", 3, true),
+            ("Mock_Delivery_Easy", 2, false)
+        ]
+    );
+    assert_eq!(f.rows[0].typical_auec, Some(12_500));
+    let s = f.session.as_ref().unwrap();
+    assert_eq!((s.runs, s.earned), (5, Some(5 * 12_500)));
+    assert!(s.estimated && !s.partial);
+    assert!(s.rate_h.is_some(), "a 30 minute session has a rate");
+    let m = missions_sample();
+    assert_eq!(
+        m.session.visit_touched, 16,
+        "9 accepts and 7 ends after the join"
+    );
+}
+
 /// Step M7: the samples carry the synthetic wallet's changes and the delivery run's payout,
 /// and no balance in any serialized view (every sample, the run history included).
 #[test]
@@ -1718,11 +1767,12 @@ fn wallet_samples_carry_changes_and_payouts_but_never_the_balance() {
     let w = &v.wallet;
     assert_eq!(
         (w.income, w.spent, w.net),
-        (Some(12_500), Some(1_600), Some(10_900))
+        (Some(50_000), Some(1_600), Some(48_400))
     );
     let delivery = key_of("00000000-0000-4000-8000-00000000000a");
     assert_eq!(w.payouts.get(&delivery), Some(&12_500));
-    assert_eq!(w.payouts.len(), 1, "the shared bounty is never paid");
+    // Two delivery runs and two courier runs; the shared bounty and courier runs never.
+    assert_eq!(w.payouts.len(), 4, "the shared runs are never paid");
     let all = serde_json::to_string(&telemetry_samples()).unwrap();
     for (_, b) in MISSIONS_SAMPLE_BALANCES {
         assert!(!all.contains(&b.to_string()), "balance {b} in the samples");
@@ -1845,7 +1895,8 @@ fn mission_cooldowns_come_from_your_own_last_run_only_with_missions_on() {
     assert_eq!(c.latest_ms, Some(c.last_end_ms + 18 * 60_000));
     assert_eq!((v.gamedata_timers, v.config_timers), (2, 2));
     let json = serde_json::to_string(&v).unwrap();
-    for bad in ["TestPilot", "-4000-8000-", "Hauler", "uec"] {
+    // (`auec` is a farm payout field; the balance's name never appears.)
+    for bad in ["TestPilot", "-4000-8000-", "Hauler", "balance"] {
         assert!(!json.contains(bad), "{bad} in {json}");
     }
     b.telemetry_stop().unwrap();

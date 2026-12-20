@@ -823,7 +823,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     },
     telemetry_mission_cooldowns: () => {
       if (!missionsView()) return null;
-      const v = clone(data.missionCooldowns ?? { items: [], gamedata_timers: 0, config_timers: 0, observed_min_samples: 3 });
+      const v = clone(data.missionCooldowns ?? { items: [], gamedata_timers: 0, config_timers: 0, observed_min_samples: 3, farm: { session: null, rows: [], quiet: false } });
       const m = (x: number | null) => (x === null ? null : x + missionsShift);
       for (const c of v.items) {
         c.last_end_ms += missionsShift;
