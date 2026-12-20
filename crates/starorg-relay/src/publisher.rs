@@ -58,12 +58,17 @@ const LOBBY_TIMEOUT: Duration = Duration::from_secs(11 * 60);
 const MAX_INBOUND: usize = 1 << 20;
 /// How long dropping a [`Publisher`] waits for a hello already on its way.
 const HELLO_WAIT: Duration = Duration::from_secs(2);
+/// How long dropping a [`Publisher`] then waits for the cancelled task to let go of the hello.
+const ABORT_WAIT: Duration = Duration::from_millis(500);
 
 /// The hello's commit point, shared by the task and its [`Publisher`]. The task sends a hello
 /// only after it marked it as on its way under the lock with the publisher not closed; dropping
 /// the handle closes it under the same lock, then waits for a hello on its way (at most
-/// [`HELLO_WAIT`]). So once the drop returns no hello goes out: a stop that lands between the
-/// connect and the hello either comes first (no hello) or waits for the hello to be out.
+/// [`HELLO_WAIT`]). A hello still on its way then is cancelled: the task is aborted, so the send
+/// is never polled again (bytes the socket already took aside), and the drop waits a little
+/// more ([`ABORT_WAIT`]) for a poll running at that moment. So once the drop returns no hello
+/// is still to go out: a stop that lands between the connect and the hello either comes first
+/// (no hello), waits for the hello to be out, or cuts it off.
 #[derive(Default)]
 pub(crate) struct HelloGate {
     state: std::sync::Mutex<HelloState>,
@@ -220,7 +225,7 @@ impl Inputs {
 }
 
 /// Handle to the publisher task. Dropping it stops the task (the socket is closed); once the
-/// drop returns no hello goes out ([`HelloGate`]).
+/// drop returns no hello is still to go out ([`HelloGate`]).
 pub struct Publisher {
     tx: watch::Sender<Inputs>,
     status: watch::Receiver<Status>,
@@ -231,7 +236,16 @@ pub struct Publisher {
 
 impl Drop for Publisher {
     fn drop(&mut self) {
-        let _ = self.gate.close(HELLO_WAIT);
+        if self.gate.close(HELLO_WAIT) {
+            return;
+        }
+        // The hello is stuck in its send: dropping the join handle would only detach the task
+        // and let the send finish after the stop. Cancel it instead; the task is never polled
+        // again, and dropping its future drops the hello's mark.
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        let _ = self.gate.close(ABORT_WAIT);
     }
 }
 
@@ -1605,6 +1619,53 @@ mod tests {
         assert!(
             out_at_return,
             "the drop returned with the hello still to go out"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_hello_stuck_past_the_drop_wait_is_cut_off_not_sent_after_the_stop() {
+        let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000))
+            .unwrap()
+            .for_relay(&relay);
+        let cfg = PublisherConfig {
+            relay,
+            room: "alpha".into(),
+            door: Door::Password(crate::Secret::new("pw")),
+            member_name: None,
+        };
+        let (entered_tx, entered) = tokio::sync::oneshot::channel();
+        let (release, release_rx) = tokio::sync::oneshot::channel();
+        let out = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (_inp, inp_rx) = mpsc::unbounded_channel();
+        let mut link = Some(SlowHello {
+            entered: Some(entered_tx),
+            release: Some(release_rx),
+            out: out.clone(),
+            inp: inp_rx,
+        });
+        let p = Publisher::spawn_with(
+            &tokio::runtime::Handle::current(),
+            cfg,
+            token,
+            Selection::none().with(Group::Pilot),
+            move |_| {
+                let l = link.take();
+                async move { l.ok_or_else(|| "one connection only".to_string()) }
+            },
+        );
+        // Connected, the hello on its way and stuck there (a stalled socket): the app stops
+        // sharing, and the drop gives up waiting for it.
+        entered.await.unwrap();
+        let t = std::time::Instant::now();
+        tokio::task::spawn_blocking(move || drop(p)).await.unwrap();
+        assert!(t.elapsed() >= HELLO_WAIT, "{:?}", t.elapsed());
+        // The socket unblocks after the stop returned: the hello must not go out now.
+        let _ = release.send(());
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            !out.load(Ordering::SeqCst),
+            "the hello went out after the stop returned"
         );
     }
 
