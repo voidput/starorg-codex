@@ -649,6 +649,9 @@ struct Inner {
     /// Tests: the `starorg-relay-renew` threads started by [`RelayHost::watch_once`].
     #[cfg(test)]
     renews: std::sync::atomic::AtomicU32,
+    /// Tests: the watcher thread cannot be started ([`RelayHost::watch`]).
+    #[cfg(test)]
+    no_watcher: AtomicBool,
 }
 
 /// The telemetry relay of one backend. Cheap to clone (shared state).
@@ -783,6 +786,8 @@ impl RelayHost {
                 waiting: Default::default(),
                 #[cfg(test)]
                 renews: Default::default(),
+                #[cfg(test)]
+                no_watcher: AtomicBool::new(false),
             }),
         }
     }
@@ -1574,18 +1579,34 @@ impl RelayHost {
             port,
             token: p.token,
         });
-        self.watch(epoch);
+        // Never unwatched: without its watcher nothing would end it at the end of the link's
+        // grace time, renew its token or report its status. Stopped at once, under this lock.
+        if !self.watch(epoch) {
+            s.note(
+                LogLevel::Warn,
+                "Telemetry relay: sharing stopped: the app could not start the thread that \
+                 watches the connection; turn sharing off and on to try again"
+                    .into(),
+            );
+            self.stop_locked(s, "the connection could not be watched");
+            return Some((Status::Off, 0));
+        }
         Some((s.status.clone(), 0))
     }
 
-    /// The watcher of publisher `epoch`: status events and Activity lines, the token renewal,
-    /// the end of the link's grace time. Ends with the publisher.
-    fn watch(&self, epoch: u64) {
+    /// Start the watcher of publisher `epoch`: status events and Activity lines, the token
+    /// renewal, the end of the link's grace time. Ends with the publisher. `false`: it could
+    /// not be started.
+    fn watch(&self, epoch: u64) -> bool {
         if !self.available() {
-            return;
+            return false;
+        }
+        #[cfg(test)]
+        if self.inner.no_watcher.load(Ordering::SeqCst) {
+            return false;
         }
         let me = self.clone();
-        let _ = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("starorg-relay-watch".into())
             .spawn(move || {
                 let mut last_count = Instant::now();
@@ -1595,7 +1616,8 @@ impl RelayHost {
                         return;
                     }
                 }
-            });
+            })
+            .is_ok()
     }
 
     /// One look at publisher `epoch`; `false` once it is gone.

@@ -2865,3 +2865,23 @@ fn a_commands_answer_is_never_checking_because_a_poll_held_the_secrets() {
     assert!(s.sign_in.signed_in);
     assert_eq!(s.door, Some(RelayDoorKind::Password));
 }
+
+#[test]
+fn a_publisher_whose_watcher_cannot_start_is_stopped_at_once() {
+    let (h, relay, _) = host();
+    h.inner.no_watcher.store(true, Ordering::SeqCst);
+    ready(&h);
+    h.reconcile();
+    assert!(relay.seen().spawned > 0, "never started");
+    assert!(!h.is_running(), "a publisher runs unwatched");
+    assert_eq!(h.status().publisher, Status::Off);
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not start the thread"))
+    );
+    // The thread can be started again: the next change shares, watched.
+    h.inner.no_watcher.store(false, Ordering::SeqCst);
+    h.reconcile();
+    assert!(h.is_running());
+}

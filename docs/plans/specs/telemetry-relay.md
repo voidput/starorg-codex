@@ -213,7 +213,8 @@ must be checked before anything ships, because the relay already emits this name
   added as a condition: the relay refuses every hello without a password or invite. A lost link
   keeps sharing for 15 s; a stopped stream, a replay or the mock stops it at once (the mock and
   replays never reach the host). One renewal on `needs_sign_in` or 5 min before expiry.
-  Every stream feed carries its telemetry session; anything of a session already ended is
+  A publisher whose watcher thread cannot be started is stopped at once with a warning, never
+  left running unwatched (changed 2026-12-19). Every stream feed carries its telemetry session; anything of a session already ended is
   dropped under the host's lock. Shutdown at app exit is terminal, and a publisher stopped
   while connecting never sends its hello. Each write of `config.toml` or the relay keyring
   entries runs with its reconcile as one step under the host's reconciling lock (a reconcile in
