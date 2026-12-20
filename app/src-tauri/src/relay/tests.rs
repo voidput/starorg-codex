@@ -990,6 +990,170 @@ fn a_stop_never_waits_for_a_keyring_prompt_in_flight() {
     }
 }
 
+#[test]
+fn a_change_of_where_or_what_is_shared_never_waits_for_a_keyring_prompt_in_flight() {
+    // As above, for the changes that move or narrow what is shared: the publisher stops at
+    // once, before the wait, and never keeps sending under the old values while the prompt is
+    // open. `restarts`: the new values hold every condition, so the publisher comes back.
+    type Change = fn(&RelayHost);
+    let changes: Vec<(&str, Change, bool)> = vec![
+        (
+            "address",
+            |h| {
+                save(
+                    h,
+                    settings(true, "wss://other.example.org", "alpha", ship()),
+                    None,
+                );
+            },
+            false,
+        ),
+        (
+            "room",
+            |h| {
+                save(h, settings(true, RELAY, "bravo", ship()), None);
+            },
+            false,
+        ),
+        (
+            "a group off",
+            |h| {
+                save(h, settings(true, RELAY, "alpha", ship()), None);
+            },
+            true,
+        ),
+        (
+            "name in the room",
+            |h| {
+                let mut s = settings(true, RELAY, "alpha", ship().with(Group::Pilot));
+                s.member_name = Some("Wingman".into());
+                save(h, s, None);
+            },
+            true,
+        ),
+        (
+            "new room password",
+            |h| {
+                save(
+                    h,
+                    settings(true, RELAY, "alpha", ship().with(Group::Pilot)),
+                    Some("another-synthetic-pass"),
+                );
+            },
+            true,
+        ),
+        (
+            "join link to another room",
+            |h| {
+                h.accept_join(&join_link("https://relay.example.org", "bravo"))
+                    .unwrap();
+            },
+            false,
+        ),
+        (
+            "join link to this room",
+            |h| {
+                h.accept_join(&join_link("https://relay.example.org", "alpha"))
+                    .unwrap();
+            },
+            true,
+        ),
+    ];
+    for (name, change, restarts) in changes {
+        let (h, relay, tokens, _, bad) = gated_host();
+        ready(&h);
+        // Two groups shared, so one can be turned off.
+        save(
+            &h,
+            settings(true, RELAY, "alpha", ship().with(Group::Pilot)),
+            None,
+        );
+        h.reconcile();
+        assert!(h.is_running(), "{name}: ready");
+        assert_eq!(relay.seen().spawned, 1, "{name}");
+        let (prompt, answer) = tokens.get.arm();
+        let me = h.clone();
+        let retry = std::thread::spawn(move || me.retry());
+        prompt.recv().unwrap();
+        let me = h.clone();
+        let changing = std::thread::spawn(move || change(&me));
+        until(&format!("{name}: stopped while the prompt is open"), || {
+            !h.is_running()
+        });
+        assert_eq!(
+            relay.seen().spawned,
+            1,
+            "{name}: started while the prompt is open"
+        );
+        answer.send(()).unwrap();
+        retry.join().unwrap();
+        changing.join().unwrap();
+        assert_eq!(h.is_running(), restarts, "{name}");
+        assert_eq!(
+            relay.seen().spawned,
+            1 + u32::from(restarts),
+            "{name}: started again on the new values only"
+        );
+        assert!(!bad.load(Ordering::Relaxed), "{name}");
+        assert_eq!(h.state().holds, 0, "{name}");
+    }
+}
+
+#[test]
+fn the_end_of_the_grace_time_never_waits_for_a_keyring_prompt_in_flight() {
+    let (h, relay, tokens, _, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let retry = std::thread::spawn(move || me.retry());
+    prompt.recv().unwrap();
+    // The link was lost longer ago than the grace time: the watcher stops it at once.
+    {
+        let mut s = h.state();
+        s.live = false;
+        s.lost_at = Some(
+            Instant::now()
+                .checked_sub(LINK_GRACE + Duration::from_secs(1))
+                .expect("an instant before the grace time"),
+        );
+    }
+    until("the grace time's stop while the prompt is open", || {
+        !h.is_running()
+    });
+    answer.send(()).unwrap();
+    retry.join().unwrap();
+    assert!(!h.is_running(), "restarted on a link lost too long");
+    assert_eq!(relay.seen().spawned, 1);
+}
+
+#[test]
+fn the_status_poll_never_waits_for_a_keyring_prompt_in_flight() {
+    let (h, _, tokens, _, _) = gated_host();
+    ready(&h);
+    h.reconcile();
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let retry = std::thread::spawn(move || me.retry());
+    prompt.recv().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let me = h.clone();
+    let poll = std::thread::spawn(move || tx.send(me.status()).unwrap());
+    let s = rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the status waited for the keyring prompt");
+    assert!(s.sign_in.checking, "the sign-in is being checked");
+    assert!(!s.sign_in.signed_in);
+    assert!(!s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert!(!s.blocked_by.contains(&RelayBlock::NoDoor));
+    answer.send(()).unwrap();
+    retry.join().unwrap();
+    poll.join().unwrap();
+    let s = h.status();
+    assert!(!s.sign_in.checking && s.sign_in.signed_in);
+}
+
 /// A [`TokenStore`] whose delete removes the entry, then fails (the keyring entry went, the
 /// fallback file could not be removed).
 #[derive(Default)]
@@ -1027,6 +1191,303 @@ fn a_sign_out_that_fails_half_way_still_stops_on_the_token_gone() {
     assert!(!s.sign_in.signed_in);
     assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
     assert_eq!(relay.seen().spawned, 1);
+}
+
+/// A [`TokenStore`] whose deletes, while `refuse` is set, fail and keep the entry (a keyring
+/// daemon that does not answer, then comes back with the token). Counts the deletes.
+#[derive(Default)]
+struct KeepingStore {
+    inner: crate::tokens::MemoryStore,
+    refuse: AtomicBool,
+    deletes: std::sync::atomic::AtomicU32,
+}
+
+impl TokenStore for KeepingStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        self.deletes.fetch_add(1, Ordering::SeqCst);
+        if self.refuse.load(Ordering::SeqCst) {
+            return Err("keyring: platform failure: no reply".into());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+/// The keyring record of [`TOKEN`] for [`ORIGIN`], as the host keeps it.
+fn token_record() -> String {
+    serde_json::to_string(&TokenRecord {
+        origin: ORIGIN.into(),
+        token: TOKEN.into(),
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_sign_out_the_keyring_did_not_answer_is_never_undone() {
+    let relay = FakeRelay::default();
+    let config = Arc::new(MemoryConfig::default());
+    let tokens = Arc::new(KeepingStore::default());
+    let marks = Arc::new(MemorySignedOut::default());
+    let start = || {
+        on(RelayDeps {
+            config: config.clone(),
+            tokens: tokens.clone(),
+            signed_out: marks.clone(),
+            ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+        })
+    };
+    let h = start();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let kept = |t: &KeepingStore| t.inner.get(Slot::RelayToken).unwrap().is_some();
+
+    // The keyring does not answer Sign out: said plainly, sharing stops all the same.
+    tokens.refuse.store(true, Ordering::SeqCst);
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(e.message.contains("could not be removed"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.is_running());
+    assert!(kept(&tokens), "the stand-in keyring kept it");
+    assert!(
+        h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn && m.contains("could not be removed"))
+    );
+
+    // The keyring answers reads again, with the token: Retry reads it, and it is no sign-in.
+    let deletes = tokens.deletes.load(Ordering::SeqCst);
+    h.retry();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in, "Retry undid the Sign out");
+    assert!(s.blocked_by.contains(&RelayBlock::SignedOut));
+    assert!(!h.is_running(), "sharing resumed on a token signed out of");
+    assert!(
+        tokens.deletes.load(Ordering::SeqCst) > deletes,
+        "the removal was not tried again"
+    );
+
+    // The app starts again, the switch still on: still signed out, nothing shared.
+    h.shutdown();
+    let h = start();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    h.reconcile();
+    assert!(
+        !h.status().sign_in.signed_in,
+        "a restart undid the Sign out"
+    );
+    assert!(!h.is_running(), "sharing resumed after a restart");
+    assert_eq!(relay.seen().spawned, 1);
+
+    // The keyring answers deletes again: the next read removes it for good.
+    tokens.refuse.store(false, Ordering::SeqCst);
+    h.retry();
+    assert!(!kept(&tokens), "the removal was not retried");
+
+    // Only a new sign-in (or a pasted token) signs in again.
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    assert!(h.status().sign_in.signed_in);
+    assert!(h.is_running());
+    assert!(!lock(&marks.0).iter().any(|m| m == ORIGIN || m == "*"));
+}
+
+#[test]
+fn the_signed_out_marks_file_round_trips_and_a_broken_one_counts_as_signed_out() {
+    let t = tempfile::tempdir().unwrap();
+    let f = SignedOutFile(t.path().join("data").join("relay-signed-out.json"));
+    assert_eq!(f.load().unwrap(), Vec::<String>::new());
+    f.save(&[ORIGIN.to_string()]).unwrap();
+    assert_eq!(f.load().unwrap(), vec![ORIGIN.to_string()]);
+    std::fs::write(&f.0, "{not json").unwrap();
+    assert!(f.load().is_err());
+    // A host over marks that cannot be read: no kept token is a sign-in.
+    struct Broken;
+    impl SignedOutStore for Broken {
+        fn load(&self) -> Result<Vec<String>, String> {
+            Err("unreadable".into())
+        }
+        fn save(&self, _: &[String]) -> Result<(), String> {
+            Err("read-only".into())
+        }
+    }
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: Arc::new(Broken),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    save(&h, settings(false, RELAY, "alpha", ship()), None);
+    tokens.set(Slot::RelayToken, &token_record()).unwrap();
+    assert!(!h.status().sign_in.signed_in);
+    // A paste cannot clear marks it cannot save: an error, and still signed out.
+    let e = h
+        .paste_token(RelayTokenRequest {
+            token: TOKEN.into(),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!h.status().sign_in.signed_in);
+}
+
+#[test]
+fn the_marks_keep_every_other_relay_signed_out_when_one_signs_in_again() {
+    const X: &str = "https://other.example.org";
+    let mut marks = Vec::new();
+    mark_out(&mut marks, X);
+    assert!(marked_out(&marks, Some(X)) && !marked_out(&marks, Some(ORIGIN)));
+    // Every relay: none let out, a relay not known too.
+    mark_out(&mut marks, ANY_RELAY);
+    assert!(marked_out(&marks, Some(ORIGIN)) && marked_out(&marks, None));
+    // One signs in again: only that one is let out.
+    mark_in(&mut marks, ORIGIN);
+    assert!(!marked_out(&marks, Some(ORIGIN)));
+    assert!(marked_out(&marks, Some(X)) && marked_out(&marks, None));
+    assert!(marked_out(&marks, Some("https://third.example.org")));
+    // Signed out of again: back in.
+    mark_out(&mut marks, ORIGIN);
+    assert!(marked_out(&marks, Some(ORIGIN)));
+    // Without a mark for every relay, a sign-in just takes its own mark away.
+    let mut marks = vec![X.to_string()];
+    mark_in(&mut marks, ORIGIN);
+    assert_eq!(marks, vec![X.to_string()]);
+    mark_in(&mut marks, X);
+    assert!(marks.is_empty());
+}
+
+/// Signed-out marks whose file cannot be read until it is written again.
+#[derive(Default)]
+struct UnreadableMarks {
+    saved: Mutex<Option<Vec<String>>>,
+}
+
+impl SignedOutStore for UnreadableMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        lock(&self.saved).clone().ok_or_else(|| "unreadable".into())
+    }
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        *lock(&self.saved) = Some(origins.to_vec());
+        Ok(())
+    }
+}
+
+#[test]
+fn a_sign_in_over_unreadable_marks_keeps_every_other_relay_signed_out() {
+    const X: &str = "https://other.example.org";
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let marks = Arc::new(UnreadableMarks::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The marks (which may have named X) cannot be read; the user signs in to this relay.
+    ready(&h);
+    h.reconcile();
+    assert!(h.status().sign_in.signed_in);
+    assert!(h.is_running());
+    let saved = lock(&marks.saved).clone().expect("written by the sign-in");
+    assert!(
+        saved.iter().any(|m| m == ANY_RELAY),
+        "every other relay let in: {saved:?}"
+    );
+    // A keyring that held X's token through a Sign out the marks no longer name gives it back:
+    // still signed out of X, and it is removed again.
+    let x = RelayAddress::parse_setting(X).unwrap();
+    let rec = serde_json::to_string(&TokenRecord {
+        origin: x.origin().to_string(),
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    tokens.set(Slot::RelayToken, &rec).unwrap();
+    save(&h, settings(true, X, "alpha", ship()), Some(PASSWORD));
+    h.retry();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in, "X counted as signed in");
+    assert!(s.sign_in.token_relay.is_none());
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_none(),
+        "not removed again"
+    );
+    assert!(!h.is_running());
+}
+
+/// A host over the real keyring-or-file store, its keyring a stand-in
+/// ([`crate::tokens::StandIn`]), with the relay ready and sharing.
+fn over_keyring(
+    there: bool,
+    refuse: bool,
+) -> (
+    RelayHost,
+    tempfile::TempDir,
+    Arc<crate::tokens::KeyringOrFile>,
+    Arc<MemorySignedOut>,
+) {
+    let t = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::tokens::KeyringOrFile::with_keyring(
+        t.path().join("starorg-tokens"),
+        crate::tokens::StandIn::new(there, refuse),
+    ));
+    let marks = Arc::new(MemorySignedOut::default());
+    let relay = FakeRelay::default();
+    let h = on(RelayDeps {
+        tokens: store.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    (h, t, store, marks)
+}
+
+#[test]
+fn sign_out_without_any_keyring_service_is_done_and_marked() {
+    let (h, _t, store, marks) = over_keyring(false, false);
+    assert!(
+        store.file_path(Slot::RelayToken).exists(),
+        "kept in the file"
+    );
+    let s = h
+        .sign_out()
+        .expect("no keyring service: the file copy was all there was");
+    assert!(!s.sign_in.signed_in);
+    assert!(!h.is_running());
+    assert!(!store.file_path(Slot::RelayToken).exists());
+    assert!(lock(&marks.0).iter().any(|m| m == ORIGIN), "not marked");
+}
+
+#[test]
+fn sign_out_over_a_refusing_keyring_is_an_error_removes_the_file_copy_and_is_marked() {
+    let (h, _t, store, marks) = over_keyring(true, true);
+    // A file copy from a run without a keyring, next to the keyring's.
+    let p = store.file_path(Slot::RelayToken);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, token_record()).unwrap();
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(e.message.contains("could not be removed"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.is_running());
+    assert!(!p.exists(), "the file copy was left behind");
+    assert!(lock(&marks.0).iter().any(|m| m == ORIGIN), "not marked");
+    // The keyring still holds it: never a sign-in.
+    assert!(store.get(Slot::RelayToken).unwrap().is_some());
+    h.retry();
+    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.is_running());
 }
 
 #[test]
@@ -1081,6 +1542,7 @@ fn secrets_stay_out_of_status_debug_log_and_config() {
     let h = on(RelayDeps {
         config: Arc::new(TomlConfig(dirs.clone())),
         tokens: tokens.clone(),
+        signed_out: Arc::new(MemorySignedOut::default()),
         spawn: relay.spawn(),
         auth: Arc::new(FakeAuth::default()),
         browser: Arc::new(|_| Ok(())),
@@ -1446,6 +1908,33 @@ fn the_end_of_the_grace_time_stops_before_a_renewal_runs() {
 }
 
 #[test]
+fn a_renewal_that_hangs_never_keeps_the_publisher_past_the_grace_time() {
+    let (h, relay, auth, _) = gated_auth_host();
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    // The relay asks for a sign-in; the watcher's renewal reaches the relay and hangs there
+    // (an HTTP request that takes its full timeout).
+    let (entered, release) = auth.gate.arm();
+    relay.set_status(Status::NeedsSignIn);
+    entered.recv().unwrap();
+    // Meanwhile the link was lost longer ago than the grace time.
+    {
+        let mut s = h.state();
+        s.live = false;
+        s.lost_at = Some(
+            Instant::now()
+                .checked_sub(LINK_GRACE + Duration::from_secs(1))
+                .expect("an instant before the grace time"),
+        );
+    }
+    until("the grace time's stop while the renewal hangs", || {
+        !h.is_running()
+    });
+    release.send(()).unwrap();
+}
+
+#[test]
 fn events_carry_the_publisher_status() {
     let (h, relay, _) = host();
     let got = Arc::new(Mutex::new(Vec::<RelayEvent>::new()));
@@ -1598,4 +2087,534 @@ fn gamelog_feed_carries_only_what_the_filter_reads() {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// Sign out's marks, its messages, and the renewal thread
+// ---------------------------------------------------------------------------------------
+
+const OTHER: &str = "https://other.example.org";
+
+/// The keyring record of [`TOKEN`] for the relay at `address`.
+fn token_record_for(address: &str) -> String {
+    let r = RelayAddress::parse_setting(address).unwrap();
+    serde_json::to_string(&TokenRecord {
+        origin: r.origin().to_string(),
+        token: TOKEN.into(),
+    })
+    .unwrap()
+}
+
+fn origin_of(address: &str) -> String {
+    RelayAddress::parse_setting(address)
+        .unwrap()
+        .origin()
+        .to_string()
+}
+
+/// A locked keyring as [`crate::tokens::KeyringOrFile`] sees it while `locked`: a read is
+/// refused and reads as nothing, a delete is refused and keeps the entry.
+#[derive(Default)]
+struct LockedStore {
+    inner: crate::tokens::MemoryStore,
+    locked: AtomicBool,
+}
+
+impl TokenStore for LockedStore {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        if self.locked.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        if self.locked.load(Ordering::SeqCst) {
+            return Err("keyring: the item is locked (synthetic)".into());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+#[test]
+fn a_sign_out_over_a_token_whose_relay_was_never_read_is_never_undone() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(LockedStore::default());
+    let marks = Arc::new(MemorySignedOut::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // The keyring holds a token for another relay; Settings name this one; the keyring is
+    // locked, so the status reads nothing.
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    tokens.locked.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in);
+    let e = h.sign_out().unwrap_err();
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    // Unlocked, Retry, Settings now name the other relay, every condition there.
+    tokens.locked.store(false, Ordering::SeqCst);
+    h.retry();
+    h.note_telemetry_on(true);
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    let s = save(&h, settings(true, OTHER, "alpha", ship()), Some(PASSWORD));
+    assert!(!s.sign_in.signed_in, "Sign out undone for the other relay");
+    assert!(!h.status().sign_in.signed_in);
+    assert!(!h.is_running(), "sharing on a token signed out of");
+    assert_eq!(relay.seen().spawned, 0);
+    assert!(
+        tokens.inner.get(Slot::RelayToken).unwrap().is_none(),
+        "not removed once the keyring answered"
+    );
+}
+
+/// A [`crate::tokens::MemoryStore`] that notes the signed-out marks at each token delete.
+struct MarksAtDelete {
+    inner: crate::tokens::MemoryStore,
+    marks: Arc<MemorySignedOut>,
+    seen: Mutex<Vec<Vec<String>>>,
+}
+
+impl TokenStore for MarksAtDelete {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), String> {
+        if slot == Slot::RelayToken {
+            lock(&self.seen).push(lock(&self.marks.0).clone());
+        }
+        self.inner.delete(slot)
+    }
+}
+
+fn marks_at_delete_host(
+    config: Arc<MemoryConfig>,
+    tokens: Option<Arc<MarksAtDelete>>,
+) -> (RelayHost, Arc<MarksAtDelete>, Arc<MemorySignedOut>) {
+    let relay = FakeRelay::default();
+    let tokens = tokens.unwrap_or_else(|| {
+        Arc::new(MarksAtDelete {
+            inner: crate::tokens::MemoryStore::default(),
+            marks: Arc::new(MemorySignedOut::default()),
+            seen: Mutex::default(),
+        })
+    });
+    let marks = tokens.marks.clone();
+    let h = on(RelayDeps {
+        config,
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    (h, tokens, marks)
+}
+
+#[test]
+fn sign_out_before_the_token_was_read_marks_every_relay_before_the_delete() {
+    // Signed in; the app starts again and Sign out comes before anything read the token.
+    let config = Arc::new(MemoryConfig::default());
+    let (h, tokens, _) = marks_at_delete_host(config.clone(), None);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    h.shutdown();
+    let (h, tokens, marks) = marks_at_delete_host(config, Some(tokens));
+    h.sign_out().unwrap();
+    let at = lock(&tokens.seen).last().cloned().expect("deleted");
+    assert!(at.iter().any(|m| m == ANY_RELAY), "{at:?}");
+    assert!(lock(&marks.0).iter().any(|m| m == ANY_RELAY));
+
+    // Sign out right after Retry over a keyring that refuses the read and the delete.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(LockedStore::default());
+    let marks = Arc::new(MemorySignedOut::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    h.paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    tokens.locked.store(true, Ordering::SeqCst);
+    h.retry();
+    assert!(h.sign_out().is_err());
+    let m = lock(&marks.0).clone();
+    assert!(m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+}
+
+#[test]
+fn sign_out_marks_the_relay_of_the_kept_token_and_the_one_in_settings() {
+    let (h, tokens, marks) = marks_at_delete_host(Arc::default(), None);
+    tokens
+        .inner
+        .set(Slot::RelayToken, &token_record_for(OTHER))
+        .unwrap();
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    // The status reads the token: it is for the other relay.
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert_eq!(
+        s.sign_in.token_relay.as_deref(),
+        Some(origin_of(OTHER).as_str())
+    );
+    h.sign_out().unwrap();
+    let at = lock(&tokens.seen).last().cloned().expect("deleted");
+    for m in [&at, &*lock(&marks.0)] {
+        assert!(m.contains(&origin_of(OTHER)), "{m:?}");
+        assert!(m.contains(&origin_of(RELAY)), "{m:?}");
+        assert!(!m.iter().any(|m| m == ANY_RELAY), "{m:?}");
+    }
+}
+
+/// Signed-out marks that count their saves.
+#[derive(Default)]
+struct CountingMarks {
+    inner: MemorySignedOut,
+    saves: std::sync::atomic::AtomicU32,
+}
+
+impl SignedOutStore for CountingMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        self.inner.load()
+    }
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        self.saves.fetch_add(1, Ordering::SeqCst);
+        self.inner.save(origins)
+    }
+}
+
+#[test]
+fn a_renewal_leaves_the_signed_out_marks_as_they_are() {
+    let relay = FakeRelay::default();
+    let marks = Arc::new(CountingMarks::default());
+    let h = on(RelayDeps {
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    // Another relay signed out of (and so every relay but this one, let in again).
+    *lock(&marks.inner.0) = vec![
+        origin_of(OTHER),
+        ANY_RELAY.to_string(),
+        format!("{LET_IN}{}", origin_of(RELAY)),
+    ];
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let before = lock(&marks.inner.0).clone();
+    let saves = marks.saves.load(Ordering::SeqCst);
+    let (epoch, addr, token) = {
+        let s = h.state();
+        let r = s.run.as_ref().unwrap();
+        (r.epoch, r.relay.clone(), r.token.clone())
+    };
+    h.renew(epoch, &addr, &token);
+    assert!(
+        h.take_log().iter().any(|(_, l)| l.contains("renewed")),
+        "not renewed"
+    );
+    assert_eq!(*lock(&marks.inner.0), before);
+    assert_eq!(marks.saves.load(Ordering::SeqCst), saves, "marks written");
+}
+
+/// Signed-out marks that can be read but never saved (a read-only data folder).
+#[derive(Default)]
+struct ReadOnlyMarks(MemorySignedOut);
+
+impl SignedOutStore for ReadOnlyMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        self.0.load()
+    }
+    fn save(&self, _: &[String]) -> Result<(), String> {
+        Err("read-only (synthetic)".into())
+    }
+}
+
+#[test]
+fn a_sign_out_whose_mark_cannot_be_saved_says_what_it_means() {
+    // The token is gone: the mark is not needed, and Sign out is done.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: Arc::new(ReadOnlyMarks::default()),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    let s = h.sign_out().expect("the token is gone: signed out");
+    assert!(!s.sign_in.signed_in);
+    assert!(!h.is_running());
+    assert!(tokens.get(Slot::RelayToken).unwrap().is_none());
+
+    // The keyring keeps it and the mark cannot be saved: no promise that it is never used.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(KeepingStore::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: Arc::new(ReadOnlyMarks::default()),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    tokens.refuse.store(true, Ordering::SeqCst);
+    let e = h.sign_out().unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(!e.message.contains("will not be used"), "{}", e.message);
+    assert!(e.message.contains("restarts"), "{}", e.message);
+    assert!(e.message.contains("by hand"), "{}", e.message);
+    assert!(!e.message.contains(TOKEN), "a secret in the error");
+    assert!(!h.is_running());
+}
+
+/// Signed-out marks whose reads fail while `fail` is set (a file another process holds).
+#[derive(Default)]
+struct FlakyMarks {
+    inner: MemorySignedOut,
+    fail: AtomicBool,
+}
+
+impl SignedOutStore for FlakyMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err("sharing violation (synthetic)".into());
+        }
+        self.inner.load()
+    }
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        self.inner.save(origins)
+    }
+}
+
+#[test]
+fn marks_that_cannot_be_read_ignore_the_token_and_leave_it() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let marks = Arc::new(FlakyMarks::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    tokens.set(Slot::RelayToken, &token_record()).unwrap();
+    marks.fail.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    assert!(!h.status().sign_in.signed_in, "used over unreadable marks");
+    assert!(
+        tokens.get(Slot::RelayToken).unwrap().is_some(),
+        "a valid sign-in removed over a read error"
+    );
+    // The marks can be read again (and name nothing): the sign-in is there.
+    marks.fail.store(false, Ordering::SeqCst);
+    assert!(h.status().sign_in.signed_in);
+}
+
+#[test]
+fn a_failing_removal_is_tried_again_at_retry_not_at_each_status_poll() {
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(KeepingStore::default());
+    let marks = Arc::new(MemorySignedOut(Mutex::new(vec![ORIGIN.to_string()])));
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        signed_out: marks,
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    tokens.inner.set(Slot::RelayToken, &token_record()).unwrap();
+    tokens.refuse.store(true, Ordering::SeqCst);
+    save(&h, settings(true, RELAY, "alpha", ship()), Some(PASSWORD));
+    for _ in 0..3 {
+        assert!(!h.status().sign_in.signed_in);
+    }
+    assert_eq!(
+        tokens.deletes.load(Ordering::SeqCst),
+        1,
+        "a delete per poll"
+    );
+    h.retry();
+    assert!(!h.status().sign_in.signed_in);
+    assert_eq!(
+        tokens.deletes.load(Ordering::SeqCst),
+        2,
+        "not tried at Retry"
+    );
+}
+
+/// The same account as [`TOKEN`], another signature: a renewed token.
+const RENEWED: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDAwMDAwMDAwMDAwMDAwMDEiLCJuYW1lIjoiVGVzdCBQaWxvdCIsImlhdCI6MSwiZXhwIjo0MTAyNDQ0ODAwLCJhdXRoIjoxLCJ0eXAiOiJjbGllbnQifQ.c3ludGhldGljLXJlbmV3ZWQ";
+
+/// A renewal that returns [`RENEWED`] (or fails, `ok: false`) and then waits at a [`Gate`]
+/// (once armed): its answer is on the way.
+struct RenewAuth {
+    gate: Gate,
+    ok: bool,
+    refreshed: std::sync::atomic::AtomicU32,
+}
+
+impl RenewAuth {
+    fn new(ok: bool) -> Arc<Self> {
+        Arc::new(Self {
+            gate: Gate::default(),
+            ok,
+            refreshed: Default::default(),
+        })
+    }
+}
+
+impl RelayAuth for RenewAuth {
+    fn sign_in(
+        &self,
+        relay: &RelayAddress,
+        open: &dyn Fn(&str) -> Result<(), String>,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<TokenGrant, SignInFail> {
+        FakeAuth::default().sign_in(relay, open, cancel)
+    }
+
+    fn refresh(&self, relay: &RelayAddress, _token: &ClientToken) -> Result<TokenGrant, String> {
+        self.refreshed.fetch_add(1, Ordering::SeqCst);
+        self.gate.pass();
+        if !self.ok {
+            return Err("synthetic: the relay refused the renewal".into());
+        }
+        Ok(TokenGrant {
+            token: ClientToken::parse(RENEWED).unwrap().for_relay(relay),
+            exp: 4_102_444_800,
+            refresh_until: 4_102_444_800,
+            id: "100000000000000001".into(),
+            name: "Test Pilot".into(),
+        })
+    }
+}
+
+fn renew_host(
+    ok: bool,
+) -> (
+    RelayHost,
+    FakeRelay,
+    Arc<RenewAuth>,
+    Arc<crate::tokens::MemoryStore>,
+) {
+    let relay = FakeRelay::default();
+    let auth = RenewAuth::new(ok);
+    let tokens = Arc::new(crate::tokens::MemoryStore::default());
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        auth: auth.clone(),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.reconcile();
+    assert!(h.is_running());
+    (h, relay, auth, tokens)
+}
+
+fn running(h: &RelayHost) -> (u64, RelayAddress, ClientToken) {
+    let s = h.state();
+    let r = s.run.as_ref().expect("a publisher");
+    (r.epoch, r.relay.clone(), r.token.clone())
+}
+
+#[test]
+fn a_renewal_that_outlives_its_publisher_reaches_the_next_one() {
+    let (h, relay, auth, tokens) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    // A settings change restarts the publisher meanwhile, on the token kept (the old one).
+    save(&h, settings(true, RELAY, "beta", ship()), Some(PASSWORD));
+    let (next, addr, _) = running(&h);
+    assert_ne!(next, epoch, "not restarted");
+    release.send(()).unwrap();
+    renewal.join().unwrap();
+    let renewed = ClientToken::parse(RENEWED).unwrap().for_relay(&addr);
+    let kept = tokens.get(Slot::RelayToken).unwrap().unwrap().0;
+    assert!(kept.contains(RENEWED), "the renewal was not kept");
+    let (epoch, _, now) = running(&h);
+    assert_eq!(epoch, next);
+    assert!(now == renewed, "the running publisher keeps the old token");
+    assert_eq!(relay.seen().tokens, 1);
+}
+
+#[test]
+fn a_renewal_sends_nothing_once_its_publisher_is_gone() {
+    let (h, _relay, auth, _) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    h.sign_out().unwrap();
+    h.renew(epoch, &addr, &token);
+    assert_eq!(
+        auth.refreshed.load(Ordering::SeqCst),
+        0,
+        "a request after Sign out"
+    );
+    let (h, _relay, auth, _) = renew_host(true);
+    let (epoch, addr, token) = running(&h);
+    h.drop_publisher();
+    h.renew(epoch, &addr, &token);
+    assert_eq!(
+        auth.refreshed.load(Ordering::SeqCst),
+        0,
+        "a request after the stop"
+    );
+    assert!(!h.state().renewing);
+}
+
+#[test]
+fn a_renewal_failing_after_sign_out_leaves_the_card_signed_out() {
+    let (h, _relay, auth, _) = renew_host(false);
+    let (epoch, addr, token) = running(&h);
+    let (entered, release) = auth.gate.arm();
+    let me = h.clone();
+    let renewal = std::thread::spawn(move || me.renew(epoch, &addr, &token));
+    entered.recv().unwrap();
+    h.sign_out().unwrap();
+    h.take_log();
+    release.send(()).unwrap();
+    renewal.join().unwrap();
+    let s = h.status();
+    assert!(!s.sign_in.signed_in);
+    assert_eq!(s.sign_in.error, None, "an error on a signed-out card");
+    assert!(
+        !h.take_log()
+            .iter()
+            .any(|(l, m)| *l == LogLevel::Warn || m.contains("sign in again")),
+        "a warning on a signed-out card"
+    );
+}
+
+#[test]
+fn never_two_renewals_at_once() {
+    let (h, relay, auth, _) = renew_host(true);
+    until("connected", || {
+        matches!(h.status().publisher, Status::Connected { .. })
+    });
+    // A renewal of an earlier publisher is still on its way.
+    h.state().renewing = true;
+    relay.set_status(Status::NeedsSignIn);
+    until("seen", || h.status().publisher == Status::NeedsSignIn);
+    assert_eq!(h.inner.renews.load(Ordering::SeqCst), 0, "a second renewal");
+    assert!(!h.state().refresh_tried, "its one try used up");
+    // That one is done: the next ask renews.
+    h.state().renewing = false;
+    relay.set_status(Status::NeedsSignIn);
+    until("renewal", || auth.refreshed.load(Ordering::SeqCst) == 1);
 }

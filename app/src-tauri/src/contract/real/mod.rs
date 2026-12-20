@@ -3471,9 +3471,11 @@ impl Backend for RealBackend {
         let prefs = starorg::prefs_of(&req.starorg);
         let old_env = starorg::contract_env(cfg.sync.environment);
         // Tokens are per environment: switching signs the old one out (the UI asks first),
-        // before the new environment is saved, so a failure leaves the old one chosen.
+        // before the new environment is saved, so a failure leaves the old one chosen. A token
+        // the keyring keeps (a failing or locked keyring) is never used again and is logged as
+        // a warning by `sign_out`; it never blocks the switch.
         if old_env != req.starorg.environment {
-            self.sign_out(old_env)?;
+            let _keyring_left = self.sign_out(old_env)?;
         }
         if cfg.default_channel != req.default_channel || cfg.sync != prefs {
             cfg.default_channel = req.default_channel.clone();

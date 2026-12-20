@@ -18,7 +18,7 @@
  */
 import { api, toContractError } from '@/lib/contract/client';
 import { relayApi, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
-import { StatusGate, cleanLink, relayAvailable, watchJoinLinks } from '@/lib/relay';
+import { StatusGate, cleanLink, relayAvailable, signOutFailure, watchJoinLinks } from '@/lib/relay';
 import { toast } from './toast.svelte';
 
 /** How often the open Settings card reads the status (and so the preview) again. */
@@ -162,7 +162,10 @@ class RelayState {
       await this.change(() => relayApi.signOut());
       toast('success', 'Signed out of the relay', 'The sign-in was removed from this computer.');
     } catch (e) {
-      toast('error', 'Not signed out', toContractError(e).message);
+      // Signed out already in every case but "not available": the card shows it at once.
+      const f = signOutFailure(toContractError(e));
+      toast(f.tone, f.title, f.detail);
+      void this.load(true);
     } finally {
       this.busy = false;
     }

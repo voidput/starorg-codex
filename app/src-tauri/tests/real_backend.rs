@@ -12,6 +12,7 @@ use starorg_codex_app::contract::real::{
     DialogSlot, Dialogs, FileFilter, RealBackend, RealConfig, SourceFactory, StarOrgDeps, UexDeps,
 };
 use starorg_codex_app::contract::types::*;
+use starorg_codex_app::tokens::{Keyring, KeyringOrFile, Slot, TokenStore};
 use starorg_codex_app::update::{ReleaseFetch, Updater};
 use starorg_core::appdirs::AppDirs;
 use starorg_core::apply::Ctx;
@@ -141,6 +142,15 @@ impl Fake {
     }
 
     fn with(starorg_base: &str, sources: TestSources) -> Self {
+        Self::with_tokens(starorg_base, sources, None)
+    }
+
+    /// With the StarOrg and UEX tokens in `tokens` (default: in memory).
+    fn with_tokens(
+        starorg_base: &str,
+        sources: TestSources,
+        tokens: Option<Arc<dyn TokenStore>>,
+    ) -> Self {
         let t = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(t.path()).unwrap();
         let prefix = base.join("prefix");
@@ -194,10 +204,16 @@ impl Fake {
             dirs.data.join(UPDATE_JSON),
             Box::new(FakeGitHub::default()),
         ))
-        .with_starorg(StarOrgDeps::local(
-            starorg_base,
-            Arc::new(starorg_net::starorg::mock::fake_browser),
-        ));
+        .with_starorg({
+            let local = StarOrgDeps::local(
+                starorg_base,
+                Arc::new(starorg_net::starorg::mock::fake_browser),
+            );
+            match tokens {
+                Some(tokens) => StarOrgDeps { tokens, ..local },
+                None => local,
+            }
+        });
         let uex = Arc::new(FakeUex::default());
         let backend = backend.with_uex(UexDeps::with(uex.clone()));
         Self {
@@ -1298,7 +1314,12 @@ fn set_sync(f: &Fake, on: bool, edit: impl FnOnce(&mut StarOrgSettings)) -> Sett
 
 /// Test_Pilot received the rifle and one blueprint StarOrg does not know.
 fn starorg_fake(m: &MockServer) -> Fake {
-    let f = Fake::with_starorg(&m.base);
+    starorg_fake_with(m, None)
+}
+
+/// [`starorg_fake`] with the tokens in `tokens`.
+fn starorg_fake_with(m: &MockServer, tokens: Option<Arc<dyn TokenStore>>) -> Fake {
+    let f = Fake::with_tokens(&m.base, TestSources::default(), tokens);
     std::fs::write(
         f.lib.join("LIVE/Game.log"),
         format!(
@@ -3258,4 +3279,277 @@ fn read_game_data_reports_its_steps_to_the_window() {
     assert!(reads.iter().any(|p| p.label == "Reading mining data"));
     assert_eq!(reads.last().unwrap().phase, JobPhase::Done);
     assert_eq!(reads.last().unwrap().detail, None);
+}
+
+// ---------------------------------------------------------------------------------------
+// Sign-out and token removal over a keyring that refuses, or a system without one
+// ---------------------------------------------------------------------------------------
+
+/// A keyring stand-in. `there: false`: a system without any keyring service (every call fails
+/// the way no Secret Service on the session bus does). `refuse`: a keyring that holds the
+/// entry and refuses its delete (a locked item, a dismissed unlock prompt).
+struct StandInKeyring {
+    there: bool,
+    refuse: bool,
+    /// A keyring service there that fails every call (a hung daemon, `NoReply`): never absent.
+    failing: bool,
+    kept: Mutex<Vec<(String, String)>>,
+}
+
+impl StandInKeyring {
+    fn new(there: bool, refuse: bool) -> Arc<Self> {
+        Arc::new(Self {
+            there,
+            refuse,
+            failing: false,
+            kept: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// A Secret Service on the bus that answers every call with a failure.
+    fn failing() -> Arc<Self> {
+        Arc::new(Self {
+            there: true,
+            refuse: false,
+            failing: true,
+            kept: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn check(&self) -> Result<(), keyring::Error> {
+        if !self.there {
+            return Err(Self::no_service());
+        }
+        if self.failing {
+            return Err(keyring::Error::PlatformFailure(
+                "D-Bus: no reply (synthetic)".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn no_service() -> keyring::Error {
+        keyring::Error::PlatformFailure("no secret service (synthetic)".into())
+    }
+}
+
+impl Keyring for StandInKeyring {
+    fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
+        self.check()?;
+        let key = format!("{slot:?}");
+        self.kept
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+            .ok_or(keyring::Error::NoEntry)
+    }
+    fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
+        self.check()?;
+        let key = format!("{slot:?}");
+        let mut kept = self.kept.lock().unwrap();
+        kept.retain(|(k, _)| *k != key);
+        kept.push((key, secret.to_string()));
+        Ok(())
+    }
+    fn delete(&self, slot: Slot) -> Result<(), keyring::Error> {
+        self.check()?;
+        if self.refuse {
+            return Err(keyring::Error::NoStorageAccess(
+                "the item is locked (synthetic)".into(),
+            ));
+        }
+        let key = format!("{slot:?}");
+        self.kept.lock().unwrap().retain(|(k, _)| *k != key);
+        Ok(())
+    }
+    fn absent(&self, err: &keyring::Error) -> bool {
+        !self.there && matches!(err, keyring::Error::PlatformFailure(_))
+    }
+}
+
+/// Tokens over `keyring`, with the file copies in a temp folder.
+fn tokens_over(keyring: Arc<StandInKeyring>) -> (tempfile::TempDir, Arc<KeyringOrFile>) {
+    let t = tempfile::tempdir().unwrap();
+    let store = Arc::new(KeyringOrFile::with_keyring(
+        t.path().join("starorg-tokens"),
+        keyring,
+    ));
+    (t, store)
+}
+
+fn app_json(f: &Fake) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(f.dirs.config.join("app.json")).unwrap()).unwrap()
+}
+
+/// A stale file copy next to whatever the keyring holds (an earlier run without a keyring).
+fn file_copy(store: &KeyringOrFile, slot: Slot) {
+    let p = store.file_path(slot);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, "synthetic-file-copy").unwrap();
+}
+
+#[test]
+fn starorg_sign_out_without_any_keyring_service_signs_out_and_removes_the_file_copy() {
+    let m = starorg_server();
+    let (_t, store) = tokens_over(StandInKeyring::new(false, false));
+    let f = starorg_fake_with(&m, Some(store.clone()));
+    set_sync(&f, true, |_| {});
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected);
+    let slot = Slot::StarOrg(st.environment);
+    assert!(store.file_path(slot).exists(), "kept in the file");
+    let st = f.backend.starorg_logout("LIVE".into()).unwrap();
+    assert!(!st.connected && st.user.is_none(), "{st:?}");
+    assert!(!store.file_path(slot).exists(), "the file copy stayed");
+    assert!(store.get(slot).unwrap().is_none());
+    assert!(
+        app_json(&f)["starorg"]
+            .as_object()
+            .is_none_or(|o| o.is_empty()),
+        "the account card stayed"
+    );
+}
+
+#[test]
+fn starorg_sign_out_over_a_refusing_keyring_says_so_and_still_clears_the_app() {
+    let m = starorg_server();
+    let (_t, store) = tokens_over(StandInKeyring::new(true, true));
+    let f = starorg_fake_with(&m, Some(store.clone()));
+    set_sync(&f, true, |_| {});
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected);
+    let slot = Slot::StarOrg(st.environment);
+    file_copy(&store, slot);
+    let e = f.backend.starorg_logout("LIVE".into()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(
+        e.message.contains("could not be removed from the keyring"),
+        "{}",
+        e.message
+    );
+    assert!(!store.file_path(slot).exists(), "the file copy stayed");
+    // The app is signed out all the same: no account card, nothing sent with the kept token.
+    assert!(
+        app_json(&f)["starorg"]
+            .as_object()
+            .is_none_or(|o| o.is_empty()),
+        "the account card stayed"
+    );
+    let st = f.backend.starorg_status("LIVE".into()).unwrap();
+    assert!(!st.connected && st.user.is_none(), "{st:?}");
+    let log = f.backend.activity(50).unwrap();
+    assert!(
+        log.iter()
+            .any(|l| l.message.contains("could not be removed from the keyring")),
+        "{log:?}"
+    );
+}
+
+#[test]
+fn starorg_environment_switch_goes_on_over_a_failing_keyring_and_warns() {
+    let m = starorg_server();
+    let (_t, store) = tokens_over(StandInKeyring::failing());
+    let f = starorg_fake_with(&m, Some(store.clone()));
+    // Never signed in: the switch, and back, and again.
+    for env in [StarOrgEnv::Dev, StarOrgEnv::Production, StarOrgEnv::Dev] {
+        let mut s = f.backend.get_settings().unwrap();
+        s.starorg.environment = env;
+        let s = f
+            .backend
+            .save_settings(s)
+            .expect("a keyring that fails never blocks the environment switch");
+        assert_eq!(s.starorg.environment, env);
+    }
+    // Signed in (the token in the file, the keyring failing): the switch signs it out.
+    set_sync(&f, true, |_| {});
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected);
+    let slot = Slot::StarOrg(st.environment);
+    assert!(store.file_path(slot).exists(), "kept in the file");
+    let s = set_sync(&f, true, |s| s.environment = StarOrgEnv::Production);
+    assert_eq!(s.starorg.environment, StarOrgEnv::Production);
+    assert!(!store.file_path(slot).exists(), "the file copy stayed");
+    let st = f.backend.starorg_status("LIVE".into()).unwrap();
+    assert!(!st.connected && st.user.is_none(), "{st:?}");
+    let log = f.backend.activity(50).unwrap();
+    assert!(
+        log.iter()
+            .any(|l| l.message.contains("could not be removed from the keyring")),
+        "no warning in the log: {log:?}"
+    );
+}
+
+fn uex_on(f: &Fake) {
+    let mut s = f.backend.get_settings().unwrap();
+    s.network.uex = true;
+    f.backend.save_settings(s).unwrap();
+}
+
+#[test]
+fn uex_token_removal_without_any_keyring_service_is_done() {
+    let (_t, store) = tokens_over(StandInKeyring::new(false, false));
+    let f = Fake::with_tokens(
+        "http://127.0.0.1:9",
+        TestSources::default(),
+        Some(store.clone()),
+    );
+    uex_on(&f);
+    let t = f
+        .backend
+        .set_uex_token(UexTokenRequest {
+            token: Some("uex-test-secret-5151".into()),
+        })
+        .unwrap();
+    assert!(t.set);
+    assert!(store.file_path(Slot::Uex).exists());
+    let t = f
+        .backend
+        .set_uex_token(UexTokenRequest { token: None })
+        .unwrap();
+    assert!(!t.set && t.store.is_none());
+    assert!(!store.file_path(Slot::Uex).exists());
+    assert!(app_json(&f)["uex_token"].is_null());
+}
+
+#[test]
+fn uex_token_removal_over_a_refusing_keyring_says_so_and_never_sends_it_again() {
+    let secret = "uex-test-secret-6262";
+    let (_t, store) = tokens_over(StandInKeyring::new(true, true));
+    let f = Fake::with_tokens(
+        "http://127.0.0.1:9",
+        TestSources::default(),
+        Some(store.clone()),
+    );
+    uex_on(&f);
+    f.backend
+        .set_uex_token(UexTokenRequest {
+            token: Some(secret.into()),
+        })
+        .unwrap();
+    file_copy(&store, Slot::Uex);
+    let e = f
+        .backend
+        .set_uex_token(UexTokenRequest { token: None })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(
+        e.message.contains("could not be removed from the keyring"),
+        "{}",
+        e.message
+    );
+    assert!(!e.message.contains(secret), "a secret in the error");
+    assert!(!store.file_path(Slot::Uex).exists(), "the file copy stayed");
+    assert!(
+        app_json(&f)["uex_token"].is_null(),
+        "the app file still names it"
+    );
+    assert!(!f.backend.uex_token_status().unwrap().set);
+    f.backend.fetch_uex().unwrap();
+    assert_eq!(
+        f.uex.tokens.lock().unwrap().last().unwrap(),
+        &None,
+        "sent after removal"
+    );
 }

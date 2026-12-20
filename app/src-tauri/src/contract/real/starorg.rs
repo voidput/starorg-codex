@@ -489,11 +489,14 @@ impl RealBackend {
         self.starorg_mem.login_cancel.store(true, Ordering::Relaxed);
     }
 
-    /// Revoke on the server when the network switch allows it (best effort), then forget the
-    /// token and the account card here. Returns whether the server confirmed the revoke; when
-    /// it did not (switch off, offline, refused) the token is gone from this computer but
-    /// stays valid on the server until it expires.
-    pub(super) fn sign_out(&self, env: StarOrgEnv) -> CmdResult<bool> {
+    /// Revoke on the server when the network switch allows it (best effort; when it does not
+    /// happen, switch off, offline, refused, the token stays valid there until it expires),
+    /// then forget the token and the account card here. The app is signed out of `env` when
+    /// this returns `Ok`; `Ok(Some(message))` says the token could not be removed from the
+    /// keyring (a refusing or failing keyring): never used again, but left there. Logged as a
+    /// warning; the user's own Sign out reports it ([`Self::starorg_logout_impl`]), the
+    /// environment switch and the sign-in to another environment go on past it.
+    pub(super) fn sign_out(&self, env: StarOrgEnv) -> CmdResult<Option<String>> {
         let acc = self.account(env);
         let revoked = acc.signed_in
             && self.settings().network.starorg
@@ -504,15 +507,21 @@ impl RealBackend {
                 (Ok(Some((t, _))), Ok(c)) => c.with_token(t).logout().is_ok(),
                 _ => false,
             };
-        self.starorg.tokens.delete(env.into()).map_err(|e| {
-            err(
-                ErrorCode::Internal,
-                format!("Cannot remove the sign-in token: {e}"),
-            )
-        })?;
+        // The token's removal may fail in part (a keyring that refuses the delete); the
+        // account card goes all the same, so the app counts as signed out and never uses a
+        // token left behind. The failure is reported after.
+        let removed = self.starorg.tokens.delete(env.into());
         let mut a = self.app_file();
         a.starorg.remove(env_key(env));
         self.save_app_file(&a)?;
+        if let Err(e) = removed {
+            let host = core_env(env).host();
+            let msg = format!(
+                "Signed out of {host} in the app, but the sign-in token could not be removed from the keyring ({e}); remove it there by hand"
+            );
+            self.log(LogLevel::Warn, Some(JobKind::Sync), None, &msg);
+            return Ok(Some(msg));
+        }
         if acc.signed_in {
             let host = core_env(env).host();
             let msg = if revoked {
@@ -533,7 +542,7 @@ impl RealBackend {
                 &msg,
             );
         }
-        Ok(revoked)
+        Ok(None)
     }
 
     /// Sign out of every environment but the chosen one. The app's own switch does this
@@ -541,6 +550,7 @@ impl RealBackend {
     pub(super) fn sign_out_other_envs(&self, env: StarOrgEnv) -> CmdResult<()> {
         for other in [StarOrgEnv::Production, StarOrgEnv::Dev] {
             if other != env && self.account(other).signed_in {
+                // A token the keyring keeps is logged; the other environment is signed out.
                 self.sign_out(other)?;
             }
         }
@@ -548,7 +558,9 @@ impl RealBackend {
     }
 
     pub(super) fn starorg_logout_impl(&self, channel: &str) -> CmdResult<StarOrgStatus> {
-        self.sign_out(self.env())?;
+        if let Some(left) = self.sign_out(self.env())? {
+            return Err(err(ErrorCode::Internal, left));
+        }
         self.starorg_view(channel)
     }
 

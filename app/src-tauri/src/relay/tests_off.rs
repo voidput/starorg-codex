@@ -10,6 +10,8 @@ use std::sync::atomic::AtomicU32;
 
 const RELAY: &str = "wss://relay.example.org";
 const PASSWORD: &str = "synthetic-room-pass-4711";
+/// No call outside the host: (spawned, keyring, config, marks, auth, browser, renew threads).
+const NONE: (u32, u32, u32, u32, u32, u32, u32) = (0, 0, 0, 0, 0, 0, 0);
 const LINK: &str = "starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef";
 
 /// Counts every keyring call.
@@ -50,6 +52,23 @@ impl RelayConfigStore for CountingConfig {
     }
 }
 
+/// Counts every read and write of the signed-out marks (a file in the app's data folder).
+struct CountingMarks {
+    inner: Arc<MemorySignedOut>,
+    calls: AtomicU32,
+}
+
+impl SignedOutStore for CountingMarks {
+    fn load(&self) -> Result<Vec<String>, String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.inner.load()
+    }
+    fn save(&self, origins: &[String]) -> Result<(), String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.inner.save(origins)
+    }
+}
+
 /// Counts every sign-in and renewal (each one a network request in the app).
 #[derive(Default)]
 struct CountingAuth {
@@ -78,21 +97,25 @@ struct Off {
     relay: FakeRelay,
     tokens: Arc<CountingStore>,
     config: Arc<CountingConfig>,
+    marks: Arc<CountingMarks>,
     auth: Arc<CountingAuth>,
     opened: Arc<AtomicU32>,
     kept_tokens: Arc<MemoryStore>,
     kept_config: Arc<MemoryConfig>,
+    kept_marks: Arc<MemorySignedOut>,
 }
 
 impl Off {
     /// Every call the host made outside itself.
-    fn calls(&self) -> (u32, u32, u32, u32, u32) {
+    fn calls(&self) -> (u32, u32, u32, u32, u32, u32, u32) {
         (
             self.relay.seen().spawned,
             self.tokens.calls.load(Ordering::SeqCst),
             self.config.calls.load(Ordering::SeqCst),
+            self.marks.calls.load(Ordering::SeqCst),
             self.auth.calls.load(Ordering::SeqCst),
             self.opened.load(Ordering::SeqCst),
+            self.host.inner.renews.load(Ordering::SeqCst),
         )
     }
 }
@@ -102,11 +125,13 @@ impl Off {
 fn off_over_a_ready_setup() -> Off {
     let kept_tokens = Arc::new(MemoryStore::default());
     let kept_config = Arc::new(MemoryConfig::default());
+    let kept_marks = Arc::new(MemorySignedOut::default());
     let relay = FakeRelay::default();
     let with = RelayHost::with_availability(
         RelayDeps {
             config: kept_config.clone(),
             tokens: kept_tokens.clone(),
+            signed_out: kept_marks.clone(),
             ..fake::deps(&relay, Arc::new(FakeAuth::default()))
         },
         true,
@@ -130,6 +155,8 @@ fn off_over_a_ready_setup() -> Off {
     })
     .unwrap();
     assert!(with.is_running(), "the setup shares with the relay on");
+    // A relay signed out of once, kept in the marks.
+    kept_marks.save(&["wss://old.example.org".into()]).unwrap();
     with.shutdown();
 
     let relay = FakeRelay::default();
@@ -141,6 +168,10 @@ fn off_over_a_ready_setup() -> Off {
         inner: kept_config.clone(),
         calls: AtomicU32::new(0),
     });
+    let marks = Arc::new(CountingMarks {
+        inner: kept_marks.clone(),
+        calls: AtomicU32::new(0),
+    });
     let auth = Arc::new(CountingAuth::default());
     let opened = Arc::new(AtomicU32::new(0));
     let o = opened.clone();
@@ -148,6 +179,7 @@ fn off_over_a_ready_setup() -> Off {
         RelayDeps {
             config: config.clone(),
             tokens: tokens.clone(),
+            signed_out: marks.clone(),
             spawn: relay.spawn(),
             auth: auth.clone(),
             browser: Arc::new(move |_| {
@@ -162,10 +194,12 @@ fn off_over_a_ready_setup() -> Off {
         relay,
         tokens,
         config,
+        marks,
         auth,
         opened,
         kept_tokens,
         kept_config,
+        kept_marks,
     }
 }
 
@@ -189,8 +223,8 @@ fn every_condition_held_still_starts_nothing_without_the_relay() {
     assert!(!h.is_running());
     assert_eq!(
         o.calls(),
-        (0, 0, 0, 0, 0),
-        "(spawned, keyring, config, auth, browser)"
+        NONE,
+        "(spawned, keyring, config, marks, auth, browser, renew threads)"
     );
     let seen = o.relay.seen();
     assert!(seen.frames.is_empty() && seen.signals.is_empty() && seen.sessions.is_empty());
@@ -228,8 +262,8 @@ fn no_command_signs_in_reads_the_keyring_or_changes_anything_without_the_relay()
     assert!(!h.is_running());
     assert_eq!(
         o.calls(),
-        (0, 0, 0, 0, 0),
-        "(spawned, keyring, config, auth, browser)"
+        NONE,
+        "(spawned, keyring, config, marks, auth, browser, renew threads)"
     );
     // What the build with the relay kept is still there, unused.
     assert!(o.kept_tokens.get(Slot::RelayToken).unwrap().is_some());
@@ -237,6 +271,7 @@ fn no_command_signs_in_reads_the_keyring_or_changes_anything_without_the_relay()
     let prefs = o.kept_config.load().unwrap();
     assert!(prefs.enabled);
     assert_eq!(prefs.room, "alpha");
+    assert_eq!(o.kept_marks.load().unwrap(), vec!["wss://old.example.org"]);
 }
 
 #[test]
@@ -251,8 +286,8 @@ fn the_secret_helpers_refuse_without_the_relay() {
     h.renew(1, &relay, &token);
     assert_eq!(
         o.calls(),
-        (0, 0, 0, 0, 0),
-        "(spawned, keyring, config, auth, browser)"
+        NONE,
+        "(spawned, keyring, config, marks, auth, browser, renew threads)"
     );
     assert!(o.kept_tokens.get(Slot::RelayToken).unwrap().is_some());
 }
@@ -264,4 +299,75 @@ fn an_app_host_follows_the_build_switch() {
     assert_eq!(h.available(), RELAY_AVAILABLE);
     assert_eq!(h.status().available, RELAY_AVAILABLE);
     assert_eq!(RELAY_AVAILABLE, cfg!(feature = "relay"));
+}
+
+#[test]
+fn the_signed_out_marks_are_never_read_or_written_without_the_relay() {
+    let o = off_over_a_ready_setup();
+    let h = &o.host;
+    let relay = RelayAddress::parse_setting(RELAY).unwrap();
+    {
+        let mut c = lock(&h.inner.secrets);
+        // Counted as every relay signed out of, without opening the file.
+        assert_eq!(h.signed_out_marks(&mut c), vec![ANY_RELAY.to_string()]);
+        assert!(h.unmark_locked(&mut c, &relay).is_err());
+    }
+    assert!(h.forget_token(&o.kept_config.load().unwrap()).is_err());
+    let token = ClientToken::parse(TOKEN).unwrap().for_relay(&relay);
+    let stored = h.store_token_if(&token, &relay, true, |_, _| true);
+    assert!(stored.is_err());
+    assert_eq!(o.calls(), NONE);
+    assert_eq!(o.kept_marks.load().unwrap(), vec!["wss://old.example.org"]);
+    assert!(o.kept_tokens.get(Slot::RelayToken).unwrap().is_some());
+}
+
+/// A publisher that asks for a new sign-in at every look (a renewal is due).
+struct AsksSignIn;
+
+impl PublisherPort for AsksSignIn {
+    fn set_frame(&self, _: Value) {}
+    fn set_signals(&self, _: Value) {}
+    fn set_session(&self, _: Value) {}
+    fn set_selection(&self, _: Selection) {}
+    fn set_token(&self, _: ClientToken) {}
+    fn retry(&self) {}
+    fn status(&self) -> Status {
+        Status::NeedsSignIn
+    }
+    fn status_changed(&mut self) -> Option<Status> {
+        Some(Status::NeedsSignIn)
+    }
+    fn frames_sent(&self) -> u64 {
+        0
+    }
+}
+
+#[test]
+fn the_watcher_starts_no_renewal_thread_without_the_relay() {
+    let o = off_over_a_ready_setup();
+    let h = &o.host;
+    let relay = RelayAddress::parse_setting(RELAY).unwrap();
+    let token = ClientToken::parse(TOKEN).unwrap().for_relay(&relay);
+    // Even a publisher somehow there and asking for a renewal: nothing is watched or renewed.
+    h.state().run = Some(Run {
+        epoch: 7,
+        key: RunKey {
+            origin: relay.origin().to_string(),
+            room: "alpha".into(),
+            door: Door::Password(Secret::new(PASSWORD.to_string())),
+            member: None,
+        },
+        relay: relay.clone(),
+        port: Box::new(AsksSignIn),
+        token,
+    });
+    assert!(
+        !h.watch_once(7, &mut Instant::now()),
+        "watched without the relay"
+    );
+    h.watch(7);
+    std::thread::sleep(WATCH_EVERY * 3);
+    assert!(!h.state().refresh_tried);
+    assert_eq!(o.calls(), NONE);
+    h.state().run = None;
 }
