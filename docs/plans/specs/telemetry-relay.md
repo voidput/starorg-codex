@@ -220,7 +220,9 @@ must be checked before anything ships, because the relay already emits this name
   waits (at most 2 s) for a hello already on its way; one still stuck in its send then is cut
   off (the task is aborted, never polled again), so once the drop returns no hello is still to
   go out (changed 2026-12-19). A pasted token or a browser sign-in of another account stops a
-  running publisher before its keyring write, and the Live telemetry switch is read back from
+  running publisher before its keyring write, and unless a publisher runs as the same account
+  it holds every start until the write is done (a reconcile in flight starts none as the old
+  account meanwhile), and the Live telemetry switch is read back from
   `config.toml` one caller at a time (`RelayHost::sync_telemetry_on`), so racing telemetry
   configures never leave the host on with the switch saved off (changed 2026-12-19). Each write of `config.toml` or the relay keyring
   entries runs with its reconcile as one step under the host's reconciling lock (a reconcile in

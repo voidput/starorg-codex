@@ -2931,6 +2931,56 @@ fn a_token_of_another_account_never_waits_behind_a_keyring_prompt_with_the_old_o
 }
 
 #[test]
+fn another_account_pasted_during_a_reconcile_in_a_keyring_prompt_never_starts_the_old_one() {
+    // No publisher runs; a reconcile is in flight, held in its keyring unlock prompt with the
+    // old account's token about to be read. Another account's token is pasted meanwhile: the
+    // reconcile must not start a publisher as the old account before the new token is written.
+    let relay = FakeRelay::default();
+    let tokens = Arc::new(GatedStore::default());
+    let started: Arc<Mutex<Vec<ClientToken>>> = Arc::default();
+    let spawn = relay.spawn();
+    let seen = started.clone();
+    let h = on(RelayDeps {
+        tokens: tokens.clone(),
+        spawn: Arc::new(move |cfg, token: ClientToken, sel| {
+            lock(&seen).push(token.clone());
+            spawn(cfg, token, sel)
+        }),
+        ..fake::deps(&relay, Arc::new(FakeAuth::default()))
+    });
+    ready(&h);
+    h.drop_publisher();
+    lock(&started).clear();
+    lock(&h.inner.secrets).token = None;
+    let (prompt, answer) = tokens.get.arm();
+    let me = h.clone();
+    let in_flight = std::thread::spawn(move || me.reconcile());
+    prompt.recv().unwrap();
+    assert!(!h.is_running());
+    let me = h.clone();
+    let paste = std::thread::spawn(move || {
+        me.paste_token(RelayTokenRequest {
+            token: OTHER_ACCOUNT.into(),
+        })
+    });
+    until("the paste waiting for the reconcile", || {
+        h.inner.waiting.load(Ordering::SeqCst) > 0
+    });
+    answer.send(()).unwrap();
+    in_flight.join().unwrap();
+    paste.join().unwrap().unwrap();
+    let (_, addr, now) = running(&h);
+    let other = ClientToken::parse(OTHER_ACCOUNT).unwrap().for_relay(&addr);
+    assert!(now == other, "not running as the pasted account");
+    let started = lock(&started);
+    assert!(
+        started.iter().all(|t| *t == other),
+        "a publisher started as the old account behind the keyring prompt"
+    );
+    assert_eq!(started.len(), 1);
+}
+
+#[test]
 fn racing_live_telemetry_switches_end_as_the_switch_is_saved() {
     let (h, _relay, _) = host();
     ready(&h);

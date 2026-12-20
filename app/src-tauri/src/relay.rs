@@ -1466,15 +1466,18 @@ impl RelayHost {
         })
     }
 
-    /// [`Self::change`] for a write that keeps `token`: a publisher running as another account
-    /// (or one that cannot be told) is stopped before the wait ([`Self::change_stopping`]), so
-    /// it never keeps sending as the old account while the write sits in a keyring prompt.
+    /// [`Self::change`] for a write that keeps `token`: unless a publisher runs as the same
+    /// account, the write holds every start until it is done ([`Self::change_stopping`]). A
+    /// publisher running as another account (or one that cannot be told) is stopped before the
+    /// wait, so it never keeps sending as the old account while the write sits in a keyring
+    /// prompt; with none running, a reconcile in flight (in its own keyring prompt, say) starts
+    /// none as the old account before the new token is written.
     fn change_for<T>(&self, token: &ClientToken, write: impl FnOnce() -> T) -> T {
         let other = self
             .state()
             .run
             .as_ref()
-            .is_some_and(|r| !same_account(&r.token, token));
+            .is_none_or(|r| !same_account(&r.token, token));
         if other {
             self.change_stopping(ACCOUNT_CHANGED, write)
         } else {
