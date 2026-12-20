@@ -105,7 +105,7 @@ export interface TelemetryReplayState {
   ended: boolean;
 }
 
-/** The graphs' series, one value a second (null: not sent then). Health 0-100, oxygen and the ship's fractions 0-1, speed m/s. */
+/** The graphs' series, one value a second (null: not sent then). Health 0-100, oxygen and the ship's fractions 0-1, speed and vertical speed m/s, heart rate bpm, body temperature °C. */
 export interface TelemetrySeries {
   speed: (number | null)[];
   g: (number | null)[];
@@ -115,6 +115,10 @@ export interface TelemetrySeries {
   shield: (number | null)[];
   health: (number | null)[];
   oxygen: (number | null)[];
+  heart_rate: (number | null)[];
+  body_temperature: (number | null)[];
+  boost: (number | null)[];
+  vsi: (number | null)[];
 }
 
 export type TelemetrySeriesKey = keyof TelemetrySeries;
@@ -242,6 +246,63 @@ export interface TelemetryVitals {
   /** °C. */
   body_temperature: number | null;
   gravity: number | null;
+  /** Food, 0-1 (current / max); 1 is full. */
+  hunger: number | null;
+  /** Drink, 0-1; 1 is full. */
+  thirst: number | null;
+}
+
+/** Mirrors `starorg_telemetry::frames::LampLevel`. */
+export type TelemetryLampLevel = 'off' | 'nominal' | 'minor' | 'major' | 'unknown';
+
+/** One cockpit warning light (`vehicle.state.annunciators.<key>`). */
+export interface TelemetryLamp {
+  /** pwr | wpn | thr | shld | cool | qdrv | radr | prox | hit | misl */
+  key: string;
+  level: TelemetryLampLevel;
+  flashing: boolean;
+}
+
+export interface TelemetryCountermeasures {
+  decoy: number | null;
+  noise: number | null;
+}
+
+/** Mirrors `starorg_telemetry::frames::QuantumState`. */
+export type TelemetryQuantumState = 'off' | 'idle' | 'aligning' | 'traveling' | 'cooldown';
+
+export interface TelemetryQuantum {
+  state: TelemetryQuantumState;
+  /** 0-1; missing in the frame is 0. */
+  spool: number;
+  calibration: number;
+  /** Not yet seen in a real frame: shown only when present. */
+  destination: string | null;
+  eta_s: number | null;
+  distance_m: number | null;
+}
+
+/** The player's seat and status (`actor.state`). */
+export interface TelemetryActor {
+  /** "Pilot", "Turret Top": the seat name without ship prefix, id and "Seat". */
+  seat: string | null;
+  /** flight | guns | quantum | scan | mining | salvage | refuel | missile | turret | inactive */
+  operator_mode: string | null;
+  /** seated | on_foot | eva ... (lower case) */
+  locomotion: string | null;
+  /** Assumed 0-5; not confirmed above 0. */
+  crime_stat: number | null;
+}
+
+/** Where the player is (`actor.state.location`); null on builds without it. */
+export interface TelemetryPlace {
+  /** Outer to inner: system, star, planet, station. */
+  path: string[];
+  /** The innermost name. */
+  name: string | null;
+  /** Not yet seen in a real frame. */
+  jurisdiction: string | null;
+  armistice: boolean | null;
 }
 
 export interface TelemetryShip {
@@ -262,11 +323,29 @@ export interface TelemetryShip {
   master_mode: string | null;
   gear: string | null;
   lights: boolean | null;
+  /** Whole degrees 0-359; null with no reference body. */
+  heading: number | null;
+  /** Metres; null in deep space. */
+  altitude: number | null;
+  /** The session's peak G, not a limit. */
+  g_peak: number | null;
+  g_safe: boolean | null;
+  /** ship | ground | gravlev | boat */
+  vehicle_type: string | null;
+  lamps: TelemetryLamp[];
+  /** The power switches that read off, in order. */
+  power_off: string[];
+  /** The frame reports at least one power switch. */
+  power_known: boolean;
+  countermeasures: TelemetryCountermeasures | null;
+  quantum: TelemetryQuantum | null;
 }
 
 export interface TelemetrySnapshot {
   vitals: TelemetryVitals;
   ship: TelemetryShip | null;
+  actor: TelemetryActor;
+  place: TelemetryPlace | null;
 }
 
 /** Any JSON value (the raw frame). */

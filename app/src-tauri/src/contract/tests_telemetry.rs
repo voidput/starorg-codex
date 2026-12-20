@@ -988,6 +988,16 @@ fn ts_mirror_lists_every_variant_and_command() {
             M::Crew,
         ])
     );
+    use starorg_telemetry::frames::LampLevel as LL;
+    assert_eq!(
+        ts_union(&ts, "TelemetryLampLevel"),
+        names(&[LL::Off, LL::Nominal, LL::Minor, LL::Major, LL::Unknown])
+    );
+    use starorg_telemetry::frames::QuantumState as Q;
+    assert_eq!(
+        ts_union(&ts, "TelemetryQuantumState"),
+        names(&[Q::Off, Q::Idle, Q::Aligning, Q::Traveling, Q::Cooldown])
+    );
     use starorg_telemetry::gamelog::EventKind as K;
     assert_eq!(
         ts_union(&ts, "GameLogEventKind"),

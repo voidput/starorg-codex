@@ -158,7 +158,8 @@ the snapshot field of the same name. Ring size and interval do not change.
 - **Blind seat** (BR `ship_view`): when the context mode is not `pilot` and hydrogen and
   quantum fuel both read 0 or `None`, hydrogen, quantum fuel, speed and heading are shown as
   "unknown" (other seats read 0 for the pilot's instruments). Done in a pure TS function
-  `seatView(snapshot, mode)`; the snapshot keeps the raw values.
+  `seatView(snapshot, mode)`; the snapshot keeps the raw values. Without a context (a replay
+  has none) the values are shown as they are.
 - **Shields without emitters** (OXE `shields_of:344`): `vs.power.shield_emitters == false`
   shows the level as "Off" and the faces as dashes. Faces stay F1..Fn; a face at full charge
   shows its share of the tuning, so no face is ever called "low" from its value alone while
@@ -174,6 +175,17 @@ the snapshot field of the same name. Ring size and interval do not change.
 - **Quantum strip** is shown when the state is `aligning`, `traveling` or `cooldown`, or
   `spool > 0`. ETA as `m:ss`; distance as km under 1 000 000 km, else Gm with one decimal;
   either is left out when `None`.
+- **Glance bar**: the travel item is labelled "Quantum" (time to arrival, or "traveling"
+  without an ETA), so the fuel item it already had is now labelled "Quantum fuel"; items are
+  keyed by id.
+- **Lamp words**: off OFF, nominal OK, minor CAUTION, major WARNING, unknown UNKNOWN, with
+  "flashing" in the text.
+- **History groups**: Flight (speed, vertical speed, G, boost), Ship (hull, shields,
+  hydrogen, quantum fuel), Pilot (health, oxygen, heart rate, body temperature). Default:
+  `pilot` Flight, `gunner` or `crew` Ship, anything else Pilot; a pick is kept under
+  `starorg.telemetry.history_group`.
+- **Holding now**: each chip is the rule's description up to its note in brackets (the whole
+  description is the chip's title), most severe first.
 - **CrimeStat** badge only at 1 or more. **Armistice** badge only when `true`.
 - **Altitude** readout shows "No ground below" when it is `None` in a `ship`, and is left
   out for the other vehicle types when it is `None`.
@@ -201,16 +213,21 @@ reads off too." because the frame cannot tell the two apart.
 ### Mock values
 
 `mock.rs` schema gains the fields above (its own field numbers) and `MockState` drives them:
-all ten lamps nominal, `shld` minor while shield generators are off, `prox` minor flashing
-for 3 s of every 60 s (states that fire no default alert rule; the worker checks
-`alerts.default.json`); all nine power flags on but `gravity_generators`; heading as today;
-`radar_altitude` 850 ± 100 m; `g_meter.max` the running peak; decoy 24, noise 12; a 90 s
-quantum cycle (idle 50 s, aligning 10 s with spool and calibration rising, traveling 20 s to
-"Mock Station" with ETA 20 to 0 and distance falling from 240 000 km, cooldown 10 s);
-location "Mock System", "Mock Star", "Mock Planet", "Mock Station", jurisdiction "Mock
-Authority", armistice on while landed; `crime_stat` 1; hunger 82 of 100 and thirst 64 of 100,
-falling slowly; `crew_role` pilot; `type` spaceship. `mock-telemetry.ts` produces the same
-shape.
+all ten lamps nominal, `qdrv` minor flashing while aligning (it flashed on a timer before and
+keeps the action-state map's annunciator kind in the preview), `shld` minor while shield
+generators are off, `prox` minor flashing for 3 s of every 60 s (states that fire no default
+alert rule: those wait for MAJOR on `prox`, `hit` and `misl`); all nine power flags on but
+`gravity_generators`; heading as today; `altitude` is proto3 `optional` as in the game's
+schema and left out, so `radar_altitude` 850 ± 100 m is what shows; `g_meter.max` the running
+peak; decoy 24, noise 12; a 90 s quantum cycle (idle 50 s, aligning 10 s with spool and
+calibration rising, traveling 20 s to "Mock Station" with ETA 20 to 0 and distance falling
+from 240 000 km, cooldown 10 s; `eta_seconds` and `remaining_distance_m` are `optional` and
+set only while traveling); location "Mock System", "Mock Star", "Mock Planet", "Mock
+Station", jurisdiction "Mock Authority", armistice on while the gear is down (the mock never
+lands); `crime_stat` 1; hunger 82 of 100 and thirst 64 of 100, falling slowly; `crew_role`
+pilot; `type` spaceship; seat `MOCK_Gladius_Seat_Pilot_100000000001` ("Pilot").
+`mock-telemetry.ts` produces the same shape from the Rust sample frame, and its alert
+engine reports what holds now as `active`, so "Holding now" shows in the browser preview.
 
 ### Tests
 
@@ -219,8 +236,9 @@ shape.
   names and an unknown one; `power_off` order; seat label vectors (id of 8 and of 12 digits,
   class prefix in another case, no `Seat` word).
 - `history.rs`: the four series are pushed and served.
-- TS `telemetry.test.ts`: `snapshotFromRaw` equals the Rust snapshot on the regenerated
-  samples; `annunciators()` order, flashing text and the shields de-duplication; `seatView`
+- TS `telemetryship.test.ts` (new; the existing `telemetry.test.ts` keeps the sample
+  equality check): `snapshotFromRaw` equals the Rust snapshot on the regenerated samples and
+  on the Rust test vectors; `annunciators()` order, flashing text and the shields de-duplication; `seatView`
   blind seat; quantum strip visibility; `glanceItems` with place, quantum and CrimeStat;
   history group defaults.
 - `tests_telemetry.rs`: the TS mirror test passes with the new types.

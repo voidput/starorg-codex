@@ -106,7 +106,7 @@ test('recordings: count, and a dot while recording or after an error', () => {
 });
 
 test('glanceItems: ship, on foot, none', () => {
-  assert.deepEqual(glanceItems(null), { title: null, items: [] });
+  assert.deepEqual(glanceItems(null), { title: null, place: null, crimeStat: null, items: [] });
   const foot = glanceItems({ ship: null, vitals: { health: 25, oxygen: 0.9 } } as never);
   assert.equal(foot.title, 'On foot');
   assert.deepEqual(foot.items.map((i) => [i.label, i.text, i.low]), [['Health', '25%', true], ['Oxygen', '90%', false]]);
@@ -114,5 +114,25 @@ test('glanceItems: ship, on foot, none', () => {
   assert.equal(ship.title, 'Mock_Ship');
   assert.deepEqual(ship.items.map((i) => i.text), ['191 m/s', '76%', '5%', '81%', '82%', '71%']);
   assert.equal(ship.items.find((i) => i.label === 'Shields')!.low, true);
-  assert.deepEqual(ship.items.filter((i) => i.optional).map((i) => i.label), ['Quantum', 'Oxygen']);
+  assert.deepEqual(ship.items.filter((i) => i.optional).map((i) => i.label), ['Quantum fuel', 'Oxygen']);
+  assert.equal(ship.place, null);
+  assert.equal(ship.crimeStat, null);
+});
+
+test('glanceItems: place name, quantum ETA only while traveling, CrimeStat only at 1 or more', () => {
+  const base = { name: 'Mock_Ship', speed: 10, hull: 1, shield: 1, quantum_fuel: 0.5 };
+  const place = { path: ['Mock System', 'Mock Planet', 'Mock Station'], name: 'Mock Station', jurisdiction: null, armistice: null };
+  const traveling = glanceItems({ ship: { ...base, quantum: { state: 'traveling', spool: 1, calibration: 1, destination: null, eta_s: 42, distance_m: null } }, vitals: { health: 90, oxygen: 1 }, place, actor: { crime_stat: 2 } } as never);
+  assert.equal(traveling.place, 'Mock Station');
+  assert.equal(traveling.crimeStat, 2);
+  const qt = traveling.items.find((i) => i.id === 'qt');
+  assert.deepEqual([qt?.label, qt?.text], ['Quantum', '0:42']);
+  assert.equal(new Set(traveling.items.map((i) => i.id)).size, traveling.items.length, 'ids are unique');
+  const noEta = glanceItems({ ship: { ...base, quantum: { state: 'traveling', spool: 1, calibration: 1, destination: null, eta_s: null, distance_m: null } }, vitals: { health: 90, oxygen: 1 } } as never);
+  assert.equal(noEta.items.find((i) => i.id === 'qt')?.text, 'traveling');
+  for (const state of ['idle', 'aligning', 'cooldown'] as const) {
+    const g = glanceItems({ ship: { ...base, quantum: { state, spool: 0.5, calibration: 0, destination: null, eta_s: 3, distance_m: null } }, vitals: { health: 90, oxygen: 1 }, actor: { crime_stat: 0 } } as never);
+    assert.equal(g.items.some((i) => i.id === 'qt'), false, state);
+    assert.equal(g.crimeStat, null, 'CrimeStat 0 shows nothing');
+  }
 });

@@ -33682,7 +33682,7 @@
         "lit": false,
         "on": null,
         "reason": null,
-        "text": "peak 9.0 G",
+        "text": "peak 3.4 G",
         "tone": "muted",
         "verified": true
       },
@@ -34337,18 +34337,45 @@
     ],
     "context": {
       "master": "nav",
-      "mode": "crew",
+      "mode": "pilot",
       "ship": "MOCK_Gladius",
       "since": 1795123456.789,
-      "vehicle_type": null
+      "vehicle_type": "ship"
     },
     "frame": {
       "raw": {
         "actor": {
           "state": {
+            "crew_role": "ACTOR_CREW_ROLE_PILOT",
+            "crime_stat": 1,
+            "location": {
+              "armistice_zone": false,
+              "hierarchy": [
+                {
+                  "display_name": "Mock System",
+                  "id": "MockSystem"
+                },
+                {
+                  "display_name": "Mock Star",
+                  "id": "MockStar"
+                },
+                {
+                  "display_name": "Mock Planet",
+                  "id": "MockPlanet"
+                },
+                {
+                  "display_name": "Mock Station",
+                  "id": "MockStation"
+                }
+              ],
+              "jurisdiction": {
+                "display_name": "Mock Authority",
+                "id": "MockAuthority"
+              }
+            },
             "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
             "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
-            "seat_name": "Pilot Seat",
+            "seat_name": "MOCK_Gladius_Seat_Pilot_100000000001",
             "uec_balance": "1284550"
           },
           "vitals": {
@@ -34362,17 +34389,33 @@
               "max": 100.0
             },
             "heart_rate": 97.55803,
+            "hunger": {
+              "current": 81.99167,
+              "max": 100.0
+            },
             "oxygen": {
               "current": 0.7686179,
               "max": 1.0
+            },
+            "thirst": {
+              "current": 63.9875,
+              "max": 100.0
             }
           }
         },
         "vehicle": {
           "state": {
             "annunciators": {
+              "cool": "ANNUNCIATOR_STATE_NOMINAL",
+              "hit": "ANNUNCIATOR_STATE_NOMINAL",
+              "misl": "ANNUNCIATOR_STATE_NOMINAL",
+              "prox": "ANNUNCIATOR_STATE_NOMINAL",
+              "pwr": "ANNUNCIATOR_STATE_NOMINAL",
               "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
-              "radr": "ANNUNCIATOR_STATE_NOMINAL"
+              "radr": "ANNUNCIATOR_STATE_NOMINAL",
+              "shld": "ANNUNCIATOR_STATE_NOMINAL",
+              "thr": "ANNUNCIATOR_STATE_NOMINAL",
+              "wpn": "ANNUNCIATOR_STATE_NOMINAL"
             },
             "class_name": "MOCK_Gladius",
             "doors": {
@@ -34381,7 +34424,6 @@
             },
             "flight": {
               "instruments": {
-                "altitude": 12299.5,
                 "boost": {
                   "engaged": true,
                   "output": 0.6816388,
@@ -34389,11 +34431,12 @@
                 },
                 "g_meter": {
                   "current": 3.3857358,
-                  "max": 9.0
+                  "max": 3.3857358
                 },
                 "heading": 36.0,
                 "hydrogen_fuel": 0.99,
                 "quantum_fuel": 0.82,
+                "radar_altitude": 859.98334,
                 "speed": 261.79666,
                 "vertical_speed_indicator": 23.971277
               },
@@ -34457,10 +34500,20 @@
             },
             "name": "Mock Gladius",
             "power": {
+              "coolers": true,
               "engines": true,
+              "gravity_generators": false,
+              "life_support": true,
               "powerplants": true,
+              "sensors": true,
+              "shield_emitters": true,
               "shield_generators": true,
               "weapons": true
+            },
+            "quantum_travel": {
+              "calibration_ratio": 0.0,
+              "spool_ratio": 0.0,
+              "state": "QUANTUM_TRAVEL_STATE_IDLE"
             },
             "shields": {
               "faces": [
@@ -34470,10 +34523,21 @@
                 0.297279
               ],
               "level": 0.7397128
-            }
+            },
+            "type": "VEHICLE_TYPE_SPACESHIP"
           }
         },
         "weapons": {
+          "countermeasures": [
+            {
+              "amount": 24,
+              "type": "COUNTERMEASURE_TYPE_DECOY"
+            },
+            {
+              "amount": 12,
+              "type": "COUNTERMEASURE_TYPE_NOISE"
+            }
+          ],
           "settings": {
             "gimbals_locked": false,
             "magnified_ui": false,
@@ -34496,16 +34560,105 @@
       "received_ms": 1795123456789,
       "seq": 42,
       "snapshot": {
+        "actor": {
+          "crime_stat": 1,
+          "locomotion": "seated",
+          "operator_mode": "flight",
+          "seat": "Pilot"
+        },
+        "place": {
+          "armistice": false,
+          "jurisdiction": "Mock Authority",
+          "name": "Mock Station",
+          "path": [
+            "Mock System",
+            "Mock Star",
+            "Mock Planet",
+            "Mock Station"
+          ]
+        },
         "ship": {
+          "altitude": 860.0,
           "boost": 0.6831,
           "class_name": "MOCK_Gladius",
+          "countermeasures": {
+            "decoy": 24,
+            "noise": 12
+          },
           "g": 3.3857,
+          "g_peak": 3.4,
+          "g_safe": true,
           "gear": "RETRACTED",
+          "heading": 36,
           "hull": 0.7939,
           "hydrogen_fuel": 0.99,
+          "lamps": [
+            {
+              "flashing": false,
+              "key": "pwr",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "wpn",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "thr",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "shld",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "cool",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "qdrv",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "radr",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "prox",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "hit",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "misl",
+              "level": "nominal"
+            }
+          ],
           "lights": true,
           "master_mode": "NAVIGATION",
           "name": "Mock Gladius",
+          "power_known": true,
+          "power_off": [
+            "gravity_generators"
+          ],
+          "quantum": {
+            "calibration": 0.0,
+            "destination": null,
+            "distance_m": null,
+            "eta_s": null,
+            "spool": 0.0,
+            "state": "idle"
+          },
           "quantum_fuel": 0.82,
           "shield": 0.7397,
           "shield_faces": [
@@ -34515,6 +34668,7 @@
             0.2973
           ],
           "speed": 261.7967,
+          "vehicle_type": "ship",
           "vsi": 23.9713
         },
         "vitals": {
@@ -34522,7 +34676,9 @@
           "gravity": 3.3857,
           "health": 86.5439,
           "heart_rate": 97.558,
-          "oxygen": 0.7686
+          "hunger": 0.82,
+          "oxygen": 0.7686,
+          "thirst": 0.64
         }
       }
     },
@@ -34535,18 +34691,45 @@
     "alerts": [],
     "context": {
       "master": "nav",
-      "mode": "crew",
+      "mode": "pilot",
       "ship": "MOCK_Gladius",
       "since": 1795123456.789,
-      "vehicle_type": null
+      "vehicle_type": "ship"
     },
     "frame": {
       "raw": {
         "actor": {
           "state": {
+            "crew_role": "ACTOR_CREW_ROLE_PILOT",
+            "crime_stat": 1,
+            "location": {
+              "armistice_zone": false,
+              "hierarchy": [
+                {
+                  "display_name": "Mock System",
+                  "id": "MockSystem"
+                },
+                {
+                  "display_name": "Mock Star",
+                  "id": "MockStar"
+                },
+                {
+                  "display_name": "Mock Planet",
+                  "id": "MockPlanet"
+                },
+                {
+                  "display_name": "Mock Station",
+                  "id": "MockStation"
+                }
+              ],
+              "jurisdiction": {
+                "display_name": "Mock Authority",
+                "id": "MockAuthority"
+              }
+            },
             "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
             "operator_mode": "ACTOR_OPERATOR_MODE_FLIGHT",
-            "seat_name": "Pilot Seat",
+            "seat_name": "MOCK_Gladius_Seat_Pilot_100000000001",
             "uec_balance": "1284550"
           },
           "vitals": {
@@ -34560,17 +34743,33 @@
               "max": 100.0
             },
             "heart_rate": 97.55803,
+            "hunger": {
+              "current": 81.99167,
+              "max": 100.0
+            },
             "oxygen": {
               "current": 0.7686179,
               "max": 1.0
+            },
+            "thirst": {
+              "current": 63.9875,
+              "max": 100.0
             }
           }
         },
         "vehicle": {
           "state": {
             "annunciators": {
+              "cool": "ANNUNCIATOR_STATE_NOMINAL",
+              "hit": "ANNUNCIATOR_STATE_NOMINAL",
+              "misl": "ANNUNCIATOR_STATE_NOMINAL",
+              "prox": "ANNUNCIATOR_STATE_NOMINAL",
+              "pwr": "ANNUNCIATOR_STATE_NOMINAL",
               "qdrv": "ANNUNCIATOR_STATE_NOMINAL",
-              "radr": "ANNUNCIATOR_STATE_NOMINAL"
+              "radr": "ANNUNCIATOR_STATE_NOMINAL",
+              "shld": "ANNUNCIATOR_STATE_NOMINAL",
+              "thr": "ANNUNCIATOR_STATE_NOMINAL",
+              "wpn": "ANNUNCIATOR_STATE_NOMINAL"
             },
             "class_name": "MOCK_Gladius",
             "doors": {
@@ -34579,7 +34778,6 @@
             },
             "flight": {
               "instruments": {
-                "altitude": 12299.5,
                 "boost": {
                   "engaged": true,
                   "output": 0.6816388,
@@ -34587,11 +34785,12 @@
                 },
                 "g_meter": {
                   "current": 3.3857358,
-                  "max": 9.0
+                  "max": 3.3857358
                 },
                 "heading": 36.0,
                 "hydrogen_fuel": 0.99,
                 "quantum_fuel": 0.82,
+                "radar_altitude": 859.98334,
                 "speed": 261.79666,
                 "vertical_speed_indicator": 23.971277
               },
@@ -34655,10 +34854,20 @@
             },
             "name": "Mock Gladius",
             "power": {
+              "coolers": true,
               "engines": true,
+              "gravity_generators": false,
+              "life_support": true,
               "powerplants": true,
+              "sensors": true,
+              "shield_emitters": true,
               "shield_generators": true,
               "weapons": true
+            },
+            "quantum_travel": {
+              "calibration_ratio": 0.0,
+              "spool_ratio": 0.0,
+              "state": "QUANTUM_TRAVEL_STATE_IDLE"
             },
             "shields": {
               "faces": [
@@ -34668,10 +34877,21 @@
                 0.297279
               ],
               "level": 0.7397128
-            }
+            },
+            "type": "VEHICLE_TYPE_SPACESHIP"
           }
         },
         "weapons": {
+          "countermeasures": [
+            {
+              "amount": 24,
+              "type": "COUNTERMEASURE_TYPE_DECOY"
+            },
+            {
+              "amount": 12,
+              "type": "COUNTERMEASURE_TYPE_NOISE"
+            }
+          ],
           "settings": {
             "gimbals_locked": false,
             "magnified_ui": false,
@@ -34694,16 +34914,105 @@
       "received_ms": 1795123456789,
       "seq": 42,
       "snapshot": {
+        "actor": {
+          "crime_stat": 1,
+          "locomotion": "seated",
+          "operator_mode": "flight",
+          "seat": "Pilot"
+        },
+        "place": {
+          "armistice": false,
+          "jurisdiction": "Mock Authority",
+          "name": "Mock Station",
+          "path": [
+            "Mock System",
+            "Mock Star",
+            "Mock Planet",
+            "Mock Station"
+          ]
+        },
         "ship": {
+          "altitude": 860.0,
           "boost": 0.6831,
           "class_name": "MOCK_Gladius",
+          "countermeasures": {
+            "decoy": 24,
+            "noise": 12
+          },
           "g": 3.3857,
+          "g_peak": 3.4,
+          "g_safe": true,
           "gear": "RETRACTED",
+          "heading": 36,
           "hull": 0.7939,
           "hydrogen_fuel": 0.99,
+          "lamps": [
+            {
+              "flashing": false,
+              "key": "pwr",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "wpn",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "thr",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "shld",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "cool",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "qdrv",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "radr",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "prox",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "hit",
+              "level": "nominal"
+            },
+            {
+              "flashing": false,
+              "key": "misl",
+              "level": "nominal"
+            }
+          ],
           "lights": true,
           "master_mode": "NAVIGATION",
           "name": "Mock Gladius",
+          "power_known": true,
+          "power_off": [
+            "gravity_generators"
+          ],
+          "quantum": {
+            "calibration": 0.0,
+            "destination": null,
+            "distance_m": null,
+            "eta_s": null,
+            "spool": 0.0,
+            "state": "idle"
+          },
           "quantum_fuel": 0.82,
           "shield": 0.7397,
           "shield_faces": [
@@ -34713,6 +35022,7 @@
             0.2973
           ],
           "speed": 261.7967,
+          "vehicle_type": "ship",
           "vsi": 23.9713
         },
         "vitals": {
@@ -34720,7 +35030,9 @@
           "gravity": 3.3857,
           "health": 86.5439,
           "heart_rate": 97.558,
-          "oxygen": 0.7686
+          "hunger": 0.82,
+          "oxygen": 0.7686,
+          "thirst": 0.64
         }
       }
     },
@@ -35449,6 +35761,16 @@
     "interval_ms": 1000,
     "reset": true,
     "series": {
+      "body_temperature": [
+        37.0,
+        37.0854,
+        37.1691
+      ],
+      "boost": [
+        0.5,
+        0.5623,
+        0.6237
+      ],
       "g": [
         1.0,
         1.8659,
@@ -35458,6 +35780,11 @@
         80.0,
         82.2177,
         84.408
+      ],
+      "heart_rate": [
+        90.5,
+        92.9834,
+        95.3677
       ],
       "hull": [
         0.75,
@@ -35488,6 +35815,11 @@
         180.0,
         209.6885,
         237.5311
+      ],
+      "vsi": [
+        0.0,
+        8.2948,
+        16.3597
       ]
     },
     "t_ms": [

@@ -115,7 +115,8 @@ test('systems and annunciators come from the frame', () => {
   const sys = Object.fromEntries(systems(frame.raw).map((s) => [s.id, s]));
   assert.equal(sys.lights!.on, true);
   assert.equal(sys.gear!.text, 'UP');
-  assert.equal(sys.engines!.on, true);
+  // power switches moved to the "Off:" list
+  assert.equal(sys.engines, undefined);
   assert.equal(systems({}).every((s) => s.on === null), true, 'a build without the fields shows dashes');
   const low = structuredClone(frame);
   low.snapshot.ship!.hydrogen_fuel = 0.05;
@@ -332,7 +333,7 @@ function more(h: TelemetryHistory, t: number[], speed: number[]): TelemetryHisto
     ...h,
     reset: false,
     t_ms: t,
-    series: { speed, g: nulls, hydrogen_fuel: nulls, quantum_fuel: nulls, hull: nulls, shield: nulls, health: nulls, oxygen: nulls },
+    series: { speed, g: nulls, hydrogen_fuel: nulls, quantum_fuel: nulls, hull: nulls, shield: nulls, health: nulls, oxygen: nulls, heart_rate: nulls, body_temperature: nulls, boost: nulls, vsi: nulls },
   };
 }
 
@@ -348,6 +349,7 @@ test('history answers merge: new samples appended, a reset or another epoch repl
   assert.equal(m.t_ms.length, hist.t_ms.length + 2);
   assert.deepEqual(m.series.speed.slice(-2), [1, 2]);
   assert.equal(m.series.health.length, m.t_ms.length);
+  for (const k of ['heart_rate', 'body_temperature', 'boost', 'vsi'] as const) assert.equal(m.series[k].length, m.t_ms.length, k);
   // An overlapping answer adds only what is newer.
   const again = mergeHistory(m, more(hist, [last + 2000, last + 3000], [2, 3]));
   assert.deepEqual(again.series.speed.slice(-3), [1, 2, 3]);

@@ -18,7 +18,7 @@
  */
 import type * as T from './types';
 import type * as L from './telemetry';
-import { snapshotFromRaw } from '../telemetry.ts';
+import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -133,7 +133,7 @@ export interface TelemetryHandlers {
 /** The port the telemetry bridge uses unless set otherwise (`BRIDGE_PORT` in starorg-core). */
 export const BRIDGE_DEFAULT_PORT = 8765;
 
-const SERIES_KEYS: readonly L.TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen'];
+const SERIES_KEYS: readonly L.TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen', 'heart_rate', 'body_temperature', 'boost', 'vsi'];
 const HISTORY_LEN = 600;
 
 /** The Rust `History`: one sample a second, the last 600. */
@@ -168,6 +168,10 @@ class MockHistory {
       shield: sh?.shield ?? null,
       health: s.vitals.health,
       oxygen: s.vitals.oxygen,
+      heart_rate: s.vitals.heart_rate,
+      body_temperature: s.vitals.body_temperature,
+      boost: sh?.boost ?? null,
+      vsi: sh?.vsi ?? null,
     };
     this.t.push(t);
     for (const k of SERIES_KEYS) this.v[k].push(row[k]);
@@ -210,12 +214,16 @@ export function renderAlert(template: string, value: number | null): string {
  * with the same baseline, hysteresis and cooldown. Enough for the browser preview.
  */
 export function mockAlertEngine() {
-  const st = new Map<string, { armed: boolean; last: number }>();
+  const st = new Map<string, { armed: boolean; last: number; on: boolean }>();
   let t0: number | null = null;
   return {
     reset(): void {
       st.clear();
       t0 = null;
+    },
+    /** Rule ids whose condition held at the last frame, fired or not (the Rust `active`). */
+    held(): string[] {
+      return [...st.entries()].filter(([, s]) => s.on).map(([id]) => id);
     },
     evaluate(rules: readonly L.TelemetryAlertRule[], raw: Obj, t: number, atMs: number): L.TelemetryAlert[] {
       t0 ??= t;
@@ -227,7 +235,8 @@ export function mockAlertEngine() {
         if (typeof v !== 'number') continue;
         const below = r.op === '<' || r.op === '<=';
         const on = r.op === '<' ? v < r.threshold : r.op === '<=' ? v <= r.threshold : r.op === '>' ? v > r.threshold : v >= r.threshold;
-        const s = st.get(r.id) ?? { armed: false, last: -Infinity };
+        const s = st.get(r.id) ?? { armed: false, last: -Infinity, on: false };
+        s.on = on;
         st.set(r.id, s);
         if (settling) {
           s.armed = !on;
@@ -275,6 +284,15 @@ function put(raw: Obj, path: string, v: L.TelemetryJson): void {
 
 const f32 = (x: number) => Math.round(x * 10_000) / 10_000;
 
+/** The Rust mock's `quantum_phase`: a 90 s cycle, idle 50 s, aligning 10 s, traveling 20 s, cooldown 10 s. */
+export function quantumPhase(t: number): ['IDLE' | 'ALIGNING' | 'TRAVELING' | 'COOLDOWN', number] {
+  const p = ((t % 90) + 90) % 90;
+  if (p < 50) return ['IDLE', p];
+  if (p < 60) return ['ALIGNING', p - 50];
+  if (p < 80) return ['TRAVELING', p - 60];
+  return ['COOLDOWN', p - 80];
+}
+
 /** One synthetic frame at `t` seconds, from the template's raw frame. */
 export function mockFrame(template: Obj, seq: number, t: number, st: MockState, now = Date.now()): L.TelemetryFrame {
   const raw = clone(template);
@@ -300,9 +318,36 @@ export function mockFrame(template: Obj, seq: number, t: number, st: MockState, 
   put(raw, `${ins}.boost.engaged`, s(t / 4) > 0.6);
   put(raw, `${ins}.boost.output`, f32(Math.max(0, s(t / 4))));
   put(raw, `${ins}.boost.reserves`, f32(0.5 + 0.5 * s(t / 8)));
-  put(raw, `${ins}.altitude`, f32(12_000 + 3_000 * s(t / 30)));
+  put(raw, `${ins}.radar_altitude`, f32(850 + 100 * s(t / 30)));
   put(raw, `${ins}.vertical_speed_indicator`, f32(50 * s(t / 6)));
   put(raw, `${ins}.heading`, f32((t * 12) % 360));
+  // The running peak of `g` since t = 0 (1.5 G from t = π on).
+  put(raw, `${ins}.g_meter.max`, t / 2 >= Math.PI / 2 ? 1.5 : Math.max(1, g));
+  // As the Rust mock (crates/starorg-telemetry/src/mock.rs): food and drink fall slowly, a
+  // 90 s quantum cycle, lamps nominal but for qdrv (aligning), shld (shields off) and prox.
+  put(raw, 'actor.vitals.hunger.current', f32(82 - (t % 3600) / 360));
+  put(raw, 'actor.vitals.thirst.current', f32(64 - (t % 3600) / 240));
+  put(raw, 'actor.state.location.armistice_zone', st.gear);
+  const [phase, into] = quantumPhase(t);
+  const lamp = (k: string): string => (k === 'qdrv' && phase === 'ALIGNING' ? 'MINOR_FLASHING' : k === 'shld' && !st.shields ? 'MINOR_ON' : k === 'prox' && ((t % 60) + 60) % 60 < 3 ? 'MINOR_FLASHING' : 'NOMINAL');
+  for (const k of LAMP_KEYS) put(raw, `${vs}.annunciators.${k}`, `ANNUNCIATOR_STATE_${lamp(k)}`);
+  const q = `${vs}.quantum_travel`;
+  const [spool, calibration] = phase === 'ALIGNING' ? [into / 10, Math.min(1, into / 8)] : phase === 'TRAVELING' ? [1, 1] : [0, 0];
+  put(raw, `${q}.state`, `QUANTUM_TRAVEL_STATE_${phase}`);
+  put(raw, `${q}.spool_ratio`, f32(spool));
+  put(raw, `${q}.calibration_ratio`, f32(calibration));
+  const qt = at(raw, q);
+  if (qt && typeof qt === 'object' && !Array.isArray(qt)) {
+    delete qt.destination;
+    delete qt.eta_seconds;
+    delete qt.remaining_distance_m;
+  }
+  if (phase === 'TRAVELING') {
+    const left = 20 - into;
+    put(raw, `${q}.destination`, { id: 'MockStation', display_name: 'Mock Station' });
+    put(raw, `${q}.eta_seconds`, f32(left));
+    put(raw, `${q}.remaining_distance_m`, (240_000_000 * left) / 20);
+  }
   return { seq, received_ms: now, snapshot: snapshotFromRaw(raw), raw };
 }
 
@@ -552,7 +597,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     recent: clone(recent),
     recent_max: data.alerts.recent_max,
     evaluating: !!streaming && alertSettings.notifications !== 'off',
-    active: [],
+    active: streaming && alertSettings.notifications !== 'off' ? engine.held() : [],
     warnings: [],
   });
 
