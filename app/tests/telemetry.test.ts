@@ -601,6 +601,7 @@ test('the TS mock answers mission cooldowns with missions on, and a Clear emptie
     gamedata_timers: 2,
     config_timers: 2,
     observed_min_samples: 3,
+    farm: { session: null, rows: [], quiet: false },
   };
   const { h } = mock({ missionCooldowns: cooldowns });
   assert.equal(await h.telemetry_mission_cooldowns({}), null, 'no reader');

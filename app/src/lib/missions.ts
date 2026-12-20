@@ -8,10 +8,12 @@
  * - Money as whole aUEC: only the session's wallet changes and payouts (never a balance).
  * - `missionStats`: the stats view, computed here from the two capped history files (the join
  *   history's stints and the mission run history), no database. Days are local days.
+ * - The farm (package B): `readyStage` (the Rust `cooldowns::ready_stage`, same vectors), the
+ *   cooldown window bar, the farm session and row texts, and quiet mode's "Show them".
  */
 import type { StatusTone } from './format';
-import type { HealthLevel, LeftReason, MissionCooldown, MissionResult, MissionRun, TelemetryStint } from './contract/telemetry';
-import { durationText } from './telemetry.ts';
+import type { FarmRow, FarmSession, HealthLevel, LeftReason, MissionCooldown, MissionFarm, MissionResult, MissionRun, ReadyStage, TelemetryStint } from './contract/telemetry';
+import { clock, durationText } from './telemetry.ts';
 
 export const RESULT_VIEW: Record<MissionResult, { label: string; tone: StatusTone; hint: string }> = {
   complete: { label: 'Complete', tone: 'success', hint: 'Completed' },
@@ -50,7 +52,25 @@ export interface CooldownLine {
   back: boolean;
   /** Where the times come from, in words. */
   basis: string;
+  /** How far the cooldown has run (`readyStage`); null before its earliest time. */
+  stage: ReadyStage | null;
 }
+
+/**
+ * The stage of a cooldown at `now` (the Rust `cooldowns::ready_stage`, same vectors): null
+ * before `earliest` or without one, `maybe` from it ("May be up": an estimate), `up` from
+ * `latest` when there is one. A running contract has no stage: do not ask.
+ */
+export function readyStage(earliest: number | null, latest: number | null, now: number): ReadyStage | null {
+  if (earliest === null || now < earliest) return null;
+  return latest !== null && now >= latest ? 'up' : 'maybe';
+}
+
+/** The stage word: never "available" from the earliest time alone. */
+export const STAGE_VIEW: Record<ReadyStage, { label: string; tone: StatusTone; hint: string }> = {
+  maybe: { label: 'May be up', tone: 'info', hint: 'Past the earliest time it can be back. That time is an estimate, so it may not be on the board yet.' },
+  up: { label: 'Up', tone: 'success', hint: 'Past the latest time: it is back on the board.' },
+};
 
 const BASIS_TEXT: Record<MissionCooldown['basis'], string> = {
   gamedata: 'game data',
@@ -62,17 +82,83 @@ const BASIS_TEXT: Record<MissionCooldown['basis'], string> = {
 /** A cooldown row in words. Earliest: an estimate. Latest: the firm bound (decision 15). */
 export function cooldownLine(c: Pick<MissionCooldown, 'earliest_ms' | 'latest_ms' | 'basis'>, now: number): CooldownLine {
   const basis = BASIS_TEXT[c.basis];
-  if (c.latest_ms !== null && now >= c.latest_ms) return { text: 'Back on the board', tone: 'success', back: true, basis };
+  const stage = readyStage(c.earliest_ms, c.latest_ms, now);
+  if (c.latest_ms !== null && now >= c.latest_ms) return { text: 'Back on the board', tone: 'success', back: true, basis, stage };
   if (c.latest_ms !== null) {
     const latest = `back ${relText(c.latest_ms, now)} at the latest`;
-    if (c.earliest_ms !== null && now < c.earliest_ms) return { text: `Maybe ${relText(c.earliest_ms, now)} (estimate), ${latest}`, tone: 'muted', back: false, basis };
-    return { text: `Maybe back now (estimate), ${latest}`, tone: 'info', back: false, basis };
+    if (c.earliest_ms !== null && now < c.earliest_ms) return { text: `Maybe ${relText(c.earliest_ms, now)} (estimate), ${latest}`, tone: 'muted', back: false, basis, stage };
+    return { text: `Maybe back now (estimate), ${latest}`, tone: 'info', back: false, basis, stage };
   }
   if (c.earliest_ms !== null) {
-    if (now < c.earliest_ms) return { text: `Maybe ${relText(c.earliest_ms, now)} (estimate)`, tone: 'muted', back: false, basis };
-    return { text: 'Maybe back now (estimate)', tone: 'info', back: false, basis };
+    if (now < c.earliest_ms) return { text: `Maybe ${relText(c.earliest_ms, now)} (estimate)`, tone: 'muted', back: false, basis, stage };
+    return { text: 'Maybe back now (estimate)', tone: 'info', back: false, basis, stage };
   }
-  return { text: 'No timer known', tone: 'muted', back: false, basis };
+  return { text: 'No timer known', tone: 'muted', back: false, basis, stage };
+}
+
+/** A cooldown's window as a bar: 0 is the last end, 1 the latest time (the earliest without one). */
+export interface WindowBar {
+  /** Where now is, 0..1 (clamped). */
+  now: number;
+  /** Where the earliest time is, 0..1; null when the bar ends at it (no latest time). */
+  tick: number | null;
+  /** The same in words: "back between 14:05 and 14:20". */
+  text: string;
+}
+
+/** The window bar of a cooldown that ended at `lastEnd`; null without an earliest time (nothing to draw). `tz` for tests. */
+export function windowBar(lastEnd: number, earliest: number | null, latest: number | null, now: number, tz?: string): WindowBar | null {
+  if (earliest === null) return null;
+  const end = latest ?? earliest;
+  const span = end - lastEnd;
+  if (!(span > 0)) return null;
+  const frac = (t: number) => Math.min(1, Math.max(0, (t - lastEnd) / span));
+  const hm = (t: number) => clock(t, tz).slice(0, 5);
+  return {
+    now: frac(now),
+    tick: latest !== null ? frac(earliest) : null,
+    text: latest !== null ? `back between ${hm(earliest)} and ${hm(latest)}` : `back from about ${hm(earliest)} (an estimate)`,
+  };
+}
+
+/** The farm session in words: runs, earnings, per hour and its notes. `tz` for tests. */
+export function farmSessionText(s: FarmSession, tz?: string): { runs: string; earned: string; rate: string | null; notes: string[] } {
+  const notes: string[] = [];
+  if (s.estimated) notes.push("Includes estimates: a run with no payout seen counts as the contract's typical payout.");
+  if (s.partial) notes.push('Partial: some runs have no payout known, so the total is too low.');
+  return {
+    runs: `${s.runs} run${s.runs === 1 ? '' : 's'} since ${clock(s.start_ms, tz).slice(0, 5)}`,
+    earned: s.earned === null ? 'Earned: not known yet' : `Earned about ${auec(s.earned)}${s.estimated ? ' (includes estimates)' : ''}`,
+    rate: s.rate_h === null ? null : `about ${auec(s.rate_h)} per hour`,
+    notes,
+  };
+}
+
+/** "typical 12,500 aUEC, from 2 payouts seen this session"; null with none measured. */
+export function typicalText(r: Pick<FarmRow, 'typical_auec' | 'typical_samples'>): string | null {
+  if (r.typical_auec === null || r.typical_samples === 0) return null;
+  return `typical ${auec(r.typical_auec)}, from ${r.typical_samples} payout${r.typical_samples === 1 ? '' : 's'} seen this session`;
+}
+
+/** A farm row's state: running since its accept, or on cooldown with its stage and window. */
+export function farmRowState(r: FarmRow, now: number, tz?: string): { running: boolean; text: string; stage: ReadyStage | null; bar: WindowBar | null } {
+  if (r.running_since_ms !== null) return { running: true, text: `Running since ${clock(r.running_since_ms, tz).slice(0, 5)}`, stage: null, bar: null };
+  const stage = readyStage(r.earliest_ms, r.latest_ms, now);
+  const bar = r.last_end_ms === null ? null : windowBar(r.last_end_ms, r.earliest_ms, r.latest_ms, now, tz);
+  const text = stage === 'up' ? 'Back on the board' : stage === 'maybe' ? 'May be up (estimate)' : r.earliest_ms === null ? 'On cooldown, no timer known' : `On cooldown, maybe ${relText(r.earliest_ms, now)} (estimate)`;
+  return { running: false, text, stage, bar };
+}
+
+/** The line shown instead of the farm and the cooldowns while quiet. */
+export const QUIET_TEXT = 'No contract touched on this server yet. Earlier timers are hidden.';
+
+/**
+ * Hide the farm and the cooldowns? While the farm is quiet, unless "Show them" was pressed
+ * on this visit (`shownFor`: the session start it was pressed in; `visit`: the current one).
+ */
+export function quietHidden(farm: Pick<MissionFarm, 'quiet'> | null | undefined, shownFor: number | null, visit: number | null): boolean {
+  if (!farm?.quiet) return false;
+  return !(shownFor !== null && shownFor === visit);
 }
 
 /** `12,500 aUEC`; `signed`: `+12,500 aUEC` / `−1,200 aUEC`; `—` without one. */

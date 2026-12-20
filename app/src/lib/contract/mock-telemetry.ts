@@ -14,7 +14,8 @@
  * `telemetry_missions` answers the Rust mock's synthetic missions view, and
  * `telemetry_mission_cooldowns` its cooldowns. In the browser the missions' times are moved
  * to now (`missionsNow`), and `missionsDemo` shows one of MISSIONS_DEMO_STATES (an empty
- * fold, a busy history for the stats, a bad server health).
+ * fold, a busy history for the stats, a bad server health, a quiet visit). The cooldowns
+ * carry the Rust farm of the samples, moved the same way.
  */
 import type * as T from './types';
 import type * as L from './telemetry';
@@ -45,8 +46,8 @@ export interface TelemetryMockData {
   missionsDemo?: MissionsDemo | null;
 }
 
-/** `?missions=<state>` in the browser preview: `empty` (nothing accepted yet), `busy` (two weeks of runs for the stats), `bad` (a bad server health). */
-export const MISSIONS_DEMO_STATES = ['empty', 'busy', 'bad'] as const;
+/** `?missions=<state>` in the browser preview: `empty` (nothing accepted yet), `busy` (two weeks of runs for the stats), `bad` (a bad server health), `quiet` (joined, no contract touched on this visit: the farm and the timers hide). */
+export const MISSIONS_DEMO_STATES = ['empty', 'busy', 'bad', 'quiet'] as const;
 export type MissionsDemo = (typeof MISSIONS_DEMO_STATES)[number];
 
 /** Every Unix-ms time of a missions view moved by `d`. */
@@ -393,6 +394,10 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       v.session.counts = { accepted: 0, complete: 0, fail: 0, abandon: 0, withdrawn: 0, expired: 0, dropped: 0, inventory_ok: 0, inventory_failed: 0 };
       v.wallet = { net: null, income: null, spent: null, partial: true, series: [], mission_income: null, payouts: {} };
       v.tracked_contract = { present: false, has_details: false, title: null, objective: null, objectives_completed: null, objectives_total: null, ends_at_ms: null, matched: null };
+    } else if (data.missionsDemo === 'quiet') {
+      // Joined and touched nothing since: the farm goes quiet (the runs stay).
+      v.active = [];
+      v.session.visit_touched = 0;
     } else if (data.missionsDemo === 'bad') {
       v.health = { level: 'bad', score: 35, reasons: ['inventory 40% failed (5 min, 15 requests)', 'backend hub link down', '1 dropped connection in the last hour'], inventory_fail_pct: 40, inventory_requests: 15, disconnects_1h: 1, hub_down: true };
       v.session.counts.dropped = 1;
@@ -830,9 +835,20 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         c.earliest_ms = m(c.earliest_ms);
         c.latest_ms = m(c.latest_ms);
       }
-      // Only rows whose run is still in the history (a Clear empties the list too).
+      const f = v.farm;
+      if (f.session) f.session.start_ms += missionsShift;
+      for (const r of f.rows) {
+        r.running_since_ms = m(r.running_since_ms);
+        r.last_end_ms = m(r.last_end_ms);
+        r.earliest_ms = m(r.earliest_ms);
+        r.latest_ms = m(r.latest_ms);
+        for (const x of r.last_runs) x.ended_ms += missionsShift;
+      }
+      // Only rows whose run is still in the history (a Clear empties the list and the farm too).
       const kept = new Set(missionHistory.items.map((r) => r.key));
       v.items = v.items.filter((c) => kept.has(c.key));
+      if (kept.size === 0 || data.missionsDemo === 'empty') v.farm = { session: null, rows: [], quiet: f.quiet };
+      if (data.missionsDemo === 'quiet') v.farm.quiet = true;
       return v;
     },
     telemetry_people_clear: () => {
