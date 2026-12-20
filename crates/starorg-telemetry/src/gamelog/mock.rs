@@ -45,49 +45,51 @@ fn hud(t: &str) -> String {
     HUD.replace("{t}", t)
 }
 
-/// A whole synthetic session, the last line `now_ms`: (seconds before now, body).
+/// A whole synthetic session, the last line `now_ms`: (seconds before now, body). The join
+/// comes before every line of [`mission_lines`] (its first is 2300 s before now), so "this
+/// session" covers the farm runs and their payouts as a real log would.
 fn script(people: bool) -> Vec<(i64, String)> {
     let mut v: Vec<(i64, String)> = vec![
-        (900, "Log started on Mon Nov 23 10:00:00 2026".into()),
-        (900, "FileVersion: 0.0.0.0".into()),
+        (2500, "Log started on Mon Nov 23 10:00:00 2026".into()),
+        (2500, "FileVersion: 0.0.0.0".into()),
         (
-            900,
+            2500,
             "Executable: C:\\Program Files\\Roberts Space Industries\\StarCitizen\\PTU\\Bin64\\StarCitizen.exe"
                 .into(),
         ),
         (
-            890,
+            2490,
             "[Notice] <CHubClient> connected - status[0] [Team_GameServices][Login]".into(),
         ),
         (
-            885,
+            2485,
             "[Notice] <CHubClient> [LegacyLoginQueue] {READY} LoginQueue[0] [Team_GameServices][Login]"
                 .into(),
         ),
         (
-            882,
+            2482,
             "[Notice] <CLoginSession> [CompleteAuthentication] {success} Fully authenticated : handle[TestPilot_Self] hub[1] in 3.25s [Team_GameServices][Login]"
                 .into(),
         ),
         (
-            880,
+            2480,
             "[Notice] <Legacy login response> [CIG-net] User Login Success - Handle[TestPilot_Self] - Time[1] [Team_GameServices][Login]"
                 .into(),
         ),
         (
-            860,
+            2460,
             "[Notice] <Join PU> address[203.0.113.10] port[64000] shard[mock_use1b_0_001] locationId[0] [Team_GameServices][Login]"
                 .into(),
         ),
         // The shard's node (sc-telemetry's test line shape; a fake uuid): kept as a hash only.
         (
-            858,
+            2458,
             format!(
                 "[Notice] <ContextEstablisher Remote Change State Success> x node_id={MOCK_NODE} playerGEID=1 [Team_Network][Network]"
             ),
         ),
-        (840, "Loading screen for Stanton : Mock closed after 12.0 seconds".into()),
-        (830, "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into()),
+        (2440, "Loading screen for Stanton : Mock closed after 12.0 seconds".into()),
+        (2430, "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into()),
         // Into the seat and out again at the pad: Game.log's own-ship source (route lines are
         // only a hint for the telemetry vehicle).
         (

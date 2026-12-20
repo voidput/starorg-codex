@@ -572,6 +572,29 @@ fn the_mock_lines_fill_the_summary_and_the_arena_scene() {
     ] {
         assert!(s.timeline.iter().any(|e| e.kind == k), "{k:?}");
     }
+    // The join comes first, so "this session" covers every run and payout of the mock.
+    let joined = s
+        .timeline
+        .iter()
+        .find(|e| e.kind == TimelineKind::Join)
+        .and_then(|e| e.t_ms)
+        .expect("a join");
+    assert!(
+        s.timeline
+            .iter()
+            .all(|e| e.t_ms.is_some_and(|t| t >= joined)),
+        "{:?}",
+        s.timeline
+    );
+    // Paid 12 500 for four runs (synthetic balances): mission income is all of it.
+    for (ago, b) in [(2010, 1_000_000), (1990, 1_012_500), (1490, 1_025_000)] {
+        m.on_balance(b, now - ago * 1000);
+    }
+    for (ago, b) in [(1130, 1_037_500), (492, 1_050_000)] {
+        m.on_balance(b, now - ago * 1000);
+    }
+    let w = m.view(now).wallet;
+    assert_eq!((w.income, w.mission_income), (Some(50_000), Some(50_000)));
     let stint = log.view("mock", true, 0).stint.expect("on the mock shard");
     assert_eq!(
         stint.instance,

@@ -35125,21 +35125,21 @@
           "detail": "mock_use1b_0_001 (US East)",
           "kind": "session_join",
           "seq": 2,
-          "t_ms": 1795122596789
+          "t_ms": 1795120996789
         },
         {
           "data": null,
           "detail": "Stanton",
           "kind": "session_system",
           "seq": 3,
-          "t_ms": 1795122616789
+          "t_ms": 1795121016789
         },
         {
           "data": null,
           "detail": "Spawned",
           "kind": "spawned",
           "seq": 4,
-          "t_ms": 1795122626789
+          "t_ms": 1795121026789
         },
         {
           "data": null,
@@ -35359,9 +35359,9 @@
         "channel": "PTU",
         "disconnects": 0,
         "hub": "up",
-        "hub_at_ms": 1795122566789,
+        "hub_at_ms": 1795120966789,
         "hub_status": 0,
-        "joined_ms": 1795122596789,
+        "joined_ms": 1795120996789,
         "last_disconnect_at_ms": null,
         "last_disconnect_cause": null,
         "last_disconnect_expected": null,
@@ -35445,7 +35445,7 @@
         "disconnects": 0,
         "dropped": false,
         "instance": "b5219ddfff77",
-        "joined_ms": 1795122596789,
+        "joined_ms": 1795120996789,
         "left_ms": null,
         "left_reason": null,
         "log_started": "Mon Nov 23 10:00:00 2026",
@@ -35506,21 +35506,21 @@
         "detail": "mock_use1b_0_001 (US East)",
         "kind": "session_join",
         "seq": 2,
-        "t_ms": 1795122596789
+        "t_ms": 1795120996789
       },
       {
         "data": null,
         "detail": "Stanton",
         "kind": "session_system",
         "seq": 3,
-        "t_ms": 1795122616789
+        "t_ms": 1795121016789
       },
       {
         "data": null,
         "detail": "Spawned",
         "kind": "spawned",
         "seq": 4,
-        "t_ms": 1795122626789
+        "t_ms": 1795121026789
       },
       {
         "data": null,
@@ -35740,9 +35740,9 @@
       "channel": "PTU",
       "disconnects": 0,
       "hub": "up",
-      "hub_at_ms": 1795122566789,
+      "hub_at_ms": 1795120966789,
       "hub_status": 0,
-      "joined_ms": 1795122596789,
+      "joined_ms": 1795120996789,
       "last_disconnect_at_ms": null,
       "last_disconnect_cause": null,
       "last_disconnect_expected": null,
@@ -35826,7 +35826,7 @@
       "disconnects": 0,
       "dropped": false,
       "instance": "b5219ddfff77",
-      "joined_ms": 1795122596789,
+      "joined_ms": 1795120996789,
       "left_ms": null,
       "left_reason": null,
       "log_started": "Mon Nov 23 10:00:00 2026",
@@ -36237,7 +36237,7 @@
         "withdrawn": 0
       },
       "game_start_ms": null,
-      "start_ms": 1795122596789,
+      "start_ms": 1795120996789,
       "visit_touched": 16
     },
     "summary": {
@@ -36249,8 +36249,8 @@
       "deaths": 1,
       "disconnects": 0,
       "last_place": "Mock Outpost",
-      "play_s": 860.0,
-      "rate_h": null,
+      "play_s": 2460.0,
+      "rate_h": 70829,
       "shards": 1,
       "ships_disabled": 1,
       "ships_lost": 1,
@@ -36341,12 +36341,6 @@
         },
         {
           "auec": null,
-          "kind": "join",
-          "t_ms": 1795122596789,
-          "text": "Joined USE1B · 001"
-        },
-        {
-          "auec": null,
           "kind": "accept",
           "t_ms": 1795122556789,
           "text": "Accepted: Mock Courier Run"
@@ -36416,6 +36410,12 @@
           "kind": "accept",
           "t_ms": 1795121156789,
           "text": "Accepted: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "join",
+          "t_ms": 1795120996789,
+          "text": "Joined USE1B · 001"
         }
       ]
     },
@@ -36432,9 +36432,9 @@
     "version": 59,
     "wallet": {
       "income": 50000,
-      "mission_income": 12500,
+      "mission_income": 50000,
       "net": 48400,
-      "partial": false,
+      "partial": true,
       "payouts": {
         "11674f4feea0": 12500,
         "1ad35d608dd7": 12500,
@@ -36652,7 +36652,7 @@
         "withdrawn": 0
       },
       "game_start_ms": null,
-      "start_ms": 1795122596789,
+      "start_ms": 1795120996789,
       "visit_touched": 16
     },
     "summary": {
@@ -36664,8 +36664,8 @@
       "deaths": 1,
       "disconnects": 0,
       "last_place": "Mock Outpost",
-      "play_s": 860.0,
-      "rate_h": null,
+      "play_s": 2460.0,
+      "rate_h": 70829,
       "shards": 1,
       "ships_disabled": 1,
       "ships_lost": 1,
@@ -36756,12 +36756,6 @@
         },
         {
           "auec": null,
-          "kind": "join",
-          "t_ms": 1795122596789,
-          "text": "Joined USE1B · 001"
-        },
-        {
-          "auec": null,
           "kind": "accept",
           "t_ms": 1795122556789,
           "text": "Accepted: Mock Courier Run"
@@ -36831,6 +36825,12 @@
           "kind": "accept",
           "t_ms": 1795121156789,
           "text": "Accepted: Mock Delivery Run"
+        },
+        {
+          "auec": null,
+          "kind": "join",
+          "t_ms": 1795120996789,
+          "text": "Joined USE1B · 001"
         }
       ]
     },
@@ -36847,9 +36847,9 @@
     "version": 59,
     "wallet": {
       "income": 50000,
-      "mission_income": 12500,
+      "mission_income": 50000,
       "net": 48400,
-      "partial": false,
+      "partial": true,
       "payouts": {
         "11674f4feea0": 12500,
         "1ad35d608dd7": 12500,
