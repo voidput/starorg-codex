@@ -281,6 +281,39 @@ pub struct MissionCooldowns {
     pub config_timers: u32,
     /// Gaps an `observed` time needs ([`OBSERVED_MIN_SAMPLES`]).
     pub observed_min_samples: u32,
+    /// The contracts you farm and the farm session ([`super::farm`]); set by the host after
+    /// [`view`] (empty from it).
+    pub farm: super::farm::MissionFarm,
+}
+
+/// How far a cooldown has run (OXE `sc-missions/parse.py` `ready_stage`). The earliest time is
+/// an estimate, so `Maybe` reads "May be up", never "available".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadyStage {
+    /// Past the earliest time (an estimate): it may be back.
+    Maybe,
+    /// Past the latest time (the firm bound): it is back.
+    Up,
+}
+
+/// The stage of a cooldown at `now_ms`: none before `earliest_ms` (or with no earliest time),
+/// [`ReadyStage::Maybe`] from it, [`ReadyStage::Up`] from `latest_ms` when there is one. A
+/// running contract has no stage: the caller does not ask for one. Pure; the TS twin is
+/// `readyStage` in `app/src/lib/missions.ts` (same vectors).
+pub fn ready_stage(
+    earliest_ms: Option<i64>,
+    latest_ms: Option<i64>,
+    now_ms: i64,
+) -> Option<ReadyStage> {
+    let earliest = earliest_ms?;
+    if now_ms < earliest {
+        return None;
+    }
+    Some(match latest_ms {
+        Some(l) if now_ms >= l => ReadyStage::Up,
+        _ => ReadyStage::Maybe,
+    })
 }
 
 /// Unix ms `minutes` after `t`.
@@ -387,6 +420,7 @@ pub fn view(
         gamedata_timers: table.gamedata as u32,
         config_timers: table.config as u32,
         observed_min_samples: OBSERVED_MIN_SAMPLES as u32,
+        farm: super::farm::MissionFarm::default(),
     }
 }
 

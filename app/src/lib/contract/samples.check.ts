@@ -250,6 +250,7 @@ interface Samples {
   telemetry_people_clear: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
   telemetry_sessions_clear: T.TelemetrySessions;
+  telemetry_usage: T.TelemetryUsage;
   telemetry_missions: T.MissionsView | null;
   telemetry_missions_joined: T.MissionsView | null;
   telemetry_mission_history: T.TelemetryMissionHistory;

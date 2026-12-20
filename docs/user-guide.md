@@ -809,7 +809,7 @@ the game's own log file on this PC. Nothing leaves this PC."
 | **Read Game.log events** | the Events panel and the shard you are on (memory only) |
 | **People** (under it) | the People panel (handles in memory only) |
 | **Shard history** (under it) | the Sessions panel: a saved history of the shards you join |
-| **Missions** (under it) | the Missions panel (open contracts, cooldowns, earnings, server health) and Mission stats; the ended contracts are saved to a mission history |
+| **Missions** (under it) | the Missions panel (open contracts, cooldowns, farming, recent runs), the Session tab's This session and Server cards, and Mission stats; the ended contracts are saved to a mission history |
 | **Notifications**: Off / In app / In app + sound | toasts, tones and spoken callouts |
 
 The last six sit under **More from Live telemetry** and **Notifications** once Metrics is on.
@@ -840,32 +840,69 @@ pinned while the page scrolls (arrow keys move between them; the app remembers t
 
 - **Now**: the replay bar, the Cockpit, Alerts and History;
 - **Actions**: game actions;
-- **Missions**: open contracts, cooldowns, earnings and server health;
-- **Events**: Game.log events and People;
-- **Stats**: mission stats and shard history;
+- **Missions**: open contracts, cooldowns, recent runs, Farming now and a one-line server
+  health badge;
+- **Session**: this session, the server, the events timeline and People;
+- **Stats**: play time (in the PU, Arena Commander, the main menu, launches, connections,
+  the servers with most time), the ships and seats you used most, mission stats and shard
+  history;
 - **Recordings**: recordings, the raw frame, the game's local address and the schema line.
 
 A tab shows a count or a dot for something new you have not looked at (new events, more open
 contracts, cockpit warnings, recording). On every tab but Now a glance bar above it keeps the
-ship (or *On foot*), speed, hull, shields, health and warnings in view, with **Open cockpit**.
+ship (or *On foot*), the place (where there is room), speed, *Quantum* with the time to
+arrival while traveling, hull, shields and health (quantum fuel and oxygen where there is
+room), a **CrimeStat** chip from 1 up and the warning count in view, with **Open cockpit**.
+In a seat that does not get the pilot's instruments it reads speed and quantum fuel as
+*unknown*, as the cockpit does.
 Each tab lists its own **Not active** rows. What the panels show:
 
 - the **Cockpit**, always there. Before the first frame it says what it waits for, with
   three steps: the **USER.cfg line** (with **Open Settings** when it is missing), **Game
   running** and **Spawned**. On foot it shows a warning band, health and oxygen large, heart
-  rate, body temperature and gravity, and where you are (with Game.log events on). In a ship:
-  the ship's name and class, master mode, the warning band (low health, oxygen, hull or fuel,
-  shields off, high G; the worst first, *All clear.* when none), speed, vertical speed, G,
-  mode and gear; **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own
-  colour, with a **LOW** tag and outline under its threshold; boost and each shield face
-  (labelled F1, F2... while the order is not confirmed for every ship); the pilot's health
-  and oxygen; and the systems (engines, shield generators, lights, gear, landed, quantum
-  spool, boost) as ON / OFF pills,
-- **Alerts** and **Actions** (both below),
-- **History**: small line graphs of speed, G, hydrogen and quantum fuel, hull, shields,
-  health and oxygen over the last 1, 5 or 10 minutes (one sample a second, kept in memory
-  while the app runs; a gap in the data breaks the line),
-- **Events** and **People**, then **Sessions**, from Game.log (below),
+  rate, body temperature and gravity, and where you are (with Game.log events on). Away from
+  the PU (the game closed, the main menu or a loading screen) it says so, for how long, the
+  last session's play time and net when known, and four long-term numbers (time in the PU,
+  sessions, contracts completed, most flown ship, *unknown* when not counted), with **Open
+  Stats** (while the setup steps have something for you to do, such as a missing USER.cfg
+  line or a build it cannot read, those stay instead); in an Arena Commander match it names
+  the mode and map with this match's deaths and ships lost. On foot it also shows **Food**
+  and **Drink** when the game sends them. In a ship:
+  - a header: the ship's name (its class in Developer mode), your seat and operator mode
+    (pilot, gunner, crew; guns, missiles...), the vehicle type and since when, and where you
+    are from the frame's place (the system down to the station), with an **Armistice zone**
+    badge and a **CrimeStat** badge from 1 up;
+  - the warning band: the game's own lit lamps first, then low health, oxygen, hull or fuel,
+    shields off or down, high G and *G-safe off* in the pilot seat (the worst first, *All
+    clear.* when none);
+  - the game's ten cockpit lamps (power, weapons, thrusters, shields, coolers, quantum drive,
+    radar, proximity, hit, missile), each with its state in words (OK, OFF, CAUTION, WARNING,
+    and *flashing*), so colour is never the only signal;
+  - a quantum strip while the drive aligns, travels, cools down or spools: spool and
+    calibration bars, and the destination, time to arrival and distance when the frame sends
+    them;
+  - speed, vertical speed, G, **Peak G**, **Heading**, **Altitude** (*No ground below* in deep
+    space), mode and gear;
+  - **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own colour, with a
+    **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
+    F2... while the order is not confirmed for every ship; *Off* with the emitters off);
+  - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
+  - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
+    pills, with the **Decoys** and **Noise** counts, and an **Off:** line naming the power
+    switches the game reports off (a ship without the part reads off too).
+  In a seat that does not get the pilot's instruments (a gunner or crew seat that reads 0
+  for both fuels), the fuels read *unknown*, and so do speed, heading, vertical speed and G
+  while they read 0, rather than empty or standing still; no fuel warning is raised there,
+- **Alerts** (with **Holding now**: the rules whose condition holds in the latest frame,
+  fired or not) and **Actions** (both below),
+- **History**: small line graphs over the last 1, 5 or 10 minutes in three groups of four,
+  picked with a **Flight** / **Ship** / **Pilot** switch: speed, vertical speed, G and boost;
+  hull, shields, hydrogen and quantum fuel; health, oxygen, heart rate and body temperature.
+  Until you pick one it follows your seat (pilot: Flight, another seat: Ship, on foot:
+  Pilot). One sample a second, kept in memory while the app runs; a gap in the data breaks
+  the line,
+- the Session tab's **This session**, **Server**, **Events** and **People**, then
+  **Sessions**, from Game.log (below),
 - **Recordings** (below) and **Raw frame**: everything the game sent, as JSON, once a second
   while it is open, with Pause and Copy JSON,
 - **Not active**: one short row for each of these panels that has nothing to show yet (its
@@ -943,8 +980,10 @@ when you joined, how long you stayed, the star systems you went to, and why it e
 with a warning sign) or **Log ended** (the game closed while on the shard). *Same shard as
 before* marks a rejoin of the shard your previous session on that channel was on. The stint
 you are on now is shown on top (after a disconnect, with how it ended, until the next line of
-the log). Filter by channel and region; **Clear** forgets the whole history for good: a session
-that started before the Clear never comes back, even when the same logs are read again. A row is saved when the stint ends; when the screen opens, the app also reads the
+the log). Filter by channel and region; **Clear** forgets the whole history for good, and empties the
+**Play time** and **Ships** totals with it (the button asks *Clear history and totals?*): a
+session that started before the Clear never comes back, even when the same logs are read
+again. A row is saved when the stint ends; when the screen opens, the app also reads the
 newest 40 older logs in the channel's `logbackups` folder (once each, a few MB at a time, at
 most 128 MB of each; one that cannot be read right then is tried again the next time) so the
 history starts with your past sessions. With Shard history off nothing is saved and no older
@@ -1035,26 +1074,70 @@ turned off)
 
 With Read Game.log events and Missions on, the Live telemetry page has a **Missions** card:
 
-- **Server and session:** where you are (a Persistent Universe server, an Arena Commander or
-  Star Marine match, or the main menu), and a health badge: **Server OK**, **Server
-  degraded**, **Server bad** or **Not on a PU server** (and nothing dropped), with a score from 0 to 100 and up to
-  three reasons. It is worked out from Game.log only: the share of inventory requests that
-  failed in the last 5 minutes (once there are at least 8), connections dropped in the last
-  hour (more when one is in the last 10 minutes), and the backend hub link being down. It
-  describes now and predicts nothing. Below it, this session's counts: accepted, complete,
-  failed, abandoned, withdrawn, expired, dropped.
+- **Server:** one line with the health badge (below) and its first reason, and a **Session
+  and server** button that opens the Session tab.
 - **Open contracts:** title, type, giver, since when, objectives, the tracked mark, and the
-  details and blueprint rewards from game data. Game data has no time limits, so only the
+  details (cooldown, how long until the board offers it again, the star systems, how many
+  item rewards) and blueprint rewards from game data. Game data has no time limits, so only the
   tracked contract shows an end time.
 - **Cooldowns:** each contract you finished, with *Maybe in ... (estimate)* for the earliest
   and *back ... at the latest* for the firm time, then *Back on the board* once the latest has
   passed, and the basis (game data, your config, observed, none).
-- **Earnings this session:** net, income, spent and from contracts (an estimate), with a line
-  of the net over time; *partial* when the stream started late. The balance is never shown.
 - **Recent runs:** the last ten contracts that ended, their time taken and payout (*about*:
   an estimate).
+- **Farming now** (first on the right, only when there is one): the contracts you run again
+  and again, completed at least twice in the current farm session (your runs, back while the
+  gap between one run's end and the next accept is at most 30 minutes) and open again or on
+  cooldown; at most four. A line on top gives the session's runs, what it earned and the rate
+  per hour (from 15 minutes of session); *includes estimates* when a run without a measured
+  payout counts at the contract's typical payout, *partial* when some are not known. Each row
+  gives its runs, the typical payout (and from how many payouts seen), *running since* while
+  it is open, and its last 5 runs.
+
+Each cooldown, in Cooldowns and Farming now, carries its stage: *May be up* once the earliest
+time has passed (an estimate, so it may not be on the board yet) and *Up* once the latest has,
+with a window bar from the last end to the latest time and a tick at the earliest, and the
+same in words (*back between 14:05 and 14:20*). With Notifications on, a farmed contract that
+is certainly back (past its latest time, or past its earliest when no latest is known) raises
+the *Contract is back* alert once; you can switch that rule off under Alerts.
+
+While you are off a Persistent Universe server, or joined and have not accepted or ended a
+contract on this visit, the cooldowns and the farm hide behind one line (old timers are
+rarely what you want right after joining), with a **Show them** button that holds for the
+visit; nothing is announced then.
 
 It is read every 2 seconds while it is on screen and the window is shown.
+
+### The Session tab
+
+With Read Game.log events and Missions on, the **Session** tab (it was called Events) has two
+cards above the events:
+
+- **This session:** played, net, earned, spent, per hour (from 15 minutes of play), missions
+  done of accepted, from contracts (an estimate), shards, dropped connections, deaths,
+  blueprints (with the last 3 names), your own ships lost and disabled, and a line of the net
+  over time. A value the app does not have reads *unknown*, never 0; *partial* when the stream
+  started late. In an Arena Commander match it shows the mode, the map, deaths and ships lost
+  (the log has no score, kills or wave for you). The balance is never shown.
+- **Server:** where you are, the health badge: **Server OK**, **Server degraded**, **Server
+  bad** or **Not on a PU server** (and nothing dropped), with a score from 0 to 100 and up to
+  three reasons. It is worked out from Game.log: the share of inventory requests that failed
+  in the last 5 minutes (once there are at least 8), connections dropped in the last hour
+  (more when one is in the last 10 minutes), and the backend hub link being down; with the
+  live stream on, also the game's debug ping, packet loss and server fps when a frame carried
+  them in the last 30 seconds (shown under *From the game's debug values, not yet confirmed*:
+  no real frame has had them yet). It describes now and predicts nothing. Then how long you
+  have been on this shard, which visit it is and when you were last here (with Shard history
+  on), *Same server as ...* or *Replaced since your last visit* when the log named the server
+  node both times (not yet confirmed on 5.0 builds, so often nothing is said), the last
+  disconnect (dropped or your own exit, reason, code, how long you had been connected, when),
+  the last place a location inventory was opened, the jurisdiction when the live frame gives no
+  place, inventory requests, ships destroyed nearby, and this session's counts.
+
+The **Events** card's timeline then has two views: **Highlights** (joins, shard moves,
+contracts accepted and ended, income and spend, disconnects, blueprints, deaths, ships, Arena
+Commander matches; up to 60, newest first) and **All log events** (the quantum route shows how
+old it is). With Missions off only the events show, with Missions in the *Not active* list.
 
 **Older logs.** With Missions on, the app also reads the channel's older logs in
 `logbackups` (the newest 40, one at a time, at most 128 MB of each) into the mission history,

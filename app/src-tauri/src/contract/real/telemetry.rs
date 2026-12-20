@@ -199,6 +199,10 @@ impl RealBackend {
             s.sessions_active(),
             s.missions_active(),
         );
+        if s.missions_active() {
+            // The farm's ready alert uses the same timers and titles as the panel.
+            self.telemetry_farm_inputs();
+        }
     }
 
     /// The build's schema: from `<cache>/telemetry/` when there, else scanned from the exe.
@@ -571,6 +575,9 @@ impl TelemetryBackend for RealBackend {
                 s.sessions_active(),
                 s.missions_active(),
             );
+            if s.missions_active() {
+                self.telemetry_farm_inputs();
+            }
             self.log(
                 LogLevel::Info,
                 None,

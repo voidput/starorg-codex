@@ -315,6 +315,7 @@ export const COMMANDS = [
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_usage',
   'telemetry_missions',
   'telemetry_mission_history',
   'telemetry_mission_history_clear',

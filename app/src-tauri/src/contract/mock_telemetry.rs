@@ -47,7 +47,8 @@ pub const SESSIONS_DIR: &str = "/synthetic/data/telemetry/sessions";
 pub const MISSIONS_DIR: &str = "/synthetic/data/telemetry/missions";
 
 /// Synthetic join history rows, oldest first (fixed times and fake shard ids, for the samples):
-/// a stint that dropped, a rejoin of the same shard, a shard change and a quit.
+/// a stint that dropped, a rejoin of the same shard, a shard change and a quit. The two stays
+/// on one shard carry instance hashes of fake node ids.
 pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
     use starorg_telemetry::gamelog::{LeftReason, Stint, session::parse_shard};
     let row = |channel: &str,
@@ -75,9 +76,10 @@ pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
                 LeftReason::Dropped | LeftReason::Disconnect
             )),
             dropped: reason == LeftReason::Dropped,
+            instance: None,
         }
     };
-    vec![
+    let mut rows = vec![
         row(
             "LIVE",
             "mock_euw1a_0_004",
@@ -110,14 +112,49 @@ pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
             LeftReason::Disconnect,
             &["Pyro", "Stanton"],
         ),
-    ]
+    ];
+    // The shard instance (package C): the first stay on mock_use1b_0_001 was on another node
+    // than the rejoin, which is the node the mock lines name now ("same server").
+    use starorg_telemetry::gamelog::{mock::MOCK_NODE, stints::node_hash};
+    rows[1].instance = node_hash("node_id=4d4f434b-0000-4000-8000-0000000000ff");
+    rows[2].instance = node_hash(&format!("node_id={MOCK_NODE}"));
+    rows
 }
 
-/// The mock backend's host: recordings and the join history in memory, seeded.
+/// Synthetic long-term totals (fixed times, fake ship classes, for the samples): counted since
+/// 30 days before the last seeded stay, 14 launches, 2 h 5 m at the menu, 45 m of Arena
+/// Commander in 3 matches, and four seat rows.
+pub fn seed_usage() -> starorg_telemetry::gamelog::usage::Usage {
+    use starorg_telemetry::gamelog::usage::{ShipUse, Usage};
+    let row = |class: &str, role: &str, seat: Option<&str>, mins: f64, flights: u32| ShipUse {
+        class: class.into(),
+        role: role.into(),
+        seat: seat.map(str::to_owned),
+        seconds: mins * 60.0,
+        flights,
+    };
+    Usage {
+        since_ms: Some(1_795_006_600_000 - 30 * 86_400_000),
+        launches: 14,
+        menu_s: 125.0 * 60.0,
+        arena_s: 45.0 * 60.0,
+        arena_matches: 3,
+        ships: vec![
+            row("MOCK_Fighter", "pilot", Some("Pilot"), 370.0, 9),
+            row("MOCK_Hauler", "pilot", Some("Pilot"), 180.0, 2),
+            row("MOCK_Hauler", "crew", Some("Copilot"), 40.0, 0),
+            row("MOCK_Gunship", "gunner", Some("Turret Top"), 25.0, 0),
+        ],
+    }
+}
+
+/// The mock backend's host: recordings, the join history and the long-term totals in memory,
+/// seeded.
 pub fn mock_host() -> TelemetryHost {
     let h = TelemetryHost::default();
     h.seed_mock_recordings(seed_recordings());
     h.seed_mock_sessions(seed_sessions());
+    h.seed_mock_usage(seed_usage());
     h
 }
 
@@ -443,6 +480,9 @@ impl TelemetryBackend for MockBackend {
             s.sessions_active(),
             s.missions_active(),
         );
+        if s.missions_active() {
+            self.telemetry_farm_inputs();
+        }
         Ok(self.tele_status())
     }
 

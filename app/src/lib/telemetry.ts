@@ -7,7 +7,7 @@
  * Frames come at most 10 a second. Everything here is a cheap pure function over one frame,
  * so a panel re-renders only the numbers that changed.
  */
-import type { CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
+import type { ContextMode, CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryActor, TelemetryCountermeasures, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryLamp, TelemetryLampLevel, TelemetryPlace, TelemetryQuantum, TelemetryQuantumState, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
 import type { StatusTone } from './format';
 import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone } from './contract/telemetry';
 
@@ -45,6 +45,138 @@ function enumAt(raw: TelemetryJson | undefined, path: string, prefix: string): s
   return s === null ? null : s.startsWith(prefix) ? s.slice(prefix.length) : s;
 }
 
+/** Rust's `f64::round` (half away from zero). */
+const roundAway = (x: number) => Math.sign(x) * Math.round(Math.abs(x));
+const roundTo = (x: number, digits: number) => roundAway(x * 10 ** digits) / 10 ** digits;
+
+function isObj(v: TelemetryJson | undefined): v is Obj {
+  return v !== null && v !== undefined && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** The enum name after `prefix`, or '' (the Rust `tail`). */
+function tailAt(raw: TelemetryJson | undefined, path: string, prefix: string): string {
+  const v = at(raw, path);
+  return typeof v === 'string' && v.startsWith(prefix) ? v.slice(prefix.length) : '';
+}
+
+function boolAt(raw: TelemetryJson | undefined, path: string): boolean | null {
+  const v = at(raw, path);
+  return typeof v === 'boolean' ? v : null;
+}
+
+/** Whitespace folded to single spaces, at most `max` characters; null when empty. */
+function foldedAt(raw: TelemetryJson | undefined, path: string, max: number): string | null {
+  const v = at(raw, path);
+  if (typeof v !== 'string') return null;
+  const s = Array.from(v.split(/\s+/).filter(Boolean).join(' ')).slice(0, max).join('');
+  return s === '' ? null : s;
+}
+
+/** A count: a finite number at or above 0, rounded (the Rust `count`). */
+function countAt(raw: TelemetryJson | undefined, path: string): number | null {
+  const v = at(raw, path);
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 4_294_967_295 ? Math.round(v) : null;
+}
+
+/** `current / max` clamped 0..1, 3 decimals; max missing or 0 is null. */
+function gaugeAt(raw: TelemetryJson | undefined, path: string): number | null {
+  const g = at(raw, path);
+  const cur = numAt(g, 'current');
+  const max = numAt(g, 'max');
+  if (cur === null || max === null || max === 0) return null;
+  return Math.round(Math.min(1, Math.max(0, cur / max)) * 1000) / 1000;
+}
+
+/** The annunciator keys, in cockpit order (Rust `LAMP_KEYS`). */
+export const LAMP_KEYS = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'] as const;
+/** The power switches, in order (Rust `POWER_KEYS`). */
+export const POWER_KEYS = ['powerplants', 'engines', 'weapons', 'coolers', 'life_support', 'sensors', 'shield_generators', 'shield_emitters', 'gravity_generators'] as const;
+
+/** An annunciator enum name as a level and whether it flashes (Rust `lamp_level`). */
+export function lampLevel(raw: string): { level: TelemetryLampLevel; flashing: boolean } {
+  const v = raw.startsWith('ANNUNCIATOR_STATE_') ? raw.slice('ANNUNCIATOR_STATE_'.length) : '';
+  const level: TelemetryLampLevel = v === 'OFF' ? 'off' : v === 'NOMINAL' ? 'nominal' : v === 'MINOR_ON' || v === 'MINOR_FLASHING' ? 'minor' : v === 'MAJOR_ON' || v === 'MAJOR_FLASHING' ? 'major' : 'unknown';
+  return { level, flashing: v.endsWith('_FLASHING') };
+}
+
+/** `TEST_Ship_100000000001` as `TEST_Ship` (the Rust `strip_entity_id`). */
+function stripEntityId(s: string): string {
+  const i = s.lastIndexOf('_');
+  return i >= 0 && /^\d{6,}$/.test(s.slice(i + 1)) ? s.slice(0, i) : s;
+}
+
+/** The seat's name without the ship prefix, entity id and the word "Seat" (the Rust `seat_label`). */
+export function seatLabel(raw: string, cls: string | null): string | null {
+  let name = stripEntityId(raw);
+  if (cls && name.length >= cls.length && name.slice(0, cls.length).toLowerCase() === cls.toLowerCase()) name = name.slice(cls.length);
+  const s = Array.from(name.split('_').filter((w) => w !== '' && w.toLowerCase() !== 'seat').join(' ')).slice(0, 40).join('');
+  return s === '' ? null : s;
+}
+
+const OPERATOR: Record<string, string> = { FLIGHT: 'flight', COMBAT: 'guns', QUANTUM_NAVIGATION: 'quantum', SCANNING: 'scan', MINING: 'mining', SALVAGE: 'salvage', REFUEL: 'refuel', MISSILE: 'missile', TURRET: 'turret', INACTIVE: 'inactive' };
+const QT_STATE: Record<string, TelemetryQuantumState> = { OFF: 'off', IDLE: 'idle', ALIGNING: 'aligning', TRAVELING: 'traveling', COOLDOWN: 'cooldown' };
+const VEHICLE_TYPE: Record<string, string> = { SPACESHIP: 'ship', GROUND: 'ground', GRAVLEV: 'gravlev', BOAT: 'boat' };
+
+function actorOf(raw: Obj): TelemetryActor {
+  const cls = at(raw, 'vehicle.state.class_name');
+  const seat = textAt(raw, 'actor.state.seat_name');
+  const loco = tailAt(raw, 'actor.state.locomotion', 'ACTOR_LOCOMOTION_STATE_');
+  return {
+    seat: seat === null ? null : seatLabel(seat, typeof cls === 'string' && cls !== '' ? cls : null),
+    operator_mode: OPERATOR[tailAt(raw, 'actor.state.operator_mode', 'ACTOR_OPERATOR_MODE_')] ?? null,
+    locomotion: loco !== '' && loco !== 'UNSPECIFIED' ? loco.toLowerCase() : null,
+    crime_stat: countAt(raw, 'actor.state.crime_stat'),
+  };
+}
+
+function placeOf(raw: Obj): TelemetryPlace | null {
+  const loc = at(raw, 'actor.state.location');
+  if (!isObj(loc)) return null;
+  const h = loc.hierarchy;
+  const path = Array.isArray(h) ? h.slice(0, 8).map((x) => foldedAt(x, 'display_name', 48)).filter((x): x is string => x !== null) : [];
+  return { path, name: path.at(-1) ?? null, jurisdiction: foldedAt(loc, 'jurisdiction.display_name', 48), armistice: boolAt(loc, 'armistice_zone') };
+}
+
+function lampsOf(vs: Obj): TelemetryLamp[] {
+  const ann = vs.annunciators;
+  if (!isObj(ann)) return [];
+  return LAMP_KEYS.filter((k) => k in ann).map((k) => {
+    const v = ann[k];
+    return { key: k, ...lampLevel(typeof v === 'string' ? v : '') };
+  });
+}
+
+function countermeasuresOf(raw: Obj): TelemetryCountermeasures | null {
+  const out: TelemetryCountermeasures = { decoy: null, noise: null };
+  const list = at(raw, 'weapons.countermeasures');
+  for (const c of Array.isArray(list) ? list : []) {
+    const n = at(c, 'amount');
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || !Number.isInteger(n) || n > 4_294_967_295) continue;
+    const kind = tailAt(c, 'type', 'COUNTERMEASURE_TYPE_');
+    if (kind === 'DECOY') out.decoy = n;
+    else if (kind === 'NOISE') out.noise = n;
+  }
+  return out.decoy !== null || out.noise !== null ? out : null;
+}
+
+function quantumOf(vs: Obj): TelemetryQuantum | null {
+  const q = vs.quantum_travel;
+  if (!isObj(q)) return null;
+  const state = QT_STATE[tailAt(q, 'state', 'QUANTUM_TRAVEL_STATE_')];
+  if (!state) return null;
+  const ratio = (k: string) => Math.min(1, Math.max(0, numAt(q, k) ?? 0));
+  const eta = numAt(q, 'eta_seconds');
+  const dist = numAt(q, 'remaining_distance_m');
+  return {
+    state,
+    spool: ratio('spool_ratio'),
+    calibration: ratio('calibration_ratio'),
+    destination: foldedAt(q, 'destination.display_name', 48),
+    eta_s: eta === null || eta < 0 || eta > 4_294_967_295 ? null : roundAway(eta),
+    distance_m: dist === null || dist < 0 ? null : roundAway(dist),
+  };
+}
+
 /** The snapshot of a raw frame: the same rules as the Rust `Snapshot::from_json` (tests compare them on the samples). */
 export function snapshotFromRaw(raw: Obj): TelemetrySnapshot {
   const vitals = {
@@ -53,11 +185,21 @@ export function snapshotFromRaw(raw: Obj): TelemetrySnapshot {
     heart_rate: numAt(raw, 'actor.vitals.heart_rate'),
     body_temperature: numAt(raw, 'actor.vitals.body_temperature.current'),
     gravity: numAt(raw, 'actor.vitals.gravity'),
+    hunger: gaugeAt(raw, 'actor.vitals.hunger'),
+    thirst: gaugeAt(raw, 'actor.vitals.thirst'),
   };
+  const actor = actorOf(raw);
+  const place = placeOf(raw);
   const vs = at(raw, 'vehicle.state');
-  if (vs === null || vs === undefined || typeof vs !== 'object' || Array.isArray(vs)) return { vitals, ship: null };
+  if (!isObj(vs)) return { vitals, ship: null, actor, place };
   const faces = at(vs, 'shields.faces');
   const lights = at(vs, 'lights_enabled');
+  const altitude = numAt(vs, 'flight.instruments.altitude') ?? numAt(vs, 'flight.instruments.radar_altitude');
+  const h = at(vs, 'flight.instruments.heading');
+  const heading = typeof h === 'number' && Number.isFinite(h) && Math.abs(h) <= 1e30 && !(altitude === null && h === 0) ? ((roundAway(h) % 360) + 360) % 360 : null;
+  const power = vs.power;
+  const powerFlag = (k: string) => (isObj(power) && typeof power[k] === 'boolean' ? (power[k] as boolean) : null);
+  const gPeak = numAt(vs, 'flight.instruments.g_meter.max');
   const ship: TelemetryShip = {
     name: textAt(vs, 'name'),
     class_name: textAt(vs, 'class_name'),
@@ -73,8 +215,18 @@ export function snapshotFromRaw(raw: Obj): TelemetrySnapshot {
     master_mode: enumAt(vs, 'master_mode.mode', 'VEHICLE_MASTER_MODE_'),
     gear: enumAt(vs, 'flight.state.gear', 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_'),
     lights: typeof lights === 'boolean' ? lights : null,
+    heading,
+    altitude: altitude === null ? null : roundAway(altitude),
+    g_peak: gPeak === null ? null : roundTo(gPeak, 1),
+    g_safe: boolAt(vs, 'flight.settings.ifcs_g_safe.active'),
+    vehicle_type: VEHICLE_TYPE[tailAt(vs, 'type', 'VEHICLE_TYPE_')] ?? null,
+    lamps: lampsOf(vs),
+    power_off: POWER_KEYS.filter((k) => powerFlag(k) === false),
+    power_known: POWER_KEYS.some((k) => powerFlag(k) !== null),
+    countermeasures: countermeasuresOf(raw),
+    quantum: quantumOf(vs),
   };
-  return { vitals, ship };
+  return { vitals, ship, actor, place };
 }
 
 /** The connection as a badge: tone, short label and the sentence under it. */
@@ -248,7 +400,7 @@ const INACTIVE: Record<SectionId, Omit<InactiveRow, 'id'>> = {
   actions: { label: 'Actions', text: 'Listed once the game is read.', settings: false },
   history: { label: 'History', text: 'Fills in once frames arrive.', settings: false },
   gamelog: { label: 'Game.log events', text: 'Off. Where you are, shard, deaths and respawns.', settings: true },
-  missions: { label: 'Missions', text: 'Off. Open contracts, cooldowns, earnings and server health from Game.log.', settings: true },
+  missions: { label: 'Missions', text: 'Off. Open contracts, cooldowns, the session summary, earnings and server health from Game.log.', settings: true },
   recordings: { label: 'Recordings', text: 'Record sessions is off.', settings: true },
   raw: { label: 'Raw frame', text: 'No frame yet.', settings: false },
 };
@@ -326,12 +478,10 @@ const flag = (raw: Obj, path: string): boolean | null => {
   return typeof v === 'boolean' ? v : null;
 };
 
-/** The Systems panel: switches the frame reports, in a fixed order. */
+/** The Systems row: switches the frame reports, in a fixed order. Power switches are the "Off:" list ([`powerOffText`]). */
 export function systems(raw: Obj): Indicator[] {
   const gear = enumAt(raw, 'vehicle.state.flight.state.gear', 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_');
   return [
-    { id: 'engines', label: 'Engines', on: flag(raw, 'vehicle.state.power.engines') },
-    { id: 'shield-gen', label: 'Shield generators', on: flag(raw, 'vehicle.state.power.shield_generators') },
     { id: 'lights', label: 'Lights', on: flag(raw, 'vehicle.state.lights_enabled') },
     { id: 'gear', label: 'Landing gear', on: gear === null ? null : gear === 'DEPLOYED' || gear === 'DEPLOYING', ...(gear ? { text: GEAR[gear] ?? gear } : {}) },
     { id: 'landed', label: 'Landed', on: flag(raw, 'vehicle.state.flight.state.is_landed') },
@@ -346,22 +496,199 @@ export interface Annunciator {
   tone: 'warning' | 'destructive';
 }
 
-/** Warnings worth a glance, from the snapshot (thresholds as sc-telemetry's default alerts, simplified). */
-export function annunciators(s: TelemetrySnapshot, raw: Obj): Annunciator[] {
+/** The cockpit lamps' names (BR `missions.py` `LIGHTS`). */
+export const LAMP_LABEL: Record<string, string> = {
+  pwr: 'Power',
+  wpn: 'Weapons',
+  thr: 'Thrusters',
+  shld: 'Shields',
+  cool: 'Coolers',
+  qdrv: 'Quantum drive',
+  radr: 'Radar',
+  prox: 'Proximity',
+  hit: 'Hit',
+  misl: 'Missile',
+};
+
+const lit = (l: Pick<TelemetryLamp, 'level'>) => l.level === 'minor' || l.level === 'major';
+
+/**
+ * Warnings worth a glance, from two sources: first the game's own cockpit lamps at minor
+ * (warning) or major (destructive), then the app's thresholds (as sc-telemetry's default
+ * alerts, simplified). A threshold that a lit lamp already says is dropped (shields off or down
+ * while the `shld` lamp is lit). `mode` is the context's: G-safe off is a warning in the pilot seat only.
+ */
+export function annunciators(s: TelemetrySnapshot, raw: Obj, mode: ContextMode | null = null): Annunciator[] {
   const out: Annunciator[] = [];
+  const lamps = Array.isArray(s.ship?.lamps) ? s.ship.lamps : [];
+  for (const l of lamps) {
+    if (!lit(l)) continue;
+    const name = LAMP_LABEL[l.key] ?? l.key;
+    out.push({ id: `lamp-${l.key}`, label: l.flashing ? `${name} (flashing)` : name, tone: l.level === 'major' ? 'destructive' : 'warning' });
+  }
+  const shieldLamp = lamps.some((l) => l.key === 'shld' && lit(l));
   const v = s.vitals;
   if (v.health !== null && v.health < 30) out.push({ id: 'health', label: 'Health low', tone: 'destructive' });
   if (v.oxygen !== null && v.oxygen < 0.2) out.push({ id: 'oxygen', label: 'Oxygen low', tone: 'destructive' });
   const sh = s.ship;
   if (sh) {
     if (sh.hull !== null && sh.hull < 0.3) out.push({ id: 'hull', label: 'Hull critical', tone: 'destructive' });
-    if (sh.hydrogen_fuel !== null && sh.hydrogen_fuel < 0.15) out.push({ id: 'fuel', label: 'Hydrogen low', tone: 'warning' });
-    if (sh.quantum_fuel !== null && sh.quantum_fuel < 0.15) out.push({ id: 'qfuel', label: 'Quantum fuel low', tone: 'warning' });
-    if (flag(raw, 'vehicle.state.power.shield_generators') === false) out.push({ id: 'shields-off', label: 'Shields off', tone: 'warning' });
+    // A blind seat reads 0 fuel: unknown, not low.
+    const seen = seatView(s, mode);
+    if (seen.hydrogen_fuel !== null && seen.hydrogen_fuel < 0.15) out.push({ id: 'fuel', label: 'Hydrogen low', tone: 'warning' });
+    if (seen.quantum_fuel !== null && seen.quantum_fuel < 0.15) out.push({ id: 'qfuel', label: 'Quantum fuel low', tone: 'warning' });
+    if (shieldLamp) {
+      // the lamp already says it
+    } else if (flag(raw, 'vehicle.state.power.shield_generators') === false) out.push({ id: 'shields-off', label: 'Shields off', tone: 'warning' });
     else if (sh.shield !== null && sh.shield < 0.1) out.push({ id: 'shields-down', label: 'Shields down', tone: 'warning' });
     if (sh.g !== null && Math.abs(sh.g) > 6) out.push({ id: 'g', label: 'High G', tone: 'warning' });
+    if (sh.g_safe === false && mode === 'pilot') out.push({ id: 'gsafe-off', label: 'G-safe off', tone: 'warning' });
   }
   return out;
+}
+
+/** A lamp as the lamp strip shows it: name, state word (never colour alone) and tone. */
+export interface LampView {
+  key: string;
+  label: string;
+  word: string;
+  tone: 'muted' | 'success' | 'warning' | 'destructive';
+  flashing: boolean;
+}
+
+const LAMP_WORD: Record<TelemetryLampLevel, { word: string; tone: LampView['tone'] }> = {
+  off: { word: 'OFF', tone: 'muted' },
+  nominal: { word: 'OK', tone: 'success' },
+  minor: { word: 'CAUTION', tone: 'warning' },
+  major: { word: 'WARNING', tone: 'destructive' },
+  unknown: { word: 'UNKNOWN', tone: 'muted' },
+};
+
+/** The lamps the frame has, in cockpit order, with their words. */
+export function lampViews(lamps: readonly TelemetryLamp[] | null | undefined): LampView[] {
+  if (!Array.isArray(lamps)) return [];
+  return (lamps as readonly TelemetryLamp[]).map((l) => ({ key: l.key, label: LAMP_LABEL[l.key] ?? l.key, ...(LAMP_WORD[l.level] ?? LAMP_WORD.unknown), flashing: l.flashing }));
+}
+
+/** The power switches' names, for the "Off:" list. */
+export const POWER_LABEL: Record<string, string> = {
+  powerplants: 'Power plants',
+  engines: 'Engines',
+  weapons: 'Weapons',
+  coolers: 'Coolers',
+  life_support: 'Life support',
+  sensors: 'Sensors',
+  shield_generators: 'Shield generators',
+  shield_emitters: 'Shield emitters',
+  gravity_generators: 'Gravity generators',
+};
+
+/** "Engines, Gravity generators" for the switches that read off; null when the frame reports none, "None" when all are on. */
+export function powerOffText(ship: Pick<TelemetryShip, 'power_off' | 'power_known'> | null | undefined): string | null {
+  if (!ship || !ship.power_known) return null;
+  const off = Array.isArray(ship.power_off) ? ship.power_off : [];
+  return off.length ? off.map((k) => POWER_LABEL[k] ?? humanName(k)).join(', ') : 'None';
+}
+
+/** The flight values as a seat reads them ([`seatView`]). */
+export interface SeatValues {
+  blind: boolean;
+  hydrogen_fuel: number | null;
+  quantum_fuel: number | null;
+  speed: number | null;
+  heading: number | null;
+  vsi: number | null;
+  g: number | null;
+}
+
+/**
+ * The flight values as a seat can read them (BR `ship_view`): outside the pilot seat the game
+ * reads 0 for the pilot's instruments, so when hydrogen and quantum fuel both read 0 (or
+ * nothing) the seat is blind and both fuels are unknown, not empty. Speed and heading are
+ * unknown there only when both read 0 too (as the reference does: a real speed in another seat
+ * stays); vertical speed and G follow the same pair rule (not in the reference; the same 0
+ * reading). Without a context (a replay) the values are taken as they are.
+ */
+export function seatView(snap: Pick<TelemetrySnapshot, 'ship'> | null | undefined, mode: ContextMode | null | undefined): SeatValues {
+  const sh = snap?.ship ?? null;
+  const values = { hydrogen_fuel: sh?.hydrogen_fuel ?? null, quantum_fuel: sh?.quantum_fuel ?? null, speed: sh?.speed ?? null, heading: sh?.heading ?? null, vsi: sh?.vsi ?? null, g: sh?.g ?? null };
+  const blind = !!sh && !!mode && mode !== 'pilot' && !values.hydrogen_fuel && !values.quantum_fuel;
+  if (!blind) return { blind, ...values };
+  const still = !values.speed && !values.heading;
+  const level = !values.vsi && !values.g;
+  return { blind, hydrogen_fuel: null, quantum_fuel: null, speed: still ? null : values.speed, heading: still ? null : values.heading, vsi: level ? null : values.vsi, g: level ? null : values.g };
+}
+
+/**
+ * Shields as shown (OXE `shields_of`): with the emitters reported off the level reads "Off" and
+ * the faces are dashes. A face at full charge shows its share of the tuning, so a face is not
+ * called low from its value alone while the level is above 0.9.
+ */
+export function shieldView(ship: Pick<TelemetryShip, 'shield' | 'shield_faces' | 'power_off'> | null | undefined): { off: boolean; level: number | null; faces: (number | null)[]; faceLow: boolean[] } {
+  if (!ship) return { off: false, level: null, faces: [], faceLow: [] };
+  const faces = Array.isArray(ship.shield_faces) ? ship.shield_faces : [];
+  const off = Array.isArray(ship.power_off) && ship.power_off.includes('shield_emitters');
+  if (off) return { off, level: null, faces: faces.map(() => null), faceLow: faces.map(() => false) };
+  const full = ship.shield !== null && ship.shield > 0.9;
+  return { off, level: ship.shield, faces, faceLow: faces.map((v) => !full && isLow(v, 0.1)) };
+}
+
+/** `1 234 m`; "No ground below" for a ship without altitude (deep space); null (left out) for other vehicles without one. */
+export function altitudeText(ship: Pick<TelemetryShip, 'altitude' | 'vehicle_type'> | null | undefined): string | null {
+  if (!ship) return null;
+  if (ship.altitude === null || ship.altitude === undefined) return ship.vehicle_type === 'ship' ? 'No ground below' : null;
+  return fixed(ship.altitude, 0, 'm');
+}
+
+/** `271°`; an em dash without a heading. */
+export function headingText(h: number | null | undefined): string {
+  return h === null || h === undefined ? '—' : `${h}°`;
+}
+
+/** Remaining distance: km under 1 000 000 km, else Gm with one decimal. */
+export function distanceText(m: number | null | undefined): string | null {
+  if (m === null || m === undefined || !Number.isFinite(m) || m < 0) return null;
+  const km = m / 1000;
+  return km < 1_000_000 ? `${Math.round(km).toLocaleString('en-US')} km` : `${(m / 1e9).toFixed(1)} Gm`;
+}
+
+const QT_WORD: Record<TelemetryQuantumState, string> = { off: 'Off', idle: 'Spooling', aligning: 'Aligning', traveling: 'Traveling', cooldown: 'Cooling down' };
+
+/** The quantum strip: shown while aligning, traveling or cooling down, or while the drive spools; null otherwise. */
+export function quantumStrip(q: TelemetryQuantum | null | undefined): { state: string; spool: number; calibration: number; destination: string | null; eta: string | null; distance: string | null } | null {
+  if (!q) return null;
+  const show = q.state === 'aligning' || q.state === 'traveling' || q.state === 'cooldown' || q.spool > 0;
+  if (!show) return null;
+  return {
+    state: QT_WORD[q.state] ?? q.state,
+    spool: q.spool,
+    calibration: q.calibration,
+    destination: q.destination,
+    eta: q.eta_s === null ? null : clockText(q.eta_s * 1000),
+    distance: distanceText(q.distance_m),
+  };
+}
+
+/** The where line from the frame's place: the path joined with " · " (only the inner two in `short`), then the jurisdiction. Null without a place (the Game.log line is used then). */
+export function placeText(place: TelemetryPlace | null | undefined): { full: string; short: string } | null {
+  if (!place) return null;
+  const path = Array.isArray(place.path) ? place.path : [];
+  if (path.length === 0 && !place.jurisdiction) return null;
+  const tail = place.jurisdiction ? [place.jurisdiction] : [];
+  return { full: [...path, ...tail].join(' · '), short: [...path.slice(-2), ...tail].join(' · ') };
+}
+
+const OPERATOR_WORD: Record<string, string> = { flight: 'Flight', guns: 'Guns', quantum: 'Quantum', scan: 'Scanning', mining: 'Mining', salvage: 'Salvage', refuel: 'Refuel', missile: 'Missiles', turret: 'Turret', inactive: 'Inactive' };
+const VEHICLE_WORD: Record<string, string> = { ship: 'Spaceship', ground: 'Ground vehicle', gravlev: 'Gravlev', boat: 'Boat' };
+
+/** "Pilot · Guns": the seat (or the role) and the operator mode; "Spaceship" and "since 14:03" when known. */
+export function seatLine(c: TelemetryContext | null | undefined, actor: TelemetryActor | null | undefined, tz?: string): { seat: string | null; vehicle: string | null; since: string | null } {
+  const role = c && (c.mode === 'pilot' || c.mode === 'gunner' || c.mode === 'crew') ? CONTEXT_WORD[c.mode] : null;
+  const op = actor?.operator_mode ? (OPERATOR_WORD[actor.operator_mode] ?? actor.operator_mode) : null;
+  const seat = [actor?.seat ?? role, op].filter(Boolean).join(' · ') || null;
+  const vehicle = c?.vehicle_type ? (VEHICLE_WORD[c.vehicle_type] ?? c.vehicle_type) : null;
+  const since = c?.since === null || c?.since === undefined ? null : `since ${clock(c.since * 1000, tz).slice(0, 5)}`;
+  return { seat, vehicle, since };
 }
 
 /** Actions by category (sorted), for the Actions panel. */
@@ -556,7 +883,29 @@ export const SERIES: readonly SeriesSpec[] = [
   { key: 'shield', label: 'Shields', min: 0, max: 1, low: 0.1, text: pct },
   { key: 'health', label: 'Health', min: 0, max: 100, low: 30, text: health },
   { key: 'oxygen', label: 'Oxygen', min: 0, max: 1, low: 0.2, text: pct },
+  { key: 'heart_rate', label: 'Heart rate', min: null, max: null, low: null, text: (v) => fixed(v, 0, 'bpm') },
+  { key: 'body_temperature', label: 'Body temp', min: null, max: null, low: null, text: (v) => fixed(v, 1, '°C') },
+  { key: 'boost', label: 'Boost', min: 0, max: 1, low: null, text: pct },
+  { key: 'vsi', label: 'Vertical speed', min: null, max: null, low: null, text: (v) => fixed(v, 1, 'm/s') },
 ];
+
+/** The History card's three groups of four graphs. */
+export type HistoryGroup = 'flight' | 'ship' | 'pilot';
+export const HISTORY_GROUPS: readonly { id: HistoryGroup; label: string; keys: readonly TelemetrySeriesKey[] }[] = [
+  { id: 'flight', label: 'Flight', keys: ['speed', 'vsi', 'g', 'boost'] },
+  { id: 'ship', label: 'Ship', keys: ['hull', 'shield', 'hydrogen_fuel', 'quantum_fuel'] },
+  { id: 'pilot', label: 'Pilot', keys: ['health', 'oxygen', 'heart_rate', 'body_temperature'] },
+];
+/** localStorage key of the History card's group choice. */
+export const HISTORY_GROUP_KEY = 'starorg.telemetry.history_group';
+
+/** The group to show: the stored choice, else by context (the pilot seat: Flight; another seat: Ship; on foot or no context: Pilot). */
+export function historyGroup(stored: string | null | undefined, mode: ContextMode | null | undefined): HistoryGroup {
+  if (HISTORY_GROUPS.some((g) => g.id === stored)) return stored as HistoryGroup;
+  if (mode === 'pilot') return 'flight';
+  if (mode === 'gunner' || mode === 'crew') return 'ship';
+  return 'pilot';
+}
 
 /** The windows a graph can show. */
 export const WINDOWS = [
@@ -565,7 +914,7 @@ export const WINDOWS = [
   { id: '600', label: '10 min', ms: 600_000 },
 ] as const;
 
-const SERIES_KEYS: readonly TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen'];
+const SERIES_KEYS: readonly TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen', 'heart_rate', 'body_temperature', 'boost', 'vsi'];
 
 /**
  * The client's history after an answer of `telemetry_history`: the answer itself on a reset
@@ -854,16 +1203,16 @@ export function whenText(ms: number, tz?: string): string {
   return new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz });
 }
 
-// ---- Tabs (Now, Actions, Missions, Events, Stats, Recordings) -------------------------------
+// ---- Tabs (Now, Actions, Missions, Session, Stats, Recordings) ------------------------------
 
-/** The Live telemetry screen's tabs, in order. */
+/** The Live telemetry screen's tabs, in order. The Session tab keeps the id `events` (and its saved value). */
 export type TelemetryTab = 'now' | 'actions' | 'missions' | 'events' | 'stats' | 'recordings';
 
 export const TELEMETRY_TABS: readonly { id: TelemetryTab; label: string; hint: string }[] = [
   { id: 'now', label: 'Now', hint: 'Cockpit, alerts and history' },
   { id: 'actions', label: 'Actions', hint: 'Game actions and their states' },
   { id: 'missions', label: 'Missions', hint: 'Open contracts, cooldowns and earnings' },
-  { id: 'events', label: 'Events', hint: 'Game.log events and people' },
+  { id: 'events', label: 'Session', hint: 'This session, the server, events and people' },
   { id: 'stats', label: 'Stats', hint: 'Mission and shard history' },
   { id: 'recordings', label: 'Recordings', hint: 'Recorded sessions and the raw frame' },
 ];
@@ -894,10 +1243,12 @@ export const SECTION_TAB: Record<SectionId, TelemetryTab> = {
   raw: 'recordings',
 };
 
-/** The "Not active" rows of one tab. */
+/** The "Not active" rows of one tab. The Session tab also lists Missions when Game.log events are on (its session and server cards need it). */
 export function rowsForTab(rows: readonly InactiveRow[] | null | undefined, tab: TelemetryTab): InactiveRow[] {
   if (!Array.isArray(rows)) return [];
-  return (rows as readonly InactiveRow[]).filter((r) => SECTION_TAB[r.id] === tab);
+  const list = rows as readonly InactiveRow[];
+  const gamelogOff = list.some((r) => r.id === 'gamelog');
+  return list.filter((r) => SECTION_TAB[r.id] === tab || (tab === 'events' && r.id === 'missions' && !gamelogOff));
 }
 
 export interface TabBadge {
@@ -933,7 +1284,7 @@ export function tabBadges(s: {
   warnings: number;
   /** null while Game.log events are off. */
   events: readonly Pick<GameLogEvent, 'seq' | 'kind'>[] | null;
-  /** The last event seq seen on the Events tab (null: none yet). */
+  /** The last event seq seen on the Session tab (id `events`) (null: none yet). */
   eventsSeen: number | null;
   /** Open contracts now; null while Missions is off or not read yet. */
   openContracts: number | null;
@@ -976,32 +1327,50 @@ export function tabBadges(s: {
 
 /** One line of the glance bar shown above the other tabs: the cockpit's key numbers. */
 export interface GlanceItem {
+  id: string;
   label: string;
   text: string;
   /** 0..1 for a small bar; null for none. */
   bar: number | null;
   low: boolean;
-  /** Dropped first when the bar is narrow. */
+  /** Dropped first when the bar is narrow (under 1000px). */
   optional: boolean;
+  /** Dropped too when the bar is very narrow (under 760px). */
+  narrow?: boolean;
 }
 
-/** The glance bar (same low marks as the cockpit): in a ship speed, hull, shields, health, quantum, oxygen; on foot health and oxygen. */
-export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> | null | undefined): { title: string | null; items: GlanceItem[] } {
-  if (!snap) return { title: null, items: [] };
+/**
+ * The glance bar (same low marks as the cockpit): in a ship speed, hull, shields, health,
+ * quantum fuel, oxygen; on foot health and oxygen. Also the innermost place name (`place`), a
+ * quantum item only while traveling ("Quantum 0:42" to arrival) and the CrimeStat only at 1 or more.
+ * `mode`: the live context's, so a blind seat reads "unknown" as on the cockpit ([`seatView`]).
+ */
+export function glanceItems(snap: Pick<TelemetrySnapshot, 'ship' | 'vitals'> & Partial<Pick<TelemetrySnapshot, 'actor' | 'place'>> | null | undefined, mode: ContextMode | null = null): { title: string | null; place: string | null; crimeStat: number | null; items: GlanceItem[] } {
+  if (!snap) return { title: null, place: null, crimeStat: null, items: [] };
   const ship = snap.ship;
+  const place = snap.place?.name ?? null;
+  const cs = snap.actor?.crime_stat ?? null;
+  const crimeStat = cs !== null && cs >= 1 ? cs : null;
   const health = snap.vitals.health === null || snap.vitals.health === undefined ? null : snap.vitals.health / 100;
   const oxygen = snap.vitals.oxygen ?? null;
-  const item = (label: string, v: number | null, low: number, optional = false): GlanceItem => ({ label, text: pct(v), bar: v, low: isLow(v, low), optional });
-  if (!ship) return { title: 'On foot', items: [item('Health', health, 0.3), item('Oxygen', oxygen, 0.2)] };
+  const item = (id: string, label: string, v: number | null, low: number, optional = false): GlanceItem => ({ id, label, text: pct(v), bar: v, low: isLow(v, low), optional });
+  if (!ship) return { title: 'On foot', place, crimeStat, items: [item('health', 'Health', health, 0.3), item('oxygen', 'Oxygen', oxygen, 0.2)] };
+  const seen = seatView(snap, mode);
+  const unknown = (id: string, label: string, optional = false): GlanceItem => ({ id, label, text: 'unknown', bar: null, low: false, optional });
+  const q = ship.quantum ?? null;
+  const travel: GlanceItem[] = q && q.state === 'traveling' ? [{ id: 'qt', label: 'Quantum', text: q.eta_s === null ? 'traveling' : clockText(q.eta_s * 1000), bar: null, low: false, optional: false, narrow: true }] : [];
   return {
     title: shipLabel(ship.name) ?? 'In a ship',
+    place,
+    crimeStat,
     items: [
-      { label: 'Speed', text: fixed(ship.speed, 0, 'm/s'), bar: null, low: false, optional: false },
-      item('Hull', ship.hull ?? null, 0.3),
-      item('Shields', ship.shield ?? null, 0.1),
-      item('Health', health, 0.3),
-      item('Quantum', ship.quantum_fuel ?? null, 0.15, true),
-      item('Oxygen', oxygen, 0.2, true),
+      seen.blind && seen.speed === null ? unknown('speed', 'Speed') : { id: 'speed', label: 'Speed', text: fixed(seen.speed, 0, 'm/s'), bar: null, low: false, optional: false },
+      ...travel,
+      item('hull', 'Hull', ship.hull ?? null, 0.3),
+      item('shields', 'Shields', ship.shield ?? null, 0.1),
+      item('health', 'Health', health, 0.3),
+      seen.blind ? unknown('qfuel', 'Quantum fuel', true) : item('qfuel', 'Quantum fuel', seen.quantum_fuel, 0.15, true),
+      item('oxygen', 'Oxygen', oxygen, 0.2, true),
     ],
   };
 }

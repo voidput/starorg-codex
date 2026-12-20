@@ -69,6 +69,27 @@ fn enumeration(name: &str, prefix: &str, values: &[&str]) -> EnumDescriptorProto
     }
 }
 
+/// Make the named fields proto3 `optional` (presence: left out of the JSON when not set), as
+/// the game's schema does for `altitude`, `eta_seconds` and `remaining_distance_m`. Each is a
+/// synthetic one-field oneof, declared after the message's real oneofs.
+fn optional(mut d: DescriptorProto, names: &[&str]) -> DescriptorProto {
+    for name in names {
+        let idx = d.oneof_decl.len() as i32;
+        let f = d
+            .field
+            .iter_mut()
+            .find(|f| f.name.as_deref() == Some(*name))
+            .expect("the optional field exists");
+        f.proto3_optional = Some(true);
+        f.oneof_index = Some(idx);
+        d.oneof_decl.push(OneofDescriptorProto {
+            name: Some(format!("_{name}")),
+            ..Default::default()
+        });
+    }
+    d
+}
+
 fn file(name: &str, deps: &[&str]) -> FileDescriptorProto {
     FileDescriptorProto {
         name: Some(name.into()),
@@ -81,7 +102,7 @@ fn file(name: &str, deps: &[&str]) -> FileDescriptorProto {
 
 /// The synthetic `types.proto` and `api.proto` (the same split as the game's).
 pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
-    use Type::{Bool, Enum, Float, Int64, Message, String as Str, Uint32};
+    use Type::{Bool, Double, Enum, Float, Int64, Message, String as Str, Uint32};
     let mut types = file("sc/game/telemetry/v1/types.proto", &[]);
     types.enum_type = vec![
         enumeration(
@@ -134,6 +155,33 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             ],
         ),
         enumeration(
+            "ActorCrewRole",
+            "ACTOR_CREW_ROLE_",
+            &["UNSPECIFIED", "PILOT", "GUNNER", "CREW"],
+        ),
+        enumeration(
+            "VehicleType",
+            "VEHICLE_TYPE_",
+            &["UNSPECIFIED", "SPACESHIP", "GROUND", "GRAVLEV", "BOAT"],
+        ),
+        enumeration(
+            "QuantumTravelState",
+            "QUANTUM_TRAVEL_STATE_",
+            &[
+                "UNSPECIFIED",
+                "OFF",
+                "IDLE",
+                "ALIGNING",
+                "TRAVELING",
+                "COOLDOWN",
+            ],
+        ),
+        enumeration(
+            "CountermeasureType",
+            "COUNTERMEASURE_TYPE_",
+            &["UNSPECIFIED", "DECOY", "NOISE"],
+        ),
+        enumeration(
             "DoorOpenState",
             "DOOR_OPEN_STATE_",
             &["UNSPECIFIED", "OPENED", "CLOSED"],
@@ -171,7 +219,22 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("body_temperature", 3, Message, "Gauge"),
                 F("heart_rate", 4, Float, ""),
                 F("gravity", 5, Float, ""),
+                F("hunger", 6, Message, "Gauge"),
+                F("thirst", 7, Message, "Gauge"),
             ],
+        ),
+        msg(
+            "LocationName",
+            &[F("id", 1, Str, ""), F("display_name", 2, Str, "")],
+        ),
+        msg_rep(
+            "ActorLocation",
+            &[
+                F("hierarchy", 1, Message, "LocationName"),
+                F("jurisdiction", 2, Message, "LocationName"),
+                F("armistice_zone", 3, Bool, ""),
+            ],
+            &["hierarchy"],
         ),
         msg(
             "ActorState",
@@ -180,6 +243,9 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("seat_name", 2, Str, ""),
                 F("uec_balance", 3, Int64, ""),
                 F("operator_mode", 4, Enum, "ActorOperatorMode"),
+                F("crew_role", 5, Enum, "ActorCrewRole"),
+                F("crime_stat", 6, Uint32, ""),
+                F("location", 7, Message, "ActorLocation"),
             ],
         ),
         msg(
@@ -209,18 +275,22 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("reserves", 3, Float, ""),
             ],
         ),
-        msg(
-            "VehicleFlightInstruments",
-            &[
-                F("speed", 1, Float, ""),
-                F("hydrogen_fuel", 2, Float, ""),
-                F("quantum_fuel", 3, Float, ""),
-                F("g_meter", 4, Message, "Gauge"),
-                F("boost", 5, Message, "VehicleBoost"),
-                F("altitude", 6, Float, ""),
-                F("vertical_speed_indicator", 7, Float, ""),
-                F("heading", 8, Float, ""),
-            ],
+        optional(
+            msg(
+                "VehicleFlightInstruments",
+                &[
+                    F("speed", 1, Float, ""),
+                    F("hydrogen_fuel", 2, Float, ""),
+                    F("quantum_fuel", 3, Float, ""),
+                    F("g_meter", 4, Message, "Gauge"),
+                    F("boost", 5, Message, "VehicleBoost"),
+                    F("altitude", 6, Float, ""),
+                    F("vertical_speed_indicator", 7, Float, ""),
+                    F("heading", 8, Float, ""),
+                    F("radar_altitude", 9, Float, ""),
+                ],
+            ),
+            &["altitude"],
         ),
         msg(
             "VehicleFlightState",
@@ -268,6 +338,11 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("shield_generators", 2, Bool, ""),
                 F("powerplants", 3, Bool, ""),
                 F("weapons", 4, Bool, ""),
+                F("coolers", 5, Bool, ""),
+                F("life_support", 6, Bool, ""),
+                F("sensors", 7, Bool, ""),
+                F("shield_emitters", 8, Bool, ""),
+                F("gravity_generators", 9, Bool, ""),
             ],
         ),
         msg(
@@ -275,7 +350,29 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             &[
                 F("qdrv", 1, Enum, "AnnunciatorState"),
                 F("radr", 2, Enum, "AnnunciatorState"),
+                F("pwr", 3, Enum, "AnnunciatorState"),
+                F("wpn", 4, Enum, "AnnunciatorState"),
+                F("thr", 5, Enum, "AnnunciatorState"),
+                F("shld", 6, Enum, "AnnunciatorState"),
+                F("cool", 7, Enum, "AnnunciatorState"),
+                F("prox", 8, Enum, "AnnunciatorState"),
+                F("hit", 9, Enum, "AnnunciatorState"),
+                F("misl", 10, Enum, "AnnunciatorState"),
             ],
+        ),
+        optional(
+            msg(
+                "VehicleQuantumTravel",
+                &[
+                    F("state", 1, Enum, "QuantumTravelState"),
+                    F("spool_ratio", 2, Float, ""),
+                    F("calibration_ratio", 3, Float, ""),
+                    F("destination", 4, Message, "LocationName"),
+                    F("eta_seconds", 5, Float, ""),
+                    F("remaining_distance_m", 6, Double, ""),
+                ],
+            ),
+            &["eta_seconds", "remaining_distance_m"],
         ),
         msg(
             "VehicleDoors",
@@ -297,9 +394,29 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("flight", 8, Message, "VehicleFlight"),
                 F("annunciators", 9, Message, "VehicleAnnunciators"),
                 F("doors", 10, Message, "VehicleDoors"),
+                F("type", 11, Enum, "VehicleType"),
+                F("quantum_travel", 12, Message, "VehicleQuantumTravel"),
             ],
         ),
         msg("Vehicle", &[F("state", 1, Message, "VehicleState")]),
+        // `game.debug` (GameDebugInfo): only the values the session card reads; the game sends
+        // the block only with its debug display switch on (UNVERIFIED: never seen in a frame).
+        msg(
+            "NetworkStats",
+            &[
+                F("ping_ms", 1, Float, ""),
+                F("packet_loss_percent", 2, Float, ""),
+            ],
+        ),
+        msg("ServerPerformance", &[F("fps", 1, Float, "")]),
+        msg(
+            "GameDebugInfo",
+            &[
+                F("network", 7, Message, "NetworkStats"),
+                F("server", 8, Message, "ServerPerformance"),
+            ],
+        ),
+        msg("GameFrame", &[F("debug", 5, Message, "GameDebugInfo")]),
         msg(
             "WeaponSettings",
             &[
@@ -313,13 +430,21 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             ],
         ),
         msg("Weapon", &[F("ready_to_fire", 1, Bool, "")]),
+        msg(
+            "Countermeasures",
+            &[
+                F("type", 1, Enum, "CountermeasureType"),
+                F("amount", 2, Uint32, ""),
+            ],
+        ),
         msg_rep(
             "Weapons",
             &[
                 F("settings", 1, Message, "WeaponSettings"),
                 F("weapons", 2, Message, "Weapon"),
+                F("countermeasures", 3, Message, "Countermeasures"),
             ],
-            &["weapons"],
+            &["weapons", "countermeasures"],
         ),
         msg_rep(
             "TriggerableAction",
@@ -352,6 +477,7 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
                 F("actor", 1, Message, "Actor"),
                 F("vehicle", 2, Message, "Vehicle"),
                 F("weapons", 3, Message, "Weapons"),
+                F("game", 4, Message, "GameFrame"),
             ],
         ),
         msg("ListTriggerableActionsRequest", &[]),
@@ -519,12 +645,33 @@ pub fn frame(schema: &Schema, t: f64, state: &MockState) -> DynamicMessage {
         "actor.state.locomotion",
         e("ACTOR_LOCOMOTION_STATE_SEATED"),
     );
-    set(&mut m, "actor.state.seat_name", e("Pilot Seat"));
+    set(
+        &mut m,
+        "actor.state.seat_name",
+        e("MOCK_Gladius_Seat_Pilot_100000000001"),
+    );
     set(&mut m, "actor.state.uec_balance", Value::I64(1_284_550));
+    set(&mut m, "actor.state.crew_role", e("ACTOR_CREW_ROLE_PILOT"));
+    set(&mut m, "actor.state.crime_stat", Value::U32(1));
+    // food and drink fall slowly over each hour (never low enough for a default alert)
+    set(
+        &mut m,
+        "actor.vitals.hunger.current",
+        f(82.0 - (t % 3600.0) / 360.0),
+    );
+    set(&mut m, "actor.vitals.hunger.max", f(100.0));
+    set(
+        &mut m,
+        "actor.vitals.thirst.current",
+        f(64.0 - (t % 3600.0) / 240.0),
+    );
+    set(&mut m, "actor.vitals.thirst.max", f(100.0));
+    location(&mut m, state);
 
     let vs = "vehicle.state";
     set(&mut m, &format!("{vs}.name"), e("Mock Gladius"));
     set(&mut m, &format!("{vs}.class_name"), e("MOCK_Gladius"));
+    set(&mut m, &format!("{vs}.type"), e("VEHICLE_TYPE_SPACESHIP"));
     set(
         &mut m,
         &format!("{vs}.health"),
@@ -585,7 +732,13 @@ pub fn frame(schema: &Schema, t: f64, state: &MockState) -> DynamicMessage {
     );
     set(&mut m, &format!("{ins}.quantum_fuel"), f(0.82));
     set(&mut m, &format!("{ins}.g_meter.current"), f(gravity));
-    set(&mut m, &format!("{ins}.g_meter.max"), f(9.0));
+    // the running peak of `gravity` since t = 0 (it tops out at 4.5 G at t = 2π)
+    let peak = if t / 4.0 >= std::f64::consts::FRAC_PI_2 {
+        4.5
+    } else {
+        gravity.max(1.0)
+    };
+    set(&mut m, &format!("{ins}.g_meter.max"), f(peak));
     set(
         &mut m,
         &format!("{ins}.boost.engaged"),
@@ -601,10 +754,11 @@ pub fn frame(schema: &Schema, t: f64, state: &MockState) -> DynamicMessage {
         &format!("{ins}.boost.reserves"),
         f(0.5 + 0.5 * s(t / 8.0)),
     );
+    // `altitude` (proto3 optional) is left out, so the radar altitude is what shows.
     set(
         &mut m,
-        &format!("{ins}.altitude"),
-        f(12_000.0 + 3_000.0 * s(t / 30.0)),
+        &format!("{ins}.radar_altitude"),
+        f(850.0 + 100.0 * s(t / 30.0)),
     );
     set(
         &mut m,
@@ -613,7 +767,110 @@ pub fn frame(schema: &Schema, t: f64, state: &MockState) -> DynamicMessage {
     );
     set(&mut m, &format!("{ins}.heading"), f((t * 12.0) % 360.0));
     controls(&mut m, t, state);
+    quantum(&mut m, t);
+    countermeasures(&mut m);
+    // The debug values (package C's server card): steady, plainly synthetic.
+    set(&mut m, "game.debug.network.ping_ms", f(48.0));
+    set(&mut m, "game.debug.network.packet_loss_percent", f(0.2));
+    set(&mut m, "game.debug.server.fps", f(28.5));
     m
+}
+
+/// A message of `name` in the schema's package.
+fn new_msg(m: &DynamicMessage, name: &str) -> Option<DynamicMessage> {
+    m.descriptor()
+        .parent_pool()
+        .get_message_by_name(&format!("{PKG}.{name}"))
+        .map(DynamicMessage::new)
+}
+
+fn location_name(m: &DynamicMessage, display: &str) -> Option<Value> {
+    let mut n = new_msg(m, "LocationName")?;
+    set_path(&mut n, "id", Value::String(display.replace(' ', "")));
+    set_path(&mut n, "display_name", Value::String(display.into()));
+    Some(Value::Message(n))
+}
+
+/// `actor.state.location`: a fake place, outer to inner; armistice while the gear is down.
+fn location(m: &mut DynamicMessage, st: &MockState) {
+    let path: Vec<Value> = ["Mock System", "Mock Star", "Mock Planet", "Mock Station"]
+        .iter()
+        .filter_map(|d| location_name(m, d))
+        .collect();
+    set_path(m, "actor.state.location.hierarchy", Value::List(path));
+    if let Some(j) = location_name(m, "Mock Authority") {
+        set_path(m, "actor.state.location.jurisdiction", j);
+    }
+    set_path(
+        m,
+        "actor.state.location.armistice_zone",
+        Value::Bool(st.gear_deployed),
+    );
+}
+
+/// The quantum phase at `t` (a 90 s cycle): idle 50 s, aligning 10 s, traveling 20 s,
+/// cooldown 10 s.
+pub fn quantum_phase(t: f64) -> (&'static str, f64) {
+    let p = t.rem_euclid(90.0);
+    match p {
+        p if p < 50.0 => ("IDLE", p),
+        p if p < 60.0 => ("ALIGNING", p - 50.0),
+        p if p < 80.0 => ("TRAVELING", p - 60.0),
+        p => ("COOLDOWN", p - 80.0),
+    }
+}
+
+/// `vehicle.state.quantum_travel` through [`quantum_phase`]: spool and calibration rise
+/// while aligning; a trip of 20 s and 240 000 km to "Mock Station".
+fn quantum(m: &mut DynamicMessage, t: f64) {
+    let q = "vehicle.state.quantum_travel";
+    let (state, into) = quantum_phase(t);
+    set_path(
+        m,
+        &format!("{q}.state"),
+        Value::String(format!("QUANTUM_TRAVEL_STATE_{state}")),
+    );
+    let (spool, calibration) = match state {
+        "ALIGNING" => (into / 10.0, (into / 8.0).min(1.0)),
+        "TRAVELING" => (1.0, 1.0),
+        _ => (0.0, 0.0),
+    };
+    set_path(m, &format!("{q}.spool_ratio"), Value::F32(spool as f32));
+    set_path(
+        m,
+        &format!("{q}.calibration_ratio"),
+        Value::F32(calibration as f32),
+    );
+    if state == "TRAVELING" {
+        let left = 20.0 - into;
+        if let Some(d) = location_name(m, "Mock Station") {
+            set_path(m, &format!("{q}.destination"), d);
+        }
+        set_path(m, &format!("{q}.eta_seconds"), Value::F32(left as f32));
+        set_path(
+            m,
+            &format!("{q}.remaining_distance_m"),
+            Value::F64(240_000_000.0 * left / 20.0),
+        );
+    }
+}
+
+/// 24 decoys and 12 noise.
+fn countermeasures(m: &mut DynamicMessage) {
+    let list = [("DECOY", 24u32), ("NOISE", 12)]
+        .iter()
+        .filter_map(|(kind, n)| {
+            let mut c = new_msg(m, "Countermeasures")?;
+            set_path(
+                &mut c,
+                "type",
+                Value::String(format!("COUNTERMEASURE_TYPE_{kind}")),
+            );
+            set_path(&mut c, "amount", Value::U32(*n));
+            Some(Value::Message(c))
+        })
+        .collect();
+    set_path(m, "weapons.countermeasures", Value::List(list));
 }
 
 const DEPLOY: &str = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_";
@@ -658,21 +915,26 @@ fn controls(m: &mut DynamicMessage, t: f64, st: &MockState) {
     set(m, &format!("{fs}.advanced_hud_enabled_scm"), b(false));
     set(m, &format!("{vs}.power.powerplants"), b(true));
     set(m, &format!("{vs}.power.weapons"), b(st.weapons_power));
-    let qdrv = if (t / 20.0) as i64 % 3 == 2 {
-        "MINOR_FLASHING"
-    } else {
-        "NOMINAL"
-    };
-    set(
-        m,
-        &format!("{vs}.annunciators.qdrv"),
-        e(format!("ANNUNCIATOR_STATE_{qdrv}")),
-    );
-    set(
-        m,
-        &format!("{vs}.annunciators.radr"),
-        e("ANNUNCIATOR_STATE_NOMINAL".into()),
-    );
+    for k in ["coolers", "life_support", "sensors", "shield_emitters"] {
+        set(m, &format!("{vs}.power.{k}"), b(true));
+    }
+    set(m, &format!("{vs}.power.gravity_generators"), b(false));
+    // Lamps: nominal, but the quantum drive flashes minor while aligning, shields read minor
+    // while their generators are off, and proximity flashes minor 3 s of every 60 s. None of
+    // these fires a default alert rule (those wait for MAJOR on prox, hit and misl).
+    for k in crate::frames::LAMP_KEYS {
+        let lamp = match k {
+            "qdrv" if quantum_phase(t).0 == "ALIGNING" => "MINOR_FLASHING",
+            "shld" if !st.shield_generators => "MINOR_ON",
+            "prox" if t.rem_euclid(60.0) < 3.0 => "MINOR_FLASHING",
+            _ => "NOMINAL",
+        };
+        set(
+            m,
+            &format!("{vs}.annunciators.{k}"),
+            e(format!("ANNUNCIATOR_STATE_{lamp}")),
+        );
+    }
     let open = if st.doors_open { "OPENED" } else { "CLOSED" };
     set(
         m,

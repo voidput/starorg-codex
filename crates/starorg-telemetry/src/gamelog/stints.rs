@@ -13,6 +13,11 @@
 //!   session id, a handle or a raw disconnect line (the session parser does not even read
 //!   them). Rows are unique by (log start, join time, shard), so reading the same log again
 //!   (the live `Game.log`, then its copy in `logbackups/`) adds nothing.
+//! - **Instance** (package C, UNVERIFIED on 5.0): a `node_id=<uuid>` in a line (sc-telemetry
+//!   `missions.py` `node`; the catalog lists it in `<Channel Disconnected>`) names the shard's
+//!   replication node. Only [`node_hash`] of it is kept, as the stint's `instance`, so a later
+//!   visit can say "same server" or "replaced". The local client's node (`00000000-0000-0000-0000...`)
+//!   is skipped. A node line while no stint is open waits [`NODE_PENDING_MS`] for a join.
 //! - [`Store`]: `<data>/telemetry/sessions/history.json`, at most [`MAX_ROWS`] rows and
 //!   [`MAX_FILE_BYTES`] (the oldest go first), written through a temporary file and a rename,
 //!   never held open. **Clear** stays cleared: it keeps a watermark (`cleared_ms`), and a stint
@@ -55,6 +60,38 @@ pub const BAD_NAME: &str = "history.json.bad";
 pub const FORMAT: u32 = 1;
 /// Failed reads of one backup per app run before it waits for the next run.
 pub const MAX_ATTEMPTS: u32 = 3;
+/// A node line this long before a join belongs to that stint (sc-telemetry's 5 s).
+pub const NODE_PENDING_MS: i64 = 5_000;
+/// Hex digits of an instance hash.
+const NODE_HEX: usize = 12;
+
+/// `... node_id=<uuid> ...` -> the first 12 hex digits of the SHA-256 of the (lower case)
+/// uuid; `None` without one, or for the local client's own node (a uuid starting
+/// `00000000-0000-0000-0000`). The uuid itself is never kept. Pure.
+pub fn node_hash(body: &str) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let at = body.find("node_id=")? + "node_id=".len();
+    let id = body.get(at..at + 36)?;
+    let b = id.as_bytes();
+    let ok = b[..8]
+        .iter()
+        .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+        && b[8] == b'-'
+        && b[9..]
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c) || *c == b'-');
+    if !ok || id.starts_with("00000000-0000-0000-0000") {
+        return None;
+    }
+    let h = Sha256::digest(id.as_bytes());
+    Some(
+        h.iter()
+            .flat_map(|b| [b >> 4, b & 0xf])
+            .take(NODE_HEX)
+            .map(|n| char::from_digit(u32::from(n), 16).unwrap_or('0'))
+            .collect(),
+    )
+}
 
 /// Why a stint ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +144,9 @@ pub struct Stint {
     pub systems: Vec<String>,
     pub disconnects: u32,
     pub dropped: bool,
+    /// [`node_hash`] of the shard's node on this stint (`None`: none read; UNVERIFIED on 5.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance: Option<String>,
 }
 
 impl Stint {
@@ -134,6 +174,8 @@ pub struct Tracker {
     open: Option<(Stint, Option<Dc>)>,
     closed: Vec<Stint>,
     last_t: Option<i64>,
+    /// A node line read while no stint was open: (log time, hash).
+    node_pending: Option<(Option<i64>, String)>,
 }
 
 impl Tracker {
@@ -164,6 +206,19 @@ impl Tracker {
     pub fn saw(&mut self, t: Option<i64>) {
         if t.is_some() {
             self.last_t = t;
+        }
+    }
+
+    /// A [`node_hash`] read at `t`: the open stint's instance (the first one read wins), else
+    /// (no stint, or one already disconnected) held for a join within [`NODE_PENDING_MS`].
+    pub fn node(&mut self, hash: String, t: Option<i64>) {
+        match &mut self.open {
+            Some((st, None)) => {
+                if st.instance.is_none() {
+                    st.instance = Some(hash);
+                }
+            }
+            _ => self.node_pending = Some((t, hash)),
         }
     }
 
@@ -243,9 +298,16 @@ impl Tracker {
                 systems: system.into_iter().collect(),
                 disconnects: 0,
                 dropped: false,
+                instance: None,
             },
             None,
         ));
+        if let Some((pt, hash)) = self.node_pending.take()
+            && let Some((st, _)) = &mut self.open
+            && pt.is_some_and(|p| (0..=NODE_PENDING_MS).contains(&(joined_ms - p)))
+        {
+            st.instance = Some(hash);
+        }
     }
 
     fn close(&mut self, reason: LeftReason, t: Option<i64>) {
@@ -287,6 +349,9 @@ impl SessionFold {
         let (ts, body) = split_ts(line);
         let t = ts.and_then(parse_ts);
         self.tracker.saw(t);
+        if let Some(h) = node_hash(body) {
+            self.tracker.node(h, t);
+        }
         if let Some(evs) = self.session.apply(body, t) {
             self.tracker.observe(&evs, &self.session, t);
         }

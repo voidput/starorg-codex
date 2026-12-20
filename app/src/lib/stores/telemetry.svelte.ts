@@ -24,6 +24,7 @@ import {
   type TelemetryHistory,
   type TelemetryRecordings,
   type TelemetrySessions,
+  type TelemetryUsage,
   type TelemetryReplayControl,
   type TelemetryReplayState,
   type TelemetryStatus,
@@ -65,6 +66,8 @@ class TelemetryState {
   recordings = $state.raw<TelemetryRecordings | null>(null);
   /** The server and shard join history, once asked for (read again when its revision moves). */
   sessions = $state.raw<TelemetrySessions | null>(null);
+  /** The long-term totals (menu and arena time, launches, seat time), once asked for (read again when `usage_rev` moves). */
+  usage = $state.raw<TelemetryUsage | null>(null);
 
   /** The feature is on: the sidebar shows the screen. */
   enabled = $derived(!!this.status?.settings.enabled);
@@ -251,13 +254,14 @@ class TelemetryState {
       }, r.waitMs);
   }
 
-  /** A list answered elsewhere (Settings > Storage and help's Clear): it is the newest. */
+  /** A list answered elsewhere (Settings > Storage and help's Clear): it is the newest. The totals went with it. */
   takeSessions(v: TelemetrySessions): void {
     this.sessionsReq.next();
     this.sessions = v;
+    void this.loadUsage();
   }
 
-  /** The Sessions panel's Clear: the whole join history goes. */
+  /** The Sessions panel's Clear: the whole join history goes, and the long-term totals beside it. */
   async clearSessions(): Promise<void> {
     const n = this.sessionsReq.next();
     try {
@@ -266,6 +270,39 @@ class TelemetryState {
     } catch (e) {
       toast('error', 'Session history not cleared', toContractError(e).message);
     }
+    void this.loadUsage();
+  }
+
+  private usageReq = new Latest();
+  private usageLoading = 0;
+  private usageAt = 0;
+  private usageTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Read the long-term totals (an answer overtaken by a newer read is dropped). */
+  async loadUsage(): Promise<void> {
+    const n = this.usageReq.next();
+    this.usageAt = Date.now();
+    this.usageLoading++;
+    try {
+      const v = await telemetryApi.usage();
+      if (this.usageReq.current(n)) this.usage = v;
+    } catch (e) {
+      if (this.usageReq.current(n)) toast('error', 'Could not read the play time totals', toContractError(e).message);
+    } finally {
+      this.usageLoading--;
+    }
+  }
+
+  /** The Game.log view's `usage_rev` moved (or a panel mounted): read again, at most once a second. */
+  usageChanged(rev: number | null): void {
+    if (this.usageTimer) return;
+    const r = sessionsReload(rev, this.usage?.revision ?? null, this.usageLoading > 0, Date.now() - this.usageAt, SESSIONS_EVERY_MS);
+    if (r.at === 'now') void this.loadUsage();
+    else if (r.at === 'later')
+      this.usageTimer = setTimeout(() => {
+        this.usageTimer = null;
+        void this.loadUsage();
+      }, r.waitMs);
   }
 
   async loadRecordings(): Promise<void> {

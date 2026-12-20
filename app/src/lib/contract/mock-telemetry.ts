@@ -14,11 +14,15 @@
  * `telemetry_missions` answers the Rust mock's synthetic missions view, and
  * `telemetry_mission_cooldowns` its cooldowns. In the browser the missions' times are moved
  * to now (`missionsNow`), and `missionsDemo` shows one of MISSIONS_DEMO_STATES (an empty
- * fold, a busy history for the stats, a bad server health).
+ * fold, a busy history for the stats, a bad server health, a quiet visit). The cooldowns
+ * carry the Rust farm of the samples, moved the same way. `telemetry_usage` answers the Rust
+ * mock's long-term totals (moved the same way); the shard history's Clear empties them too.
+ * `awayDemo` shows one of AWAY_DEMO_STATES on the Now tab (the main menu, a loading screen,
+ * the game closed, an Arena Commander match).
  */
 import type * as T from './types';
 import type * as L from './telemetry';
-import { snapshotFromRaw } from '../telemetry.ts';
+import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -43,10 +47,21 @@ export interface TelemetryMockData {
   missionsNow?: boolean;
   /** A missions state to show instead of the sample's (MISSIONS_DEMO_STATES). */
   missionsDemo?: MissionsDemo | null;
+  /** The Rust mock's long-term totals (absent from samples written before the usage command). */
+  usage?: L.TelemetryUsage;
+  /** An away state for the Now tab (AWAY_DEMO_STATES). */
+  awayDemo?: AwayDemo | null;
 }
 
-/** `?missions=<state>` in the browser preview: `empty` (nothing accepted yet), `busy` (two weeks of runs for the stats), `bad` (a bad server health). */
-export const MISSIONS_DEMO_STATES = ['empty', 'busy', 'bad'] as const;
+/** `?away=<state>` in the browser preview: `menu` and `loading` (frames with that game state and no ship), `closed` (no frames and a Game.log quiet for 20 minutes), `arena` (an Arena Commander match: the `arena` missions state). */
+export const AWAY_DEMO_STATES = ['menu', 'loading', 'closed', 'arena'] as const;
+export type AwayDemo = (typeof AWAY_DEMO_STATES)[number];
+
+/** Totals with nothing counted, counting from `since` (a fresh file or a Clear). */
+export const emptyUsage = (since: number | null): L.TelemetryUsageTotals => ({ since_ms: since, launches: 0, menu_s: 0, arena_s: 0, arena_matches: 0, ships: [] });
+
+/** `?missions=<state>` in the browser preview: `empty` (nothing accepted yet), `busy` (two weeks of runs for the stats), `bad` (a bad server health, with poor debug values), `quiet` (joined, no contract touched on this visit: the farm and the timers hide), `arena` (an Arena Commander match: the Rust mock's second scene). */
+export const MISSIONS_DEMO_STATES = ['empty', 'busy', 'bad', 'quiet', 'arena'] as const;
 export type MissionsDemo = (typeof MISSIONS_DEMO_STATES)[number];
 
 /** Every Unix-ms time of a missions view moved by `d`. */
@@ -64,11 +79,20 @@ function shiftMissions(v: L.MissionsView, d: number): void {
   }
   v.tracked_contract.ends_at_ms = m(v.tracked_contract.ends_at_ms);
   v.wallet.series = v.wallet.series.map(([t, n]) => [t + d, n] as [number, number]);
+  for (const e of v.summary.timeline) e.t_ms = m(e.t_ms);
+  if (v.summary.arena) v.summary.arena.since_ms = m(v.summary.arena.since_ms);
+}
+
+/** The play time and the per-hour rate at `now`, as the Rust view works them out (to now while the game runs; per hour only from 15 minutes). */
+export function summaryAt(s: L.SessionSummary, startMs: number | null, net: number | null, now: number): L.SessionSummary {
+  const play_s = startMs === null ? null : Math.round(Math.max(0, now - startMs) / 100) / 10;
+  const rate_h = play_s !== null && net !== null && play_s >= 900 ? Math.round((net / play_s) * 3600) : null;
+  return { ...s, play_s, rate_h };
 }
 
 /** The latest time a missions view carries (null: none). */
 function latestOf(v: L.MissionsView): number | null {
-  const ts = [...v.active.map((a) => a.accepted_ms), ...v.recent.map((r) => r.ended_ms), v.session.start_ms].filter((x): x is number => x !== null);
+  const ts = [...v.active.map((a) => a.accepted_ms), ...v.recent.map((r) => r.ended_ms), v.session.start_ms, ...(v.summary?.timeline ?? []).map((e) => e.t_ms)].filter((x): x is number => x !== null);
   return ts.length ? Math.max(...ts) : null;
 }
 
@@ -120,6 +144,7 @@ export interface TelemetryHandlers {
   telemetry_people_clear: H<Record<string, never>, L.GameLogView | null>;
   telemetry_sessions: H<Record<string, never>, L.TelemetrySessions>;
   telemetry_sessions_clear: H<Record<string, never>, L.TelemetrySessions>;
+  telemetry_usage: H<Record<string, never>, L.TelemetryUsage>;
   telemetry_missions: H<Record<string, never>, L.MissionsView | null>;
   telemetry_mission_history: H<Record<string, never>, L.TelemetryMissionHistory>;
   telemetry_mission_history_clear: H<Record<string, never>, L.TelemetryMissionHistory>;
@@ -133,7 +158,7 @@ export interface TelemetryHandlers {
 /** The port the telemetry bridge uses unless set otherwise (`BRIDGE_PORT` in starorg-core). */
 export const BRIDGE_DEFAULT_PORT = 8765;
 
-const SERIES_KEYS: readonly L.TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen'];
+const SERIES_KEYS: readonly L.TelemetrySeriesKey[] = ['speed', 'g', 'hydrogen_fuel', 'quantum_fuel', 'hull', 'shield', 'health', 'oxygen', 'heart_rate', 'body_temperature', 'boost', 'vsi'];
 const HISTORY_LEN = 600;
 
 /** The Rust `History`: one sample a second, the last 600. */
@@ -168,6 +193,10 @@ class MockHistory {
       shield: sh?.shield ?? null,
       health: s.vitals.health,
       oxygen: s.vitals.oxygen,
+      heart_rate: s.vitals.heart_rate,
+      body_temperature: s.vitals.body_temperature,
+      boost: sh?.boost ?? null,
+      vsi: sh?.vsi ?? null,
     };
     this.t.push(t);
     for (const k of SERIES_KEYS) this.v[k].push(row[k]);
@@ -210,12 +239,16 @@ export function renderAlert(template: string, value: number | null): string {
  * with the same baseline, hysteresis and cooldown. Enough for the browser preview.
  */
 export function mockAlertEngine() {
-  const st = new Map<string, { armed: boolean; last: number }>();
+  const st = new Map<string, { armed: boolean; last: number; on: boolean }>();
   let t0: number | null = null;
   return {
     reset(): void {
       st.clear();
       t0 = null;
+    },
+    /** Rule ids whose condition held at the last frame, fired or not (the Rust `active`). */
+    held(): string[] {
+      return [...st.entries()].filter(([, s]) => s.on).map(([id]) => id);
     },
     evaluate(rules: readonly L.TelemetryAlertRule[], raw: Obj, t: number, atMs: number): L.TelemetryAlert[] {
       t0 ??= t;
@@ -227,7 +260,8 @@ export function mockAlertEngine() {
         if (typeof v !== 'number') continue;
         const below = r.op === '<' || r.op === '<=';
         const on = r.op === '<' ? v < r.threshold : r.op === '<=' ? v <= r.threshold : r.op === '>' ? v > r.threshold : v >= r.threshold;
-        const s = st.get(r.id) ?? { armed: false, last: -Infinity };
+        const s = st.get(r.id) ?? { armed: false, last: -Infinity, on: false };
+        s.on = on;
         st.set(r.id, s);
         if (settling) {
           s.armed = !on;
@@ -275,6 +309,15 @@ function put(raw: Obj, path: string, v: L.TelemetryJson): void {
 
 const f32 = (x: number) => Math.round(x * 10_000) / 10_000;
 
+/** The Rust mock's `quantum_phase`: a 90 s cycle, idle 50 s, aligning 10 s, traveling 20 s, cooldown 10 s. */
+export function quantumPhase(t: number): ['IDLE' | 'ALIGNING' | 'TRAVELING' | 'COOLDOWN', number] {
+  const p = ((t % 90) + 90) % 90;
+  if (p < 50) return ['IDLE', p];
+  if (p < 60) return ['ALIGNING', p - 50];
+  if (p < 80) return ['TRAVELING', p - 60];
+  return ['COOLDOWN', p - 80];
+}
+
 /** One synthetic frame at `t` seconds, from the template's raw frame. */
 export function mockFrame(template: Obj, seq: number, t: number, st: MockState, now = Date.now()): L.TelemetryFrame {
   const raw = clone(template);
@@ -300,9 +343,36 @@ export function mockFrame(template: Obj, seq: number, t: number, st: MockState, 
   put(raw, `${ins}.boost.engaged`, s(t / 4) > 0.6);
   put(raw, `${ins}.boost.output`, f32(Math.max(0, s(t / 4))));
   put(raw, `${ins}.boost.reserves`, f32(0.5 + 0.5 * s(t / 8)));
-  put(raw, `${ins}.altitude`, f32(12_000 + 3_000 * s(t / 30)));
+  put(raw, `${ins}.radar_altitude`, f32(850 + 100 * s(t / 30)));
   put(raw, `${ins}.vertical_speed_indicator`, f32(50 * s(t / 6)));
   put(raw, `${ins}.heading`, f32((t * 12) % 360));
+  // The running peak of `g` since t = 0 (1.5 G from t = π on).
+  put(raw, `${ins}.g_meter.max`, t / 2 >= Math.PI / 2 ? 1.5 : Math.max(1, g));
+  // As the Rust mock (crates/starorg-telemetry/src/mock.rs): food and drink fall slowly, a
+  // 90 s quantum cycle, lamps nominal but for qdrv (aligning), shld (shields off) and prox.
+  put(raw, 'actor.vitals.hunger.current', f32(82 - (t % 3600) / 360));
+  put(raw, 'actor.vitals.thirst.current', f32(64 - (t % 3600) / 240));
+  put(raw, 'actor.state.location.armistice_zone', st.gear);
+  const [phase, into] = quantumPhase(t);
+  const lamp = (k: string): string => (k === 'qdrv' && phase === 'ALIGNING' ? 'MINOR_FLASHING' : k === 'shld' && !st.shields ? 'MINOR_ON' : k === 'prox' && ((t % 60) + 60) % 60 < 3 ? 'MINOR_FLASHING' : 'NOMINAL');
+  for (const k of LAMP_KEYS) put(raw, `${vs}.annunciators.${k}`, `ANNUNCIATOR_STATE_${lamp(k)}`);
+  const q = `${vs}.quantum_travel`;
+  const [spool, calibration] = phase === 'ALIGNING' ? [into / 10, Math.min(1, into / 8)] : phase === 'TRAVELING' ? [1, 1] : [0, 0];
+  put(raw, `${q}.state`, `QUANTUM_TRAVEL_STATE_${phase}`);
+  put(raw, `${q}.spool_ratio`, f32(spool));
+  put(raw, `${q}.calibration_ratio`, f32(calibration));
+  const qt = at(raw, q);
+  if (qt && typeof qt === 'object' && !Array.isArray(qt)) {
+    delete qt.destination;
+    delete qt.eta_seconds;
+    delete qt.remaining_distance_m;
+  }
+  if (phase === 'TRAVELING') {
+    const left = 20 - into;
+    put(raw, `${q}.destination`, { id: 'MockStation', display_name: 'Mock Station' });
+    put(raw, `${q}.eta_seconds`, f32(left));
+    put(raw, `${q}.remaining_distance_m`, (240_000_000 * left) / 20);
+  }
   return { seq, received_ms: now, snapshot: snapshotFromRaw(raw), raw };
 }
 
@@ -336,21 +406,40 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let missionHistory: L.TelemetryMissionHistory = { items: [], max_items: 2000, path: null, revision: 0, cleared_ms: null, error: null };
   /** Ended after the last Clear (a log read again brings nothing back). */
   const afterClear = (r: L.MissionRun) => r.ended_ms !== null && (missionHistory.cleared_ms === null || r.ended_ms > missionHistory.cleared_ms);
+  /** The missions demo state; the `arena` away state is the `arena` missions state. */
+  const missionsDemo: MissionsDemo | null = data.missionsDemo ?? (data.awayDemo === 'arena' ? 'arena' : null);
   /** The sample's missions moved to now (browser), then the demo state applied. */
   const missionsBase: L.MissionsView | null = (() => {
     if (!data.missions) return null;
     const v = clone(data.missions);
     const latest = latestOf(v);
     if (data.missionsNow && latest !== null) shiftMissions(v, Date.now() - 60_000 - latest);
-    if (data.missionsDemo === 'empty') {
+    if (missionsDemo === 'empty') {
       v.active = [];
       v.recent = [];
       v.session.counts = { accepted: 0, complete: 0, fail: 0, abandon: 0, withdrawn: 0, expired: 0, dropped: 0, inventory_ok: 0, inventory_failed: 0 };
       v.wallet = { net: null, income: null, spent: null, partial: true, series: [], mission_income: null, payouts: {} };
       v.tracked_contract = { present: false, has_details: false, title: null, objective: null, objectives_completed: null, objectives_total: null, ends_at_ms: null, matched: null };
-    } else if (data.missionsDemo === 'bad') {
+      v.summary = { ...v.summary, deaths: 0, blueprints: 0, blueprint_names: [], ships_lost: 0, ships_disabled: 0, last_place: null, timeline: v.summary.timeline.filter((e) => e.kind === 'join') };
+      v.net = null;
+    } else if (missionsDemo === 'quiet') {
+      // Joined and touched nothing since: the farm goes quiet (the runs stay).
+      v.active = [];
+      v.session.visit_touched = 0;
+    } else if (missionsDemo === 'bad') {
       v.health = { level: 'bad', score: 35, reasons: ['inventory 40% failed (5 min, 15 requests)', 'backend hub link down', '1 dropped connection in the last hour'], inventory_fail_pct: 40, inventory_requests: 15, disconnects_1h: 1, hub_down: true };
       v.session.counts.dropped = 1;
+      v.net = { ping_ms: 450, packet_loss_pct: 5.5, server_fps: 4.2 };
+      const drop: L.TimelineEntry = { t_ms: v.session.start_ms === null ? null : v.session.start_ms + 600_000, kind: 'disconnect', text: 'Dropped: Mock timeout (after 9m 00s)', auec: null };
+      v.summary = { ...v.summary, disconnects: 1, timeline: [drop, ...v.summary.timeline].sort((a, b) => (b.t_ms ?? 0) - (a.t_ms ?? 0)) };
+    } else if (missionsDemo === 'arena') {
+      // The Rust mock's arena scene (gamelog::mock::arena_lines): a match, no contracts.
+      const since = (data.missionsNow ? Date.now() : (latest ?? 0)) - 30_000;
+      v.place = 'arena';
+      v.active = [];
+      v.session.start_ms = since;
+      v.session.counts = { accepted: 0, complete: 0, fail: 0, abandon: 0, withdrawn: 0, expired: 0, dropped: 0, inventory_ok: 0, inventory_failed: 0 };
+      v.summary = { play_s: null, rate_h: null, shards: 0, disconnects: 0, deaths: 0, blueprints: 0, blueprint_names: [], ships_lost: 0, ships_disabled: 0, last_place: null, arena: { mode: 'Mock Mode', map: 'Mock Arena', since_ms: since, deaths: 0, ships_lost: 0 }, timeline: [{ t_ms: since, kind: 'arena', text: 'Arena Commander: Mock Mode · Mock Arena', auec: null }] };
     }
     return v;
   })();
@@ -360,7 +449,16 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     const latest = latestOf(data.missions);
     return latest === null ? 0 : Date.now() - 60_000 - latest;
   })();
-  if (data.missionsDemo === 'busy') missionHistory = { ...missionHistory, items: demoRuns(Date.now()), revision: 1 };
+  // The shard history and the stint you are on move with the missions (the Server card's
+  // "here for" and "last here" stay in step with the session).
+  if (missionsShift) {
+    const m = (x: number | null) => (x === null ? null : x + missionsShift);
+    sessions = { ...sessions, items: sessions.items.map((r) => ({ ...r, joined_ms: r.joined_ms + missionsShift, left_ms: m(r.left_ms) })) };
+  }
+  /** The long-term totals (memory only), moved like the missions. */
+  let usage: L.TelemetryUsage = clone(data.usage ?? { usage: emptyUsage(null), path: null, revision: 0, error: null });
+  if (missionsShift && usage.usage.since_ms !== null) usage.usage.since_ms += missionsShift;
+  if (missionsDemo === 'busy') missionHistory = { ...missionHistory, items: demoRuns(Date.now()), revision: 1 };
   const missionsView = (): L.MissionsView | null => {
     if (!gamelogView() || !settings.missions || !missionsBase) return null;
     const v = clone(missionsBase);
@@ -376,6 +474,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     }
     v.history_rev = missionHistory.revision;
     v.backfill_pending = 0;
+    // The browser preview's clock moves: the play time runs on to now.
+    if (data.missionsNow) v.summary = summaryAt(v.summary, v.session.start_ms, v.wallet.net, Date.now());
     return v;
   };
   const history = new MockHistory();
@@ -521,6 +621,10 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   function gamelogView(): L.GameLogView | null {
     if (!streaming || !settings.enabled || !settings.gamelog || !data.gamelog) return null;
     const v = clone(data.gamelog);
+    if (v.stint && missionsShift) v.stint = { ...v.stint, joined_ms: v.stint.joined_ms + missionsShift, left_ms: v.stint.left_ms === null ? null : v.stint.left_ms + missionsShift };
+    v.usage_rev = usage.revision;
+    // The game closed: the log has not been written for a while.
+    if (data.awayDemo === 'closed') v.log_written_ms = Date.now() - 20 * 60_000;
     if (!settings.people) v.people = null;
     else if (peopleCleared && v.people) v.people = { ...v.people, people: [], counts: { crew: 0, party: 0, party_likely: 0, nearby: 0, total: 0 } };
     return v;
@@ -552,7 +656,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     recent: clone(recent),
     recent_max: data.alerts.recent_max,
     evaluating: !!streaming && alertSettings.notifications !== 'off',
-    active: [],
+    active: streaming && alertSettings.notifications !== 'off' ? engine.held() : [],
     warnings: [],
   });
 
@@ -667,16 +771,27 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         if (!started) {
           started = true;
           emit({ session: me, status: { state: 'connecting' }, frame: null, replay: null, alerts: [], gamelog: null, context: null });
-          link = { state: 'connected' };
-          emit({ session: me, status: { state: 'connected' }, frame: null, replay: null, alerts: [], gamelog: null, context: null });
+          // The game closed: no frame comes, the reader still holds its last Game.log.
+          link = data.awayDemo === 'closed' ? { state: 'game_not_running' } : { state: 'connected' };
+          emit({ session: me, status: clone(link), frame: null, replay: null, alerts: [], gamelog: null, context: null });
           sendGamelog();
           return;
         }
+        if (data.awayDemo === 'closed') return;
         seq += 2;
         const t = (Date.now() - t0) / 1000;
         const f = mockFrame(template, seq, t, st);
+        let context = clone(data.frame.context ?? null);
+        if (data.awayDemo === 'menu' || data.awayDemo === 'loading') {
+          // At the menu or loading: the game says so and there is no ship or body.
+          delete f.raw.vehicle;
+          delete f.raw.actor;
+          put(f.raw, 'game.state', data.awayDemo === 'menu' ? 'GAME_STATE_FRONT_END' : 'GAME_STATE_LOADING');
+          f.snapshot = snapshotFromRaw(f.raw);
+          if (context) context = { mode: data.awayDemo, vehicle_type: null, ship: null, master: null, since: Math.round(t0 / 1000) - 300 };
+        }
         took(me, f, req.channel);
-        emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context: clone(data.frame.context ?? null) });
+        emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
       });
       return status();
     },
@@ -761,8 +876,11 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     },
     telemetry_gamelog: () => gamelogView(),
     telemetry_sessions: () => clone(sessions),
+    telemetry_usage: () => clone(usage),
     telemetry_sessions_clear: () => {
       sessions = { ...sessions, items: [], revision: sessions.revision + 1 };
+      // The long-term totals go with it and count again from now.
+      usage = { ...usage, usage: emptyUsage(Date.now()), revision: usage.revision + 1 };
       ctx.log('Live telemetry: session history cleared', null);
       return clone(sessions);
     },
@@ -778,16 +896,27 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     },
     telemetry_mission_cooldowns: () => {
       if (!missionsView()) return null;
-      const v = clone(data.missionCooldowns ?? { items: [], gamedata_timers: 0, config_timers: 0, observed_min_samples: 3 });
+      const v = clone(data.missionCooldowns ?? { items: [], gamedata_timers: 0, config_timers: 0, observed_min_samples: 3, farm: { session: null, rows: [], quiet: false } });
       const m = (x: number | null) => (x === null ? null : x + missionsShift);
       for (const c of v.items) {
         c.last_end_ms += missionsShift;
         c.earliest_ms = m(c.earliest_ms);
         c.latest_ms = m(c.latest_ms);
       }
-      // Only rows whose run is still in the history (a Clear empties the list too).
+      const f = v.farm;
+      if (f.session) f.session.start_ms += missionsShift;
+      for (const r of f.rows) {
+        r.running_since_ms = m(r.running_since_ms);
+        r.last_end_ms = m(r.last_end_ms);
+        r.earliest_ms = m(r.earliest_ms);
+        r.latest_ms = m(r.latest_ms);
+        for (const x of r.last_runs) x.ended_ms += missionsShift;
+      }
+      // Only rows whose run is still in the history (a Clear empties the list and the farm too).
       const kept = new Set(missionHistory.items.map((r) => r.key));
       v.items = v.items.filter((c) => kept.has(c.key));
+      if (kept.size === 0 || missionsDemo === 'empty') v.farm = { session: null, rows: [], quiet: f.quiet };
+      if (missionsDemo === 'quiet') v.farm.quiet = true;
       return v;
     },
     telemetry_people_clear: () => {

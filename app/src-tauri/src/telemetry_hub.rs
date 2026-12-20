@@ -363,7 +363,12 @@ pub fn log_event_parts(ev: &LogEvent) -> (String, Map<String, Value>) {
         Some(EventData::CorpseItems { count }) => {
             f.insert("count".into(), Value::from(*count));
         }
-        None => {}
+        // Package C's typed fields are for the session card only: the bridge's events stay as
+        // they were.
+        Some(EventData::Respawned { .. })
+        | Some(EventData::VehicleDestroyed { .. })
+        | Some(EventData::Arena { .. })
+        | None => {}
     }
     (kind, f)
 }
@@ -841,6 +846,32 @@ mod tests {
         assert_eq!(j[1]["classes"], json!(["TEST_A", "TEST_B"]));
         assert_eq!(j[0]["kind"], json!("armistice"));
         assert!(j[3].get("class").is_none());
+    }
+
+    #[test]
+    fn the_session_card_fields_do_not_reach_the_bridge_events() {
+        for (kind, data) in [
+            (EventKind::Respawned, EventData::Respawned { died: true }),
+            (
+                EventKind::VehicleDestroyed,
+                EventData::VehicleDestroyed {
+                    class: "TEST_Ship".into(),
+                    own: true,
+                    soft: false,
+                },
+            ),
+            (
+                EventKind::SessionSystem,
+                EventData::Arena {
+                    mode: "EA_TestMode".into(),
+                    map: Some("EA_TestMap".into()),
+                },
+            ),
+        ] {
+            let with = log_event_parts(&log_event(1, kind, Some(data)));
+            assert_eq!(with, log_event_parts(&log_event(1, kind, None)));
+            assert!(with.1.is_empty());
+        }
     }
 
     #[test]

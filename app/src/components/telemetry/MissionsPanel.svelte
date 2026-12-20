@@ -2,16 +2,19 @@
   /**
    * Live telemetry -> Missions (Settings > Advanced > Experimental > "Missions", under "Read Game.log
    * events"; docs/telemetry-missions.md): the contracts the channel's Game.log names, read from
-   * the host's missions fold. Five parts, each with its own heading, in two columns where the
-   * screen is wide (contracts, cooldowns and runs left; earnings and the server right):
-   * - Server health and this session's counts (from Game.log only: inventory requests, dropped
-   *   connections, the backend hub link);
-   * - Open contracts (the one the game tracks marked; details and blueprint rewards when game
-   *   data is loaded);
+   * the host's missions fold. Four parts, each with its own heading, in two columns where the
+   * screen is wide (contracts, cooldowns and runs left; the farm right), under a one-line server
+   * health badge that opens the Session tab (package C moved the earnings and the server block
+   * there: SessionPanel, ServerPanel):
+   * - Open contracts (the one the game tracks marked; details, respawn time, systems, item
+   *   rewards and blueprint rewards when game data is loaded);
    * - Cooldowns of the contracts you finished: the latest time is firm, the earliest an
    *   estimate (decision 15), never shown as "available";
-   * - Earnings of this session from the live stream's wallet changes (memory only, never the
-   *   balance) and the recent runs with their payouts.
+   * - The recent runs with their payouts (from the live stream's wallet changes, memory only);
+   * - Farming now (package B, FarmPanel, first on the right): the contracts you farm, each
+   *   cooldown's stage and window bar. While quiet (joined, no contract touched on this visit)
+   *   the farm and the cooldowns hide behind one line with a "Show them" button that holds for
+   *   the visit (the session's start).
    *
    * Polled every 2 s while on screen and the window is shown (`telemetry_missions`); the
    * cooldowns when the view or the history moved, or every 15 s. Nothing per frame.
@@ -20,13 +23,16 @@
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import * as Card from '@/components/ui/card';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import { Button } from '@/components/ui/button';
+  import CooldownBar from './CooldownBar.svelte';
+  import FarmPanel from './FarmPanel.svelte';
   import type { MissionCooldowns, MissionsView } from '@/lib/contract/telemetry';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { clock, durationText } from '@/lib/telemetry';
-  import { HEALTH_VIEW, PAYOUT_RULE, RESULT_VIEW, auec, cooldownLine, netPath, objectivesText, relText, signed } from '@/lib/missions';
+  import { HEALTH_VIEW, PAYOUT_RULE, QUIET_TEXT, RESULT_VIEW, STAGE_VIEW, auec, cooldownLine, objectivesText, quietHidden, relText, signed, windowBar } from '@/lib/missions';
 
   /** The run history's revision as the view last said (null: no view), for the stats panel. */
-  let { historyRev = $bindable(null), openCount = $bindable(null) }: { historyRev?: number | null; openCount?: number | null } = $props();
+  let { historyRev = $bindable(null), openCount = $bindable(null), onsession }: { historyRev?: number | null; openCount?: number | null; onsession?: () => void } = $props();
 
   /** Rows of a list drawn at most (the view holds 20 recent runs, 8 cooldowns). */
   const RECENT_SHOWN = 10;
@@ -99,7 +105,6 @@
 
   const health = $derived(view?.health ?? null);
   const hv = $derived(health ? HEALTH_VIEW[health.level] : null);
-  const counts = $derived(view?.session.counts ?? null);
   const active = $derived(Array.isArray(view?.active) ? view.active : []);
   // The tab's "N open" badge (null: no view).
   $effect(() => {
@@ -108,9 +113,12 @@
   const recent = $derived(Array.isArray(view?.recent) ? view.recent.slice(0, RECENT_SHOWN) : []);
   const cool = $derived(Array.isArray(cooldowns?.items) ? cooldowns.items : []);
   const wallet = $derived(view?.wallet ?? null);
-  const path = $derived(netPath(wallet?.series, 200, 40));
-  const placeText = $derived(view ? (view.place === 'pu' ? 'On a Persistent Universe server' : view.place === 'arena' ? 'In an Arena Commander or Star Marine match (no contracts)' : 'At the main menu, or not joined yet') : '');
   const tracked = $derived(view?.tracked_contract ?? null);
+  const farm = $derived(cooldowns?.farm ?? null);
+  /** This visit (the session's start; -1 before one): "Show them" holds for it only. */
+  const visit = $derived(view?.session.start_ms ?? -1);
+  let shownFor = $state<number | null>(null);
+  const hidden = $derived(quietHidden(farm, shownFor, visit));
 </script>
 
 <div bind:this={root}>
@@ -118,7 +126,6 @@
     <Card.Header>
       <Card.Title id="tele-missions" class="flex flex-wrap items-center gap-2">
         <ClipboardList class="size-4" aria-hidden="true" /> Missions
-        {#if hv && health}<ToneBadge tone={hv.tone} label={health.level === 'unknown' ? hv.label : `${hv.label} · ${health.score}`} hint={hv.hint} />{/if}
       </Card.Title>
       <Card.Description class="text-[12px]">
         Contracts this channel's Game.log names, and how the server looks from it. No mission id or wallet balance is kept or shown. Titles are shown as the game wrote them and can name a player (a bounty target); they stay in memory and are never saved.
@@ -131,6 +138,14 @@
       {:else if !view}
         <p class="text-muted-foreground">Missions start with the Game.log reader: start Live telemetry for a channel, with "Read Game.log events" and "Missions" on.</p>
       {:else}
+        {#if hv && health}
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-muted-foreground">Server</span>
+            <ToneBadge tone={hv.tone} label={health.level === 'unknown' ? hv.label : `${hv.label} · ${health.score}`} hint={hv.hint} />
+            {#if health.reasons[0]}<span class="text-muted-foreground min-w-0 [overflow-wrap:anywhere]">{health.reasons[0]}</span>{/if}
+            {#if onsession}<Button size="xs" variant="outline" onclick={onsession}>Session and server</Button>{/if}
+          </div>
+        {/if}
         <div class="grid gap-x-6 gap-y-4 @min-[1000px]/tele:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div class="grid content-start gap-4">
             <section class="grid gap-1.5" aria-labelledby="tele-missions-active">
@@ -159,6 +174,9 @@
                         {@const d = m.details}
                         <div class="text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5">
                           {#if d.cooldown_min}<span>Cooldown {d.cooldown_min.min === d.cooldown_min.max ? `${d.cooldown_min.max} min` : `${d.cooldown_min.min} to ${d.cooldown_min.max} min`}</span>{/if}
+                          {#if d.respawn_min}<span>Back on the board after {d.respawn_min.min === d.respawn_min.max ? `${d.respawn_min.max} min` : `${d.respawn_min.min} to ${d.respawn_min.max} min`}</span>{/if}
+                          {#if d.systems.length}<span>In {d.systems.join(', ')}</span>{/if}
+                          {#if d.item_rewards}<span>{d.item_rewards} item {d.item_rewards === 1 ? 'reward' : 'rewards'}</span>{/if}
                           {#if d.once_only}<span>Once only</span>{/if}
                           {#if d.crime_stat}<span>Crime stat {d.crime_stat.min} to {d.crime_stat.max}</span>{/if}
                           {#if d.min_standing}<span>Needs {d.min_standing.label ?? d.min_standing.name}</span>{/if}
@@ -180,20 +198,28 @@
             </section>
 
             <section class="grid gap-1.5" aria-labelledby="tele-missions-cool">
-              <h3 id="tele-missions-cool" class="text-[13px] font-medium">Cooldowns <span class="text-muted-foreground font-normal">{cool.length}</span></h3>
-              {#if cool.length === 0}
+              <h3 id="tele-missions-cool" class="text-[13px] font-medium">Cooldowns {#if !hidden}<span class="text-muted-foreground font-normal">{cool.length}</span>{/if}</h3>
+              {#if hidden}
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-muted-foreground">{QUIET_TEXT}</p>
+                  <Button size="xs" variant="outline" onclick={() => (shownFor = visit)}>Show them</Button>
+                </div>
+              {:else if cool.length === 0}
                 <p class="text-muted-foreground">No contract of yours on cooldown. A contract you finish shows here until it is back on the board.</p>
               {:else}
                 <ul class="grid gap-1" aria-label="Cooldowns, soonest first">
                   {#each cool as c (c.key)}
                     {@const line = cooldownLine(c, now)}
                     {@const rv = RESULT_VIEW[c.result]}
+                    {@const bar = windowBar(c.last_end_ms, c.earliest_ms, c.latest_ms, now)}
                     <li class="grid gap-0.5 rounded-md border px-2 py-1.5">
                       <div class="flex flex-wrap items-center gap-2">
                         <span class="font-medium [overflow-wrap:anywhere]">{c.title}</span>
                         <ToneBadge tone={rv.tone} label={rv.label} hint={rv.hint} />
+                        {#if line.stage}{@const sv = STAGE_VIEW[line.stage]}<ToneBadge tone={sv.tone} label={sv.label} hint={sv.hint} />{/if}
                       </div>
                       <div class={line.back ? 'text-success' : ''}>{line.text}</div>
+                      {#if bar}<CooldownBar {bar} />{/if}
                       <div class="text-muted-foreground">Ended {clock(c.last_end_ms)} · from {line.basis}</div>
                     </li>
                   {/each}
@@ -226,57 +252,7 @@
             </section>
           </div>
           <div class="grid content-start gap-4">
-            <section class="grid gap-1.5" aria-labelledby="tele-missions-earn">
-              <h3 id="tele-missions-earn" class="text-[13px] font-medium">Earnings this session</h3>
-              {#if !wallet || wallet.net === null}
-                <p class="text-muted-foreground">No wallet change yet. Earnings come from the live stream's wallet changes while the game streams; the balance itself is never kept or shown.</p>
-              {:else}
-                <div class="flex flex-wrap items-end gap-x-5 gap-y-2">
-                  <div><div class="text-muted-foreground">Net</div><div class="mono text-[15px] font-semibold">{auec(wallet.net, true)}</div></div>
-                  <div><div class="text-muted-foreground">Income</div><div class="mono">{auec(wallet.income)}</div></div>
-                  <div><div class="text-muted-foreground">Spent</div><div class="mono">{auec(wallet.spent)}</div></div>
-                  <div><div class="text-muted-foreground">From contracts (estimate)</div><div class="mono">{wallet.mission_income === null ? auec(null) : `about ${auec(wallet.mission_income)}`}</div></div>
-                  {#if path}
-                    <figure class="grid w-full max-w-[240px] gap-0.5">
-                      <figcaption class="text-muted-foreground">Net over this session</figcaption>
-                      <svg viewBox="0 0 200 40" class="text-primary h-10 w-full" role="img" aria-label="Net change over this session">
-                        <path d={path} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                      </svg>
-                    </figure>
-                  {/if}
-                </div>
-                {#if wallet.partial}<p class="text-muted-foreground">Part of the session is missing (the stream started late), so the sums are partial.</p>{/if}
-              {/if}
-              <p class="text-muted-foreground">{PAYOUT_RULE}</p>
-              <p class="text-muted-foreground">Kept in memory only, for this session; nothing about money is saved.</p>
-            </section>
-
-            <section class="grid gap-1.5" aria-labelledby="tele-missions-server">
-              <h3 id="tele-missions-server" class="text-[13px] font-medium">Server and session</h3>
-              <p>{placeText}{#if view.session.start_ms !== null}<span class="text-muted-foreground">{' '}· session since {clock(view.session.start_ms)}</span>{/if}</p>
-              {#if health && health.reasons.length}
-                <ul class="text-warning grid list-disc gap-0.5 pl-5">
-                  {#each health.reasons as r (r)}<li>{r}</li>{/each}
-                </ul>
-              {/if}
-              {#if health}
-                <p class="text-muted-foreground">
-                  Inventory requests (5 min): {health.inventory_requests}{#if health.inventory_requests}, {health.inventory_fail_pct}% failed{/if} · dropped connections (1 h): {health.disconnects_1h} · hub link: {health.hub_down ? 'down' : 'no problem logged'}. It describes now; it predicts nothing. When Game.log has been quiet for 5 minutes and no live frame comes, the game counts as closed: the open contracts go and the badge reads not on a server.
-                </p>
-              {/if}
-              {#if counts}
-                <p class="flex flex-wrap gap-x-3 gap-y-0.5">
-                  <span>Accepted {counts.accepted}</span>
-                  <span class="text-success">Complete {counts.complete}</span>
-                  {#if counts.fail}<span class="text-destructive">Failed {counts.fail}</span>{/if}
-                  {#if counts.abandon}<span class="text-warning">Abandoned {counts.abandon}</span>{/if}
-                  {#if counts.withdrawn}<span>Withdrawn {counts.withdrawn}</span>{/if}
-                  {#if counts.expired}<span>Expired {counts.expired}</span>{/if}
-                  {#if counts.dropped}<span class="text-destructive">Dropped {counts.dropped}</span>{/if}
-                </p>
-              {/if}
-            </section>
-
+            {#if farm && !hidden}<FarmPanel {farm} {now} />{/if}
           </div>
         </div>
       {/if}

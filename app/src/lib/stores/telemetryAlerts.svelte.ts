@@ -43,6 +43,15 @@ class TelemetryAlertsState {
     }
   }
 
+  /** Read the view again without a toast on failure (the Now tab's "Holding now" poll). */
+  async refresh(): Promise<void> {
+    try {
+      this.takeView(await telemetryApi.alerts());
+    } catch {
+      // the next poll tries again; a failure here says nothing new
+    }
+  }
+
   /** Save the choice and every override (throws, so the caller can show the reason inline). */
   async save(next: TelemetryAlertSettings): Promise<TelemetryAlerts> {
     this.busy = true;

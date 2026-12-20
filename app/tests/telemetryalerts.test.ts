@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlertAudioQueue, fromShown, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
+import { AlertAudioQueue, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
 
@@ -158,4 +158,26 @@ test('the TS mock: notifications are their own choice, and a test alert matches 
   assert.deepEqual({ ...t, at_ms: 0 }, { ...r, at_ms: 0 });
   await assert.rejects(async () => h.telemetry_alerts_configure({ req: { ...rust.settings, overrides: { g_load: { enabled: null, cooldown_s: null, value: 3, rearm: null } } } }), (e: { code: string }) => e.code === 'invalid');
   await h.telemetry_stop({});
+});
+
+test('holding now: the active rules by severity with their short description; unknown ids left out', () => {
+  const view = samples.telemetry_alerts as TelemetryAlerts;
+  const rules = view.rules;
+  const crit = rules.find((r) => r.severity === 'critical')!;
+  const warn = rules.find((r) => r.severity === 'warn' && r.description.includes(' ('))!;
+  const held = heldRules({ rules, active: [warn.id, 'no_such_rule', crit.id] });
+  assert.deepEqual(held.map((h) => h.id), [crit.id, warn.id]);
+  assert.equal(held[1]!.text, warn.description.split(' (')[0]);
+  assert.equal(held[1]!.description, warn.description);
+  assert.deepEqual(heldRules(null), []);
+  assert.deepEqual(heldRules({ rules, active: [] }), []);
+});
+
+test('the mock alert engine reports what holds now, fired or not', () => {
+  const e = mockAlertEngine();
+  const rule = { id: 'r', enabled: true, kind: 'threshold', path: 'x', op: '>=', threshold: 1, rearm: 0.5, cooldown_s: 0, message: 'm', severity: 'warn', sound: null } as never;
+  e.evaluate([rule], { x: 2 }, 0, 0);
+  assert.deepEqual(e.held(), ['r'], 'held while settling, though nothing fires');
+  e.evaluate([rule], { x: 0 }, 5, 5);
+  assert.deepEqual(e.held(), []);
 });

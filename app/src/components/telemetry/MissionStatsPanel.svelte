@@ -4,8 +4,8 @@
    * the window from the two capped history files on this computer, the shard history
    * (`telemetry_sessions`, "Shard history") and the mission run history
    * (`telemetry_mission_history`, "Missions"). No database. Shown while "Missions" is on or
-   * either file holds rows. Arena Commander sessions and seat time are not counted (follow-ups
-   * in the spec).
+   * either file holds rows. Arena Commander, menu and seat time are on the Play time and Ships
+   * cards beside it (package D).
    *
    * The run history is read on mount and again when its revision moves (`historyRev`, from the
    * Missions panel's view), at most every few seconds; the shard history comes from the
@@ -18,9 +18,10 @@
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { LEFT_REASON, durationText, whenText } from '@/lib/telemetry';
   import { missionStats } from '@/lib/missions';
+  import { historyCounts } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
 
-  let { historyRev = null, onruns }: { historyRev?: number | null; onruns?: (n: number) => void } = $props();
+  let { historyRev = null, onruns }: { historyRev?: number | null; onruns?: (c: { runs: number; complete: number }) => void } = $props();
 
   let history = $state.raw<TelemetryMissionHistory | null>(null);
   let error = $state<string | null>(null);
@@ -36,7 +37,7 @@
         if (n !== req) return;
         history = h;
         error = null;
-        onruns?.(Array.isArray(h.items) ? h.items.length : 0);
+        onruns?.(historyCounts(h));
       })
       .catch((e: unknown) => {
         if (n === req) error = e instanceof Error ? e.message : String(e);
@@ -59,7 +60,7 @@
   <Card.Header>
     <Card.Title id="tele-mission-stats" class="flex items-center gap-2"><ChartColumn class="size-4" aria-hidden="true" /> Mission stats</Card.Title>
     <Card.Description class="text-[12px]">
-      Totals from the shard history and the mission history kept on this computer. Arena Commander and seat time are not counted yet.
+      Totals from the shard history and the mission history kept on this computer. Arena Commander and seat time are on the Play time and Ships cards.
     </Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-4 text-[12px]">

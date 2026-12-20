@@ -105,7 +105,7 @@ export interface TelemetryReplayState {
   ended: boolean;
 }
 
-/** The graphs' series, one value a second (null: not sent then). Health 0-100, oxygen and the ship's fractions 0-1, speed m/s. */
+/** The graphs' series, one value a second (null: not sent then). Health 0-100, oxygen and the ship's fractions 0-1, speed and vertical speed m/s, heart rate bpm, body temperature °C. */
 export interface TelemetrySeries {
   speed: (number | null)[];
   g: (number | null)[];
@@ -115,6 +115,10 @@ export interface TelemetrySeries {
   shield: (number | null)[];
   health: (number | null)[];
   oxygen: (number | null)[];
+  heart_rate: (number | null)[];
+  body_temperature: (number | null)[];
+  boost: (number | null)[];
+  vsi: (number | null)[];
 }
 
 export type TelemetrySeriesKey = keyof TelemetrySeries;
@@ -242,6 +246,63 @@ export interface TelemetryVitals {
   /** °C. */
   body_temperature: number | null;
   gravity: number | null;
+  /** Food, 0-1 (current / max); 1 is full. */
+  hunger: number | null;
+  /** Drink, 0-1; 1 is full. */
+  thirst: number | null;
+}
+
+/** Mirrors `starorg_telemetry::frames::LampLevel`. */
+export type TelemetryLampLevel = 'off' | 'nominal' | 'minor' | 'major' | 'unknown';
+
+/** One cockpit warning light (`vehicle.state.annunciators.<key>`). */
+export interface TelemetryLamp {
+  /** pwr | wpn | thr | shld | cool | qdrv | radr | prox | hit | misl */
+  key: string;
+  level: TelemetryLampLevel;
+  flashing: boolean;
+}
+
+export interface TelemetryCountermeasures {
+  decoy: number | null;
+  noise: number | null;
+}
+
+/** Mirrors `starorg_telemetry::frames::QuantumState`. */
+export type TelemetryQuantumState = 'off' | 'idle' | 'aligning' | 'traveling' | 'cooldown';
+
+export interface TelemetryQuantum {
+  state: TelemetryQuantumState;
+  /** 0-1; missing in the frame is 0. */
+  spool: number;
+  calibration: number;
+  /** Not yet seen in a real frame: shown only when present. */
+  destination: string | null;
+  eta_s: number | null;
+  distance_m: number | null;
+}
+
+/** The player's seat and status (`actor.state`). */
+export interface TelemetryActor {
+  /** "Pilot", "Turret Top": the seat name without ship prefix, id and "Seat". */
+  seat: string | null;
+  /** flight | guns | quantum | scan | mining | salvage | refuel | missile | turret | inactive */
+  operator_mode: string | null;
+  /** seated | on_foot | eva ... (lower case) */
+  locomotion: string | null;
+  /** Assumed 0-5; not confirmed above 0. */
+  crime_stat: number | null;
+}
+
+/** Where the player is (`actor.state.location`); null on builds without it. */
+export interface TelemetryPlace {
+  /** Outer to inner: system, star, planet, station. */
+  path: string[];
+  /** The innermost name. */
+  name: string | null;
+  /** Not yet seen in a real frame. */
+  jurisdiction: string | null;
+  armistice: boolean | null;
 }
 
 export interface TelemetryShip {
@@ -262,11 +323,29 @@ export interface TelemetryShip {
   master_mode: string | null;
   gear: string | null;
   lights: boolean | null;
+  /** Whole degrees 0-359; null with no reference body. */
+  heading: number | null;
+  /** Metres; null in deep space. */
+  altitude: number | null;
+  /** The session's peak G, not a limit. */
+  g_peak: number | null;
+  g_safe: boolean | null;
+  /** ship | ground | gravlev | boat */
+  vehicle_type: string | null;
+  lamps: TelemetryLamp[];
+  /** The power switches that read off, in order. */
+  power_off: string[];
+  /** The frame reports at least one power switch. */
+  power_known: boolean;
+  countermeasures: TelemetryCountermeasures | null;
+  quantum: TelemetryQuantum | null;
 }
 
 export interface TelemetrySnapshot {
   vitals: TelemetryVitals;
   ship: TelemetryShip | null;
+  actor: TelemetryActor;
+  place: TelemetryPlace | null;
 }
 
 /** Any JSON value (the raw frame). */
@@ -307,7 +386,13 @@ export type GameLogEventData =
   | { type: 'qt_arrived'; class: string; own: boolean }
   | { type: 'nearby_ship'; count: number; class: string | null; classes: string[] }
   | { type: 'zone'; kind: string }
-  | { type: 'corpse_items'; count: number };
+  | { type: 'corpse_items'; count: number }
+  /** A respawn; `died` when a corpse list near you came just before it. */
+  | { type: 'respawned'; died: boolean }
+  /** A vehicle destroyed: `own` = a ship you flew; `soft` = disabled (level 1), else lost. */
+  | { type: 'vehicle_destroyed'; class: string; own: boolean; soft: boolean }
+  /** An Arena Commander loading screen: the mode and map tokens as the log writes them. */
+  | { type: 'arena'; mode: string; map: string | null };
 
 /** One line of the Events panel; never carries an entity id, an address or a handle. */
 export interface GameLogEvent {
@@ -437,6 +522,8 @@ export interface GameLogView {
   stint: TelemetryStint | null;
   /** The join history's revision: when it moves, read `telemetry_sessions` again. */
   sessions_rev: number;
+  /** The long-term totals' revision: when it moves, read `telemetry_usage` again. */
+  usage_rev: number;
 }
 
 /** Mirrors `starorg_telemetry::gamelog::LeftReason`. */
@@ -459,6 +546,8 @@ export interface TelemetryStint {
   systems: string[];
   disconnects: number;
   dropped: boolean;
+  /** A short hash of the shard's node on this stint (absent: none read; unverified on 5.0). Never the node id itself. */
+  instance?: string;
 }
 
 /** The server and shard join history, newest first. */
@@ -470,6 +559,40 @@ export interface TelemetrySessions {
   revision: number;
   /** logbackups files still to read in while the reader runs. */
   backfill_pending: number;
+  error: string | null;
+}
+
+/** Time in one ship class, in one role and seat (mirrors `gamelog::usage::ShipUse`). */
+export interface ShipUse {
+  /** The game's class name (`MOCK_Fighter`). */
+  class: string;
+  /** pilot | gunner | crew */
+  role: string;
+  /** The seat's label (`Copilot`); null when the frame gave none. */
+  seat: string | null;
+  seconds: number;
+  /** Times you left the pilot seat of this class (pilot rows only). */
+  flights: number;
+}
+
+/** The long-term totals (mirrors `gamelog::usage::Usage`): no player name, balance, amount or shard id. */
+export interface TelemetryUsageTotals {
+  /** When counting started, or the last Clear (Unix ms); null before anything was counted. */
+  since_ms: number | null;
+  /** Game starts seen by the live reader. */
+  launches: number;
+  menu_s: number;
+  arena_s: number;
+  arena_matches: number;
+  ships: ShipUse[];
+}
+
+/** `telemetry_usage`: the totals kept beside the join history ("Shard history", same Clear). */
+export interface TelemetryUsage {
+  usage: TelemetryUsageTotals;
+  /** The file (null on the mock: memory only). */
+  path: string | null;
+  revision: number;
   error: string | null;
 }
 
@@ -588,6 +711,8 @@ export interface MissionSession {
   start_ms: number | null;
   game_start_ms: number | null;
   counts: MissionCounts;
+  /** Contracts accepted or ended on this visit (reset by a join from outside the PU; a shard move keeps it): the farm's quiet mode. */
+  visit_touched: number;
 }
 
 /** The session's wallet changes from live frames and contract payouts (memory only). Never the balance itself. */
@@ -624,6 +749,56 @@ export interface ServerHealth {
   hub_down: boolean;
 }
 
+/** What a session timeline entry is about. */
+export type TimelineKind = 'join' | 'shard' | 'accept' | 'end' | 'income' | 'spend' | 'disconnect' | 'blueprint' | 'death' | 'ship' | 'arena';
+
+/** One session timeline entry; `auec` only for income and spend (memory only, never the balance). */
+export interface TimelineEntry {
+  /** Log time (wall time for wallet changes), Unix ms. */
+  t_ms: number | null;
+  kind: TimelineKind;
+  text: string;
+  auec: number | null;
+}
+
+/** An Arena Commander match in progress. The log has no score, kills or wave for you. */
+export interface ArenaInfo {
+  mode: string | null;
+  map: string | null;
+  since_ms: number | null;
+  deaths: number;
+  ships_lost: number;
+}
+
+/** The session card (package C). Memory only. */
+export interface SessionSummary {
+  /** Seconds from the session's start to now (to the log's last line once the game is closed). */
+  play_s: number | null;
+  /** Net per hour; null under 15 minutes of play or without a net. */
+  rate_h: number | null;
+  shards: number;
+  /** Unexpected disconnects. */
+  disconnects: number;
+  deaths: number;
+  blueprints: number;
+  /** Newest first, at most 3. */
+  blueprint_names: string[];
+  ships_lost: number;
+  ships_disabled: number;
+  /** The last location inventory opened on this shard. */
+  last_place: string | null;
+  arena: ArenaInfo | null;
+  /** Newest first, at most 60. */
+  timeline: TimelineEntry[];
+}
+
+/** The live frame's `game.debug` values (unverified: never seen in a real frame). Each null when absent. */
+export interface ServerNet {
+  ping_ms: number | null;
+  packet_loss_pct: number | null;
+  server_fps: number | null;
+}
+
 /** `telemetry_missions`: the contracts Game.log names (the view is memory only; no mission id, handle or wallet balance). */
 export interface MissionsView {
   version: number;
@@ -641,8 +816,12 @@ export interface MissionsView {
   game_data: boolean;
   /** Wallet changes of this session and payouts (needs a live stream). */
   wallet: MissionWallet;
-  /** Server health from Game.log (also what the bridge's `/api/missions` serves). */
+  /** Server health from Game.log, with the debug terms when fresh ones came (also what the bridge's `/api/missions` serves). */
   health: ServerHealth;
+  /** The session card. */
+  summary: SessionSummary;
+  /** The live frame's debug values; null when none came in the last 30 s. */
+  net: ServerNet | null;
   /** The run history file's revision: read `telemetry_mission_history` again when it moves. */
   history_rev: number;
   /** `logbackups/` files still to read into the run history. */
@@ -678,6 +857,59 @@ export interface MissionCooldown {
   basis: CooldownBasis;
 }
 
+/** How far a cooldown has run: `maybe` from its earliest time (an estimate: "May be up"), `up` from its latest (the firm bound). Not served: `readyStage` in lib/missions.ts works it out (the Rust `cooldowns::ready_stage`). */
+export type ReadyStage = 'maybe' | 'up';
+
+/** One completed run of a farm row. */
+export interface FarmRun {
+  ended_ms: number;
+  dur_s: number | null;
+  /** Its measured payout (memory only); null when none was seen. */
+  auec: number | null;
+}
+
+/** A contract you farm: completed at least twice since the farm session's start, and open again or on cooldown. */
+export interface FarmRow {
+  key: string;
+  contract: string;
+  title: string;
+  /** Completed, your own, since the farm session's start. */
+  runs: number;
+  /** Median of the payouts measured for it this app run. */
+  typical_auec: number | null;
+  /** How many payouts that median comes from. */
+  typical_samples: number;
+  /** Open again now: since its accept. */
+  running_since_ms: number | null;
+  /** On cooldown: its last end and the cooldown's bounds. */
+  last_end_ms: number | null;
+  earliest_ms: number | null;
+  latest_ms: number | null;
+  /** Newest first, at most 5. */
+  last_runs: FarmRun[];
+}
+
+/** The chain of your runs with idle gaps of at most 30 minutes that ends now. */
+export interface FarmSession {
+  start_ms: number;
+  runs: number;
+  /** Known values summed; null while no completed run has a value. */
+  earned: number | null;
+  /** Some completed run has no value at all. */
+  partial: boolean;
+  /** Some value is the contract's median payout, not a measured one. */
+  estimated: boolean;
+  /** aUEC per hour; null under 15 minutes of session or without earnings. */
+  rate_h: number | null;
+}
+
+/** The farm: its session, at most 4 rows, and quiet (not on a PU server, or nothing touched on this visit and nothing open). */
+export interface MissionFarm {
+  session: FarmSession | null;
+  rows: FarmRow[];
+  quiet: boolean;
+}
+
 /** `telemetry_mission_cooldowns`: soonest first, at most 8 (computed on each call; nothing stored). */
 export interface MissionCooldowns {
   items: MissionCooldown[];
@@ -687,6 +919,8 @@ export interface MissionCooldowns {
   config_timers: number;
   /** Gaps an `observed` time needs. */
   observed_min_samples: number;
+  /** The contracts you farm and the farm session (memory only). */
+  farm: MissionFarm;
 }
 
 export interface TelemetryEvent {
@@ -905,6 +1139,7 @@ export interface TelemetryCommandMap {
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
   telemetry_sessions_clear: [Record<string, never>, TelemetrySessions];
+  telemetry_usage: [Record<string, never>, TelemetryUsage];
   telemetry_missions: [Record<string, never>, MissionsView | null];
   telemetry_mission_history: [Record<string, never>, TelemetryMissionHistory];
   telemetry_mission_history_clear: [Record<string, never>, TelemetryMissionHistory];
@@ -936,6 +1171,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_usage',
   'telemetry_missions',
   'telemetry_mission_history',
   'telemetry_mission_history_clear',
@@ -977,6 +1213,8 @@ export const telemetryApi = {
   /** The server and shard join history, newest first. */
   sessions: () => call('telemetry_sessions', none),
   clearSessions: () => call('telemetry_sessions_clear', none),
+  /** The long-term totals: menu and arena time, launches, seat time and flights per ship. */
+  usage: () => call('telemetry_usage', none),
   /** The contracts Game.log names (null while the reader does not run or "Missions" is off). */
   missions: () => call('telemetry_missions', none),
   /** The runs that ended, kept in the data folder, newest end first (works with the reader off). */

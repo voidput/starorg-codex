@@ -10,9 +10,11 @@
    * (`TELEMETRY_TAB_KEY`), each with a badge when something new or alerting happened there
    * ([`tabBadges`]):
    * - Now: the replay controls and the Cockpit (always there: while there is no frame it says
-   *   what the screen waits for), Alerts, History;
+   *   what the screen waits for, or, away from the PU, the game closed, the main menu or loading
+   *   with a few long-term numbers), Alerts, History;
    * - Actions: the game's actions; Missions: open contracts, cooldowns, earnings, server;
-   * - Events: Game.log events and People; Stats: Mission stats and Shard history;
+   * - Events: Game.log events and People; Stats: Play time, Ships, Mission stats and Shard
+   *   history;
    * - Recordings: recordings and the raw frame, then the endpoint and schema.
    * A section with nothing to show is one row of the tab's "Not active" list
    * ([`sectionPlan`], [`rowsForTab`]). Above every tab but Now a glance bar keeps the
@@ -46,8 +48,12 @@
   import InactiveList from '@/components/telemetry/InactiveList.svelte';
   import MissionsPanel from '@/components/telemetry/MissionsPanel.svelte';
   import MissionStatsPanel from '@/components/telemetry/MissionStatsPanel.svelte';
+  import PlaytimePanel from '@/components/telemetry/PlaytimePanel.svelte';
+  import ShipsPanel from '@/components/telemetry/ShipsPanel.svelte';
   import PeoplePanel from '@/components/telemetry/PeoplePanel.svelte';
   import SessionsPanel from '@/components/telemetry/SessionsPanel.svelte';
+  import SessionPanel from '@/components/telemetry/SessionPanel.svelte';
+  import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
@@ -56,7 +62,7 @@
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { sharingNote } from '@/lib/relay';
-  import { telemetryApi, type TelemetryChannel } from '@/lib/contract/telemetry';
+  import { telemetryApi, type MissionsView, type TelemetryChannel } from '@/lib/contract/telemetry';
   import {
     TELEMETRY_LOCAL,
     TELEMETRY_TAB_KEY,
@@ -75,6 +81,7 @@
     type SectionId,
     type TelemetryTab,
   } from '@/lib/telemetry';
+  import { awayBlock, awayShown, awayView, historyCounts, historyReadKey, usageHeld as held } from '@/lib/usage';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -128,21 +135,20 @@
   const savedSessions = $derived(Array.isArray(telemetry.sessions?.items) ? telemetry.sessions.items.length : 0);
   /** "Missions": open contracts, cooldowns, earnings and server health (its own switch under Game.log events). */
   const missionsOn = $derived(gamelogOn && !!st?.settings.missions);
-  /** Rows of the mission run history (read once here; the stats panel keeps it current). */
+  /** Rows of the mission run history (read here, and kept current by the stats panel too). */
   let savedRuns = $state(0);
+  /** Completed runs in that history (the away block; null until read). */
+  let savedComplete = $state<number | null>(null);
   /** The run history's revision as the Missions panel last read it. */
   let missionsRev = $state<number | null>(null);
   // The screen reads the alerts, the recordings and the history itself: whether each is a card
   // or a row of the "Not active" list depends on them.
   onMount(() => {
     void telemetry.loadSessions();
+    void telemetry.loadUsage();
     void telemetryAlerts.load();
     void telemetry.loadRecordings();
     void telemetry.pollHistory();
-    telemetryApi
-      .missionHistory()
-      .then((h) => (savedRuns = Array.isArray(h.items) ? h.items.length : 0))
-      .catch(() => {});
   });
   /** What the privacy note says about the relay (always `local` in a build without it). */
   const note = $derived(sharingNote(relay.status));
@@ -221,10 +227,10 @@
   }
 
   // ---- Badges --------------------------------------------------------------------------------
-  const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw).length : 0);
+  const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw, telemetry.context?.mode ?? null).length : 0);
   const events = $derived(gamelogOn && Array.isArray(telemetry.gamelog?.events) ? telemetry.gamelog.events : null);
   const lastSeq = $derived(lastEventSeq(events));
-  /** The newest event seen on the Events tab; the first read is the baseline (nothing is "new" on open). */
+  /** The newest event seen on the Session tab (id `events`); the first read is the baseline (nothing is "new" on open). */
   let eventsSeen = $state<number | null>(null);
   $effect(() => {
     const last = lastSeq;
@@ -233,6 +239,10 @@
   });
   /** Open contracts: the Missions panel's own count while shown, else read here every 5 s. */
   let openContracts = $state<number | null>(null);
+  /** The missions view read here (every 2 s on the Session tab, for its session and server cards; every 5 s elsewhere but Missions). */
+  let missionsView = $state.raw<MissionsView | null>(null);
+  let missionsLoaded = $state(false);
+  let missionsAt = $state(Date.now());
   let openSeen = $state<number | null>(null);
   $effect(() => {
     const n = openContracts;
@@ -249,10 +259,15 @@
           if (!alive) return;
           openContracts = v && Array.isArray(v.active) ? v.active.length : null;
           if (v) missionsRev = v.history_rev ?? missionsRev;
+          missionsView = v;
+          missionsLoaded = true;
+          missionsAt = Date.now();
         })
-        .catch(() => {});
+        .catch(() => {
+          if (alive) missionsLoaded = true;
+        });
     void poll();
-    const t = setInterval(poll, 5000);
+    const t = setInterval(poll, tab === 'events' ? 2000 : 5000);
     return () => {
       alive = false;
       clearInterval(t);
@@ -272,7 +287,73 @@
     }),
   );
   const tabRows = $derived(rowsForTab(plan.rows, tab));
-  const statsShown = $derived(gamelogOn || savedSessions > 0 || missionsOn || savedRuns > 0);
+  // The Server card's visit count reads the saved shard history (when Shard history is on).
+  const sessionsRev = $derived(telemetry.gamelog?.sessions_rev ?? null);
+  $effect(() => {
+    if (tab === 'events' && missionsOn && sessionsOn) telemetry.sessionsChanged(sessionsRev);
+  });
+  /** The long-term totals hold something (they show with Game.log off too). */
+  const usageHeld = $derived(held(telemetry.usage?.usage));
+  const statsShown = $derived(gamelogOn || savedSessions > 0 || missionsOn || savedRuns > 0 || usageHeld);
+  /** The long-term totals' revision: read again when it moves (the away block and the Stats tab). */
+  const usageRev = $derived(telemetry.gamelog?.usage_rev ?? null);
+  $effect(() => {
+    telemetry.usageChanged(usageRev);
+  });
+
+  // ---- Away (package D) ----------------------------------------------------------------------
+  /** A slow clock for "the game is closed" (the log's age) and "for how long". */
+  let awayNow = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (awayNow = Date.now()), 15_000);
+    return () => clearInterval(t);
+  });
+  const awayKind = $derived(
+    inReplay
+      ? null
+      : awayView({
+          context: telemetry.context,
+          place: missionsOn ? (missionsView?.place ?? null) : null,
+          gamelog: gamelogOn ? telemetry.gamelog : null,
+          liveFrame: connected && hasFrame,
+          now: awayNow,
+        }),
+  );
+  // The run history's counts: on open, when its revision moves (a run ended, a Clear) and when
+  // you go away; a primitive key, so no reload loop.
+  const historyKey = $derived(historyReadKey(missionsRev, awayKind));
+  $effect(() => {
+    void historyKey;
+    let alive = true;
+    telemetryApi
+      .missionHistory()
+      .then((h) => {
+        if (!alive) return;
+        const c = historyCounts(h);
+        savedRuns = c.runs;
+        savedComplete = c.complete;
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  });
+  const away = $derived.by(() => {
+    const k = awayKind;
+    if (k === null || k === 'arena' || !awayShown(k, { phase, hero, inShip })) return null;
+    const since = k === 'closed' ? (telemetry.gamelog?.log_written_ms ?? null) : telemetry.context?.since != null ? telemetry.context.since * 1000 : null;
+    const block = awayBlock(k, {
+      since_ms: since,
+      summary: missionsOn ? (missionsView?.summary ?? null) : null,
+      wallet: missionsOn ? (missionsView?.wallet ?? null) : null,
+      stints: telemetry.sessions?.items ?? null,
+      complete: savedComplete,
+      usage: telemetry.usage?.usage ?? null,
+      now: awayNow,
+    });
+    return { kind: k, block };
+  });
+  const arena = $derived(awayKind === 'arena' ? (missionsView?.summary.arena ?? null) : null);
 </script>
 
 {#if !st?.settings.enabled}
@@ -321,39 +402,51 @@
     <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
     <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">
       <TelemetryTabs {tab} {badges} idBase={uid} onselect={selectTab} />
-      {#if tab !== 'now'}<GlanceBar {frame} {warnings} onopen={() => showTab('now')} />{/if}
+      {#if tab !== 'now'}<GlanceBar {frame} mode={replay ? null : (telemetry.context?.mode ?? null)} {warnings} onopen={() => showTab('now')} />{/if}
     </div>
 
     <div id="{uid}-panel" role="tabpanel" aria-labelledby="{uid}-tab-{tab}" tabindex="0" class="focus-visible:ring-ring/60 grid gap-3 rounded-xl outline-none focus-visible:ring-2">
       {#if tab === 'now'}
         <div class="grid">
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
-          <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} />
+          <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} />
         </div>
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}
       {:else if tab === 'actions'}
         {#if showActions}<ActionsPanel raw={frame?.raw ?? null} {connected} />{/if}
       {:else if tab === 'missions'}
-        {#if card('missions')}<MissionsPanel bind:historyRev={missionsRev} bind:openCount={openContracts} />{/if}
+        {#if card('missions')}<MissionsPanel bind:historyRev={missionsRev} bind:openCount={openContracts} onsession={() => showTab('events')} />{/if}
       {:else if tab === 'events'}
+        {#if card('missions')}
+          <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
+            <SessionPanel view={missionsView} loaded={missionsLoaded} />
+            <ServerPanel view={missionsView} log={telemetry.gamelog} stints={sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={missionsAt} />
+          </div>
+        {/if}
         {#if card('gamelog')}
           <div class={cn('grid gap-3', peopleOn && '@min-[860px]/tele:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[1500px]/tele:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')}>
-            <EventsPanel view={telemetry.gamelog} />
+            <EventsPanel view={telemetry.gamelog} summary={card('missions') ? (missionsView?.summary ?? null) : null} />
             {#if peopleOn}<PeoplePanel people={telemetry.gamelog?.people ?? null} onclear={() => void telemetry.clearPeople()} />{/if}
           </div>
         {/if}
       {:else if tab === 'stats'}
         {#if statsShown}
+          {#if sessionsOn || savedSessions > 0 || usageHeld}
+            <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
+              <PlaytimePanel rev={usageRev} />
+              <ShipsPanel />
+            </div>
+          {/if}
           {#if missionsOn || savedRuns > 0}
-            <MissionStatsPanel historyRev={missionsOn ? missionsRev : null} onruns={(n) => (savedRuns = n)} />
+            <MissionStatsPanel historyRev={missionsOn ? missionsRev : null} onruns={(c) => ((savedRuns = c.runs), (savedComplete = c.complete))} />
           {/if}
           {#if gamelogOn || savedSessions > 0}
             <SessionsPanel current={telemetry.gamelog?.stint ?? null} rev={telemetry.gamelog?.sessions_rev ?? null} reading={sessionsOn} />
           {/if}
         {:else}
           <Empty class="rounded-xl border border-dashed">
-            Mission stats and the shard history fill in from Game.log. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Advanced → Experimental.
+            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Advanced → Experimental.
             {#snippet action()}<Button size="sm" variant="outline" onclick={openSettings}>Open Settings</Button>{/snippet}
           </Empty>
         {/if}

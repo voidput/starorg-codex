@@ -104,8 +104,9 @@ fn defaults_are_valid() {
         // Short and speakable.
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
-    // sc-telemetry's 46 rules (36 on frames, 10 on events), every kind used.
-    assert_eq!(rules.len(), 46);
+    // sc-telemetry's 46 rules (36 on frames, 10 on events), every kind used, and codex's
+    // own `contract_ready` (package B).
+    assert_eq!(rules.len(), 47);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
     // Off by default only where sc-telemetry has it off: the corpse rule.
@@ -1075,4 +1076,45 @@ fn game_log_events_become_event_inputs() {
     );
     let mut e = AlertEngine::default();
     assert!(e.evaluate_event(&evs[1], now + 60.0, 0).is_empty());
+}
+
+#[test]
+fn contract_ready_fires_on_its_event_every_time_and_obeys_its_switch() {
+    let mut e = only(&["contract_ready"]);
+    let back = |t: f64, stage: &str, text: &str| {
+        event(
+            "contract_ready",
+            t,
+            json!({"detail": "Mock Courier Run", "stage": stage, "text": text}),
+        )
+    };
+    let a = e.evaluate_event(&back(100.0, "up", "is back"), 100.0, 7);
+    let [a] = a.as_slice() else { panic!("{a:?}") };
+    assert_eq!(a.text, "Contract is back: Mock Courier Run");
+    assert_eq!(
+        (a.severity, a.sound.as_deref()),
+        (Severity::Info, Some("info"))
+    );
+    // Cooldown 0: the tracker reports each stage once, the rule never holds one back.
+    let b = e.evaluate_event(&back(100.0, "maybe", "may be back (estimate)"), 100.0, 7);
+    assert_eq!(
+        b[0].text,
+        "Contract may be back (estimate): Mock Courier Run"
+    );
+    // Switched off by the user: nothing.
+    let mut o = BTreeMap::new();
+    o.insert(
+        "contract_ready".to_owned(),
+        RuleOverride {
+            enabled: Some(false),
+            ..RuleOverride::default()
+        },
+    );
+    let (rules, w) = apply_overrides(&defaults(), &o);
+    assert!(w.is_empty(), "{w:?}");
+    let mut off = AlertEngine::new(rules);
+    assert!(
+        off.evaluate_event(&back(100.0, "up", "is back"), 100.0, 7)
+            .is_empty()
+    );
 }

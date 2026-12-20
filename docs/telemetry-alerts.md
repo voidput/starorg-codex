@@ -1,7 +1,7 @@
 ---
 title: Live telemetry alerts
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Live telemetry alerts
@@ -61,7 +61,7 @@ user's own.
 
 ## Default rules
 
-46 rules: 36 on frames, 10 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+47 rules: 36 on frames, 11 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -113,6 +113,7 @@ is a reasonable guess, not observed behaviour.
 | `you_died` | event `actor_dead` | critical | any | 30 s | on | no |
 | `you_down` | event `actor_downed` | critical | any | 30 s | on | no |
 | `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
+| `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
 
 Notes on the table:
 
@@ -125,6 +126,14 @@ Notes on the table:
   left or exiting an armistice zone), `qt_arrived` the arrival's `own` field (your ship) and
   `corpse` the item count. `corpse` is off by default: a corpse's item list is not a death
   signal (a kill nearby streams the victim's list too).
+- `contract_ready` is codex's own (not in sc-telemetry): the Game.log reader checks the farm
+  every 2 s ([missions](telemetry-missions.md)) and reports each farmed contract's cooldown
+  once when it is certainly back: past its latest time ("Contract is back: ..."), or past its
+  earliest when no latest is known ("Contract may be back (estimate): ..."). The first check
+  after the reader starts only takes note, and so does the first after a long Game.log or the
+  older logs have been read in, after a new Game.log and after new cooldown timers (so a
+  cooldown that ended long ago never fires); nothing fires while the farm is quiet. The
+  name is game data's title or the contract's debug name, never the toast's title.
 
 ## Kept different from sc-telemetry on purpose
 

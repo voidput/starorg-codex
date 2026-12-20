@@ -45,3 +45,11 @@ Local MCP server, experimental (addendum §10)
 Patch repos
 
 - [ ] Official patch repo: CI checks every patch against the latest LIVE text ([#67](https://github.com/voidput/starorg-codex/issues/67))
+
+Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](../specs/telemetry-xeon-port.md))
+
+- [ ] Package A: ship and location on the Now tab and glance bar ([#103](https://github.com/voidput/starorg-codex/pull/103))
+- [ ] Package B: farm rows, cooldown stages, the contract-is-back alert, quiet mode ([#103](https://github.com/voidput/starorg-codex/pull/103))
+- [ ] Package C: session card, timeline and server values on the Session tab ([#103](https://github.com/voidput/starorg-codex/pull/103))
+- [ ] Package D: long-term totals, ships flown, the away view ([#103](https://github.com/voidput/starorg-codex/pull/103))
+- [ ] Owner: answer the spec's three open questions (tab rename, shard instance hash, `usage.json` switch) ([#103](https://github.com/voidput/starorg-codex/pull/103))

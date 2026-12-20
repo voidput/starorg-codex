@@ -182,3 +182,20 @@ export function withOverride(s: TelemetryAlertSettings, rule: TelemetryAlertRule
 export function clockText(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
+
+const SEVERITY_RANK: Record<AlertSeverity, number> = { critical: 0, warn: 1, info: 2 };
+
+/**
+ * The rules whose condition holds in the latest frame (`active`), as the Now tab's "Holding
+ * now" chips: the rule's description (`text` without its note in brackets, `description`
+ * whole) and severity, the most severe first, unknown ids left out.
+ */
+export function heldRules(view: { rules: readonly TelemetryAlertRule[]; active: readonly string[] } | null | undefined): { id: string; text: string; description: string; severity: AlertSeverity }[] {
+  if (!view || !Array.isArray(view.active) || !Array.isArray(view.rules)) return [];
+  const by = new Map((view.rules as readonly TelemetryAlertRule[]).map((r) => [r.id, r]));
+  return (view.active as readonly string[])
+    .map((id) => by.get(id))
+    .filter((r): r is TelemetryAlertRule => !!r)
+    .map((r) => ({ id: r.id, text: r.description.split(' (')[0]!.trim() || r.description, description: r.description, severity: r.severity }))
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}

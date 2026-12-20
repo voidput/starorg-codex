@@ -282,6 +282,11 @@ impl Payouts {
         self.paid.get(key).copied()
     }
 
+    /// Every payout measured, by run key.
+    pub fn all(&self) -> BTreeMap<String, i64> {
+        self.paid.iter().map(|(k, v)| (k.clone(), *v)).collect()
+    }
+
     /// Keep only the payouts of runs still held.
     pub fn retain_runs(&mut self, runs: &[MissionRun]) {
         if self.paid.is_empty() {
