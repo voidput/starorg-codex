@@ -2841,3 +2841,27 @@ fn a_sign_in_ask_during_another_renewal_is_renewed_once_that_one_is_done() {
         auth.refreshed.load(Ordering::SeqCst) == 1
     });
 }
+
+#[test]
+fn a_commands_answer_is_never_checking_because_a_poll_held_the_secrets() {
+    let (h, _relay, _) = host();
+    ready(&h);
+    h.reconcile();
+    // A status poll holds the secrets (a cached read) just when the command answers.
+    let (held_tx, held) = std::sync::mpsc::channel();
+    let (done_tx, done) = std::sync::mpsc::channel::<()>();
+    let me = h.clone();
+    let poll = std::thread::spawn(move || {
+        let _c = lock(&me.inner.secrets);
+        held_tx.send(()).unwrap();
+        let _ = done.recv_timeout(Duration::from_millis(150));
+    });
+    held.recv().unwrap();
+    // Sharing off: a save that writes config.toml only (no keyring read before the answer).
+    let s = save(&h, settings(false, RELAY, "alpha", ship()), None);
+    let _ = done_tx.send(());
+    poll.join().unwrap();
+    assert!(!s.sign_in.checking, "the command answered 'checking'");
+    assert!(s.sign_in.signed_in);
+    assert_eq!(s.door, Some(RelayDoorKind::Password));
+}

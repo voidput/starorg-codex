@@ -1808,8 +1808,19 @@ impl RelayHost {
 
     // -- the commands ---------------------------------------------------------------------
 
-    /// The status for Settings.
+    /// The status for Settings' poll: never waits for another caller that reads the keyring
+    /// (`sign_in.checking` instead).
     pub fn status(&self) -> RelayStatus {
+        self.status_of(false)
+    }
+
+    /// The status a command answers with: it waits for the secrets (a poll reading them at
+    /// that moment), so the answer is never `checking` for a change just made.
+    fn command_status(&self) -> RelayStatus {
+        self.status_of(true)
+    }
+
+    fn status_of(&self, wait: bool) -> RelayStatus {
         if !self.available() {
             return RelayStatus::unavailable();
         }
@@ -1847,6 +1858,7 @@ impl RelayHost {
         let held = match self.inner.secrets.try_lock() {
             Ok(c) => Some(c),
             Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) if wait => Some(lock(&self.inner.secrets)),
             Err(std::sync::TryLockError::WouldBlock) => None,
         };
         let (eval, kept, door, checking) = match held {
@@ -2014,7 +2026,7 @@ impl RelayHost {
             Some(why) => self.change_stopping(why, write)?,
             None => self.change(write)?,
         }
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// The write of [`Self::set_settings`], under [`Self::change`]: what it replaces is read
@@ -2183,7 +2195,7 @@ impl RelayHost {
             }
         };
         out?;
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// Stop a waiting sign-in (it then fails with `cancelled`).
@@ -2230,7 +2242,7 @@ impl RelayHost {
             );
             Ok::<_, AppError>(())
         })?;
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// Forget the token (sharing stops). Signed out for good, also when the keyring does not
@@ -2297,7 +2309,7 @@ impl RelayHost {
                 Err(e) => Err(err(ErrorCode::Internal, e)),
             }
         })?;
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// Connect again now. Reads the keyring again too (a locked keyring unlocked since).
@@ -2316,7 +2328,7 @@ impl RelayHost {
                 r.port.retry();
             }
         });
-        self.status()
+        self.command_status()
     }
 
     /// A join link for the confirm dialog. Changes nothing.
@@ -2385,7 +2397,7 @@ impl RelayHost {
         } else {
             self.change(write)?;
         }
-        Ok(self.status())
+        Ok(self.command_status())
     }
 
     /// The write of [`Self::accept_join`], under [`Self::change`].

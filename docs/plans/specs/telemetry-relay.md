@@ -227,7 +227,9 @@ must be checked before anything ships, because the relay already emits this name
   reconcile starts it again on the new ones. The end of the link's grace time is a stop under
   the state lock in the watcher, never queued behind a reconcile. The status poll does not wait
   for a keyring read in flight either: it reports `sign_in.checking` (the sign-in and door
-  unknown for now) instead. The end of the link's grace time stops before a token renewal runs, and a renewal runs on its own
+  unknown for now) instead. A command's own answer (save, sign-in, pasted token, join link,
+  Sign out, Retry) waits for the secrets and is never `checking` (changed 2026-12-19). The end
+  of the link's grace time stops before a token renewal runs, and a renewal runs on its own
   thread (`starorg-relay-renew`), so one that hangs up to the HTTP timeout never keeps the
   watcher from stopping the publisher when the grace time ends; what it brings back is kept
   only through the token compare-and-store. A renewal sends nothing once its publisher is gone
