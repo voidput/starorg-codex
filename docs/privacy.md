@@ -188,9 +188,14 @@ PC. Nothing leaves this PC."
   Storage and help counts them, the Live telemetry screen lists, replays and deletes them, and turning
   the switch off ends a recording at once. They never leave the computer: share one only if you
   mean to.
-- Turning it on writes one line to the chosen channel's `USER.cfg`
-  (`server.game.telemetry.enabled = 1`; a second one only with "Metrics + actions" chosen) and
-  saves the switches in `config.toml`. Only that one channel carries the lines: picking another
+- Turning it on writes two lines to the chosen channel's `USER.cfg`
+  (`server.game.telemetry.enabled = 1` and `server.game.telemetry.debug.displayinfo = 1`, which
+  adds your own fps, frame and GPU time and shard to the frames; a third one,
+  `server.game.telemetry.trigger.actions.enabled = 1`, only with "Metrics + actions" chosen) and
+  saves the switches in `config.toml`. It writes them only when you change something in
+  Settings, never a passphrase line. The passphrase the game saved is read to talk to the game's
+  local service and goes nowhere else (never logged or stored). The frame's shard id stays in
+  memory. Only that one channel carries the lines: picking another
   channel, or going back to "Metrics", takes them out of the others. Turning it off
   takes them out everywhere. The app never sets the launcher's environment variables; it shows
   you how.
