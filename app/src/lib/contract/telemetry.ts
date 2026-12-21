@@ -76,6 +76,8 @@ export interface TelemetryChannel {
   user_cfg: string;
   telemetry_line: TelemetryCfgLine;
   triggers_line: TelemetryCfgLine;
+  /** `server.game.telemetry.debug.displayinfo = 1`: written with the telemetry line, never over the user's own value. */
+  displayinfo_line: TelemetryCfgLine;
   exe_found: boolean;
 }
 
@@ -209,7 +211,8 @@ export interface TelemetryConfigureRequest {
   replace_other: boolean;
 }
 
-export type LineOutcome = 'already-set' | 'written' | 'needs-decision' | 'not-ours' | 'still-used' | 'reverted' | 'changed-since';
+/** `failed`: an optional line (displayinfo) could not be written or taken out; the reason is in `warnings`. */
+export type LineOutcome = 'already-set' | 'written' | 'needs-decision' | 'not-ours' | 'still-used' | 'reverted' | 'changed-since' | 'failed';
 
 export interface TelemetryLineChange {
   line: string;
@@ -221,6 +224,7 @@ export interface TelemetryConfigureResult {
   status: TelemetryStatus;
   telemetry_line: TelemetryLineChange | null;
   triggers_line: TelemetryLineChange | null;
+  displayinfo_line: TelemetryLineChange | null;
   warnings: string[];
 }
 
@@ -371,11 +375,28 @@ export interface TelemetryShip {
   quantum: TelemetryQuantum | null;
 }
 
+/**
+ * The player's own game as it measures itself (`game.debug`): sent only with the displayinfo
+ * line in USER.cfg (read at game start). Not yet seen in a real frame. Each value is null when
+ * absent (a 0 is no value). `fps` is this PC's frame rate, not the server's.
+ */
+export interface TelemetryPerf {
+  fps: number | null;
+  frame_time_ms: number | null;
+  gpu_ms: number | null;
+  /** `game.debug.shard_id`, memory only; the Game.log reader's shard wins where both show. */
+  shard_id: string | null;
+  /** `USE1B · 010`. */
+  shard_short: string | null;
+}
+
 export interface TelemetrySnapshot {
   vitals: TelemetryVitals;
   ship: TelemetryShip | null;
   actor: TelemetryActor;
   place: TelemetryPlace | null;
+  /** Null on a frame without `game.debug`. */
+  perf: TelemetryPerf | null;
 }
 
 /** Any JSON value (the raw frame). */
@@ -668,7 +689,7 @@ export interface ContractDetails {
   respawn_min: MinutesRange | null;
   crime_stat: { min: number; max: number } | null;
   min_standing: { name: string; label: string | null; min_reputation: number | null } | null;
-  /** At most 3, largest first. */
+  /** At most 3, one per faction: gains before losses, guilds first, then record name. */
   reputation: { faction: string; label: string; amount: number }[];
   once_only: boolean;
   systems: string[];

@@ -185,7 +185,8 @@ export function awayView(s: { context: TelemetryContext | null | undefined; plac
 /**
  * Whether the cockpit shows the away card (`kind`) rather than the setup hero or the live body.
  * The hero wins whenever it carries an action or a problem ("One line is missing in USER.cfg"
- * with Settings, "Cannot read this build" with Start, "Cannot reach the game", Stopped).
+ * with Settings, "Cannot read this build" with Start, "Cannot reach the game", Stopped), except
+ * the optional displayinfo hint ("Waiting for the game", muted, with Settings).
  * `closed` shows only in the plain waiting phase with the USER.cfg line set (or with no hero);
  * `menu` and `loading` only without a ship (the context lags the frame a little).
  */
@@ -193,7 +194,9 @@ export function awayShown(kind: Exclude<AwayKind, 'arena'> | null, s: { phase: P
   if (kind === null) return false;
   const h = s.hero;
   const steps = h && Array.isArray(h.steps) ? h.steps : [];
-  if (h && (h.action !== null || h.tone === 'warning' || h.tone === 'destructive' || steps.some((x) => x.state === 'problem'))) return false;
+  // A muted hero with Settings is only the optional displayinfo hint: it does not hide the away card.
+  const hint = !!h && h.action === 'settings' && h.tone === 'muted';
+  if (h && ((h.action !== null && !hint) ||h.tone === 'warning' || h.tone === 'destructive' || steps.some((x) => x.state === 'problem'))) return false;
   if (kind === 'closed') return h === null || (s.phase === 'waiting' && steps.some((x) => x.id === 'line' && x.state === 'done'));
   return !s.inShip;
 }
