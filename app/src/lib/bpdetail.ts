@@ -103,10 +103,10 @@ export function oddsText(e: BlueprintEarn, contracts: number): string {
     .join(' · ');
 }
 
-/** Every faction a mission's success changes reputation with, in the MISSION DETAILS order: `Guild +150, Company +175, Rival −900`; the paid factions' names when amounts are absent. */
+/** Every faction a mission's success changes reputation with, in the MISSION DETAILS order: `Guild +150, Company +175, Company affinity +50, Rival −900`; the paid factions' names when amounts are absent. */
 export function repText(m: BlueprintMission): string {
   const changes = Array.isArray(m.rep_changes) ? m.rep_changes : [];
-  if (changes.length) return changes.map((r) => `${r.name} ${r.amount}`).join(', ');
+  if (changes.length) return changes.map((r) => `${r.name}${r.affinity ? ' affinity' : ''} ${r.amount}`).join(', ');
   return Array.isArray(m.reputation) ? m.reputation.join(', ') : '';
 }
 

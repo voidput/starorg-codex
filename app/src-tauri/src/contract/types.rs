@@ -1977,8 +1977,9 @@ pub struct BlueprintMission {
     pub requires: Option<String>,
     /// Contracts with this title.
     pub contracts: u32,
-    /// Every reputation change on success, one per faction in the MISSION DETAILS order:
-    /// gains (guilds first), then losses with rival factions.
+    /// Every reputation change on success, one per faction and track in the MISSION DETAILS
+    /// order: gains (guilds first), then losses with rival factions; a faction's affinity
+    /// right after its standing.
     pub rep_changes: Vec<BlueprintRepChange>,
 }
 
@@ -1991,6 +1992,8 @@ pub struct BlueprintRepChange {
     pub name: String,
     /// Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`.
     pub amount: String,
+    /// The faction's affinity scope; `false`: its standing.
+    pub affinity: bool,
 }
 
 /// How sure one blueprint is from one mission.

@@ -1790,7 +1790,7 @@ export interface BlueprintMission {
   requires: string | null;
   /** Contracts with this title. */
   contracts: number;
-  /** Every reputation change on success, one per faction in the MISSION DETAILS order: gains (guilds first), then losses with rival factions. */
+  /** Every reputation change on success, one per faction and track in the MISSION DETAILS order: gains (guilds first), then losses with rival factions; a faction's affinity right after its standing. */
   rep_changes: BlueprintRepChange[];
 }
 
@@ -1802,6 +1802,8 @@ export interface BlueprintRepChange {
   name: string;
   /** Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`. */
   amount: string;
+  /** The faction's affinity scope; `false`: its standing. */
+  affinity: boolean;
 }
 
 /** How sure one blueprint is from one mission: a sure pool of just it, a sure pool of several, or by chance (some variants only included). */

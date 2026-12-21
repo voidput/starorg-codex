@@ -3437,17 +3437,18 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         bounty.reputation,
         vec!["Guild Synthetic Mercenary", "Synthetic Security Bureau"]
     );
-    let changes: Vec<(&str, &str)> = bounty
+    let changes: Vec<(&str, &str, bool)> = bounty
         .rep_changes
         .iter()
-        .map(|r| (r.name.as_str(), r.amount.as_str()))
+        .map(|r| (r.name.as_str(), r.amount.as_str(), r.affinity))
         .collect();
     assert_eq!(
         changes,
         vec![
-            ("Guild Synthetic Mercenary", "+300"),
-            ("Synthetic Security Bureau", "+250"),
-            ("Synthetic Rival", "−900"),
+            ("Guild Synthetic Mercenary", "+300", false),
+            ("Synthetic Security Bureau", "+250", false),
+            ("Synthetic Security Bureau", "+50", true),
+            ("Synthetic Rival", "−900", false),
         ]
     );
     // LIVE's missions do not award the Mk1; PTU's trial does (a pool of one).

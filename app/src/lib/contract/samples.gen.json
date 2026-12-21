@@ -1046,16 +1046,25 @@
         "record": "SYN_Bounty_Easy (+1 more)",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+300",
             "faction": "factionreputation_guild_synthetic_mercenary",
             "name": "Guild Synthetic Mercenary"
           },
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_lawful_synthetic_security",
             "name": "Synthetic Security Bureau"
           },
           {
+            "affinity": true,
+            "amount": "+50",
+            "faction": "factionreputation_lawful_synthetic_security",
+            "name": "Synthetic Security Bureau"
+          },
+          {
+            "affinity": false,
             "amount": "−900",
             "faction": "factionreputation_unlawful_synthetic_rival",
             "name": "Synthetic Rival"
@@ -1097,6 +1106,7 @@
         "record": "SYN_Salvage",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_unlawful_test_cds",
             "name": "Test CDS"
@@ -2533,16 +2543,25 @@
         "record": "SYN_Bounty_Easy (+1 more)",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+300",
             "faction": "factionreputation_guild_synthetic_mercenary",
             "name": "Guild Synthetic Mercenary"
           },
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_lawful_synthetic_security",
             "name": "Synthetic Security Bureau"
           },
           {
+            "affinity": true,
+            "amount": "+50",
+            "faction": "factionreputation_lawful_synthetic_security",
+            "name": "Synthetic Security Bureau"
+          },
+          {
+            "affinity": false,
             "amount": "−900",
             "faction": "factionreputation_unlawful_synthetic_rival",
             "name": "Synthetic Rival"
@@ -2572,6 +2591,7 @@
         "record": "SYN_Salvage",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_unlawful_test_cds",
             "name": "Test CDS"
@@ -36629,6 +36649,7 @@
           "once_only": false,
           "reputation": [
             {
+              "affinity": false,
               "amount": 150.0,
               "faction": "factionreputation_mock_salvage",
               "label": "Mock Salvage"

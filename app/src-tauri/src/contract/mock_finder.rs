@@ -484,8 +484,16 @@ fn earn(channel: &str) -> HashMap<String, Vec<Earn<Mission>>> {
         "factionreputation_lawful_synthetic_security",
         Some("@syn_faction_security"),
     ));
-    // Career-board style: a guild paid next to the company (a larger amount on this tier)
-    // and a rival faction's loss on success.
+    // Career-board style: a guild paid next to the company (a larger amount on this tier),
+    // the company's affinity scope and a rival faction's loss on success.
+    hard.reputation.push(ReputationReward {
+        amount: 50.0,
+        scope: Some(starorg_core::model::AFFINITY_SCOPE.into()),
+        ..rep(
+            "factionreputation_lawful_synthetic_security",
+            Some("@syn_faction_security"),
+        )
+    });
     hard.reputation.push(ReputationReward {
         amount: 300.0,
         ..rep("factionreputation_guild_synthetic_mercenary", None)

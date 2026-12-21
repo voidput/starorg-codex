@@ -52,6 +52,7 @@ fn mission(m: finder::Mission) -> BlueprintMission {
                 faction: r.faction,
                 name: r.name,
                 amount: r.amount,
+                affinity: r.affinity,
             })
             .collect(),
     }
