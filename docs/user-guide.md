@@ -885,9 +885,12 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
    **Keep <your port>** dials your port even while the log names that one (Settings then says
    "Kept over port <log port>"), and you are asked again only if the game moves to yet another
    port. Until you choose, the page dials the log's port so it still connects, and the
-   Activity log notes the two ports once. A Settings port of 2942 to 2945 or 50051 is never
-   asked about: earlier versions of the app saved those by themselves. Typing a new port in
-   Settings drops a Keep.
+   Activity log notes the two ports once. The page asks only while the game is running: a
+   `Game.log` left behind by a game you closed is not asked about, so **Use** never saves a port
+   nobody listens on. A Settings port of 2942 to 2945 or 50051 is never asked about: 2942 is
+   the game's default (earlier versions of the app saved it by themselves), 2942 to 2945 are
+   the game's own ports, which the page tries anyway, and 50051 is the port earlier versions of
+   this app told you to set. Typing a new port in Settings drops a Keep.
 3. **Passphrase** (5.0.203 and newer): the game asks for one on every call. The page reads it
    from the channel's `USER.cfg` (`server.game.telemetry.passphrase`) and from the game
    profile the game saves (`user/client/0/Profiles/default/attributes.xml`), tries each (a
@@ -902,10 +905,15 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
    itself. **Remember passphrase on this PC** (a switch under the field, and in Settings under
    **More from Live telemetry**; off by default) keeps a typed passphrase for the next time:
    in the system keyring, or, on a system without one, in a private file in the app's config
-   folder (the page and Settings say which). It is tried right after one typed this session.
+   folder (the page and Settings say which). It is kept only once the game has accepted it, so a
+   mistyped passphrase is never saved. It is tried right after one typed this session.
    **Forget** under the field drops that channel's; **Forget** in Settings, or switching the
-   option off, drops every one. If the keyring refuses to delete it, the app stops using it and
-   says where it is still kept, as for the UEX token.
+   option off, drops every one. If the keyring refuses to delete it, the app says where it is
+   still kept. With the switch off the app never reads it again; with the switch still on it
+   would be read again at the next start, so the message says so and **Forget** stays offered
+   to try again (or switch the option off, or remove it in the keyring by hand). When the
+   keyring will not take a new value but still holds an older one, the app says so and changes
+   nothing, rather than saving a copy in the file that the older keyring entry would hide.
 4. **Fix the port (optional, rarely needed)**: the game moves up to 2945 by itself when 2942
    is taken, and the page tries those too. Pin a port only when other programs hold 2942 to
    2945 all: Settings shows the steps for your system under **Fix the port** with **Copy

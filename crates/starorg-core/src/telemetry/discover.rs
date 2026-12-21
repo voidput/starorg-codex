@@ -576,17 +576,20 @@ impl DialInputs {
 }
 
 /// The game's log names a port that differs from the one in Settings, and the user has not
-/// chosen between them: `(log port, Settings port)` for the page's notice. Never for a Settings
-/// port that is not a choice (2942 to 2945, 50051: the app wrote those itself), and never again
-/// for the log port the user answered "Keep" to (`kept_over`); a game that moves to another
-/// port asks again.
+/// chosen between them: `(log port, Settings port)` for the page's notice. Only while the
+/// game's process is seen (`game_seen`): a Game.log left behind by a closed game names a port
+/// nobody listens on, and "Use" must never save that. Never for a Settings port that is not a
+/// choice ([`port_is_choice`]: the game's own ports, tried anyway, and this app's earlier
+/// default), and never again for the log port the user answered "Keep" to (`kept_over`); a
+/// game that moves to another port asks again.
 pub fn port_notice(
     log_port: Option<u16>,
     settings_port: u16,
     kept_over: Option<u16>,
+    game_seen: bool,
 ) -> Option<(u16, u16)> {
     let l = log_port?;
-    (port_is_choice(settings_port) && l != settings_port && kept_over != Some(l))
+    (game_seen && port_is_choice(settings_port) && l != settings_port && kept_over != Some(l))
         .then_some((l, settings_port))
 }
 
@@ -886,7 +889,10 @@ mod tests {
         assert_eq!(log_port(Some(&s)), Some(43123));
         let d = Detected::default();
         // A chosen Settings port that differs: the notice; until answered the log wins.
-        assert_eq!(port_notice(Some(43123), 2950, None), Some((43123, 2950)));
+        assert_eq!(
+            port_notice(Some(43123), 2950, None, true),
+            Some((43123, 2950))
+        );
         let o = dial_order(&inputs(Some(&s), &d, None, 2950, true, None));
         assert_eq!(
             (o.len(), o[0].port, o[0].origin),
@@ -894,9 +900,11 @@ mod tests {
         );
         // Same port, the game's own ports and the legacy one: never a notice.
         for sp in [43123, 2942, 2943, 2945, 50051] {
-            assert_eq!(port_notice(Some(43123), sp, None), None, "{sp}");
+            assert_eq!(port_notice(Some(43123), sp, None, true), None, "{sp}");
         }
-        assert_eq!(port_notice(None, 2950, None), None);
+        assert_eq!(port_notice(None, 2950, None, true), None);
+        // The game not running (a Game.log left behind): no notice, nothing to save.
+        assert_eq!(port_notice(Some(43123), 2950, None, false), None);
         // "Keep 2950": the Settings port only, probed first (never proven), and no notice.
         let i = inputs(Some(&s), &d, Some(2944), 2950, true, Some(43123));
         assert!(i.settings_kept());
@@ -906,14 +914,14 @@ mod tests {
             (o[0].port, o[0].origin, o[0].proven, o[0].host.as_str()),
             (2950, AddrOrigin::Settings, false, "127.0.0.1")
         );
-        assert_eq!(port_notice(Some(43123), 2950, Some(43123)), None);
+        assert_eq!(port_notice(Some(43123), 2950, Some(43123), true), None);
         // The game moved to another port: the notice again, and the log wins until answered.
         let moved = parse_startup(&served(&ADDR.replace("43123", "43124")));
         let i = inputs(Some(&moved), &d, None, 2950, true, Some(43123));
         assert!(!i.settings_kept());
         assert_eq!(dial_order(&i)[0].port, 43124);
         assert_eq!(
-            port_notice(Some(43124), 2950, Some(43123)),
+            port_notice(Some(43124), 2950, Some(43123), true),
             Some((43124, 2950))
         );
         // A pin left over for a port that is not a choice any more counts for nothing.

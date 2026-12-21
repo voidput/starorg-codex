@@ -102,12 +102,18 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
   passphrase **typed** on the page is also kept per channel (`<install>/<channel>`) in the
   existing token store (`tokens::Slot::TelemetryPassphrase`: the OS keyring, else an
   owner-only file `starorg-tokens/telemetry-passphrase.token` in the config folder); the UI says
-  which (`passphrase_memory.store`). Files' passphrases are never copied there. Loaded into
+  which (`passphrase_memory.store`). Saved only once the game took that typed value (the
+  connection that used it, `DialState::typed_taken`; the backend saves it at its next status or
+  Activity read): a typo is never kept. Files' passphrases are never copied there. Loaded into
   memory once at stream start; tried right after a typed one (`PassSource::Remembered`, shown as
   "remembered on this PC"). **Forget** on the page drops that channel's typed and remembered one;
   Forget in Settings drops all; switching it off drops all. If the keyring refuses the delete,
-  the app stops using it all the same and says plainly where it is still kept (the UEX token
-  card's wording). The switch and where it was kept are in `app.json`
+  the app says plainly where it is still kept (the UEX token card's wording); unlike the UEX
+  token it is a dial source, so with the switch still on it would be read again at the next
+  stream start: the message says so and `saved` follows what the store still holds, so Forget
+  stays offered for a retry. A keyring that will not take a rewritten entry (refused, or
+  accepted and lost) while it still serves the older one is an error with nothing changed
+  (`KeyringOrFile::set`): a file copy would sit behind the keyring entry, which is read first. The switch and where it was kept are in `app.json`
   (`telemetry_remember_passphrase`, `telemetry_passphrase`: a store kind, never a value). Never
   logged, never in events, Activity, samples or diagnostics; `Debug` redacted.
 - **Never shown**: no value, length, hash or fragment anywhere; refusals list the sources by
@@ -158,8 +164,12 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
   order is Settings' port alone ("from Settings", probed like any non-log port), while the log
   names L; a log naming another port asks again (and the log wins again until answered).
   Typing a new port in Settings drops the pin. Until the user chooses, the log's port is dialled.
-  The mismatch is logged once per (L, S) pair in Activity, ports only. A legacy stored 2942 to
-  2945 or 50051 is not a choice: no notice. A choice redials at once (`Dialer::redial`, a
+  The mismatch is logged once per (L, S) pair in Activity, ports only. Notice and Activity line
+  only while the game's process is seen: a log left behind by a closed game names a port nobody
+  listens on, and Use must not save it (the log line is still dialled, unproven, as before). A
+  stored 2942 (the game's default, written by earlier versions), 2943 to 2945 (the game's own
+  ports, which keep their slot in the dial order) or 50051 (the legacy default) is not a
+  choice: no notice. A choice redials at once (`Dialer::redial`, a
   `Notify`: the running stream ends and the next attempt dials the new choice; no busy loop).
 - Redial: every attempt re-reads the log head, so a game restarted on another port is followed
   from the next attempt; no new timer, no busy loop. The reads (log head, launch scripts, the
@@ -289,7 +299,8 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
 6. Port notice: set Settings' Port to 2950 while the game serves on its own port. The page
    shows the notice and still connects on the log's port; Keep 2950 makes it dial 2950 (no
    answer, expected) and the notice goes; Use <port> saves it and connects at once.
-7. Remember passphrase: turn it on, type the passphrase, restart the app: it connects without
+7. Remember passphrase: turn it on, type a wrong passphrase first: nothing is remembered. Type
+   the right one: once it connects it is remembered. Restart the app: it connects without
    typing and says "remembered on this PC". Credential Manager lists `starorg-codex` /
    `telemetry-passphrase` (never open the value). Forget removes it.
 

@@ -206,9 +206,10 @@ pub fn set_settings(cfg: &mut Config, s: &Settings) -> Result<(), String> {
 const KEY_PORT_PINNED: &str = "telemetry_port_pinned";
 const KEY_PORT_DISMISSED: &str = "telemetry_port_dismissed";
 
-/// Whether `port` from Settings counts as the user's own choice: the app wrote the port on
-/// every save, so a stored 2942 to 2945 (the game's) or 50051 (this app's earlier default)
-/// proves nothing and is never asked about.
+/// Whether `port` from Settings counts as the user's own choice. Not 2942 (the game's default,
+/// which earlier versions wrote on every save by themselves), not 2943 to 2945 (the game's own
+/// ports: they keep their slot in the dial order, which tries them anyway; the spec's slot
+/// rule), and not 50051 (this app's earlier default): those are never asked about.
 pub fn port_is_choice(port: u16) -> bool {
     port >= MIN_PORT && !GAME_PORTS.contains(&port) && port != LEGACY_PORT
 }

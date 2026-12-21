@@ -341,7 +341,7 @@ export function portNoticeText(n: TelemetryPortNotice): { title: string; detail:
 /** Where a remembered passphrase is kept, in plain words (never a value). */
 export function passphraseMemoryText(m: TelemetryPassphraseMemory | null | undefined): string {
   if (!m?.remember) return 'Off: a typed passphrase is kept in memory until you stop.';
-  if (!m.saved) return 'On: the next passphrase you type is remembered on this PC.';
+  if (!m.saved) return 'On: the next passphrase you type is remembered on this PC once the game accepts it.';
   return m.store === 'file' ? 'Remembered in a private file in the app folder: this system has no keyring the app can use.' : 'Remembered in the system keyring.';
 }
 

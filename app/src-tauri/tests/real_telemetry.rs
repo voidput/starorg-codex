@@ -1156,3 +1156,223 @@ fn an_imported_sound_is_copied_read_by_id_and_deleting_it_restores_the_default()
     let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
     assert!(!toml.contains("telemetry_sound_critical"), "{toml}");
 }
+
+/// The real backend's own side of the port choice (`config.toml`): "Keep" pins the Settings
+/// port for one log port, a configure with the same port keeps the pin, a new port typed in
+/// Settings drops it (a pinned wrong port is undone from Settings), and "Use" saves the log's
+/// port with no pin. No stream runs: nothing is dialled.
+#[test]
+fn the_port_pin_is_saved_in_config_and_a_new_settings_port_drops_it() {
+    let f = fake();
+    let toml = || std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    let keep = |log_port| {
+        f.backend
+            .telemetry_port_choice(TelemetryPortChoiceRequest {
+                choice: TelemetryPortChoice::KeepSettings,
+                log_port,
+            })
+            .unwrap()
+    };
+    f.configure(Some("PTU"), on(2950, false)).unwrap();
+    assert_eq!(f.backend.telemetry_port_kept_over(), None);
+    assert!(!toml().contains("telemetry_port_pinned"), "{}", toml());
+
+    let s = keep(43123);
+    assert_eq!((s.settings.port, s.port_kept_over), (2950, Some(43123)));
+    assert_eq!(f.backend.telemetry_port_kept_over(), Some(43123));
+    assert!(
+        toml().contains("telemetry_port_pinned = true")
+            && toml().contains("telemetry_port_dismissed = 43123")
+            && toml().contains("telemetry_port = 2950"),
+        "{}",
+        toml()
+    );
+    // The same port saved again (another switch changed): the pin stays.
+    let r = f
+        .configure(
+            Some("PTU"),
+            TelemetrySettings {
+                gamelog: true,
+                ..on(2950, false)
+            },
+        )
+        .unwrap();
+    assert_eq!(r.status.port_kept_over, Some(43123));
+    assert_eq!(f.backend.telemetry_port_kept_over(), Some(43123));
+    // A new port typed in Settings: a new choice, the pin goes.
+    let r = f.configure(Some("PTU"), on(2960, false)).unwrap();
+    assert_eq!(
+        (r.status.settings.port, r.status.port_kept_over),
+        (2960, None)
+    );
+    assert_eq!(f.backend.telemetry_port_kept_over(), None);
+    assert!(!toml().contains("telemetry_port_pinned"), "{}", toml());
+
+    // "Use 43123": saved to Settings, no pin.
+    keep(43123);
+    let s = f
+        .backend
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::UseLog,
+            log_port: 43123,
+        })
+        .unwrap();
+    assert_eq!((s.settings.port, s.port_kept_over), (43123, None));
+    assert!(
+        toml().contains("telemetry_port = 43123") && !toml().contains("telemetry_port_pinned"),
+        "{}",
+        toml()
+    );
+    // Nothing of the user's own to keep (the app's earlier default): refused, nothing saved.
+    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    let e = f
+        .backend
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::KeepSettings,
+            log_port: 43123,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    assert_eq!(f.backend.telemetry_port_kept_over(), None);
+}
+
+/// A token store whose delete can be refused (a locked keyring item), in memory: never the
+/// real keyring of the PC running the tests.
+#[derive(Default)]
+struct Refusing {
+    inner: starorg_codex_app::tokens::MemoryStore,
+    refuse: std::sync::atomic::AtomicBool,
+}
+
+impl starorg_codex_app::tokens::TokenStore for Refusing {
+    fn get(
+        &self,
+        slot: starorg_codex_app::tokens::Slot,
+    ) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(
+        &self,
+        slot: starorg_codex_app::tokens::Slot,
+        token: &str,
+    ) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(
+        &self,
+        slot: starorg_codex_app::tokens::Slot,
+    ) -> Result<(), starorg_codex_app::tokens::DeleteError> {
+        if self.refuse.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(starorg_codex_app::tokens::DeleteError::new(
+                starorg_codex_app::tokens::KeptIn::Keyring,
+                "keyring: the item is locked (synthetic)",
+            ));
+        }
+        self.inner.delete(slot)
+    }
+}
+
+/// "Remember passphrase on this PC" on the real backend: the switch and where the passphrases
+/// are go to `app.json` (no key while off or empty), never a value; a Forget the store refuses
+/// keeps Forget offered (`saved`) and says the passphrase comes back while the switch is on.
+#[test]
+fn remember_passphrase_is_saved_in_app_json_without_a_value_and_a_refused_forget_can_be_retried() {
+    use starorg_codex_app::contract::real::StarOrgDeps;
+    use starorg_codex_app::tokens::TokenStore;
+    let Fake {
+        _t,
+        lib,
+        dirs,
+        backend,
+    } = fake();
+    let store = Arc::new(Refusing::default());
+    let backend = backend.with_starorg(StarOrgDeps {
+        tokens: store.clone(),
+        ..StarOrgDeps::local(
+            "http://127.0.0.1:9",
+            Arc::new(|_: &str| Err("no browser in these tests".to_string())),
+        )
+    });
+    let f = Fake {
+        _t,
+        lib,
+        dirs,
+        backend,
+    };
+    let app_json = || std::fs::read_to_string(f.dirs.config.join("app.json")).unwrap_or_default();
+    const SECRET: &str = "synthetic-remembered-secret";
+    let memory = || f.backend.telemetry_status().unwrap().passphrase_memory;
+    assert_eq!(memory(), TelemetryPassphraseMemory::default());
+
+    let s = f
+        .backend
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: true })
+        .unwrap();
+    assert!(s.passphrase_memory.remember && !s.passphrase_memory.saved);
+    let key = |k: &str| -> Option<serde_json::Value> {
+        serde_json::from_str::<serde_json::Value>(&app_json())
+            .ok()
+            .and_then(|v| v.get(k).cloned())
+    };
+    assert_eq!(
+        key("telemetry_remember_passphrase"),
+        Some(serde_json::json!(true))
+    );
+    assert_eq!(key("telemetry_passphrase"), None);
+
+    // A passphrase remembered earlier (the store holds it; app.json only says where).
+    starorg_codex_app::telemetry_dial::remember::save(
+        &*store,
+        "inst/PTU",
+        &starorg_telemetry::client::Passphrase::new(SECRET).unwrap(),
+    )
+    .unwrap();
+    f.backend
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: true })
+        .unwrap();
+
+    // The store refuses the delete: an error saying it comes back while the switch is on, and
+    // Forget stays offered.
+    store
+        .refuse
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let e = f.backend.telemetry_passphrase_forget().unwrap_err();
+    assert!(
+        e.message.contains("the keyring") && e.message.contains("read from there again"),
+        "{}",
+        e.message
+    );
+    let m = memory();
+    assert!(m.remember && m.saved, "{m:?}");
+    assert_eq!(m.store, Some(TokenStoreKind::Keyring));
+    assert_eq!(
+        key("telemetry_passphrase"),
+        Some(serde_json::json!("keyring"))
+    );
+    // Retried once the store lets it go: gone, and no key left in app.json.
+    store
+        .refuse
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    f.backend.telemetry_passphrase_forget().unwrap();
+    let m = memory();
+    assert!(m.remember && !m.saved && m.store.is_none(), "{m:?}");
+    assert!(
+        store
+            .get(starorg_codex_app::tokens::Slot::TelemetryPassphrase)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(key("telemetry_passphrase"), None);
+
+    // Off: stored as no key.
+    f.backend
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: false })
+        .unwrap();
+    assert_eq!(memory(), TelemetryPassphraseMemory::default());
+    assert_eq!(key("telemetry_remember_passphrase"), None);
+    // Never a value in app.json, config.toml or Activity.
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    let log = f.backend.activity(500).unwrap();
+    assert!(!app_json().contains(SECRET) && !toml.contains(SECRET));
+    assert!(log.iter().all(|l| !l.message.contains(SECRET)));
+}

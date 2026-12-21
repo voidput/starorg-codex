@@ -97,6 +97,11 @@ impl Default for PortPrefs {
 pub struct DialState {
     /// `(channel key, passphrase)`: typed on the page, for that channel only.
     typed: Arc<Mutex<Option<(String, Passphrase)>>>,
+    /// The game took the typed passphrase (cleared with it): only then may "Remember" keep it.
+    typed_taken: Arc<Mutex<bool>>,
+    /// The typed passphrase was just taken: the backend saves it when "Remember" is on
+    /// ([`DialState::take_typed_taken`]).
+    taken_due: Arc<Mutex<bool>>,
     /// Remembered on this PC (opt-in), per channel key: the memory copy of [`remember`]'s
     /// store, loaded when a stream starts or a passphrase is saved.
     remembered: Arc<Mutex<HashMap<String, Passphrase>>>,
@@ -117,12 +122,43 @@ impl std::fmt::Debug for DialState {
 impl DialState {
     /// Hold `pass` for `channel` (replacing any), or forget it (`None`).
     pub fn set_typed(&self, channel: &str, pass: Option<Passphrase>) {
-        *lock(&self.typed) = pass.map(|p| (channel.to_owned(), p));
+        let mut t = lock(&self.typed);
+        *t = pass.map(|p| (channel.to_owned(), p));
+        self.untaken();
     }
 
     /// Forget the typed passphrase (Stop, another channel).
     pub fn clear_typed(&self) {
-        *lock(&self.typed) = None;
+        let mut t = lock(&self.typed);
+        *t = None;
+        self.untaken();
+    }
+
+    fn untaken(&self) {
+        *lock(&self.typed_taken) = false;
+        *lock(&self.taken_due) = false;
+    }
+
+    /// The game took `pass`, typed for `channel` (the live loop's [`Dialer::worked`]; the mock,
+    /// whose pretend game takes any, at once with `None`: the one held). Counts only while it is
+    /// still the one held (a value typed over it since is not proven). Due for "Remember" the
+    /// first time only.
+    pub fn typed_taken(&self, channel: &str, pass: Option<&Passphrase>) {
+        let t = lock(&self.typed);
+        if t.as_ref()
+            .is_some_and(|(c, p)| c == channel && pass.is_none_or(|q| q == p))
+        {
+            let mut taken = lock(&self.typed_taken);
+            if !*taken {
+                *taken = true;
+                *lock(&self.taken_due) = true;
+            }
+        }
+    }
+
+    /// A typed passphrase was taken since the last call (once).
+    pub fn take_typed_taken(&self) -> bool {
+        std::mem::take(&mut *lock(&self.taken_due))
     }
 
     /// A typed passphrase is held for `channel`.
@@ -137,6 +173,7 @@ impl DialState {
         let mut t = lock(&self.typed);
         if t.as_ref().is_some_and(|(c, _)| c != channel) {
             *t = None;
+            self.untaken();
         }
     }
 
@@ -170,11 +207,12 @@ impl DialState {
         lock(&self.remembered).contains_key(channel)
     }
 
-    /// The typed passphrase of `channel`, for saving it when "Remember" is turned on.
-    pub fn typed_for(&self, channel: &str) -> Option<Passphrase> {
-        lock(&self.typed)
-            .as_ref()
-            .filter(|(c, _)| c == channel)
+    /// The typed passphrase of `channel` once the game took it, for "Remember": a value the
+    /// game has not taken (a typo) is never kept on this PC.
+    pub fn typed_taken_for(&self, channel: &str) -> Option<Passphrase> {
+        let t = lock(&self.typed);
+        t.as_ref()
+            .filter(|(c, _)| c == channel && *lock(&self.typed_taken))
             .map(|(_, p)| p.clone())
     }
 
@@ -307,20 +345,26 @@ impl GameDialer {
             game.is_some(),
             prefs.kept_over,
         ));
-        let notice = discover::port_notice(
-            discover::log_port(startup.as_ref()),
-            prefs.settings_port,
-            prefs.kept_over,
-        );
-        if let Some((l, s)) = notice {
-            self.state.note_mismatch(&self.channel_key, l, s);
-        }
+        self.port_notice(discover::log_port(startup.as_ref()), game.is_some());
         let mut v = lock(&self.view);
-        v.port_notice = notice;
         v.launcher_var = discover::launcher_line(&detected, order.first().map(|t| t.port));
         v.external_warning = discover::external_warning(&detected);
         v.notes = discover::startup_notes(startup.as_ref(), game_up_s);
         order
+    }
+}
+
+impl GameDialer {
+    /// The page's port notice and its Activity line (once), from the log's port and whether the
+    /// game's process is seen ([`discover::port_notice`]).
+    fn port_notice(&self, log_port: Option<u16>, game_seen: bool) {
+        let prefs = self.state.prefs();
+        let notice =
+            discover::port_notice(log_port, prefs.settings_port, prefs.kept_over, game_seen);
+        if let Some((l, s)) = notice {
+            self.state.note_mismatch(&self.channel_key, l, s);
+        }
+        lock(&self.view).port_notice = notice;
     }
 }
 
@@ -382,6 +426,10 @@ impl Dialer for GameDialer {
     }
 
     fn worked(&self, t: &DialTarget, addr: LoopbackAddr, pass: Option<&PassTry>) {
+        if pass.is_some_and(|p| p.source == PassSource::Typed) {
+            self.state
+                .typed_taken(&self.channel_key, pass.map(|p| &p.pass));
+        }
         lock(&self.state.worked).insert(
             self.channel_key.clone(),
             Worked {
@@ -627,6 +675,46 @@ mod tests {
         let e = remember::forget(&l, None).unwrap_err();
         assert_eq!(e.kept_in, crate::tokens::KeptIn::Keyring);
         assert!(!e.to_string().contains("secret"), "{e}");
+        // A keyring that will not take the rewritten entry: forgetting one channel never leaves
+        // the older entry (with that channel) in the keyring to be read again, and a new
+        // passphrase is never hidden behind it.
+        use crate::tokens::Writes;
+        for (refuse_delete, w) in [
+            (false, Writes::Refuse),
+            (false, Writes::Drop),
+            (true, Writes::Refuse),
+            (true, Writes::Drop),
+        ] {
+            let k = StandIn::new(true, refuse_delete);
+            let s = KeyringOrFile::with_keyring(
+                t.path().join(format!("tok-{refuse_delete}-{w:?}")),
+                k.clone(),
+            );
+            remember::save(&s, "live i/LIVE", &a).unwrap();
+            remember::save(&s, "live i/PTU", &b).unwrap();
+            k.writes(w);
+            let gone = remember::forget(&s, Some("live i/LIVE"));
+            let (all, _) = remember::load(&s).unwrap();
+            if refuse_delete {
+                // Nothing could change: said so, and the store is as it was.
+                let e = gone.unwrap_err();
+                assert!(!e.to_string().contains("secret"), "{e}");
+                assert!(all.contains_key("live i/LIVE"));
+            } else {
+                gone.unwrap();
+                assert!(
+                    !all.contains_key("live i/LIVE"),
+                    "{w:?}: forgotten one read again"
+                );
+                assert_eq!(all.get("live i/PTU"), Some(&b));
+                let c = Passphrase::new("gamma-secret").unwrap();
+                assert_eq!(
+                    remember::save(&s, "live i/PTU", &c).unwrap(),
+                    crate::contract::types::TokenStoreKind::File
+                );
+                assert_eq!(remember::load(&s).unwrap().0.get("live i/PTU"), Some(&c));
+            }
+        }
         // An unreadable entry: a fixed message, never its content.
         let m = crate::tokens::MemoryStore::default();
         m.set(remember::SLOT, "not json alpha-secret").unwrap();
@@ -635,6 +723,53 @@ mod tests {
         // ... and saving replaces it.
         remember::save(&m, "live i/LIVE", &a).unwrap();
         assert_eq!(remember::load(&m).unwrap().0.len(), 1);
+    }
+
+    #[test]
+    fn a_typed_passphrase_counts_for_remember_only_once_the_game_took_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = dialer(tmp.path());
+        let key = "live inst/PTU";
+        let typo = Passphrase::new("typo-secret").unwrap();
+        d.state.set_typed(key, Some(typo.clone()));
+        assert_eq!(
+            d.state.typed_taken_for(key),
+            None,
+            "kept before the game took it"
+        );
+        assert!(!d.state.take_typed_taken());
+        let t = d.targets();
+        let addr = LoopbackAddr::localhost(t[0].port).unwrap();
+        // Another source worked: the typed one is still not proven.
+        let other = PassTry {
+            source: PassSource::UserCfg,
+            pass: Passphrase::new("file-secret").unwrap(),
+        };
+        d.worked(&t[0], addr, Some(&other));
+        assert_eq!(d.state.typed_taken_for(key), None);
+        // The game took the typed one: due once, held until it changes.
+        let typed = PassTry {
+            source: PassSource::Typed,
+            pass: typo.clone(),
+        };
+        d.worked(&t[0], addr, Some(&typed));
+        assert_eq!(d.state.typed_taken_for(key), Some(typo.clone()));
+        assert!(d.state.take_typed_taken());
+        d.worked(&t[0], addr, Some(&typed));
+        assert!(!d.state.take_typed_taken(), "due again on a reconnect");
+        assert_eq!(d.state.typed_taken_for("live inst/LIVE"), None);
+        // A new value, or Stop: not taken again until the game says so.
+        d.state.set_typed(key, Passphrase::new("other-secret"));
+        assert_eq!(d.state.typed_taken_for(key), None);
+        d.worked(&t[0], addr, Some(&typed));
+        assert_eq!(
+            d.state.typed_taken_for(key),
+            None,
+            "an older value proves nothing"
+        );
+        d.state.clear_typed();
+        assert_eq!(d.state.typed_taken_for(key), None);
+        assert!(!d.state.take_typed_taken());
     }
 
     #[test]
@@ -650,15 +785,20 @@ mod tests {
         d.targets();
         assert_eq!(lock(&d.view).port_notice, None);
         assert!(d.state.take_log().is_empty());
-        // A chosen port: the notice, the log still wins, one Activity line (ports only).
+        // A chosen port, but no game process seen (this Game.log was left behind): the log
+        // still wins as an unproven address, and no notice ("Use" would save a dead port).
         d.state.set_prefs(PortPrefs {
             settings_port: 2950,
             kept_over: None,
         });
         let t = d.targets();
-        assert_eq!((t.len(), t[0].port), (1, 40100));
+        assert_eq!((t[0].port, t[0].proven), (40100, false));
+        assert_eq!(lock(&d.view).port_notice, None);
+        assert!(d.state.take_log().is_empty());
+        // The game seen: the notice, one Activity line (ports only).
+        d.port_notice(Some(40100), true);
         assert_eq!(lock(&d.view).port_notice, Some((40100, 2950)));
-        d.targets();
+        d.port_notice(Some(40100), true);
         let log = d.state.take_log();
         assert_eq!(log, [mismatch_line(40100, 2950)]);
         assert!(log[0].contains("40100") && log[0].contains("2950"));
@@ -669,6 +809,7 @@ mod tests {
         });
         let t = d.targets();
         assert_eq!((t.len(), t[0].port, t[0].proven), (1, 2950, false));
+        d.port_notice(Some(40100), true);
         assert_eq!(lock(&d.view).port_notice, None);
         assert!(d.state.take_log().is_empty());
         assert!(d.redial().is_some());

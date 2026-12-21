@@ -321,13 +321,13 @@ impl MockBackend {
             .collect();
         // The samples show the Linux help on every machine.
         let os = HelpOs::Linux;
-        TelemetryStatus {
+        let mut st = TelemetryStatus {
             settings: t.settings,
             channels,
             help_os: os,
             env_help: starorg_core::telemetry::env_help(os, starorg_core::telemetry::DEFAULT_PORT),
-            endpoint: starorg_core::telemetry::endpoint(starorg_core::telemetry::DEFAULT_PORT)
-                .to_string(),
+            // Filled in below from `discovery`, as the real backend does.
+            endpoint: String::new(),
             discovery: self.telemetry.screen_target().map(|_| {
                 // The mock's pretend game log names 2942: a port of the user's own in Settings
                 // gets the notice until answered; "Keep" dials the Settings port.
@@ -339,6 +339,8 @@ impl MockBackend {
                     Some(MOCK_LOG_PORT),
                     t.settings.port,
                     t.port_kept_over,
+                    // The mock's pretend game runs while a stream does.
+                    true,
                 );
                 let kept = t.port_kept_over == Some(MOCK_LOG_PORT)
                     && starorg_core::telemetry::port_is_choice(t.settings.port);
@@ -380,7 +382,16 @@ impl MockBackend {
             record_error: self.telemetry.record_error(),
             passphrase_memory: t.remember,
             port_kept_over: t.port_kept_over,
-        }
+        };
+        // The address being dialled, else the game's default (the real backend's rule).
+        st.endpoint = st
+            .discovery
+            .as_ref()
+            .and_then(|d| d.dialling.clone())
+            .unwrap_or_else(|| {
+                starorg_core::telemetry::endpoint(starorg_core::telemetry::DEFAULT_PORT).to_string()
+            });
+        st
     }
 
     fn tele_offered(&self, r: &ChannelRef) -> CmdResult<()> {
@@ -647,6 +658,15 @@ impl TelemetryBackend for MockBackend {
         self.telemetry
             .set_typed_passphrase(req.value.as_deref())
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        // The mock's pretend game takes any passphrase at once (the real one: on the
+        // connection that used it, `GameDialer::worked`).
+        if req.value.is_some()
+            && let Some(t) = self.telemetry.target()
+        {
+            let dial = self.telemetry.dial();
+            dial.typed_taken(&crate::telemetry::TelemetryHost::channel_key(&t), None);
+            dial.take_typed_taken();
+        }
         self.telemetry_remember_typed(req.value.is_some())?;
         Ok(self.tele_status())
     }

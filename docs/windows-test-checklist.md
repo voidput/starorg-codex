@@ -124,8 +124,9 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
       while the page retries), press Use: it connects within about 10 s. Press Stop then
       Start: the typed one is gone.
 - [ ] Remember passphrase: under the passphrase field (or Settings -> Live telemetry -> More
-      from Live telemetry) turn on "Remember passphrase on this PC" and type the passphrase
-      again. It says "Remembered in the system keyring". Windows Credential Manager -> Windows
+      from Live telemetry) turn on "Remember passphrase on this PC" and type a wrong
+      passphrase first: it is refused and nothing is remembered (no Credential Manager entry).
+      Type the right one: once it connects it says "Remembered in the system keyring". Windows Credential Manager -> Windows
       Credentials lists a `starorg-codex` entry named `telemetry-passphrase` (do not open or
       copy its value). Quit the app, start it, open Live telemetry: it connects without typing,
       and "Passphrase that worked" says "remembered on this PC". The Activity log and a
@@ -137,7 +138,8 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
       on the game's port; the Activity log notes the two ports once. Press Keep 2950: the
       notice goes, the page dials 2950 (no answer: that is expected), Settings says "Kept over
       port <port>". Type 2942 back in Settings (or press Use <port> after setting 2950 again):
-      it connects on the game's port and the notice does not come back.
+      it connects on the game's port and the notice does not come back. Quit the game with
+      2950 set again: the notice goes away (a closed game's log is never offered).
 - [ ] Which passphrase the game honours: put a deliberately different
       `server.game.telemetry.passphrase = something-else` line in `USER.cfg`, restart the game,
       and note which source the page says worked. Take the line out again.

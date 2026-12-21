@@ -969,11 +969,14 @@ pub fn store_words(kind: TokenStoreKind) -> &'static str {
     }
 }
 
-/// The end of a forget: logged, and an error when the store kept a copy (the app no longer
-/// uses it either way).
+/// The end of a forget: logged, and an error when the store kept a copy. With the switch off
+/// (`remember: false`) a kept copy is never read again; with it on, it is read again at the
+/// next stream start, and the message says so (Forget stays offered: `saved` follows what the
+/// store still holds).
 fn forgot<B: TelemetryBackend + ?Sized>(
     b: &B,
     gone: Result<(), crate::tokens::DeleteError>,
+    remember: bool,
 ) -> CmdResult<()> {
     match gone {
         Ok(()) => {
@@ -981,14 +984,37 @@ fn forgot<B: TelemetryBackend + ?Sized>(
             Ok(())
         }
         Err(e) => {
-            let msg = format!(
-                "Remembered passphrase no longer used, but it could not be removed from {} ({e}); remove it there by hand",
-                e.kept_in.place()
-            );
+            let msg = forget_failed(&e, remember);
             b.telemetry_bridge_activity(&msg, true);
             Err(AppError::new(ErrorCode::Internal, msg))
         }
     }
+}
+
+/// What a forget the store refused says, with the switch as it stays (never a value: `e` is
+/// the store's own words).
+pub fn forget_failed(e: &crate::tokens::DeleteError, remember: bool) -> String {
+    let place = e.kept_in.place();
+    if remember {
+        format!(
+            "The remembered passphrase could not be removed from {place} ({e}). While Remember \
+             passphrase on this PC is on it is read from there again at the next start: press \
+             Forget again, turn the switch off, or remove it there by hand"
+        )
+    } else {
+        format!(
+            "Remembered passphrase no longer used, but it could not be removed from {place} \
+             ({e}); remove it there by hand"
+        )
+    }
+}
+
+/// Where the remembered passphrases are now, as read back (`None`: nothing left, or nothing
+/// that can be read).
+fn still_stored(tokens: &dyn crate::tokens::TokenStore) -> Option<TokenStoreKind> {
+    crate::telemetry_dial::remember::load(tokens)
+        .ok()
+        .and_then(|(all, k)| k.filter(|_| !all.is_empty()))
 }
 
 /// `ok` when the build of `version` is offered, else the reason.
@@ -1106,8 +1132,10 @@ pub trait TelemetryBackend {
         }
     }
 
-    /// After [`Self::telemetry_passphrase`]: a typed one is kept too when the switch is on; a
-    /// forgotten one (`typed: false`) takes the channel's remembered one with it.
+    /// After [`Self::telemetry_passphrase`]: a typed one is kept too when the switch is on and
+    /// the game has taken it (a typo is never kept: until the game takes it this does nothing,
+    /// and [`Self::telemetry_dial_log`] calls it again once it does); a forgotten one
+    /// (`typed: false`) takes the channel's remembered one with it.
     fn telemetry_remember_typed(&self, typed: bool) -> CmdResult<()> {
         let host = self.telemetry_host();
         let Some(t) = host.target() else {
@@ -1117,7 +1145,7 @@ pub trait TelemetryBackend {
         let prefs = self.telemetry_remember_prefs();
         let tokens = self.telemetry_tokens();
         if typed {
-            let Some(p) = host.dial().typed_for(&key).filter(|_| prefs.remember) else {
+            let Some(p) = host.dial().typed_taken_for(&key).filter(|_| prefs.remember) else {
                 return Ok(());
             };
             let kind = crate::telemetry_dial::remember::save(&*tokens, &key, &p).map_err(|e| {
@@ -1142,11 +1170,8 @@ pub trait TelemetryBackend {
         }
         host.dial().forget_remembered(Some(&key));
         let gone = crate::telemetry_dial::remember::forget(&*tokens, Some(&key));
-        let left = crate::telemetry_dial::remember::load(&*tokens)
-            .ok()
-            .and_then(|(_, k)| k);
-        self.telemetry_remember_put(prefs.remember, left)?;
-        forgot(self, gone)
+        self.telemetry_remember_put(prefs.remember, still_stored(&*tokens))?;
+        forgot(self, gone, prefs.remember)
     }
 
     /// "Remember passphrase on this PC" on (a passphrase typed for the streamed channel now is
@@ -1178,27 +1203,42 @@ pub trait TelemetryBackend {
     }
 
     /// Every remembered passphrase gone (memory, keyring, file); `remember` saved as given.
-    /// The app stops using them even when the store refuses the delete (then an error naming
-    /// where it may still be, like the UEX token's removal).
+    /// When the store refuses the delete: an error naming where it may still be (like the UEX
+    /// token's removal), and `saved` stays on while the store still holds it, so Forget can be
+    /// pressed again; with the switch on it is read again at the next start (said so).
     fn telemetry_forget_remembered(&self, remember: bool) -> CmdResult<TelemetryStatus> {
         let was = self.telemetry_remember_prefs();
         self.telemetry_host().dial().forget_remembered(None);
-        let gone = crate::telemetry_dial::remember::forget(&*self.telemetry_tokens(), None);
-        self.telemetry_remember_put(remember, None)?;
+        let tokens = self.telemetry_tokens();
+        let gone = crate::telemetry_dial::remember::forget(&*tokens, None);
+        let left = if gone.is_ok() {
+            None
+        } else {
+            still_stored(&*tokens)
+        };
+        self.telemetry_remember_put(remember, left)?;
         if was.remember && !remember {
             self.telemetry_bridge_activity(
                 "Live telemetry: Remember passphrase on this PC turned off",
                 false,
             );
         }
-        forgot(self, gone)?;
+        forgot(self, gone, remember)?;
         self.telemetry_status()
     }
 
-    /// The port mismatches the dialer noted, into Activity (ports only).
+    /// The port mismatches the dialer noted, into Activity (ports only); a typed passphrase
+    /// the game just took is remembered now when the switch is on (a failure is a warning in
+    /// Activity, never a value).
     fn telemetry_dial_log(&self) {
-        for line in self.telemetry_host().dial().take_log() {
+        let dial = self.telemetry_host().dial();
+        for line in dial.take_log() {
             self.telemetry_bridge_activity(&line, false);
+        }
+        if dial.take_typed_taken()
+            && let Err(e) = self.telemetry_remember_typed(true)
+        {
+            self.telemetry_bridge_activity(&format!("Live telemetry: {}", e.message), true);
         }
     }
     fn telemetry_recordings(&self) -> CmdResult<TelemetryRecordings>;

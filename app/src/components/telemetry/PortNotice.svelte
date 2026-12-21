@@ -5,7 +5,10 @@
    * said which counts. Until they do, the app dials the log's port (so things still connect).
    * [Use <log>] saves the log's port to Settings and reconnects; [Keep <settings>] keeps the
    * Settings port over the log while the log names this port (a game that moves to another port
-   * asks again). Never shown for 2942 to 2945 or 50051 in Settings: the app wrote those itself.
+   * asks again). Only while the game's process is seen (a Game.log left behind by a closed game
+   * never offers its port). Never shown for 2942 to 2945 or 50051 in Settings: 2942 is the
+   * game's default the app used to save by itself, 2942 to 2945 the game's own ports (tried
+   * anyway), 50051 this app's earlier default.
    */
   import Info from '@lucide/svelte/icons/info';
   import { Button } from '@/components/ui/button';

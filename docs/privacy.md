@@ -216,13 +216,16 @@ PC. Nothing leaves this PC."
   A typed one stays in memory until Stop or a channel change, unless you turn on **Remember
   passphrase on this PC** (Settings -> Live telemetry -> More from Live telemetry, or the switch
   under the passphrase field; off by default). Then a passphrase you type is also kept, per
-  channel, in the system keyring (Windows Credential Manager, the Secret Service on Linux) or,
+  channel, once the game has accepted it (a mistyped one is never saved), in the system keyring (Windows Credential Manager, the Secret Service on Linux) or,
   when there is none, in a file only your user can read in the app's config folder
   (`starorg-tokens/telemetry-passphrase.token`); the page and Settings say which. It is read
   back into memory once when a stream starts and tried right after one typed this session.
   **Forget** removes it (on the page: that channel's; in Settings: all); switching the option
-  off removes every one. If the keyring refuses the delete, the app stops using it all the same
-  and says plainly where it is still kept. Apart from that store, no passphrase is ever
+  off removes every one. If the keyring refuses the delete, the app says plainly where it is
+  still kept: with the option off it is never read again; with it on it would be read again at
+  the next start, which the message says, and **Forget** stays offered to try again. A keyring
+  that will not take a new value while it still holds an older one is an error and nothing
+  changes, so no second copy is left in the file behind an entry that would hide it. Apart from that store, no passphrase is ever
   written, logged, shown, sent to the relay, put in a recording, an event, the Activity log or
   a diagnostics report.
 - **The port** (`telemetry_port` in `config.toml`): when the game's log names a port other than
