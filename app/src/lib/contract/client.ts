@@ -18,6 +18,8 @@ import { CONTRACT_VERSION, JOB_EVENT } from './types';
 const TELEMETRY_EVENT = 'telemetry';
 /** Event name of a telemetry status change made by one window (telemetry.ts has it too). */
 const TELEMETRY_STATUS_EVENT = 'telemetry-status';
+/** Event name of an alert settings change made by one window (telemetry.ts has it too). */
+const TELEMETRY_ALERTS_EVENT = 'telemetry-alerts';
 /** Event name of the telemetry display window opening or closing (display.ts has it too). */
 const DISPLAY_EVENT = 'telemetry-display';
 /** Event name of the telemetry relay's connection (relay.ts has it too). */
@@ -317,7 +319,13 @@ export const COMMANDS = [
   'telemetry_replay_control',
   'telemetry_alerts',
   'telemetry_alerts_configure',
+  'telemetry_alerts_mute',
   'telemetry_alert_test',
+  'telemetry_sounds',
+  'telemetry_sound_import',
+  'telemetry_sound_rename',
+  'telemetry_sound_delete',
+  'telemetry_sound_data',
   'telemetry_gamelog',
   'telemetry_people_clear',
   'telemetry_sessions',
@@ -371,6 +379,8 @@ export interface Transport {
   onTelemetry(cb: (e: TelemetryEvent) => void): Promise<() => void>;
   /** Subscribe to telemetry status changes made by a window's command (the mock has one window: never). */
   onTelemetryStatus(cb: (e: TelemetryStatusEvent) => void): Promise<() => void>;
+  /** Subscribe to alert settings changes made by a window's command (the mock has one window: never). */
+  onTelemetryAlerts(cb: (e: TelemetryStatusEvent) => void): Promise<() => void>;
   /** Subscribe to the telemetry display window opening and closing. */
   onTelemetryDisplay(cb: (e: DisplayStatus) => void): Promise<() => void>;
   /** Subscribe to the telemetry relay's connection events; returns the unsubscribe function. */
@@ -422,6 +432,9 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onTelemetryStatus(cb) {
       return listen<TelemetryStatusEvent>(TELEMETRY_STATUS_EVENT, (ev) => cb(ev.payload));
+    },
+    async onTelemetryAlerts(cb) {
+      return listen<TelemetryStatusEvent>(TELEMETRY_ALERTS_EVENT, (ev) => cb(ev.payload));
     },
     async onTelemetryDisplay(cb) {
       return listen<DisplayStatus>(DISPLAY_EVENT, (ev) => cb(ev.payload));
@@ -624,6 +637,8 @@ export const api = {
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),
   /** A window's command changed the telemetry status (another window reads it again). */
   onTelemetryStatus: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryStatus(cb),
+  /** A window's command changed the alert settings (configure, mute, a deleted sound): read them again. */
+  onTelemetryAlerts: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryAlerts(cb),
   /** The telemetry display window opened or closed (the Live page's button). */
   onTelemetryDisplay: async (cb: (e: DisplayStatus) => void) => (await getTransport()).onTelemetryDisplay(cb),
   /** The telemetry relay's connection (Settings > Live telemetry > Share with a relay). */

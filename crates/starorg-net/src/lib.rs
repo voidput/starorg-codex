@@ -10,7 +10,9 @@
 //!   tag points at, the commit's tree (git blob ids, which the core verifies every file
 //!   against), and the app's own release list ([`releases`], used only when "Check for
 //!   updates" is on);
-//! - `raw.githubusercontent.com`: the dataset files at that commit.
+//! - `raw.githubusercontent.com`: the dataset files at that commit, and (with the prebuilt
+//!   game data switch, at most daily) `first-seen.json` from the dumps repository's `main`
+//!   branch ([`starorg_core::first_seen`], the "Added in" versions).
 //!
 //! The dumps repo is reached by name but trusted by id: before the first release, tag, tree
 //! or file request, `api.github.com/repos/{owner}/{name}` must answer with
@@ -399,10 +401,23 @@ impl DumpTransport for GitHubTransport {
     }
 }
 
+/// The branch the first-seen index is read from: it lives at the repository root on `main`,
+/// never in a build's tag.
+const INDEX_BRANCH: &str = "main";
+
+/// `first-seen.json` from the dumps repository's `main` branch (spec first-seen-version), after
+/// the same pinned-id check as every other request. One request, no redirect followed.
+impl starorg_core::first_seen::IndexTransport for GitHubTransport {
+    fn index(&self, max: u64) -> Result<Vec<u8>, SourceError> {
+        self.file(INDEX_BRANCH, starorg_core::first_seen::FILE, max)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_server::{Answer, Server, moved, ok};
+    use starorg_core::first_seen::IndexTransport;
     use std::collections::BTreeMap;
 
     #[test]
@@ -517,6 +532,67 @@ mod tests {
             );
             assert!(srv.seen().iter().all(|(p, _)| p != "/elsewhere"));
         }
+    }
+
+    /// The index comes from `main` at the root, after the id check, with the size cap.
+    #[test]
+    fn first_seen_index_is_read_from_main() {
+        let mut r = routes(42);
+        r.insert(
+            "/raw/someorg/dumps/main/first-seen.json".to_string(),
+            ok(r#"{"_schema": "first-seen@1"}"#),
+        );
+        let srv = Server::start(r);
+        let t = transport(&srv, 42);
+        assert_eq!(t.index(1024).unwrap(), br#"{"_schema": "first-seen@1"}"#);
+        assert!(matches!(t.index(4), Err(SourceError::Check(_))));
+        let paths: Vec<String> = srv.seen().into_iter().map(|(p, _)| p).collect();
+        assert_eq!(paths[0], R);
+        assert!(
+            paths[1..]
+                .iter()
+                .all(|p| p == "/raw/someorg/dumps/main/first-seen.json")
+        );
+        // Another repository under the name: nothing read.
+        let srv = Server::start(routes(7));
+        assert!(transport(&srv, 42).index(1024).is_err());
+        assert!(srv.seen().iter().all(|(p, _)| p == R));
+    }
+
+    /// Real network, read only: the published index through this transport, parsed and merged.
+    /// Prints counts only.
+    #[test]
+    #[ignore = "network"]
+    fn first_seen_index_live() {
+        use starorg_core::first_seen::{FirstSeen, Index, Kind, Local, MAX_BYTES};
+        let b = GitHubTransport::new().index(MAX_BYTES).unwrap();
+        let ix = Index::parse(&b).unwrap().expect("schema first-seen@1");
+        let counts = (
+            ix.builds.len(),
+            ix.len(Kind::Blueprints),
+            ix.len(Kind::Contracts),
+        );
+        let fs = FirstSeen {
+            index: Some(ix),
+            local: Local::default(),
+        };
+        let v: serde_json::Value = serde_json::from_slice(&b).unwrap();
+        let mut found = [0usize; 2];
+        let mut baseline = [0usize; 2];
+        for (n, kind) in Kind::ALL.into_iter().enumerate() {
+            let key = if n == 0 { "blueprints" } else { "contracts" };
+            for id in v["kinds"][key]["entries"].as_object().unwrap().keys() {
+                let a = fs.added(kind, id).expect("every id answers");
+                found[n] += 1;
+                baseline[n] += usize::from(a.at_or_before);
+                assert!(!a.version.starts_with("1."), "never added in 1.x");
+            }
+        }
+        println!(
+            "builds {} blueprints {} ({} or earlier) contracts {} ({} or earlier)",
+            counts.0, found[0], baseline[0], found[1], baseline[1]
+        );
+        assert_eq!((found[0], found[1]), (counts.1, counts.2));
     }
 
     /// Real network: the dumps repository still has the id compiled in.

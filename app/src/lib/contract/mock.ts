@@ -948,6 +948,30 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     const shownElsewhere = params.get('window') === 'display' || (typeof location !== 'undefined' && location.pathname.endsWith('/remote.html'));
     if (ptu && shownElsewhere) void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
   }
+  // `&alerts=sound` (or `muted`): "In app + sound" with one own sound for critical alerts, a rule
+  // and a Game.log event with their own sound (docs/plans/specs/alert-sounds.md).
+  const alertsParam = params.get('alerts');
+  if (alertsParam === 'sound' || alertsParam === 'muted') {
+    void (async () => {
+      const lib = (await telemetry.handlers.telemetry_sound_import({})) as T.TelemetrySoundLibrary;
+      const file = lib.files[0]!.id;
+      const base = (telemetry.handlers.telemetry_alerts({}) as T.TelemetryAlerts).settings;
+      await telemetry.handlers.telemetry_alerts_configure({
+        req: {
+          ...base,
+          notifications: 'in_app_sound',
+          sounds: {
+            ...base.sounds,
+            critical: { kind: 'file', file },
+            rules: { g_load: { kind: 'tone_speech', tone: 'siren' } },
+            events: { qt_route: { kind: 'tone', tone: 'rise' } },
+            volume: 80,
+            muted: alertsParam === 'muted',
+          },
+        },
+      });
+    })();
+  }
 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
   // synthetic stream is never shared. `&relay=sharing` shows the Rust sample of a host sharing,
@@ -2020,6 +2044,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // One mock per page: no other window changes its status.
     async onTelemetryStatus() {
+      return () => {};
+    },
+    async onTelemetryAlerts() {
       return () => {};
     },
     async onTelemetryDisplay(cb) {

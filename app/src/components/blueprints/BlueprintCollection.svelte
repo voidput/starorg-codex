@@ -19,6 +19,7 @@
   import BlueprintHead from './BlueprintHead.svelte';
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
+  import AddedChip from './AddedChip.svelte';
   import { kindLabel, makerLabel, type FinderPrefs, type Group } from '@/lib/bpfinder';
   import { awardTag, missionsOf, ownState, pct, shownRoute, tallyText, type BpView, type FinderCtx, type Progress } from '@/lib/bpviews';
   import { readCollapsed, withCollapsed, writeCollapsed } from '@/lib/collapse';
@@ -197,7 +198,9 @@
             >
               <span class="absolute top-2.5 left-2.5"><OwnMark state={st === 'maybe' ? 'none' : st} /></span>
               <span class="truncate text-[13px] font-semibold"><Hl text={r.name} q={ctx.search} /></span>
-              <span class="text-muted-foreground truncate text-[11.5px]"><Hl text={spec(r) || kindLabel(r.kind)} q={ctx.search} /></span>
+              <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11.5px]"
+                ><span class="truncate"><Hl text={spec(r) || kindLabel(r.kind)} q={ctx.search} /></span><AddedChip added={r.added} compact class="h-4 px-1.5 text-[10.5px]" /></span
+              >
               <span class="mt-1 flex min-w-0 items-center gap-1.5">
                 {#if st === 'maybe'}<OwnMark state="maybe" />{/if}
                 <AwardBadge tone={tag.tone} label={tag.label} hint={tag.hint} />

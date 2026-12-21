@@ -16,6 +16,13 @@ export const TELEMETRY_EVENT = 'telemetry';
  */
 export const TELEMETRY_STATUS_EVENT = 'telemetry-status';
 
+/**
+ * Event name of a change of the alert settings made by one window's command (configure, mute, a
+ * deleted sound): the other windows read them again, so who plays and Mute agree at once
+ * (`TELEMETRY_ALERTS_EVENT` in contract/telemetry.rs; payload `TelemetryStatusEvent`).
+ */
+export const TELEMETRY_ALERTS_EVENT = 'telemetry-alerts';
+
 /** `TELEMETRY_STATUS_EVENT`'s payload: the label of the window whose command changed it. */
 export interface TelemetryStatusEvent {
   from: string;
@@ -1019,13 +1026,103 @@ export interface TelemetryAlert {
   rule: string;
   severity: AlertSeverity;
   text: string;
-  /** Set only with "In app + sound" and speech on. */
+  /** The words its sound plan speaks (mirrors `plan.speech`). */
   speech: string | null;
-  /** Tone id (info | warn | critical), set only with "In app + sound". */
+  /** The tone its sound plan plays (mirrors `plan.tone`). */
   sound: string | null;
   value: number | null;
   at_ms: number;
   test: boolean;
+  /** What to play, resolved on the PC from the user's sound choices; null: silent, or "In app + sound" is off. */
+  plan: TelemetrySoundPlan | null;
+  /** A Game.log event's sound (rule `event:<kind>`): no toast, no Alerts panel entry. */
+  sound_only: boolean;
+}
+
+/** One alert's sound (starorg_core::telemetry::sounds::SoundPlan): empty parts play nothing. */
+export interface TelemetrySoundPlan {
+  /** A built-in tone id. */
+  tone: string | null;
+  /** Words to speak, after the tone. */
+  speech: string | null;
+  /** A sound library id. */
+  file: string | null;
+  /** The severity's tone, played when the file cannot be read or decoded. */
+  fallback_tone: string;
+}
+
+/** What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>). */
+export type TelemetrySoundChoice = { kind: 'silent' } | { kind: 'speech' } | { kind: 'tone'; tone: string } | { kind: 'tone_speech'; tone: string } | { kind: 'file'; file: string };
+
+/** Sound choices and this PC's playback preferences (docs/plans/specs/alert-sounds.md). */
+export interface TelemetrySoundSettings {
+  info: TelemetrySoundChoice;
+  warn: TelemetrySoundChoice;
+  critical: TelemetrySoundChoice;
+  /** A rule's own choice, by rule id (over its severity's). */
+  rules: { [rule: string]: TelemetrySoundChoice };
+  /** A Game.log event kind's choice (silent when absent). */
+  events: { [kind: string]: TelemetrySoundChoice };
+  /** 0-100. */
+  volume: number;
+  /** Tones and sound files, 0-100 of `volume`. */
+  tone_volume: number;
+  /** Spoken callouts, 0-100 of `volume`. */
+  speech_volume: number;
+  /** Nothing plays; toasts and the Alerts panel stay. */
+  muted: boolean;
+  critical_only: boolean;
+  /** The display window plays while it is open, instead of the main window. */
+  display: boolean;
+}
+
+export type TelemetrySoundFormat = 'wav' | 'ogg' | 'mp3';
+
+/** One of the user's own sounds, copied into the app's data folder. */
+export interface TelemetrySoundFile {
+  /** First 16 hex digits of the SHA-256. */
+  id: string;
+  name: string;
+  format: TelemetrySoundFormat;
+  bytes: number;
+  duration_ms: number;
+  sha256: string;
+}
+
+export interface TelemetrySoundLibrary {
+  files: TelemetrySoundFile[];
+  max_files: number;
+  max_bytes: number;
+  max_duration_ms: number;
+  /** The folder they are kept in. */
+  path: string;
+}
+
+export interface TelemetrySoundRef {
+  id: string;
+}
+
+export interface TelemetrySoundRename {
+  id: string;
+  name: string;
+}
+
+/** `telemetry_alerts_mute`: the quick Mute's new state (nothing else changes). */
+export interface TelemetryAlertsMute {
+  muted: boolean;
+}
+
+export interface TelemetrySoundData {
+  id: string;
+  mime: string;
+  /** Base64. */
+  data: string;
+}
+
+/** A Game.log event kind with a sound of its own (silent unless chosen). */
+export interface TelemetryEventSoundKind {
+  kind: string;
+  label: string;
 }
 
 /** The user's change to a default rule; null keeps the default. */
@@ -1038,9 +1135,9 @@ export interface TelemetryRuleOverride {
 
 export interface TelemetryAlertSettings {
   notifications: TelemetryNotifications;
-  /** Spoken callouts (this computer's own voices only); counts only with in_app_sound. */
-  speech: boolean;
   overrides: { [rule: string]: TelemetryRuleOverride };
+  /** Count only with in_app_sound. */
+  sounds: TelemetrySoundSettings;
 }
 
 export interface TelemetryAlertRule {
@@ -1080,6 +1177,10 @@ export interface TelemetryAlerts {
   active: string[];
   /** Saved overrides that no longer fit (skipped). */
   warnings: string[];
+  /** The built-in tone ids, in menu order. */
+  tones: string[];
+  /** The Game.log events that can have a sound of their own. */
+  event_sounds: TelemetryEventSoundKind[];
 }
 
 export interface TelemetryAlertTestRequest {
@@ -1190,7 +1291,13 @@ export interface TelemetryCommandMap {
   telemetry_replay_control: [{ req: TelemetryReplayControl }, TelemetryStatus];
   telemetry_alerts: [Record<string, never>, TelemetryAlerts];
   telemetry_alerts_configure: [{ req: TelemetryAlertSettings }, TelemetryAlerts];
+  telemetry_alerts_mute: [{ req: TelemetryAlertsMute }, TelemetryAlerts];
   telemetry_alert_test: [{ req: TelemetryAlertTestRequest }, TelemetryAlert];
+  telemetry_sounds: [Record<string, never>, TelemetrySoundLibrary];
+  telemetry_sound_import: [Record<string, never>, TelemetrySoundLibrary];
+  telemetry_sound_rename: [{ req: TelemetrySoundRename }, TelemetrySoundLibrary];
+  telemetry_sound_delete: [{ req: TelemetrySoundRef }, TelemetrySoundLibrary];
+  telemetry_sound_data: [{ req: TelemetrySoundRef }, TelemetrySoundData];
   telemetry_gamelog: [Record<string, never>, GameLogView | null];
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
@@ -1226,7 +1333,13 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_replay_control',
   'telemetry_alerts',
   'telemetry_alerts_configure',
+  'telemetry_alerts_mute',
   'telemetry_alert_test',
+  'telemetry_sounds',
+  'telemetry_sound_import',
+  'telemetry_sound_rename',
+  'telemetry_sound_delete',
+  'telemetry_sound_data',
   'telemetry_gamelog',
   'telemetry_people_clear',
   'telemetry_sessions',
@@ -1274,9 +1387,20 @@ export const telemetryApi = {
   replayStart: (name: string) => call('telemetry_replay_start', { req: { name } }),
   replayControl: (req: TelemetryReplayControl) => call('telemetry_replay_control', { req }),
   alerts: () => call('telemetry_alerts', none),
-  /** Notifications, speech and every rule override (a misfit refuses the whole request). */
+  /** Notifications, sounds and every rule override (a misfit refuses the whole request). */
   configureAlerts: (req: TelemetryAlertSettings) => call('telemetry_alerts_configure', { req }),
+  /** The quick Mute: only that switch, from what is saved now (never a window's older copy). */
+  muteAlerts: (muted: boolean) => call('telemetry_alerts_mute', { req: { muted } }),
+  /** A rule id, or `event:<kind>` for a Game.log event's sound. */
   testAlert: (req: TelemetryAlertTestRequest) => call('telemetry_alert_test', { req }),
+  /** The user's own alert sounds (copies in the app's data folder). */
+  sounds: () => call('telemetry_sounds', none),
+  /** Opens the file dialog on the Rust side and copies the pick in (`cancelled` when none). */
+  importSound: () => call('telemetry_sound_import', none),
+  renameSound: (req: TelemetrySoundRename) => call('telemetry_sound_rename', { req }),
+  deleteSound: (id: string) => call('telemetry_sound_delete', { req: { id } }),
+  /** A library sound's bytes by id (base64). */
+  soundData: (id: string) => call('telemetry_sound_data', { req: { id } }),
   /** The Game.log view now (null while the reader does not run). */
   gamelog: () => call('telemetry_gamelog', none),
   /** Forget every person the People panel lists. */

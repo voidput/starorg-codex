@@ -43,8 +43,10 @@ updated: 2026-12-20
 - [[plans/specs/telemetry-display-window|Telemetry display: a second window for the Corsair Xeneon Edge]] ([plain](plans/specs/telemetry-display-window.md))
 - [[plans/specs/telemetry-lan-view|LAN view: Live telemetry on your own phone or tablet]] ([plain](plans/specs/telemetry-lan-view.md))
 - [[plans/specs/telemetry-refinery-atc|Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks]] ([plain](plans/specs/telemetry-refinery-atc.md))
+- [[plans/specs/first-seen-version|Added in: the game version that added a blueprint or mission]] ([plain](plans/specs/first-seen-version.md))
 - [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))
 - [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
+- [[plans/specs/alert-sounds|Alert sounds: per-alert choice, volumes, own files and Game.log event sounds]] ([plain](plans/specs/alert-sounds.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)

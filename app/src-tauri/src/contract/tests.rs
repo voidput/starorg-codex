@@ -526,6 +526,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::TelemetryRecordings,
             StorageAreaId::TelemetrySessions,
             StorageAreaId::TelemetryMissions,
+            StorageAreaId::TelemetrySounds,
             StorageAreaId::Backups,
         ]
     );
@@ -1194,6 +1195,10 @@ fn ts_unions_list_every_variant() {
                 BlueprintKind::MissionItem,
                 BlueprintKind::Other,
             ]),
+        ),
+        (
+            "AddedOrigin",
+            names(&[AddedOrigin::Index, AddedOrigin::Local]),
         ),
         (
             "CharacterMode",

@@ -28,11 +28,37 @@ use crate::telemetry::GameLogSource;
 use starorg_core::apply::Target;
 use starorg_core::config::Config;
 use starorg_core::discovery::Channel;
+use starorg_core::telemetry::sound_library::{self, Library, LibraryError};
 use starorg_core::telemetry::{self as gate, Settings};
 use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
 use starorg_telemetry::client::{LoopbackAddr, Passphrase};
 use starorg_telemetry::schema::{self, CacheKey};
 use std::sync::Arc;
+
+/// The sound file dialog's filter (the content decides, not the extension).
+const SOUND_FILTER: super::FileFilter = super::FileFilter {
+    name: "Sound (WAV, Ogg, MP3)",
+    extensions: &["wav", "ogg", "oga", "opus", "mp3"],
+};
+
+fn sound_err(e: LibraryError) -> AppError {
+    match e {
+        LibraryError::NotFound(m) => err(ErrorCode::NotFound, format!("No sound {m}")),
+        LibraryError::Refused(m) => err(ErrorCode::Invalid, m),
+        LibraryError::Io(e) => io(e),
+    }
+}
+
+/// The library as the settings show it.
+pub(crate) fn sound_view(lib: &Library) -> TelemetrySoundLibrary {
+    TelemetrySoundLibrary {
+        files: lib.list(),
+        max_files: sound_library::MAX_FILES as u32,
+        max_bytes: sound_library::MAX_BYTES,
+        max_duration_ms: sound_library::MAX_DURATION_MS,
+        path: path_text(lib.dir()),
+    }
+}
 
 /// How long the owned blueprints the missions view joins are reused before they are read from
 /// disk again.
@@ -81,6 +107,11 @@ impl RealBackend {
 
     fn telemetry_alert_settings(&self) -> gate::AlertSettings {
         gate::alert_settings(&self.config())
+    }
+
+    /// The user's own alert sounds (`<data>/telemetry/sounds/`).
+    fn sound_library(&self) -> Library {
+        Library::new(starorg_core::storage::telemetry_sounds_dir(self.dirs()))
     }
 
     fn telemetry_channel(f: &Found, ch: &Channel) -> TelemetryChannel {
@@ -790,28 +821,109 @@ impl TelemetryBackend for RealBackend {
         req: TelemetryAlertSettings,
     ) -> CmdResult<TelemetryAlerts> {
         let a = crate::telemetry::alerts_normalize(&req).map_err(|m| err(ErrorCode::Invalid, m))?;
+        let files = self.sound_library().list();
+        if let Some(gone) = a
+            .sounds
+            .files()
+            .find(|id| !files.iter().any(|f| f.id == *id))
+        {
+            return Err(err(
+                ErrorCode::Invalid,
+                format!("The sound {gone} is not in the library (deleted?)."),
+            ));
+        }
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let before = gate::alert_settings(&cfg);
         gate::set_alert_settings(&mut cfg, &a);
         cfg.save(self.dirs()).map_err(io)?;
         self.telemetry.set_alerts(&a);
-        if before.notifications != a.notifications || before.speech != a.speech {
+        if before.notifications != a.notifications {
             self.log(
                 LogLevel::Info,
                 None,
                 None,
-                &format!(
-                    "Live telemetry notifications: {} (speech {})",
-                    a.notifications.as_str(),
-                    if a.speech { "on" } else { "off" }
-                ),
+                &format!("Live telemetry notifications: {}", a.notifications.as_str()),
             );
         }
+        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
+    }
+
+    /// Only the switch, in `config.toml` as saved now (not through `alerts_normalize`: an
+    /// override that a newer rules file skips never blocks Mute).
+    fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let mut a = gate::alert_settings(&cfg);
+        a.sounds.muted = req.muted;
+        gate::set_alert_settings(&mut cfg, &a);
+        cfg.save(self.dirs()).map_err(io)?;
+        self.telemetry.set_alerts(&a);
         Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         crate::telemetry::alert_test(&self.telemetry_alert_settings(), &req.rule)
             .map_err(|(code, m)| err(code, m))
+    }
+
+    fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {
+        Ok(sound_view(&self.sound_library()))
+    }
+
+    fn telemetry_sound_import(&self) -> CmdResult<TelemetrySoundLibrary> {
+        let d = self
+            .cfg
+            .dialogs
+            .get()
+            .ok_or_else(|| err(ErrorCode::Cancelled, "no file chosen"))?;
+        let file = d
+            .pick_file("Add an alert sound (WAV, Ogg or MP3)", SOUND_FILTER)
+            .ok_or_else(|| err(ErrorCode::Cancelled, "no file chosen"))?;
+        let lib = self.sound_library();
+        let f = lib.import(&file, "").map_err(sound_err)?;
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            // No name: it comes from the picked file's name, which may carry a person's.
+            &format!(
+                "Added an alert sound ({} bytes, {} ms)",
+                f.bytes, f.duration_ms
+            ),
+        );
+        Ok(sound_view(&lib))
+    }
+
+    fn telemetry_sound_rename(
+        &self,
+        req: TelemetrySoundRename,
+    ) -> CmdResult<TelemetrySoundLibrary> {
+        let lib = self.sound_library();
+        lib.rename(&req.id, &req.name).map_err(sound_err)?;
+        Ok(sound_view(&lib))
+    }
+
+    fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary> {
+        let lib = self.sound_library();
+        if !lib.delete(&req.id).map_err(sound_err)? {
+            return Err(err(ErrorCode::NotFound, format!("No sound {}", req.id)));
+        }
+        // Every choice that named it falls back, saved, so no alert waits for a gone file.
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let mut a = gate::alert_settings(&cfg);
+        if a.sounds.forget_file(&req.id) {
+            gate::set_alert_settings(&mut cfg, &a);
+            cfg.save(self.dirs()).map_err(io)?;
+            self.telemetry.set_alerts(&a);
+        }
+        Ok(sound_view(&lib))
+    }
+
+    fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData> {
+        let (f, bytes) = self.sound_library().read(&req.id).map_err(sound_err)?;
+        Ok(TelemetrySoundData {
+            id: f.id,
+            mime: f.format.mime().into(),
+            data: starorg_core::assetcache::base64(&bytes),
+        })
     }
 }

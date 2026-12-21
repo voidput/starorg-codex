@@ -367,8 +367,8 @@ each layer comes from.
   (*Guaranteed*, *From a pool*, *By chance*, *No known mission*), each with its count; **Sort**
   (Blueprint, Type, Owned by, Best way to get it, Missions, Maker, Size / grade, ...) and its
   direction (Owned by and Acquired start with the most and the newest); **More filters** for
-  type, maker, size, source, character, missing for, channel (with All channels) and
-  reputation. **Clear filters** clears them (not the mode, the search or the Ownership pick).
+  type, maker, size, source, character, missing for, channel (with All channels),
+  reputation, **New in** and **Mission new in** (below). **Clear filters** clears them (not the mode, the search or the Ownership pick).
   Mode, search, filters, sort and the Plan's list are remembered per channel.
 - **Owned by one, missing for another:** **Owned** with a character picked lists what that
   character owns; add yourself under **Missing for** (More filters) and only what you lack
@@ -424,6 +424,25 @@ each layer comes from.
   until a build's contracts have been read (a local read of the game data) its missions are
   *not known*. **Who owns it** lists the characters (source and since when). In All channels
   every build's missions are listed, each with its channel when not every build has it.
+- **Added in:** a blueprint or mission that a game version added carries a small chip,
+  *Added in 5.0* (*· PTU* while it is on no LIVE build yet, *· removed* once a later build
+  dropped it). What was already in the oldest build known gets no chip in the lists and a
+  muted *4.10 or earlier* in its detail, never "added in" that build. In lists and tiles the chip
+  is short: a dashed outline means PTU only, a struck-through label means removed. The detail
+  spells it out: the first build it was seen in, the first LIVE build (when the builds say so),
+  whether earlier builds were published at all, and where it comes from. A mission's date is
+  its oldest contract's (on LIVE when any of its contracts is, removed only when all are), shown
+  as **Added** among its facts with its first build. **More filters -> New in** keeps the
+  blueprints one game version added; **Mission new in** keeps the blueprints a mission that
+  version added awards, and in the Plan's **Missions** list only those missions (newest
+  versions first in both). The **Added in** sort lists the newest blueprints first (unknown ones
+  last). The data comes from a published index of the game builds (with Settings -> Game ->
+  **Download prebuilt game data** on, refreshed about once a day in the background; the first
+  download shows on the open page within seconds of landing) and, for builds newer than the
+  index or with that switch off, from the builds this app has read on this computer: the builds
+  of its first run (every channel) only count as "or earlier", and builds are compared by
+  version, so reading an older build later never makes something "new". Something neither
+  knows shows no chip. Only these views show it: the game's own text is not changed.
 - **Ownership sources** (the **…** menu; the section below the finder stays open or closed as
   you left it) holds the character for [Owned] tags, Fix owned blueprints, StarOrg Tools and
   Markers in game.
@@ -958,10 +977,44 @@ replay the other's.
 
 **Notifications (alerts)**: a separate choice under Live telemetry, **Off** by default:
 **Off**, **In app** (a toast and the screen's **Alerts** panel, silent) or **In app + sound**
-(also a short tone the app makes itself). Choosing Metrics never turns them on. With sound,
-**Spoken callouts** is one more switch, off by default: it speaks a short callout with your
-computer's own voices only, and says so when it finds none. Alerts are checked only while the
-Live telemetry screen is open and reading. The rules (after sc-telemetry): boost low and
+(also a sound, chosen under **Sounds**). Choosing Metrics never turns them on. Alerts are
+checked only while the Live telemetry screen is open and reading.
+
+**Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)):
+
+- **What plays.** Each severity (Info, Warning, Critical) has a sound: *Silent*, one of ten
+  tones the app makes itself, *Spoken callout*, a tone then the callout, or one of **your
+  sounds**. A rule can have its own (its **Sound** under **Rules**); **Default** on the rule
+  goes back to the severity's. **Test** plays exactly what the alert would. Spoken callouts use
+  your computer's own voices only, and the part says so when it finds none. Before this
+  change, the same alerts made the same sounds: an old **Spoken callouts** switch became *tone
+  then spoken* on each severity.
+- **Volume on this PC**: Volume, then Tones and own sounds and Spoken callouts as a share of it.
+  **Mute** (also a **Mute sounds** / **Unmute sounds** button on the Live telemetry page and
+  the display window's bar; either one mutes both windows at once) and **Critical alerts
+  only** silence sound only; toasts and the Alerts panel still show. One alert plays at a
+  time, for as long as it really lasts; a critical one cuts in, and Mute stops at once
+  whatever is playing or about to be spoken.
+- **Your sounds**: **Add a sound file…** takes a WAV, Ogg or MP3 of up to 2 MB and 10 seconds
+  (32 at most; when full, the part says so). The app copies it into its own data folder
+  (Storage lists it as *Live telemetry alert sounds*) and plays only that copy, so moving the
+  original changes nothing. A sound never plays longer than 10 seconds, whatever its file
+  says. Rename or
+  delete them there; alerts that used a deleted sound go back to their default. A sound that
+  cannot play plays its severity's tone instead, with a note. On Linux, WAV, Ogg and MP3 need
+  GStreamer's plugins ([linux](linux.md)).
+- **Game.log events**: with Read Game.log events on, events no rule watches (game started,
+  back at the menu, loading screen closed, disconnected, ships nearby, quantum route set,
+  vehicle released or destroyed, spawned, respawned) can each have a sound. All are silent
+  until you pick one, play at most once a second per kind, and never for lines from before
+  the stream started or lines without a time.
+- **Play sounds in the display window**: while the display window is open, it plays the
+  sounds and the main window stays silent; closed, the main window plays them. Never both.
+  Toasts stay in the main window. Until the display has been tapped once (browsers start
+  sound only after a tap), its bar shows **Tap to turn on sound** in place of Mute.
+
+All of these are saved in `config.toml` (`[experimental]`, `telemetry_sound_*`; a value at
+its default is not written). The rules (after sc-telemetry): boost low and
 empty, hydrogen low and critical (only with engines on), quantum fuel low, shields low, a
 shield face down (a face you tuned away does not count), shield emitters lost, hull at 50 % and
 25 %, missile, hit and proximity warnings, oxygen and health low, radiation, unbreathable air
@@ -1198,7 +1251,10 @@ the window, closes it. It is never opened on its own at app start.
   It has no Stop and no channel picker: it follows the channel of the main window (when the
   stream does not read, its cockpit offers Start, which restarts it for both). Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
-  the display. Alerts sound and toast in the main window only.
+  the display. Alerts toast in the main window only; their sounds play here instead with
+  **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
+  has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
+  plays the sounds and has not been tapped yet.
 - **Pages.** **Cockpit**, **Missions** and **Session**: tap a tab, or swipe left and right.
   On a wide window the cockpit is four columns (status, flight, ship, pilot and systems) and
   fits 2560x720 without scrolling; upright it is one column with large numbers. Missions and

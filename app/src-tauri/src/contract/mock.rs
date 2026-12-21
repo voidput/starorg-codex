@@ -2760,7 +2760,10 @@ impl Backend for MockBackend {
                 unreadable: 0,
             });
         }
-        Ok(super::finder::contract(finder::build(&inputs)))
+        Ok(super::finder::contract(
+            finder::build(&inputs),
+            &super::mock_finder::first_seen(),
+        ))
     }
 
     fn import_smart_citizen(&self, req: ImportRequest) -> CmdResult<ImportReport> {
@@ -3613,6 +3616,15 @@ impl MockBackend {
                 usage: Usage { bytes, files },
             },
         );
+        let (bytes, files) = self.mock_sounds_usage();
+        areas.insert(
+            areas.len() - 1,
+            AreaUsage {
+                area: Area::TelemetrySounds,
+                path: super::mock_telemetry::SOUNDS_DIR.into(),
+                usage: Usage { bytes, files },
+            },
+        );
         areas.insert(
             3,
             AreaUsage {
@@ -3635,6 +3647,7 @@ impl MockBackend {
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
+                        | Area::TelemetrySounds
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.bytes)
@@ -3648,6 +3661,7 @@ impl MockBackend {
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
+                        | Area::TelemetrySounds
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.files)

@@ -14,7 +14,8 @@
  *   twice is an error, never a reason to forget the key.
  * - `onTelemetry` reads `GET /api/events` as a stream (fetch, so the request can be signed)
  *   and reconnects after a drop, slower each time up to 10 s.
- * - No jobs, no relay, no other window, no LAN events: those subscriptions never fire.
+ * - No jobs, no relay, no other window, no alert-settings or LAN events: those subscriptions
+ *   never fire.
  */
 import type { Transport } from '../contract/client';
 import type { TelemetryEvent } from '../contract/telemetry';
@@ -196,6 +197,9 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
     async onTelemetryDisplay() {
       return () => {};
     },
+    async onTelemetryAlerts() {
+      return () => {};
+    },
     async onRelay() {
       return () => {};
     },
@@ -221,6 +225,7 @@ export function unpairedTransport(): Transport {
     onTelemetry: none,
     onTelemetryStatus: none,
     onTelemetryDisplay: none,
+    onTelemetryAlerts: none,
     onRelay: none,
     onRelayLink: none,
     onLan: none,

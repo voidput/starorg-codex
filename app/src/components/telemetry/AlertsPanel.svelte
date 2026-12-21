@@ -30,7 +30,7 @@
   <Card.Header>
     <Card.Title id="tele-alerts">Alerts</Card.Title>
     <Card.Description class="text-[12px]">
-      {#if mode === 'off'}Notifications are off.{:else if mode === 'in_app'}Toasts, no sound.{:else}Toasts and a tone{telemetryAlerts.settings?.speech ? ', spoken' : ''}.{/if}
+      {#if mode === 'off'}Notifications are off.{:else if mode === 'in_app'}Toasts, no sound.{:else if telemetryAlerts.settings?.sounds.muted}Toasts; sounds muted.{:else}Toasts and sounds{telemetryAlerts.settings?.sounds.critical_only ? ' (critical only)' : ''}.{/if}
     </Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-2">

@@ -1,0 +1,189 @@
+{
+  "$comment": "Shared cases for the alert sound resolution: starorg_core::telemetry::sounds (Rust) and app/src/lib/soundPlan.ts (TS) must give the same plan. sounds: speech (the old switch), info/warn/critical, rules, events as config.toml choice strings. rule: [id, severity, rules file has a tone, callout, toast text]; event: [kind, text]. Synthetic.",
+  "cases": [
+    {
+      "name": "fresh default: the rule's severity tone",
+      "sounds": {},
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "warn"
+      }
+    },
+    {
+      "name": "migrated speech: tone and callout",
+      "sounds": {
+        "speech": true
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": "Hull half",
+        "file": null,
+        "fallback_tone": "warn"
+      }
+    },
+    {
+      "name": "migrated speech, no callout: tone only",
+      "sounds": {
+        "speech": true
+      },
+      "rule": [
+        "session_dropped",
+        "warn",
+        true,
+        null,
+        "Connection dropped"
+      ],
+      "plan": {
+        "tone": "warn",
+        "speech": null,
+        "file": null,
+        "fallback_tone": "warn"
+      }
+    },
+    {
+      "name": "no tone in the rules file: silent by default",
+      "sounds": {
+        "speech": true
+      },
+      "rule": [
+        "session_join",
+        "info",
+        false,
+        null,
+        "Joined"
+      ],
+      "plan": null
+    },
+    {
+      "name": "own choice on an untoned rule speaks the toast",
+      "sounds": {
+        "rules": {
+          "session_join": "tone_speech:chime"
+        }
+      },
+      "rule": [
+        "session_join",
+        "info",
+        false,
+        null,
+        "Joined"
+      ],
+      "plan": {
+        "tone": "chime",
+        "speech": "Joined",
+        "file": null,
+        "fallback_tone": "info"
+      }
+    },
+    {
+      "name": "spoken alone default speaks the toast",
+      "sounds": {
+        "warn": "speech"
+      },
+      "rule": [
+        "session_dropped",
+        "warn",
+        true,
+        null,
+        "Connection dropped"
+      ],
+      "plan": {
+        "tone": null,
+        "speech": "Connection dropped",
+        "file": null,
+        "fallback_tone": "warn"
+      }
+    },
+    {
+      "name": "own silent wins",
+      "sounds": {
+        "rules": {
+          "hull_half": "silent"
+        }
+      },
+      "rule": [
+        "hull_half",
+        "warn",
+        true,
+        "Hull half",
+        "Hull 50%"
+      ],
+      "plan": null
+    },
+    {
+      "name": "severity file with its fallback",
+      "sounds": {
+        "critical": "file:0123456789abcdef"
+      },
+      "rule": [
+        "hull_critical",
+        "critical",
+        true,
+        "Hull critical",
+        "Hull 20%"
+      ],
+      "plan": {
+        "tone": null,
+        "speech": null,
+        "file": "0123456789abcdef",
+        "fallback_tone": "critical"
+      }
+    },
+    {
+      "name": "event silent by default",
+      "sounds": {},
+      "event": [
+        "qt_route",
+        "Route set"
+      ],
+      "plan": null
+    },
+    {
+      "name": "event chosen",
+      "sounds": {
+        "events": {
+          "qt_route": "tone_speech:rise"
+        }
+      },
+      "event": [
+        "qt_route",
+        "Route set"
+      ],
+      "plan": {
+        "tone": "rise",
+        "speech": "Route set",
+        "file": null,
+        "fallback_tone": "info"
+      }
+    },
+    {
+      "name": "event spoken with no line",
+      "sounds": {
+        "events": {
+          "spawned": "speech"
+        }
+      },
+      "event": [
+        "spawned",
+        " "
+      ],
+      "plan": null
+    }
+  ]
+}

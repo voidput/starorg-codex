@@ -16,7 +16,8 @@
  * its own instance of this store over the one stream. A window's view `release`s the stream
  * when it closes (it stops only when no other window holds it), and a status change made by
  * the other window's command (`telemetry-status`) makes this one read the status again. Only
- * the main window sounds and shows alerts (`quietAlerts` in the display).
+ * the main window shows alerts (`quietAlerts` in the display, which may play their sounds instead:
+ * docs/plans/specs/alert-sounds.md).
  */
 import { api, toContractError } from '@/lib/contract/client';
 import {
@@ -132,7 +133,8 @@ class TelemetryState {
         if (e.frame.snapshot.perf) this.perf = { v: e.frame.snapshot.perf, at: e.frame.received_ms };
         this.count++;
       }
-      if (e.alerts?.length && !this.quietAlerts) telemetryAlerts.take(e.alerts);
+      // The display window takes them quiet: no toast or list, a sound only when it is the one that plays.
+      if (e.alerts?.length) telemetryAlerts.take(e.alerts, this.quietAlerts);
     });
   }
 

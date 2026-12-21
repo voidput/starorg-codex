@@ -11,8 +11,9 @@
    *   (`joinStep`). No Stop and no channel picker: only the cockpit's Start, shown while the
    *   stream does not read, restarts it, for both windows. Its close lets go (Rust does it when
    *   the window is closed without JS running).
-   * - Alerts sound and toast in the main window only (`quietAlerts`); warnings still show in
-   *   the cockpit.
+   * - Alerts toast in the main window only (`quietAlerts`); warnings still show in the cockpit.
+   *   Their sounds play here instead of the main window while "Play sounds in the display
+   *   window" is on (docs/plans/specs/alert-sounds.md); a tap starts audio, the bar has Mute.
    * - Touch: every control 44x44 CSS px at least, 8 px apart; no selection, callout or context
    *   menu on long press; nothing needs hover. Type reads at 16 px and more on the Edge through
    *   the webview zoom Rust sets from the window's size (display.rs `zoom_for`).
@@ -31,9 +32,11 @@
   import type { Appearance } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
 
-  // The main window plays and shows alerts; this one stays quiet.
+  // The main window shows alerts; this one stays quiet, but may play their sounds.
   telemetry.quietAlerts = true;
+  onMount(() => telemetryAlerts.followInDisplay());
 
   function readPage(): DisplayPage {
     try {

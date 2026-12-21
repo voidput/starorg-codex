@@ -64,13 +64,16 @@
 //! generator, its synthetic Game.log and a replay never reach the tap.
 
 use crate::contract::telemetry::{
-    TelemetryActions, TelemetryAlertRule, TelemetryAlerts, TelemetryEvent, TelemetryRecording,
-    TelemetryRefusal, TelemetryReplayState, TelemetrySchemaInfo, TelemetryTriggerResult,
+    TelemetryActions, TelemetryAlertRule, TelemetryAlerts, TelemetryEvent, TelemetryEventSoundKind,
+    TelemetryRecording, TelemetryRefusal, TelemetryReplayState, TelemetrySchemaInfo,
+    TelemetryTriggerResult,
 };
 use crate::contract::types::ChannelRef;
 use crate::telemetry_hub::{self, BridgeHub};
 use starorg_telemetry::alerts::EventInput;
-use starorg_telemetry::alerts::{self, Alert, AlertEngine, AlertSettings, Notifications, Trigger};
+use starorg_telemetry::alerts::{
+    self, Alert, AlertEngine, AlertSettings, Notifications, SoundSettings, Trigger,
+};
 use starorg_telemetry::client::{LoopbackAddr, Passphrase, TelemetryClient};
 use starorg_telemetry::context::{ContextTracker, FrameEvents};
 use starorg_telemetry::frames::{Frame, Snapshot, UI_INTERVAL};
@@ -90,7 +93,7 @@ use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
 use starorg_telemetry::schema::{Schema, SchemaOrigin};
 use starorg_telemetry::trigger::{DANGEROUS, TriggerGate, TriggerableAction};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -377,7 +380,10 @@ const STALE_CHECK: Duration = Duration::from_millis(500);
 struct AlertHub {
     engine: AlertEngine,
     notifications: Notifications,
-    speech: bool,
+    /// The user's sound choices (each alert's [`Alert::plan`]).
+    sounds: SoundSettings,
+    /// When each Game.log event kind last sounded (engine clock, s): one a second at most.
+    event_sounded: HashMap<String, f64>,
     /// Newest first, at most [`RECENT_MAX`].
     recent: VecDeque<Alert>,
     /// The engine's clock.
@@ -389,23 +395,68 @@ impl Default for AlertHub {
         Self {
             engine: AlertEngine::default(),
             notifications: Notifications::Off,
-            speech: false,
+            sounds: SoundSettings::default(),
+            event_sounded: HashMap::new(),
             recent: VecDeque::new(),
             epoch: Instant::now(),
         }
     }
 }
 
-/// Only what the user asked for: no tone without sound, no speech without both.
-fn deliver(mut a: Alert, notifications: Notifications, speech: bool) -> Alert {
-    if notifications != Notifications::InAppSound {
-        a.sound = None;
-        a.speech = None;
-    } else if !speech {
-        a.speech = None;
-    }
+/// Only what the user asked for: no sound unless "In app + sound", then what the rule's sound
+/// choice says ([`SoundSettings::plan_rule`]; the rules file's tone, `a.sound`, says whether its
+/// severity's default applies). `sound` and `speech` mirror the plan for the bridge.
+fn deliver(mut a: Alert, notifications: Notifications, sounds: &SoundSettings) -> Alert {
+    let plan = if notifications != Notifications::InAppSound {
+        None
+    } else if a.sound_only {
+        sounds.plan_event(a.rule.strip_prefix("event:").unwrap_or(&a.rule), &a.text)
+    } else {
+        sounds.plan_rule(
+            &a.rule,
+            severity_name(a.severity),
+            a.sound.is_some(),
+            a.speech.as_deref(),
+            &a.text,
+        )
+    };
+    a.sound = plan.as_ref().and_then(|p| p.tone.clone());
+    a.speech = plan.as_ref().and_then(|p| p.speech.clone());
+    a.plan = plan;
     a
 }
+
+/// A severity's name as the rules file writes it.
+fn severity_name(s: alerts::Severity) -> &'static str {
+    match s {
+        alerts::Severity::Info => "info",
+        alerts::Severity::Warn => "warn",
+        alerts::Severity::Critical => "critical",
+    }
+}
+
+/// The plain name of a Game.log event kind with a sound of its own
+/// ([`alerts::EVENT_SOUND_KINDS`]): the Sounds settings row, and what a test or an event
+/// without a line speaks.
+pub fn event_label(kind: &str) -> String {
+    match kind {
+        "log_started" => "Game started",
+        "session_leave" => "Back at the main menu",
+        "session_system" => "Loading screen closed",
+        "session_disconnect" => "Disconnected",
+        "nearby_ship" => "Ships nearby",
+        "qt_route" => "Quantum route set",
+        "vehicle_released" => "Left the pilot seat",
+        "vehicle_destroyed" => "Vehicle destroyed nearby",
+        "spawned" => "Spawned",
+        "respawned" => "Respawned",
+        other => other,
+    }
+    .to_string()
+}
+
+/// Least seconds between two sounds of one Game.log event kind (a burst plays once).
+const EVENT_SOUND_GAP_S: f64 = 1.0;
 
 /// A test alert of `rule` with the user's settings, shaped as a real one would be. Refused
 /// while notifications are off.
@@ -420,11 +471,18 @@ pub fn alert_test(
             "Turn on Notifications under Settings -> Advanced -> Experimental first.".into(),
         ));
     }
+    if let Some(kind) = rule.strip_prefix("event:") {
+        if !alerts::EVENT_SOUND_KINDS.contains(&kind) {
+            return Err((ErrorCode::NotFound, format!("No Game.log event {kind}")));
+        }
+        let t = alerts::event_sound(kind, &event_label(kind), now_ms(), true);
+        return Ok(deliver(t, a.notifications, &a.sounds));
+    }
     let (rules, _) = alerts::apply_overrides(&alerts::defaults(), &a.overrides);
     let t = AlertEngine::new(rules)
         .test_alert(rule, now_ms())
         .ok_or_else(|| (ErrorCode::NotFound, format!("No alert rule {rule}")))?;
-    Ok(deliver(t, a.notifications, a.speech))
+    Ok(deliver(t, a.notifications, &a.sounds))
 }
 
 impl AlertHub {
@@ -445,7 +503,7 @@ impl AlertHub {
             .engine
             .evaluate(&f.raw, now, f.received_ms)
             .into_iter()
-            .map(|a| deliver(a, self.notifications, self.speech))
+            .map(|a| deliver(a, self.notifications, &self.sounds))
             .collect();
         for a in &fired {
             self.recent.push_front(a.clone());
@@ -460,17 +518,50 @@ impl AlertHub {
         if self.notifications == Notifications::Off {
             return Vec::new();
         }
-        let fired: Vec<Alert> = self
+        let mut fired: Vec<Alert> = self
             .engine
             .evaluate_event(ev, now, at_ms)
             .into_iter()
-            .map(|a| deliver(a, self.notifications, self.speech))
+            .map(|a| deliver(a, self.notifications, &self.sounds))
             .collect();
         for a in &fired {
             self.recent.push_front(a.clone());
         }
         self.recent.truncate(RECENT_MAX);
+        fired.extend(self.event_sound(ev, now, at_ms));
         fired
+    }
+
+    /// The sound of a Game.log event of a kind no rule watches, when the user gave it one: only
+    /// with "In app + sound", under the event rules' own guard (an event older than
+    /// [`alerts::EVENT_MAX_AGE_S`], of a log read from its start, plays nothing) made stricter:
+    /// a line without a time plays nothing either (its age is unknown), one a second per kind.
+    /// Never kept in the recent list.
+    fn event_sound(&mut self, ev: &EventInput, now: f64, at_ms: u64) -> Option<Alert> {
+        if self.notifications != Notifications::InAppSound
+            || !alerts::EVENT_SOUND_KINDS.contains(&ev.kind.as_str())
+            || !self.sounds.events.contains_key(&ev.kind)
+            || ev.t_s.is_none_or(|t| now - t > alerts::EVENT_MAX_AGE_S)
+            || self
+                .event_sounded
+                .get(&ev.kind)
+                .is_some_and(|t| (now - t).abs() < EVENT_SOUND_GAP_S)
+        {
+            return None;
+        }
+        let text = ev
+            .fields
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .filter(|d| !d.trim().is_empty())
+            .map_or_else(|| event_label(&ev.kind), str::to_string);
+        let a = deliver(
+            alerts::event_sound(&ev.kind, &text, at_ms, false),
+            self.notifications,
+            &self.sounds,
+        );
+        self.event_sounded.insert(ev.kind.clone(), now);
+        a.plan.is_some().then_some(a)
     }
 }
 
@@ -761,6 +852,39 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
             out.overrides.insert(id.clone(), o);
         }
     }
+    let snd = &a.sounds;
+    for (what, c) in [
+        ("info", &snd.info),
+        ("warn", &snd.warn),
+        ("critical", &snd.critical),
+    ] {
+        if !c.is_valid() {
+            errors.push(format!("{what}: no such sound"));
+        }
+    }
+    for (id, c) in &snd.rules {
+        if !defaults.iter().any(|r| &r.id == id) {
+            errors.push(format!("{id}: no such alert rule"));
+        } else if !c.is_valid() {
+            errors.push(format!("{id}: no such sound"));
+        }
+    }
+    for (kind, c) in &snd.events {
+        if !alerts::EVENT_SOUND_KINDS.contains(&kind.as_str()) {
+            errors.push(format!("{kind}: no such Game.log event"));
+        } else if !c.is_valid() {
+            errors.push(format!("{kind}: no such sound"));
+        }
+    }
+    // An event's silent choice is its default: no entry.
+    out.sounds
+        .events
+        .retain(|_, c| *c != alerts::SoundChoice::Silent);
+    for v in [snd.volume, snd.tone_volume, snd.speech_volume] {
+        if v > 100 {
+            errors.push(format!("volume {v}: 0 to 100"));
+        }
+    }
     if errors.is_empty() {
         Ok(out)
     } else {
@@ -834,6 +958,17 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
             Vec::new()
         },
         warnings,
+        tones: starorg_core::telemetry::sounds::TONE_IDS
+            .iter()
+            .map(|t| (*t).to_string())
+            .collect(),
+        event_sounds: alerts::EVENT_SOUND_KINDS
+            .iter()
+            .map(|k| TelemetryEventSoundKind {
+                kind: (*k).to_string(),
+                label: event_label(k),
+            })
+            .collect(),
     }
 }
 
@@ -1065,7 +1200,7 @@ impl TelemetryHost {
         }
         h.engine.set_rules(rules);
         h.notifications = a.notifications;
-        h.speech = a.speech;
+        h.sounds = a.sounds.clone();
         warnings
     }
 
@@ -3396,7 +3531,7 @@ mod tests {
     fn hub(n: Notifications, speech: bool) -> AlertHub {
         AlertHub {
             notifications: n,
-            speech,
+            sounds: SoundSettings::migrated(speech),
             ..AlertHub::default()
         }
     }
@@ -3425,6 +3560,96 @@ mod tests {
         let mut h = hub(Notifications::InAppSound, true);
         let a = crossing(&mut h);
         assert_eq!(a[0].speech.as_deref(), Some("Boost twenty percent"));
+        let p = a[0].plan.as_ref().unwrap();
+        assert_eq!(p.tone.as_deref(), Some("warn"));
+        assert_eq!(p.speech.as_deref(), Some("Boost twenty percent"));
+
+        // A rule's own choice wins over its severity's; silent means no plan at all.
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .rules
+            .insert("boost_low".into(), alerts::SoundChoice::tone("siren"));
+        let a = crossing(&mut h);
+        assert_eq!(a[0].plan.as_ref().unwrap().tone.as_deref(), Some("siren"));
+        h.sounds
+            .rules
+            .insert("boost_low".into(), alerts::SoundChoice::Silent);
+        let mut h2 = AlertHub {
+            notifications: Notifications::InAppSound,
+            sounds: h.sounds.clone(),
+            ..AlertHub::default()
+        };
+        let a = crossing(&mut h2);
+        assert!(a[0].plan.is_none() && a[0].sound.is_none(), "{a:?}");
+        assert_eq!(h2.recent.len(), 1, "silent still lists it");
+    }
+
+    /// A Game.log event of a kind no rule watches sounds only when chosen, only with sound on,
+    /// never from an old line (a log read from its start), once a second, and never joins the
+    /// recent list or the bridge.
+    #[test]
+    fn event_sounds_follow_their_choice_and_the_event_guard() {
+        let ev = |kind: &str, t_s: Option<f64>| EventInput {
+            kind: kind.into(),
+            t_s,
+            fields: serde_json::Map::from_iter([(
+                "detail".to_string(),
+                serde_json::Value::from("Route to Mock Point"),
+            )]),
+        };
+        let mut h = hub(Notifications::InAppSound, false);
+        assert!(
+            h.event(&ev("qt_route", Some(1000.0)), 1000.0, 0).is_empty(),
+            "silent by default"
+        );
+        h.sounds.events.insert(
+            "qt_route".into(),
+            alerts::SoundChoice::ToneSpeech {
+                tone: "rise".into(),
+            },
+        );
+        let a = h.event(&ev("qt_route", Some(1000.0)), 1000.0, 7);
+        let [a] = a.as_slice() else { panic!("{a:?}") };
+        assert!(a.sound_only && a.rule == "event:qt_route");
+        let p = a.plan.as_ref().unwrap();
+        assert_eq!(p.tone.as_deref(), Some("rise"));
+        assert_eq!(p.speech.as_deref(), Some("Route to Mock Point"));
+        assert!(h.recent.is_empty(), "never in the Alerts panel");
+        assert!(
+            h.event(&ev("qt_route", Some(1000.5)), 1000.5, 0).is_empty(),
+            "one a second"
+        );
+        assert_eq!(h.event(&ev("qt_route", Some(1002.0)), 1002.0, 0).len(), 1);
+        assert!(
+            h.event(&ev("qt_route", Some(900.0)), 1010.0, 0).is_empty(),
+            "an old line (a log read from its start) plays nothing"
+        );
+        assert!(
+            h.event(&ev("qt_route", None), 1030.0, 0).is_empty(),
+            "a line without a time (age unknown) plays nothing"
+        );
+        // A kind an alert rule watches sounds through the rule only.
+        h.sounds
+            .events
+            .insert("refinery_done".into(), alerts::SoundChoice::tone("siren"));
+        let r = h.event(&ev("refinery_done", Some(1020.0)), 1020.0, 0);
+        assert!(r.iter().all(|a| !a.sound_only), "{r:?}");
+        let mut quiet = AlertHub {
+            notifications: Notifications::InApp,
+            sounds: h.sounds.clone(),
+            ..AlertHub::default()
+        };
+        assert!(
+            quiet.event(&ev("qt_route", Some(1.0)), 1.0, 0).is_empty(),
+            "In app only: no sound"
+        );
+        let bridge = BridgeHub::default();
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .events
+            .insert("spawned".into(), alerts::SoundChoice::Speech);
+        bridge.push_alerts(&h.event(&ev("spawned", None), 5.0, 0));
+        assert_eq!(bridge.alert_last_id(), 0, "the bridge serves alerts only");
     }
 
     #[test]
@@ -3603,5 +3828,17 @@ mod tests {
             Some("warn")
         );
         assert!(alert_test(&a, "nope").is_err());
+        // An event's test plays its choice (nothing while silent).
+        assert!(alert_test(&a, "event:qt_route").unwrap().plan.is_none());
+        a.sounds
+            .events
+            .insert("qt_route".into(), alerts::SoundChoice::Speech);
+        let t = alert_test(&a, "event:qt_route").unwrap();
+        assert!(t.sound_only && t.test);
+        assert_eq!(
+            t.plan.unwrap().speech.as_deref(),
+            Some("TEST: Quantum route set")
+        );
+        assert!(alert_test(&a, "event:zone").is_err(), "a rule watches it");
     }
 }

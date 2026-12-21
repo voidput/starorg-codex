@@ -1187,3 +1187,85 @@ fn refinery_done_toasts_the_station_from_a_game_log_notice() {
             .is_empty()
     );
 }
+
+/// Every Game.log event kind sounds once at most: through its alert rule when one watches it,
+/// else through its own event sound (docs/plans/specs/alert-sounds.md).
+#[test]
+fn event_sound_kinds_are_every_unwatched_log_event() {
+    use crate::gamelog::EventKind as K;
+    // Exhaustive: a new kind fails to compile here until it is sorted in.
+    let all = [
+        K::LogStarted,
+        K::SessionJoin,
+        K::SessionShardChange,
+        K::SessionLeave,
+        K::SessionSystem,
+        K::SessionQueue,
+        K::SessionHubDown,
+        K::SessionHubUp,
+        K::SessionDisconnect,
+        K::SessionDropped,
+        K::NearbyShip,
+        K::QtRoute,
+        K::QtArrived,
+        K::Zone,
+        K::VehicleReleased,
+        K::VehicleDestroyed,
+        K::CorpseItems,
+        K::Spawned,
+        K::Respawned,
+        K::RefineryDone,
+    ];
+    match all[0] {
+        K::LogStarted
+        | K::SessionJoin
+        | K::SessionShardChange
+        | K::SessionLeave
+        | K::SessionSystem
+        | K::SessionQueue
+        | K::SessionHubDown
+        | K::SessionHubUp
+        | K::SessionDisconnect
+        | K::SessionDropped
+        | K::NearbyShip
+        | K::QtRoute
+        | K::QtArrived
+        | K::Zone
+        | K::VehicleReleased
+        | K::VehicleDestroyed
+        | K::CorpseItems
+        | K::Spawned
+        | K::Respawned
+        | K::RefineryDone => {}
+    }
+    let watched: HashSet<String> = defaults()
+        .iter()
+        .filter_map(|r| match &r.trigger {
+            Trigger::Event { event, .. } => Some(event.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let mut unwatched: Vec<String> = all
+        .iter()
+        .map(|k| {
+            serde_json::to_value(k)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .filter(|k| !watched.contains(k))
+        .collect();
+    unwatched.sort();
+    let mut kinds: Vec<String> = EVENT_SOUND_KINDS.iter().map(|k| (*k).to_owned()).collect();
+    kinds.sort();
+    assert_eq!(kinds, unwatched);
+    assert!(
+        watched.contains("refinery_done"),
+        "refinery sounds as its rule"
+    );
+    let a = event_sound("qt_route", &"x".repeat(500), 5, false);
+    assert!(a.sound_only && a.plan.is_none() && a.text.chars().count() == TEXT_MAX);
+    assert_eq!(a.rule, "event:qt_route");
+}
