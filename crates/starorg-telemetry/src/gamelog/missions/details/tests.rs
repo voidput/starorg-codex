@@ -95,11 +95,12 @@ fn details_from_game_data() {
         .iter()
         .map(|r| (r.faction.as_str(), r.amount))
         .collect();
+    // Record name order, not size: the order MISSION DETAILS uses.
     assert_eq!(
         rep,
         [
-            ("factionreputation_test_big", 400.0),
-            ("factionreputation_test_small", 10.0)
+            ("factionreputation_test_small", 10.0),
+            ("factionreputation_test_big", 400.0)
         ]
     );
     assert!(!d.reputation[0].label.is_empty());
@@ -107,6 +108,35 @@ fn details_from_game_data() {
     assert_eq!(d.systems, ["Stanton"]);
     assert_eq!(d.item_rewards, 2);
     assert_eq!(ix.counts(), (1, 0));
+}
+
+#[test]
+fn reputation_rows_follow_the_mission_details_rule() {
+    // Company before guild in the record, a second (scope) entry for the company, and a
+    // rival's loss larger than any gain.
+    let mut c = contract("Board_Test_01");
+    c.reputation = vec![
+        rep("factionreputation_rival_syn", -9000.0, true),
+        rep("factionreputation_lawful_synco", 175.0, true),
+        rep("factionreputation_guild_synthetic", 150.0, true),
+        rep("factionreputation_lawful_synco", 400.0, true),
+    ];
+    let ix = MissionsIndex::build(&gd(vec![c]), None);
+    let d = ix.details_for("Board_Test_01").expect("details");
+    let rep: Vec<(&str, f64)> = d
+        .reputation
+        .iter()
+        .map(|r| (r.faction.as_str(), r.amount))
+        .collect();
+    // One row per faction (its first gain), guild first, the loss last.
+    assert_eq!(
+        rep,
+        [
+            ("factionreputation_guild_synthetic", 150.0),
+            ("factionreputation_lawful_synco", 175.0),
+            ("factionreputation_rival_syn", -9000.0)
+        ]
+    );
 }
 
 #[test]
