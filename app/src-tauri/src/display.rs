@@ -10,9 +10,12 @@
 //!   on the Edge. Settings -> Interface size stays the main window's.
 //! - Size, position, fullscreen and monitor come from the display's own last state (the webview
 //!   keeps them; the app has no window-state store). [`sanitize`] clamps the size, keeps a
-//!   position only on a current monitor, and restores fullscreen only on the monitor of that
-//!   name: never on an unknown one, where it could cover the game. Wayland gives a client no
-//!   position: there it opens windowed at the saved size.
+//!   position only on a current monitor, and restores fullscreen only where the window can be
+//!   put on the monitor it was on: a monitor of that name, the only one of that name (on Linux
+//!   the name is the model, so two alike are told apart by nothing), and not under Wayland,
+//!   where a client cannot place a window and the compositor would pick the output (it could
+//!   be the game's). Otherwise it opens windowed at the saved size. A window never moved opens
+//!   at [`DEFAULT_SIZE`], smaller on a small screen ([`default_size`]).
 //! - Its live data is the main window's: the stream's events go to every window. It holds the
 //!   stream while open; a closed window runs no JS, so [`on_window_event`] releases its hold.
 //! - The main window closed for real closes it too (the app exits as before); hidden to the
@@ -30,8 +33,10 @@ pub const DISPLAY_EVENT: &str = "telemetry-display";
 /// The page it loads (main.ts picks the display's root by the query).
 pub const DISPLAY_URL: &str = "index.html?window=display";
 pub const DISPLAY_TITLE: &str = "StarOrg Codex telemetry display";
-/// Default inner size (logical px): a quarter of the Edge, for a window that was never moved.
-pub const DEFAULT_SIZE: (f64, f64) = (1280.0, 360.0);
+/// Default inner size (logical px), for a window that was never moved: three quarters of the
+/// Edge, where the cockpit fits without scrolling ([`default_size`] makes it smaller on a
+/// small screen).
+pub const DEFAULT_SIZE: (f64, f64) = (1920.0, 540.0);
 pub const MIN_SIZE: (f64, f64) = (640.0, 240.0);
 pub const MAX_SIZE: (f64, f64) = (7680.0, 4320.0);
 const MAIN_LABEL: &str = "main";
@@ -46,7 +51,7 @@ pub struct DisplayOpenRequest {
     pub x: Option<f64>,
     pub y: Option<f64>,
     pub fullscreen: bool,
-    /// The monitor's name as the OS reports it.
+    /// The monitor's name as Tauri reports it (on Linux its model, not its connector).
     pub monitor: Option<String>,
 }
 
@@ -91,22 +96,51 @@ fn size(v: Option<f64>, default: f64, min: f64, max: f64) -> f64 {
     }
 }
 
-/// The saved state made safe for the monitors there are now.
-pub fn sanitize(req: &DisplayOpenRequest, monitors: &[MonitorRect]) -> Placement {
-    let width = size(req.width, DEFAULT_SIZE.0, MIN_SIZE.0, MAX_SIZE.0);
-    let height = size(req.height, DEFAULT_SIZE.1, MIN_SIZE.1, MAX_SIZE.1);
+/// [`DEFAULT_SIZE`] on a screen of this logical size: at most nine tenths of its width, in the
+/// Edge's 32:9, never under [`MIN_SIZE`]. Unknown screen: [`DEFAULT_SIZE`].
+pub fn default_size(screen: Option<(f64, f64)>) -> (f64, f64) {
+    let Some((w, _)) = screen.filter(|(w, h)| w.is_finite() && h.is_finite() && *w > 0.0) else {
+        return DEFAULT_SIZE;
+    };
+    let width = (w * 0.9).floor().clamp(MIN_SIZE.0, DEFAULT_SIZE.0);
+    let height = (width * 9.0 / 32.0).round().max(MIN_SIZE.1);
+    (width, height)
+}
+
+/// The saved state made safe for the monitors there are now. `can_place`: the window system
+/// lets the app put a window on a monitor (false under Wayland). `default`: the size of a
+/// window never moved ([`default_size`]).
+pub fn sanitize(
+    req: &DisplayOpenRequest,
+    monitors: &[MonitorRect],
+    can_place: bool,
+    default: (f64, f64),
+) -> Placement {
+    let width = size(req.width, default.0, MIN_SIZE.0, MAX_SIZE.0);
+    let height = size(req.height, default.1, MIN_SIZE.1, MAX_SIZE.1);
     let position = match (req.x, req.y) {
         (Some(x), Some(y))
-            if x.is_finite() && y.is_finite() && monitors.iter().any(|m| m.contains(x, y)) =>
+            if can_place
+                && x.is_finite()
+                && y.is_finite()
+                && monitors.iter().any(|m| m.contains(x, y)) =>
         {
             Some((x.round(), y.round()))
         }
         _ => None,
     };
-    let fullscreen_on = match (&req.monitor, req.fullscreen) {
-        (Some(name), true) => monitors
+    let named = |name: &str| {
+        let mut it = monitors
             .iter()
-            .position(|m| m.name.as_deref() == Some(name.as_str())),
+            .enumerate()
+            .filter(|(_, m)| m.name.as_deref() == Some(name));
+        match (it.next(), it.next()) {
+            (Some((i, _)), None) => Some(i),
+            _ => None,
+        }
+    };
+    let fullscreen_on = match (&req.monitor, req.fullscreen && can_place) {
+        (Some(name), true) => named(name),
         _ => None,
     };
     Placement {
@@ -180,7 +214,12 @@ pub fn open<R: tauri::Runtime>(
     }
     let mons = monitors(app);
     let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
-    let p = sanitize(req, &rects);
+    let screen = app.primary_monitor().ok().flatten().map(|m| {
+        let s = m.size().to_logical::<f64>(m.scale_factor());
+        (s.width, s.height)
+    });
+    let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
+    let p = sanitize(req, &rects, can_place, default_size(screen));
     let mut b = tauri::WebviewWindowBuilder::new(
         app,
         DISPLAY_LABEL,
@@ -239,24 +278,46 @@ pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     });
 }
 
+/// What [`on_window_event`] does for a window event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reaction {
+    /// The display was resized or moved to another scale: zoom again.
+    Zoom,
+    /// The display closed: let go of the stream.
+    Release,
+    /// The main window closed for real: close the display too.
+    CloseDisplay,
+    Nothing,
+}
+
+/// The reaction to event `e` of the window `label`.
+pub fn reaction(label: &str, e: &tauri::WindowEvent) -> Reaction {
+    match (label, e) {
+        (
+            DISPLAY_LABEL,
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. },
+        ) => Reaction::Zoom,
+        (DISPLAY_LABEL, tauri::WindowEvent::Destroyed) => Reaction::Release,
+        (MAIN_LABEL, tauri::WindowEvent::Destroyed) => Reaction::CloseDisplay,
+        _ => Reaction::Nothing,
+    }
+}
+
 /// `tauri::Builder::on_window_event` for the display (zoom, release) and for the main window
 /// (a real close closes the display too).
 pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::WindowEvent) {
     let app = w.app_handle();
-    match (w.label(), e) {
-        (
-            DISPLAY_LABEL,
-            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. },
-        ) => {
+    match reaction(w.label(), e) {
+        Reaction::Zoom => {
             if let Some(wv) = app.get_webview_window(DISPLAY_LABEL) {
                 apply_zoom(&wv);
             }
         }
-        (DISPLAY_LABEL, tauri::WindowEvent::Destroyed) => released(app),
-        (MAIN_LABEL, tauri::WindowEvent::Destroyed) => {
+        Reaction::Release => released(app),
+        Reaction::CloseDisplay => {
             close(app);
         }
-        _ => {}
+        Reaction::Nothing => {}
     }
 }
 
@@ -304,18 +365,88 @@ mod tests {
             fullscreen: true,
             monitor: Some("MOCK-EDGE".into()),
         };
-        let p = sanitize(&saved, &desk());
+        let p = sanitize(&saved, &desk(), true, DEFAULT_SIZE);
         assert_eq!((p.width, p.height), (2560.0, 720.0));
         assert_eq!(p.position, Some((0.0, 1440.0)));
         assert_eq!(p.fullscreen_on, Some(1));
         // The Edge unplugged: no position there, and never fullscreen on another monitor.
-        let p = sanitize(&saved, &desk()[..1]);
+        let p = sanitize(&saved, &desk()[..1], true, DEFAULT_SIZE);
         assert_eq!(p.position, None, "off-screen: centred");
         assert_eq!(p.fullscreen_on, None);
         // Nothing saved: the default size, centred, windowed.
-        let p = sanitize(&DisplayOpenRequest::default(), &desk());
+        let p = sanitize(&DisplayOpenRequest::default(), &desk(), true, DEFAULT_SIZE);
         assert_eq!((p.width, p.height), DEFAULT_SIZE);
         assert_eq!((p.position, p.fullscreen_on), (None, None));
+    }
+
+    #[test]
+    fn never_fullscreen_where_the_window_cannot_be_put_on_its_monitor() {
+        let saved = DisplayOpenRequest {
+            width: Some(2560.0),
+            height: Some(720.0),
+            x: Some(0.0),
+            y: Some(1440.0),
+            fullscreen: true,
+            monitor: Some("MOCK-EDGE".into()),
+        };
+        // Wayland: the compositor picks the output, maybe the game's. Windowed, saved size.
+        let p = sanitize(&saved, &desk(), false, DEFAULT_SIZE);
+        assert_eq!(p.fullscreen_on, None, "no fullscreen under Wayland");
+        assert_eq!(p.position, None, "no position under Wayland");
+        assert_eq!((p.width, p.height), (2560.0, 720.0));
+        // Two monitors of one name (Linux names a monitor by its model): which one is unknown.
+        let mut twins = desk();
+        twins[0].name = Some("MOCK-EDGE".into());
+        let p = sanitize(&saved, &twins, true, DEFAULT_SIZE);
+        assert_eq!(p.fullscreen_on, None, "two alike: never fullscreen");
+        assert_eq!(p.position, Some((0.0, 1440.0)), "the position still holds");
+    }
+
+    #[test]
+    fn a_new_window_fits_a_small_screen() {
+        assert_eq!(default_size(None), DEFAULT_SIZE);
+        assert_eq!(default_size(Some((2560.0, 1440.0))), DEFAULT_SIZE);
+        assert_eq!(default_size(Some((1920.0, 1080.0))), (1728.0, 486.0));
+        assert_eq!(default_size(Some((1280.0, 720.0))), (1152.0, 324.0));
+        assert_eq!(
+            default_size(Some((600.0, 400.0))),
+            MIN_SIZE,
+            "never below the minimum"
+        );
+        assert_eq!(default_size(Some((f64::NAN, 1.0))), DEFAULT_SIZE);
+        let p = sanitize(
+            &DisplayOpenRequest::default(),
+            &desk(),
+            true,
+            default_size(Some((1280.0, 720.0))),
+        );
+        assert_eq!((p.width, p.height), (1152.0, 324.0));
+    }
+
+    #[test]
+    fn window_events_zoom_release_and_close() {
+        use tauri::WindowEvent as E;
+        let resized = E::Resized(tauri::PhysicalSize::new(2560, 720));
+        assert_eq!(reaction(DISPLAY_LABEL, &resized), Reaction::Zoom);
+        assert_eq!(reaction(DISPLAY_LABEL, &E::Destroyed), Reaction::Release);
+        assert_eq!(reaction(MAIN_LABEL, &E::Destroyed), Reaction::CloseDisplay);
+        assert_eq!(reaction(MAIN_LABEL, &resized), Reaction::Nothing);
+        assert_eq!(reaction("other", &E::Destroyed), Reaction::Nothing);
+    }
+
+    #[test]
+    fn the_edge_reads_alike_at_any_os_scale() {
+        // Device px per CSS px = zoom x OS scale: the Edge's physical 720 px short side over
+        // 480, whatever scale the OS gives it (the 11.5 px labels reach 17.25 device px).
+        for sf in [1.0, 1.25, 1.5] {
+            let (w, h) = (2560.0 / sf, 720.0 / sf);
+            let device = zoom_for(w, h) * sf;
+            assert!((device - 1.5).abs() < 0.04, "scale {sf}: {device}");
+            assert!(
+                (zoom_for(h, w) * sf - 1.5).abs() < 0.04,
+                "upright, scale {sf}"
+            );
+        }
     }
 
     #[test]
@@ -330,6 +461,8 @@ mod tests {
                 monitor: None,
             },
             &desk(),
+            true,
+            DEFAULT_SIZE,
         );
         assert_eq!((p.width, p.height), (MIN_SIZE.0, MAX_SIZE.1));
         assert_eq!(p.position, None);
@@ -344,6 +477,8 @@ mod tests {
                 monitor: Some("MOCK-EDGE".into()),
             },
             &desk(),
+            true,
+            DEFAULT_SIZE,
         );
         assert_eq!((p.width, p.height), DEFAULT_SIZE);
         assert_eq!(p.position, None, "half a position is none (Wayland)");
