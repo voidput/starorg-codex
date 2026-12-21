@@ -156,8 +156,9 @@ test('awayShown: the setup hero wins with an action or a problem; closed only re
   assert.equal(awayShown('menu', { phase: 'on_foot', hero: null, inShip: false }), true);
   assert.equal(awayShown('loading', { phase: 'in_ship', hero: null, inShip: true }), false, 'not over a ship');
   assert.equal(awayShown(null, at('waiting', 'set')), false);
-  const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
-  assert.match(screen, /!awayShown\(k, \{ phase, hero, inShip \}\)\) return null/);
+  // The Live screen and the telemetry display share this rule (createTelemetryView).
+  const view = readFileSync(new URL('../src/lib/stores/telemetryView.svelte.ts', import.meta.url), 'utf8');
+  assert.match(view, /!awayShown\(k, \{ phase, hero, inShip \}\)\) return null/);
 });
 
 test('the away block: "unknown" without data, never 0; the last session only when known', () => {
@@ -207,10 +208,13 @@ test('the away block\'s completed count follows the run history: read again on a
   assert.notEqual(historyReadKey(4, null), historyReadKey(4, 'closed'));
   assert.equal(historyReadKey(4, 'menu'), historyReadKey(4, 'closed'));
   // The screen reads it with that key, not once on open, and the stats panel hands back the completed count.
+  // (createTelemetryView, shared by the Live screen and the telemetry display).
   const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
-  assert.match(screen, /historyReadKey\(missionsRev, awayKind\)/);
+  const view = readFileSync(new URL('../src/lib/stores/telemetryView.svelte.ts', import.meta.url), 'utf8');
+  assert.match(view, /historyReadKey\(missionsRev, awayKind\)/);
   assert.match(screen, /savedComplete = c\.complete/);
   assert.doesNotMatch(screen, /onMount\(\(\) => \{[^}]*missionHistory/s);
+  assert.doesNotMatch(view, /onMount\(\(\) => \{[^}]*missionHistory/s);
   const panel = readFileSync(new URL('../src/components/telemetry/MissionStatsPanel.svelte', import.meta.url), 'utf8');
   assert.match(panel, /onruns\?\.\(historyCounts\(h\)\)/);
 });

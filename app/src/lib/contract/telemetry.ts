@@ -9,6 +9,36 @@ import type { ChannelRef } from './types';
 
 /** Event name of `TelemetryEvent`. */
 export const TELEMETRY_EVENT = 'telemetry';
+/**
+ * Event name of a status change made by one window's command (start, stop, release, replay,
+ * configure, record): the other windows read the status again (`TELEMETRY_STATUS_EVENT` in
+ * contract/telemetry.rs).
+ */
+export const TELEMETRY_STATUS_EVENT = 'telemetry-status';
+
+/** `TELEMETRY_STATUS_EVENT`'s payload: the label of the window whose command changed it. */
+export interface TelemetryStatusEvent {
+  from: string;
+}
+
+/**
+ * `telemetry_display_open`: the telemetry display window's last state, as it saved it
+ * (display.rs `DisplayOpenRequest`). Size in logical px, position in physical px (null where
+ * the OS gives none, as on Wayland).
+ */
+export interface DisplayOpenRequest {
+  width: number | null;
+  height: number | null;
+  x: number | null;
+  y: number | null;
+  fullscreen: boolean;
+  monitor: string | null;
+}
+
+/** Whether the telemetry display window is open (also the `telemetry-display` event's payload). */
+export interface DisplayStatus {
+  open: boolean;
+}
 
 export interface TelemetrySettings {
   enabled: boolean;
@@ -663,7 +693,7 @@ export interface ContractDetails {
   respawn_min: MinutesRange | null;
   crime_stat: { min: number; max: number } | null;
   min_standing: { name: string; label: string | null; min_reputation: number | null } | null;
-  /** At most 3, largest first. */
+  /** At most 3, one per faction: gains before losses, guilds first, then record name. */
   reputation: { faction: string; label: string; amount: number }[];
   once_only: boolean;
   systems: string[];
@@ -1179,6 +1209,10 @@ export interface TelemetryCommandMap {
   telemetry_bridge_status: [Record<string, never>, TelemetryBridgeStatus];
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
+  telemetry_release: [Record<string, never>, TelemetryStatus];
+  telemetry_display_open: [{ req: DisplayOpenRequest }, DisplayStatus];
+  telemetry_display_close: [Record<string, never>, DisplayStatus];
+  telemetry_display_status: [Record<string, never>, DisplayStatus];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -1212,6 +1246,10 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
+  'telemetry_release',
+  'telemetry_display_open',
+  'telemetry_display_close',
+  'telemetry_display_status',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -1222,7 +1260,14 @@ export const telemetryApi = {
   configure: (req: TelemetryConfigureRequest) => call('telemetry_configure', { req }),
   /** Streams one channel; events arrive through `onTelemetry`. */
   start: (req: ChannelRef) => call('telemetry_start', { req }),
+  /** The explicit stop (Stop, Back to live): for every window. */
   stop: () => call('telemetry_stop', none),
+  /** This window's view closed: the stream stops only if no other window (the telemetry display) still holds it. */
+  release: () => call('telemetry_release', none),
+  /** Open the telemetry display window (or bring it to the front) at its last size and place. */
+  displayOpen: (req: DisplayOpenRequest) => call('telemetry_display_open', { req }),
+  displayClose: () => call('telemetry_display_close', none),
+  displayStatus: () => call('telemetry_display_status', none),
   actions: () => call('telemetry_actions', none),
   trigger: (req: TelemetryTriggerRequest) => call('telemetry_trigger', { req }),
   /** The graphs' history since the last answer (`epoch`/`since_ms` of it; null for all). */

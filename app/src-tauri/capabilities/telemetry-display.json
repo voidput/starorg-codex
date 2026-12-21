@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "telemetry-display",
+  "description": "The telemetry display window (docs/plans/specs/telemetry-display-window.md): core events and window basics, plus moving the borderless window by its handle, fullscreen on and off, and closing itself. Nothing else; its zoom is set from Rust.",
+  "windows": ["telemetry-display"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-close"
+  ]
+}
