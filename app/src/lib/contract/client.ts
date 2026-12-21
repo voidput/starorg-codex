@@ -362,7 +362,8 @@ const _allListed: _Missing extends never ? true : _Missing = true;
 void _allListed;
 
 export interface Transport {
-  readonly kind: 'tauri' | 'mock';
+  /** `remote`: LAN view's paired page (lib/remote/transport.ts), read-only views over signed HTTP. */
+  readonly kind: 'tauri' | 'mock' | 'remote';
   call<K extends Command>(cmd: K, args: Args<K>): Promise<Result<K>>;
   /** Subscribe to job progress; returns the unsubscribe function. */
   onJob(cb: (p: T.JobProgress) => void): Promise<() => void>;

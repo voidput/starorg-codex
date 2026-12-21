@@ -943,8 +943,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
     if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
     // The telemetry display page (`&window=display`) joins the stream the main window runs: in
-    // the preview its mock streams already, as if the main window had started it.
-    if (ptu && params.get('window') === 'display') void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
+    // the preview its mock streams already, as if the main window had started it. LAN view's
+    // paired page (remote.html) only shows what the PC streams: the same.
+    const shownElsewhere = params.get('window') === 'display' || (typeof location !== 'undefined' && location.pathname.endsWith('/remote.html'));
+    if (ptu && shownElsewhere) void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
   }
 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the

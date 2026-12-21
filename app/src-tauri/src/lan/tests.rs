@@ -591,3 +591,53 @@ fn activity_lines_name_the_port_only() {
         assert!(!l.contains("127.0.0.1") && !l.contains("192.168."), "{l}");
     }
 }
+
+/// The projections keep every field of the types the pages read (with safe values), so the
+/// paired page parses them as it parses the window's own.
+#[test]
+fn projections_keep_the_shape_of_the_types() {
+    fn keys(v: &Value) -> Vec<String> {
+        let mut k: Vec<String> = v.as_object().unwrap().keys().cloned().collect();
+        k.sort();
+        k
+    }
+    let b = MockBackend::default();
+    let first = b.telemetry_status().unwrap().channels[0].clone();
+    b.telemetry_host().start_mock(
+        crate::contract::types::ChannelRef {
+            install: first.install.clone(),
+            channel: first.channel.clone(),
+        },
+        Arc::new(|_| {}),
+    );
+    let st = b.telemetry_status().unwrap();
+    assert!(st.streaming.is_some());
+    let full = serde_json::to_value(&st).unwrap();
+    let p = project::remote_status(&st);
+    assert_eq!(keys(&p), keys(&full));
+    assert_eq!(keys(&p["settings"]), keys(&full["settings"]));
+    if let (Some(a), Some(f)) = (p["channels"].get(0), full["channels"].get(0)) {
+        assert_eq!(keys(a), keys(f));
+        assert_eq!(keys(&a["telemetry_line"]), keys(&f["telemetry_line"]));
+    }
+    if !full["streaming"].is_null() {
+        assert_eq!(keys(&p["streaming"]), keys(&full["streaming"]));
+        // The opaque install id still names the channel the stream reads.
+        let ch = p["channels"].as_array().unwrap();
+        assert!(ch.iter().any(|c| c["install"] == p["streaming"]["install"]
+            && c["channel"] == p["streaming"]["channel"]));
+        assert!(!p.to_string().contains(&format!("\"{}\"", first.install)));
+    }
+    let (evs, _) = secret_events();
+    for e in &evs {
+        let full = serde_json::to_value(e).unwrap();
+        let p = project::remote_event(e);
+        assert_eq!(keys(&p), keys(&full));
+        for k in ["frame", "gamelog"] {
+            if !full[k].is_null() {
+                assert_eq!(keys(&p[k]), keys(&full[k]), "{k}");
+            }
+        }
+    }
+    b.telemetry_host().stop();
+}
