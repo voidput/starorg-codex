@@ -701,16 +701,16 @@ pub fn set_bridge_prefs(cfg: &mut Config, p: &BridgePrefs) {
 pub const LAN_PORT: u16 = 8766;
 
 /// `config.toml` `[lan]`: the LAN view (docs/plans/specs/telemetry-lan-view.md). Read by the
-/// desktop app only. An absent section is LAN view off on [`LAN_PORT`] with no address. No
+/// desktop app only. An absent section is LAN view off on [`LAN_PORT`], address automatic. No
 /// secret and no paired device is ever in this file (the devices are `lan-devices.json`, the
 /// one secret is in the OS keyring).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LanPrefs {
     /// `enabled`: the user's own switch (off unless set to true).
     pub enabled: bool,
-    /// `bind`: the private IPv4 address picked to listen on, as text (`None` until picked).
-    /// Checked again before every start; an address that is gone is never replaced by
-    /// another one.
+    /// `bind`: a typed private IPv4 address to listen on, as text. `None` (no key): automatic,
+    /// the app finds this PC's address at every start. A typed address is checked again
+    /// before every start; one that is gone is never replaced by another one.
     pub bind: Option<String>,
     /// `port`: 1-65535 (a missing, zero or mistyped value is [`LAN_PORT`]).
     pub port: u16,

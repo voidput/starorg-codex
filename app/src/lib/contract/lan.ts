@@ -13,10 +13,13 @@ export const LAN_EVENT = 'lan';
 
 export interface LanSettings {
   enabled: boolean;
-  /** A private IPv4 address of this PC; null until one is picked. */
+  /** A typed private IPv4 address of this PC; null: automatic (the PC's address on its default route). */
   bind: string | null;
   port: number;
 }
+
+/** Where the address in use comes from: found by the app, or typed. */
+export type LanAddressSource = 'automatic' | 'manual';
 
 export type LanState = 'off' | 'waiting_for_telemetry' | 'no_address' | 'listening' | 'port_in_use' | 'address_gone' | 'failed';
 
@@ -54,6 +57,9 @@ export interface LanStatus {
   available: boolean;
   settings: LanSettings;
   state: LanState;
+  /** The address in use (or last tried; a typed one while not started); null: none found yet. */
+  address: string | null;
+  address_source: LanAddressSource;
   url: string | null;
   error: string | null;
   telemetry_on: boolean;

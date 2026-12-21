@@ -8,8 +8,10 @@
 //! has).
 //!
 //! When available, the server listens only while the `[lan]` switch and Live telemetry are on,
-//! an address is picked and still on this PC, and the port is one Settings accepts. It stops
-//! when any of those goes, and when the app quits.
+//! it has a private address of this PC, and the port is one Settings accepts. The address is
+//! automatic ([`automatic_address`]: the one on the default route, looked up again at every
+//! start and after a bind fails because it is gone) unless one is typed. It stops when any of
+//! those goes, and when the app quits.
 //!
 //! What a device gets, and only after it was paired ([`pairing`]) and opened a session with a
 //! signed request ([`auth`]):
@@ -38,7 +40,8 @@ pub mod project;
 mod tests;
 
 use crate::contract::lan::{
-    LanDevice, LanEvent, LanPairRequest, LanPairing, LanSettings, LanState, LanStatus,
+    LanAddressSource, LanDevice, LanEvent, LanPairRequest, LanPairing, LanSettings, LanState,
+    LanStatus,
 };
 use crate::contract::telemetry::{TelemetryBackend, TelemetryEvent, TelemetryHistoryRequest};
 use crate::contract::types::{AppError, ErrorCode};
@@ -130,12 +133,15 @@ pub fn parse_bind(s: &str) -> Result<IpAddr, String> {
 }
 
 /// What the server should do for these settings: `Ok(None)` stop, `Ok(Some(addr))` listen,
-/// `Err(reason)` it should listen but cannot.
+/// `Err(reason)` it should listen but cannot. With no typed address (automatic) `found` is
+/// asked for this PC's address on its default route ([`default_route_ipv4`] in the app),
+/// only when the server should listen.
 pub fn want(
     prefs: &starorg_core::config::LanPrefs,
     telemetry_on: bool,
     live_port: u16,
     bridge_port: u16,
+    found: impl FnOnce() -> Option<IpAddr>,
 ) -> Result<Option<(IpAddr, u16)>, String> {
     if !prefs.enabled || !telemetry_on {
         return Ok(None);
@@ -143,13 +149,45 @@ pub fn want(
     if let Some(p) = crate::contract::lan::lan_port_problem(prefs.port, live_port, bridge_port) {
         return Err(p);
     }
-    let Some(bind) = prefs.bind.as_deref() else {
-        return Err(NO_ADDRESS.into());
+    let ip = match prefs.bind.as_deref() {
+        Some(bind) => parse_bind(bind)?,
+        None => automatic_address(found())?,
     };
-    Ok(Some((parse_bind(bind)?, prefs.port)))
+    Ok(Some((ip, prefs.port)))
 }
 
-const NO_ADDRESS: &str = "No network address is picked for LAN view.";
+/// The automatic address: the one this PC uses on its default route, accepted only when it is
+/// a private IPv4 address ([`starorg_lan::bind_allowed`]). A VPN or a public address is never
+/// listened on: the user types the home network's address instead.
+pub fn automatic_address(found: Option<IpAddr>) -> Result<IpAddr, String> {
+    match found {
+        None => Err(NO_NETWORK.into()),
+        Some(ip) if ip.is_unspecified() || ip.is_loopback() => Err(NO_NETWORK.into()),
+        Some(ip) => match starorg_lan::bind_allowed(ip) {
+            Ok(()) => Ok(ip),
+            Err(_) => Err(NOT_PRIVATE.into()),
+        },
+    }
+}
+
+/// This PC's IPv4 address on its default route, or `None` (no network). A UDP socket
+/// "connected" to a documentation address (RFC 5737) sends nothing: the OS only picks the
+/// route and the local address it would use.
+pub fn default_route_ipv4() -> Option<IpAddr> {
+    let s = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    s.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    Some(s.local_addr().ok()?.ip())
+}
+
+/// Automatic, and this PC has no network now.
+pub const NO_NETWORK: &str =
+    "This PC has no network connection now, so LAN view has no address to listen on.";
+/// Automatic, and the default route's address is not a home network one.
+pub const NOT_PRIVATE: &str =
+    "This PC's network address is not a private one (VPN?): type the address of your home network.";
+
+/// Finds this PC's address for an automatic pick ([`default_route_ipv4`]; tests swap it).
+pub type AddressFinder = Arc<dyn Fn() -> Option<IpAddr> + Send + Sync>;
 
 /// A connected event stream.
 struct Client {
@@ -719,6 +757,8 @@ struct Inner {
     live: Option<Live>,
     error: Option<StartError>,
     closed: bool,
+    /// The address last asked for (listening on it, or it failed there).
+    picked: Option<IpAddr>,
 }
 
 impl Inner {
@@ -739,6 +779,7 @@ pub struct LanHost {
     core: Arc<Core>,
     inner: Arc<Mutex<Inner>>,
     ops: Arc<Mutex<()>>,
+    finder: Arc<Mutex<AddressFinder>>,
 }
 
 impl Default for LanHost {
@@ -772,7 +813,28 @@ impl LanHost {
             }),
             inner: Arc::default(),
             ops: Arc::default(),
+            finder: Arc::new(Mutex::new(Arc::new(default_route_ipv4))),
         }
+    }
+
+    /// Tests: where an automatic pick finds this PC's address.
+    #[cfg(test)]
+    pub fn set_finder(&self, f: AddressFinder) {
+        *lock(&self.finder) = f;
+    }
+
+    /// This PC's address on its default route, now (asked again at every start).
+    pub fn find_address(&self) -> Option<IpAddr> {
+        let f = lock(&self.finder).clone();
+        f()
+    }
+
+    /// The last start failed because the address is not on this PC (any more).
+    pub fn address_gone(&self) -> bool {
+        lock(&self.inner)
+            .error
+            .as_ref()
+            .is_some_and(|e| e.kind == ErrKind::AddressGone)
     }
 
     /// Tests: an available host whose server binds 127.0.0.1 (feature `test-loopback`).
@@ -820,10 +882,12 @@ impl LanHost {
         let Some((ip, port)) = want else {
             let old = g.stop(&mut out);
             g.error = None;
+            g.picked = None;
             drop(g);
             drop(old);
             return out;
         };
+        g.picked = Some(ip);
         if g.live.as_ref().is_some_and(|l| l.requested == (ip, port)) {
             return out;
         }
@@ -864,22 +928,23 @@ impl LanHost {
         out
     }
 
-    /// It should listen but cannot (no address picked, a refused port or address): stopped,
-    /// shown with `reason`, noted once.
+    /// It should listen but cannot (no usable automatic address, a refused port or address):
+    /// stopped, shown with `reason`, noted once.
     pub fn refuse(&self, reason: &str) -> Vec<LanChange> {
         let _ops = lock(&self.ops);
         let mut out = Vec::new();
         let mut g = lock(&self.inner);
         let old = g.stop(&mut out);
+        g.picked = None;
         if !g.closed {
-            if g.error.as_ref().is_none_or(|e| e.text != reason) && reason != NO_ADDRESS {
+            if g.error.as_ref().is_none_or(|e| e.text != reason) {
                 out.push(LanChange::Failed {
                     error: reason.to_owned(),
                 });
             }
             g.error = Some(StartError {
                 text: reason.to_owned(),
-                kind: if reason == NO_ADDRESS {
+                kind: if reason == NO_NETWORK || reason == NOT_PRIVATE {
                     ErrKind::NoAddress
                 } else {
                     ErrKind::Other
@@ -910,13 +975,25 @@ impl LanHost {
     }
 
     pub fn status(&self, settings: LanSettings, telemetry_on: bool) -> LanStatus {
-        let (addr, err) = {
+        let (addr, err, picked) = {
             let g = lock(&self.inner);
             (
                 g.live.as_ref().map(|l| l.server.addr()),
                 g.error.as_ref().map(|e| (e.text.clone(), e.kind)),
+                g.picked,
             )
         };
+        let address_source = if settings.bind.is_some() {
+            LanAddressSource::Manual
+        } else {
+            LanAddressSource::Automatic
+        };
+        // The address in use: the bound one, else the one last asked for, else a typed one.
+        let address = addr
+            .map(|a| a.ip())
+            .or(picked)
+            .map(|ip| ip.to_string())
+            .or_else(|| settings.bind.clone());
         let state = match (&addr, &err) {
             _ if !settings.enabled => LanState::Off,
             (Some(_), _) => LanState::Listening,
@@ -925,7 +1002,6 @@ impl LanHost {
             _ if !telemetry_on => LanState::WaitingForTelemetry,
             (None, Some((_, ErrKind::NoAddress))) => LanState::NoAddress,
             (None, Some((_, ErrKind::Other))) => LanState::Failed,
-            (None, None) if settings.bind.is_none() => LanState::NoAddress,
             (None, None) => LanState::Off,
         };
         let connected: Vec<String> = lock(&self.core.clients)
@@ -960,6 +1036,8 @@ impl LanHost {
             available: true,
             settings,
             state,
+            address,
+            address_source,
             url: addr.map(|a| format!("http://{a}/")),
             error: err.map(|(t, _)| t),
             telemetry_on,

@@ -2,7 +2,8 @@
   /**
    * LAN view, developer card (docs/plans/specs/telemetry-lan-view.md). Renders nothing unless
    * `lan_status` says `available`, which no shipped build does (the app's `lan` cargo feature):
-   * users never see it. For a build with the feature: the switch, address and port, a pairing
+   * users never see it. For a build with the feature: the switch, the address (automatic: the
+   * app finds this PC's; or a typed one, cleared by "Use automatic") and port, a pairing
    * window shown as text (the address with its secret and the typed code; the QR code is
    * stage 4), the Accept / Decline of a device asking to pair, and the paired devices.
    */
@@ -10,6 +11,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import { lanApi, type LanStatus } from '@/lib/contract/lan';
+  import { lanAddressText } from '@/lib/lanAddress';
 
   let st = $state<LanStatus | null>(null);
   let error = $state<string | null>(null);
@@ -52,6 +54,10 @@
   });
 
   const save = (enabled: boolean) => run(lanApi.configure({ enabled, bind: bind.trim() || null, port: Number(port) }));
+  function useAutomatic(enabled: boolean) {
+    bind = '';
+    void save(enabled);
+  }
 </script>
 
 {#if st?.available}
@@ -63,11 +69,13 @@
       <span class="text-muted-foreground text-[12px]">Developer build only.</span>
     </div>
     <div class="flex flex-wrap items-end gap-2">
-      <label class="grid gap-1 text-[12px]">Address <Input class="h-8 w-40" bind:value={bind} placeholder="192.168.1.20" /></label>
+      <label class="grid gap-1 text-[12px]">Address <Input class="h-8 w-40" bind:value={bind} placeholder="Automatic" /></label>
       <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
       <button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => void save(!s.settings.enabled)}>{s.settings.enabled ? 'Turn off' : 'Turn on'}</button>
+      {#if s.settings.bind}<button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => useAutomatic(s.settings.enabled)}>Use automatic</button>{/if}
       {#if s.state === 'listening'}<button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => void run(lanApi.pairBegin())}>Pair a device</button>{/if}
     </div>
+    <p class="text-muted-foreground text-[12px]">Address in use: <span class="mono">{lanAddressText(s)}</span></p>
     {#if s.error}<p class="text-warning text-[12px]">{s.error}</p>{/if}
     {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
     {#if s.pairing}

@@ -4,10 +4,12 @@
 //! here; both backends implement it over [`crate::lan::LanHost`]. Mirrored in
 //! `app/src/lib/contract/lan.ts`.
 //!
-//! - Off by default: `config.toml` `[lan]` holds the switch, the address picked and the port.
-//!   No secret and no device is in that file.
-//! - Listens only while the switch and Live telemetry are both on, an address is picked and
-//!   still on this PC, and the port is one Settings accepts ([`lan_port_problem`]).
+//! - Off by default: `config.toml` `[lan]` holds the switch, a typed address (none: automatic)
+//!   and the port. No secret and no device is in that file.
+//! - Listens only while the switch and Live telemetry are both on, it has a private address
+//!   of this PC (automatic: the one on the default route, [`crate::lan::automatic_address`];
+//!   or the typed one, still on this PC), and the port is one Settings accepts
+//!   ([`lan_port_problem`]).
 //! - Every device is paired on purpose: the PC opens a pairing window, the device proves it
 //!   saw the code, and the player accepts it on the PC ([`LanPairRequest`]). Each device can
 //!   be removed alone; "Remove all" also replaces the one secret in the keyring.
@@ -28,7 +30,8 @@ pub const LAN_EVENT: &str = "lan";
 pub struct LanSettings {
     /// The user's own switch (off by default).
     pub enabled: bool,
-    /// The private IPv4 address to listen on; `null` until one is picked.
+    /// A typed private IPv4 address to listen on; `null`: automatic (this PC's address on
+    /// its default route, found at every start).
     pub bind: Option<String>,
     /// 1024-65535, not the game's or the bridge's port.
     pub port: u16,
@@ -58,6 +61,16 @@ impl LanSettings {
     }
 }
 
+/// Where the address LAN view uses comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LanAddressSource {
+    /// Found by the app (no typed address).
+    Automatic,
+    /// Typed in Settings.
+    Manual,
+}
+
 /// Where the server is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -66,7 +79,7 @@ pub enum LanState {
     Off,
     /// On, but Live telemetry is off.
     WaitingForTelemetry,
-    /// On, but no address is picked.
+    /// On, but no automatic address can be used (no network, or not a private one: a VPN).
     NoAddress,
     /// Listening on `url`.
     Listening,
@@ -143,6 +156,11 @@ pub struct LanStatus {
     pub available: bool,
     pub settings: LanSettings,
     pub state: LanState,
+    /// The address in use (listening on it, or the last one tried; a typed one while not
+    /// started). `null`: none found yet.
+    pub address: Option<String>,
+    /// Where `address` comes from (automatic unless one is typed).
+    pub address_source: LanAddressSource,
     /// `http://<ip>:<port>/` while listening.
     pub url: Option<String>,
     /// Why it is not listening (a port in use, an address gone, a refused address).
@@ -168,6 +186,8 @@ impl LanStatus {
             available: false,
             settings: LanSettings::default(),
             state: LanState::Off,
+            address: None,
+            address_source: LanAddressSource::Automatic,
             url: None,
             error: None,
             telemetry_on: false,
@@ -259,10 +279,19 @@ pub trait LanBackend {
         }
         let prefs = self.lan_prefs();
         let (telemetry_on, live_port, bridge_port) = self.lan_telemetry();
-        let changes = match crate::lan::want(&prefs, telemetry_on, live_port, bridge_port) {
-            Ok(want) => host.sync(want),
-            Err(reason) => host.refuse(&reason),
+        let once = || {
+            let found = || host.find_address();
+            match crate::lan::want(&prefs, telemetry_on, live_port, bridge_port, found) {
+                Ok(want) => host.sync(want),
+                Err(reason) => host.refuse(&reason),
+            }
         };
+        let mut changes = once();
+        // The automatic address went between the lookup and the bind (a new lease, a VPN
+        // coming up): look again once.
+        if prefs.bind.is_none() && host.address_gone() {
+            changes.extend(once());
+        }
         for c in changes {
             self.lan_activity(&c.activity_line(), c.is_failure());
         }
@@ -278,7 +307,8 @@ pub trait LanBackend {
     }
 
     /// Save the switch, address and port; the server follows at once. A port Settings
-    /// refuses and an address that is not a private IPv4 address are refused here.
+    /// refuses and a typed address that is not a private IPv4 address are refused here; no
+    /// address (`null` or blank) is automatic and stores no key.
     fn lan_configure(&self, req: LanConfigureRequest) -> CmdResult<LanStatus> {
         if !self.lan_host().available() {
             return Err(crate::lan::not_available());

@@ -14,10 +14,12 @@ fn listening() -> LanStatus {
         available: true,
         settings: LanSettings {
             enabled: true,
-            bind: Some("192.168.1.20".into()),
+            bind: None,
             port: 8766,
         },
         state: LanState::Listening,
+        address: Some("192.168.1.20".into()),
+        address_source: LanAddressSource::Automatic,
         url: Some("http://192.168.1.20:8766/".into()),
         error: None,
         telemetry_on: true,
@@ -69,6 +71,32 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
                 pairing: None,
                 request: None,
                 streams: 0,
+                ..l.clone()
+            }),
+        ),
+        (
+            "lan_status_not_private",
+            json!(LanStatus {
+                state: LanState::NoAddress,
+                address: None,
+                url: None,
+                error: Some(crate::lan::NOT_PRIVATE.into()),
+                pairing: None,
+                request: None,
+                streams: 0,
+                ..l.clone()
+            }),
+        ),
+        (
+            "lan_status_manual",
+            json!(LanStatus {
+                settings: LanSettings {
+                    bind: Some("192.168.1.20".into()),
+                    ..l.settings.clone()
+                },
+                address_source: LanAddressSource::Manual,
+                pairing: None,
+                request: None,
                 ..l.clone()
             }),
         ),
@@ -153,6 +181,69 @@ fn configure_checks_the_port_and_address_and_waits_for_telemetry() {
     assert_eq!(s.state, LanState::Off);
 }
 
+/// No typed address: the PC's own address is used, looked up at every start; a VPN's is
+/// refused plainly and nothing listens; a typed one wins and "Use automatic" (null) stores no
+/// key.
+#[test]
+fn the_address_is_automatic_unless_typed() {
+    use std::net::{IpAddr, Ipv4Addr};
+    use std::sync::Arc;
+    let mut b = MockBackend::default();
+    b.telemetry
+        .set_lan(crate::lan::LanHost::loopback_for_tests());
+    b.tele().settings.enabled = true;
+    let found = |ip: [u8; 4]| -> crate::lan::AddressFinder {
+        Arc::new(move || Some(IpAddr::V4(Ipv4Addr::from(ip))))
+    };
+    let set = |bind: Option<&str>| {
+        b.lan_configure(LanConfigureRequest {
+            settings: LanSettings {
+                enabled: true,
+                bind: bind.map(str::to_owned),
+                port: 8767,
+            },
+        })
+    };
+    b.lan_host().set_finder(found([100, 64, 0, 1]));
+    let s = set(None).unwrap();
+    assert_eq!(s.state, LanState::NoAddress);
+    assert_eq!(s.address_source, LanAddressSource::Automatic);
+    assert_eq!(s.error.as_deref(), Some(crate::lan::NOT_PRIVATE));
+    assert!(s.address.is_none() && s.url.is_none() && b.lan_host().addr().is_none());
+    assert_eq!(b.lan_prefs().bind, None, "automatic stores no address");
+
+    // Back on the home network: found again at the next start.
+    b.lan_host().set_finder(found([10, 0, 0, 7]));
+    let s = set(None).unwrap();
+    assert_eq!(s.state, LanState::Listening, "{s:?}");
+    assert_eq!(s.address_source, LanAddressSource::Automatic);
+    // (Tests bind loopback whatever is asked: the address shown is the bound one.)
+    let bound = b.lan_host().addr().unwrap();
+    assert_eq!(s.address, Some(bound.ip().to_string()));
+    assert_eq!(s.url, Some(format!("http://{bound}/")));
+
+    let s = set(Some("192.168.1.20")).unwrap();
+    assert_eq!(s.address_source, LanAddressSource::Manual);
+    assert_eq!(b.lan_prefs().bind.as_deref(), Some("192.168.1.20"));
+    let s = set(Some("  ")).unwrap();
+    assert_eq!(s.address_source, LanAddressSource::Automatic);
+    assert_eq!(
+        b.lan_prefs().bind,
+        None,
+        "Use automatic clears the typed address"
+    );
+    let s = set(None).unwrap();
+    assert_eq!(s.state, LanState::Listening);
+
+    // No network at all.
+    b.lan_host().set_finder(Arc::new(|| None));
+    b.lan_sync();
+    let s = b.lan_status().unwrap();
+    assert_eq!(s.state, LanState::NoAddress);
+    assert_eq!(s.error.as_deref(), Some(crate::lan::NO_NETWORK));
+    assert!(b.lan_host().addr().is_none());
+}
+
 /// [`super::tests::ipc_on`] on a mock without LAN view (every shipped build), in any build.
 #[test]
 fn lan_over_ipc_without_lan_view() {
@@ -192,6 +283,10 @@ fn ts_mirror_lists_every_variant_and_command() {
             LanState::AddressGone,
             LanState::Failed,
         ])
+    );
+    assert_eq!(
+        ts_union(&ts, "LanAddressSource"),
+        names(&[LanAddressSource::Automatic, LanAddressSource::Manual])
     );
     let start = ts
         .find("export const LAN_COMMANDS = [")

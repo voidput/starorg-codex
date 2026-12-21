@@ -13,6 +13,8 @@ const UNAVAILABLE: T.LanStatus = {
   available: false,
   settings: { enabled: false, bind: null, port: 8766 },
   state: 'off',
+  address: null,
+  address_source: 'automatic',
   url: null,
   error: null,
   telemetry_on: false,

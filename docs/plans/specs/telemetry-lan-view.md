@@ -2,7 +2,7 @@
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
@@ -18,8 +18,9 @@ feature of `crates/starorg-lan`, which only the app crate's dev-dependency turns
 
 - Shows the telemetry display's pages (Cockpit, Missions, Session) on the player's own phone or
   tablet, in its browser, on the same home network. No app to install on the device.
-- Off by default. The switch, the address and the port live in `config.toml` `[lan]`
-  (`starorg_core::config::LanPrefs`; port 8766 by default). No secret and no device in that file.
+- Off by default. The switch, a typed address (none: automatic) and the port live in
+  `config.toml` `[lan]` (`starorg_core::config::LanPrefs`; port 8766 by default). No secret and
+  no device in that file.
 - Every device is paired on purpose: the player opens a pairing window on the PC, the device
   proves it saw the QR code or the typed code, and the player accepts it on the PC after
   comparing a 4-digit check number. Each device can be removed alone; "Remove all" also
@@ -31,11 +32,28 @@ feature of `crates/starorg-lan`, which only the app crate's dev-dependency turns
 
 ## When it listens
 
-All of these at once (`crate::lan::want`): the `[lan]` switch is on; Live telemetry is on; an
-address is picked; the port is one Settings accepts (`lan_port_problem`: 1024 or above, not the
+All of these at once (`crate::lan::want`): the `[lan]` switch is on; Live telemetry is on; it
+has a private address of this PC (see Address); the port is one Settings accepts (`lan_port_problem`: 1024 or above, not the
 game's telemetry port, not the bridge's port). It stops when any of them goes, and when the app
 quits (`TelemetryHost::shutdown`). A port in use is an error, never another port. Activity gets
 "LAN view: listening (port N)", "stopped", "not started: <reason>" lines: never an address.
+
+## Address
+
+- **Automatic by default** (owner, 2026-12-21: the app picks the PC's address itself). No
+  `bind` key in `[lan]`. At every start the app asks the OS which IPv4 address this PC uses on
+  its default route (`crate::lan::default_route_ipv4`: a UDP socket bound to `0.0.0.0:0` and
+  "connected" to `192.0.2.1:9`, a documentation address; UDP connect sends no packet, std only)
+  and `crate::lan::automatic_address` decides: a private address (`bind_allowed`) is used; no
+  route, loopback or `0.0.0.0` is "This PC has no network connection now, ..."; anything else (a
+  VPN, CGNAT, public, link-local) is "This PC's network address is not a private one (VPN?):
+  type the address of your home network." and nothing listens (state `no_address`). A bind that
+  fails because the address is gone looks once more (`LanBackend::lan_sync`).
+- **Typed** (optional): the same validation (`parse_bind`), stored as `[lan] bind`; a typed
+  address that is gone is never replaced by another one. "Use automatic" clears it (no key).
+- `lan_status` carries `address` (the bound one, else the last one tried, else the typed one)
+  and `address_source` (`automatic` / `manual`); the card shows "10.0.0.7, automatic". The
+  pairing URL is the bound address.
 
 ## Bind rules (implemented and unit-tested now; no shipped build can reach them)
 
@@ -234,7 +252,8 @@ interpretation for the owner to weigh.
    paired page's standby has no Start and no setup steps; a reconnect banner (1, 2, 5, then
    every 10 s) and a "Removed on the PC" screen; only static imports are served; tests drive a
    frame through the telemetry host's own delivery and check the frame cap and a port in use.
-4. Not started: interface picker, QR code, device list UI, Live-page chip, rail text, firewall
+4. Partly started: the address is automatic (the default route's private address, above),
+   typed only on request. Not started: a list of every interface to pick from, QR code, device list UI, Live-page chip, rail text, firewall
    texts, turning the `lan` feature on (needs the owner's yes and two small dependencies).
 5. Not started: actions opt-in.
 6. Not started: user docs and real-device checks.

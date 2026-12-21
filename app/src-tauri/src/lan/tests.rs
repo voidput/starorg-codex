@@ -604,12 +604,27 @@ fn not_available_never_listens() {
 
 #[test]
 fn want_follows_the_switches_and_refuses_bad_addresses() {
+    let home = || Some(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)));
+    let never = || -> Option<IpAddr> { panic!("no lookup for a typed address or while off") };
     let mut p = starorg_core::config::LanPrefs::default();
-    assert_eq!(want(&p, true, 8765, 8766), Ok(None), "off by default");
+    assert_eq!(
+        want(&p, true, 8765, 8766, never),
+        Ok(None),
+        "off by default"
+    );
     p.enabled = true;
-    assert_eq!(want(&p, false, 8765, 8766), Ok(None), "telemetry off");
+    assert_eq!(
+        want(&p, false, 8765, 8766, never),
+        Ok(None),
+        "telemetry off"
+    );
     p.port = 8767;
-    assert_eq!(want(&p, true, 8765, 8766), Err(NO_ADDRESS.into()));
+    assert_eq!(
+        want(&p, true, 8765, 8766, home),
+        Ok(Some((IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7)), 8767))),
+        "automatic by default"
+    );
+    assert_eq!(want(&p, true, 8765, 8766, || None), Err(NO_NETWORK.into()));
     for bad in [
         "0.0.0.0",
         "127.0.0.1",
@@ -620,15 +635,56 @@ fn want_follows_the_switches_and_refuses_bad_addresses() {
         "x",
     ] {
         p.bind = Some(bad.into());
-        assert!(want(&p, true, 8765, 8766).is_err(), "{bad}");
+        assert!(want(&p, true, 8765, 8766, never).is_err(), "{bad}");
     }
     p.bind = Some("192.168.1.20".into());
     assert_eq!(
-        want(&p, true, 8765, 8766),
-        Ok(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), 8767)))
+        want(&p, true, 8765, 8766, never),
+        Ok(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), 8767))),
+        "a typed address wins"
     );
     p.port = 8765;
-    assert!(want(&p, true, 8765, 8766).is_err(), "the game's port");
+    assert!(
+        want(&p, true, 8765, 8766, never).is_err(),
+        "the game's port"
+    );
+}
+
+#[test]
+fn the_automatic_address_is_a_private_one_or_none() {
+    let v4 = |a, b, c, d| Some(IpAddr::V4(Ipv4Addr::new(a, b, c, d)));
+    for ok in [
+        v4(10, 1, 2, 3),
+        v4(172, 16, 0, 9),
+        v4(172, 31, 255, 1),
+        v4(192, 168, 1, 20),
+    ] {
+        assert_eq!(automatic_address(ok), Ok(ok.unwrap()), "{ok:?}");
+    }
+    for none in [None, v4(0, 0, 0, 0), v4(127, 0, 0, 1)] {
+        assert_eq!(automatic_address(none), Err(NO_NETWORK.into()), "{none:?}");
+    }
+    for vpn in [
+        v4(100, 64, 0, 1),
+        v4(169, 254, 1, 1),
+        v4(8, 8, 8, 8),
+        v4(172, 32, 0, 1),
+        Some(IpAddr::V6(std::net::Ipv6Addr::new(
+            0xfd00, 0, 0, 0, 0, 0, 0, 1,
+        ))),
+    ] {
+        assert_eq!(automatic_address(vpn), Err(NOT_PRIVATE.into()), "{vpn:?}");
+    }
+    // The message names no address (it reaches Activity).
+    assert!(!NOT_PRIVATE.chars().any(|c| c.is_ascii_digit()));
+}
+
+#[test]
+fn the_default_route_lookup_sends_nothing_and_answers_an_ipv4_address_or_none() {
+    // No packet: UDP connect only picks a route. Offline machines answer None.
+    if let Some(ip) = default_route_ipv4() {
+        assert!(ip.is_ipv4(), "{ip}");
+    }
 }
 
 #[test]
