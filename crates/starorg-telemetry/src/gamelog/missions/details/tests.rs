@@ -159,7 +159,7 @@ fn reputation_rows_split_standing_and_affinity() {
         scoped(
             "factionreputation_lawful_synco",
             400.0,
-            "factionreputationscope",
+            "reputationscope_test",
         ),
         rep("factionreputation_guild_synthetic", 150.0, true),
         scoped(

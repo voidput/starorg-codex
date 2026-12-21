@@ -517,7 +517,7 @@ mod tests {
                 scoped(
                     "factionreputation_lawful_synco",
                     400.0,
-                    "factionreputationscope",
+                    "reputationscope_test",
                 ),
                 scoped("factionreputation_lawful_synaff", 50.0, AFFINITY_SCOPE),
                 rr("factionreputation_guild_synthetic", 150.0, true),

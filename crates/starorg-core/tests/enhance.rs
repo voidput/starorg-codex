@@ -1326,7 +1326,7 @@ mod variants {
                     "f_var",
                     Some("@var_faction"),
                     standing,
-                    "factionreputationscope",
+                    "reputationscope_test",
                 ),
             ];
             c
@@ -1382,7 +1382,7 @@ mod variants {
         assert_eq!(added(&g, &stock, "var_title"), " <EM4>[150 Rep]</EM4>");
         let mut u = contract("Var_Hunt_Easy", "var_shared", 0.0);
         u.reputation = vec![
-            scoped("f_anon", None, 200.0, "factionreputationscope"),
+            scoped("f_anon", None, 200.0, "reputationscope_test"),
             scoped("f_anon", None, 40.0, "reputationscope_affinity"),
         ];
         let (g, stock) = run_with(vec![u]);
