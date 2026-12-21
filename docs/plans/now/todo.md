@@ -62,6 +62,11 @@ Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-
 
 - [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
 
+Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
+
+- [ ] Per-alert sounds, volumes and Mute, own sound files, Game.log event sounds, display window sounds ([#114](https://github.com/voidput/starorg-codex/issues/114)); owner: listen on Windows (WebView2) and Linux (WebKitGTK), incl. an own Ogg and MP3
+- [ ] Remote stage: authenticated file route by id, per-device prefs, tap to enable ([#114](https://github.com/voidput/starorg-codex/issues/114))
+
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
 - [ ] Owner: answer the spec's open questions (same faction twice: read the reputation scope; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))

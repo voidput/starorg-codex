@@ -207,10 +207,17 @@ PC. Nothing leaves this PC."
   choosing Metrics does not turn them on. They are worked out on this computer from the frames
   above. The last 50 are kept in memory for the screen's Alerts panel and are gone when the app
   quits; Activity notes only a change of the choice (and a saved rule change that no longer fits). Tones are made by the app itself (no
-  sound file, nothing from the game). Spoken callouts (a further switch, off by default) use
-  only voices installed on this computer: a voice that would send the text to an online
-  speech service is never used, so with no local voice nothing is spoken. The choice and your
-  rule changes are saved in `config.toml`.
+  sound file, nothing from the game). Spoken callouts (a sound choice, never the default
+  unless you had turned the old switch on) use only voices installed on this computer: a
+  voice that would send the text to an online speech service is never used, so with no local
+  voice nothing is spoken. The choice, your rule changes and your sound settings are saved in
+  `config.toml`.
+- **Your alert sounds** (Settings, Sounds, Add a sound file…): the file you pick is copied into
+  the app's data folder (`telemetry/sounds/`, with a small index of name, format, size, length
+  and checksum) and only that copy is played; the app never plays game files. They stay on
+  this PC: nothing is sent anywhere. Delete them there, or by deleting the folder. (A later
+  stage may let your own paired devices on your network fetch them, by id, when they play an
+  alert; that would be stated here first.)
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
   `Game.log` on this computer while the Live telemetry screen is open (or, with the Telemetry
   bridge on, while its stream runs; see above): read only, the bytes the game added since the
