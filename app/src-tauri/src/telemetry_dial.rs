@@ -12,9 +12,15 @@
 //!   telemetry itself is on (`docs/privacy.md`): only the service address, the launcher
 //!   variable echoes and the telemetry USER.cfg echo are parsed, nothing is kept.
 //! - **Passphrases**: a typed one first (memory only, this app session, cleared on Stop and on
-//!   a channel change), then USER.cfg's readings and the game profile's, the source that
-//!   worked last first. Never logged, never in a status, event, file or the relay: the page
+//!   a channel change), then one remembered on this PC (opt-in, [`remember`]: the OS keyring
+//!   or the app's owner-only token file, loaded into memory when a stream starts), then
+//!   USER.cfg's readings and the game profile's, the source that worked last first. Never
+//!   logged, never in a status, event, file (but the opted-in store) or the relay: the page
 //!   only ever sees the source names.
+//! - **Port choice** ([`PortPrefs`], `docs/plans/specs/telemetry-port-discovery.md`): when the
+//!   log names a port other than a port chosen in Settings, the page asks ([`DialView::port_notice`],
+//!   written once to Activity, ports only); until answered the log's port wins. "Keep" pins
+//!   the Settings port for that log port; the commands change the prefs and signal a redial.
 //! - **What the page shows** ([`DialView`]): the address dialled and where it came from, the
 //!   launcher variable line, a warning when `GRPC_CLIENT_SERVER_EXTERNAL` is on, the Game.log
 //!   notes (only while the game process is seen and has run a while, cleared on a
@@ -25,8 +31,9 @@ use starorg_core::telemetry::discover::{
 };
 use starorg_core::telemetry::{PassProblem, PassSource, passphrase_candidates};
 use starorg_telemetry::client::{LoopbackAddr, Passphrase};
+use starorg_telemetry::live::Notify;
 use starorg_telemetry::live::{Dialer, PassTry};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
@@ -61,6 +68,28 @@ pub struct DialView {
     /// profile"; "none needed" when the game asked for none). Answers which source the game
     /// honours.
     pub worked_with: Option<String>,
+    /// `(log port, Settings port)`: the game's log names a port other than the one chosen in
+    /// Settings and the user has not answered ([`discover::port_notice`]).
+    pub port_notice: Option<(u16, u16)>,
+}
+
+/// What Settings says about the port, as the dialer follows it on every attempt (the commands
+/// change it while a stream runs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PortPrefs {
+    /// `telemetry_port`.
+    pub settings_port: u16,
+    /// "Keep <Settings port>" was answered for this log port ([`starorg_core::telemetry::port_pin`]).
+    pub kept_over: Option<u16>,
+}
+
+impl Default for PortPrefs {
+    fn default() -> Self {
+        Self {
+            settings_port: starorg_core::telemetry::DEFAULT_PORT,
+            kept_over: None,
+        }
+    }
 }
 
 /// The typed passphrase and the per-channel memory, shared by the host.
@@ -68,7 +97,21 @@ pub struct DialView {
 pub struct DialState {
     /// `(channel key, passphrase)`: typed on the page, for that channel only.
     typed: Arc<Mutex<Option<(String, Passphrase)>>>,
+    /// Remembered on this PC (opt-in), per channel key: the memory copy of [`remember`]'s
+    /// store, loaded when a stream starts or a passphrase is saved.
+    remembered: Arc<Mutex<HashMap<String, Passphrase>>>,
     worked: Arc<Mutex<HashMap<String, Worked>>>,
+    prefs: Arc<Mutex<PortPrefs>>,
+    /// Activity lines waiting for the backend (ports only, never a passphrase).
+    log: Arc<Mutex<Vec<String>>>,
+    /// `(channel, log port, Settings port)` mismatches already written to Activity.
+    logged: Arc<Mutex<HashSet<(String, u16, u16)>>>,
+}
+
+impl std::fmt::Debug for DialState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DialState(..)")
+    }
 }
 
 impl DialState {
@@ -100,6 +143,69 @@ impl DialState {
     pub fn worked(&self, channel: &str) -> Worked {
         lock(&self.worked).get(channel).copied().unwrap_or_default()
     }
+
+    /// Replace the memory copy of the remembered passphrases (after a load from the store).
+    pub fn set_remembered(&self, all: HashMap<String, Passphrase>) {
+        *lock(&self.remembered) = all;
+    }
+
+    /// Remember `pass` for `channel` in memory (the caller saved it to the store).
+    pub fn put_remembered(&self, channel: &str, pass: Passphrase) {
+        lock(&self.remembered).insert(channel.to_owned(), pass);
+    }
+
+    /// Forget the remembered passphrase of `channel` (`None`: all) in memory.
+    pub fn forget_remembered(&self, channel: Option<&str>) {
+        let mut r = lock(&self.remembered);
+        match channel {
+            Some(c) => {
+                r.remove(c);
+            }
+            None => r.clear(),
+        }
+    }
+
+    /// A remembered passphrase is held in memory for `channel`.
+    pub fn has_remembered(&self, channel: &str) -> bool {
+        lock(&self.remembered).contains_key(channel)
+    }
+
+    /// The typed passphrase of `channel`, for saving it when "Remember" is turned on.
+    pub fn typed_for(&self, channel: &str) -> Option<Passphrase> {
+        lock(&self.typed)
+            .as_ref()
+            .filter(|(c, _)| c == channel)
+            .map(|(_, p)| p.clone())
+    }
+
+    pub fn prefs(&self) -> PortPrefs {
+        *lock(&self.prefs)
+    }
+
+    /// What Settings says now (from the next attempt on).
+    pub fn set_prefs(&self, p: PortPrefs) {
+        *lock(&self.prefs) = p;
+    }
+
+    /// The Activity lines waiting (each mismatch once per channel and pair of ports).
+    pub fn take_log(&self) -> Vec<String> {
+        std::mem::take(&mut *lock(&self.log))
+    }
+
+    /// Note a mismatch for Activity, once per `(channel, log port, Settings port)`.
+    fn note_mismatch(&self, channel: &str, log_port: u16, settings_port: u16) {
+        if lock(&self.logged).insert((channel.to_owned(), log_port, settings_port)) {
+            lock(&self.log).push(mismatch_line(log_port, settings_port));
+        }
+    }
+}
+
+/// The Activity line of a port mismatch: ports only.
+pub fn mismatch_line(log_port: u16, settings_port: u16) -> String {
+    format!(
+        "Live telemetry: the game's log says it listens on port {log_port}, Settings says \
+         {settings_port}. Using {log_port} until you choose on the Live telemetry page."
+    )
 }
 
 /// The launcher variables a next launch would get, most specific first.
@@ -160,12 +266,13 @@ pub struct GameDialer {
     pub channel_key: String,
     pub channel_name: String,
     pub channel_dir: PathBuf,
-    pub settings_port: u16,
     pub state: DialState,
     pub view: Arc<Mutex<DialView>>,
     pub conn: Conn,
     /// Since when this channel's game process has been seen without a break.
     pub game_since: Mutex<Option<Instant>>,
+    /// Signalled when the user changed where to dial ([`Dialer::redial`]).
+    pub redial: Arc<Notify>,
 }
 
 impl GameDialer {
@@ -191,14 +298,25 @@ impl GameDialer {
         };
         let detected = Detected::of(log_vars, process, next_launch_vars(&self.channel_dir));
         let worked = self.state.worked(&self.channel_key);
+        let prefs = self.state.prefs();
         let order = discover::dial_order(&discover::inputs(
             startup.as_ref(),
             &detected,
             worked.port,
-            self.settings_port,
+            prefs.settings_port,
             game.is_some(),
+            prefs.kept_over,
         ));
+        let notice = discover::port_notice(
+            discover::log_port(startup.as_ref()),
+            prefs.settings_port,
+            prefs.kept_over,
+        );
+        if let Some((l, s)) = notice {
+            self.state.note_mismatch(&self.channel_key, l, s);
+        }
         let mut v = lock(&self.view);
+        v.port_notice = notice;
         v.launcher_var = discover::launcher_line(&detected, order.first().map(|t| t.port));
         v.external_warning = discover::external_warning(&detected);
         v.notes = discover::startup_notes(startup.as_ref(), game_up_s);
@@ -215,7 +333,7 @@ impl Dialer for GameDialer {
         let prefer = self.state.worked(&self.channel_key).source;
         let read = passphrase_candidates(
             &self.channel_dir,
-            prefer.filter(|s| *s != PassSource::Typed),
+            prefer.filter(|s| !matches!(s, PassSource::Typed | PassSource::Remembered)),
         );
         let mut out: Vec<PassTry> = Vec::new();
         if let Some((c, p)) = lock(&self.state.typed).as_ref()
@@ -223,6 +341,15 @@ impl Dialer for GameDialer {
         {
             out.push(PassTry {
                 source: PassSource::Typed,
+                pass: p.clone(),
+            });
+        }
+        // Right after a typed one: the one remembered on this PC (opt-in).
+        if let Some(p) = lock(&self.state.remembered).get(&self.channel_key)
+            && !out.iter().any(|t| t.pass == *p)
+        {
+            out.push(PassTry {
+                source: PassSource::Remembered,
                 pass: p.clone(),
             });
         }
@@ -277,6 +404,97 @@ impl Dialer for GameDialer {
         v.refused_tried = Some(tried.iter().map(|s| s.label().to_owned()).collect());
         v.worked_with = None;
     }
+
+    fn redial(&self) -> Option<Arc<Notify>> {
+        Some(self.redial.clone())
+    }
+}
+
+/// "Remember passphrase on this PC" (opt-in, off by default): typed passphrases kept per
+/// channel in the app's token store ([`crate::tokens::Slot::TelemetryPassphrase`]: the OS
+/// keyring, or the owner-only file in the app's config folder when the keyring cannot be
+/// used). One entry holds every remembered channel. Nothing here logs, formats or returns a
+/// value: errors are fixed words or the store's own (which names no secret), and `Debug` of
+/// [`Stored`] is redacted.
+pub mod remember {
+    use crate::contract::types::TokenStoreKind;
+    use crate::tokens::{DeleteError, Slot, TokenStore};
+    use serde::{Deserialize, Serialize};
+    use starorg_telemetry::client::Passphrase;
+    use std::collections::{BTreeMap, HashMap};
+
+    pub const SLOT: Slot = Slot::TelemetryPassphrase;
+
+    /// What the store holds: `{"channels": {"<channel key>": "<passphrase>"}}`.
+    #[derive(Default, Serialize, Deserialize)]
+    struct Stored {
+        channels: BTreeMap<String, String>,
+    }
+
+    impl std::fmt::Debug for Stored {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "Stored({} channels, ..)", self.channels.len())
+        }
+    }
+
+    const UNREADABLE: &str = "the remembered passphrase could not be read";
+
+    fn read(store: &dyn TokenStore) -> Result<(Stored, Option<TokenStoreKind>), String> {
+        match store.get(SLOT)? {
+            None => Ok((Stored::default(), None)),
+            Some((text, kind)) => serde_json::from_str::<Stored>(&text)
+                .map(|s| (s, Some(kind)))
+                .map_err(|_| UNREADABLE.to_owned()),
+        }
+    }
+
+    fn write(store: &dyn TokenStore, s: &Stored) -> Result<TokenStoreKind, String> {
+        let text = serde_json::to_string(s).map_err(|_| UNREADABLE.to_owned())?;
+        store.set(SLOT, &text)
+    }
+
+    /// Every remembered passphrase (a value the game could not take is skipped) and where they
+    /// are kept (`None`: nothing stored).
+    pub fn load(
+        store: &dyn TokenStore,
+    ) -> Result<(HashMap<String, Passphrase>, Option<TokenStoreKind>), String> {
+        let (s, kind) = read(store)?;
+        let all = s
+            .channels
+            .iter()
+            .filter_map(|(c, v)| Some((c.clone(), Passphrase::new(v)?)))
+            .collect();
+        Ok((all, kind))
+    }
+
+    /// Keep `pass` for `channel` (replacing that channel's); returns where it went.
+    pub fn save(
+        store: &dyn TokenStore,
+        channel: &str,
+        pass: &Passphrase,
+    ) -> Result<TokenStoreKind, String> {
+        // An unreadable entry is replaced rather than refusing to remember anything again.
+        let mut s = read(store).map(|(s, _)| s).unwrap_or_default();
+        s.channels.insert(
+            channel.to_owned(),
+            pass.reveal_for_secret_store().to_owned(),
+        );
+        write(store, &s)
+    }
+
+    /// Forget `channel`'s (`None`: every one). The entry goes from every place it could be
+    /// once none is left.
+    pub fn forget(store: &dyn TokenStore, channel: Option<&str>) -> Result<(), DeleteError> {
+        if let Some(c) = channel
+            && let Ok((mut s, _)) = read(store)
+        {
+            s.channels.remove(c);
+            if !s.channels.is_empty() {
+                return write(store, &s).map(|_| ()).map_err(DeleteError::from);
+            }
+        }
+        store.delete(SLOT)
+    }
 }
 
 #[cfg(test)]
@@ -288,11 +506,18 @@ mod tests {
             channel_key: "live inst/PTU".into(),
             channel_name: "PTU".into(),
             channel_dir: dir.to_path_buf(),
-            settings_port: 50051,
-            state: DialState::default(),
+            state: {
+                let s = DialState::default();
+                s.set_prefs(PortPrefs {
+                    settings_port: 50051,
+                    kept_over: None,
+                });
+                s
+            },
             view: Arc::default(),
             conn: Arc::default(),
             game_since: Mutex::default(),
+            redial: Arc::default(),
         }
     }
 
@@ -320,6 +545,133 @@ mod tests {
         // The view never holds a value.
         let v = format!("{:?}", lock(&d.view));
         assert!(!v.contains("secret"), "{v}");
+    }
+
+    #[test]
+    fn a_remembered_one_comes_right_after_a_typed_one() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            tmp.path().join("USER.cfg"),
+            "server.game.telemetry.passphrase = file-secret\n",
+        )
+        .unwrap();
+        let d = dialer(tmp.path());
+        let names = |d: &GameDialer| -> Vec<PassSource> {
+            d.passphrases().iter().map(|p| p.source).collect()
+        };
+        d.state
+            .put_remembered("live inst/PTU", Passphrase::new("kept-secret").unwrap());
+        assert_eq!(names(&d), [PassSource::Remembered, PassSource::UserCfg]);
+        d.state
+            .set_typed("live inst/PTU", Passphrase::new("typed-secret"));
+        assert_eq!(
+            names(&d),
+            [
+                PassSource::Typed,
+                PassSource::Remembered,
+                PassSource::UserCfg
+            ]
+        );
+        // The same value typed again is tried once.
+        d.state
+            .set_typed("live inst/PTU", Passphrase::new("kept-secret"));
+        assert_eq!(names(&d), [PassSource::Typed, PassSource::UserCfg]);
+        // Another channel's is never used.
+        d.state.clear_typed();
+        d.state.forget_remembered(None);
+        d.state
+            .put_remembered("live inst/LIVE", Passphrase::new("kept-secret").unwrap());
+        assert_eq!(names(&d), [PassSource::UserCfg]);
+        assert!(!format!("{:?}", d.state).contains("secret"));
+    }
+
+    #[test]
+    fn the_store_keeps_one_entry_per_channel_and_forgets_it_everywhere() {
+        use crate::tokens::{KeyringOrFile, StandIn, TokenStore};
+        let t = tempfile::tempdir().unwrap();
+        // No keyring service on this system: the owner-only file, and the caller is told so.
+        let s = KeyringOrFile::with_keyring(t.path().join("tok"), StandIn::new(false, false));
+        let a = Passphrase::new("alpha-secret").unwrap();
+        let b = Passphrase::new("beta-secret").unwrap();
+        assert_eq!(
+            remember::save(&s, "live i/LIVE", &a).unwrap(),
+            crate::contract::types::TokenStoreKind::File
+        );
+        remember::save(&s, "live i/PTU", &b).unwrap();
+        let (all, kind) = remember::load(&s).unwrap();
+        assert_eq!(kind, Some(crate::contract::types::TokenStoreKind::File));
+        assert_eq!(all.get("live i/LIVE"), Some(&a));
+        assert_eq!(all.get("live i/PTU"), Some(&b));
+        assert!(!format!("{all:?}").contains("secret"));
+        // One channel forgotten: the other stays.
+        remember::forget(&s, Some("live i/LIVE")).unwrap();
+        let (all, _) = remember::load(&s).unwrap();
+        assert!(!all.contains_key("live i/LIVE") && all.contains_key("live i/PTU"));
+        // The last one forgotten: the entry is gone, file included.
+        remember::forget(&s, Some("live i/PTU")).unwrap();
+        assert!(!s.file_path(remember::SLOT).exists());
+        assert_eq!(remember::load(&s).unwrap().1, None);
+        // With a keyring: kept there, no file copy; "forget all" empties it.
+        let k = KeyringOrFile::with_keyring(t.path().join("tok2"), StandIn::new(true, false));
+        assert_eq!(
+            remember::save(&k, "live i/LIVE", &a).unwrap(),
+            crate::contract::types::TokenStoreKind::Keyring
+        );
+        assert!(!k.file_path(remember::SLOT).exists());
+        remember::forget(&k, None).unwrap();
+        assert_eq!(k.get(remember::SLOT).unwrap(), None);
+        // A keyring that refuses the delete: an error naming the place, never a value.
+        let locked = StandIn::new(true, true);
+        let l = KeyringOrFile::with_keyring(t.path().join("tok3"), locked);
+        remember::save(&l, "live i/LIVE", &a).unwrap();
+        let e = remember::forget(&l, None).unwrap_err();
+        assert_eq!(e.kept_in, crate::tokens::KeptIn::Keyring);
+        assert!(!e.to_string().contains("secret"), "{e}");
+        // An unreadable entry: a fixed message, never its content.
+        let m = crate::tokens::MemoryStore::default();
+        m.set(remember::SLOT, "not json alpha-secret").unwrap();
+        let e = remember::load(&m).unwrap_err();
+        assert!(!e.contains("secret"), "{e}");
+        // ... and saving replaces it.
+        remember::save(&m, "live i/LIVE", &a).unwrap();
+        assert_eq!(remember::load(&m).unwrap().0.len(), 1);
+    }
+
+    #[test]
+    fn a_settings_port_the_log_disagrees_with_is_asked_about_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let d = dialer(tmp.path());
+        std::fs::write(
+            tmp.path().join("Game.log"),
+            "<t> [Notice] <GRPC Server> Services configured: 1 [Team_X][gRPC]\n<t>    [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:40100 [Insecure]\n",
+        )
+        .unwrap();
+        // The legacy 50051 stored by the app: no notice, nothing in Activity.
+        d.targets();
+        assert_eq!(lock(&d.view).port_notice, None);
+        assert!(d.state.take_log().is_empty());
+        // A chosen port: the notice, the log still wins, one Activity line (ports only).
+        d.state.set_prefs(PortPrefs {
+            settings_port: 2950,
+            kept_over: None,
+        });
+        let t = d.targets();
+        assert_eq!((t.len(), t[0].port), (1, 40100));
+        assert_eq!(lock(&d.view).port_notice, Some((40100, 2950)));
+        d.targets();
+        let log = d.state.take_log();
+        assert_eq!(log, [mismatch_line(40100, 2950)]);
+        assert!(log[0].contains("40100") && log[0].contains("2950"));
+        // "Keep 2950": dials 2950 only; no notice.
+        d.state.set_prefs(PortPrefs {
+            settings_port: 2950,
+            kept_over: Some(40100),
+        });
+        let t = d.targets();
+        assert_eq!((t.len(), t[0].port, t[0].proven), (1, 2950, false));
+        assert_eq!(lock(&d.view).port_notice, None);
+        assert!(d.state.take_log().is_empty());
+        assert!(d.redial().is_some());
     }
 
     #[test]

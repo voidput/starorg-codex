@@ -177,7 +177,26 @@ pub struct TelemetryMock {
     pub bridge: starorg_core::config::BridgePrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
+    /// "Keep <Settings port>" answered for this log port (in memory).
+    pub port_kept_over: Option<u16>,
+    /// "Remember passphrase on this PC" and where (in memory).
+    pub remember: TelemetryPassphraseMemory,
+    /// The remembered passphrases' store: memory only, never a keyring.
+    pub tokens: MockTokens,
 }
+
+/// The mock's token store for remembered passphrases (memory only).
+#[derive(Clone, Default)]
+pub struct MockTokens(pub std::sync::Arc<crate::tokens::MemoryStore>);
+
+impl std::fmt::Debug for MockTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MockTokens(..)")
+    }
+}
+
+/// The port the mock's pretend game log names.
+pub const MOCK_LOG_PORT: u16 = starorg_core::telemetry::DEFAULT_PORT;
 
 impl Default for TelemetryMock {
     fn default() -> Self {
@@ -187,6 +206,9 @@ impl Default for TelemetryMock {
             alerts: TelemetryAlertSettings::default(),
             bridge: starorg_core::config::BridgePrefs::default(),
             sounds: Vec::new(),
+            port_kept_over: None,
+            remember: TelemetryPassphraseMemory::default(),
+            tokens: MockTokens::default(),
         }
     }
 }
@@ -306,20 +328,45 @@ impl MockBackend {
             env_help: starorg_core::telemetry::env_help(os, starorg_core::telemetry::DEFAULT_PORT),
             endpoint: starorg_core::telemetry::endpoint(starorg_core::telemetry::DEFAULT_PORT)
                 .to_string(),
-            discovery: self.telemetry.screen_target().map(|_| TelemetryDiscovery {
-                dialling: Some("127.0.0.1:2942".into()),
-                dialling_from: Some("the game's default".into()),
-                launcher_var: "Launcher port variable: not set (game default 2942).".into(),
-                external_warning: None,
-                notes: Vec::new(),
-                refused_tried: None,
-                unusable: Vec::new(),
-                typed: self.telemetry.target().is_some_and(|t| {
-                    self.telemetry
-                        .dial()
-                        .has_typed(&crate::telemetry::TelemetryHost::channel_key(&t))
-                }),
-                worked_with: None,
+            discovery: self.telemetry.screen_target().map(|_| {
+                // The mock's pretend game log names 2942: a port of the user's own in Settings
+                // gets the notice until answered; "Keep" dials the Settings port.
+                let key = self
+                    .telemetry
+                    .target()
+                    .map(|t| crate::telemetry::TelemetryHost::channel_key(&t));
+                let notice = starorg_core::telemetry::discover::port_notice(
+                    Some(MOCK_LOG_PORT),
+                    t.settings.port,
+                    t.port_kept_over,
+                );
+                let kept = t.port_kept_over == Some(MOCK_LOG_PORT)
+                    && starorg_core::telemetry::port_is_choice(t.settings.port);
+                let (port, from) = if kept {
+                    (t.settings.port, "from Settings")
+                } else {
+                    (MOCK_LOG_PORT, "from the game's log")
+                };
+                TelemetryDiscovery {
+                    dialling: Some(format!("127.0.0.1:{port}")),
+                    dialling_from: Some(from.into()),
+                    launcher_var: "Launcher port variable: not set (game default 2942).".into(),
+                    external_warning: None,
+                    notes: Vec::new(),
+                    refused_tried: None,
+                    unusable: Vec::new(),
+                    typed: key
+                        .as_deref()
+                        .is_some_and(|k| self.telemetry.dial().has_typed(k)),
+                    worked_with: None,
+                    remembered: key
+                        .as_deref()
+                        .is_some_and(|k| self.telemetry.dial().has_remembered(k)),
+                    port_notice: notice.map(|(log_port, settings_port)| TelemetryPortNotice {
+                        log_port,
+                        settings_port,
+                    }),
+                }
             }),
             link: self.telemetry.screen_link(),
             streaming: self.telemetry.screen_target(),
@@ -331,6 +378,8 @@ impl MockBackend {
             replay: self.telemetry.replay_state(),
             recording: self.telemetry.recording(),
             record_error: self.telemetry.record_error(),
+            passphrase_memory: t.remember,
+            port_kept_over: t.port_kept_over,
         }
     }
 
@@ -428,6 +477,10 @@ impl TelemetryBackend for MockBackend {
                 record: m.settings.record,
                 ..s
             };
+            // A port typed in Settings is a new choice: "Keep" was about the old one.
+            if s.port != m.settings.port {
+                m.port_kept_over = None;
+            }
             m.settings = s;
             let was = req
                 .target
@@ -515,6 +568,7 @@ impl TelemetryBackend for MockBackend {
             ));
         }
         self.tele_offered(&req)?;
+        self.telemetry_load_remembered();
         let rec = self.tele().settings.record_active();
         self.telemetry.set_record(rec);
         let alerts = self.tele().alerts.clone();
@@ -593,7 +647,40 @@ impl TelemetryBackend for MockBackend {
         self.telemetry
             .set_typed_passphrase(req.value.as_deref())
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        self.telemetry_remember_typed(req.value.is_some())?;
         Ok(self.tele_status())
+    }
+
+    fn telemetry_tokens(&self) -> std::sync::Arc<dyn crate::tokens::TokenStore> {
+        self.tele().tokens.0.clone()
+    }
+
+    fn telemetry_remember_prefs(&self) -> TelemetryPassphraseMemory {
+        self.tele().remember
+    }
+
+    fn telemetry_remember_put(
+        &self,
+        remember: bool,
+        store: Option<TokenStoreKind>,
+    ) -> CmdResult<()> {
+        self.tele().remember = TelemetryPassphraseMemory {
+            remember,
+            saved: store.is_some(),
+            store,
+        };
+        Ok(())
+    }
+
+    fn telemetry_port_put(&self, port: u16, kept_over: Option<u16>) -> CmdResult<()> {
+        let mut m = self.tele();
+        m.settings.port = port;
+        m.port_kept_over = kept_over;
+        Ok(())
+    }
+
+    fn telemetry_port_kept_over(&self) -> Option<u16> {
+        self.tele().port_kept_over
     }
 
     fn telemetry_record(&self, req: TelemetryRecordRequest) -> CmdResult<TelemetryStatus> {

@@ -231,6 +231,18 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
     });
   }, '&telemetry=gamelog&alerts=sound'],
+  // Port notice (docs/plans/specs/telemetry-port-discovery.md): Settings says 2950, the pretend log 2942.
+  ['telemetry-port-notice', 'telemetry', async (p) => {
+    await p.locator('[data-port-notice]').waitFor();
+  }, '&telemetry=on&port=notice'],
+  ['settings-telemetry-remember', 'settings', async (p) => {
+    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('#tele-remember').waitFor();
+    await p.evaluate(() => {
+      const m = document.getElementById('main');
+      m.scrollTop += document.getElementById('tele-remember').getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
+    });
+  }, '&telemetry=on&port=notice'],
   ['settings-diagnostics', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
     await p.getByRole('button', { name: 'Run doctor' }).click();

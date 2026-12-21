@@ -1,6 +1,7 @@
 //! Where the app's secrets live: the StarOrg Tools sign-in token (addendum §5, one per
-//! environment), the user's UEX API token, and the telemetry relay's client token and room
-//! password or invite (crate::relay). The OS keyring (Windows Credential Manager,
+//! environment), the user's UEX API token, the telemetry relay's client token and room
+//! password or invite (crate::relay), and the game's telemetry passphrase when the user turned
+//! on "Remember passphrase on this PC" (crate::telemetry_dial::remember). The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
@@ -24,6 +25,9 @@ pub enum Slot {
     /// The way into the relay room: its password or an invite code, with the relay and room
     /// it belongs to (crate::relay).
     RelayDoor,
+    /// The game's telemetry passphrases the user chose to remember, per channel (opt-in;
+    /// crate::telemetry_dial::remember).
+    TelemetryPassphrase,
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -41,6 +45,7 @@ impl Slot {
             Self::Uex => "uex",
             Self::RelayToken => "relay",
             Self::RelayDoor => "relay-room",
+            Self::TelemetryPassphrase => "telemetry-passphrase",
         }
     }
 
@@ -50,6 +55,7 @@ impl Slot {
             Self::Uex => "uex".into(),
             Self::RelayToken => "relay-token".into(),
             Self::RelayDoor => "relay-room".into(),
+            Self::TelemetryPassphrase => "telemetry-passphrase".into(),
         }
     }
 }
@@ -729,6 +735,16 @@ mod tests {
         );
         assert_eq!(Slot::RelayToken.keyring_user(), "relay-token");
         assert_eq!(Slot::RelayDoor.keyring_user(), "relay-room");
+        assert_eq!(
+            Slot::TelemetryPassphrase.keyring_user(),
+            "telemetry-passphrase"
+        );
+        assert_eq!(
+            s.path(Slot::TelemetryPassphrase),
+            t.path()
+                .join("starorg-tokens")
+                .join("telemetry-passphrase.token")
+        );
         s.set(Slot::RelayToken, "t").unwrap();
         s.set(Slot::RelayDoor, "d").unwrap();
         #[cfg(unix)]

@@ -80,6 +80,7 @@ Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([pla
 Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-discovery]] ([plain](../specs/telemetry-port-discovery.md))
 
 - [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions
+- [ ] Owner: check the port notice (Use / Keep) and Remember passphrase on Windows (spec steps 6 and 7, checklist §8b); relay terms question still open
 
 Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
 

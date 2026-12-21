@@ -879,7 +879,15 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
    **Port** in Settings, 2942 to 2945 and, last, 50051 (the port earlier versions of this app
    told you to set). A port the game did not name itself (or named in a log left behind by a
    game that is not running now) must answer as the game's service before the passphrase goes
-   there. Loopback only, always.
+   there. Loopback only, always. When the game's log names one port and the **Port** you chose
+   in Settings is another, the page asks: "Game is listening on port <log port> (from its
+   log). Settings says <your port>." **Use <log port>** saves it in Settings and reconnects;
+   **Keep <your port>** dials your port even while the log names that one (Settings then says
+   "Kept over port <log port>"), and you are asked again only if the game moves to yet another
+   port. Until you choose, the page dials the log's port so it still connects, and the
+   Activity log notes the two ports once. A Settings port of 2942 to 2945 or 50051 is never
+   asked about: earlier versions of the app saved those by themselves. Typing a new port in
+   Settings drops a Keep.
 3. **Passphrase** (5.0.203 and newer): the game asks for one on every call. The page reads it
    from the channel's `USER.cfg` (`server.game.telemetry.passphrase`) and from the game
    profile the game saves (`user/client/0/Profiles/default/attributes.xml`), tries each (a
@@ -889,9 +897,15 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
    **Options > Comms** in the game, or wait. When the game refuses them all, the
    page says so (the game counts as running), names the sources it tried (never a value) and
    offers a password field: type the passphrase the game shows under **Options > Comms**. It
-   stays in memory until the stream stops or you pick another channel, and is never saved,
-   logged or shown again. Restarting the game also saves it to the profile, which the page
-   reads by itself.
+   stays in memory until the stream stops or you pick another channel, and is never logged or
+   shown again. Restarting the game also saves it to the profile, which the page reads by
+   itself. **Remember passphrase on this PC** (a switch under the field, and in Settings under
+   **More from Live telemetry**; off by default) keeps a typed passphrase for the next time:
+   in the system keyring, or, on a system without one, in a private file in the app's config
+   folder (the page and Settings say which). It is tried right after one typed this session.
+   **Forget** under the field drops that channel's; **Forget** in Settings, or switching the
+   option off, drops every one. If the keyring refuses to delete it, the app stops using it and
+   says where it is still kept, as for the UEX token.
 4. **Fix the port (optional, rarely needed)**: the game moves up to 2945 by itself when 2942
    is taken, and the page tries those too. Pin a port only when other programs hold 2942 to
    2945 all: Settings shows the steps for your system under **Fix the port** with **Copy

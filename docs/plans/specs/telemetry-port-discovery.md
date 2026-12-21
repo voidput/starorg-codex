@@ -53,7 +53,7 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
 
 - **Candidates**, read again on **every** connection attempt (two small files; the attempts
   are bounded by the existing backoff, 1 s doubling to 10 s, so never a tight loop and at most
-  one read per retry): a typed one first, then every reading of
+  one read per retry): a typed one first, then one remembered on this PC (opt-in, below), then every reading of
   `server.game.telemetry.passphrase` in `USER.cfg`, then `GameTelemetryPassphrase` in
   `user/client/0/Profiles/default/attributes.xml`. Distinct, non-empty values only. The source
   that worked last (memory, per channel) goes first next time.
@@ -97,6 +97,19 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
   **channel change**. Never in settings files, logs, events, status text (only `typed: true`), crash
   output, the relay, recordings or the contract samples; `Debug` of every type that carries it
   shows no value.
+- **Remember passphrase on this PC** (owner decision 2026-12-20; opt-in, off by default): a
+  switch under the passphrase field and in Settings (More from Live telemetry). On, a
+  passphrase **typed** on the page is also kept per channel (`<install>/<channel>`) in the
+  existing token store (`tokens::Slot::TelemetryPassphrase`: the OS keyring, else an
+  owner-only file `starorg-tokens/telemetry-passphrase.token` in the config folder); the UI says
+  which (`passphrase_memory.store`). Files' passphrases are never copied there. Loaded into
+  memory once at stream start; tried right after a typed one (`PassSource::Remembered`, shown as
+  "remembered on this PC"). **Forget** on the page drops that channel's typed and remembered one;
+  Forget in Settings drops all; switching it off drops all. If the keyring refuses the delete,
+  the app stops using it all the same and says plainly where it is still kept (the UEX token
+  card's wording). The switch and where it was kept are in `app.json`
+  (`telemetry_remember_passphrase`, `telemetry_passphrase`: a store kind, never a value). Never
+  logged, never in events, Activity, samples or diagnostics; `Debug` redacted.
 - **Never shown**: no value, length, hash or fragment anywhere; refusals list the sources by
   name ("typed", "USER.cfg", "game profile") and say where the player finds the passphrase
   (Options > Comms) and that restarting the game writes it to the profile.
@@ -135,7 +148,19 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
   so a stored 50051 cannot be told apart from a chosen one. Stored values are left alone; a
   stored 2942 to 2945 or 50051 counts as that slot in the list (50051 last), any other value as
   "from Settings" after the game's own word. **Rule: the game's log address wins over Settings
-  when it exists**, and the page says which address it dials and why. Owner question below.
+  when it exists**, and the page says which address it dials and why.
+- **Port notice** (owner decision 2026-12-20): when the log names a port and Settings holds a
+  port of the user's own (`port_is_choice`: 1024 to 65535, not 2942 to 2945, not 50051) that
+  differs, the Live telemetry page says "Game is listening on port <L> (from its log).
+  Settings says <S>." with **Use <L>** (saves L as `telemetry_port`, redials at once) and
+  **Keep <S>** (saves `telemetry_port_pinned = true` and `telemetry_port_dismissed = L` in
+  `[experimental]`; both keys exist only after Keep, defaults store no key). Kept, the dial
+  order is Settings' port alone ("from Settings", probed like any non-log port), while the log
+  names L; a log naming another port asks again (and the log wins again until answered).
+  Typing a new port in Settings drops the pin. Until the user chooses, the log's port is dialled.
+  The mismatch is logged once per (L, S) pair in Activity, ports only. A legacy stored 2942 to
+  2945 or 50051 is not a choice: no notice. A choice redials at once (`Dialer::redial`, a
+  `Notify`: the running stream ends and the next attempt dials the new choice; no busy loop).
 - Redial: every attempt re-reads the log head, so a game restarted on another port is followed
   from the next attempt; no new timer, no busy loop. The reads (log head, launch scripts, the
   Windows registry, the process scan) run off the async workers (`spawn_blocking`), and the
@@ -261,6 +286,12 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
    start again, and report whether the address line appears (UNVERIFIED item 3).
 5. Make `USER.cfg` read-only (Properties) and switch Live telemetry to Off: the error names the
    Read-only attribute.
+6. Port notice: set Settings' Port to 2950 while the game serves on its own port. The page
+   shows the notice and still connects on the log's port; Keep 2950 makes it dial 2950 (no
+   answer, expected) and the notice goes; Use <port> saves it and connects at once.
+7. Remember passphrase: turn it on, type the passphrase, restart the app: it connects without
+   typing and says "remembered on this PC". Credential Manager lists `starorg-codex` /
+   `telemetry-passphrase` (never open the value). Forget removes it.
 
 ## Terms check (facts only)
 
@@ -277,23 +308,24 @@ across players; incidents reported within 24 h. Where this app stands, from the 
   Live telemetry screen ("Metrics + actions" chosen, dangerous actions confirmed every time),
   or from the telemetry bridge's `POST /api/trigger` when its own switch "Allow key presses
   from the bridge" is on (off by default). No alert rule or automation presses an action:
-  alerts only show toasts, tones or speech. **Owner decision**: the bridge lets any local
-  program press allowlisted actions; whether a press from a local program (a Stream Deck key,
-  a script) counts as player-initiated.
+  alerts only show toasts, tones or speech. The bridge lets any local program press
+  allowlisted actions. **Owner's reading (2026-12-20)**: a press from the local bridge (a
+  Stream Deck key, a script on the player's PC) counts as player-initiated.
 - **Stays on the device**: the stream, history, alerts and recordings stay on the PC; the
   telemetry bridge serves loopback only. The **telemetry relay** (send chosen live data to an
-  org's relay) is compiled out of release builds by default (`relay` feature off). **Owner
-  decision**: turning the relay on would send telemetry off the PC and pool it across players.
+  org's relay) is compiled out of release builds by default (`relay` feature off). Turning the
+  relay on would send telemetry off the PC and pool it across players. **Still open
+  (2026-12-20)**: the owner has not decided this one.
 - **Incidents within 24 h**: no process for this is written down in this repo
-  (`SECURITY.md` covers vulnerability reports). **Owner decision.**
+  (`SECURITY.md` covers vulnerability reports). **Owner's choice (2026-12-20)**: no incident
+  process will be written.
 
 ## Owner questions
 
-1. Precedence: the game's log address wins over a port typed in Settings. Keep it, or make a
-   typed Settings port an override (would need a new "chosen by the user" flag, since the app
-   always wrote the port)?
+1. ~~Precedence~~ answered 2026-12-20: the port notice (Port, above).
 2. Game.log: reading the startup block for the port whenever Live telemetry is on, independent
    of "Read Game.log events". Keep, or tie it to that switch (the page would then say "port
    unknown: Game.log reading is off, using <port>")?
-3. Remember a typed passphrase in the OS keyring (opt-in)? Not built: memory only today.
-4. The three Terms check owner decisions above (bridge presses, relay, incident process).
+3. ~~Remember a typed passphrase~~ answered 2026-12-20: opt-in, built (Passphrase, above).
+4. Terms check, answered 2026-12-20 except the relay: bridge presses count as
+   player-initiated; no incident process; the relay question stays open.

@@ -203,6 +203,57 @@ pub fn set_settings(cfg: &mut Config, s: &Settings) -> Result<(), String> {
     Ok(())
 }
 
+const KEY_PORT_PINNED: &str = "telemetry_port_pinned";
+const KEY_PORT_DISMISSED: &str = "telemetry_port_dismissed";
+
+/// Whether `port` from Settings counts as the user's own choice: the app wrote the port on
+/// every save, so a stored 2942 to 2945 (the game's) or 50051 (this app's earlier default)
+/// proves nothing and is never asked about.
+pub fn port_is_choice(port: u16) -> bool {
+    port >= MIN_PORT && !GAME_PORTS.contains(&port) && port != LEGACY_PORT
+}
+
+/// "Keep <Settings port>": the user chose the Settings port over the port the game's log named
+/// (`telemetry_port_pinned = true` with that log port as `telemetry_port_dismissed`). `None`
+/// when not chosen (both keys absent: the default is stored as no key) or unreadable. While
+/// it holds, the game's log address stops winning for that log port only; a game that moves
+/// to another port asks again ([`discover::port_notice`]).
+pub fn port_pin(cfg: &Config) -> Option<u16> {
+    let t = cfg.extra.get(TABLE)?.as_table()?;
+    if t.get(KEY_PORT_PINNED).and_then(|v| v.as_bool()) != Some(true) {
+        return None;
+    }
+    t.get(KEY_PORT_DISMISSED)
+        .and_then(|v| v.as_integer())
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|&p| p >= MIN_PORT)
+}
+
+/// Save the pin (`Some(log port)`) or drop both keys (`None`). The caller saves the config.
+pub fn set_port_pin(cfg: &mut Config, dismissed: Option<u16>) {
+    let entry = cfg
+        .extra
+        .entry(TABLE)
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !entry.is_table() {
+        *entry = toml::Value::Table(toml::Table::new());
+    }
+    let t = entry.as_table_mut().expect("made a table above");
+    match dismissed {
+        Some(p) => {
+            t.insert(KEY_PORT_PINNED.into(), toml::Value::Boolean(true));
+            t.insert(
+                KEY_PORT_DISMISSED.into(),
+                toml::Value::Integer(i64::from(p)),
+            );
+        }
+        None => {
+            t.remove(KEY_PORT_PINNED);
+            t.remove(KEY_PORT_DISMISSED);
+        }
+    }
+}
+
 const KEY_NOTIFICATIONS: &str = "telemetry_notifications";
 const KEY_ALERTS: &str = "telemetry_alerts";
 
@@ -396,6 +447,9 @@ pub fn game_exe(channel: &Channel) -> Result<Option<PathBuf>, ResolveError> {
 pub enum PassSource {
     /// Typed on the Live telemetry page (memory only, this app session).
     Typed,
+    /// Typed earlier and kept on this PC because the user turned on "Remember passphrase on
+    /// this PC" (the OS keyring, or the app's owner-only token file when there is none).
+    Remembered,
     /// `server.game.telemetry.passphrase` in the channel's `USER.cfg`.
     UserCfg,
     /// `GameTelemetryPassphrase` in the saved game profile (`attributes.xml`).
@@ -407,6 +461,7 @@ impl PassSource {
     pub fn label(self) -> &'static str {
         match self {
             Self::Typed => "typed",
+            Self::Remembered => "remembered on this PC",
             Self::UserCfg => "USER.cfg",
             Self::Profile => "game profile",
         }

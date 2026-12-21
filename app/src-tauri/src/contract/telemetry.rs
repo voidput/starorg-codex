@@ -280,6 +280,55 @@ pub struct TelemetryStatus {
     pub recording: Option<String>,
     /// Why the last recording could not be started or stopped early, if it did.
     pub record_error: Option<String>,
+    /// "Remember passphrase on this PC" (opt-in; never a value).
+    pub passphrase_memory: TelemetryPassphraseMemory,
+    /// "Keep <Settings port>" was answered for this log port: the Settings port wins over the
+    /// game's log while the log names it (`telemetry_port_pinned`). `None`: not chosen.
+    pub port_kept_over: Option<u16>,
+}
+
+/// "Remember passphrase on this PC" (Live telemetry, off by default): a typed passphrase is
+/// kept in the OS keyring, or in an owner-only file in the app's config folder when there is
+/// no keyring, and tried right after a typed one. Never a value.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryPassphraseMemory {
+    /// The switch.
+    pub remember: bool,
+    /// A passphrase is remembered for at least one channel.
+    pub saved: bool,
+    /// Where (`None`: nothing saved).
+    pub store: Option<TokenStoreKind>,
+}
+
+/// The game's log names a port other than the one chosen in Settings: the page asks which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryPortNotice {
+    pub log_port: u16,
+    pub settings_port: u16,
+}
+
+/// The answer to [`TelemetryPortNotice`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryPortChoice {
+    /// "Use <log port>": saved to Settings, dialled at once.
+    UseLog,
+    /// "Keep <Settings port>": the Settings port wins over the log while it names this port.
+    KeepSettings,
+}
+
+/// `telemetry_port_choice`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct TelemetryPortChoiceRequest {
+    pub choice: TelemetryPortChoice,
+    /// The log port the notice showed.
+    pub log_port: u16,
+}
+
+/// `telemetry_passphrase_remember`: the switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct TelemetryPassphraseRememberRequest {
+    pub on: bool,
 }
 
 /// How the running game stream finds the game: the address dialled and where it came from,
@@ -307,10 +356,15 @@ pub struct TelemetryDiscovery {
     /// The source whose passphrase the game took on the last connection, by name ("game
     /// profile", "USER.cfg", "typed", "none needed"); `None`: not connected since a refusal.
     pub worked_with: Option<String>,
+    /// A passphrase remembered on this PC is held for this channel (never its value).
+    pub remembered: bool,
+    /// The game's log names a port other than the one chosen in Settings, unanswered: the
+    /// notice (until answered, the log's port is the one dialled).
+    pub port_notice: Option<TelemetryPortNotice>,
 }
 
 impl TelemetryDiscovery {
-    pub fn of(v: crate::telemetry_dial::DialView, typed: bool) -> Self {
+    pub fn of(v: crate::telemetry_dial::DialView, typed: bool, remembered: bool) -> Self {
         let (dialling, from) = v
             .dialling
             .map_or((None, None), |(a, o)| (Some(a), Some(o.label().to_owned())));
@@ -324,6 +378,13 @@ impl TelemetryDiscovery {
             unusable: v.unusable,
             typed,
             worked_with: v.worked_with,
+            remembered,
+            port_notice: v
+                .port_notice
+                .map(|(log_port, settings_port)| TelemetryPortNotice {
+                    log_port,
+                    settings_port,
+                }),
         }
     }
 }
@@ -898,6 +959,38 @@ pub fn approved_dangerous(approved: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Where a remembered passphrase went, in the user's words.
+pub fn store_words(kind: TokenStoreKind) -> &'static str {
+    match kind {
+        TokenStoreKind::Keyring => "in the system keyring",
+        TokenStoreKind::File => {
+            "in a private file in the app's folder: this system has no keyring the app can use"
+        }
+    }
+}
+
+/// The end of a forget: logged, and an error when the store kept a copy (the app no longer
+/// uses it either way).
+fn forgot<B: TelemetryBackend + ?Sized>(
+    b: &B,
+    gone: Result<(), crate::tokens::DeleteError>,
+) -> CmdResult<()> {
+    match gone {
+        Ok(()) => {
+            b.telemetry_bridge_activity("Live telemetry: remembered passphrase forgotten", false);
+            Ok(())
+        }
+        Err(e) => {
+            let msg = format!(
+                "Remembered passphrase no longer used, but it could not be removed from {} ({e}); remove it there by hand",
+                e.kept_in.place()
+            );
+            b.telemetry_bridge_activity(&msg, true);
+            Err(AppError::new(ErrorCode::Internal, msg))
+        }
+    }
+}
+
 /// `ok` when the build of `version` is offered, else the reason.
 pub fn offer(version: Option<starorg_core::build::GameVersion>) -> Result<(), String> {
     starorg_core::telemetry::eligible_version(version).map_err(|e| e.to_string())
@@ -924,8 +1017,190 @@ pub trait TelemetryBackend {
     /// "Record sessions" on or off (saved; a recording in progress ends when off).
     fn telemetry_record(&self, req: TelemetryRecordRequest) -> CmdResult<TelemetryStatus>;
     /// Hold a typed passphrase for the streamed channel (memory only), or forget it. Refused
-    /// (`invalid`) without a game stream, or for a value the game's service cannot take.
+    /// (`invalid`) without a game stream, or for a value the game's service cannot take. With
+    /// "Remember passphrase on this PC" on, it is kept in the token store too ([`Self::telemetry_remember_typed`]);
+    /// forgetting it forgets that channel's remembered one too.
     fn telemetry_passphrase(&self, req: TelemetryPassphraseRequest) -> CmdResult<TelemetryStatus>;
+    /// Where "Remember passphrase on this PC" keeps its passphrases (the app's token store).
+    fn telemetry_tokens(&self) -> std::sync::Arc<dyn crate::tokens::TokenStore>;
+    /// The switch and where the passphrases were put, as saved.
+    fn telemetry_remember_prefs(&self) -> TelemetryPassphraseMemory;
+    /// Save the switch and where the passphrases are (`store: None`: none kept).
+    fn telemetry_remember_put(
+        &self,
+        remember: bool,
+        store: Option<TokenStoreKind>,
+    ) -> CmdResult<()>;
+    /// Save `telemetry_port` and the pin (`kept_over`; `None` drops it).
+    fn telemetry_port_put(&self, port: u16, kept_over: Option<u16>) -> CmdResult<()>;
+    /// The saved pin (`starorg_core::telemetry::port_pin`).
+    fn telemetry_port_kept_over(&self) -> Option<u16>;
+
+    /// The answer to the port notice. "Use <log port>": saved to Settings (the pin dropped).
+    /// "Keep <Settings port>": pinned for this log port. The running stream follows at once
+    /// (a connection to the other port is dropped and the choice dialled), and Activity notes
+    /// it (ports only).
+    fn telemetry_port_choice(&self, req: TelemetryPortChoiceRequest) -> CmdResult<TelemetryStatus> {
+        use starorg_core::telemetry::{MIN_PORT, port_is_choice};
+        if req.log_port < MIN_PORT {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                format!(
+                    "Port {} is not one the game can use (1024 to 65535).",
+                    req.log_port
+                ),
+            ));
+        }
+        let settings_port = self.telemetry_status()?.settings.port;
+        let (port, kept_over, line) = match req.choice {
+            TelemetryPortChoice::UseLog => (
+                req.log_port,
+                None,
+                format!(
+                    "Live telemetry: port {} from the game's log saved to Settings (was {settings_port})",
+                    req.log_port
+                ),
+            ),
+            TelemetryPortChoice::KeepSettings => {
+                if !port_is_choice(settings_port) || settings_port == req.log_port {
+                    return Err(AppError::new(
+                        ErrorCode::Invalid,
+                        "Settings holds no port of your own to keep; the game's log port is used.",
+                    ));
+                }
+                (
+                    settings_port,
+                    Some(req.log_port),
+                    format!(
+                        "Live telemetry: keeping port {settings_port} from Settings over port {} from the game's log",
+                        req.log_port
+                    ),
+                )
+            }
+        };
+        self.telemetry_port_put(port, kept_over)?;
+        self.telemetry_host()
+            .set_port_prefs(crate::telemetry_dial::PortPrefs {
+                settings_port: port,
+                kept_over,
+            });
+        self.telemetry_bridge_activity(&line, false);
+        self.telemetry_status()
+    }
+
+    /// The passphrases remembered on this PC into memory, when the switch is on (once per
+    /// stream start: one read of the keyring, never one per attempt). A store that cannot be
+    /// read is a warning in Activity (no value in it).
+    fn telemetry_load_remembered(&self) {
+        let dial = self.telemetry_host().dial();
+        if !self.telemetry_remember_prefs().remember {
+            dial.forget_remembered(None);
+            return;
+        }
+        match crate::telemetry_dial::remember::load(&*self.telemetry_tokens()) {
+            Ok((all, _)) => dial.set_remembered(all),
+            Err(e) => self.telemetry_bridge_activity(
+                &format!("Live telemetry: the remembered passphrase could not be read ({e})"),
+                true,
+            ),
+        }
+    }
+
+    /// After [`Self::telemetry_passphrase`]: a typed one is kept too when the switch is on; a
+    /// forgotten one (`typed: false`) takes the channel's remembered one with it.
+    fn telemetry_remember_typed(&self, typed: bool) -> CmdResult<()> {
+        let host = self.telemetry_host();
+        let Some(t) = host.target() else {
+            return Ok(());
+        };
+        let key = crate::telemetry::TelemetryHost::channel_key(&t);
+        let prefs = self.telemetry_remember_prefs();
+        let tokens = self.telemetry_tokens();
+        if typed {
+            let Some(p) = host.dial().typed_for(&key).filter(|_| prefs.remember) else {
+                return Ok(());
+            };
+            let kind = crate::telemetry_dial::remember::save(&*tokens, &key, &p).map_err(|e| {
+                AppError::new(
+                    ErrorCode::Internal,
+                    format!("Used for this session, but not remembered: {e}"),
+                )
+            })?;
+            host.dial().put_remembered(&key, p);
+            self.telemetry_remember_put(true, Some(kind))?;
+            self.telemetry_bridge_activity(
+                &format!(
+                    "Live telemetry: passphrase remembered on this PC ({})",
+                    store_words(kind)
+                ),
+                false,
+            );
+            return Ok(());
+        }
+        if !host.dial().has_remembered(&key) && prefs.store.is_none() {
+            return Ok(());
+        }
+        host.dial().forget_remembered(Some(&key));
+        let gone = crate::telemetry_dial::remember::forget(&*tokens, Some(&key));
+        let left = crate::telemetry_dial::remember::load(&*tokens)
+            .ok()
+            .and_then(|(_, k)| k);
+        self.telemetry_remember_put(prefs.remember, left)?;
+        forgot(self, gone)
+    }
+
+    /// "Remember passphrase on this PC" on (a passphrase typed for the streamed channel now is
+    /// kept at once) or off (every remembered one is forgotten, from memory and the store).
+    fn telemetry_passphrase_remember(
+        &self,
+        req: TelemetryPassphraseRememberRequest,
+    ) -> CmdResult<TelemetryStatus> {
+        if !req.on {
+            return self.telemetry_forget_remembered(false);
+        }
+        let prefs = self.telemetry_remember_prefs();
+        self.telemetry_remember_put(true, prefs.store)?;
+        if !prefs.remember {
+            self.telemetry_bridge_activity(
+                "Live telemetry: Remember passphrase on this PC turned on",
+                false,
+            );
+        }
+        self.telemetry_load_remembered();
+        self.telemetry_remember_typed(true)?;
+        self.telemetry_status()
+    }
+
+    /// Forget every remembered passphrase; the switch stays as it is.
+    fn telemetry_passphrase_forget(&self) -> CmdResult<TelemetryStatus> {
+        let on = self.telemetry_remember_prefs().remember;
+        self.telemetry_forget_remembered(on)
+    }
+
+    /// Every remembered passphrase gone (memory, keyring, file); `remember` saved as given.
+    /// The app stops using them even when the store refuses the delete (then an error naming
+    /// where it may still be, like the UEX token's removal).
+    fn telemetry_forget_remembered(&self, remember: bool) -> CmdResult<TelemetryStatus> {
+        let was = self.telemetry_remember_prefs();
+        self.telemetry_host().dial().forget_remembered(None);
+        let gone = crate::telemetry_dial::remember::forget(&*self.telemetry_tokens(), None);
+        self.telemetry_remember_put(remember, None)?;
+        if was.remember && !remember {
+            self.telemetry_bridge_activity(
+                "Live telemetry: Remember passphrase on this PC turned off",
+                false,
+            );
+        }
+        forgot(self, gone)?;
+        self.telemetry_status()
+    }
+
+    /// The port mismatches the dialer noted, into Activity (ports only).
+    fn telemetry_dial_log(&self) {
+        for line in self.telemetry_host().dial().take_log() {
+            self.telemetry_bridge_activity(&line, false);
+        }
+    }
     fn telemetry_recordings(&self) -> CmdResult<TelemetryRecordings>;
     /// Refused (`busy`) for the recording being written or played.
     fn telemetry_recording_delete(
@@ -1622,6 +1897,43 @@ pub async fn telemetry_passphrase<R: tauri::Runtime>(
     changing(&app, &window, &state, move |b| b.telemetry_passphrase(req)).await
 }
 
+/// "Remember passphrase on this PC" changes the status every window shows.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_passphrase_remember<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryPassphraseRememberRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| {
+        b.telemetry_passphrase_remember(req)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_passphrase_forget<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| {
+        b.telemetry_passphrase_forget()
+    })
+    .await
+}
+
+/// The answer to the port notice: saved, and the stream follows it at once.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_port_choice<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryPortChoiceRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| b.telemetry_port_choice(req)).await
+}
+
 /// A replay's events go to every window as [`TELEMETRY_EVENT`], like a stream's; the caller
 /// holds it.
 #[tauri::command(rename_all = "snake_case")]
@@ -1697,6 +2009,9 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_history",
     "telemetry_record",
     "telemetry_passphrase",
+    "telemetry_passphrase_remember",
+    "telemetry_passphrase_forget",
+    "telemetry_port_choice",
     "telemetry_recordings",
     "telemetry_recording_delete",
     "telemetry_replay_start",

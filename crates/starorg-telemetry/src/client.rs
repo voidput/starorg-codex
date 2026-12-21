@@ -47,6 +47,13 @@ impl Passphrase {
         starorg_core::telemetry::check_passphrase(value).map(|v| Self(v.to_owned()))
     }
 
+    /// The value itself, for one caller only: the app's opt-in "Remember passphrase on this
+    /// PC", which hands it to the OS keyring (or the app's owner-only token file). Never for a
+    /// log, an event, a status or a file of any other kind.
+    pub fn reveal_for_secret_store(&self) -> &str {
+        &self.0
+    }
+
     /// The header value (`None` only for a value [`Self::parse`] would refuse).
     fn header(&self) -> Option<MetadataValue<Ascii>> {
         let mut v: MetadataValue<Ascii> = format!("Bearer {}", self.0).parse().ok()?;

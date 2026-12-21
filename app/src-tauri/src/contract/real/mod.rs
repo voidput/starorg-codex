@@ -249,6 +249,12 @@ struct AppFile {
     /// Where the UEX token is (no token; see `uex`).
     #[serde(default)]
     uex_token: Option<TokenStoreKind>,
+    /// Live telemetry's "Remember passphrase on this PC" (off by default; stored as no key).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    telemetry_remember_passphrase: bool,
+    /// Where the remembered telemetry passphrases are (no value; see `telemetry_dial::remember`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    telemetry_passphrase: Option<TokenStoreKind>,
 }
 
 const APP_JSON: &str = "app.json";
@@ -3457,6 +3463,10 @@ impl Backend for RealBackend {
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
         self.relay_to_log();
+        {
+            use crate::contract::telemetry::TelemetryBackend;
+            self.telemetry_dial_log();
+        }
         let m = self.mem();
         Ok(m.log.iter().rev().take(limit as usize).cloned().collect())
     }

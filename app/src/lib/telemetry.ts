@@ -9,7 +9,7 @@
  */
 import type { ContextMode, CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryActor, TelemetryCountermeasures, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryLamp, TelemetryLampLevel, TelemetryPerf, TelemetryPlace, TelemetryQuantum, TelemetryQuantumState, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
 import type { StatusTone } from './format';
-import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone, TelemetryDiscovery } from './contract/telemetry';
+import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone, TelemetryDiscovery, TelemetryPassphraseMemory, TelemetryPortNotice } from './contract/telemetry';
 
 /** The Live telemetry screen's and its Settings section's privacy line (docs/privacy.md). */
 export const TELEMETRY_LOCAL = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. Nothing leaves this PC.";
@@ -313,7 +313,7 @@ export const NO_PASSPHRASE_YET =
 export function passphraseHelp(tried: readonly string[] | null | undefined): string {
   const names = Array.isArray(tried) ? tried.filter(Boolean) : [];
   const what = names.length ? `Tried: ${names.join(', ')}.` : 'No passphrase was found in USER.cfg or the game profile.';
-  return `The game is running and refused the telemetry passphrase. ${what} The game shows it under Options > Comms: type it below (kept in memory until you stop). Restarting the game also saves it to the game profile, which this page reads by itself.`;
+  return `The game is running and refused the telemetry passphrase. ${what} The game shows it under Options > Comms: type it below (kept in memory until you stop, unless you turn on Remember passphrase on this PC). Restarting the game also saves it to the game profile, which this page reads by itself.`;
 }
 
 /** The small waiting diagnostics: where the page dials and why, the launcher variable, what Game.log says. Text only; never a passphrase. */
@@ -326,6 +326,23 @@ export function dialLines(d: TelemetryDiscovery | null | undefined): string[] {
   for (const n of Array.isArray(d.notes) ? d.notes : []) out.push(n);
   for (const u of Array.isArray(d.unusable) ? d.unusable : []) out.push(`Passphrase in ${u}`);
   return out;
+}
+
+/** The port notice's words: the game's log names one port, Settings another (owner decision 2026-12-20). */
+export function portNoticeText(n: TelemetryPortNotice): { title: string; detail: string; use: string; keep: string } {
+  return {
+    title: `Game is listening on port ${n.log_port} (from its log). Settings says ${n.settings_port}.`,
+    detail: `This page uses ${n.log_port} until you choose. Use ${n.log_port} saves it in Settings and reconnects; Keep ${n.settings_port} dials ${n.settings_port} even while the game's log names ${n.log_port} (you are asked again if the game moves to another port).`,
+    use: `Use ${n.log_port}`,
+    keep: `Keep ${n.settings_port}`,
+  };
+}
+
+/** Where a remembered passphrase is kept, in plain words (never a value). */
+export function passphraseMemoryText(m: TelemetryPassphraseMemory | null | undefined): string {
+  if (!m?.remember) return 'Off: a typed passphrase is kept in memory until you stop.';
+  if (!m.saved) return 'On: the next passphrase you type is remembered on this PC.';
+  return m.store === 'file' ? 'Remembered in a private file in the app folder: this system has no keyring the app can use.' : 'Remembered in the system keyring.';
 }
 
 /**

@@ -141,6 +141,9 @@ export interface TelemetryHandlers {
   telemetry_history: H<{ req: L.TelemetryHistoryRequest }, L.TelemetryHistory>;
   telemetry_record: H<{ req: { on: boolean } }, L.TelemetryStatus>;
   telemetry_passphrase: H<{ req: { value: string | null } }, L.TelemetryStatus>;
+  telemetry_passphrase_remember: H<{ req: { on: boolean } }, L.TelemetryStatus>;
+  telemetry_passphrase_forget: H<Record<string, never>, L.TelemetryStatus>;
+  telemetry_port_choice: H<{ req: L.TelemetryPortChoiceRequest }, L.TelemetryStatus>;
   telemetry_recordings: H<Record<string, never>, L.TelemetryRecordings>;
   telemetry_recording_delete: H<{ req: L.TelemetryRecordingRef }, L.TelemetryRecordings>;
   telemetry_replay_start: H<{ req: L.TelemetryRecordingRef }, L.TelemetryStatus>;
@@ -538,6 +541,15 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   let replay: Replay | null = null;
   /** A typed passphrase is held (the mock keeps no value at all). */
   let typedPass = false;
+  /** "Remember passphrase on this PC" (memory only; the mock keeps no value, only the channels). */
+  let rememberOn = false;
+  const rememberedFor = new Set<string>();
+  /** The port the mock's pretend game log names (the Rust mock's `MOCK_LOG_PORT`). */
+  const LOG_PORT = 2942;
+  /** "Keep <Settings port>" answered for this log port. */
+  let keptOver: number | null = null;
+  /** The Rust rule (`port_is_choice`): the game's ports and the app's earlier default are not a choice. */
+  const portIsChoice = (p: number) => p >= 1024 && ![2942, 2943, 2944, 2945, 50051].includes(p);
   const key = (r: T.ChannelRef) => `${r.install}/${r.channel.toUpperCase()}`;
   const emit = (e: L.TelemetryEvent) => {
     for (const l of listeners) l(e);
@@ -545,15 +557,18 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const cfgLine = (on: boolean, line: string): L.TelemetryCfgLine => ({ line, state: on ? 'set' : 'missing', value: null });
 
   function status(): L.TelemetryStatus {
+    const kept = keptOver === LOG_PORT && portIsChoice(settings.port);
+    const notice = portIsChoice(settings.port) && settings.port !== LOG_PORT && keptOver !== LOG_PORT;
+    const dialPort = kept ? settings.port : LOG_PORT;
     return {
       ...clone(base),
       settings: clone(settings),
-      endpoint: '127.0.0.1:2942',
+      endpoint: `127.0.0.1:${streaming ? dialPort : 2942}`,
       env_help: base.env_help,
       discovery: streaming
         ? {
-            dialling: '127.0.0.1:2942',
-            dialling_from: "the game's default",
+            dialling: `127.0.0.1:${dialPort}`,
+            dialling_from: kept ? 'from Settings' : "from the game's log",
             launcher_var: 'Launcher port variable: not set (game default 2942).',
             external_warning: null,
             notes: [],
@@ -561,8 +576,12 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
             unusable: [],
             typed: typedPass,
             worked_with: null,
+            remembered: rememberedFor.has(key(streaming)),
+            port_notice: notice ? { log_port: LOG_PORT, settings_port: settings.port } : null,
           }
         : null,
+      passphrase_memory: { remember: rememberOn, saved: rememberedFor.size > 0, store: rememberedFor.size > 0 ? 'keyring' : null },
+      port_kept_over: keptOver,
       channels: base.channels.map((c) => {
         const l = lines.get(`${c.install}/${c.channel.toUpperCase()}`) ?? { telemetry: false, triggers: false, displayinfo: false };
         return {
@@ -802,6 +821,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const was = req.target ? (lines.get(key(req.target)) ?? none) : none;
       const was_record = settings.record;
       const readerChanged = s.gamelog !== settings.gamelog || s.people !== settings.people || s.sessions !== settings.sessions || s.missions !== settings.missions;
+      // A port typed in Settings is a new choice: "Keep" was about the old one.
+      if (s.port !== settings.port) keptOver = null;
       settings = clone(s);
       if (!s.enabled) {
         lines.clear();
@@ -936,6 +957,43 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         if (v.length > 128) ctx.fail('invalid', 'Not used: the passphrase is longer than 128 characters.');
       }
       typedPass = req.value !== null;
+      const k = key(streaming!);
+      if (req.value !== null && rememberOn) {
+        rememberedFor.add(k);
+        ctx.log('Live telemetry: passphrase remembered on this PC (in the system keyring)', null);
+      } else if (req.value === null && rememberedFor.delete(k)) {
+        ctx.log('Live telemetry: remembered passphrase forgotten', null);
+      }
+      return status();
+    },
+    telemetry_passphrase_remember: ({ req }) => {
+      if (req.on) {
+        if (!rememberOn) ctx.log('Live telemetry: Remember passphrase on this PC turned on', null);
+        rememberOn = true;
+        if (streaming && typedPass) rememberedFor.add(key(streaming));
+      } else {
+        if (rememberOn) ctx.log('Live telemetry: Remember passphrase on this PC turned off', null);
+        rememberOn = false;
+        rememberedFor.clear();
+      }
+      return status();
+    },
+    telemetry_passphrase_forget: () => {
+      rememberedFor.clear();
+      ctx.log('Live telemetry: remembered passphrase forgotten', null);
+      return status();
+    },
+    telemetry_port_choice: ({ req }) => {
+      if (req.log_port < 1024 || req.log_port > 65535) ctx.fail('invalid', `Port ${req.log_port} is not one the game can use (1024 to 65535).`);
+      if (req.choice === 'use_log') {
+        ctx.log(`Live telemetry: port ${req.log_port} from the game's log saved to Settings (was ${settings.port})`, null);
+        settings.port = req.log_port;
+        keptOver = null;
+      } else {
+        if (!portIsChoice(settings.port) || settings.port === req.log_port) ctx.fail('invalid', "Settings holds no port of your own to keep; the game's log port is used.");
+        keptOver = req.log_port;
+        ctx.log(`Live telemetry: keeping port ${settings.port} from Settings over port ${req.log_port} from the game's log`, null);
+      }
       return status();
     },
     telemetry_recordings: () => recordingsView(),
