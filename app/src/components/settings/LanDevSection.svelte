@@ -32,6 +32,8 @@
         .status()
         .then((s) => {
           if (stale) return;
+          // A build without LAN view (every shipped one) answers the same forever: stop asking.
+          if (!s.available) clearInterval(id);
           if (!st) {
             bind = s.settings.bind ?? '';
             port = String(s.settings.port);
