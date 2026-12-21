@@ -45,9 +45,11 @@ updated: 2026-12-20
 - [Live telemetry page: more live info (ship, location, farm, session, long-term stats)](plans/specs/telemetry-xeon-port.md)
 - [Telemetry display: a second window for the Corsair Xeneon Edge](plans/specs/telemetry-display-window.md)
 - [Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks](plans/specs/telemetry-refinery-atc.md)
+- [Added in: the game version that added a blueprint or mission](plans/specs/first-seen-version.md)
 - [Live telemetry: the displayinfo line and this PC's fps](plans/specs/telemetry-displayinfo.md)
 - [Mission reputation: every faction a contract changes](plans/specs/mission-rep-all-factions.md)
 - [Live telemetry: find the game's port and passphrase (Windows: never sees the game)](plans/specs/telemetry-port-discovery.md)
+- [Alert sounds: per-alert choice, volumes, own files and Game.log event sounds](plans/specs/alert-sounds.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

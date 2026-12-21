@@ -1,0 +1,230 @@
+/**
+ * Alert sounds, resolution (live telemetry, experimental; docs/plans/specs/alert-sounds.md): from
+ * an alert or event and the sound choices to what plays, as plain data. No Tauri, no DOM, no
+ * WebAudio: the main window, the display window, node tests and the LAN remote page import it.
+ *
+ * Two steps:
+ * 1. **Choice -> plan** (`planRule`, `planEvent`): the PC's per-alert choices. The backend does
+ *    this too (`starorg_core::telemetry::sounds`) and sends the plan with every alert, so a screen
+ *    that plays follows the PC without reading its settings; the TS copy serves the settings rows
+ *    and the browser mock, and a test keeps both equal on shared cases
+ *    (`fixtures/alert-sound-plans.json`).
+ * 2. **Plan + this device's preferences -> steps** (`playbackSteps`): volume, mute and "critical
+ *    only" belong to the device that plays (the PC's config.toml here, the browser on a paired
+ *    device later). Mute never touches toasts or the Alerts panel: only this step.
+ */
+import type { AlertSeverity, TelemetryAlert, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings } from './contract/telemetry';
+import { TONE_LABELS } from './alertTones.ts';
+
+export type { TelemetrySoundChoice as SoundChoice, TelemetrySoundPlan as SoundPlan, TelemetrySoundSettings as SoundSettings };
+
+/** Severity names as the rules file writes them. */
+export const SEVERITIES: readonly AlertSeverity[] = ['info', 'warn', 'critical'];
+
+/** A severity's built-in tone (the tone its alerts played before per-alert sounds). */
+export function severityToneId(s: string): string {
+  return s === 'critical' ? 'critical' : s === 'warn' ? 'warn' : 'info';
+}
+
+/** The defaults: each severity its tone, plus speech when the old "Spoken callouts" was on. */
+export function migratedSounds(speech: boolean): TelemetrySoundSettings {
+  const d = (s: string): TelemetrySoundChoice => (speech ? { kind: 'tone_speech', tone: severityToneId(s) } : { kind: 'tone', tone: severityToneId(s) });
+  return { info: d('info'), warn: d('warn'), critical: d('critical'), rules: {}, events: {}, volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false, display: false };
+}
+
+export function severityChoice(s: TelemetrySoundSettings, severity: string): TelemetrySoundChoice {
+  return severity === 'critical' ? s.critical : severity === 'warn' ? s.warn : s.info;
+}
+
+function planOf(choice: TelemetrySoundChoice, severity: string, words: (alone: boolean) => string | null): TelemetrySoundPlan | null {
+  const fallback_tone = severityToneId(severity);
+  let p: TelemetrySoundPlan;
+  switch (choice.kind) {
+    case 'silent':
+      return null;
+    case 'tone':
+      p = { tone: choice.tone, speech: null, file: null, fallback_tone };
+      break;
+    case 'speech':
+      p = { tone: null, speech: words(true), file: null, fallback_tone };
+      break;
+    case 'tone_speech':
+      p = { tone: choice.tone, speech: words(false), file: null, fallback_tone };
+      break;
+    case 'file':
+      p = { tone: null, speech: null, file: choice.file, fallback_tone };
+      break;
+  }
+  return p.tone || p.speech || p.file ? p : null;
+}
+
+const nonEmpty = (s: string | null | undefined): string | null => (s && s.trim() ? s : null);
+
+/**
+ * An alert of rule `id`: its own choice, else its severity's (only when the rules file gives the
+ * rule a tone, `hasTone`). A choice with speech and no callout says the toast `text` only when it
+ * was picked for this rule or is "Spoken" alone (so the migrated defaults speak what they spoke).
+ */
+export function planRule(s: TelemetrySoundSettings, id: string, severity: string, hasTone: boolean, speech: string | null, text: string): TelemetrySoundPlan | null {
+  const own = s.rules[id];
+  const choice = own ?? (hasTone ? severityChoice(s, severity) : null);
+  if (!choice) return null;
+  return planOf(choice, severity, (alone) => nonEmpty(speech) ?? (own || alone ? nonEmpty(text) : null));
+}
+
+/** A Game.log event of `kind`: silent unless chosen; speech says `text`. */
+export function planEvent(s: TelemetrySoundSettings, kind: string, text: string): TelemetrySoundPlan | null {
+  const c = s.events[kind];
+  return c ? planOf(c, 'info', () => nonEmpty(text)) : null;
+}
+
+/** The choice that applies to a rule now, and whether it is the rule's own. */
+export function ruleChoice(s: TelemetrySoundSettings, id: string, severity: string, hasTone: boolean): { choice: TelemetrySoundChoice; own: boolean } {
+  const own = s.rules[id];
+  if (own) return { choice: own, own: true };
+  return { choice: hasTone ? severityChoice(s, severity) : { kind: 'silent' }, own: false };
+}
+
+/** The settings with one rule's own choice set, or back to its default (`null`). */
+export function withRuleChoice(s: TelemetrySoundSettings, id: string, c: TelemetrySoundChoice | null): TelemetrySoundSettings {
+  const rules = { ...s.rules };
+  if (c === null) delete rules[id];
+  else rules[id] = c;
+  return { ...s, rules };
+}
+
+/** The settings with one event's choice set (silent is no entry). */
+export function withEventChoice(s: TelemetrySoundSettings, kind: string, c: TelemetrySoundChoice): TelemetrySoundSettings {
+  const events = { ...s.events };
+  if (c.kind === 'silent') delete events[kind];
+  else events[kind] = c;
+  return { ...s, events };
+}
+
+/** A choice as a `<select>` value: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>` (config.toml's form). */
+export function choiceKey(c: TelemetrySoundChoice): string {
+  switch (c.kind) {
+    case 'silent':
+    case 'speech':
+      return c.kind;
+    case 'tone':
+    case 'tone_speech':
+      return `${c.kind}:${c.tone}`;
+    case 'file':
+      return `file:${c.file}`;
+  }
+}
+
+export function parseChoiceKey(k: string): TelemetrySoundChoice | null {
+  if (k === 'silent' || k === 'speech') return { kind: k };
+  const i = k.indexOf(':');
+  if (i < 0) return null;
+  const [kind, v] = [k.slice(0, i), k.slice(i + 1)];
+  if (!v) return null;
+  if (kind === 'tone' || kind === 'tone_speech') return { kind, tone: v };
+  if (kind === 'file') return { kind, file: v };
+  return null;
+}
+
+/** "Siren + spoken", "Spoken", "Silent", "Own: Klaxon" (`files`: library id -> name). */
+export function choiceLabel(c: TelemetrySoundChoice, files: Record<string, string> = {}): string {
+  switch (c.kind) {
+    case 'silent':
+      return 'Silent';
+    case 'speech':
+      return 'Spoken';
+    case 'tone':
+      return TONE_LABELS[c.tone] ?? c.tone;
+    case 'tone_speech':
+      return `${TONE_LABELS[c.tone] ?? c.tone} + spoken`;
+    case 'file':
+      return `Own: ${files[c.file] ?? 'missing sound'}`;
+  }
+}
+
+/** One device's playback preferences: the PC's from config.toml, a paired device's from its own storage. */
+export interface PlaybackPrefs {
+  /** 0-100. */
+  volume: number;
+  tone_volume: number;
+  speech_volume: number;
+  muted: boolean;
+  critical_only: boolean;
+}
+
+/** Full volume, not muted: what plays before a device's own preferences are known. */
+export const DEFAULT_PREFS: Readonly<PlaybackPrefs> = { volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false };
+
+export function prefsOf(s: TelemetrySoundSettings): PlaybackPrefs {
+  return { volume: s.volume, tone_volume: s.tone_volume, speech_volume: s.speech_volume, muted: s.muted, critical_only: s.critical_only };
+}
+
+/** A tone's peak gain at 100 % (the level tones always had). */
+export const TONE_GAIN = 0.18;
+/** An own file's gain at 100 % (below full scale; the limiter catches the rest). */
+export const FILE_GAIN = 0.7;
+
+export type SoundStep =
+  | { kind: 'tone'; tone: string; gain: number }
+  /** An own file; `fallback` plays instead when it cannot be read or decoded. */
+  | { kind: 'file'; file: string; gain: number; fallback: string }
+  /** `volume` 0..1 (SpeechSynthesisUtterance). */
+  | { kind: 'speech'; text: string; volume: number };
+
+/** Why nothing plays, for the settings' note; null when something does. */
+export type Silence = 'no-plan' | 'muted' | 'critical-only' | 'volume';
+
+/**
+ * What one alert plays on this device: its plan's parts in order (tone or file, then speech), at
+ * this device's volumes. Nothing while muted, below critical in "critical only", or at volume 0.
+ */
+export function playbackSteps(plan: TelemetrySoundPlan | null, severity: AlertSeverity, prefs: PlaybackPrefs): { steps: SoundStep[]; silence: Silence | null } {
+  if (!plan) return { steps: [], silence: 'no-plan' };
+  if (prefs.muted) return { steps: [], silence: 'muted' };
+  if (prefs.critical_only && severity !== 'critical') return { steps: [], silence: 'critical-only' };
+  const pct = (v: number) => Math.min(100, Math.max(0, Number.isFinite(v) ? v : 100)) / 100;
+  const master = pct(prefs.volume);
+  const toneGain = TONE_GAIN * master * pct(prefs.tone_volume);
+  const speechVol = master * pct(prefs.speech_volume);
+  const steps: SoundStep[] = [];
+  if (plan.file && toneGain > 0) steps.push({ kind: 'file', file: plan.file, gain: FILE_GAIN * master * pct(prefs.tone_volume), fallback: plan.fallback_tone });
+  else if (plan.tone && toneGain > 0) steps.push({ kind: 'tone', tone: plan.tone, gain: toneGain });
+  if (plan.speech && speechVol > 0) steps.push({ kind: 'speech', text: plan.speech, volume: speechVol });
+  return { steps, silence: steps.length ? null : 'volume' };
+}
+
+/** Whether an alert has anything to play (a plan, or a tone or speech of an older backend). */
+export function hasSound(a: Pick<TelemetryAlert, 'plan' | 'sound' | 'speech'>): boolean {
+  return !!(a.plan || a.sound || a.speech);
+}
+
+/** The plan of an alert, from an older backend's tone and speech when it carries none. */
+export function planOfAlert(a: Pick<TelemetryAlert, 'plan' | 'sound' | 'speech' | 'severity'>): TelemetrySoundPlan | null {
+  if (a.plan) return a.plan;
+  if (!a.sound && !a.speech) return null;
+  return { tone: a.sound, speech: a.speech, file: null, fallback_tone: severityToneId(a.severity) };
+}
+
+/**
+ * Who plays on the PC, so a sound never plays twice with both windows open: the display window
+ * while it is open and "Play sounds in the display window" is on, else the main window.
+ */
+export function soundOwner(displayPlays: boolean, displayOpen: boolean): 'main' | 'display' {
+  return displayPlays && displayOpen ? 'display' : 'main';
+}
+
+/**
+ * Whether this window plays an alert (one owner, `soundOwner`). `inDisplay`: this is the display
+ * window; `displayOpen`: the main window's view of whether the display is open (the display is,
+ * by being this window). `displayPlays`: "Play sounds in the display window", null before the
+ * settings are read (then the main window plays, as before per-alert sounds).
+ */
+export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean): boolean {
+  if (displayPlays === null) return !inDisplay;
+  return soundOwner(displayPlays, inDisplay || displayOpen) === (inDisplay ? 'display' : 'main');
+}
+
+/** "2.4 s", "980 ms". */
+export function durationText(ms: number): string {
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
+}

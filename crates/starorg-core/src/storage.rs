@@ -14,6 +14,7 @@
 //! | Live telemetry recordings | `<data>/telemetry/recordings/*.jsonl` ([`telemetry_recordings_dir`]) | 20 files, 256 MiB (`starorg_telemetry::record::Caps`) |
 //! | Live telemetry session history | `<data>/telemetry/sessions/history.json` ([`telemetry_sessions_dir`]) | 2000 rows, 2 MiB (`starorg_telemetry::gamelog::stints`) |
 //! | Live telemetry mission history | `<data>/telemetry/missions/runs.json` ([`telemetry_missions_dir`]) | 2000 rows, 1 MiB (`starorg_telemetry::gamelog::missions::store`) |
+//! | Live telemetry alert sounds | `<data>/telemetry/sounds/` ([`telemetry_sounds_dir`]) | 32 files of 2 MiB ([`crate::telemetry::sound_library`]) |
 //! | Backups | `<data>/channels/<install>/<CHANNEL>/backups/`, `<data>/hooks/backups/` | [`crate::backup::KEEP_NEWEST`] + builds |
 //!
 //! **One cap for the cache folder** ([`DEFAULT_CAP`], 1 GiB; `[storage] cache_max_mb` in
@@ -63,11 +64,14 @@ pub enum Area {
     /// Live telemetry (experimental): the finished contracts read from Game.log ("Missions"),
     /// in the data folder ([`telemetry_missions_dir`]); not part of the cache or its cap.
     TelemetryMissions,
+    /// Live telemetry (experimental): the user's own alert sounds, copied in when picked, in
+    /// the data folder ([`telemetry_sounds_dir`]); not part of the cache or its cap.
+    TelemetrySounds,
     Backups,
 }
 
 impl Area {
-    pub const ALL: [Area; 10] = [
+    pub const ALL: [Area; 11] = [
         Area::GameData,
         Area::WhereToGet,
         Area::Uex,
@@ -77,6 +81,7 @@ impl Area {
         Area::TelemetryRecordings,
         Area::TelemetrySessions,
         Area::TelemetryMissions,
+        Area::TelemetrySounds,
         Area::Backups,
     ];
 }
@@ -114,6 +119,13 @@ pub fn telemetry_sessions_dir(dirs: &AppDirs) -> PathBuf {
 /// (`starorg_telemetry::gamelog::missions::store`), outside the cache folder and its cap.
 pub fn telemetry_missions_dir(dirs: &AppDirs) -> PathBuf {
     dirs.data.join(TELEMETRY).join("missions")
+}
+
+/// Where live telemetry keeps the user's own alert sounds (`<data>/telemetry/sounds/`): copies
+/// of the files they picked, bounded by their writer
+/// ([`crate::telemetry::sound_library`]: 32 files of 2 MiB), outside the cache folder.
+pub fn telemetry_sounds_dir(dirs: &AppDirs) -> PathBuf {
+    dirs.data.join(TELEMETRY).join("sounds")
 }
 
 /// `[storage] cache_max_mb`, else [`DEFAULT_CAP`].
@@ -247,13 +259,14 @@ impl Report {
     }
 
     /// The cache folder, plus the asset cache when it is elsewhere, plus backups, telemetry
-    /// recordings and the telemetry session and mission histories.
+    /// recordings, the telemetry session and mission histories and the alert sounds.
     pub fn total(&self, assets_inside_cache: bool) -> Usage {
         let mut t = [
             Area::Backups,
             Area::TelemetryRecordings,
             Area::TelemetrySessions,
             Area::TelemetryMissions,
+            Area::TelemetrySounds,
         ]
         .into_iter()
         .fold(self.cache, |t, a| add(t, self.area(a)));
@@ -350,6 +363,11 @@ pub fn report(dirs: &AppDirs, assets: &AssetCache) -> Report {
             area: Area::TelemetryMissions,
             path: telemetry_missions_dir(dirs),
             usage: usage(&telemetry_missions_dir(dirs)),
+        },
+        AreaUsage {
+            area: Area::TelemetrySounds,
+            path: telemetry_sounds_dir(dirs),
+            usage: usage(&telemetry_sounds_dir(dirs)),
         },
         AreaUsage {
             area: Area::Backups,

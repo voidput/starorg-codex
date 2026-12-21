@@ -23,6 +23,7 @@
 import type * as T from './types';
 import type * as L from './telemetry';
 import { LAMP_KEYS, at, snapshotFromRaw } from '../telemetry.ts';
+import { planEvent, planRule } from '../soundPlan.ts';
 
 export interface TelemetryMockData {
   status: L.TelemetryStatus;
@@ -146,7 +147,13 @@ export interface TelemetryHandlers {
   telemetry_replay_control: H<{ req: L.TelemetryReplayControl }, L.TelemetryStatus>;
   telemetry_alerts: H<Record<string, never>, L.TelemetryAlerts>;
   telemetry_alerts_configure: H<{ req: L.TelemetryAlertSettings }, L.TelemetryAlerts>;
+  telemetry_alerts_mute: H<{ req: L.TelemetryAlertsMute }, L.TelemetryAlerts>;
   telemetry_alert_test: H<{ req: L.TelemetryAlertTestRequest }, L.TelemetryAlert>;
+  telemetry_sounds: H<Record<string, never>, L.TelemetrySoundLibrary>;
+  telemetry_sound_import: H<Record<string, never>, L.TelemetrySoundLibrary>;
+  telemetry_sound_rename: H<{ req: L.TelemetrySoundRename }, L.TelemetrySoundLibrary>;
+  telemetry_sound_delete: H<{ req: L.TelemetrySoundRef }, L.TelemetrySoundLibrary>;
+  telemetry_sound_data: H<{ req: L.TelemetrySoundRef }, L.TelemetrySoundData>;
   telemetry_gamelog: H<Record<string, never>, L.GameLogView | null>;
   telemetry_people_clear: H<Record<string, never>, L.GameLogView | null>;
   telemetry_sessions: H<Record<string, never>, L.TelemetrySessions>;
@@ -282,17 +289,47 @@ export function mockAlertEngine() {
         if (!on || t - s.last < r.cooldown_s) continue;
         s.armed = false;
         s.last = t;
-        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: null, sound: r.sound, value: v, at_ms: atMs, test: false });
+        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
       }
       return out;
     },
   };
 }
 
-/** What the user asked for only: no tone without sound, no speech without both. */
-function shape(a: L.TelemetryAlert, s: L.TelemetryAlertSettings): L.TelemetryAlert {
-  if (s.notifications !== 'in_app_sound') return { ...a, sound: null, speech: null };
-  return s.speech ? a : { ...a, speech: null };
+/** What the user asked for only (the Rust `deliver`): no sound unless "In app + sound", then the rule's or event's sound choice as its plan. */
+export function shape(a: L.TelemetryAlert, s: L.TelemetryAlertSettings): L.TelemetryAlert {
+  const plan =
+    s.notifications !== 'in_app_sound' ? null : a.sound_only ? planEvent(s.sounds, a.rule.replace(/^event:/, ''), a.text) : planRule(s.sounds, a.rule, a.severity, a.sound !== null, a.speech, a.text);
+  return { ...a, plan, sound: plan?.tone ?? null, speech: plan?.speech ?? null };
+}
+
+/** A short mono 16-bit WAV of a 440 Hz tone (the mock's "own" sounds; no audio file in the repo). */
+export function synthWav(ms: number, rate = 8000): Uint8Array<ArrayBuffer> {
+  const n = Math.floor((rate * ms) / 1000);
+  const b = new Uint8Array(44 + n * 2);
+  const v = new DataView(b.buffer);
+  const str = (at: number, t: string) => [...t].forEach((c, i) => (b[at + i] = c.charCodeAt(0)));
+  str(0, 'RIFF');
+  v.setUint32(4, 36 + n * 2, true);
+  str(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  str(36, 'data');
+  v.setUint32(40, n * 2, true);
+  // The Rust mock's `synth_wav`, sample for sample (same bytes, same library id).
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.trunc(Math.sin((i * 440 * (2 * Math.PI)) / rate) * 8000), true);
+  return b;
+}
+
+function b64(bytes: Uint8Array): string {
+  let s = '';
+  for (const x of bytes) s += String.fromCharCode(x);
+  return btoa(s);
 }
 
 interface MockState {
@@ -664,6 +701,9 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   };
 
   let alertSettings: L.TelemetryAlertSettings = clone(data.alerts.settings);
+  /** The sound library (memory): each import adds a synthetic beep. */
+  let sounds: { file: L.TelemetrySoundFile; bytes: Uint8Array }[] = [];
+  const soundView = (): L.TelemetrySoundLibrary => ({ files: sounds.map((x) => clone(x.file)), max_files: 32, max_bytes: 2 * 1024 * 1024, max_duration_ms: 10_000, path: '/synthetic/data/telemetry/sounds' });
   let recent: L.TelemetryAlert[] = [];
   const engine = mockAlertEngine();
 
@@ -687,6 +727,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     evaluating: !!streaming && alertSettings.notifications !== 'off',
     active: streaming && alertSettings.notifications !== 'off' ? engine.held() : [],
     warnings: [],
+    tones: clone(data.alerts.tones ?? []),
+    event_sounds: clone(data.alerts.event_sounds ?? []),
   });
 
   function frameAlerts(raw: Obj, t: number, atMs: number): L.TelemetryAlert[] {
@@ -931,16 +973,64 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         if ((o.value !== null || o.rearm !== null) && d.kind !== 'threshold') ctx.fail('invalid', `${id}: only a threshold rule has a value to change`);
         if (d.unit === 'fraction' && [o.value, o.rearm].some((x) => x !== null && (x < 0 || x > 1))) ctx.fail('invalid', `${id}: a fraction is 0 to 1 (0 to 100 %)`);
       }
-      if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications} (speech ${req.speech ? 'on' : 'off'})`, null);
+      const snd = req.sounds;
+      const tones = data.alerts.tones ?? [];
+      const okChoice = (c: L.TelemetrySoundChoice) => c.kind === 'silent' || c.kind === 'speech' || (c.kind === 'file' ? sounds.some((x) => x.file.id === c.file) : tones.includes(c.tone));
+      for (const [id, c] of [['info', snd.info], ['warn', snd.warn], ['critical', snd.critical]] as const) if (!okChoice(c)) ctx.fail('invalid', `${id}: no such sound`);
+      for (const [id, c] of Object.entries(snd.rules)) if (!data.alerts.rules.some((r) => r.id === id) || !okChoice(c)) ctx.fail('invalid', `${id}: no such alert rule or sound`);
+      for (const [kind, c] of Object.entries(snd.events)) if (!(data.alerts.event_sounds ?? []).some((e) => e.kind === kind) || !okChoice(c)) ctx.fail('invalid', `${kind}: no such Game.log event or sound`);
+      if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
       alertSettings = clone(req);
       return alertView();
     },
+    telemetry_alerts_mute: ({ req }) => {
+      alertSettings = { ...alertSettings, sounds: { ...alertSettings.sounds, muted: req.muted } };
+      return alertView();
+    },
     telemetry_alert_test: ({ req }) => {
       if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings -> Advanced -> Experimental first.');
+      if (req.rule.startsWith('event:')) {
+        const e = (data.alerts.event_sounds ?? []).find((x) => `event:${x.kind}` === req.rule) ?? ctx.fail('not-found', `No Game.log event ${req.rule.slice(6)}`);
+        return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, sound_only: true }, alertSettings);
+      }
       const r = rules().find((x) => x.id === req.rule) ?? ctx.fail('not-found', `No alert rule ${req.rule}`);
-      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true };
+      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
       return shape(a, alertSettings);
+    },
+    telemetry_sounds: () => soundView(),
+    telemetry_sound_import: async () => {
+      if (sounds.length >= 32) ctx.fail('invalid', 'The library holds 32 sounds at most. Delete one first.');
+      const n = sounds.length + 1;
+      const bytes = synthWav(200 + 100 * n);
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      const sha256 = [...digest].map((x) => x.toString(16).padStart(2, '0')).join('');
+      sounds = [...sounds, { file: { id: sha256.slice(0, 16), name: `Mock beep ${n}`, format: 'wav', bytes: bytes.length, duration_ms: 200 + 100 * n, sha256 }, bytes }];
+      return soundView();
+    },
+    telemetry_sound_rename: ({ req }) => {
+      const x = sounds.find((s) => s.file.id === req.id) ?? ctx.fail('not-found', `No sound ${req.id}`);
+      const name = req.name.trim().slice(0, 60);
+      if (!name) ctx.fail('invalid', 'A name is needed.');
+      x.file = { ...x.file, name };
+      return soundView();
+    },
+    telemetry_sound_delete: ({ req }) => {
+      if (!sounds.some((s) => s.file.id === req.id)) ctx.fail('not-found', `No sound ${req.id}`);
+      sounds = sounds.filter((s) => s.file.id !== req.id);
+      // Every choice naming it falls back (the Rust `forget_file`).
+      const s = clone(alertSettings.sounds);
+      for (const sev of ['info', 'warn', 'critical'] as const) {
+        const c = s[sev];
+        if (c.kind === 'file' && c.file === req.id) s[sev] = { kind: 'tone', tone: sev };
+      }
+      for (const m of [s.rules, s.events]) for (const [k, c] of Object.entries(m)) if (c.kind === 'file' && c.file === req.id) delete m[k];
+      alertSettings = { ...alertSettings, sounds: s };
+      return soundView();
+    },
+    telemetry_sound_data: ({ req }) => {
+      const x = sounds.find((s) => s.file.id === req.id) ?? ctx.fail('not-found', `No sound ${req.id}`);
+      return { id: x.file.id, mime: 'audio/wav', data: b64(x.bytes) };
     },
     telemetry_gamelog: () => gamelogView(),
     telemetry_sessions: () => clone(sessions),

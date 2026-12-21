@@ -44,6 +44,8 @@ const STATES = [
   { id: 'session', q: '&telemetry=missions', page: 'session' },
   { id: 'nomissions', q: '&telemetry=on', page: 'missions' },
   { id: 'off', q: '' },
+  // Alert sounds on: the bar's Mute button (docs/plans/specs/alert-sounds.md).
+  { id: 'sound', q: '&telemetry=missions&alerts=muted' },
 ];
 
 const failures = [];
@@ -234,6 +236,16 @@ const smallestText = () => {
       await page.getByRole('button', { name: 'Open telemetry display' }).waitFor();
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${OUT}/main-live-${theme}.png` });
+      await ctx.close();
+    }
+    // With alert sounds on: the quick Mute button next to it.
+    for (const theme of ['dark', 'light']) {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}?backend=mock&state=ready&screen=telemetry&telemetry=missions&alerts=sound&theme=${theme}`);
+      await page.getByRole('button', { name: /Mute sounds/ }).waitFor();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${OUT}/main-live-sound-${theme}.png`, clip: { x: 0, y: 0, width: 1280, height: 200 } });
       await ctx.close();
     }
   }

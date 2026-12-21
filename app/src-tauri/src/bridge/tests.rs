@@ -196,6 +196,8 @@ fn alert(rule: &str, text: &str) -> Alert {
         value: Some(0.2),
         at_ms: 1_700_000_000_123,
         test: false,
+        plan: None,
+        sound_only: false,
     }
 }
 
