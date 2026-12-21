@@ -578,7 +578,8 @@ impl SignalsState {
         }
         if let Some(i) = body.find("<SHUDEvent_OnNotification> Added notification \"") {
             let rest = &body[i + "<SHUDEvent_OnNotification> Added notification \"".len()..];
-            let text = &rest[..rest.find('"')?];
+            // Up to the quote before the toast id: a station or zone name may hold quotes.
+            let text = starorg_core::blueprints::logscan::toast_text(rest)?;
             if let Some((count, station)) = classify_refinery(text) {
                 let d = if count == 1 {
                     format!("Refinery work order ready at {station}")

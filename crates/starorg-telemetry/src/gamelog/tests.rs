@@ -344,6 +344,34 @@ fn refinery_notices() {
     assert!(json.contains("\"type\":\"refinery_done\""), "{json}");
 }
 
+/// A notice text holding quotes is read up to the quote before the toast id, not the first.
+#[test]
+fn notice_texts_with_quotes_are_read_whole() {
+    let mut log = GameLog::new(false);
+    log.fold_line(&at(
+        T0,
+        &hud("A Refinery Work Order has been Completed at Mock \"Q\" Station"),
+    ));
+    log.fold_line(&at(
+        T0 + 1,
+        &hud("Entering Mock \"Quiet\" Armistice Zone - Combat Prohibited"),
+    ));
+    let v = log.view("game_log", true, 0);
+    assert_eq!(
+        v.events[0].data,
+        Some(EventData::RefineryDone {
+            count: 1,
+            station: "Mock \"Q\" Station".into()
+        })
+    );
+    let zone = v.signals.zone.unwrap();
+    assert_eq!(
+        zone.text,
+        "Entering Mock \"Quiet\" Armistice Zone - Combat Prohibited"
+    );
+    assert!(v.signals.armistice);
+}
+
 fn atc(module: &str) -> String {
     format!(
         "[Notice] <Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: Update bubble created for communication connection '000000000091' on channel '0' for TestPilot_Self [000000000092] to track their communication partner {module} [000000000093] [Team_CoreGameplayFeatures][Comms]"
