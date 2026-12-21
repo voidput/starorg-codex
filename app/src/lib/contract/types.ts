@@ -2366,7 +2366,7 @@ export interface MemoryLimitRequest {
   gb: number | null;
 }
 
-export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'backups';
+export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'telemetry-sounds' | 'backups';
 
 export interface StorageArea {
   id: StorageAreaId;

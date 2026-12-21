@@ -6,7 +6,7 @@
    *   the "Now" word and the short place. A press moves the window (`startDragging`, also for a
    *   touch); while fullscreen it does nothing and says so;
    * - the page tabs (WAI-ARIA tabs: Left, Right, Home, End move and select);
-   * - Fullscreen / Exit fullscreen, and Close.
+   * - Mute for alert sounds (only with "In app + sound"), Fullscreen / Exit fullscreen, and Close.
    * Every control has an icon and a text label; nothing depends on hover.
    */
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -14,6 +14,7 @@
   import Minimize from '@lucide/svelte/icons/minimize';
   import X from '@lucide/svelte/icons/x';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
   import type { StatusTone } from '@/lib/format';
   import { DISPLAY_PAGES, DISPLAY_PAGE_LABELS, stepPage, type DisplayPage } from '@/lib/display';
   import { cn } from '@/lib/utils';
@@ -102,6 +103,7 @@
   </div>
 
   <div class="ml-auto flex items-center gap-2">
+    <SoundMuteButton touch />
     <button type="button" class="focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2" onclick={onfullscreen}>
       {#if fullscreen}<Minimize class="size-5" aria-hidden="true" /> Exit fullscreen{:else}<Maximize class="size-5" aria-hidden="true" /> Fullscreen{/if}
     </button>

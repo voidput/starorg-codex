@@ -245,7 +245,13 @@ interface Samples {
   telemetry_event_alert: T.TelemetryEvent;
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_alerts_configure: T.TelemetryAlerts;
+  telemetry_alerts_mute: T.TelemetryAlerts;
   telemetry_alert_test: T.TelemetryAlert;
+  telemetry_alert_test_event: T.TelemetryAlert;
+  telemetry_sounds: T.TelemetrySoundLibrary;
+  telemetry_sound_import: T.TelemetrySoundLibrary;
+  telemetry_sound_rename: T.TelemetrySoundLibrary;
+  telemetry_sound_data: T.TelemetrySoundData;
   telemetry_gamelog: T.GameLogView | null;
   telemetry_people_clear: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;

@@ -1,0 +1,546 @@
+//! Alert sounds (live telemetry, experimental; docs/plans/specs/alert-sounds.md): what each
+//! alert rule and each Game.log event plays, and the playback preferences of this PC.
+//!
+//! - **Choices** ([`SoundChoice`]): silent, a built-in tone ([`TONE_IDS`], generated in the
+//!   webview, no audio file), spoken callout, tone + spoken, or one of the user's own sound
+//!   files (by library id). One per severity (`info`, `warn`, `critical`), and optionally one
+//!   per rule and per event kind; a rule's own choice wins over its severity's. Event kinds
+//!   are silent unless chosen.
+//! - **Resolution** ([`SoundSettings::plan_rule`], [`SoundSettings::plan_event`]): a choice and
+//!   the alert's words become a [`SoundPlan`] (tone id, words to speak, file id, the tone to
+//!   play when the file cannot). It travels with the alert, so every screen that plays it (the
+//!   main window, the display window, a paired device later) follows the PC's choices without
+//!   reading its settings. Volume, mute and "critical only" are not part of it: they are each
+//!   device's own.
+//! - **Migration**: before this, one choice ("In app + sound") played each rule's own tone,
+//!   and "Spoken callouts" added its speech. With no severity key saved, the severity default
+//!   is that rule's tone, plus speech when the old `telemetry_speech` was on
+//!   ([`SoundSettings::migrated`]), so nothing changes for existing users. A rule whose rules
+//!   file names no tone stays silent until the user picks something for it.
+//!
+//! `config.toml` (`[experimental]`), every default stored as no key: `telemetry_sound_info`,
+//! `telemetry_sound_warn`, `telemetry_sound_critical` (choice strings), `telemetry_sound_volume`,
+//! `telemetry_sound_tone_volume`, `telemetry_sound_speech_volume` (0-100, default 100),
+//! `telemetry_sound_muted`, `telemetry_sound_critical_only`, `telemetry_sound_display` (false),
+//! and the tables `[experimental.telemetry_rule_sounds]` and
+//! `[experimental.telemetry_event_sounds]` (id = choice string).
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The built-in tones, generated in the webview (`app/src/lib/alertTones.ts` holds their
+/// patterns; a test keeps both lists equal). The first three are the tones alerts played
+/// before per-alert sounds, under the same ids.
+pub const TONE_IDS: [&str; 10] = [
+    "info", "warn", "critical", "chime", "ping", "rise", "fall", "pulse", "knock", "siren",
+];
+
+/// Severity names as the rules file writes them.
+pub const SEVERITIES: [&str; 3] = ["info", "warn", "critical"];
+
+/// Longest library id (hex).
+pub const FILE_ID_LEN: usize = 16;
+
+/// Whether `id` looks like a sound library id (16 lower-case hex digits).
+pub fn valid_file_id(id: &str) -> bool {
+    id.len() == FILE_ID_LEN
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// What one alert or event plays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SoundChoice {
+    Silent,
+    /// A built-in tone ([`TONE_IDS`]).
+    Tone {
+        tone: String,
+    },
+    /// The spoken callout only (this computer's own voices).
+    Speech,
+    /// A built-in tone, then the spoken callout.
+    ToneSpeech {
+        tone: String,
+    },
+    /// One of the user's own sound files, by library id.
+    File {
+        file: String,
+    },
+}
+
+impl SoundChoice {
+    pub fn tone(id: &str) -> Self {
+        Self::Tone { tone: id.into() }
+    }
+
+    /// The `config.toml` form: `silent`, `speech`, `tone:<id>`, `tone_speech:<id>`, `file:<id>`.
+    pub fn to_config(&self) -> String {
+        match self {
+            Self::Silent => "silent".into(),
+            Self::Speech => "speech".into(),
+            Self::Tone { tone } => format!("tone:{tone}"),
+            Self::ToneSpeech { tone } => format!("tone_speech:{tone}"),
+            Self::File { file } => format!("file:{file}"),
+        }
+    }
+
+    /// Parse the `config.toml` form; `None` for anything else (an unknown tone, a bad id).
+    pub fn parse(s: &str) -> Option<Self> {
+        let c = match s.split_once(':') {
+            None if s == "silent" => Self::Silent,
+            None if s == "speech" => Self::Speech,
+            Some(("tone", t)) => Self::Tone { tone: t.into() },
+            Some(("tone_speech", t)) => Self::ToneSpeech { tone: t.into() },
+            Some(("file", f)) => Self::File { file: f.into() },
+            _ => return None,
+        };
+        c.is_valid().then_some(c)
+    }
+
+    /// A known tone id, a well-formed file id.
+    pub fn is_valid(&self) -> bool {
+        match self {
+            Self::Silent | Self::Speech => true,
+            Self::Tone { tone } | Self::ToneSpeech { tone } => TONE_IDS.contains(&tone.as_str()),
+            Self::File { file } => valid_file_id(file),
+        }
+    }
+
+    /// The library file it plays, if any.
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Self::File { file } => Some(file),
+            _ => None,
+        }
+    }
+}
+
+/// What to play for one alert, resolved on the PC from its choices (see the module doc).
+/// Empty parts play nothing; `fallback_tone` plays instead of `file` when the file cannot be
+/// read or decoded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundPlan {
+    /// A built-in tone id.
+    pub tone: Option<String>,
+    /// Words to speak (after the tone, if any).
+    pub speech: Option<String>,
+    /// A sound library id.
+    pub file: Option<String>,
+    /// The severity's built-in tone.
+    pub fallback_tone: String,
+}
+
+/// Sound choices and playback preferences (see the module doc for the keys).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SoundSettings {
+    pub info: SoundChoice,
+    pub warn: SoundChoice,
+    pub critical: SoundChoice,
+    /// A rule's own choice, by rule id.
+    pub rules: BTreeMap<String, SoundChoice>,
+    /// A Game.log event kind's choice (silent when absent).
+    pub events: BTreeMap<String, SoundChoice>,
+    /// 0-100.
+    pub volume: u8,
+    /// Tones and sound files, 0-100 of `volume`.
+    pub tone_volume: u8,
+    /// Spoken callouts, 0-100 of `volume`.
+    pub speech_volume: u8,
+    /// Nothing plays; toasts and the Alerts panel stay.
+    pub muted: bool,
+    /// Only critical alerts play.
+    pub critical_only: bool,
+    /// The display window plays the sounds while it is open, instead of the main window.
+    pub display: bool,
+}
+
+impl Default for SoundSettings {
+    fn default() -> Self {
+        Self::migrated(false)
+    }
+}
+
+/// A severity's built-in tone (the tone its alerts played before per-alert sounds).
+pub fn severity_tone(severity: &str) -> &'static str {
+    match severity {
+        "critical" => "critical",
+        "warn" => "warn",
+        _ => "info",
+    }
+}
+
+impl SoundSettings {
+    /// The defaults for a user whose old "Spoken callouts" switch was `speech`: each severity
+    /// plays its tone, and speaks too when that switch was on.
+    pub fn migrated(speech: bool) -> Self {
+        let d = |s: &str| {
+            let tone = severity_tone(s).to_string();
+            if speech {
+                SoundChoice::ToneSpeech { tone }
+            } else {
+                SoundChoice::Tone { tone }
+            }
+        };
+        Self {
+            info: d("info"),
+            warn: d("warn"),
+            critical: d("critical"),
+            rules: BTreeMap::new(),
+            events: BTreeMap::new(),
+            volume: 100,
+            tone_volume: 100,
+            speech_volume: 100,
+            muted: false,
+            critical_only: false,
+            display: false,
+        }
+    }
+
+    /// The severity default (`info`, `warn`, `critical`; anything else reads as `info`).
+    pub fn severity(&self, severity: &str) -> &SoundChoice {
+        match severity {
+            "critical" => &self.critical,
+            "warn" => &self.warn,
+            _ => &self.info,
+        }
+    }
+
+    pub fn severity_mut(&mut self, severity: &str) -> &mut SoundChoice {
+        match severity {
+            "critical" => &mut self.critical,
+            "warn" => &mut self.warn,
+            _ => &mut self.info,
+        }
+    }
+
+    /// Every library id a choice names.
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        [&self.info, &self.warn, &self.critical]
+            .into_iter()
+            .chain(self.rules.values())
+            .chain(self.events.values())
+            .filter_map(SoundChoice::file)
+    }
+
+    /// Every choice naming `file` becomes its fallback: a severity default its tone, a rule's
+    /// or an event's own choice goes (back to the default). Returns whether anything changed.
+    pub fn forget_file(&mut self, file: &str) -> bool {
+        let before = self.clone();
+        for s in SEVERITIES {
+            if self.severity(s).file() == Some(file) {
+                *self.severity_mut(s) = SoundChoice::tone(severity_tone(s));
+            }
+        }
+        self.rules.retain(|_, c| c.file() != Some(file));
+        self.events.retain(|_, c| c.file() != Some(file));
+        *self != before
+    }
+
+    /// The plan of an alert of rule `id`: its own choice, else its severity's (only when the
+    /// rules file gives the rule a tone, `has_tone`; a rule without one is silent by default,
+    /// as before). `speech` is the rule's callout; a choice with speech and no callout speaks
+    /// `text` (the toast) only when it was picked for this rule or as "Spoken" alone, so the
+    /// migrated "tone + spoken" defaults speak exactly the rules they spoke before.
+    pub fn plan_rule(
+        &self,
+        id: &str,
+        severity: &str,
+        has_tone: bool,
+        speech: Option<&str>,
+        text: &str,
+    ) -> Option<SoundPlan> {
+        let own = self.rules.get(id);
+        let choice = match own {
+            Some(c) => c,
+            None if has_tone => self.severity(severity),
+            None => return None,
+        };
+        let words = |alone: bool| {
+            speech
+                .map(str::to_string)
+                .or_else(|| (own.is_some() || alone).then(|| text.to_string()))
+                .filter(|s| !s.trim().is_empty())
+        };
+        plan_of(choice, severity, words)
+    }
+
+    /// The plan of a Game.log event of `kind` (silent unless chosen); speech says `text`.
+    pub fn plan_event(&self, kind: &str, text: &str) -> Option<SoundPlan> {
+        let choice = self.events.get(kind)?;
+        plan_of(choice, "info", |_| {
+            Some(text.to_string()).filter(|s| !s.trim().is_empty())
+        })
+    }
+}
+
+fn plan_of(
+    choice: &SoundChoice,
+    severity: &str,
+    words: impl Fn(bool) -> Option<String>,
+) -> Option<SoundPlan> {
+    let fallback_tone = severity_tone(severity).to_string();
+    let (tone, speech, file) = match choice {
+        SoundChoice::Silent => return None,
+        SoundChoice::Tone { tone } => (Some(tone.clone()), None, None),
+        SoundChoice::Speech => (None, words(true), None),
+        SoundChoice::ToneSpeech { tone } => (Some(tone.clone()), words(false), None),
+        SoundChoice::File { file } => (None, None, Some(file.clone())),
+    };
+    if tone.is_none() && speech.is_none() && file.is_none() {
+        return None;
+    }
+    Some(SoundPlan {
+        tone,
+        speech,
+        file,
+        fallback_tone,
+    })
+}
+
+const KEY_LEGACY_SPEECH: &str = "telemetry_speech";
+const KEY_VOLUME: &str = "telemetry_sound_volume";
+const KEY_TONE_VOLUME: &str = "telemetry_sound_tone_volume";
+const KEY_SPEECH_VOLUME: &str = "telemetry_sound_speech_volume";
+const KEY_MUTED: &str = "telemetry_sound_muted";
+const KEY_CRITICAL_ONLY: &str = "telemetry_sound_critical_only";
+const KEY_DISPLAY: &str = "telemetry_sound_display";
+const KEY_RULES: &str = "telemetry_rule_sounds";
+const KEY_EVENTS: &str = "telemetry_event_sounds";
+
+fn severity_key(s: &str) -> String {
+    format!("telemetry_sound_{s}")
+}
+
+/// Read the sound settings from the `[experimental]` table (`None`: no table). A value of the
+/// wrong type, an unknown tone or a bad id reads as the default.
+pub fn read(t: Option<&toml::Table>) -> SoundSettings {
+    let legacy = t
+        .and_then(|t| t.get(KEY_LEGACY_SPEECH))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let mut s = SoundSettings::migrated(legacy);
+    let Some(t) = t else {
+        return s;
+    };
+    for sev in SEVERITIES {
+        if let Some(c) = t
+            .get(&severity_key(sev))
+            .and_then(|v| v.as_str())
+            .and_then(SoundChoice::parse)
+        {
+            *s.severity_mut(sev) = c;
+        }
+    }
+    let pct = |k: &str| {
+        t.get(k)
+            .and_then(|v| v.as_integer())
+            .filter(|n| (0..=100).contains(n))
+            .map(|n| n as u8)
+            .unwrap_or(100)
+    };
+    s.volume = pct(KEY_VOLUME);
+    s.tone_volume = pct(KEY_TONE_VOLUME);
+    s.speech_volume = pct(KEY_SPEECH_VOLUME);
+    let flag = |k: &str| t.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+    s.muted = flag(KEY_MUTED);
+    s.critical_only = flag(KEY_CRITICAL_ONLY);
+    s.display = flag(KEY_DISPLAY);
+    let map = |k: &str| -> BTreeMap<String, SoundChoice> {
+        t.get(k)
+            .and_then(|v| v.as_table())
+            .map(|m| {
+                m.iter()
+                    .filter(|(id, _)| super::valid_rule_id(id))
+                    .filter_map(|(id, v)| Some((id.clone(), SoundChoice::parse(v.as_str()?)?)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    s.rules = map(KEY_RULES);
+    s.events = map(KEY_EVENTS);
+    s
+}
+
+/// Write `s` into the `[experimental]` table: only what differs from the fresh defaults
+/// ([`SoundSettings::migrated`]`(false)`); the old `telemetry_speech` key goes, as the severity
+/// keys now say what it said.
+pub fn write(t: &mut toml::Table, s: &SoundSettings) {
+    let fresh = SoundSettings::migrated(false);
+    t.remove(KEY_LEGACY_SPEECH);
+    for sev in SEVERITIES {
+        let k = severity_key(sev);
+        if s.severity(sev) == fresh.severity(sev) || !s.severity(sev).is_valid() {
+            t.remove(&k);
+        } else {
+            t.insert(k, toml::Value::String(s.severity(sev).to_config()));
+        }
+    }
+    for (k, v) in [
+        (KEY_VOLUME, s.volume),
+        (KEY_TONE_VOLUME, s.tone_volume),
+        (KEY_SPEECH_VOLUME, s.speech_volume),
+    ] {
+        let v = v.min(100);
+        if v == 100 {
+            t.remove(k);
+        } else {
+            t.insert(k.into(), toml::Value::Integer(i64::from(v)));
+        }
+    }
+    for (k, v) in [
+        (KEY_MUTED, s.muted),
+        (KEY_CRITICAL_ONLY, s.critical_only),
+        (KEY_DISPLAY, s.display),
+    ] {
+        if v {
+            t.insert(k.into(), toml::Value::Boolean(true));
+        } else {
+            t.remove(k);
+        }
+    }
+    for (k, m) in [(KEY_RULES, &s.rules), (KEY_EVENTS, &s.events)] {
+        let table: toml::Table = m
+            .iter()
+            .filter(|(id, c)| super::valid_rule_id(id) && c.is_valid())
+            .map(|(id, c)| (id.clone(), toml::Value::String(c.to_config())))
+            .collect();
+        if table.is_empty() {
+            t.remove(k);
+        } else {
+            t.insert(k.into(), toml::Value::Table(table));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choices_round_trip_and_refuse_unknowns() {
+        for c in [
+            SoundChoice::Silent,
+            SoundChoice::Speech,
+            SoundChoice::tone("siren"),
+            SoundChoice::ToneSpeech {
+                tone: "chime".into(),
+            },
+            SoundChoice::File {
+                file: "0123456789abcdef".into(),
+            },
+        ] {
+            assert_eq!(SoundChoice::parse(&c.to_config()), Some(c));
+        }
+        for bad in [
+            "",
+            "tone",
+            "tone:",
+            "tone:kazoo",
+            "file:../x",
+            "file:0123",
+            "loud",
+            "speech:x",
+        ] {
+            assert_eq!(SoundChoice::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_rule_choice_wins_over_its_severity_and_untoned_rules_stay_silent() {
+        let mut s = SoundSettings::default();
+        let p = s.plan_rule("hull_half", "warn", true, Some("Hull half"), "Hull 50%");
+        assert_eq!(p.unwrap().tone.as_deref(), Some("warn"));
+        assert_eq!(
+            s.plan_rule("session_join", "info", false, None, "Joined"),
+            None
+        );
+        s.rules.insert("session_join".into(), SoundChoice::Speech);
+        let p = s
+            .plan_rule("session_join", "info", false, None, "Joined")
+            .unwrap();
+        assert_eq!((p.tone, p.speech.as_deref()), (None, Some("Joined")));
+        s.rules.insert("hull_half".into(), SoundChoice::Silent);
+        assert_eq!(s.plan_rule("hull_half", "warn", true, Some("x"), "y"), None);
+        s.critical = SoundChoice::File {
+            file: "00000000000000aa".into(),
+        };
+        let p = s
+            .plan_rule("hull_critical", "critical", true, None, "Hull")
+            .unwrap();
+        assert_eq!(p.file.as_deref(), Some("00000000000000aa"));
+        assert_eq!(p.fallback_tone, "critical");
+    }
+
+    #[test]
+    fn events_are_silent_unless_chosen() {
+        let mut s = SoundSettings::default();
+        assert_eq!(s.plan_event("qt_route", "Route set"), None);
+        s.events.insert(
+            "qt_route".into(),
+            SoundChoice::ToneSpeech {
+                tone: "rise".into(),
+            },
+        );
+        let p = s.plan_event("qt_route", "Route set").unwrap();
+        assert_eq!(p.tone.as_deref(), Some("rise"));
+        assert_eq!(p.speech.as_deref(), Some("Route set"));
+    }
+
+    /// The same cases as app/tests/soundplan.test.ts: both sides resolve alike.
+    #[test]
+    fn shared_cases_match_the_webview() {
+        let doc: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../fixtures/alert-sound-plans.json"))
+                .unwrap();
+        let cases = doc["cases"].as_array().unwrap();
+        assert!(cases.len() >= 10);
+        for c in cases {
+            let name = c["name"].as_str().unwrap();
+            let snd = &c["sounds"];
+            let mut s = SoundSettings::migrated(snd["speech"].as_bool().unwrap_or(false));
+            for sev in SEVERITIES {
+                if let Some(v) = snd[sev].as_str() {
+                    *s.severity_mut(sev) = SoundChoice::parse(v).unwrap();
+                }
+            }
+            for (key, map) in [("rules", &mut s.rules), ("events", &mut s.events)] {
+                for (k, v) in snd[key].as_object().into_iter().flatten() {
+                    map.insert(k.clone(), SoundChoice::parse(v.as_str().unwrap()).unwrap());
+                }
+            }
+            let got = if let Some(r) = c["rule"].as_array() {
+                s.plan_rule(
+                    r[0].as_str().unwrap(),
+                    r[1].as_str().unwrap(),
+                    r[2].as_bool().unwrap(),
+                    r[3].as_str(),
+                    r[4].as_str().unwrap(),
+                )
+            } else {
+                let e = c["event"].as_array().unwrap();
+                s.plan_event(e[0].as_str().unwrap(), e[1].as_str().unwrap())
+            };
+            let want: Option<SoundPlan> = serde_json::from_value(c["plan"].clone()).unwrap();
+            assert_eq!(got, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn forgetting_a_file_falls_back() {
+        let f = "00000000000000ff".to_string();
+        let mut s = SoundSettings {
+            warn: SoundChoice::File { file: f.clone() },
+            ..SoundSettings::default()
+        };
+        s.rules
+            .insert("g_load".into(), SoundChoice::File { file: f.clone() });
+        s.events
+            .insert("spawned".into(), SoundChoice::File { file: f.clone() });
+        assert_eq!(s.files().count(), 3);
+        assert!(s.forget_file(&f));
+        assert_eq!(s, SoundSettings::default());
+        assert!(!s.forget_file(&f));
+    }
+}

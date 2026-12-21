@@ -190,7 +190,6 @@ pub fn set_settings(cfg: &mut Config, s: &Settings) -> Result<(), String> {
 }
 
 const KEY_NOTIFICATIONS: &str = "telemetry_notifications";
-const KEY_SPEECH: &str = "telemetry_speech";
 const KEY_ALERTS: &str = "telemetry_alerts";
 
 /// Rule ids of the alert overrides (`starorg_telemetry::alerts`).
@@ -211,7 +210,8 @@ pub enum Notifications {
     Off,
     /// Toasts and the screen's Alerts panel.
     InApp,
-    /// Also a short tone generated in the app (and speech when that is on too).
+    /// Also sounds: each alert's choice in [`sounds::SoundSettings`] (a tone generated in the
+    /// app by default).
     InAppSound,
 }
 
@@ -249,16 +249,18 @@ impl RuleOverride {
     }
 }
 
-/// Alert settings in `[experimental]`: `telemetry_notifications`, `telemetry_speech` and the
-/// per-rule overrides in `[experimental.telemetry_alerts.<rule id>]`.
+/// Alert settings in `[experimental]`: `telemetry_notifications`, the per-rule overrides in
+/// `[experimental.telemetry_alerts.<rule id>]` and the sounds ([`sounds`]; they count only
+/// with [`Notifications::InAppSound`]).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AlertSettings {
     pub notifications: Notifications,
-    /// Speak the callout (Web Speech, the computer's own voices only). Off by default; counts
-    /// only with [`Notifications::InAppSound`].
-    pub speech: bool,
     /// By rule id; empty overrides are not kept.
     pub overrides: std::collections::BTreeMap<String, RuleOverride>,
+    /// What each alert and Game.log event plays, and this PC's volume and mute. The old
+    /// `telemetry_speech` switch is read into the severity defaults ([`sounds`]).
+    #[serde(default)]
+    pub sounds: sounds::SoundSettings,
 }
 
 /// Read the alert settings; a value of the wrong type is the default, an override entry that
@@ -268,6 +270,7 @@ pub fn alert_settings(cfg: &Config) -> AlertSettings {
     let Some(t) = cfg.extra.get(TABLE).and_then(|t| t.as_table()) else {
         return a;
     };
+    a.sounds = sounds::read(Some(t));
     if let Some(n) = t
         .get(KEY_NOTIFICATIONS)
         .and_then(|v| v.as_str())
@@ -275,7 +278,6 @@ pub fn alert_settings(cfg: &Config) -> AlertSettings {
     {
         a.notifications = n;
     }
-    a.speech = t.get(KEY_SPEECH).and_then(|v| v.as_bool()).unwrap_or(false);
     let Some(rules) = t.get(KEY_ALERTS).and_then(|v| v.as_table()) else {
         return a;
     };
@@ -317,7 +319,7 @@ pub fn set_alert_settings(cfg: &mut Config, a: &AlertSettings) {
         KEY_NOTIFICATIONS.into(),
         toml::Value::String(a.notifications.as_str().into()),
     );
-    t.insert(KEY_SPEECH.into(), toml::Value::Boolean(a.speech));
+    sounds::write(t, &a.sounds);
     let mut rules = toml::Table::new();
     for (id, o) in a.overrides.iter().filter(|(_, o)| !o.is_empty()) {
         let mut r = toml::Table::new();
@@ -651,6 +653,9 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
         ),
     }
 }
+
+pub mod sound_library;
+pub mod sounds;
 
 #[cfg(test)]
 mod tests;
