@@ -12,9 +12,12 @@ import { REMOTE_SERVED, createRemoteTransport, parseSse, unpairedTransport } fro
 const KD = new Uint8Array(32).fill(7);
 const PAIRED = { device: '0011223344556677', key: hex(KD) };
 
-/** A stand-in PC: checks the session MAC and each request's signature and counter. */
-function pc(opts: { removed?: boolean; dropSessionOnce?: boolean } = {}) {
+/** A stand-in PC: one-time challenges, the session MAC, each request's signature and counter.
+ *  `refuseRequests`: every signed request gets 401 while sessions still open. */
+function pc(opts: { removed?: boolean; dropSessionOnce?: boolean; refuseRequests?: boolean } = {}) {
   const log: string[] = [];
+  const challenges = new Set<string>();
+  let issued = 0;
   let ks: Uint8Array | null = null;
   let sid = '';
   let last = 0;
@@ -24,9 +27,15 @@ function pc(opts: { removed?: boolean; dropSessionOnce?: boolean } = {}) {
     const path = new URL(url).pathname;
     const body = typeof init.body === 'string' ? init.body : '';
     const json = (status: number, v: unknown) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
+    if (path === '/api/session/challenge') {
+      const c = `challenge-${++issued}`;
+      challenges.add(c);
+      return json(200, { challenge: c });
+    }
     if (path === '/api/session') {
       const b = JSON.parse(body);
-      const want = hex(hmacSha256(KD, utf8(`open|${b.nonce}`)));
+      if (!challenges.delete(b.challenge)) return json(409, { error: 'challenge_stale' });
+      const want = hex(hmacSha256(KD, utf8(`open|${b.nonce}|${b.challenge}`)));
       if (opts.removed || b.mac !== want || b.device !== PAIRED.device) return json(401, { error: 'unauthorized' });
       opened++;
       sid = `S${opened}`.padEnd(22, 'x');
@@ -40,7 +49,7 @@ function pc(opts: { removed?: boolean; dropSessionOnce?: boolean } = {}) {
       dropped = true;
       ks = null;
     }
-    if (!ks || auth !== authorization(ks, init.method ?? 'GET', path, sid, n, utf8(body)) || n <= last) return json(401, { error: 'unauthorized' });
+    if (opts.refuseRequests || !ks || auth !== authorization(ks, init.method ?? 'GET', path, sid, n, utf8(body)) || n <= last) return json(401, { error: 'unauthorized' });
     last = n;
     log.push(`${init.method} ${path} n=${n}`);
     if (path === '/api/events') {
@@ -80,6 +89,17 @@ test('a lost session is opened again once; a removed device goes back to pairing
   await assert.rejects(t2.call('telemetry_status', {} as never));
   await assert.rejects(t2.call('telemetry_status', {} as never));
   assert.equal(unpaired, 1);
+});
+
+test('requests refused with a fresh session are an error; only /api/session answering 401 unpairs', async () => {
+  const s = pc({ refuseRequests: true });
+  let unpaired = 0;
+  const t = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: PAIRED, onUnpaired: () => unpaired++, fetch: s.fetch });
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(t.call('telemetry_status', {} as never), (e: { code: string }) => e.code === 'internal');
+  }
+  assert.equal(unpaired, 0, 'the key is kept');
+  assert.equal(s.opened(), 6, 'a fresh session each time');
 });
 
 test('events come from the signed stream; comments are skipped', async () => {

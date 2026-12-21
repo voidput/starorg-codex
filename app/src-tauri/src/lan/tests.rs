@@ -11,6 +11,8 @@ use std::net::TcpStream;
 
 const FAKE_BALANCE: &str = "987650001";
 const FAKE_NAME: &str = "Fake_Pilot_Zq9";
+/// Another (made-up) player, the giver of a contract they made.
+const OTHER_HANDLE: &str = "Other_Handle_Qx7";
 const NONCE: &str = "test-nonce-0123456789";
 
 fn secret_frame() -> Value {
@@ -21,6 +23,10 @@ fn secret_frame() -> Value {
                 "uec_balance": FAKE_BALANCE,
                 "player_name": FAKE_NAME,
                 "crew_role": "ACTOR_CREW_ROLE_PILOT",
+                "tracked_contract": {
+                    "contract_id": "c-0001",
+                    "details": {"title": "Escort for a friend", "giver": OTHER_HANDLE},
+                },
             },
             "vitals": {"heart_rate": 71.5}
         },
@@ -173,13 +179,23 @@ impl Lan {
             pairing::check_number(&key, NONCE, &server_nonce),
             "both sides show the same check number"
         );
-        let wait = post(self.port, "/api/pair/wait", &json!({"request": request}));
+        let wp = hex(&pairing::wait_proof(&key, &request));
+        let wait = post(
+            self.port,
+            "/api/pair/wait",
+            &json!({"request": request, "proof": wp}),
+        );
         assert_eq!(wait.json()["state"], json!("waiting"));
         assert_eq!(
             self.host().pair_decide(&request, true).unwrap().as_deref(),
             Some(name)
         );
-        let w = post(self.port, "/api/pair/wait", &json!({"request": request})).json();
+        let w = post(
+            self.port,
+            "/api/pair/wait",
+            &json!({"request": request, "proof": wp}),
+        )
+        .json();
         assert_eq!(w["state"], json!("accepted"));
         let id = w["device"].as_str().unwrap().to_owned();
         let kd = device::unwrap(
@@ -221,14 +237,20 @@ struct Dev {
 }
 
 impl Dev {
-    fn open(&mut self) {
+    /// A fresh challenge and the signed open body for it.
+    fn open_body(&self) -> Value {
+        let c = post(self.port, "/api/session/challenge", &json!({}));
+        assert_eq!(c.status, 200, "{}", c.body);
+        let challenge = c.json()["challenge"].as_str().unwrap().to_owned();
         let nonce = b64url(&[5u8; 16]);
-        let mac = hex(&hmac_sha256(&self.kd, format!("open|{nonce}").as_bytes()));
-        let a = post(
-            self.port,
-            "/api/session",
-            &json!({"device": self.id, "nonce": nonce, "mac": mac}),
-        );
+        let mac = hex(&auth::open_mac(&self.kd, &nonce, &challenge));
+        json!({"device": self.id, "nonce": nonce, "challenge": challenge, "mac": mac})
+    }
+
+    fn open(&mut self) {
+        let body = self.open_body();
+        let nonce = body["nonce"].as_str().unwrap().to_owned();
+        let a = post(self.port, "/api/session", &body);
         assert_eq!(a.status, 200, "{}", a.body);
         let v = a.json();
         self.sid = v["sid"].as_str().unwrap().to_owned();
@@ -360,8 +382,10 @@ fn canary_no_secret_in_any_served_byte() {
     let mut forbidden: Vec<String> = vec![
         FAKE_BALANCE.into(),
         FAKE_NAME.into(),
+        OTHER_HANDLE.into(),
         "uec_balance".into(),
         "player_name".into(),
+        "tracked_contract\":{\"contract_id".into(),
     ];
     forbidden.extend(handles);
     let check = |what: &str, text: &str| {
@@ -392,6 +416,7 @@ fn canary_no_secret_in_any_served_byte() {
         assert_eq!(a.status, 200, "{name}: {}", a.body);
         check(name, &a.body);
         assert!(!a.body.contains("\"path\":\""), "{name} names a path");
+        assert!(!a.body.contains("\"giver\":\""), "{name} names a giver");
     }
 
     // The stream, with the frame and the Game.log view.
@@ -477,11 +502,9 @@ fn unsigned_replayed_and_forged_requests_are_401_and_failures_block() {
         401,
         "signed for another body"
     );
-    let bad = post(
-        lan.port,
-        "/api/session",
-        &json!({"device": d.id, "nonce": NONCE, "mac": "00".repeat(32)}),
-    );
+    let mut forged = d.open_body();
+    forged["mac"] = json!("00".repeat(32));
+    let bad = post(lan.port, "/api/session", &forged);
     assert_eq!(bad.status, 401);
     let mut blocked = false;
     for _ in 0..auth::FAIL_MAX {
@@ -511,7 +534,11 @@ fn pairing_closed_is_a_constant_403_and_bad_proofs_close_the_window() {
     let refused = json!({"error": "pairing_refused"});
     let closed = try_pair(&"00".repeat(32));
     assert_eq!((closed.status, closed.json()), (403, refused.clone()));
-    let w = post(lan.port, "/api/pair/wait", &json!({"request": "abc"}));
+    let w = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": "abc", "proof": ""}),
+    );
     assert_eq!((w.status, w.json()), (403, refused.clone()));
 
     lan.host().pair_begin().unwrap();
@@ -640,4 +667,175 @@ fn projections_keep_the_shape_of_the_types() {
         }
     }
     b.telemetry_host().stop();
+}
+
+#[test]
+fn givers_are_emptied_at_any_depth_and_the_tracked_contract_never_leaves_the_frame() {
+    let v = project::scrub(json!({
+        "active": [{"title": "Haul", "giver": OTHER_HANDLE, "rows": [{"giver": OTHER_HANDLE}]}],
+        "tracked_contract": {"giver": null},
+    }));
+    assert!(!v.to_string().contains(OTHER_HANDLE), "{v}");
+    assert_eq!(v["active"][0]["giver"], Value::Null);
+    let (evs, _) = secret_events();
+    let p = project::remote_event(&evs[0]);
+    let st = &p["frame"]["raw"]["actor"]["state"];
+    assert!(st.get("tracked_contract").is_none(), "{st}");
+    assert_eq!(
+        st["crew_role"],
+        json!("ACTOR_CREW_ROLE_PILOT"),
+        "the rest stays"
+    );
+}
+
+/// Sends a request with extra header lines (each ending in `\r\n`).
+fn raw_with(port: u16, method: &str, path: &str, extra: &str) -> Answer {
+    let mut c = connect(port);
+    write!(
+        c,
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}Content-Length: 0\r\n\r\n"
+    )
+    .unwrap();
+    let mut out = Vec::new();
+    let _ = c.read_to_end(&mut out);
+    let text = String::from_utf8(out).unwrap();
+    let status = text
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    Answer {
+        status,
+        head: text.clone(),
+        body: String::new(),
+    }
+}
+
+#[test]
+fn a_captured_session_open_cannot_be_sent_again_nor_end_the_device_s_session() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Victim phone");
+    // The device opens a session; someone on the network keeps the body.
+    let captured = d.open_body();
+    let a = post(lan.port, "/api/session", &captured);
+    assert_eq!(a.status, 200, "{}", a.body);
+    let nonce = captured["nonce"].as_str().unwrap();
+    d.sid = a.json()["sid"].as_str().unwrap().to_owned();
+    d.ks = auth::session_key(&d.kd, nonce, a.json()["server_nonce"].as_str().unwrap());
+    d.n = 0;
+    // Sent again, no session comes of it: not a 200, and not the 401 that would tell the page
+    // its key is gone.
+    for _ in 0..3 {
+        let r = post(lan.port, "/api/session", &captured);
+        assert_eq!(
+            (r.status, r.json()),
+            (409, json!({"error": "challenge_stale"}))
+        );
+    }
+    assert_eq!(d.call("telemetry_status", &json!({})).status, 200);
+
+    // With the device's stream open, many replays end nothing.
+    let (mut c, _) = d.events();
+    until("the stream counted", || lan.host().open_streams() == 1);
+    for _ in 0..40 {
+        assert_eq!(post(lan.port, "/api/session", &captured).status, 409);
+    }
+    assert_eq!(d.call("telemetry_status", &json!({})).status, 200);
+    assert_eq!(lan.host().open_streams(), 1);
+    // The device's own new sessions never end the streaming one either.
+    let streaming = (d.sid.clone(), d.ks, d.n);
+    for _ in 0..auth::PER_DEVICE + 2 {
+        let mut other = Dev {
+            port: d.port,
+            id: d.id.clone(),
+            kd: d.kd,
+            sid: String::new(),
+            ks: [0; 32],
+            n: 0,
+        };
+        other.open();
+    }
+    (d.sid, d.ks, d.n) = streaming;
+    assert_eq!(d.call("telemetry_status", &json!({})).status, 200);
+    let tap = lan.host().tap();
+    tap(&secret_events().0[0]);
+    let (got, ended) = read_until(&mut c, |b| b.contains("heart_rate"));
+    assert!(!ended && got.contains("heart_rate"), "the stream lives on");
+    // A challenge is 16 random bytes, base64url (its other rules: `auth.rs` unit tests).
+    let ch = post(lan.port, "/api/session/challenge", &json!({})).json();
+    assert!(ch["challenge"].as_str().is_some_and(|c| c.len() == 22));
+}
+
+#[test]
+fn refused_cross_site_requests_never_lock_a_paired_device_out() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test phone");
+    for _ in 0..auth::FAIL_MAX + 5 {
+        let a = raw_with(lan.port, "GET", "/", "Sec-Fetch-Site: cross-site\r\n");
+        assert_eq!(a.status, 403, "{}", a.head);
+        let a = raw_with(
+            lan.port,
+            "POST",
+            "/api/c/telemetry_status",
+            "Origin: http://example.invalid\r\nContent-Type: application/json\r\n",
+        );
+        assert_eq!(a.status, 403, "{}", a.head);
+        let a = raw_with(
+            lan.port,
+            "POST",
+            "/api/c/telemetry_status",
+            &format!(
+                "Origin: http://127.0.0.1:{}\r\nContent-Type: text/plain\r\n",
+                lan.port
+            ),
+        );
+        assert_eq!(a.status, 415, "{}", a.head);
+    }
+    assert_eq!(d.call("telemetry_status", &json!({})).status, 200);
+}
+
+#[test]
+fn pair_wait_needs_the_pairing_key_and_a_busy_window_answers_the_constant_403() {
+    let lan = Lan::new();
+    lan.host().pair_begin().unwrap();
+    let p = lan.status().pairing.expect("window open");
+    let secret = p.url.split("#q=").nth(1).unwrap().to_owned();
+    let key = device::key(Via::Qr, &secret);
+    let proof = hex(&pairing::proof(&key, NONCE, "Phone"));
+    let a = post(
+        lan.port,
+        "/api/pair",
+        &json!({"nonce": NONCE, "name": "Phone", "via": "qr", "proof": proof}),
+    );
+    assert_eq!(a.status, 200, "{}", a.body);
+    let request = a.json()["request"].as_str().unwrap().to_owned();
+    let refused = json!({"error": "pairing_refused"});
+    // A peer without the pairing key: the constant 403, never "busy".
+    for body in [
+        json!({}),
+        json!({"nonce": NONCE, "name": "Phone", "via": "qr", "proof": "00".repeat(32)}),
+    ] {
+        let r = post(lan.port, "/api/pair", &body);
+        assert_eq!((r.status, r.json()), (403, refused.clone()));
+    }
+    assert!(
+        lan.status().request.is_some(),
+        "the waiting device keeps its window"
+    );
+    lan.host().pair_decide(&request, true).unwrap();
+    // The request id alone, as seen on the wire, does not get the answer.
+    for body in [
+        json!({"request": request}),
+        json!({"request": request, "proof": "00".repeat(32)}),
+    ] {
+        let r = post(lan.port, "/api/pair/wait", &body);
+        assert_eq!((r.status, r.json()), (403, refused.clone()));
+    }
+    let wp = hex(&pairing::wait_proof(&key, &request));
+    let w = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": request, "proof": wp}),
+    );
+    assert_eq!(w.json()["state"], json!("accepted"));
 }

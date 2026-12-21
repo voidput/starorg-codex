@@ -41,8 +41,8 @@
     },
     {
       "key_hex": "c8df49e72f5c17182921e4b0a6e020d6f2412278231887045f751f7d4d3d6c32",
-      "msg": "open|nonce-a",
-      "mac_hex": "a72ee9d3b2a0d2a0b3d1c2f5f8e307b7460af178af1b93e7ff9c7fadf80b6db8"
+      "msg": "open|nonce-a|challenge-c",
+      "mac_hex": "7445834844fee01254b3d3b9961017139da0c4964ce4da87ad672df3826d9d04"
     },
     {
       "key_hex": "c8df49e72f5c17182921e4b0a6e020d6f2412278231887045f751f7d4d3d6c32",
@@ -100,6 +100,16 @@
       "body": "{\"req\":null}",
       "canonical": "v1\nPOST\n/api/c/telemetry_status\nsid-1\n7\nee9420d27cacc9602a301d2440c9c090f9ff53f53914a10909242f1748c39df4",
       "mac_hex": "0aacc54bc11584edb215b220718793faa0ba76e9f4f9999a27ef17ff032ee7ed"
+    },
+    "open": {
+      "nonce": "nonce-a",
+      "challenge": "challenge-c",
+      "mac_hex": "7445834844fee01254b3d3b9961017139da0c4964ce4da87ad672df3826d9d04"
+    },
+    "wait": {
+      "key_hex": "f73ad119d0223fb22fb85893f64c156cb949619b3cd34eeec88aebe0031ae4d5",
+      "request": "00112233445566778899aabb",
+      "proof_hex": "781cdc2ee37721af00d105a7a6e1442d4876a1b197ef57c2c88bb69a050b6f79"
     }
   }
 }

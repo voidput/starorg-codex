@@ -14,7 +14,7 @@
    */
   import Link from '@lucide/svelte/icons/link';
   import { onDestroy, untrack } from 'svelte';
-  import { checkNumber, newNonce, pairKey, proof, unwrapKey, type Paired, type Via } from '@/lib/remote/protocol';
+  import { checkNumber, newNonce, pairKey, proof, unwrapKey, waitProof, type Paired, type Via } from '@/lib/remote/protocol';
 
   let { base, secret, onpaired, demo = null }: { base: string; secret: string | null; onpaired: (p: Paired) => void; demo?: 'waiting' | 'refused' | null } = $props();
 
@@ -63,7 +63,7 @@
       const poll = async () => {
         if (stopped) return;
         try {
-          const w = await post('/api/pair/wait', { request: v.request });
+          const w = await post('/api/pair/wait', { request: v.request, proof: waitProof(p, v.request) });
           if (!w.ok) throw new Error('refused');
           const s = (await w.json()) as { state: string; device?: string; wrap?: string; tag?: string };
           if (s.state === 'waiting') {

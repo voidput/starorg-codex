@@ -9,12 +9,16 @@
 //! 2. The PC answers `{request, server_nonce}`; both sides show the check number
 //!    `HMAC(P, "check|" + nonce + "|" + server_nonce)` as 4 digits. The PC asks the player:
 //!    Accept or Decline. Confirmation is always needed.
-//! 3. Device -> `POST /api/pair/wait {request}` until decided. On Accept it gets
+//! 3. Device -> `POST /api/pair/wait {request, proof}` with `proof = HMAC(P, "wait|" +
+//!    request)` until decided (the request id travels in plain HTTP; only a holder of `P`
+//!    can poll with it). On Accept it gets
 //!    `{device, wrap, tag}` once, with `wrap = K_d XOR HMAC(P, "wrap|" + nonce + "|" +
 //!    server_nonce + "|" + device)` and `tag = HMAC(K_d, "tag|" + device)`; the window closes.
 //!
 //! While no window is open, a wrong proof, an unknown request: one constant `403`. Five bad
-//! proofs, or three from one address, close the window.
+//! proofs, or three from one address, close the window; while a device waits for the PC, bad
+//! proofs get the `403` without closing it. Only a valid proof learns that another device is
+//! waiting (`Busy`).
 
 use super::devices::clean_name;
 use starorg_lan::crypto::{
@@ -161,6 +165,11 @@ pub fn proof(key: &[u8], nonce: &str, name: &str) -> [u8; 32] {
     hmac_sha256(key, format!("pair|{nonce}|{name}").as_bytes())
 }
 
+/// `HMAC(P, "wait|" + request)`: what a device polls `/api/pair/wait` with.
+pub fn wait_proof(key: &[u8], request: &str) -> [u8; 32] {
+    hmac_sha256(key, format!("wait|{request}").as_bytes())
+}
+
 /// `K_d XOR HMAC(P, "wrap|" + nonce + "|" + server_nonce + "|" + device)`.
 pub fn wrap(key: &[u8], nonce: &str, server_nonce: &str, device: &str, kd: &[u8; 32]) -> [u8; 32] {
     let pad = hmac_sha256(
@@ -248,22 +257,33 @@ impl Pairing {
         let Some(w) = self.live(now) else {
             return Err(Refusal::Closed);
         };
-        if w.request.is_some() {
-            return Err(Refusal::Busy);
-        }
+        // A device is waiting: a bad proof is refused like any other but does not close the
+        // window on it; only a valid proof hears that the window is taken.
+        let waiting = w.request.is_some();
         let name_ok = clean_name(name).filter(|n| n == name);
         let via = Via::parse(via);
         let given = unhex(proof_hex).filter(|p| p.len() == 32);
         let (Some(name), Some(via), Some(given), true) = (name_ok, via, given, valid_nonce(nonce))
         else {
-            return Err(self.bad(peer));
+            return Err(if waiting {
+                Refusal::Bad
+            } else {
+                self.bad(peer)
+            });
         };
         let key: Vec<u8> = match via {
             Via::Qr => w.secret.to_vec(),
             Via::Code => w.code_key.to_vec(),
         };
         if !ct_eq(&proof(&key, nonce, &name), &given) {
-            return Err(self.bad(peer));
+            return Err(if waiting {
+                Refusal::Bad
+            } else {
+                self.bad(peer)
+            });
+        }
+        if waiting {
+            return Err(Refusal::Busy);
         }
         let server_nonce = random_bytes::<16>()
             .map(|b| b64url(&b))
@@ -332,9 +352,9 @@ impl Pairing {
         Ok(Some(r.name.clone()))
     }
 
-    /// Step 3. `Err` (constant 403) for an unknown request or a closed window. An accepted
-    /// answer is served once and closes the window; a declined one closes it too.
-    pub fn wait(&mut self, now: Instant, request: &str) -> Result<Wait, Refusal> {
+    /// Step 3. `Err` (constant 403) for an unknown request, a wrong proof or a closed window.
+    /// An accepted answer is served once and closes the window; a declined one closes it too.
+    pub fn wait(&mut self, now: Instant, request: &str, proof_hex: &str) -> Result<Wait, Refusal> {
         let Some(w) = self.live(now) else {
             return Err(Refusal::Closed);
         };
@@ -343,6 +363,10 @@ impl Pairing {
         };
         if !ct_eq(r.id.as_bytes(), request.as_bytes()) {
             return Err(Refusal::Closed);
+        }
+        let given = unhex(proof_hex).unwrap_or_default();
+        if !ct_eq(&wait_proof(&r.key, &r.id), &given) {
+            return Err(Refusal::Bad);
         }
         let out = match &r.decision {
             None => return Ok(Wait::Waiting),
@@ -414,7 +438,7 @@ mod tests {
             p.submit(now, PEER, NONCE, "Phone", "qr", &"00".repeat(32)),
             Err(Refusal::Closed)
         );
-        assert_eq!(p.wait(now, "abc"), Err(Refusal::Closed));
+        assert_eq!(p.wait(now, "abc", ""), Err(Refusal::Closed));
     }
 
     #[test]
@@ -440,7 +464,8 @@ mod tests {
             let pend = p.pending(now).unwrap();
             assert_eq!(pend.check, check_number(&k, NONCE, &sn), "both sides agree");
             assert_eq!(pend.name, "Phone");
-            assert_eq!(p.wait(now, &req), Ok(Wait::Waiting));
+            let wp = hex(&wait_proof(&k, &req));
+            assert_eq!(p.wait(now, &req, &wp), Ok(Wait::Waiting));
             let name = p
                 .decide(now, &req, true, |_, v| {
                     assert_eq!(v, via);
@@ -448,14 +473,14 @@ mod tests {
                 })
                 .unwrap();
             assert_eq!(name.as_deref(), Some("Phone"));
-            let Ok(Wait::Accepted { device, wrap, tag }) = p.wait(now, &req) else {
+            let Ok(Wait::Accepted { device, wrap, tag }) = p.wait(now, &req, &wp) else {
                 panic!("accepted")
             };
             assert_eq!(
                 device::unwrap(&k, NONCE, &sn, &device, &wrap, &tag),
                 Some(KD)
             );
-            assert_eq!(p.wait(now, &req), Err(Refusal::Closed), "served once");
+            assert_eq!(p.wait(now, &req, &wp), Err(Refusal::Closed), "served once");
             assert!(!p.is_open(now));
         }
     }
@@ -526,7 +551,8 @@ mod tests {
             Err(Refusal::Busy)
         );
         p.decide(now, &req, false, |_, _| unreachable!()).unwrap();
-        assert_eq!(p.wait(now, &req), Ok(Wait::Declined));
+        let wp = hex(&wait_proof(&device::key(Via::Qr, &o.secret), &req));
+        assert_eq!(p.wait(now, &req, &wp), Ok(Wait::Declined));
         assert!(!p.is_open(now));
 
         let o = p.open(now).unwrap();
@@ -543,5 +569,54 @@ mod tests {
             Err(Refusal::Closed)
         );
         assert!(p.opened(later).is_none());
+    }
+
+    #[test]
+    fn while_a_device_waits_only_a_valid_proof_hears_busy_and_bad_ones_keep_the_window() {
+        let mut p = Pairing::default();
+        let now = Instant::now();
+        let o = p.open(now).unwrap();
+        let k = device::key(Via::Qr, &o.secret);
+        let (req, _) = p
+            .submit(now, PEER, NONCE, "Phone", "qr", &sign(&o, Via::Qr, "Phone"))
+            .unwrap();
+        // An empty body or a wrong proof: the constant refusal, not Busy; the window stays.
+        for _ in 0..MAX_BAD + 1 {
+            assert_eq!(p.submit(now, OTHER, "", "", "", ""), Err(Refusal::Bad));
+            assert_eq!(
+                p.submit(now, OTHER, NONCE, "Phone", "qr", &"11".repeat(32)),
+                Err(Refusal::Bad)
+            );
+        }
+        assert!(
+            p.pending(now).is_some(),
+            "the waiting device keeps its window"
+        );
+        assert_eq!(
+            p.submit(
+                now,
+                OTHER,
+                NONCE,
+                "Phone",
+                "qr",
+                &sign(&o, Via::Qr, "Phone")
+            ),
+            Err(Refusal::Busy)
+        );
+        p.decide(now, &req, true, |_, _| Ok(("0011223344556677".into(), KD)))
+            .unwrap();
+        // The request id alone (seen on the wire) does not get the answer, and the device
+        // still does afterwards.
+        assert_eq!(p.wait(now, &req, ""), Err(Refusal::Bad));
+        assert_eq!(p.wait(now, &req, &"00".repeat(32)), Err(Refusal::Bad));
+        let other_key = device::key(Via::Code, &o.code);
+        assert_eq!(
+            p.wait(now, &req, &hex(&wait_proof(&other_key, &req))),
+            Err(Refusal::Bad)
+        );
+        assert!(matches!(
+            p.wait(now, &req, &hex(&wait_proof(&k, &req))),
+            Ok(Wait::Accepted { .. })
+        ));
     }
 }

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { b64url, ctEq, hex, hmacSha256, normalizeCode, sha256, stretchCode, unb64url, unhex, utf8 } from '../src/lib/remote/hmac.ts';
-import { authorization, canonical, checkNumber, loadPaired, openMac, pairKey, proof, secretFromHash, sessionKey, unwrapKey } from '../src/lib/remote/protocol.ts';
+import { authorization, canonical, checkNumber, loadPaired, openMac, pairKey, proof, secretFromHash, sessionKey, unwrapKey, waitProof } from '../src/lib/remote/protocol.ts';
 
 const v = JSON.parse(readFileSync(new URL('../../fixtures/lan-crypto-vectors.json', import.meta.url), 'utf8'));
 const bytes = (h: string) => unhex(h) as Uint8Array;
@@ -67,7 +67,9 @@ test('the protocol fixture: device key, session key and a signed request', () =>
   const r = p.request;
   assert.equal(canonical(r.method, r.path, r.sid, r.n, utf8(r.body)), r.canonical);
   assert.equal(authorization(ks, r.method, r.path, r.sid, r.n, utf8(r.body)), `CodexLan sid=${r.sid},n=${r.n},mac=${r.mac_hex}`);
-  assert.equal(openMac(kd, 'nonce-a'), v.hmac.find((h: { msg: string }) => h.msg === 'open|nonce-a').mac_hex);
+  assert.equal(openMac(kd, p.open.nonce, p.open.challenge), p.open.mac_hex);
+  assert.equal(openMac(kd, 'nonce-a', 'challenge-c'), v.hmac.find((h: { msg: string }) => h.msg === 'open|nonce-a|challenge-c').mac_hex);
+  assert.equal(waitProof(bytes(p.wait.key_hex), p.wait.request), p.wait.proof_hex);
 });
 
 test('pairing: proof, check number and the wrapped key round trip', () => {

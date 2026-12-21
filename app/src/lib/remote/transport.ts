@@ -6,8 +6,12 @@
  *   here with `not-implemented`, before anything is sent (the PC has no route for them either).
  * - Every request carries `Authorization: CodexLan sid=..,n=..,mac=..` (protocol.ts). One
  *   request at a time, so the counter the PC checks only ever goes up.
- * - A `401` opens a new session once and retries; a second `401` means this device was removed
- *   on the PC: `onUnpaired` runs and the page goes back to pairing.
+ * - A session opens with a one-time challenge from the PC (`/api/session/challenge`), so a
+ *   captured open cannot be sent again.
+ * - A `401` on a request opens a new session once and retries. Only a `401` from
+ *   `/api/session` itself (the PC no longer knows this device's key: removed on the PC) runs
+ *   `onUnpaired`, and the page forgets its key and goes back to pairing; a request refused
+ *   twice is an error, never a reason to forget the key.
  * - `onTelemetry` reads `GET /api/events` as a stream (fetch, so the request can be signed)
  *   and reconnects after a drop, slower each time up to 10 s.
  * - No jobs, no relay, no other window, no LAN events: those subscriptions never fire.
@@ -17,6 +21,8 @@ import type { TelemetryEvent } from '../contract/telemetry';
 import type { AppError, ErrorCode } from '../contract/types';
 import { unhex, utf8 } from './hmac.ts';
 import { authorization, newNonce, openMac, sessionKey, type Paired } from './protocol.ts';
+
+const JSON_POST = { method: 'POST', headers: { 'Content-Type': 'application/json' } } as const;
 
 /** Same list as `REMOTE_SERVED` in app/src-tauri/src/lan/project.rs (a Rust test compares them). */
 export const REMOTE_SERVED = [
@@ -78,14 +84,19 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
   let queue: Promise<unknown> = Promise.resolve();
   let gone = false;
 
+  /** `false` only when the PC answers `/api/session` itself with `401`. */
   async function open(): Promise<boolean> {
+    const c = await f(`${o.base}/api/session/challenge`, { ...JSON_POST, body: '{}' });
+    if (c.status === 429) throw new RemoteError('busy', 'Too many tries: wait a minute.');
+    if (!c.ok) throw new RemoteError('network-off', 'The PC did not answer.');
+    const { challenge } = (await c.json()) as { challenge: string };
     const nonce = newNonce();
     const r = await f(`${o.base}/api/session`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device: o.paired.device, nonce, mac: openMac(kd, nonce) }),
+      ...JSON_POST,
+      body: JSON.stringify({ device: o.paired.device, nonce, challenge, mac: openMac(kd, nonce, challenge) }),
     });
     if (r.status === 401) return false;
+    if (r.status === 429) throw new RemoteError('busy', 'Too many tries: wait a minute.');
     if (!r.ok) throw new RemoteError('network-off', 'The PC did not answer.');
     const v = (await r.json()) as { sid: string; server_nonce: string };
     session = { sid: v.sid, ks: sessionKey(kd, nonce, v.server_nonce), n: 0 };
@@ -113,7 +124,9 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
         if (r.status !== 401) return r;
         session = null;
       }
-      return unpaired();
+      // Refused with a fresh session too, while the PC still opens sessions for this key: an
+      // error, not an unpairing.
+      throw new RemoteError('internal', 'The PC refused this request.');
     };
     const p = queue.then(run, run);
     queue = p.catch(() => {});

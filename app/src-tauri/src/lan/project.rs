@@ -5,10 +5,16 @@
 //! fields named here, so a field added to a type later is not served until it is named.
 //! Never served: the game telemetry passphrase, any file path (`USER.cfg`, recordings, the
 //! history files, the exe's schema origin, install folders), the wallet balance and the
-//! player's name ([`crate::bridge::MASKED`]), People and every handle, the recording names,
+//! player's name ([`crate::bridge::MASKED`]), People and every handle Game.log names, a
+//! contract's giver (a player for a player-made contract) and the frame's
+//! `actor.state.tracked_contract` (its details carry the giver), the recording names,
 //! the launcher's variables, the loopback endpoint, settings, Activity, `USER.cfg`, alert
 //! settings, start, stop, record, replay control, and every command not in
 //! [`REMOTE_SERVED`]. The canary test in `lan/tests.rs` checks the bytes.
+//!
+//! Served as the game or Game.log writes it: a contract's title. The title of a contract
+//! another player made can carry that player's handle, the same text the game shows; the spec
+//! says so ("Served and not served").
 
 use crate::contract::telemetry::{TelemetryEvent, TelemetryStatus};
 use serde_json::{Map, Value, json};
@@ -87,11 +93,21 @@ pub fn remote_link(l: &LinkStatus) -> Value {
     }
 }
 
-/// `actor.state` without [`crate::bridge::MASKED`], the rest of the frame as the game sends
-/// it (the bridge's decision 5).
+/// Keys of `actor.state` a device never gets beyond [`crate::bridge::MASKED`]: the tracked
+/// contract's details name its giver, a player for a player-made contract (the pages read the
+/// tracked contract from `telemetry_missions`, without the giver).
+pub const REMOTE_ACTOR_MASKED: [&str; 1] = ["tracked_contract"];
+
+/// `actor.state` without [`crate::bridge::MASKED`] and [`REMOTE_ACTOR_MASKED`], the rest of the
+/// frame as the game sends it (the bridge's decision 5).
 fn remote_raw(raw: &Value) -> Value {
     let mut v = raw.clone();
     crate::bridge::mask_frame(&mut v);
+    if let Some(st) = v.pointer_mut("/actor/state").and_then(Value::as_object_mut) {
+        for k in REMOTE_ACTOR_MASKED {
+            st.remove(k);
+        }
+    }
     v
 }
 
@@ -196,6 +212,7 @@ pub fn remote_status(s: &TelemetryStatus) -> Value {
                 "user_cfg": "",
                 "telemetry_line": line(&raw["telemetry_line"]),
                 "triggers_line": line(&raw["triggers_line"]),
+                "displayinfo_line": line(&raw["displayinfo_line"]),
                 "exe_found": c.exe_found,
             })
         })
@@ -234,14 +251,15 @@ pub fn remote_status(s: &TelemetryStatus) -> Value {
 }
 
 /// The other served views: every `path` emptied and every `error` text replaced (both can
-/// name a file on the PC), at any depth.
+/// name a file on the PC), every `giver` emptied (a player for a player-made contract), at any
+/// depth.
 pub fn scrub(mut v: Value) -> Value {
     fn walk(v: &mut Value) {
         match v {
             Value::Object(m) => {
                 for (k, x) in m.iter_mut() {
                     match k.as_str() {
-                        "path" if !x.is_null() => *x = Value::Null,
+                        "path" | "giver" if !x.is_null() => *x = Value::Null,
                         "error" if x.is_string() => {
                             *x = Value::from("The PC could not read or write this.");
                         }

@@ -19,8 +19,11 @@
 //! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`]. Every other
 //!   command has no route (`404`); game actions are not served in this version.
 //!
-//! Pairing and sessions: `POST /api/pair`, `/api/pair/wait`, `/api/session` (constant `403`
-//! or `401` on any refusal; 10 failures a minute from one address give `429` for 60 s).
+//! Pairing and sessions: `POST /api/pair`, `/api/pair/wait`, `/api/session/challenge`,
+//! `/api/session` (constant `403` or `401` on any refusal; 10 failed proofs or MACs a minute
+//! from one address give `429` for 60 s). Requests the guard or the body rules refuse (a
+//! cross-site request, a wrong content type, no or too long a body) are not failures: any web
+//! page open on a paired phone can send those, and they must not lock the phone out.
 //! Removing a device on the PC ends its sessions and streams at once.
 //!
 //! The event pump has no way to press anything: it holds no backend, only the encoded events.
@@ -41,11 +44,11 @@ use crate::contract::telemetry::{TelemetryBackend, TelemetryEvent, TelemetryHist
 use crate::contract::types::{AppError, ErrorCode};
 use crate::tokens::TokenStore;
 use assets::RemoteAssets;
-use auth::{FailLimit, Sessions};
+use auth::{Challenges, FailLimit, Sessions};
 use devices::Devices;
 use pairing::{Pairing, Refusal, Wait};
 use serde_json::{Value, json};
-use starorg_lan::crypto::{ct_eq, hmac_sha256, unhex};
+use starorg_lan::crypto::{ct_eq, unhex};
 use starorg_lan::{Config, LanError, LanServer, Reply, Request, Router, SseEvent, SseSender};
 use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -154,6 +157,7 @@ struct Core {
     devices: Mutex<Devices>,
     pairing: Mutex<Pairing>,
     sessions: Mutex<Sessions>,
+    challenges: Mutex<Challenges>,
     fails: Mutex<FailLimit>,
     clients: Mutex<Vec<Client>>,
     /// Open streams, read without a lock by [`LanHost::tap`].
@@ -199,6 +203,7 @@ impl Core {
 
     fn end_all(&self) {
         lock(&self.sessions).clear();
+        lock(&self.challenges).clear();
         lock(&self.clients).clear();
         self.streams.store(0, Ordering::SeqCst);
         lock(&self.pairing).cancel();
@@ -327,7 +332,7 @@ fn pair_wait(core: &Core, req: &Request) -> Reply {
         return r;
     }
     let b = body_json(req).unwrap_or_default();
-    let r = lock(&core.pairing).wait(Instant::now(), field(&b, "request"));
+    let r = lock(&core.pairing).wait(Instant::now(), field(&b, "request"), field(&b, "proof"));
     match r {
         Ok(Wait::Waiting) => Reply::json(200, &json!({"state": "waiting"})),
         Ok(Wait::Declined) => {
@@ -348,25 +353,59 @@ fn pair_wait(core: &Core, req: &Request) -> Reply {
     }
 }
 
-/// `POST /api/session`.
+/// `POST /api/session/challenge`: a fresh challenge for this address.
+fn session_challenge(core: &Core, req: &Request) -> Reply {
+    if let Some(r) = core.blocked(req.peer()) {
+        return r;
+    }
+    match lock(&core.challenges).issue(Instant::now(), req.peer()) {
+        Ok(c) => Reply::json(200, &json!({"challenge": c})),
+        Err(_) => Reply::error(503, "unavailable").header("Retry-After", "1"),
+    }
+}
+
+/// What a stale or unknown challenge gets: not a `401`, which tells the page its key is no
+/// longer good.
+fn stale_challenge() -> Reply {
+    Reply::error(409, "challenge_stale")
+}
+
+/// `POST /api/session`. The challenge is taken before the MAC is checked: a captured body is
+/// refused when sent again, with or without the right key.
 fn session(core: &Core, req: &Request) -> Reply {
     if let Some(r) = core.blocked(req.peer()) {
         return r;
     }
     let b = body_json(req).unwrap_or_default();
-    let (device, nonce, mac) = (field(&b, "device"), field(&b, "nonce"), field(&b, "mac"));
+    let (device, nonce, challenge, mac) = (
+        field(&b, "device"),
+        field(&b, "nonce"),
+        field(&b, "challenge"),
+        field(&b, "mac"),
+    );
+    let now = Instant::now();
+    // Not counted as a failure: a challenge cannot be guessed, and a page whose challenge ran
+    // out must not lock its own address out.
+    if !lock(&core.challenges).take(now, req.peer(), challenge) {
+        return stale_challenge();
+    }
     let kd = (devices::valid_id(device) && pairing::valid_nonce(nonce))
         .then(|| lock(&core.devices).key_of(device))
         .flatten();
     let ok = kd.filter(|kd| {
-        let want = hmac_sha256(kd, format!("open|{nonce}").as_bytes());
+        let want = auth::open_mac(kd, nonce, challenge);
         unhex(mac).is_some_and(|m| ct_eq(&want, &m))
     });
     let Some(kd) = ok else {
         core.fail(req.peer());
         return unauthorized();
     };
-    match lock(&core.sessions).open(Instant::now(), device, &kd, nonce) {
+    let streaming: Vec<String> = lock(&core.clients)
+        .iter()
+        .filter(|c| c.device == device)
+        .map(|c| c.sid.clone())
+        .collect();
+    match lock(&core.sessions).open(now, device, &kd, nonce, &streaming) {
         Ok((sid, server_nonce)) => {
             Reply::json(200, &json!({"sid": sid, "server_nonce": server_nonce}))
         }
@@ -479,6 +518,10 @@ fn routes(core: &Arc<Core>) -> Router {
         pair_wait(&c, req)
     });
     let c = core.clone();
+    r = r.post_json("/api/session/challenge", PAIR_BODY_MAX, move |req| {
+        session_challenge(&c, req)
+    });
+    let c = core.clone();
     r = r.post_json("/api/session", PAIR_BODY_MAX, move |req| session(&c, req));
     let c = core.clone();
     r = r.sse("/api/events", move |req, tx| events(&c, req, tx));
@@ -488,8 +531,8 @@ fn routes(core: &Arc<Core>) -> Router {
             command(&c, name, req)
         });
     }
-    let c = core.clone();
-    r.on_refused(move |x| c.fail(x.peer))
+    // No `on_refused` hook: what the guard and the body rules refuse is not a failed proof.
+    r
 }
 
 /// The event pump: sends what [`Core::offer`] queued, frames at most every
@@ -680,6 +723,7 @@ impl LanHost {
                 devices: Mutex::new(Devices::new(None, tokens)),
                 pairing: Mutex::default(),
                 sessions: Mutex::default(),
+                challenges: Mutex::default(),
                 fails: Mutex::default(),
                 clients: Mutex::default(),
                 streams: AtomicUsize::new(0),
@@ -994,6 +1038,7 @@ impl LanHost {
             .clear()
             .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
         lock(&self.core.sessions).clear();
+        lock(&self.core.challenges).clear();
         lock(&self.core.clients).clear();
         self.core.streams.store(0, Ordering::SeqCst);
         lock(&self.core.pairing).cancel();

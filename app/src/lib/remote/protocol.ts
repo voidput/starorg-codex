@@ -5,8 +5,9 @@
  *
  * Pairing: the page knows `P` (the QR's URL fragment, or the typed code stretched), proves it
  * with `HMAC(P, "pair|nonce|name")`, shows the 4-digit check number the PC shows too, and
- * once the player accepted on the PC unwraps its device key `K_d` (checked against a tag).
- * Sessions: `HMAC(K_d, "open|nonce")` opens one; every request is signed with the session key
+ * polls with `HMAC(P, "wait|request")`, and once the player accepted on the PC unwraps its
+ * device key `K_d` (checked against a tag). Sessions: the PC hands out a one-time challenge,
+ * `HMAC(K_d, "open|nonce|challenge")` opens one; every request is signed with the session key
  * and a counter that only goes up.
  */
 import { b64url, ctEq, hex, hmacSha256, normalizeCode, randomBytes, sha256, stretchCode, unb64url, unhex, utf8 } from './hmac.ts';
@@ -27,6 +28,8 @@ export const newNonce = (): string => b64url(randomBytes(16));
 
 export const proof = (p: Uint8Array, nonce: string, name: string): string => hex(hmacSha256(p, utf8(`pair|${nonce}|${name}`)));
 
+export const waitProof = (p: Uint8Array, request: string): string => hex(hmacSha256(p, utf8(`wait|${request}`)));
+
 export function checkNumber(p: Uint8Array, nonce: string, serverNonce: string): string {
   const m = hmacSha256(p, utf8(`check|${nonce}|${serverNonce}`));
   const n = (((m[0] << 24) >>> 0) + (m[1] << 16) + (m[2] << 8) + m[3]) % 10000;
@@ -44,7 +47,7 @@ export function unwrapKey(p: Uint8Array, nonce: string, serverNonce: string, dev
   return ctEq(hmacSha256(kd, utf8(`tag|${device}`)), tag) ? kd : null;
 }
 
-export const openMac = (kd: Uint8Array, nonce: string): string => hex(hmacSha256(kd, utf8(`open|${nonce}`)));
+export const openMac = (kd: Uint8Array, nonce: string, challenge: string): string => hex(hmacSha256(kd, utf8(`open|${nonce}|${challenge}`)));
 
 export const sessionKey = (kd: Uint8Array, nonce: string, serverNonce: string): Uint8Array => hmacSha256(kd, utf8(`session|${nonce}|${serverNonce}`));
 
@@ -57,7 +60,9 @@ export function authorization(ks: Uint8Array, method: string, path: string, sid:
   return `CodexLan sid=${sid},n=${n},mac=${mac}`;
 }
 
-/** What the page keeps after pairing (this browser's storage for this address only). */
+/** What the page keeps after pairing (this browser's storage for this origin: the PC's address
+ *  and port; another network's host at the same address and port is the same origin to the
+ *  browser, see the spec's residual risks). */
 export interface Paired {
   device: string;
   /** `K_d`, hex. */
