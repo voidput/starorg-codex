@@ -1,7 +1,7 @@
 ---
 title: Windows test checklist (real install)
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Windows test checklist (real install)
@@ -103,6 +103,21 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 - [ ] Blueprints -> Fix owned blueprints -> Re-scan game logs and Re-import from Smart Citizen:
       each shows what changes before Confirm. After Confirm, Overview offers a re-apply ("owned
       blueprints"), and missions list blueprints you own with [Owned].
+
+## 8b. Live telemetry (5.0 channel; skip if not offered)
+
+- [ ] Settings -> Advanced -> Experimental -> Live telemetry: choose Metrics for the 5.0
+      channel. Set no launcher variables. Start the game.
+- [ ] In the channel's `Game.log`, near the top: `[User CFG ] server.game.telemetry.enabled=true`
+      and a line `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`.
+      Note the port and any `[Env Var  ] GRPC_CLIENT_SERVER_` lines.
+- [ ] Open Live telemetry: it says "Dialling 127.0.0.1:<port> (from the game's log)" and
+      "Launcher port variable: ..." matching what Game.log showed, then connects.
+- [ ] If it says "The game refused the passphrase": the "Game running" step shows running.
+      Type the passphrase from the game's Options > Comms into the field, press Use: it
+      connects within about 10 s. Press Stop then Start: the typed one is gone.
+- [ ] Make `USER.cfg` read-only (Properties), then choose Off: the error names the Read-only
+      attribute and the file is unchanged. Clear it again.
 
 ## 9. Odds and ends
 

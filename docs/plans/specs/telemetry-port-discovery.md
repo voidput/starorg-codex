@@ -1,0 +1,233 @@
+---
+title: "Live telemetry: find the game's port and passphrase (Windows: never sees the game)"
+tags: [docs, plans, specs]
+status: active
+updated: 2026-12-20
+---
+
+# Live telemetry: find the game's port and passphrase
+
+On the owner's Windows PC (Microsoft Store build) the Live telemetry page never saw the game,
+while it works on the owner's Linux PC. This spec records the evidence, the rules the app now
+follows to find the game's telemetry service and its passphrase, what is still unverified, and
+how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md); privacy:
+[Live telemetry](../../privacy.md#live-telemetry-experimental-off-by-default).
+
+## Evidence
+
+- The page's "game running" state was only the gRPC link to `127.0.0.1:<telemetry_port>`,
+  default 50051, and the setup help told the user to set two launcher environment variables
+  (`GRPC_CLIENT_SERVER_ENABLED`, `GRPC_CLIENT_SERVER_PORT`). The owner's Linux launch script
+  sets them, so the game bound 50051 there.
+- The game's own setup notes for 5.0 need only the `USER.cfg` lines
+  (`server.game.telemetry.enabled = 1`, optional `server.game.telemetry.trigger.actions.enabled = 1`);
+  no environment variables. The game's **default port is 2942** on 127.0.0.1; when it is taken
+  the game may move up (the game's own tooling looks at 2942 to 2945). 50051 was only ever what
+  this app's own help told people to set.
+- The game writes the address it serves on into `Game.log` at start (shape; values fake):
+
+  ```text
+  <ts> [Notice] <GRPC Server> Services configured: 1 [Team_X][gRPC]
+  <ts>    [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:2942 [Insecure]
+  ```
+
+  and, near the top, echoes what it received: `[Env Var  ] GRPC_CLIENT_SERVER_PORT=<n>`,
+  `[User CFG ] server.game.telemetry.enabled=true`. Before this change the app read none of
+  it (`gamelog/missions/tests.rs` asserts the address line is not a mission line).
+- **Screenshot from the owner's Windows PC** (after the notes above, overriding the "wrong
+  port" guess for that PC): "Cannot reach the game: the game refused the telemetry passphrase
+  ...", chips Unreachable, steps "USER.cfg line: set", "Game running: not yet", while the app's
+  header said the game runs. So the app *did* reach the service on the right port and the game
+  answered `UNAUTHENTICATED`. The step "Game running: not yet" was wrong too: a refusal proves
+  the game runs.
+- The passphrase was read **once** at stream start (game profile first, then USER.cfg) and
+  reused on every retry, so a profile written later, a changed passphrase, or a USER.cfg value
+  that differs from an older profile value failed until Stop/Start. On the owner's Linux PC
+  both hold the same value, so Linux cannot tell which one the game prefers.
+- The game's own tool reads the passphrase from the game profile by default and lets the player
+  type one.
+
+## Rules chosen
+
+### Passphrase (goal 0, first)
+
+- **Candidates**, read again on **every** connection attempt (two small files; the attempts
+  are bounded by the existing backoff, 1 s doubling to 10 s, so never a tight loop and at most
+  one read per retry): a typed one first, then every reading of
+  `server.game.telemetry.passphrase` in `USER.cfg`, then `GameTelemetryPassphrase` in
+  `user/client/0/Profiles/default/attributes.xml`. Distinct, non-empty values only. The source
+  that worked last (memory, per channel) goes first next time.
+- **USER.cfg before the profile** when both exist and differ: the game's setup notes describe a
+  fixed passphrase in USER.cfg and, without one, a generated one saved in the profile, which
+  suggests USER.cfg wins. **UNVERIFIED.** The order does not matter much: both are tried.
+- **Trying them**: one cheap unary call (`ListTriggerableActions`) per candidate with the
+  `authorization` header; the first the game takes is used for the stream. All refused:
+  link state `passphrase_refused { tried: [source names] }` (the game is running); the next
+  attempt reads the sources again.
+- **Parsing USER.cfg** like the game would: a UTF-8 BOM on line 1, CRLF and surrounding
+  whitespace are ignored; a commented-out line or a longer key is no match; the **last** line
+  counts (a cfg runs top to bottom). Whether the game strips quotes or a trailing `; comment` is
+  **UNVERIFIED**, so each reading is a candidate: unquoted first, the quoted form second, the
+  comment-cut one last. **The profile**: any attribute order, single or double quotes, named
+  and numeric XML entities.
+- **Check** like the game's own tool: printable ASCII only, 1 to 256 characters (the bound is
+  ours). A file value that fails is reported by source name ("USER.cfg: the passphrase may hold
+  printable ASCII characters only"), not dropped silently as before.
+- **Typed passphrase** (Live telemetry page, password field shown on a refusal): sent to the
+  app once (`telemetry_passphrase`), the field empties; the app holds it in **memory for this
+  app session only**, for that channel only, and forgets it on **Stop** and on a **channel
+  change**. Never in settings files, logs, events, status text (only `typed: true`), crash
+  output, the relay, recordings or the contract samples; `Debug` of every type that carries it
+  shows no value.
+- **Never shown**: no value, length, hash or fragment anywhere; refusals list the sources by
+  name ("typed", "USER.cfg", "game profile") and say where the player finds the passphrase
+  (Options > Comms) and that restarting the game writes it to the profile.
+
+### Port (goals 1 and D)
+
+- `DEFAULT_PORT` is **2942**. Dial order (`starorg_core::telemetry::discover::dial_order`):
+  1. the address line of the **current** channel's `Game.log` (read from its head, at most
+     1 MiB; `logbackups/` never): **that address only** (the game is the truth about where it
+     listens; a stale line just finds nothing, and a new game start writes a new log);
+  2. otherwise: the launcher port variable the running game received (log echo, else the game
+     process's environment on Linux), the port that worked last for this channel (memory),
+     `telemetry_port` from Settings when it is not 2942 to 2945 or 50051, 2942, 2943, 2944,
+     2945, the launcher variable of a next launch (launch scripts, Windows user environment,
+     this app's environment), and **50051** last (setups made from our old help text).
+- **Passphrase only to a proven service**: a port the game named in its log qualifies; any
+  other port must first answer `ListTriggerableActions` **without** a passphrase, either with
+  an answer or `UNAUTHENTICATED` (so it speaks gRPC for that service); anything else
+  (`UNIMPLEMENTED`, not gRPC) is skipped. Loopback only, always: a log address that is not
+  loopback (`0.0.0.0`, a LAN address) or has a port outside 1024 to 65535 is refused, reported,
+  and the other candidates are used.
+- **Settings migration**: `set_settings` has always written `telemetry_port` on every save,
+  so a stored 50051 cannot be told apart from a chosen one. Stored values are left alone; a
+  stored 2942 to 2945 or 50051 counts as that slot in the list (50051 last), any other value as
+  "from Settings" after the game's own word. **Rule: the game's log address wins over Settings
+  when it exists**, and the page says which address it dials and why. Owner question below.
+- Redial: every attempt re-reads the log head, so a game restarted on another port is followed
+  from the next attempt; no new timer, no busy loop.
+
+### Game.log switch (goal 2)
+
+- The promises read first: "Read Game.log events" (`telemetry_gamelog`, off by default) reads
+  the log for the Events panel, and privacy.md said "the server address, port and session ids
+  in the log are never read into the app at all" (meaning the *game server's* address).
+  "Import blueprints from Game.log" off: the app does not read the logs *for blueprints*.
+- **Chosen**: reading the startup block for the port is allowed whenever **Live telemetry
+  itself is on**, independent of "Read Game.log events": it is the game telling local tools
+  where its local service is. Parsed and kept (memory, never stored): the telemetry service's
+  loopback address, the three `GRPC_CLIENT_SERVER_*` echoes, the telemetry `USER.cfg` echo.
+  No other line, nothing about the player, no game server address. privacy.md and the user
+  guide say so. Owner question below.
+
+### Launcher port variable (goal E)
+
+- Sources, most trustworthy first: (1) the running game's own `[Env Var  ]` echo in the current
+  `Game.log`; (2) Linux: the running game process's environment (`/proc/<pid>/environ` of the
+  game process `running.rs` finds; our own user's process; Windows never reads another
+  process); (3) a next launch: `export GRPC_CLIENT_SERVER_PORT=` in the LUG Helper scripts of
+  the channel's Wine prefix (`sc-launch.sh`, `sc-prelaunch.sh`), the Windows user environment
+  (`HKCU\Environment`, read only), this app's own environment (said as such: it is not
+  necessarily the launcher's). Never written. A value that is not a port of 1024 to 65535 is
+  reported as ignored.
+- Use: (1) or (2) right after the log address and before 2942; (3) only after 2945.
+- Show (page waiting state and Settings near the port): "Launcher port variable: not set (game
+  default 2942)." / "set to <n> (seen in the game's log)." / "set to <n> (in sc-launch.sh,
+  takes effect at next game start)." plus "This page is dialling <m>, not <n>" when they
+  differ. `GRPC_CLIENT_SERVER_EXTERNAL` on anywhere: a warning (the service is then open to the
+  network, guarded only by the passphrase).
+- The CLI has no telemetry doctor or status output today, so nothing was added there.
+
+### Setup text (goal 3) and diagnostics (goal 4)
+
+- The `USER.cfg` line is the requirement; the variables are an optional "Fix the port" note
+  (2942 as the example, still with "never set `GRPC_CLIENT_SERVER_EXTERNAL`").
+- Waiting state: the address dialled and where it came from ("from the game's log", "the
+  game's default", "from Settings", "the port that worked last", "from the launcher port
+  variable", "from your launch setup", "this app's earlier default"); and from the current
+  `Game.log`: the `USER.cfg` echo present but no service address -> "the game did not start the
+  service, try the optional variables (`GRPC_CLIENT_SERVER_ENABLED=1`), restart the game";
+  echo missing too -> "the game has not read the line, restart the game".
+- The "Game running" step shows running on a refusal.
+
+### Windows robustness (goal 6)
+
+- Done: a `USER.cfg` with a UTF-8 BOM on line 1 is still recognised (no duplicate appended); a
+  UTF-16 file says "saved as UTF-16; the game cannot read it either"; a read-only `USER.cfg` on
+  Windows is refused with a message naming the Read-only attribute (never cleared for the user;
+  Windows-gated test). The "game is closed" rule: Game.log growth since the last poll counts as
+  a write now, and the time never goes backwards for the same file, so a last-write time that
+  stays stale while the game holds the log open does not make a running game look closed
+  (test with a held-open writer); Linux behaves as before (its mtime moves with every write).
+- Not done (listed for later): a Windows end-to-end run of the passphrase and port paths; a
+  check of how the Store build's sandbox sees `HKCU\Environment` (the read is plain registry
+  API, read only).
+
+## UNVERIFIED
+
+1. Which passphrase the game honours when USER.cfg and the profile differ (we try both).
+2. Whether the game strips quotes or a trailing `; comment` from the USER.cfg passphrase.
+3. Whether 5.0 LIVE starts the service **without** `GRPC_CLIENT_SERVER_ENABLED` (the owner's own
+   log always had it set). The page's Game.log notes help a user find out.
+4. Whether the address line's host is ever `localhost` or `[::1]` (handled if so).
+5. That a game that moved off 2942 writes the moved port in its address line (assumed; the
+   probe list covers 2943 to 2945 either way).
+6. The Windows fixes above on a real Windows PC (nobody here runs Windows).
+
+## How to check on a Windows PC (owner)
+
+1. Start the game with only the `USER.cfg` line (no launcher variables). Open the channel's
+   `Game.log` (for example `...\StarCitizen\LIVE\Game.log`) and look near the top for
+   `[User CFG ] server.game.telemetry.enabled=true`, then for
+   `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`, and note any
+   `[Env Var  ] GRPC_CLIENT_SERVER_` lines.
+2. Open Live telemetry. Under the waiting hero the page should say
+   "Dialling 127.0.0.1:<port> (from the game's log)." and
+   "Launcher port variable: not set (game default 2942)." (or what step 1 showed).
+3. If the game refuses the passphrase, the page says "The game refused the passphrase", the
+   "Game running" step shows running, and it lists the sources tried. Open the game's
+   Options > Comms, type the passphrase into the page's field, press Use: it should connect
+   within about 10 seconds. Press Stop, Start: the field is empty again and the typed one is
+   gone (it connects again only if a file holds the right one).
+4. If the `USER.cfg` echo is there but no address line: the page says the game did not start
+   the service. Try `setx GRPC_CLIENT_SERVER_ENABLED 1`, quit the launcher from the tray,
+   start again, and report whether the address line appears (UNVERIFIED item 3).
+5. Make `USER.cfg` read-only (Properties) and switch Live telemetry to Off: the error names the
+   Read-only attribute.
+
+## Terms check (facts only)
+
+The game maker's developer terms for tools that connect to the telemetry service say, in short:
+free only; mark the tool as unofficial; only player-initiated actions (a telemetry update must
+never trigger a gameplay action by itself); telemetry stays on the player's device, no pooling
+across players; incidents reported within 24 h. Where this app stands, from the code:
+
+- **Free**: MIT licence; the Store listing says "Price: free; no in-app purchases"
+  (`docs/store-listing.md`).
+- **Unofficial**: README, the Store listing and the app's legal line (`app/src/lib/legal.ts`)
+  say "an unofficial Star Citizen fan project, not affiliated with ...".
+- **Player-initiated actions**: `TriggerGameAction` goes out only from a button press on the
+  Live telemetry screen ("Metrics + actions" chosen, dangerous actions confirmed every time),
+  or from the telemetry bridge's `POST /api/trigger` when its own switch "Allow key presses
+  from the bridge" is on (off by default). No alert rule or automation presses an action:
+  alerts only show toasts, tones or speech. **Owner decision**: the bridge lets any local
+  program press allowlisted actions; whether a press from a local program (a Stream Deck key,
+  a script) counts as player-initiated.
+- **Stays on the device**: the stream, history, alerts and recordings stay on the PC; the
+  telemetry bridge serves loopback only. The **telemetry relay** (send chosen live data to an
+  org's relay) is compiled out of release builds by default (`relay` feature off). **Owner
+  decision**: turning the relay on would send telemetry off the PC and pool it across players.
+- **Incidents within 24 h**: no process for this is written down in this repo
+  (`SECURITY.md` covers vulnerability reports). **Owner decision.**
+
+## Owner questions
+
+1. Precedence: the game's log address wins over a port typed in Settings. Keep it, or make a
+   typed Settings port an override (would need a new "chosen by the user" flag, since the app
+   always wrote the port)?
+2. Game.log: reading the startup block for the port whenever Live telemetry is on, independent
+   of "Read Game.log events". Keep, or tie it to that switch (the page would then say "port
+   unknown: Game.log reading is off, using <port>")?
+3. Remember a typed passphrase in the OS keyring (opt-in)? Not built: memory only today.
+4. The three Terms check owner decisions above (bridge presses, relay, incident process).

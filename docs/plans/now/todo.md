@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-11-29
+updated: 2026-12-20
 ---
 
 # Now
@@ -57,3 +57,7 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
 - [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
+
+Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-discovery]] ([plain](../specs/telemetry-port-discovery.md))
+
+- [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions

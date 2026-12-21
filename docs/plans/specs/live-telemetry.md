@@ -2,7 +2,7 @@
 title: "Live telemetry (experimental): the game's local gRPC service in the app"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-11-23
+updated: 2026-12-20
 ---
 
 # Live telemetry (experimental): the game's local gRPC service in the app
@@ -22,8 +22,9 @@ owner, MIT, Python) into StarOrg Codex as an opt-in experimental feature. User g
   branch gives game version 5.0 or newer (`BuildInfo::game_version`, `eligible`): PTU 5.0
   today, LIVE by itself once LIVE reports 5.0. An unknown version is not offered. The screen
   is in the sidebar (Game group, `Exp` badge) only while the switch is on.
-- **Loopback only, nothing leaves the computer.** The service is plaintext and has no
-  authentication. The client connects to `127.0.0.1:<port>` and nothing else
+- **Loopback only, nothing leaves the computer.** The service is plaintext; builds before
+  5.0.203 had no authentication, 5.0.203 and newer ask for the player's passphrase on every
+  call ([telemetry-port-discovery](telemetry-port-discovery.md)). The client connects to `127.0.0.1:<port>` and nothing else
   (`starorg_telemetry::client::LoopbackAddr` refuses any other address and every host name but
   `localhost`, without a lookup). The app never sets `GRPC_CLIENT_SERVER_EXTERNAL`, and the
   help text says never to.
@@ -43,10 +44,13 @@ owner, MIT, Python) into StarOrg Codex as an opt-in experimental feature. User g
   `server.game.telemetry.trigger.actions.enabled = 1` only on top of a telemetry line that is
   really there. An explicit other value (`= 0`) is replaced only after the user agrees, and
   comes back on undo. Switching off releases both lines on every registered channel.
-- **Environment.** The game also needs `GRPC_CLIENT_SERVER_ENABLED=1` and
-  `GRPC_CLIENT_SERVER_PORT=<port>` from the RSI Launcher's environment. The app never sets
-  them; `env_help` gives per-OS steps (Windows `setx` plus a full launcher restart; Linux LUG
-  or Wine script, Lutris, Steam `%command%`) with a copy button.
+- **Environment (optional since 2026-12-20).** The `USER.cfg` line is the requirement, as the
+  game's own setup notes say; the game serves on its default port 2942 (2943 to 2945 when
+  taken). `GRPC_CLIENT_SERVER_PORT` from the RSI Launcher's environment only fixes the port.
+  The app never sets it; `env_help` is an optional "Fix the port" note (Windows `setx` plus a
+  full launcher restart; Linux LUG or Wine script, Lutris, Steam `%command%`) with a copy
+  button. Where the game listens and the passphrase are found on every connection attempt:
+  [telemetry-port-discovery](telemetry-port-discovery.md).
 - **Write path, guarded twice.** `TriggerGameAction` only for actions the game lists in
   `ListTriggerableActions`, only while "Metrics + actions" is chosen, through
   `TriggerGate` (name and hold checks, allowlist, 1 s debounce per action, `confirmed` for the

@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Windows
@@ -196,6 +196,23 @@ the Store app, use the in-app steps above.
   **Not in this version:** release builds of this version leave sharing with a relay out. A
   portable or dev copy does not register the link when it starts, and the app ignores every
   such link (Activity says so), also when the installer or the Store package registered it.
+
+## Live telemetry on Windows
+
+Live telemetry (experimental) needs only the `USER.cfg` line the app writes; the game then
+serves on `127.0.0.1:2942` (or the next free port up to 2945) and names the address in
+`Game.log`, which the page reads ([details](user-guide.md#live-telemetry),
+[spec](plans/specs/telemetry-port-discovery.md)). No launcher variable is needed;
+`setx GRPC_CLIENT_SERVER_PORT 2942` only fixes the port when another program holds it.
+
+| Symptom on the Live telemetry page | What to do |
+|---|---|
+| "The game refused the passphrase" | The game runs. Open its Options > Comms and type the passphrase into the page's field (memory only until Stop), or restart the game so it saves it to the profile |
+| "the game did not start the service" | The game read the USER.cfg line but wrote no service address. Try `setx GRPC_CLIENT_SERVER_ENABLED 1`, quit the launcher from the tray, start it and the game again |
+| "has not read the line" | Restart the game after the USER.cfg line is set |
+| Warning about `GRPC_CLIENT_SERVER_EXTERNAL` | Remove it: `reg delete HKCU\Environment /F /V GRPC_CLIENT_SERVER_EXTERNAL`, then restart the launcher |
+| "USER.cfg is read-only" | Clear the Read-only box in the file's Properties; the app does not change it |
+| "saved as UTF-16" | Open `USER.cfg` in Notepad and save it as UTF-8 |
 
 ## Troubleshooting
 

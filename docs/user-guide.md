@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # User guide
@@ -822,15 +822,41 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
    comes back when you choose **Off**. Choosing Off takes the line out again (unless you changed
    it since), the same way the language line works. Only one channel carries the lines: picking
    another **Channel** moves them there and takes them out of the one before.
-2. **Port**: the port the game should use (default 50051, 1024 to 65535).
-3. **Launcher setup**: the game also reads two environment variables from the RSI Launcher,
-   `GRPC_CLIENT_SERVER_ENABLED=1` and `GRPC_CLIENT_SERVER_PORT=<port>`. The app never changes
-   your environment or registry; Settings shows the steps for your system (Windows: `setx`,
-   then quit the launcher from the tray and start it again; Linux: the LUG Helper's
-   `sc-launch.sh` or another Wine script, Lutris, or Steam launch options, and how to check
-   them in `Game.log`) with **Copy steps**. Never set
-   `GRPC_CLIENT_SERVER_EXTERNAL`: it opens the game's service, which has no password, to your
-   whole network.
+2. **That is all the game needs.** As the game's own setup notes say, the `USER.cfg` line
+   switches its telemetry service on; the game then serves on `127.0.0.1:2942` by itself (or
+   the next free port up to 2945). The Live telemetry page finds the port by itself: it reads
+   the address the game writes near the top of the channel's `Game.log` at start (only that
+   startup block of the current `Game.log`, see [privacy](privacy.md#live-telemetry-experimental-off-by-default)),
+   else it tries the launcher port variable the game got, the port that worked last, the
+   **Port** in Settings, 2942 to 2945 and, last, 50051 (the port earlier versions of this app
+   told you to set). A port the game did not name itself must answer as the game's service
+   before the passphrase goes there. Loopback only, always.
+3. **Passphrase** (5.0.203 and newer): the game asks for one on every call. The page reads it
+   from the channel's `USER.cfg` (`server.game.telemetry.passphrase`) and from the game
+   profile the game saves (`user/client/0/Profiles/default/attributes.xml`), tries each, and
+   reads both again after a refusal or a game restart. When the game refuses them all, the
+   page says so (the game counts as running), names the sources it tried (never a value) and
+   offers a password field: type the passphrase the game shows under **Options > Comms**. It
+   stays in memory until you press **Stop** or pick another channel, and is never saved,
+   logged or shown again. Restarting the game also saves it to the profile, which the page
+   reads by itself.
+4. **Fix the port (optional)**: only when another program holds 2942, or to pin the port.
+   Settings shows the steps for your system under **Fix the port** with **Copy steps**
+   (`GRPC_CLIENT_SERVER_PORT=2942` in the RSI Launcher's environment: Windows `setx`, then quit
+   the launcher from the tray and start it again; Linux the LUG Helper's `sc-launch.sh` or
+   another Wine script, Lutris, or Steam launch options). The app never changes your
+   environment or registry. It does show, on the Live telemetry page and in Settings, whether
+   the variable is set: "Launcher port variable: not set (game default 2942)", "set to <n>
+   (seen in the game's log)", or "set to <n> (in sc-launch.sh, takes effect at next game
+   start)". Never set `GRPC_CLIENT_SERVER_EXTERNAL`: it opens the game's service to your whole
+   network, guarded only by the passphrase (and by nothing before 5.0.203); the page warns
+   when it sees it on.
+
+While it waits, the page says which address it dials and where that came from, and what the
+current `Game.log` shows: when the game read the `USER.cfg` line but wrote no service
+address, it did not start the service (try the optional variables, `GRPC_CLIENT_SERVER_ENABLED=1`
+too, and restart the game); when the `USER.cfg` echo is missing too, the game has not read the
+line (restart the game).
 
 Then **Live telemetry** appears in the sidebar under Game (marked Exp). Opening it starts
 reading; leaving it stops. A strip on top shows the connection (Connecting, Connected, Game
