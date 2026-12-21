@@ -203,7 +203,8 @@ export interface DownloadInputs {
 export function downloadRows(s: DownloadInputs, opts: { storeManaged?: boolean } = {}): DownloadRow[] {
   const dev = s.advanced.developer_mode;
   const rows: DownloadRow[] = [];
-  if (!opts.storeManaged) rows.push({ id: 'net-updates', label: 'Check for updates', host: 'api.github.com', on: s.network.check_updates, cat: 'online' });
+  // The Store build asks the Microsoft Store through Windows, never GitHub: same switch.
+  rows.push({ id: 'net-updates', label: 'Check for updates', host: opts.storeManaged ? 'Microsoft Store (through Windows)' : 'api.github.com', on: s.network.check_updates, cat: 'online' });
   rows.push(
     { id: 'net-patch-repos', label: 'Download text fixes', host: 'github.com', on: s.patch_repos?.download ?? true, cat: 'online' },
     { id: 'net-uex', label: 'Download UEX market prices', host: 'api.uexcorp.space', on: s.network.uex, cat: 'online' },

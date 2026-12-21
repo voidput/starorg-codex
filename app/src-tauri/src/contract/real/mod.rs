@@ -4194,7 +4194,11 @@ impl Backend for RealBackend {
                 UpdateCheck::Available { release } => format!("{} is available", release.version),
                 UpdateCheck::UpToDate => "up to date".into(),
                 UpdateCheck::Failed { message, .. } => message.clone(),
+                UpdateCheck::NotChecked if s.install == UpdateInstall::Store => {
+                    crate::update::store_unknown_text(self.update.store_error_code())
+                }
                 UpdateCheck::NotChecked => "not checked".into(),
+                UpdateCheck::StoreUpdate => "an update is waiting in the Microsoft Store".into(),
             };
             self.log(LogLevel::Info, None, None, &format!("Update check: {what}"));
         }
@@ -4215,14 +4219,13 @@ impl Backend for RealBackend {
 
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
         open::that_detached(link.url()).map_err(|e| {
-            AppError::new(ErrorCode::Internal, format!("cannot open the browser: {e}"))
+            let what = match link {
+                ExternalLink::StoreUpdates => "the Microsoft Store",
+                _ => "the browser",
+            };
+            AppError::new(ErrorCode::Internal, format!("cannot open {what}: {e}"))
         })?;
-        self.log(
-            LogLevel::Info,
-            None,
-            None,
-            &format!("Opened the {} link in the browser", link.label()),
-        );
+        self.log(LogLevel::Info, None, None, &link.opened_text());
         Ok(())
     }
 

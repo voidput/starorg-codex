@@ -279,6 +279,7 @@ fn samples() -> Value {
     v["update_status"] = json!(off);
     v["check_for_updates"] = json!(available);
     v["check_for_updates_failed"] = json!(failed);
+    v["check_for_updates_store"] = json!(store_update_sample());
     for (k, x) in super::tests_dev::dev_samples() {
         v[k] = x;
     }
@@ -810,6 +811,17 @@ fn update_samples() -> (UpdateStatus, UpdateStatus, UpdateStatus) {
     (off, available, failed)
 }
 
+/// The Microsoft Store build after the Store said an update is waiting (the other Store
+/// states are the plain `update_status` with `install: "store"`).
+fn store_update_sample() -> UpdateStatus {
+    use crate::update::{StoreAnswer, mock::store_updater};
+    let s = store_updater(StoreAnswer::Waiting)
+        .check(true, false)
+        .unwrap();
+    assert_eq!(s.check, UpdateCheck::StoreUpdate);
+    s
+}
+
 /// `samples.gen.json` is what the TS types are checked against (`samples.check.ts`).
 /// Regenerate with `UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app`.
 /// Objects with sorted keys, whatever serde_json's `preserve_order` feature says (starorg-data
@@ -1334,6 +1346,7 @@ fn ts_unions_list_every_variant() {
             message: String::new(),
         })
         .unwrap(),
+        serde_json::to_value(UpdateCheck::StoreUpdate).unwrap(),
     ]);
     assert_eq!(ts_union(&ts, "UpdateCheckState"), update_states);
 }
@@ -3266,13 +3279,31 @@ fn open_link_takes_only_allowlisted_links() {
         "https://www.patreon.com/cw/StarOrgTools"
     );
     assert_eq!(ExternalLink::Uex.url(), "https://uexcorp.space");
+    // The one non-web link: the Store app's fixed Downloads and updates page.
+    assert_eq!(
+        ExternalLink::StoreUpdates.url(),
+        "ms-windows-store://downloadsandupdates"
+    );
+    // Activity says where it opened: the Store app is not a browser.
+    assert_eq!(
+        ExternalLink::StoreUpdates.opened_text(),
+        "Opened the Microsoft Store app"
+    );
+    assert_eq!(
+        ExternalLink::Support.opened_text(),
+        "Opened the Support link in the browser"
+    );
     for l in [
         ExternalLink::Support,
         ExternalLink::Donate,
         ExternalLink::Patreon,
         ExternalLink::Uex,
+        ExternalLink::StoreUpdates,
     ] {
-        assert!(l.url().starts_with("https://"));
+        assert!(
+            l.url().starts_with("https://") || l == ExternalLink::StoreUpdates,
+            "{l:?}"
+        );
         assert!(
             ts.contains(&format!("url: '{}'", l.url())),
             "{l:?} not in links.ts"
@@ -3292,6 +3323,10 @@ fn open_link_takes_only_allowlisted_links() {
     );
     assert_eq!(
         ipc("open_link", json!({ "link": "uex" })).unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        ipc("open_link", json!({ "link": "store-updates" })).unwrap(),
         Value::Null
     );
     // Never a URL, never an unknown name.

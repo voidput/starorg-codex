@@ -2236,7 +2236,8 @@ export interface UpdatePrefs {
   include_prereleases: boolean;
 }
 
-/** `store`: the Microsoft Store build; the Store updates it, the app never checks or installs. */
+/** `store`: the Microsoft Store build; the Store installs updates. It never asks GitHub: with the
+ *  switch on it asks the Microsoft Store, through Windows, whether an update is waiting. */
 export type UpdateInstall = 'in-app' | 'download-only' | 'store';
 
 export type UpdateProblem = 'not-visible' | 'rate-limited' | 'offline' | 'bad-response';
@@ -2264,9 +2265,11 @@ export type UpdateCheck =
   | { state: 'not-checked' }
   | { state: 'up-to-date' }
   | { state: 'available'; release: ReleaseView }
-  | { state: 'failed'; problem: UpdateProblem; message: string };
+  | { state: 'failed'; problem: UpdateProblem; message: string }
+  /** Store build only: the Store says an update is waiting. It gives no version number. */
+  | { state: 'store-update' };
 
-export type UpdateCheckState = 'not-checked' | 'up-to-date' | 'available' | 'failed';
+export type UpdateCheckState = 'not-checked' | 'up-to-date' | 'available' | 'failed' | 'store-update';
 
 export interface UpdateStatus {
   enabled: boolean;
@@ -2283,8 +2286,9 @@ export interface UpdateCheckRequest {
   force: boolean;
 }
 
-/** Footer / About links; the URL for each lives in Rust (`ExternalLink::url`). */
-export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex';
+/** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
+ *  each lives in Rust (`ExternalLink::url`). */
+export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates';
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
