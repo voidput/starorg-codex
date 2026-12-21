@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-11-29
+updated: 2026-12-20
 ---
 
 # Now
@@ -61,3 +61,8 @@ Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-wind
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
 - [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
+
+Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
+
+- [ ] Owner: answer the spec's open questions (same faction twice: read the reputation scope; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))
+- [ ] Owner: check a guild-hall contract and a rival-loss contract in game with an applied LIVE file ([#107](https://github.com/voidput/starorg-codex/pull/107))

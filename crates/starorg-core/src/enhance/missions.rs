@@ -6,7 +6,7 @@ use super::owned::{BlueprintRef, Owned, OwnedBlueprints};
 use super::profile::{Mission, em};
 use super::{Category, Engine, Payload, items, stock_name, tags};
 use crate::ini::fold_key;
-use crate::model::{Blueprint, Contract, GameData, Wait, loc_key};
+use crate::model::{Blueprint, Contract, GameData, Wait, faction_key, loc_key, rep_order};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// `N` or `A–B` over the values present; `None` when there are none.
@@ -216,13 +216,18 @@ fn label_of(kind: LabelKind, c: &Contract, lk: &Lookup) -> Option<Label> {
     }
 }
 
-/// The stock name of the faction a contract's reputation gain goes to.
+/// The stock name of the faction a contract's reputation gain goes to (the first in
+/// [`rep_order`] when it pays several).
 fn faction_of<'s>(c: &Contract, lk: &Lookup<'s>) -> Option<&'s str> {
-    let r = c
-        .reputation
+    let key = c
+        .reputation_factions(true)
+        .into_iter()
+        .filter(|k| c.reputation_with(k, true).is_some_and(|a| a > 0.0))
+        .min_by_key(|k| rep_order(k, false))?;
+    c.reputation
         .iter()
-        .find(|r| r.on_success && r.amount > 0.0)?;
-    stock_name(lk.stock, r.faction_name_key.as_deref())
+        .filter(|r| faction_key(r) == key)
+        .find_map(|r| stock_name(lk.stock, r.faction_name_key.as_deref()))
 }
 
 /// Every contract's label of `kind`, or none when one has none. Two different standings
@@ -325,17 +330,54 @@ pub(super) fn list_cut(items: &[String], max: usize) -> String {
     s
 }
 
-/// The stock name of the faction every contract's reputation gain goes to, when all agree.
-fn gain_faction<'s>(group: &[&Contract], lk: &Lookup<'s>) -> Option<&'s str> {
-    let names: BTreeSet<Option<&str>> = group
-        .iter()
-        .filter(|c| c.reputation_gain().is_some())
-        .map(|c| faction_of(c, lk))
-        .collect();
-    match names.into_iter().collect::<Vec<_>>().as_slice() {
-        [Some(n)] => Some(n),
-        _ => None,
+/// One faction's reputation change over a contract group, for one outcome.
+pub(crate) struct RepFaction<'s> {
+    /// [`faction_key`].
+    pub key: String,
+    /// The faction's stock name, when its record has one.
+    pub name: Option<&'s str>,
+    /// The record in words, for a faction with no stock name next to others.
+    pub words: String,
+    /// On success: every contract that changes it takes reputation away.
+    pub loss: bool,
+}
+
+/// The factions the group's contracts change reputation with for one outcome, in
+/// [`rep_order`]: gains first, guilds before companies, then record.
+pub(crate) fn rep_factions<'s>(
+    group: &[&Contract],
+    stock: &'s crate::ini::StockIni,
+    on_success: bool,
+) -> Vec<RepFaction<'s>> {
+    let mut out: Vec<RepFaction<'s>> = Vec::new();
+    for c in group {
+        for key in c.reputation_factions(on_success) {
+            if out.iter().any(|f| f.key == key) {
+                continue;
+            }
+            let entries = || {
+                group
+                    .iter()
+                    .flat_map(|c| &c.reputation)
+                    .filter(|r| faction_key(r) == key)
+            };
+            let name = entries().find_map(|r| stock_name(stock, r.faction_name_key.as_deref()));
+            let record = entries().find_map(|r| r.faction.as_deref()).unwrap_or(&key);
+            let loss = on_success
+                && group
+                    .iter()
+                    .filter_map(|c| c.reputation_with(&key, true))
+                    .all(|a| a < 0.0);
+            out.push(RepFaction {
+                words: crate::blueprints::finder::faction_label(record),
+                key,
+                name,
+                loss,
+            });
+        }
     }
+    out.sort_by_key(|f| rep_order(&f.key, f.loss));
+    out
 }
 
 /// The blueprint odds of one contract, as MISSION DETAILS words.
@@ -826,33 +868,42 @@ pub fn description_body(
                 None => d.push(format!("{} {}", label("Blueprint reward"), odds.text())),
             }
         }
-        let rep_label = match gain_faction(group, lk) {
-            Some(f) => format!("Reputation ({f})"),
-            None => "Reputation".to_string(),
-        };
-        let gains = |c: &Contract| c.reputation_gain().map(int);
-        let vs = per_variant(group, lk, None, gains);
-        note(&vs, values_of(&gains));
-        if let Some(vs) = vs {
-            d.push(format!(
-                "{} {}",
-                label(&rep_label),
-                inline(&vs.values, m.max_list)
-            ));
-        } else if let Some(r) = range(group.iter().filter_map(|c| c.reputation_gain())) {
-            d.push(format!("{} {r}", label(&rep_label)));
-        }
-        let fails = |c: &Contract| c.failure_penalty().map(int);
-        let vs = per_variant(group, lk, None, fails);
-        note(&vs, values_of(&fails));
-        if let Some(vs) = vs {
-            d.push(format!(
-                "{} {}",
-                label("Failure"),
-                inline(&vs.values, m.max_list)
-            ));
-        } else if let Some(f) = range(group.iter().filter_map(|c| c.failure_penalty())) {
-            d.push(format!("{} {f}", label("Failure")));
+        // One line per faction and outcome (spec mission-rep-all-factions): on success every
+        // faction's change (a loss reads `Reputation loss (Faction):` with its size), then
+        // failure losses. One faction keeps the single line of before (`Failure:` unnamed).
+        for on_success in [true, false] {
+            let factions = rep_factions(group, lk.stock, on_success);
+            let several = factions.len() > 1;
+            for f in &factions {
+                let name = f
+                    .name
+                    .map(str::to_string)
+                    .or_else(|| several.then(|| f.words.clone()));
+                let base = match (on_success, f.loss) {
+                    (true, false) => "Reputation",
+                    (true, true) => "Reputation loss",
+                    (false, _) => "Failure",
+                };
+                let text = match name {
+                    Some(n) if on_success || several => format!("{base} ({n})"),
+                    _ => base.to_string(),
+                };
+                // A loss line shows the size of the loss; others the signed value.
+                let sign = if f.loss { -1.0 } else { 1.0 };
+                let amount = |c: &Contract| c.reputation_with(&f.key, on_success).map(|a| a * sign);
+                let shown = |c: &Contract| amount(c).map(int);
+                let vs = per_variant(group, lk, None, shown);
+                note(&vs, values_of(&shown));
+                if let Some(vs) = vs {
+                    d.push(format!(
+                        "{} {}",
+                        label(&text),
+                        inline(&vs.values, m.max_list)
+                    ));
+                } else if let Some(r) = range(group.iter().filter_map(|c| amount(c))) {
+                    d.push(format!("{} {r}", label(&text)));
+                }
+            }
         }
         let standing = |c: &Contract| {
             let (min, key) = lk

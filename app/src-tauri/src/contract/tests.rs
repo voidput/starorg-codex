@@ -3431,9 +3431,24 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         ("30%", BlueprintAward::Chance)
     );
     assert_eq!(mk2.earn[0].channels, vec!["LIVE", "PTU"]);
+    // Every faction the mission changes, guild first, the rival's loss last.
+    let bounty = &all.missions[mk2.earn[0].mission as usize];
     assert_eq!(
-        all.missions[mk2.earn[0].mission as usize].reputation,
-        vec!["Synthetic Security Bureau"]
+        bounty.reputation,
+        vec!["Guild Synthetic Mercenary", "Synthetic Security Bureau"]
+    );
+    let changes: Vec<(&str, &str)> = bounty
+        .rep_changes
+        .iter()
+        .map(|r| (r.name.as_str(), r.amount.as_str()))
+        .collect();
+    assert_eq!(
+        changes,
+        vec![
+            ("Guild Synthetic Mercenary", "+300"),
+            ("Synthetic Security Bureau", "+250"),
+            ("Synthetic Rival", "−900"),
+        ]
     );
     // LIVE's missions do not award the Mk1; PTU's trial does (a pool of one).
     let mk1 = row(&all, "Synthetic Rifle Mk1");
