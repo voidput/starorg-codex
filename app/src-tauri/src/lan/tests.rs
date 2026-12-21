@@ -452,7 +452,9 @@ fn the_pump_cannot_press_and_trigger_is_never_served() {
             assert!(!src.contains(bad), "{file} calls {bad}");
         }
     }
-    let pump = include_str!("../lan.rs")
+    // A Windows checkout has CRLF line ends.
+    let lan = include_str!("../lan.rs").replace("\r\n", "\n");
+    let pump = lan
         .split("\nfn pump(")
         .nth(1)
         .and_then(|s| s.split("\n}\n").next())
