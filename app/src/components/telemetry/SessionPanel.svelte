@@ -13,8 +13,18 @@
   import { clock } from '@/lib/telemetry';
   import { PAYOUT_RULE, netPath } from '@/lib/missions';
   import { arenaText, sessionItems } from '@/lib/session';
+  import { cn } from '@/lib/utils';
 
-  let { view, loaded }: { view: MissionsView | null; loaded: boolean } = $props();
+  let {
+    view,
+    loaded,
+    wide = false,
+  }: {
+    view: MissionsView | null;
+    loaded: boolean;
+    /** Four columns of values from 1400 px of container (the telemetry display on the Edge, beside the Server card). */
+    wide?: boolean;
+  } = $props();
 
   const items = $derived(sessionItems(view));
   const path = $derived(netPath(view?.wallet.series, 200, 40));
@@ -41,7 +51,7 @@
         </div>
         <p class="text-muted-foreground">The log has no score, kills or wave for you, so none is shown.</p>
       {/if}
-      <dl class="grid grid-cols-2 gap-x-4 gap-y-2 @min-[520px]/tele:grid-cols-3 [&_dd]:[overflow-wrap:anywhere]">
+      <dl class={cn('grid grid-cols-2 gap-x-4 gap-y-2 @min-[520px]/tele:grid-cols-3 [&_dd]:[overflow-wrap:anywhere]', wide && '@min-[1400px]/tele:grid-cols-4')}>
         {#each items as it (it.id)}
           <div>
             <dt class="text-muted-foreground">{it.label}</dt>

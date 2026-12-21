@@ -25,6 +25,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { Button } from '@/components/ui/button';
   import CooldownBar from './CooldownBar.svelte';
+  import { cn } from '@/lib/utils';
   import FarmPanel from './FarmPanel.svelte';
   import type { MissionCooldowns, MissionsView } from '@/lib/contract/telemetry';
   import { telemetryApi } from '@/lib/contract/telemetry';
@@ -32,7 +33,20 @@
   import { HEALTH_VIEW, PAYOUT_RULE, QUIET_TEXT, RESULT_VIEW, STAGE_VIEW, auec, cooldownLine, objectivesText, quietHidden, relText, signed, windowBar } from '@/lib/missions';
 
   /** The run history's revision as the view last said (null: no view), for the stats panel. */
-  let { historyRev = $bindable(null), openCount = $bindable(null), onsession }: { historyRev?: number | null; openCount?: number | null; onsession?: () => void } = $props();
+  let {
+    historyRev = $bindable(null),
+    openCount = $bindable(null),
+    onsession,
+    wide = false,
+  }: {
+    historyRev?: number | null;
+    openCount?: number | null;
+    onsession?: () => void;
+    /** Three columns from 1400 px (the telemetry display on the Edge): open contracts; cooldowns over Farming now; recent runs. */
+    wide?: boolean;
+  } = $props();
+  /** `wide` only: the class at 1400 px of container and more. */
+  const w3 = (c: string) => (wide ? c : '');
 
   /** Rows of a list drawn at most (the view holds 20 recent runs, 8 cooldowns). */
   const RECENT_SHOWN = 10;
@@ -146,9 +160,9 @@
             {#if onsession}<Button size="xs" variant="outline" onclick={onsession}>Session and server</Button>{/if}
           </div>
         {/if}
-        <div class="grid gap-x-6 gap-y-4 @min-[1000px]/tele:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div class="grid content-start gap-4">
-            <section class="grid gap-1.5" aria-labelledby="tele-missions-active">
+        <div class={cn('grid gap-x-6 gap-y-4 @min-[1000px]/tele:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]', w3('@min-[1400px]/tele:grid-cols-3 @min-[1400px]/tele:grid-rows-[auto_1fr]'))}>
+          <div class={cn('grid content-start gap-4', w3('@min-[1400px]/tele:contents'))}>
+            <section class={cn('grid content-start gap-1.5', w3('@min-[1400px]/tele:row-span-2'))} aria-labelledby="tele-missions-active">
               <h3 id="tele-missions-active" class="text-[13px] font-medium">Open contracts <span class="text-muted-foreground font-normal">{active.length}</span></h3>
               {#if active.length === 0}
                 <p class="text-muted-foreground">No open contract. One shows here when you accept it in game.</p>
@@ -197,7 +211,7 @@
               <p class="text-muted-foreground">Game data has no contract time limits yet, so an open contract shows an end time only when the game tracks it and says so.</p>
             </section>
 
-            <section class="grid gap-1.5" aria-labelledby="tele-missions-cool">
+            <section class={cn('grid content-start gap-1.5', w3('@min-[1400px]/tele:col-start-2 @min-[1400px]/tele:row-start-1'))} aria-labelledby="tele-missions-cool">
               <h3 id="tele-missions-cool" class="text-[13px] font-medium">Cooldowns {#if !hidden}<span class="text-muted-foreground font-normal">{cool.length}</span>{/if}</h3>
               {#if hidden}
                 <div class="flex flex-wrap items-center gap-2">
@@ -228,7 +242,7 @@
               <p class="text-muted-foreground">The latest time is firm; the earliest is an estimate, as the two sources disagree on whether a contract can come back sooner.</p>
             </section>
 
-            <section class="grid gap-1.5" aria-labelledby="tele-missions-recent">
+            <section class={cn('grid content-start gap-1.5', w3('@min-[1400px]/tele:col-start-3 @min-[1400px]/tele:row-span-2 @min-[1400px]/tele:row-start-1'))} aria-labelledby="tele-missions-recent">
               <h3 id="tele-missions-recent" class="text-[13px] font-medium">Recent runs</h3>
               {#if recent.length === 0}
                 <p class="text-muted-foreground">None finished since the reader started.</p>
@@ -251,7 +265,7 @@
               {/if}
             </section>
           </div>
-          <div class="grid content-start gap-4">
+          <div class={cn('grid content-start gap-4', w3('@min-[1400px]/tele:col-start-2 @min-[1400px]/tele:row-start-2'))}>
             {#if farm && !hidden}<FarmPanel {farm} {now} />{/if}
           </div>
         </div>
