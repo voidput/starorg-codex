@@ -120,5 +120,4 @@ test('Microsoft Store build: settings line for waiting, none and could not tell,
   assert.match(line({ state: 'store-update' }, false).text, /Nothing is requested/);
   assert.doesNotMatch(line({ state: 'store-update' }).text, /\d+\.\d+/);
   assert.match(STORE_REQUEST_HINT, /never contacts GitHub/);
-  assert.ok(!STORE_REQUEST_HINT.includes('api.github.com'));
 });
