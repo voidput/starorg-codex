@@ -640,6 +640,9 @@ pub struct MissionSettings {
     /// `[BP]`, or `[BP?]` when only some variants can reward one: one switch in core.
     pub title_blueprint: bool,
     pub title_reputation: bool,
+    /// `[250 / 425 Rep]`: each faction's amount when a title's factions pay different
+    /// amounts (guild first); off: the largest.
+    pub title_rep_factions: bool,
     /// Wrap title tags in `<EM4>`.
     pub title_em: bool,
     pub blueprints: bool,
@@ -647,6 +650,9 @@ pub struct MissionSettings {
     /// SPAWNS section: ships the contract spawns.
     pub spawns: bool,
     pub details: bool,
+    /// MISSION DETAILS: an `Affinity (Faction):` line for the affinity scope, and the
+    /// reputation line and title tag count the standing scope only.
+    pub rep_affinity: bool,
     /// Name tags on blueprint bullets.
     pub bullet_tags: bool,
     /// `[Owned]` on bullets of blueprints the active character owns.
@@ -2010,8 +2016,9 @@ pub struct BlueprintMission {
     pub contracts: u32,
     /// When the first of its contracts was added; `None` = not known.
     pub added: Option<AddedIn>,
-    /// Every reputation change on success, one per faction in the MISSION DETAILS order:
-    /// gains (guilds first), then losses with rival factions.
+    /// Every reputation change on success, one per faction and track in the MISSION DETAILS
+    /// order: gains (guilds first), then losses with rival factions; a faction's affinity
+    /// right after its standing.
     pub rep_changes: Vec<BlueprintRepChange>,
 }
 
@@ -2024,6 +2031,8 @@ pub struct BlueprintRepChange {
     pub name: String,
     /// Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`.
     pub amount: String,
+    /// The faction's affinity scope; `false`: its standing.
+    pub affinity: bool,
 }
 
 /// How sure one blueprint is from one mission.

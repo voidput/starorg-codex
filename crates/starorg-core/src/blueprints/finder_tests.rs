@@ -737,6 +737,7 @@ fn rep(faction: &str, name_key: Option<&str>) -> crate::model::ReputationReward 
         amount: 100.0,
         on_success: true,
         on_failure: false,
+        scope: None,
     }
 }
 
@@ -785,12 +786,17 @@ fn game_with_missions() -> (GameData, StockIni) {
         vec![reward("BP_POOL_C", Some(1.0))],
     );
     // A career-board style contract: the company listed before the guild in the record,
-    // amounts that differ, and a rival faction's loss.
+    // amounts that differ, and a rival faction's loss. The company also pays the affinity
+    // scope, listed before its standing.
     let amount = |mut r: crate::model::ReputationReward, a: f64| {
         r.amount = a;
         r
     };
     crate_run.reputation = vec![
+        crate::model::ReputationReward {
+            scope: Some(crate::model::AFFINITY_SCOPE.into()),
+            ..amount(rep("factionreputation_lawful_syn_company", None), 50.0)
+        },
         amount(rep("factionreputation_lawful_syn_company", None), 175.0),
         amount(
             rep("factionreputation_guild_syn_industrial", Some("@syn_guild")),
@@ -864,17 +870,19 @@ fn earn_lists_every_faction_a_mission_changes_guild_first_losses_last() {
         ]
     );
     assert_eq!(m.reputation, ["Synthetic Industrial Guild", "SYN Company"]);
-    let changes: Vec<(&str, &str)> = m
+    // The standing amount, not the affinity entry listed first; the affinity right after.
+    let changes: Vec<(&str, &str, bool)> = m
         .rep_changes
         .iter()
-        .map(|r| (r.name.as_str(), r.amount.as_str()))
+        .map(|r| (r.name.as_str(), r.amount.as_str(), r.affinity))
         .collect();
     assert_eq!(
         changes,
         [
-            ("Synthetic Industrial Guild", "+150"),
-            ("SYN Company", "+175"),
-            ("SYN Rival", "−900"),
+            ("Synthetic Industrial Guild", "+150", false),
+            ("SYN Company", "+175", false),
+            ("SYN Company", "+50", true),
+            ("SYN Rival", "−900", false),
         ]
     );
 }

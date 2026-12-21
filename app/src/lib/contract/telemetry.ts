@@ -696,8 +696,8 @@ export interface ContractDetails {
   respawn_min: MinutesRange | null;
   crime_stat: { min: number; max: number } | null;
   min_standing: { name: string; label: string | null; min_reputation: number | null } | null;
-  /** At most 3, one per faction: gains before losses, guilds first, then record name. */
-  reputation: { faction: string; label: string; amount: number }[];
+  /** At most 4, one per faction and track: gains before losses, guilds first, then record name; a faction's standing, then its affinity (`affinity` true). */
+  reputation: { faction: string; label: string; amount: number; affinity: boolean }[];
   once_only: boolean;
   systems: string[];
   item_rewards: number;

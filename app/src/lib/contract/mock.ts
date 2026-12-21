@@ -289,11 +289,13 @@ function presetProfile(p: T.Preset): T.Profile {
     mission: {
       title_blueprint: true,
       title_reputation: true,
+      title_rep_factions: true,
       title_em: true,
       blueprints: true,
       item_rewards: true,
       spawns: true,
       details: true,
+      rep_affinity: true,
       bullet_tags: true,
       owned_marker: true,
       max_list: 25,
@@ -474,7 +476,8 @@ export function preview(p: T.Profile): T.PreviewItem[] {
     const wrap = (n: number, s: string) => ` ${em(m.title_em ? n : 0, s)}`;
     // With title_owned the title previews as a contract whose pool is all owned ([BP Owned]).
     if (m.title_blueprint) tt += wrap(m.title_bp_em, m.title_owned ? '[BP Owned]' : '[BP]');
-    if (m.title_reputation) tt += wrap(m.title_rep_em, '[150 Rep]');
+    // A guild paying 100 and the company 150: each with title_rep_factions.
+    if (m.title_reputation) tt += wrap(m.title_rep_em, m.title_rep_factions ? '[100 / 150 Rep]' : '[150 Rep]');
   }
   // The sample character owns the first blueprint of the list.
   const prose = 'Recover the synthetic cargo.';
@@ -490,7 +493,8 @@ export function preview(p: T.Profile): T.PreviewItem[] {
   }
   if (p.missions && m.item_rewards) body.push(`${em(m.header_em, 'ITEM REWARDS')}\\n- ${em(m.reward_em, 'Sample Scrip')} ×3`);
   if (p.missions && m.spawns) body.push(`${em(m.header_em, 'SPAWNS')}\\n${em(m.label_em, 'Salvage target:')} Sample Wreck (small, light damage)`);
-  if (p.missions && m.details) body.push(`${em(m.header_em, 'MISSION DETAILS')}\\n${em(m.label_em, 'Reputation:')} 150`);
+  // The guild and the company of the title tag, guild first; the company's affinity under its line with rep_affinity.
+  if (p.missions && m.details) body.push(`${em(m.header_em, 'MISSION DETAILS')}\\n${em(m.label_em, 'Reputation (Sample Guild):')} 100\\n${em(m.label_em, 'Reputation (Sample Company):')} 150${m.rep_affinity ? `\\n${em(m.label_em, 'Affinity (Sample Company):')} 50` : ''}`);
   const out: T.PreviewItem[] = [
     { key: 'vehicle_DescSYN_Fighter', label: 'Ship description', category: 'ships', original: shipProse, result: block(shipProse, lines) },
     { key: 'item_NameSYN_Cooler_S2', label: 'Component name', category: 'components', original: name, result: tagged },

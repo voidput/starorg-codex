@@ -312,6 +312,9 @@ pub fn parse_contracts_with_items(
                         if let Some(amount) = reward.and_then(|p| lk.reputation_amount(&p)) {
                             let (on_success, on_failure) = mission_results(node);
                             let faction = amounts.and_then(|a| a.get("factionReputation"));
+                            let scope = amounts
+                                .and_then(|a| referenced_name(a.get("reputationScope")))
+                                .map(str::to_ascii_lowercase);
                             contract.reputation.push(ReputationReward {
                                 faction: referenced_name(faction).map(str::to_string),
                                 faction_name_key: ref_path(faction)
@@ -319,6 +322,7 @@ pub fn parse_contracts_with_items(
                                 amount,
                                 on_success,
                                 on_failure,
+                                scope,
                             });
                         }
                     }
