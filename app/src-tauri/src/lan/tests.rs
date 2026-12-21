@@ -932,7 +932,10 @@ fn frames_reach_a_device_at_most_five_a_second_replayed_ones_too() {
         // One every 200 ms, and one more for the edges.
         let most = (secs / FRAME_INTERVAL.as_secs_f64()).ceil() as usize + 1;
         assert!(n >= 1 && n <= most, "{what}: {n} frames in {secs:.2} s");
-        assert!(got.contains("\"heart_rate\":120"), "{what}: the last one wins");
+        assert!(
+            got.contains("\"heart_rate\":120"),
+            "{what}: the last one wins"
+        );
     }
 }
 
@@ -955,7 +958,9 @@ fn a_frame_s_alerts_and_link_arrive_whole_and_its_frame_goes_through_the_cap() {
     assert_eq!(rest["status"], json!({"state": "connected"}));
     assert!(rest["frame"].is_null() && rest["replay"].is_null());
     // A frame alone, or with a replay position only: one part, the capped one.
-    let (f, r) = split_frame(json!({"frame": {"seq": 2}, "replay": {"position_ms": 9}, "alerts": [], "status": null, "gamelog": null}));
+    let (f, r) = split_frame(
+        json!({"frame": {"seq": 2}, "replay": {"position_ms": 9}, "alerts": [], "status": null, "gamelog": null}),
+    );
     assert!(f.is_some() && r.is_none());
     // No frame: everything in order.
     let (f, r) = split_frame(json!({"frame": null, "status": {"state": "connecting"}}));
