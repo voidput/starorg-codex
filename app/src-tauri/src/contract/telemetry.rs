@@ -1226,6 +1226,13 @@ impl ScreenHolds {
         s.is_empty()
     }
 
+    /// `label` alone holds it (a replay: the window that plays it).
+    pub fn only(&self, label: &str) {
+        let mut s = self.set();
+        s.clear();
+        s.insert(label.to_owned());
+    }
+
     /// Another window than `label` holds the stream.
     pub fn others(&self, label: &str) -> bool {
         self.set().iter().any(|l| l != label)
@@ -1238,8 +1245,10 @@ impl ScreenHolds {
 }
 
 /// `telemetry_start` for the window `label`: joins the stream when another window already
-/// streams that channel (not a replay; same session, no second reader), otherwise starts it
-/// as before.
+/// streams that channel (same session, no second reader), otherwise starts it as before. A
+/// replay is never joined: its status has no `streaming`. The joiner gets the link state,
+/// context and Game.log view at once ([`crate::telemetry::TelemetryHost::resend`]): the stream
+/// sends only their changes, and the first window already has them.
 pub fn start_for(
     b: &dyn super::Backend,
     holds: &ScreenHolds,
@@ -1249,8 +1258,9 @@ pub fn start_for(
 ) -> CmdResult<TelemetryStatus> {
     if holds.others(label) {
         let st = b.telemetry_status()?;
-        if st.replay.is_none() && st.streaming.as_ref() == Some(&req) {
+        if st.streaming.as_ref() == Some(&req) {
             holds.hold(label);
+            b.telemetry_host().resend();
             return Ok(st);
         }
     }
@@ -1276,6 +1286,21 @@ pub fn release_for(
     } else {
         Ok(st)
     }
+}
+
+/// `telemetry_replay_start` for the window `label`: the replay replaces the stream for every
+/// window, and only the window that plays it holds it, so its close (or leaving the Live page)
+/// stops the replay as before. The display joins no replay (spec: two windows).
+pub fn replay_for(
+    b: &dyn super::Backend,
+    holds: &ScreenHolds,
+    label: &str,
+    req: TelemetryRecordingRef,
+    sink: Sink,
+) -> CmdResult<TelemetryStatus> {
+    let st = b.telemetry_replay_start(req, sink)?;
+    holds.only(label);
+    Ok(st)
 }
 
 /// Tell every window that the stream's state changed through `from`'s command.
@@ -1386,9 +1411,7 @@ pub async fn telemetry_replay_start<R: tauri::Runtime>(
         let sink: Sink = std::sync::Arc::new(move |ev: TelemetryEvent| {
             let _ = to.emit(TELEMETRY_EVENT, ev);
         });
-        let st = b.telemetry_replay_start(req, sink)?;
-        holds.hold(&label);
-        Ok(st)
+        replay_for(b, &holds, &label, req, sink)
     })
     .await
 }

@@ -1744,7 +1744,7 @@ impl TelemetryHost {
     /// state, the context and the Game.log view at once. False when no such stream runs (a
     /// stream without a schema is started again: the schema may be there now).
     pub fn attach(&self, target: &ChannelRef, sink: Sink) -> bool {
-        let (session, link, context, gamelog) = {
+        let ev = {
             let mut r = lock(&self.state);
             let ok = !r.closed
                 && r.sink.is_none()
@@ -1755,23 +1755,45 @@ impl TelemetryHost {
                 return false;
             }
             r.sink = Some(sink.clone());
-            let now = now_ms() as f64 / 1000.0;
-            let context = stale_context(&mut r, now).unwrap_or_else(|| r.context.tracker.view());
-            let rev = lock(&self.sessions).revision;
-            let urev = lock(&self.usage).revision;
-            let gamelog = r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev, urev));
-            (r.session, r.link.clone(), context, gamelog)
+            self.now_event(&mut r)
         };
-        sink(TelemetryEvent {
-            session,
-            status: Some(link),
+        sink(ev);
+        true
+    }
+
+    /// Send the attached screen's sink the link state, the context and the Game.log view now,
+    /// as [`Self::attach`] does: a second window joined the running stream and gets what the
+    /// first one already has (both send only changes after that). False with no live stream
+    /// attached (a replay sends its own events).
+    pub fn resend(&self) -> bool {
+        let (ev, sink) = {
+            let mut r = lock(&self.state);
+            let ok = !r.closed && r.replay.is_none() && r.source.is_some();
+            let Some(sink) = r.sink.clone().filter(|_| ok) else {
+                return false;
+            };
+            (self.now_event(&mut r), sink)
+        };
+        sink(ev);
+        true
+    }
+
+    /// The link state, context and Game.log view of the running stream, as one event.
+    fn now_event(&self, r: &mut Running) -> TelemetryEvent {
+        let now = now_ms() as f64 / 1000.0;
+        let context = stale_context(r, now).unwrap_or_else(|| r.context.tracker.view());
+        let rev = lock(&self.sessions).revision;
+        let urev = lock(&self.usage).revision;
+        let gamelog = r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev, urev));
+        TelemetryEvent {
+            session: r.session,
+            status: Some(r.link.clone()),
             frame: None,
             replay: None,
             alerts: Vec::new(),
             gamelog: gamelog.map(Box::new),
             context: Some(context),
-        });
-        true
+        }
     }
 
     /// The app quits: everything stops for good, the bridge's wish and its server included.

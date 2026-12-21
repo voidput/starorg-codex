@@ -2100,13 +2100,26 @@ fn stop_is_for_every_window_and_each_change_is_announced() {
         "telemetry_record",
         json!({ "req": { "on": true } }),
     );
+    invoke(&display, "telemetry_release", json!({}));
+    invoke(
+        &main,
+        "telemetry_configure",
+        json!({ "req": { "target": ptu(), "settings": on(false), "replace_other": false } }),
+    );
     // Read-only commands are not announced.
     invoke(&main, "telemetry_status", json!({}));
     let seen = seen.lock().unwrap().clone();
     assert_eq!(
         seen,
-        ["main", "telemetry-display", "main", "telemetry-display"],
-        "start, start, stop, record: each names the window"
+        [
+            "main",
+            "telemetry-display",
+            "main",
+            "telemetry-display",
+            "telemetry-display",
+            "main"
+        ],
+        "start, start, stop, record, release, configure: each names the window"
     );
 }
 
@@ -2131,14 +2144,92 @@ fn a_replay_is_not_joined_by_a_channel_start() {
     let holds = ScreenHolds::default();
     let name = b.telemetry_recordings().unwrap().items[0].name.clone();
     let (s, _rx) = sink();
-    b.telemetry_replay_start(TelemetryRecordingRef { name }, s.clone())
-        .unwrap();
-    holds.hold("main");
+    // The main window streams PTU, then plays a recording in its place.
+    start_for(&b, &holds, "main", ptu(), s.clone()).unwrap();
+    let r = replay_for(
+        &b,
+        &holds,
+        "main",
+        TelemetryRecordingRef { name },
+        s.clone(),
+    )
+    .unwrap();
+    // What keeps a start from joining it: a replay's status names no stream.
+    assert!(r.replay.is_some() && r.streaming.is_none(), "{r:?}");
     let st = start_for(&b, &holds, "telemetry-display", ptu(), s).unwrap();
     assert!(
         st.replay.is_none() && st.streaming.is_some(),
         "the start runs"
     );
+    assert_ne!(st.session, r.session, "a new stream, not the replay joined");
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn a_replay_is_held_by_the_window_that_plays_it() {
+    let (app, main, display, _) = two_windows(on_ptu());
+    use tauri::Manager;
+    let req = json!({ "req": ptu() });
+    invoke(&main, "telemetry_start", req.clone());
+    invoke(&display, "telemetry_start", req);
+    let name = invoke(&main, "telemetry_recordings", json!({}))["items"][0]["name"].clone();
+    let r = invoke(
+        &main,
+        "telemetry_replay_start",
+        json!({ "req": { "name": name } }),
+    );
+    assert!(r["replay"].is_object() && r["streaming"].is_null());
+    assert_eq!(
+        app.state::<ScreenHolds>().labels(),
+        ["main"],
+        "the display does not hold a replay the main window plays"
+    );
+    // The display closing leaves it playing; the main window leaving the Live page stops it.
+    let d = invoke(&display, "telemetry_release", json!({}));
+    assert!(d["replay"].is_object(), "the main window still plays it");
+    let m = invoke(&main, "telemetry_release", json!({}));
+    assert!(
+        m["replay"].is_null(),
+        "the main window's leave stops the replay"
+    );
+    assert!(app.state::<ScreenHolds>().labels().is_empty());
+}
+
+#[test]
+fn a_window_joining_gets_the_context_and_game_log_at_once() {
+    let b = MockBackend::default();
+    configure(
+        &b,
+        ptu(),
+        TelemetrySettings {
+            gamelog: true,
+            ..on(false)
+        },
+    );
+    let holds = ScreenHolds::default();
+    let (s, rx) = sink();
+    start_for(&b, &holds, "main", ptu(), s.clone()).unwrap();
+    // The main window has had them; the stream sends only changes from now on.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut seen_log = false;
+    while !seen_log {
+        let ev = rx.recv_timeout(Duration::from_secs(5)).expect("events");
+        seen_log = ev.gamelog.is_some();
+        assert!(std::time::Instant::now() < deadline, "a Game.log view");
+    }
+    while rx.try_recv().is_ok() {}
+    start_for(&b, &holds, "telemetry-display", ptu(), s).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let ev = rx.recv_timeout(Duration::from_secs(5)).expect("events");
+        if ev.status.is_some() && ev.context.is_some() && ev.gamelog.is_some() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the joiner gets link, context and Game.log at once"
+        );
+    }
     b.telemetry_stop().unwrap();
 }
 
