@@ -37,13 +37,62 @@ pub struct Frame {
 }
 
 /// Headline values. `ship` is `None` outside a vehicle; `place` is `None` on a build without
-/// the location block.
+/// the location block; `perf` is `None` on a frame without `game.debug`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Snapshot {
     pub vitals: Vitals,
     pub ship: Option<Ship>,
     pub actor: ActorInfo,
     pub place: Option<Place>,
+    pub perf: Option<ClientPerf>,
+}
+
+/// The player's own game as it measures itself (`game.debug`, GameDebugInfo). The game sends
+/// the block only with `server.game.telemetry.debug.displayinfo = 1` in `USER.cfg`
+/// (the app's third managed line, read at game start). UNVERIFIED: no real frame
+/// has carried `game.debug` yet; the paths are the schema's field names. Each value is `None`
+/// when absent, and a 0 is "no value" (proto3 writes an unset float as 0): never shown as 0.
+/// `fps` is the client's frame rate, not the server's (`game.debug.server.fps`, read by the
+/// server health score).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ClientPerf {
+    /// Frames a second (`game.debug.fps`), 1 decimal. UNVERIFIED.
+    pub fps: Option<f64>,
+    /// Ms per frame (`game.debug.frame_time_ms`), 1 decimal. UNVERIFIED.
+    pub frame_time_ms: Option<f64>,
+    /// GPU ms per frame (`game.debug.gpu_ms`, optional in the schema), 1 decimal. UNVERIFIED.
+    pub gpu_ms: Option<f64>,
+    /// `game.debug.shard_id` (`ptu_use1b_13273298_010`), at most 64 characters, memory only.
+    /// The Game.log reader's shard wins wherever both are shown. UNVERIFIED.
+    pub shard_id: Option<String>,
+    /// `USE1B · 010` from [`Self::shard_id`].
+    pub shard_short: Option<String>,
+}
+
+impl ClientPerf {
+    /// From a frame's `game.debug`; `None` without that block.
+    pub fn of(f: &Value) -> Option<Self> {
+        let d = get(f, &["game", "debug"]).filter(|v| v.is_object())?;
+        let pos = |k: &str| num(d, &[k]).filter(|x| *x > 0.0).map(|x| round_to(x, 1));
+        let shard_id = folded(d, &["shard_id"], 64);
+        Some(Self {
+            fps: pos("fps"),
+            frame_time_ms: pos("frame_time_ms"),
+            gpu_ms: pos("gpu_ms"),
+            shard_short: shard_id
+                .as_deref()
+                .and_then(|s| crate::gamelog::session::parse_shard(s).2),
+            shard_id,
+        })
+    }
+
+    /// At least one value is there.
+    pub fn any(&self) -> bool {
+        self.fps.is_some()
+            || self.frame_time_ms.is_some()
+            || self.gpu_ms.is_some()
+            || self.shard_id.is_some()
+    }
 }
 
 /// The player's seat and status (`actor.state`).
@@ -503,6 +552,7 @@ impl Snapshot {
             ship,
             actor: actor(f),
             place: place(f),
+            perf: ClientPerf::of(f),
         }
     }
 }
@@ -677,6 +727,41 @@ mod tests {
         // over max is clamped to full
         let f = json!({"actor": {"vitals": {"hunger": {"current": 120.0, "max": 100.0}}}});
         assert_eq!(Snapshot::from_json(&f).vitals.hunger, Some(1.0));
+    }
+
+    #[test]
+    fn client_perf_with_and_without_displayinfo() {
+        // No `game.debug` (the displayinfo line is off, or the game was not restarted).
+        let f = json!({"actor": {"state": {}}, "game": {"state": "GAME_STATE_IN_GAME"}});
+        assert_eq!(Snapshot::from_json(&f).perf, None);
+        assert_eq!(Snapshot::from_json(&json!({})).perf, None);
+        // The block with the values.
+        let f = json!({"game": {"debug": {"fps": 59.94, "frame_time_ms": 16.68,
+            "gpu_ms": 12.04, "shard_id": "test_euw1a_1_007",
+            "server": {"fps": 30.0}}}});
+        let p = Snapshot::from_json(&f).perf.unwrap();
+        assert_eq!(
+            (p.fps, p.frame_time_ms, p.gpu_ms),
+            (Some(59.9), Some(16.7), Some(12.0))
+        );
+        assert_eq!(p.shard_id.as_deref(), Some("test_euw1a_1_007"));
+        assert_eq!(p.shard_short.as_deref(), Some("EUW1A · 007"));
+        assert!(p.any());
+        // Zero, negative, the sentinel and non-numbers are no value, never 0; the server fps
+        // is not the client's.
+        let f = json!({"game": {"debug": {"fps": 0.0, "frame_time_ms": -1.0,
+            "gpu_ms": 1e31, "shard_id": "", "server": {"fps": 30.0}}}});
+        let p = Snapshot::from_json(&f).perf.unwrap();
+        assert_eq!(p, ClientPerf::default());
+        assert!(!p.any());
+        let f = json!({"game": {"debug": {"fps": "60"}}});
+        assert_eq!(Snapshot::from_json(&f).perf.unwrap().fps, None);
+        // From the mock frame (the synthetic schema has the fields).
+        let s = mock::schema();
+        let j = json::to_json(&mock::frame(&s, 0.0, &mock::MockState::default()));
+        let p = Snapshot::from_json(&j).perf.unwrap();
+        assert_eq!(p.fps, Some(60.0));
+        assert_eq!(p.shard_short.as_deref(), Some("USE1B · 001"));
     }
 
     #[test]
