@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-11-29
+updated: 2026-12-20
 ---
 
 # Now
@@ -53,3 +53,8 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 - [ ] Package C: session card, timeline and server values on the Session tab ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Package D: long-term totals, ships flown, the away view ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Owner: answer the spec's three open questions (tab rename, shard instance hash, `usage.json` switch) ([#103](https://github.com/voidput/starorg-codex/pull/103))
+
+Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
+
+- [ ] Owner: answer the spec's open questions (same faction twice: sum or larger; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))
+- [ ] Owner: check a guild-hall contract and a rival-loss contract in game with an applied LIVE file ([#107](https://github.com/voidput/starorg-codex/pull/107))
