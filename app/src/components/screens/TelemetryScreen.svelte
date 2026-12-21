@@ -78,7 +78,7 @@
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import { telemetryApi } from '@/lib/contract/telemetry';
-  import { DISPLAY_GEOMETRY_KEY, parseGeometry } from '@/lib/display';
+  import { openRequest } from '@/lib/displayWindow';
   import { toast } from '@/lib/stores/toast.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
@@ -210,20 +210,12 @@
       void off.then((f) => f());
     };
   });
-  /** Open it at its last size and place (the display saved them), or close it. */
+  /** Open it at its last size, place and frame (the display saved them; a first open is windowed), or close it. */
   async function toggleDisplay() {
     displayBusy = true;
     try {
       if (displayOpen) displayOpen = (await telemetryApi.displayClose()).open;
-      else {
-        let g = null;
-        try {
-          g = parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY));
-        } catch {
-          /* storage blocked: the default size */
-        }
-        displayOpen = (await telemetryApi.displayOpen({ width: g?.width ?? null, height: g?.height ?? null, x: g?.x ?? null, y: g?.y ?? null, fullscreen: g?.fullscreen ?? false, monitor: g?.monitor ?? null })).open;
-      }
+      else displayOpen = (await telemetryApi.displayOpen(openRequest())).open;
     } catch (e) {
       toast('error', 'Telemetry display', toContractError(e).message);
     } finally {

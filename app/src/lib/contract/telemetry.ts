@@ -6,6 +6,8 @@
  */
 import { call } from './client';
 import type { ChannelRef, TokenStoreKind } from './types';
+import type { DisplayFrame, DisplayMode } from '../display';
+export type { DisplayFrame, DisplayMode };
 
 /** Event name of `TelemetryEvent`. */
 export const TELEMETRY_EVENT = 'telemetry';
@@ -40,11 +42,21 @@ export interface DisplayOpenRequest {
   y: number | null;
   fullscreen: boolean;
   monitor: string | null;
+  /** Its frame (display.rs `frame_for` decides when null: saved size borderless, nothing windowed). */
+  frame?: DisplayFrame | null;
 }
 
-/** Whether the telemetry display window is open (also the `telemetry-display` event's payload). */
+/** `telemetry_display_mode`: the mode wanted, and the display's saved state (a reopen while fullscreen opens at that size). */
+export interface DisplayModeRequest {
+  mode: DisplayMode;
+  saved: DisplayOpenRequest;
+}
+
+/** Whether the telemetry display window is open (also the `telemetry-display` event's payload), and its mode while open. */
 export interface DisplayStatus {
   open: boolean;
+  /** Null while closed. */
+  mode: DisplayMode | null;
 }
 
 export interface TelemetrySettings {
@@ -1380,6 +1392,7 @@ export interface TelemetryCommandMap {
   telemetry_display_open: [{ req: DisplayOpenRequest }, DisplayStatus];
   telemetry_display_close: [Record<string, never>, DisplayStatus];
   telemetry_display_status: [Record<string, never>, DisplayStatus];
+  telemetry_display_mode: [{ req: DisplayModeRequest }, DisplayStatus];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -1426,6 +1439,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_display_open',
   'telemetry_display_close',
   'telemetry_display_status',
+  'telemetry_display_mode',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -1444,6 +1458,8 @@ export const telemetryApi = {
   displayOpen: (req: DisplayOpenRequest) => call('telemetry_display_open', { req }),
   displayClose: () => call('telemetry_display_close', none),
   displayStatus: () => call('telemetry_display_status', none),
+  /** Windowed, borderless or fullscreen for the open display (closed: nothing; display.rs `set_mode`). */
+  displayMode: (req: DisplayModeRequest) => call('telemetry_display_mode', { req }),
   actions: () => call('telemetry_actions', none),
   trigger: (req: TelemetryTriggerRequest) => call('telemetry_trigger', { req }),
   /** The graphs' history since the last answer (`epoch`/`since_ms` of it; null for all). */

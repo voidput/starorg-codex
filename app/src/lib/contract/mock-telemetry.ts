@@ -136,6 +136,7 @@ export interface TelemetryHandlers {
   telemetry_display_open: H<{ req: L.DisplayOpenRequest }, L.DisplayStatus>;
   telemetry_display_close: H<Record<string, never>, L.DisplayStatus>;
   telemetry_display_status: H<Record<string, never>, L.DisplayStatus>;
+  telemetry_display_mode: H<{ req: L.DisplayModeRequest }, L.DisplayStatus>;
   telemetry_actions: H<Record<string, never>, L.TelemetryActions>;
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
   telemetry_history: H<{ req: L.TelemetryHistoryRequest }, L.TelemetryHistory>;
@@ -439,6 +440,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const listeners = new Set<(e: L.TelemetryEvent) => void>();
   const displayListeners = new Set<(e: L.DisplayStatus) => void>();
   let display: { closed: boolean; close(): void; focus(): void } | null = null;
+  /** The popup's mode as asked (a browser popup has no frame to change). */
+  let displayMode: L.DisplayMode = 'windowed';
   const template = (data.frame.frame?.raw ?? {}) as Obj;
   const base = data.status;
   let settings: L.TelemetrySettings = clone(base.settings);
@@ -905,20 +908,29 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     telemetry_display_open: ({ req }) => {
       if (display && !display.closed) {
         display.focus();
-        return { open: true };
+        return { open: true, mode: displayMode };
       }
       display = ctx.openDisplay?.(req) ?? null;
       const open = !!display;
-      for (const l of displayListeners) l({ open });
-      return { open };
+      displayMode = req.frame ?? (req.width !== null || req.height !== null ? 'borderless' : 'windowed');
+      const st: L.DisplayStatus = { open, mode: open ? displayMode : null };
+      for (const l of displayListeners) l(st);
+      return st;
     },
     telemetry_display_close: () => {
       display?.close();
       display = null;
-      for (const l of displayListeners) l({ open: false });
-      return { open: false };
+      for (const l of displayListeners) l({ open: false, mode: null });
+      return { open: false, mode: null };
     },
-    telemetry_display_status: () => ({ open: !!display && !display.closed }),
+    telemetry_display_status: () => (display && !display.closed ? { open: true, mode: displayMode } : { open: false, mode: null }),
+    telemetry_display_mode: ({ req }) => {
+      if (!display || display.closed) return { open: false, mode: null };
+      displayMode = req.mode;
+      const st: L.DisplayStatus = { open: true, mode: displayMode };
+      for (const l of displayListeners) l(st);
+      return st;
+    },
     telemetry_actions: () => ({ ...clone(data.actions), triggers_active: triggersOn(), source: streaming ? 'mock' : 'none', actions: streaming ? clone(data.actions.actions) : [] }),
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });

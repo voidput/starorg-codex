@@ -347,6 +347,7 @@ export const COMMANDS = [
   'telemetry_display_open',
   'telemetry_display_close',
   'telemetry_display_status',
+  'telemetry_display_mode',
   'relay_status',
   'set_relay_settings',
   'relay_sign_in',

@@ -2636,6 +2636,38 @@ fn the_display_window_destroyed_releases_its_hold() {
     }
 }
 
+#[test]
+fn the_display_mode_switches_the_open_window_and_tells_both() {
+    use tauri::Listener;
+    let (app, main, _display, _seen) = two_windows(on_ptu());
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let log = told.clone();
+    app.listen_any(crate::display::DISPLAY_EVENT, move |e| {
+        log.lock()
+            .unwrap()
+            .push(serde_json::from_str(e.payload()).unwrap());
+    });
+    // Fullscreen never reopens (only a frame change does, under Wayland): the same on any session.
+    let st = invoke(
+        &main,
+        "telemetry_display_mode",
+        json!({ "req": { "mode": "fullscreen" } }),
+    );
+    assert_eq!(st, json!({ "open": true, "mode": "fullscreen" }));
+    // (The mock runtime keeps no fullscreen state: the reply and the event are what is checked.)
+    assert_eq!(
+        told.lock().unwrap().last(),
+        Some(&json!({ "open": true, "mode": "fullscreen" }))
+    );
+    // With the saved state (a reopen's size), the same reply.
+    let st = invoke(
+        &main,
+        "telemetry_display_mode",
+        json!({ "req": { "mode": "fullscreen", "saved": { "width": 2560.0, "height": 720.0, "x": null, "y": null, "fullscreen": false, "monitor": null, "frame": "borderless" } } }),
+    );
+    assert_eq!(st["open"], json!(true));
+}
+
 /// The sound library: imports are checked copies, read back by id only; deleting one makes
 /// every choice naming it fall back, so no alert waits for a gone file.
 #[test]

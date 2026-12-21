@@ -16,6 +16,9 @@
 // text under 16 device px at the Edge sizes, a cockpit taller than the 2560x720 window in a
 // ship, a context menu that is not prevented, tabs that do not follow a tap or a swipe, keys.
 // `main` renders the main window's Live screen too (its "Open telemetry display" button).
+// `mode` renders the three window modes (Windowed, Borderless, Fullscreen) at 2560x720 and
+// 1280x360, dark and light, and checks what the bar shows in each (handle, Close, resize edges).
+// The other renders are borderless (the Edge's mode).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const fs = require('fs');
 const path = require('path');
@@ -124,6 +127,7 @@ const smallestText = () => {
           try {
             if (p) localStorage.setItem('starorg.telemetry.display.page', p);
             else localStorage.removeItem('starorg.telemetry.display.page');
+            localStorage.setItem('starorg.telemetry.display.frame', 'borderless');
           } catch {
             /* none */
           }
@@ -157,10 +161,66 @@ const smallestText = () => {
     }
   }
 
+  // The three window modes: what the bar shows in each, light and dark.
+  for (const size of SIZES.filter((x) => x.id === '2560x720' || x.id === '1280x360')) {
+    const zoom = zoomFor(size.w, size.h);
+    const viewport = { width: Math.round(size.w / zoom), height: Math.round(size.h / zoom) };
+    for (const theme of ['dark', 'light']) {
+      for (const mode of ['windowed', 'borderless', 'fullscreen']) {
+        const tag = `${size.id}-mode-${mode}-${theme}`;
+        if (!wanted(tag) && !wanted('mode')) continue;
+        const ctx = await browser.newContext({ viewport, deviceScaleFactor: zoom, hasTouch: true, colorScheme: theme, reducedMotion: 'reduce' });
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(String(e)));
+        await page.addInitScript((f) => {
+          try {
+            localStorage.removeItem('starorg.telemetry.display.page');
+            localStorage.setItem('starorg.telemetry.display.frame', f);
+          } catch {
+            /* none */
+          }
+        }, mode === 'fullscreen' ? 'borderless' : mode);
+        await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=${theme}&telemetry=missions`);
+        await page.locator('.td-root').waitFor();
+        await page.waitForTimeout(1200);
+        if (mode === 'fullscreen') {
+          await page.locator('#td-mode-fullscreen').click();
+          await page.waitForTimeout(400);
+        }
+        await page.screenshot({ path: `${OUT}/${tag}.png` });
+        if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
+        const seen = await page.evaluate(() => ({
+          checked: document.querySelector('[role="radiogroup"] [aria-checked="true"]')?.id ?? '',
+          close: [...document.querySelectorAll('.td-bar button')].some((b) => /^\s*Close\s*$/.test(b.textContent || '')),
+          drag: document.querySelector('.td-handle')?.hasAttribute('data-tauri-drag-region') ?? false,
+          edges: document.querySelectorAll('.td-resize').length,
+          over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        }));
+        const want = { windowed: { close: false, drag: false, edges: 0 }, borderless: { close: true, drag: true, edges: 8 }, fullscreen: { close: true, drag: false, edges: 0 } }[mode];
+        if (seen.checked !== `td-mode-${mode}`) fail(tag, `the bar shows ${seen.checked}, not ${mode}`);
+        if (seen.close !== want.close) fail(tag, `Close ${seen.close ? 'shown' : 'missing'}`);
+        if (seen.drag !== want.drag) fail(tag, `drag handle ${seen.drag ? 'on' : 'off'}`);
+        if (seen.edges !== want.edges) fail(tag, `${seen.edges} resize edges, not ${want.edges}`);
+        if (seen.over > 1) fail(tag, `horizontal document overflow ${seen.over}px`);
+        const t = await page.evaluate(measureTargets);
+        if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
+        if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+        if (mode === 'borderless') {
+          // A touch on an edge starts no resize and is not swallowed by the page: only a mouse or pen would.
+          const cursors = await page.evaluate(() => [...document.querySelectorAll('.td-resize')].map((e) => `${e.dataset.resize}:${getComputedStyle(e).cursor}`).join(','));
+          if (!/North:ns-resize/.test(cursors) || !/SouthEast:nwse-resize/.test(cursors) || !/West:ew-resize/.test(cursors)) fail(tag, `resize cursors: ${cursors}`);
+        }
+        await ctx.close();
+      }
+    }
+  }
+
   // Behaviour: context menu, tabs by tap and by swipe, keys (2560x720, dark).
   {
     const ctx = await browser.newContext({ viewport: { width: 1707, height: 480 }, deviceScaleFactor: 1.5, hasTouch: true, colorScheme: 'dark' });
     const page = await ctx.newPage();
+    await page.addInitScript(() => localStorage.setItem('starorg.telemetry.display.frame', 'borderless'));
     await page.goto(`${BASE}?window=display&backend=mock&state=ready&telemetry=missions`);
     await page.locator('.td-root').waitFor();
     await page.waitForTimeout(800);
@@ -212,17 +272,24 @@ const smallestText = () => {
     if ((await selected()) !== 'td-tab-missions') fail('behaviour', 'ArrowRight did not select the next page');
     const inert = await page.evaluate(() => [...document.querySelectorAll('[role="tabpanel"]')].map((p) => p.hasAttribute('inert')));
     if (JSON.stringify(inert) !== JSON.stringify([true, false, true])) fail('behaviour', `inactive pages are not inert: ${inert}`);
-    // F11 asks for fullscreen (the browser preview's Fullscreen API; Tauri's in the app).
-    const label = () => page.locator('.td-bar button', { hasText: /fullscreen/i }).first().innerText();
+    // F11 picks Fullscreen and Esc goes back to the frame it had (the preview shows the mode
+    // where headless Chromium has no Fullscreen API; Tauri's in the app).
+    const mode = () => page.evaluate(() => document.querySelector('[role="radiogroup"] [aria-checked="true"]')?.id ?? '');
+    await page.locator('#td-tab-missions').focus();
     await page.keyboard.press('F11');
     await page.waitForTimeout(400);
-    const after = await label();
-    if (!/Exit fullscreen/.test(after)) console.log(`note: F11 in headless Chromium left "${after.trim()}" (no fullscreen there)`);
-    else {
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(400);
-      if (!/^\s*Fullscreen/.test(await label())) fail('behaviour', 'Escape did not leave fullscreen');
-    }
+    if ((await mode()) !== 'td-mode-fullscreen') fail('behaviour', `F11 left the mode ${await mode()}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    if ((await mode()) !== 'td-mode-borderless') fail('behaviour', `Escape left the mode ${await mode()}, not borderless`);
+    // The modes take Left and Right (a radio group).
+    await page.locator('#td-mode-borderless').focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(300);
+    if ((await mode()) !== 'td-mode-windowed') fail('behaviour', `ArrowLeft on the modes picked ${await mode()}`);
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(300);
+    if ((await mode()) !== 'td-mode-borderless') fail('behaviour', `ArrowRight on the modes picked ${await mode()}`);
     await page.screenshot({ path: `${OUT}/behaviour-missions.png` });
     await ctx.close();
   }
@@ -246,6 +313,28 @@ const smallestText = () => {
       await page.getByRole('button', { name: /Mute sounds/ }).waitFor();
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${OUT}/main-live-sound-${theme}.png`, clip: { x: 0, y: 0, width: 1280, height: 200 } });
+      await ctx.close();
+    }
+  }
+
+  // Settings > Advanced > Experimental > Live telemetry: the display window's mode (closed:
+  // Windowed and Borderless; a first-ever user sees Windowed).
+  if (wanted('main') || wanted('settings')) {
+    for (const theme of ['dark', 'light']) {
+      const tag = `settings-display-mode-${theme}`;
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await page.goto(`${BASE}?backend=mock&state=ready&screen=settings&telemetry=missions&theme=${theme}`);
+      await page.getByRole('button', { name: /^Advanced/ }).click();
+      await page.locator('#tele-display-mode').waitFor();
+      await page.evaluate(() => {
+        const m = document.getElementById('main');
+        m.scrollTop += document.getElementById('tele-display-mode').getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
+      });
+      await page.waitForTimeout(500);
+      const radios = await page.evaluate(() => [...document.querySelectorAll('#tele-display-mode [aria-checked]')].map((e) => `${e.textContent.trim()}=${e.getAttribute('aria-checked')}`).join(','));
+      if (radios !== 'Windowed=true,Borderless=false') fail(tag, `the choices are ${radios}`);
+      await page.screenshot({ path: `${OUT}/${tag}.png` });
       await ctx.close();
     }
   }

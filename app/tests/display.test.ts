@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_LABEL, DISPLAY_PAGES, isDisplayWindow, joinStep, orientationOf, pageAt, parseGeometry, parsePage, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGES, RESIZE_EDGES, barFor, frameFor, frameOf, isDisplayWindow, joinStep, modeOf, orientationOf, pageAt, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -107,6 +107,8 @@ test('the display root: touch rules, keys, no context menu, quiet alerts', () =>
   assert.match(src, /-webkit-touch-callout: none;/);
   assert.match(src, /e\.key === 'F11'/);
   assert.match(src, /e\.key === 'Escape' && fullscreen/);
+  // F11 into fullscreen and back to the frame it had; Esc back to that frame.
+  assert.match(src, /pickMode\(fullscreen \? frame : 'fullscreen'\)/);
   assert.match(src, /telemetry\.quietAlerts = true/);
   assert.match(src, /autoStart: false/);
   assert.match(src, /onDestroy\([\s\S]*void telemetry\.release\(\)/);
@@ -137,10 +139,16 @@ test('the bar and pages: labelled controls, tabs pattern, swipe strip', () => {
   assert.match(bar, /role="tablist"/);
   assert.match(bar, /aria-selected=\{page === p\}/);
   assert.match(bar, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/);
-  assert.match(bar, /Exit fullscreen/);
-  assert.match(bar, /<X class="size-5" aria-hidden="true" \/> Close/);
+  // The mode: a radio group of three labelled buttons, Left and Right pick.
+  assert.match(bar, /role="radiogroup" aria-label="Window mode"/);
+  assert.match(bar, /role="radio"\s+aria-checked=\{mode === m\}/);
+  assert.match(bar, /\{DISPLAY_MODE_LABELS\[m\]\}/);
+  assert.match(bar, /onkeydown=\{onModeKey\}/);
+  // Close and the drag handle only where the OS gives none (barFor).
+  assert.match(bar, /\{#if shows\.close\}[\s\S]*<X class="size-5" aria-hidden="true" \/> Close/);
   assert.match(bar, /onpointerdown=\{onDown\}/);
-  assert.match(bar, /data-tauri-drag-region/);
+  assert.match(bar, /data-tauri-drag-region=\{shows\.drag \? '' : undefined\}/);
+  assert.match(bar, /if \(!shows\.drag \|\|/);
   const pages = readFileSync(new URL('../src/components/telemetry/display/DisplayPages.svelte', import.meta.url), 'utf8');
   assert.match(pages, /scroll-snap-type: x mandatory/);
   assert.match(pages, /inert=\{p !== page\}/);
@@ -160,7 +168,51 @@ test('only the display capability can drag, go fullscreen and close; the main wi
   assert.deepEqual(main.permissions, ['core:default']);
   const d = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/telemetry-display.json', import.meta.url), 'utf8'));
   assert.deepEqual(d.windows, [DISPLAY_LABEL]);
-  assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
+  assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
+  // The frame is changed from Rust (telemetry_display_mode), never by the webview.
+  assert.ok(!d.permissions.some((p: string) => /decorations/.test(p)));
+});
+
+test('modes: a first open is windowed, an old display stays borderless, fullscreen keeps the frame', () => {
+  assert.deepEqual([...DISPLAY_MODES], ['windowed', 'borderless', 'fullscreen']);
+  const g = parseGeometry('{"width":2560,"height":720,"x":0,"y":1440,"fullscreen":false,"monitor":"MOCK-EDGE"}');
+  assert.equal(frameFor(null, null), 'windowed', 'never opened');
+  assert.equal(frameFor(null, g), 'borderless', 'used before modes existed');
+  assert.equal(frameFor('windowed', g), 'windowed', 'the saved frame wins');
+  assert.equal(frameFor('borderless', null), 'borderless');
+  assert.equal(parseFrame('windowed'), 'windowed');
+  assert.equal(parseFrame('fullscreen'), null, 'fullscreen is no frame');
+  assert.equal(parseFrame(null), null);
+  assert.equal(parseFrame('Borderless'), null);
+  assert.equal(modeOf('windowed', false), 'windowed');
+  assert.equal(modeOf('borderless', true), 'fullscreen');
+  assert.equal(frameOf('fullscreen', 'windowed'), 'windowed', 'fullscreen keeps the frame');
+  assert.equal(frameOf('borderless', 'windowed'), 'borderless');
+});
+
+test('the bar per mode: handle, Close and resize edges only where the OS gives none', () => {
+  assert.deepEqual(barFor('windowed'), { drag: false, close: false, edges: false });
+  assert.deepEqual(barFor('borderless'), { drag: true, close: true, edges: true });
+  assert.deepEqual(barFor('fullscreen'), { drag: false, close: true, edges: false });
+});
+
+test('resize edges: eight, a cursor each, never by touch', () => {
+  assert.equal(RESIZE_EDGES.length, 8);
+  assert.equal(new Set(RESIZE_EDGES.map((e) => e.dir)).size, 8);
+  const cursor = Object.fromEntries(RESIZE_EDGES.map((e) => [e.dir, e.cursor]));
+  assert.equal(cursor.North, 'ns-resize');
+  assert.equal(cursor.West, 'ew-resize');
+  assert.equal(cursor.NorthEast, 'nesw-resize');
+  assert.equal(cursor.SouthEast, 'nwse-resize');
+  assert.equal(resizeStarts('mouse', 0), true);
+  assert.equal(resizeStarts('mouse', 2), false, 'a right click');
+  assert.equal(resizeStarts('pen', 0), true);
+  assert.equal(resizeStarts('touch', 0), false, 'a touch screen is unaffected');
+  const edges = readFileSync(new URL('../src/components/telemetry/display/ResizeEdges.svelte', import.meta.url), 'utf8');
+  assert.match(edges, /if \(!resizeStarts\(e\.pointerType, e\.button\)\) return;/);
+  assert.match(edges, /aria-hidden="true"/);
+  const root = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  assert.match(root, /\{#if shows\.edges\}<ResizeEdges onresize=\{\(d\) => void startResizing\(d\)\} \/>\{\/if\}/);
 });
 
 test('the display lays Missions and Session out wide; the main window keeps its layout', () => {
