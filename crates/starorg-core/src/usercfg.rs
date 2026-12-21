@@ -12,9 +12,9 @@
 //!
 //! **Managed lines.** The same rules hold for every line we own ([`ManagedLine`]): the
 //! language line ([`LANGUAGE`]) and the opt-in live telemetry lines ([`TELEMETRY`],
-//! [`TELEMETRY_TRIGGERS`], see [`crate::telemetry`]). Each line has its own ledger per real
-//! file (`data/cfg/<hash>.json` for the language, `data/cfg/<hash>.<key>.json` for the
-//! others), so undoing one never touches another. All of them share the per-file lock
+//! [`TELEMETRY_TRIGGERS`], [`TELEMETRY_DISPLAYINFO`], see [`crate::telemetry`]). Each line
+//! has its own ledger per real file (`data/cfg/<hash>.json` for the language,
+//! `data/cfg/<hash>.<key>.json` for the others), so undoing one never touches another. All of them share the per-file lock
 //! ([`lock_path`]) because they edit the same file.
 
 use crate::appdirs::AppDirs;
@@ -67,6 +67,16 @@ pub const TELEMETRY_TRIGGERS: ManagedLine = ManagedLine {
     accepts: &["1", "true"],
     line: "server.game.telemetry.trigger.actions.enabled = 1",
     key: Some("telemetry-triggers"),
+};
+
+/// Adds the game's own debug values (client fps, frame and GPU time, shard) to every telemetry
+/// frame. Written whenever [`TELEMETRY`] is ours too (no opt-in of its own: it only adds
+/// values to frames the user already chose to read); released with it.
+pub const TELEMETRY_DISPLAYINFO: ManagedLine = ManagedLine {
+    name: "server.game.telemetry.debug.displayinfo",
+    accepts: &["1", "true"],
+    line: "server.game.telemetry.debug.displayinfo = 1",
+    key: Some("telemetry-displayinfo"),
 };
 
 /// One physical line, split into content and ending.
@@ -551,7 +561,12 @@ pub fn release_line(
 }
 
 /// Every line we manage; they share one file, one lock and the "we created it" fact.
-const MANAGED: [&ManagedLine; 3] = [&LANGUAGE, &TELEMETRY, &TELEMETRY_TRIGGERS];
+const MANAGED: [&ManagedLine; 4] = [
+    &LANGUAGE,
+    &TELEMETRY,
+    &TELEMETRY_TRIGGERS,
+    &TELEMETRY_DISPLAYINFO,
+];
 
 /// The file `from` created outlives `from`'s line (another managed line is still in it):
 /// pass the fact on to the ledgers still there, so whichever line goes last removes the
