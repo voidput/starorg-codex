@@ -21,6 +21,7 @@ mod diag;
 pub mod dialogs;
 mod first_seen;
 pub mod jobfeed;
+mod lan;
 mod loot;
 mod memory;
 mod patch_repos;
@@ -659,6 +660,14 @@ impl RealBackend {
             cfg.ctx.dirs.config.join("starorg-tokens"),
         ));
         telemetry.set_relay_tap(relay.tap());
+        // LAN view (crate::lan): the device list beside config.toml, the one secret in the
+        // keyring. Neither is read in a build without LAN view.
+        telemetry.lan().set_store(
+            Some(cfg.ctx.dirs.config.join("lan-devices.json")),
+            Arc::new(crate::tokens::KeyringOrFile::new(
+                cfg.ctx.dirs.config.join("starorg-tokens"),
+            )),
+        );
         Self {
             cfg,
             mem: Mutex::new(Mem::default()),

@@ -11,6 +11,7 @@ import type { DevCommandMap } from './dev';
 import type { AssetCommandMap } from './assets';
 import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
 import type { RelayCommandMap, RelayEvent } from './relay';
+import type { LanCommandMap, LanEvent } from './lan';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
@@ -25,9 +26,11 @@ const DISPLAY_EVENT = 'telemetry-display';
 const RELAY_EVENT = 'relay';
 /** Event name of "a join link is waiting" (relay.ts has it too). */
 const RELAY_LINK_EVENT = 'relay-link';
+/** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
+const LAN_EVENT = 'lan';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -352,6 +355,14 @@ export const COMMANDS = [
   'relay_accept_join',
   'relay_pending_link',
   'relay_dismiss_link',
+  'lan_status',
+  'lan_configure',
+  'lan_pair_begin',
+  'lan_pair_cancel',
+  'lan_pair_decide',
+  'lan_device_update',
+  'lan_device_remove',
+  'lan_devices_clear',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -360,7 +371,8 @@ const _allListed: _Missing extends never ? true : _Missing = true;
 void _allListed;
 
 export interface Transport {
-  readonly kind: 'tauri' | 'mock';
+  /** `remote`: LAN view's paired page (lib/remote/transport.ts), read-only views over signed HTTP. */
+  readonly kind: 'tauri' | 'mock' | 'remote';
   call<K extends Command>(cmd: K, args: Args<K>): Promise<Result<K>>;
   /** Subscribe to job progress; returns the unsubscribe function. */
   onJob(cb: (p: T.JobProgress) => void): Promise<() => void>;
@@ -376,6 +388,8 @@ export interface Transport {
   onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
   /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
   onRelayLink(cb: () => void): Promise<() => void>;
+  /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
+  onLan(cb: (e: LanEvent) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -431,6 +445,9 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onRelayLink(cb) {
       return listen<null>(RELAY_LINK_EVENT, () => cb());
+    },
+    async onLan(cb) {
+      return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
     },
   };
 }
@@ -629,4 +646,6 @@ export const api = {
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
   /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
+  /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
+  onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
 };

@@ -24,5 +24,15 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // One local bundle read from disk by the webview (no network): ~150 kB gzip is fine.
     chunkSizeWarningLimit: 800,
+    // Two entries: the app's window, and LAN view's paired page (remote.html). The PC serves
+    // the paired page's files by exact route from this manifest (src-tauri/src/lan/assets.rs),
+    // so the window's own chunks are never served to a device.
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        remote: fileURLToPath(new URL('./remote.html', import.meta.url)),
+      },
+    },
+    manifest: 'remote-manifest.json',
   },
 });
