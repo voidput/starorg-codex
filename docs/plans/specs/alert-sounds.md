@@ -29,7 +29,12 @@ with In app + sound):
    the master). **Mute** (also a quick button on the Live telemetry page and the display
    window bar) and **Critical alerts only**. Both silence sound only: toasts and the Alerts
    panel are unchanged. Output runs through a limiter (a WebAudio compressor in front of the
-   speakers) so nothing clips; one alert plays at a time and a critical one cuts in.
+   speakers) so nothing clips; one alert plays at a time and a critical one cuts in. The queue
+   holds the next alert back for the sound's real length (an own file's decoded length, not a
+   guess), and `stopAll` (Mute, a critical cutting in) stops every source still sounding, a
+   file still loading or decoding (it never starts) and a callout still waiting for its turn.
+   The quick Mute is its own command (`telemetry_alerts_mute`): it changes that switch alone,
+   from what is saved, so a window's older copy of the settings never overwrites a newer edit.
 3. **Own sound files.** WAV, Ogg (Vorbis or Opus) or MP3, picked with the app's own file
    dialog (the Rust side opens it; the webview never sees a path). Each file is checked and
    copied into the app's data folder; only that copy is ever played.
@@ -95,9 +100,22 @@ refused whole on save. A rule removed from the rules file keeps its key harmless
 
 - **Caps:** 2 MiB per file, 10 s, 32 files, names up to 60 characters.
 - **Checks:** the format is sniffed from the bytes (RIFF/WAVE, OggS with Vorbis or Opus,
-  MP3 frames after an optional ID3v2 tag), never from the extension; the length is read from
-  the header (WAV data size, Ogg's last granule, MP3 frame count). Anything else is refused
-  with a plain reason.
+  MP3 frames after an optional ID3v2 tag), never from the extension; the length is read the
+  way a decoder reads it: WAV from the data size over sample rate and block size (PCM, float
+  or extensible only; a byte rate that disagrees is refused), Ogg from the last page's granule
+  (positions that go back are refused; the arithmetic is 128-bit, so a made-up granule
+  neither panics nor wraps), MP3 by counting every frame, back to back to the end of the file
+  (an ID3v1 tag may close it; any gap is refused, since a decoder would skip it and find more
+  frames). A length of 0 is refused. Anything else is refused with a plain reason.
+- **The decoded length binds.** Headers are a first check: an Ogg stream's granules can say
+  anything. The webview refuses a decoded sound longer than 10 s (+0.5 s decoder slack; its
+  tone plays instead, with the note) and stops every own sound at 10 s anyway. Not verified:
+  a hostile Ogg of many minutes would still be decoded once (memory for that one decode)
+  before it is refused; it is never cached or played.
+- **Concurrency.** Import, rename and delete hold one lock around reading and writing
+  `library.json`, so two at once never lose an entry. Import opens regular files only (a pipe
+  picked in the dialog is refused, not waited on). The app log records an import's size and
+  length, never its name (a file name may carry a person's name).
 - **Id:** the first 16 hex characters of the SHA-256; the same file twice is refused. The
   index (`library.json`) keeps name, format, size, length and checksum; the checksum is checked
   again on every read.
@@ -117,7 +135,7 @@ cannot play sounds. A file that does not decode plays its severity tone instead.
 
 Offered for every Game.log event kind that **no alert rule watches** (`EVENT_SOUND_KINDS`; a
 test fails when a new kind is added without a decision): game started (`log_started`), back at
-the main menu (`session_leave`), entered a system (`session_system`), disconnected
+the main menu (`session_leave`), loading screen closed (`session_system`), disconnected
 (`session_disconnect`), a ship nearby (`nearby_ship`), quantum route set (`qt_route`), vehicle
 released (`vehicle_released`), vehicle destroyed (`vehicle_destroyed`), spawned (`spawned`),
 respawned (`respawned`). Kinds a rule watches (refinery done, quantum arrival, joins, deaths,
@@ -125,25 +143,37 @@ respawned (`respawned`). Kinds a rule watches (refinery done, quantum arrival, j
 are not events today (the Missions view is state); they are not offered.
 
 Guards: only with In app + sound and a chosen sound; an event older than 30 s plays nothing
-(the stream's start and a Game.log read from its start replay old lines); one kind at most once
-a second. They travel as `sound_only` alerts (`event:<kind>`) through the existing alert path,
+(the stream's start and a Game.log read from its start replay old lines), and neither does a
+line without a time (its age is unknown; stricter than the event rules' guard); one kind at
+most once a second. They travel as `sound_only` alerts (`event:<kind>`) through the existing alert path,
 so no sink changes: they are never toasted, listed in the Alerts panel or served by the bridge
 (the relay does not carry alerts).
 
 ## Who plays (single owner)
 
-`soundOwner(displaySetting, displayOpen)`: the **display window** when "Play sounds in the
-display window" is on and the display window is open; otherwise the **main window**. Never
-both. The main window follows the display's open state (the existing display events); the
-display reads the setting every 5 s and on focus. Toasts stay in the main window always. This
-adds no background work: alerts are still checked only while a stream runs.
+`playsHere(displaySetting, inDisplay, displayOpen)` (over `soundOwner`): the **display
+window** when "Play sounds in the display window" is on and the display window is open;
+otherwise the **main window**. Never both. The main window follows the display's open state
+(the existing display events). Both windows read the alert settings again the moment either
+changes them: `telemetry_alerts_configure`, `telemetry_alerts_mute` and
+`telemetry_sound_delete` emit `telemetry-alerts` (payload: the window label), so the owner and
+Mute agree at once; there is no polling. Before the settings are read the main window plays
+(full volume, the plan the alert carries). Toasts stay in the main window always. This adds no
+background work: alerts are still checked only while a stream runs, and the event costs
+nothing while nothing changes.
+
+The display's audio starts only after a tap (browsers). While the display owns playback and
+its audio has not started, its bar shows **Tap to turn on sound** in place of Mute, so alerts
+are never silently lost without a visible reason.
 
 ## UI
 
 Native inputs only (select, range, switch, buttons): keyboard and screen readers work; 44 px
 targets on touch screens (`pointer: coarse`) and in the display bar; light and dark checked
 with the render scripts (`render-screens.cjs settings-telemetry-sounds`,
-`render-display.cjs sound` and `main`).
+`render-display.cjs sound` and `main`). The quick Mute button's name says what it does
+(**Mute sounds** / **Unmute sounds**, icon for the state, no `aria-pressed` on top of a
+changing name); every select, Test and Default is 44 px under `pointer: coarse`.
 
 ## Remote stage (later; not in this change)
 
@@ -157,6 +187,19 @@ What a paired LAN device needs on top of this, and nothing else:
    alert's `plan`.
 3. **Tap to enable**: sound stays off on the device until it is tapped (browsers need a
    gesture; the device also defaults to off).
+
+Details that stage must settle, written here so they are not rediscovered:
+
+- **A plan even when the PC is silent.** Today `deliver()` sends `plan: null` unless the PC's
+  own Notifications choice is In app + sound, so a device with its own sound on would stay
+  silent whenever the PC is on In app. Decision for that stage: resolve the plan whenever
+  notifications are not Off and send a separate `pc_sound` flag (the PC's own gate), which the
+  PC's windows use and a device ignores. Not done here: it changes the alert payload for no
+  user of this stage.
+- **The route's answer:** the bytes with the library's `mime` (`audio/wav`, `audio/ogg`,
+  `audio/mpeg`) as Content-Type, cacheable by id (the id is the content's SHA-256 prefix, so
+  a cached copy never goes stale). A 404 (deleted since the alert) makes the device play the
+  plan's `fallback_tone`, as a decode failure does here.
 
 **Privacy note for that stage:** the sound files a user adds would then go to their own paired
 devices on their LAN (only on request, by id, authenticated); spoken text is the alert text
