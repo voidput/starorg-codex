@@ -1764,6 +1764,30 @@ export interface BlueprintRow {
   earn: BlueprintEarn[];
   /** Channels whose build's contracts were read for it: elsewhere its missions are not known (name rows: none). */
   earn_read: string[];
+  /** When it was added to the game; null = not known (name rows: always). */
+  added: AddedIn | null;
+}
+
+/** Where an `AddedIn` comes from: the published first-seen index, or this install's own record. */
+export type AddedOrigin = 'index' | 'local';
+
+/** When a blueprint or a mission was added to the game (spec first-seen-version). App views only. */
+export interface AddedIn {
+  /** Short game version for the headline (`5.0`); with `at_or_before`, the version it was there in or before. */
+  version: string;
+  /** First build it was seen in (`5.0.100.1`). */
+  build: string;
+  /** Already in the oldest build known: only "`version` or earlier". */
+  at_or_before: boolean;
+  /** First LIVE build with it, when known (never with `at_or_before`, nor when a build between the first sighting and it has no channel). */
+  live: string | null;
+  /** Not on a LIVE build yet (PTU and other test channels only so far). */
+  ptu_only: boolean;
+  /** Gone since: the first build without it, or `after <build>` (its last build) when the builds after that one were not published for it. A mission: only when all its contracts are gone. */
+  removed: string | null;
+  /** Earlier builds were not published for it: it may date from this build on. */
+  earlier: string | null;
+  origin: AddedOrigin;
 }
 
 /** A mission (the contracts sharing one title) that can award blueprints. */
@@ -1786,6 +1810,8 @@ export interface BlueprintMission {
   requires: string | null;
   /** Contracts with this title. */
   contracts: number;
+  /** When the first of its contracts was added; null = not known. */
+  added: AddedIn | null;
   /** Every reputation change on success, one per faction in the MISSION DETAILS order: gains (guilds first), then losses with rival factions. */
   rep_changes: BlueprintRepChange[];
 }
@@ -1826,6 +1852,8 @@ export interface BlueprintFinder {
   rows: BlueprintRow[];
   /** Every mission the rows' `earn` names, each once (rows refer to them by index). */
   missions: BlueprintMission[];
+  /** A download of the first-seen index is in flight: ask again shortly for fresher "Added in" (spec first-seen-version). */
+  added_refreshing: boolean;
 }
 
 export interface ImportRequest {

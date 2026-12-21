@@ -155,7 +155,7 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
         key ??= `name:${norm}`;
         let i = byKey.get(key);
         if (i === undefined) {
-          rows.push({ key, name: b.name, record: null, kind: 'other', type_label: null, class: null, manufacturer: null, manufacturer_name: null, size: null, grade: null, channels: [], candidates: [], owners: [], maybe: [], earn: [], earn_read: [] });
+          rows.push({ key, name: b.name, record: null, kind: 'other', type_label: null, class: null, manufacturer: null, manufacturer_name: null, size: null, grade: null, channels: [], candidates: [], owners: [], maybe: [], earn: [], earn_read: [], added: null });
           byKey.set(key, (i = rows.length - 1));
         }
         for (const c of candidates) if (!rows[i]!.candidates.includes(c)) rows[i]!.candidates.push(c);
@@ -185,7 +185,7 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
   const outChars = [...chars.values()].sort(
     (a, b) => Number(a.id === UNATTRIBUTED) - Number(b.id === UNATTRIBUTED) || byte(a.name.toLowerCase(), b.name.toLowerCase()) || byte(a.id, b.id),
   );
-  return { channels: outChans, characters: outChars, rows, missions };
+  return { channels: outChans, characters: outChars, rows, missions, added_refreshing: false };
 }
 
 const nullFirst = (a: string | null, b: string | null) => (a === null ? (b === null ? 0 : -1) : b === null ? 1 : byte(a, b));
