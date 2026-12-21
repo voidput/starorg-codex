@@ -253,12 +253,25 @@ pub async fn run_dial(
         }
         let passes = dialer.passphrases();
         let mut failed: Option<LinkStatus> = None;
-        for t in dialer.targets() {
-            let Ok(addr) = LoopbackAddr::new(&t.host, t.port) else {
-                continue;
-            };
+        // Connect to every candidate at once, then go through them in order: a refused
+        // connection can take a second or two on Windows, so one after another would keep a
+        // waiting page on "connecting" for many seconds. A plain connection sends nothing.
+        let dials: Vec<_> = dialer
+            .targets()
+            .into_iter()
+            .filter_map(|t| {
+                let addr = LoopbackAddr::new(&t.host, t.port).ok()?;
+                let c = tokio::spawn(TelemetryClient::connect(schema.clone(), addr));
+                Some((t, addr, c))
+            })
+            .collect();
+        for (t, addr, connecting) in dials {
             dialer.dialling(&t);
-            let client = match TelemetryClient::connect(schema.clone(), addr).await {
+            let connected = match connecting.await {
+                Ok(r) => r,
+                Err(_) => continue,
+            };
+            let client = match connected {
                 Ok(c) => c,
                 Err(e) => {
                     if t.proven && !e.game_gone() {
