@@ -6,6 +6,9 @@ const BASE = (process.env.BASE_URL || 'http://127.0.0.1:4317/') + '';
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 require('fs').mkdirSync(OUT, { recursive: true });
 
+// Settings opens on its first category; the update card lives under Online and privacy.
+const openOnline = (p) => p.locator('[data-cat="online"]').click();
+
 /** Scroll <main> (not the document) so Settings -> Network is at the top. */
 const toNetwork = () => {
   const m = document.getElementById('main');
@@ -179,24 +182,29 @@ const shots = [
   ['home-update-available', 'home', async (p) => p.getByText('StarOrg Codex 0.2.0 is available').waitFor(), '&update=available'],
   ['home-update-notes', 'home', async (p) => p.getByText('core: keep the user.cfg order when re-applying').waitFor(), '&update=available&notes=1'],
   ['settings-updates', 'settings', async (p) => {
+    await openOnline(p);
     await p.getByText('0.2.0 is available (this is 0.1.0).').waitFor();
     await p.evaluate(toNetwork);
   }, '&update=available'],
   ['settings-updates-store', 'settings', async (p) => {
+    await openOnline(p);
     await p.getByText('Updates come from the Microsoft Store.').waitFor();
     await p.evaluate(toNetwork);
   }, '&update=store'],
   // Store build, the Store said an update is waiting: banner and Settings line, no version.
   ['home-update-store', 'home', async (p) => p.getByText('An update is waiting in the Microsoft Store.').first().waitFor(), '&update=store-waiting'],
   ['settings-updates-store-waiting', 'settings', async (p) => {
+    await openOnline(p);
     await p.getByRole('button', { name: 'Open Microsoft Store' }).first().waitFor();
     await p.evaluate(toNetwork);
   }, '&update=store-waiting'],
   ['settings-updates-failed', 'settings', async (p) => {
+    await openOnline(p);
     await p.getByText(/^Can't see releases for someone\/private-fork/).waitFor();
     await p.evaluate(toNetwork);
   }, '&update=failed'],
   ['settings-updates-off', 'settings', async (p) => {
+    await openOnline(p);
     await p.getByText('Check for updates').waitFor();
     await p.evaluate(toNetwork);
   }],
