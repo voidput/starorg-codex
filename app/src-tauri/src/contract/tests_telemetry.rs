@@ -1044,6 +1044,7 @@ fn ts_mirror_lists_every_variant_and_command() {
             K::CorpseItems,
             K::Spawned,
             K::Respawned,
+            K::RefineryDone,
         ])
     );
     assert_eq!(
@@ -1122,6 +1123,7 @@ fn ts_mirror_lists_every_variant_and_command() {
                 K::Death,
                 K::Ship,
                 K::Arena,
+                K::Refinery,
             ])
         );
     }

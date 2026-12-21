@@ -104,7 +104,7 @@ test('the timeline: highlights from the session, all from the log, every kind la
   assert.ok(all.every((r) => r.auec === null));
   assert.deepEqual(timelineRows('highlights', null, log), []);
   assert.deepEqual(timelineRows('all', v.summary, null), []);
-  const kinds: TimelineKind[] = ['join', 'shard', 'accept', 'end', 'income', 'spend', 'disconnect', 'blueprint', 'death', 'ship', 'arena'];
+  const kinds: TimelineKind[] = ['join', 'shard', 'accept', 'end', 'income', 'spend', 'disconnect', 'blueprint', 'death', 'ship', 'arena', 'refinery'];
   for (const k of kinds) assert.ok(TIMELINE_VIEW[k].label.length > 0, k);
 });
 

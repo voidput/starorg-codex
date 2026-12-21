@@ -54,7 +54,11 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 - [ ] Package D: long-term totals, ships flown, the away view ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Owner: answer the spec's three open questions (tab rename, shard instance hash, `usage.json` switch) ([#103](https://github.com/voidput/starorg-codex/pull/103))
 
+Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
+
+- [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
+
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
-- [ ] Owner: answer the spec's open questions (same faction twice: sum or larger; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))
+- [ ] Owner: answer the spec's open questions (same faction twice: read the reputation scope; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))
 - [ ] Owner: check a guild-hall contract and a rival-loss contract in game with an applied LIVE file ([#107](https://github.com/voidput/starorg-codex/pull/107))

@@ -1073,6 +1073,7 @@ const EVENT_TONE: Partial<Record<GameLogEventKind, StatusTone>> = {
   qt_arrived: 'info',
   qt_route: 'info',
   zone: 'info',
+  refinery_done: 'success',
 };
 
 /** The tone of an event's badge. */
@@ -1100,6 +1101,7 @@ const EVENT_LABEL: Record<GameLogEventKind, string> = {
   corpse_items: 'Corpse',
   spawned: 'Spawn',
   respawned: 'Respawn',
+  refinery_done: 'Refinery',
 };
 
 export function eventLabel(kind: GameLogEventKind): string {
@@ -1127,12 +1129,13 @@ export function groupPeople(people: readonly GameLogPerson[] | null | undefined)
   return RELATION_ORDER.map((r) => ({ relation: r, title: RELATION_TITLE[r], people: people.filter((p) => p.relation === r) })).filter((g) => g.people.length > 0);
 }
 
-/** One line on where you are: system, the route's start location, zone. */
+/** One line on where you are: system, the route's start location, the ATC you last hailed (labelled as from the log), zone. */
 export function whereText(v: GameLogView): string {
   const s = v.signals;
   const parts: string[] = [];
   if (v.session.system) parts.push(v.session.system);
   if (s.location && s.location !== v.session.system) parts.push(s.location);
+  if (s.atc?.name) parts.push(`near ${s.atc.name} (ATC, from Game.log)`);
   if (s.zone) parts.push(s.zone.text);
   else if (s.armistice) parts.push('Armistice zone');
   return parts.length ? parts.join(' · ') : 'Not known yet';
