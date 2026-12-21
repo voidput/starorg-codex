@@ -101,12 +101,48 @@ impl GameSource for TestSource {
     }
 }
 
+/// `.2`: a first-seen index served from memory (counts its requests); `None` = none.
 #[derive(Clone, Default)]
-struct TestSources(u64, Arc<std::sync::atomic::AtomicUsize>);
+struct TestSources(
+    u64,
+    Arc<std::sync::atomic::AtomicUsize>,
+    Option<Arc<IndexServer>>,
+);
 
 impl SourceFactory for TestSources {
     fn source(&self, _: &AppDirs) -> Result<Box<dyn GameSource>, String> {
         Ok(Box::new(TestSource(self.0, self.1.clone())))
+    }
+
+    fn first_seen_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::first_seen::IndexTransport + Send>> {
+        self.2.clone().map(|s| {
+            Box::new(IndexHandle(s)) as Box<dyn starorg_core::first_seen::IndexTransport + Send>
+        })
+    }
+}
+
+/// A synthetic first-seen index in memory: the test blueprint added in 5.0.
+#[derive(Default)]
+struct IndexServer {
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+const FIRST_SEEN: &str = r#"{"_schema": "first-seen@1", "builds": [
+  {"build": "4.10.100.1", "version": "4.10", "channel": "LIVE", "patch": null},
+  {"build": "5.0.100.2", "version": "5.0", "channel": "LIVE", "patch": null}],
+  "kinds": {"blueprints": {"builds": [0, 1], "baseline": 0, "entries": {"bp-fake-rifle": [1, 1]}}}}"#;
+
+/// The transport the backend gets: a handle on the shared [`IndexServer`].
+struct IndexHandle(Arc<IndexServer>);
+
+impl starorg_core::first_seen::IndexTransport for IndexHandle {
+    fn index(&self, _max: u64) -> Result<Vec<u8>, SourceError> {
+        self.0
+            .asked
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(FIRST_SEEN.as_bytes().to_vec())
     }
 }
 
@@ -746,7 +782,7 @@ fn concurrent_plan_setup_waits_for_the_running_read() {
     if elevated() {
         return;
     }
-    let src = TestSources(400, Arc::default());
+    let src = TestSources(400, Arc::default(), None);
     let f = Arc::new(Fake::with("http://127.0.0.1:9", src.clone()));
     let req = {
         let id = f.install_id();
@@ -1977,6 +2013,73 @@ fn prebuilt_game_data_is_on_by_default_and_its_switch_is_shared_through_config_t
     assert!(f.backend.save_settings(on).unwrap().data.prebuilt_dumps);
     let cfg = starorg_core::config::Config::load(&f.dirs).unwrap();
     assert!(starorg_core::config::prebuilt_dumps(&cfg));
+}
+
+/// "Added in" (spec first-seen-version): with the prebuilt game data switch off the index is
+/// neither requested nor used, even when a copy is cached; on, it is downloaded in the
+/// background and the finder says so until it lands, then answers from it.
+#[test]
+fn first_seen_index_follows_the_prebuilt_switch() {
+    if elevated() {
+        return;
+    }
+    let server = Arc::new(IndexServer::default());
+    let f = Fake::with(
+        "http://127.0.0.1:9",
+        TestSources(0, Arc::default(), Some(server.clone())),
+    );
+    f.setup_live();
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let mut s = f.backend.get_settings().unwrap();
+    s.data.prebuilt_dumps = false;
+    f.backend.save_settings(s).unwrap();
+    // A good copy in the cache from before the switch went off.
+    let cached = f.dirs.cache.join("first-seen").join("first-seen.json");
+    std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    std::fs::write(&cached, FIRST_SEEN).unwrap();
+    let ask = || {
+        f.backend
+            .blueprint_finder(BlueprintFinderRequest {
+                install: f.live().install,
+                channels: vec!["LIVE".into()],
+            })
+            .unwrap()
+    };
+    let rifle = |b: &BlueprintFinder| {
+        b.rows
+            .iter()
+            .find(|r| r.name == "Fake Rifle Kestrel")
+            .and_then(|r| r.added.clone())
+    };
+    let off = ask();
+    assert!(!off.added_refreshing);
+    assert_eq!(server.asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(
+        rifle(&off).unwrap().origin,
+        AddedOrigin::Local,
+        "cached copy unused"
+    );
+
+    let mut s = f.backend.get_settings().unwrap();
+    s.data.prebuilt_dumps = true;
+    f.backend.save_settings(s).unwrap();
+    // Cached copy present but never checked: the first call starts a background refresh.
+    let first = ask();
+    assert_eq!(rifle(&first).unwrap().origin, AddedOrigin::Index);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while ask().added_refreshing {
+        assert!(std::time::Instant::now() < deadline, "refresh never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(server.asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let on = ask();
+    assert!(!on.added_refreshing);
+    let a = rifle(&on).unwrap();
+    assert_eq!((a.version.as_str(), a.at_or_before), ("5.0", false));
+    // Checked a moment ago: not asked again.
+    assert_eq!(server.asked.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
 struct NoWorker;

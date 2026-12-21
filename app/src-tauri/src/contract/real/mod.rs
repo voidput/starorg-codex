@@ -3593,10 +3593,10 @@ impl Backend for RealBackend {
                     .map(|ch| self.finder_input(&f, ch, single || self.is_listed(&f, ch)))
             })
             .collect::<CmdResult<Vec<_>>>()?;
-        Ok(crate::contract::finder::contract(
-            bp_finder::build(&inputs),
-            &self.first_seen(),
-        ))
+        let mut out =
+            crate::contract::finder::contract(bp_finder::build(&inputs), &self.first_seen());
+        out.added_refreshing = self.first_seen_refreshing();
+        Ok(out)
     }
 
     fn import_smart_citizen(&self, req: ImportRequest) -> CmdResult<ImportReport> {

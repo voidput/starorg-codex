@@ -2,9 +2,11 @@
 //! index and this install's own record, merged by `starorg_core::first_seen`.
 //!
 //! - The index is downloaded only while Settings -> Game -> "Download prebuilt game data" is
-//!   on (`[data] prebuilt_dumps`, the same switch as the prebuilt datasets): at most once a
-//!   day (an hour after a failure), in the background, never while a screen waits. Off: it
-//!   is neither fetched nor used, and the cached copy stays where it is.
+//!   on (`[data] prebuilt_dumps`, the same switch as the prebuilt datasets): about once a
+//!   day (an hour after a failure), in the background, never while a screen waits. While it
+//!   runs the finder answer says so (`added_refreshing`) and the page asks again shortly, so
+//!   a new copy shows without leaving the page. Off: it is neither fetched nor used, and the
+//!   cached copy stays where it is.
 //! - The local record is written whenever this app reads a build's game data, once per build
 //!   and channel per run. It stays on this computer.
 
@@ -58,6 +60,12 @@ impl RealBackend {
             },
             local: Local::load(&first_seen::local_path(self.dirs())),
         }
+    }
+
+    /// A download of the index is in flight (the page asks again shortly: the answer it has
+    /// was built without it).
+    pub(super) fn first_seen_refreshing(&self) -> bool {
+        self.first_seen.refreshing.load(Ordering::Acquire)
     }
 
     fn first_seen_refresh(&self) {

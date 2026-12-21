@@ -1775,15 +1775,15 @@ export type AddedOrigin = 'index' | 'local';
 export interface AddedIn {
   /** Short game version for the headline (`5.0`); with `at_or_before`, the version it was there in or before. */
   version: string;
-  /** First build it was seen in (`5.0.203.55743`). */
+  /** First build it was seen in (`5.0.100.1`). */
   build: string;
   /** Already in the oldest build known: only "`version` or earlier". */
   at_or_before: boolean;
-  /** First LIVE build with it, when known. */
+  /** First LIVE build with it, when known (never with `at_or_before`, nor when a build between the first sighting and it has no channel). */
   live: string | null;
   /** Not on a LIVE build yet (PTU and other test channels only so far). */
   ptu_only: boolean;
-  /** Gone since: the first build without it. */
+  /** Gone since: the first build without it, or `after <build>` (its last build) when the builds after that one were not published for it. A mission: only when all its contracts are gone. */
   removed: string | null;
   /** Earlier builds were not published for it: it may date from this build on. */
   earlier: string | null;
@@ -1852,6 +1852,8 @@ export interface BlueprintFinder {
   rows: BlueprintRow[];
   /** Every mission the rows' `earn` names, each once (rows refer to them by index). */
   missions: BlueprintMission[];
+  /** A download of the first-seen index is in flight: ask again shortly for fresher "Added in" (spec first-seen-version). */
+  added_refreshing: boolean;
 }
 
 export interface ImportRequest {

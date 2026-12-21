@@ -1968,15 +1968,18 @@ pub struct AddedIn {
     /// Short game version for the headline (`5.0`); with `at_or_before`, the version it was
     /// there in or before.
     pub version: String,
-    /// First build it was seen in (`5.0.203.55743`).
+    /// First build it was seen in (`5.0.100.1`).
     pub build: String,
     /// Already in the oldest build known: only "`version` or earlier".
     pub at_or_before: bool,
-    /// First LIVE build with it, when known.
+    /// First LIVE build with it, when known (never with `at_or_before`, nor when a build
+    /// between the first sighting and it has no channel).
     pub live: Option<String>,
     /// Not on a LIVE build yet (PTU and other test channels only so far).
     pub ptu_only: bool,
-    /// Gone since: the first build without it.
+    /// Gone since: the first build without it, or `after <build>` (its last build) when the
+    /// builds after that one were not published for it. A mission: only when all its
+    /// contracts are gone.
     pub removed: Option<String>,
     /// Earlier builds were not published for it: it may date from this build on.
     pub earlier: Option<String>,
@@ -2062,6 +2065,9 @@ pub struct BlueprintFinder {
     pub rows: Vec<BlueprintRow>,
     /// Every mission the rows' `earn` names, each once (rows refer to them by index).
     pub missions: Vec<BlueprintMission>,
+    /// A download of the first-seen index is in flight: ask again shortly for fresher
+    /// "Added in" (spec first-seen-version).
+    pub added_refreshing: bool,
 }
 
 // ---------------------------------------------------------------------------------------

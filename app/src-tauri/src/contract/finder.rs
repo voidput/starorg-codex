@@ -142,6 +142,7 @@ pub fn contract(f: finder::Finder, fs: &FirstSeen) -> BlueprintFinder {
             })
             .collect(),
         missions: f.missions.into_iter().map(|m| mission(m, fs)).collect(),
+        added_refreshing: false,
     }
 }
 

@@ -491,11 +491,15 @@ pub fn first_seen() -> starorg_core::first_seen::FirstSeen {
     };
     let all: Vec<String> = (0..ITEMS.len()).map(bp_id).collect();
     let mk1 = bp_id(bp_index("Synthetic Rifle Mk1"));
-    local.record(
-        Kind::Blueprints,
-        &build("5.0.111.3", "5.0", "LIVE"),
-        all.iter().map(String::as_str).filter(|i| *i != mk1),
-    );
+    // Two LIVE builds without it (a build change: the record is past its baseline), then
+    // the PTU build with it.
+    for b in ["5.0.111.3", "5.0.112.4"] {
+        local.record(
+            Kind::Blueprints,
+            &build(b, "5.0", "LIVE"),
+            all.iter().map(String::as_str).filter(|i| *i != mk1),
+        );
+    }
     local.record(
         Kind::Blueprints,
         &build("5.2.130.5", "5.2", "PTU"),
