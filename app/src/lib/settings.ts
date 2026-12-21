@@ -213,17 +213,25 @@ export function categoryOfSection(id: string | null | undefined): SettingsCat | 
   );
 }
 
-/** The rail child a section anchor or index entry belongs to (`{cat, child}`), for the highlight; null when unknown. */
-export function childOfAnchor(id: string | null | undefined): { cat: SettingsCat; child: string } | null {
-  if (!id) return null;
-  for (const c of SETTINGS_CATEGORIES) {
-    const ch = c.children.find((x) => x.anchor === id);
-    if (ch) return { cat: c.id, child: ch.id };
+/**
+ * The element ids `revealSetting` tries, in order: `anchor`, then what stands in for it when it
+ * is not shown (an index entry's or a rail child's fallback, followed on). Search results pass
+ * the entry's `anchor`, not its id: an entry id can equal another element's id (the entry
+ * "telemetry" points at its on switch, while `id="telemetry"` is the Connection card).
+ */
+export function revealChain(anchor: string): string[] {
+  const out: string[] = [];
+  let cur: string | undefined = anchor;
+  while (cur && !out.includes(cur) && out.length < 6) {
+    out.push(cur);
+    const entry = SETTINGS_INDEX.find((e) => e.id === cur || e.anchor === cur);
+    if (entry && entry.anchor !== cur) {
+      cur = entry.anchor;
+      continue;
+    }
+    cur = entry?.fallback ?? SETTINGS_CATEGORIES.flatMap((c) => c.children).find((ch) => ch.anchor === cur)?.fallback;
   }
-  const e = SETTINGS_INDEX.find((x) => x.anchor === id || x.id === id);
-  if (!e) return null;
-  const ch = SETTINGS_CATEGORIES.find((c) => c.id === e.cat)?.children.find((x) => x.label === e.sec);
-  return ch ? { cat: e.cat, child: ch.id } : null;
+  return out;
 }
 
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');

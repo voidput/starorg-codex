@@ -22,7 +22,7 @@ Three parts, shipped together on `feat/settings-tree`:
 ## A. The tree
 
 Model: `app/src/lib/settings.ts` (`SETTINGS_CATEGORIES[].children`, `stepTree`,
-`parseTreeState`, `categoryOfSection`, `childOfAnchor`). Rail: `SettingsTree.svelte`. State:
+`parseTreeState`, `categoryOfSection`, `revealChain`). Rail: `SettingsTree.svelte`. State:
 `settingsNav` (`expanded`, persisted; `section`, scroll-spy).
 
 Each category opens one page, as before. Its children are the sections on that page: a click
@@ -55,9 +55,13 @@ Rules:
 - Rail semantics: disclosure navigation, not `role=tree`. A category button has
   `aria-current="page"` when open; a chevron beside it has `aria-expanded` and
   `aria-controls="tree-<cat>"`; a section button has `aria-current="location"` while in view.
-- Keys (`stepTree`): Up/Down across the shown nodes, wrapping; Right expands or steps into the
-  first section; Left collapses or steps back to the category; Home/End; Enter/Space open. One
-  tab stop (roving tabindex). The chevron is not a tab stop; Right/Left do its job.
+- Tab order: every shown node is a tab stop (category, its chevron, its sections), as plain
+  disclosure navigation. No roving tabindex: without a composite role, assistive tech stays in
+  browse mode and would not announce arrow keys, and a roving stop can end up on a section
+  hidden in the narrow layout (no tab stop left in the rail).
+- Extra keys (`stepTree`), on top of Tab: Up/Down across the shown nodes, wrapping; Right
+  expands or steps into the first section; Left collapses or steps back to the category;
+  Home/End; Enter/Space open.
 - Expanded categories are kept in `localStorage` `starorg:settings-tree` (a JSON array), read
   when `settingsNav` is created, so the first paint is right. Default: Game only. Opening a
   category expands it; only its chevron collapses it. Junk in storage gives the default.
@@ -145,13 +149,15 @@ no longer in `NOT_SERVED`; `/favicon.ico`, `/missions` and `/stats` still answer
   `TelemetryCategory.svelte` at the marked SLOT (a headerless card), with the rail child
   `lan` -> `lan-view` shown only when LAN view is available, and an index entry with
   `sec: 'LAN view'`, `dev: true`.
-- `DisplayApp.svelte` still says "Settings > Advanced > Experimental" in three strings that
-  PR #115 rewrites; whichever PR merges second changes them to "Settings > Live telemetry".
+- `DisplayApp.svelte`: its three "turn it on" strings now say "Settings > Live telemetry"
+  (Missions: "Settings > Live telemetry > Data and recording"). PR #115 rewrites the same
+  lines; when it merges second, keep the new location in its wording.
 
 ## Checks
 
 - Node: `tests/settings.test.ts` (categories, sections, index sections, `categoryOfSection`,
-  `childOfAnchor`, `stepTree`, `parseTreeState`, `telemetrySummary`, telemetry search hits,
+  `revealChain` (a search result lands on its own control, not a card with the same id), every
+  id of the old flat section map, `stepTree`, `parseTreeState`, `telemetrySummary`, telemetry search hits,
   relay section), `tests/telemetryalerts.test.ts` (`NOTIFICATION_MODES`).
 - Rust: `starorg-bridge` (`Reply::html` headers, `/` behind the guard, `Router::routes`),
   `bridge::tests::root_page_is_static_and_lists_routes`.

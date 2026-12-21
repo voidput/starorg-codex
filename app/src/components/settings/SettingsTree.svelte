@@ -1,15 +1,16 @@
 <script lang="ts">
   /**
    * The Settings rail (docs/plans/specs/settings-tree.md): the six categories as a two-level tree
-   * (disclosure navigation, not role=tree: every node is a plain button).
+   * as disclosure navigation (not role=tree): every node is a plain button in the tab order, so
+   * Tab reaches each category, its chevron and its sections, in browse mode too.
    * - A category button opens its page (`aria-current="page"`), with its live summary line.
-   * - A chevron beside it shows or hides its sections (`aria-expanded`, `aria-controls`); the
-   *   expanded set is remembered (`settingsNav.expanded`, localStorage), and opening a category
+   * - A chevron beside it (a tab stop of its own) shows or hides its sections (`aria-expanded`,
+   *   `aria-controls`); the expanded set is remembered (`settingsNav.expanded`, localStorage), and opening a category
    *   expands it. Nothing collapses by itself, so the rail never jumps.
    * - A section button opens its page and scrolls to it; the section in view is marked
    *   `aria-current="location"` (`settingsNav.section`, scroll-spy in SettingsScreen).
-   * Keys (`stepTree`): Up/Down move, Right expands or enters, Left collapses or goes to the
-   * category, Home/End, Enter/Space open. One tab stop (roving tabindex).
+   * Extra keys (`stepTree`), on top of Tab: Up/Down move, Right expands or enters, Left collapses
+   * or goes to the category, Home/End, Enter/Space open.
    * Narrow (under 640 px of the settings area): the categories as a row of chips, and under it
    * a second row with the open category's sections.
    */
@@ -35,14 +36,7 @@
   const ICONS = { game: Gamepad, telemetry: Gauge, look: Palette, online: Globe, storage: Database, advanced: Wrench } as const;
 
   let listEl = $state<HTMLElement | null>(null);
-  /** The node that holds the tab stop: the last one focused, else the open category. */
-  let focusKey = $state<TreeKey | null>(null);
   const relayOn = $derived(relay.available);
-  const tabStop = $derived.by(() => {
-    const k = focusKey ? parseTreeKey(focusKey) : null;
-    if (k && (!k.child || settingsNav.isExpanded(k.cat))) return focusKey;
-    return settingsNav.cat as TreeKey;
-  });
   const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
   const currentChildren = $derived(visibleChildren(current.id, relayOn));
 
@@ -66,17 +60,14 @@
       const next = c ? stepCategory(c, e.key) : null;
       if (!next) return;
       e.preventDefault();
-      focusKey = next;
       nodeEl(next)?.focus();
       return;
     }
     const step = stepTree(shownNodes(), cur, e.key);
     if (!step) return;
     e.preventDefault();
-    if ('focus' in step) {
-      focusKey = step.focus;
-      nodeEl(step.focus)?.focus();
-    } else if ('expand' in step) settingsNav.setExpanded(step.expand, true);
+    if ('focus' in step) nodeEl(step.focus)?.focus();
+    else if ('expand' in step) settingsNav.setExpanded(step.expand, true);
     else settingsNav.setExpanded(step.collapse, false);
   }
 </script>
@@ -94,13 +85,11 @@
           type="button"
           data-cat={c.id}
           data-tree-node={c.id}
-          tabindex={tabStop === c.id ? 0 : -1}
           aria-current={on ? 'page' : undefined}
           class={cn(
             'focus-visible:ring-ring/60 grid w-full grid-cols-[1.125rem_minmax(0,1fr)] items-start gap-x-2.5 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-2 @min-[640px]/settings:pr-8',
             on ? 'bg-accent text-primary shadow-[inset_3px_0_0_var(--primary)]' : 'hover:bg-accent/55 text-foreground/90',
           )}
-          onfocus={() => (focusKey = c.id)}
           onclick={() => onpick(c.id)}
         >
           <Icon class="mt-0.5 size-4.5" aria-hidden="true" />
@@ -112,7 +101,6 @@
         {#if kids.length}
           <button
             type="button"
-            tabindex={-1}
             class="text-muted-foreground hover:text-foreground hover:bg-accent/70 focus-visible:ring-ring/60 absolute top-1.5 right-1 hidden size-6 place-items-center rounded-md outline-none focus-visible:ring-2 @min-[640px]/settings:grid"
             aria-expanded={open}
             aria-controls="tree-{c.id}"
@@ -131,13 +119,11 @@
                   type="button"
                   data-tree-node={k}
                   data-node={k}
-                  tabindex={tabStop === k ? 0 : -1}
                   aria-current={here ? 'location' : undefined}
                   class={cn(
                     'focus-visible:ring-ring/60 w-full truncate rounded-md px-2 py-1 text-left text-[12.5px] outline-none focus-visible:ring-2',
                     here ? 'text-primary bg-accent/60 font-medium' : 'text-muted-foreground hover:text-foreground hover:bg-accent/45',
                   )}
-                  onfocus={() => (focusKey = k)}
                   onclick={() => onsection(c.id, ch.id)}
                 >
                   {ch.label}

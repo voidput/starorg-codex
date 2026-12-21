@@ -14,7 +14,7 @@ import {
   hiddenDevText,
   isFindKey,
   isSettingsCat,
-  childOfAnchor,
+  revealChain,
   parseTreeState,
   stepTree,
   telemetrySummary,
@@ -75,6 +75,31 @@ test('sections other screens jump to land in the right category', () => {
   assert.equal(categoryOfSection(null), null);
 });
 
+test('every section id of the old flat map still lands, Live telemetry ones in its own branch', () => {
+  // The whole SECTION_CATS table before the tree (8c48a61), with where each id goes now.
+  const OLD: Record<string, string> = {
+    game: 'game',
+    hooks: 'game',
+    'game-data': 'game',
+    appearance: 'look',
+    window: 'look',
+    network: 'online',
+    starorg: 'online',
+    storage: 'storage',
+    diagnostics: 'storage',
+    advanced: 'advanced',
+    // Advanced > Experimental held Live telemetry too; the id is now the MCP section only.
+    experimental: 'advanced',
+    cli: 'advanced',
+    'live-telemetry': 'telemetry',
+    'telemetry-on': 'telemetry',
+    'telemetry-notifications': 'telemetry',
+    'telemetry-bridge': 'telemetry',
+  };
+  for (const [id, cat] of Object.entries(OLD)) assert.equal(categoryOfSection(id), cat, id);
+  assert.equal(SETTINGS_CATEGORIES.find((c) => c.id === 'advanced')!.children.find((ch) => ch.anchor === 'experimental')?.id, 'mcp');
+});
+
 test('tree: child ids unique per category, anchors unique overall', () => {
   const anchors = SETTINGS_CATEGORIES.flatMap((c) => c.children.map((ch) => ch.anchor));
   assert.equal(new Set(anchors).size, anchors.length);
@@ -108,14 +133,21 @@ test('tree: the relay section only in a build with the relay', () => {
   assert.ok(searchSettings('relay', false, true).hits.some((e) => e.id === 'relay'));
 });
 
-test('tree: childOfAnchor finds the section of a card, a row and an entry id', () => {
-  assert.deepEqual(childOfAnchor('telemetry-bridge'), { cat: 'telemetry', child: 'bridge' });
-  assert.deepEqual(childOfAnchor('tele-vol-volume'), { cat: 'telemetry', child: 'alerts' });
-  assert.deepEqual(childOfAnchor('bridge-keys'), { cat: 'telemetry', child: 'bridge' });
-  assert.deepEqual(childOfAnchor('uex'), { cat: 'online', child: 'downloads' });
-  assert.deepEqual(childOfAnchor('experimental'), { cat: 'advanced', child: 'mcp' });
-  assert.equal(childOfAnchor('nope'), null);
-  assert.equal(childOfAnchor(null), null);
+test('reveal: a search result lands on its own control first, then its fallbacks', () => {
+  // The "Live telemetry" result goes to its on switch, not the Connection card (id="telemetry").
+  assert.deepEqual(revealChain('telemetry-on'), ['telemetry-on', 'telemetry']);
+  // The rail's Connection child still goes to the card.
+  assert.deepEqual(revealChain('telemetry'), ['telemetry', 'telemetry-on']);
+  // Nested rows fall back to their parent, then the card.
+  assert.deepEqual(revealChain('tele-people'), ['tele-people', 'tele-more', 'telemetry', 'telemetry-on']);
+  // Every entry: what a search result reveals starts at its anchor and ends somewhere known.
+  for (const e of SETTINGS_INDEX) {
+    const chain = revealChain(e.anchor);
+    assert.equal(chain[0], e.anchor, e.id);
+    if (e.fallback) assert.ok(chain.includes(e.fallback), `${e.id}: ${chain.join(' > ')}`);
+  }
+  // An id no entry or section knows is tried as it is.
+  assert.deepEqual(revealChain('nope'), ['nope']);
 });
 
 test('tree: saved expansion is read defensively', () => {

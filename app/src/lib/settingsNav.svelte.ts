@@ -6,7 +6,7 @@
  * category, scrolls a setting into view, highlights it briefly and focuses its control.
  */
 import { tick } from 'svelte';
-import { SETTINGS_CATEGORIES, SETTINGS_INDEX, TREE_KEY, parseTreeState, type SettingsCat } from '@/lib/settings';
+import { TREE_KEY, parseTreeState, revealChain, type SettingsCat } from '@/lib/settings';
 import type { Settings } from '@/lib/contract/types';
 import { app } from '@/lib/stores/app.svelte';
 
@@ -63,22 +63,6 @@ export function patchSettings(f: (s: Settings) => void): Promise<boolean> {
   return app.saveSettings(s);
 }
 
-/** `anchor`, then what stands in for it when it is not shown (an index entry's or a rail child's fallback, followed on). */
-function fallbackChain(anchor: string): string[] {
-  const out: string[] = [];
-  let cur: string | undefined = anchor;
-  while (cur && !out.includes(cur) && out.length < 6) {
-    out.push(cur);
-    const entry = SETTINGS_INDEX.find((e) => e.id === cur || e.anchor === cur);
-    if (entry && entry.anchor !== cur) {
-      cur = entry.anchor;
-      continue;
-    }
-    cur = entry?.fallback ?? SETTINGS_CATEGORIES.flatMap((c) => c.children).find((ch) => ch.anchor === cur)?.fallback;
-  }
-  return out;
-}
-
 const FOCUSABLE = 'button:not([disabled]), [role=switch]:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="-1"], [data-slot=card-title]';
 
 /** Focus the first of `el` and its matching descendants that takes focus (hidden or disabled ones do not); true when one did. */
@@ -104,7 +88,7 @@ export async function revealSetting(cat: SettingsCat, anchor?: string | null): P
     return true;
   }
   let el: HTMLElement | null = null;
-  for (const id of fallbackChain(anchor)) {
+  for (const id of revealChain(anchor)) {
     el = document.getElementById(id);
     if (el) break;
   }
