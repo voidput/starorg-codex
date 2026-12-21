@@ -4,8 +4,13 @@
  * every other command fails with `not-implemented` and the text the Rust side uses. No JSON
  * import here, so node can load it.
  *
- * `?lan=pairing` (renders of the developer card): a listening host with a pairing window open
- * (the Rust samples `lan_status` and `lan_pair_qr`, a fixed fake URL), and Cancel closes it.
+ * `?lan=pairing` (renders of the developer card) and `&lan=on` (a build with LAN view, for the
+ * Settings tree renders): a listening host with a pairing window open (the Rust samples
+ * `lan_status` and `lan_pair_qr`, a fixed fake URL), and Cancel closes it. `&lan=disabled`: the
+ * same build with LAN view turned off (the "Pair a device" drawer's "Turn on LAN view"); turning
+ * it on listens with no window open, and "Pair a device" opens the sample's. All go through the
+ * demo, so an open window always has its QR code, as in a real build. The demo's window closes
+ * two minutes after it opens (the sample's own time is long past), so the countdown shows.
  */
 import type * as T from './types';
 
@@ -34,18 +39,42 @@ export interface LanDemo {
   status: T.LanStatus;
   /** Its QR code. */
   qr: T.LanPairQr | null;
+  /** The status to start from, when not `status` (`&lan=disabled`: turned off). */
+  start?: T.LanStatus;
+}
+
+/** `s` with LAN view turned off: nothing listens, no window, no request. */
+function turnedOff(s: T.LanStatus): T.LanStatus {
+  return { ...s, settings: { ...s.settings, enabled: false }, state: 'off', url: null, pairing: null, request: null, streams: 0 };
+}
+
+/** The mock's LAN view for the `lan` URL parameter: the sample to answer and the demo, if any. */
+export function lanMockFor(param: string | null, samples: { lan_status?: T.LanStatus; lan_status_unavailable?: T.LanStatus; lan_pair_qr?: T.LanPairQr | null }): { sample: T.LanStatus | undefined; demo: LanDemo | null } {
+  const s = samples.lan_status;
+  const demo = (param === 'pairing' || param === 'on' || param === 'disabled') && s ? { status: s, qr: samples.lan_pair_qr ?? null, ...(param === 'disabled' ? { start: turnedOff(s) } : {}) } : null;
+  return { sample: demo ? samples.lan_status : samples.lan_status_unavailable, demo };
 }
 
 export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.ErrorCode, message: string) => never, demo?: LanDemo | null) {
   if (demo) {
-    let st = structuredClone(demo.status);
+    // An open window closes two minutes from when it opened, as in a real build.
+    const fresh = (s: T.LanStatus): T.LanStatus => {
+      const c = structuredClone(s);
+      if (c.pairing) c.pairing.expires_ms = Date.now() + 120_000;
+      return c;
+    };
+    let st = fresh(demo.start ?? demo.status);
     const now = (): T.LanStatus => structuredClone(st);
     return {
       handlers: {
         lan_status: now,
-        lan_configure: () => now(),
+        lan_configure: (a?: { req?: { settings?: T.LanSettings } }) => {
+          const next = a?.req?.settings;
+          if (next) st = next.enabled ? { ...st, settings: next, state: 'listening', url: demo.status.url, address: demo.status.address } : turnedOff({ ...st, settings: next });
+          return now();
+        },
         lan_pair_begin: () => {
-          st = structuredClone(demo.status);
+          st = { ...fresh(demo.status), settings: st.settings };
           return now();
         },
         lan_pair_qr: () => (st.pairing ? structuredClone(demo.qr) : null),

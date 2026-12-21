@@ -18,6 +18,9 @@
 // `main` renders the main window's Live screen too (its "Open telemetry display" button).
 // `mode` renders the three window modes (Windowed, Borderless, Fullscreen) at 2560x720 and
 // 1280x360, dark and light, and checks what the bar shows in each (handle, Close, resize edges).
+// `follow` renders the bar with "Follow what I'm doing" on; `follow-walk` (by name only, about a
+// minute) walks the mock's contexts (`?context=walk`) and checks the page follows them: not on
+// open, not after a page picked by hand, not within 10 s of a touch.
 // The other renders are borderless (the Edge's mode).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const fs = require('fs');
@@ -210,6 +213,27 @@ const smallestText = () => {
           // A touch on an edge starts no resize and is not swallowed by the page: only a mouse or pen would.
           const cursors = await page.evaluate(() => [...document.querySelectorAll('.td-resize')].map((e) => `${e.dataset.resize}:${getComputedStyle(e).cursor}`).join(','));
           if (!/North:ns-resize/.test(cursors) || !/SouthEast:nwse-resize/.test(cursors) || !/West:ew-resize/.test(cursors)) fail(tag, `resize cursors: ${cursors}`);
+          // With the mouse away from the edges: a touch at an edge reaches the page (the strips
+          // take no pointer). Chromium's mouse starts at 0,0, a corner, so move it in first.
+          const box = await page.evaluate(() => [window.innerWidth, window.innerHeight]);
+          await page.mouse.move(box[0] / 2, box[1] / 2);
+          await page.waitForTimeout(100);
+          const hit = await page.evaluate(() => {
+            const w = window.innerWidth, h = window.innerHeight;
+            return [[2, h / 2], [w - 2, h / 2], [w / 2, h - 2], [w - 2, 2]].map(([x, y]) => document.elementFromPoint(x, y)?.closest('.td-resize')?.getAttribute('data-resize') ?? '').filter(Boolean);
+          });
+          if (hit.length) fail(tag, `resize edges take a touch: ${hit.join(',')}`);
+          // A mouse over the right edge arms them; Close is never under the top-right corner.
+          await page.mouse.move(box[0] - 2, box[1] / 2);
+          await page.waitForTimeout(100);
+          const armed = await page.evaluate(() => document.elementFromPoint(window.innerWidth - 2, window.innerHeight / 2)?.closest('.td-resize')?.getAttribute('data-resize') ?? '');
+          if (armed !== 'East') fail(tag, `a mouse at the right edge finds ${armed || 'no edge'}`);
+          const closeUnderCorner = await page.evaluate(() => {
+            const c = document.querySelector('[data-resize="NorthEast"]')?.getBoundingClientRect();
+            const b = [...document.querySelectorAll('.td-bar button')].find((x) => /^\s*Close\s*$/.test(x.textContent || ''))?.getBoundingClientRect();
+            return !!(c && b && b.right > c.left && b.top < c.bottom);
+          });
+          if (closeUnderCorner) fail(tag, 'the top-right resize corner covers Close');
         }
         await ctx.close();
       }
@@ -294,6 +318,80 @@ const smallestText = () => {
     await ctx.close();
   }
 
+  // "Follow what I'm doing" (src/lib/follow.ts): the bar's switch on, light and dark, at the
+  // Edge's size and the smallest, with the touch checks.
+  for (const size of SIZES.filter((x) => x.id === '2560x720' || x.id === '1280x360')) {
+    const zoom = zoomFor(size.w, size.h);
+    const viewport = { width: Math.round(size.w / zoom), height: Math.round(size.h / zoom) };
+    for (const theme of ['dark', 'light']) {
+      const tag = `${size.id}-follow-${theme}`;
+      if (!wanted(tag)) continue;
+      const ctx = await browser.newContext({ viewport, deviceScaleFactor: zoom, hasTouch: true, colorScheme: theme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.addInitScript(() => {
+        localStorage.setItem('starorg.telemetry.display.frame', 'borderless');
+        localStorage.setItem('starorg.telemetry.display.follow', '1');
+        localStorage.removeItem('starorg.telemetry.display.page');
+      });
+      await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=${theme}&telemetry=missions&context=foot`);
+      await page.locator('.td-root').waitFor();
+      await page.waitForTimeout(1600);
+      await page.screenshot({ path: `${OUT}/${tag}.png` });
+      if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
+      const sw = await page.evaluate(() => document.querySelector('.td-bar [role="switch"]')?.getAttribute('aria-checked') ?? 'missing');
+      if (sw !== 'true') fail(tag, `the Follow switch reads ${sw}`);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (over > 1) fail(tag, `horizontal document overflow ${over}px`);
+      const t = await page.evaluate(measureTargets);
+      if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
+      if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+      await ctx.close();
+    }
+  }
+
+  // Following through the mock's context walk (`?context=walk`: foot, ship, quantum, ground,
+  // mining, salvage, 15 s each from the stream's start). About a minute, so only by name.
+  if (filter && 'follow-walk'.includes(filter)) {
+    const tag = 'follow-walk';
+    const ctx = await browser.newContext({ viewport: { width: 1707, height: 480 }, deviceScaleFactor: 1.5, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      localStorage.setItem('starorg.telemetry.display.frame', 'borderless');
+      localStorage.setItem('starorg.telemetry.display.follow', '1');
+      localStorage.setItem('starorg.telemetry.display.page', 'missions');
+    });
+    const start = Date.now();
+    await page.goto(`${BASE}?window=display&backend=mock&state=ready&telemetry=missions&context=walk`);
+    await page.locator('.td-root').waitFor();
+    const at = async (s) => {
+      const left = start + s * 1000 - Date.now();
+      if (left > 0) await page.waitForTimeout(left);
+    };
+    const shown = () => page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.id.replace('td-tab-', '') ?? '');
+    const now = () => page.evaluate(() => [...document.querySelectorAll('.td-bar span')].find((s) => s.textContent.trim().startsWith('Now:'))?.textContent.trim() ?? '');
+    const expect = async (s, want, why) => {
+      await at(s);
+      const got = await shown();
+      console.log(`${tag} ${s}s: ${got} (${await now()})`);
+      if (got !== want) fail(tag, `${why}: at ${s}s the ${got} page shows, not ${want}`);
+    };
+    await expect(8, 'missions', 'a page just opened stays where it was (on foot)');
+    await expect(18, 'cockpit', 'into a ship, untouched: the cockpit');
+    await page.screenshot({ path: `${OUT}/${tag}-ship.png` });
+    await page.locator('#td-tab-missions').tap();
+    await expect(28.5, 'missions', 'a page picked by hand stays while the context holds');
+    await expect(33, 'cockpit', 'quantum travel, untouched for 10 s: the cockpit');
+    await page.screenshot({ path: `${OUT}/${tag}-quantum.png` });
+    await page.locator('#td-tab-missions').tap();
+    await at(43.5);
+    await page.mouse.wheel(0, 40);
+    await expect(50, 'missions', 'a ground vehicle, touched 6 s ago: not yet');
+    await expect(56, 'cockpit', 'a ground vehicle, left alone 10 s: the cockpit');
+    await ctx.close();
+  }
+
   // The main window's Live screen with its new button (1280x800).
   if (wanted('main')) {
     for (const theme of ['dark', 'light']) {
@@ -317,7 +415,7 @@ const smallestText = () => {
     }
   }
 
-  // Settings > Advanced > Experimental > Live telemetry: the display window's mode (closed:
+  // Settings > Live telemetry > Connection: the display window's mode (closed:
   // Windowed and Borderless; a first-ever user sees Windowed).
   if (wanted('main') || wanted('settings')) {
     for (const theme of ['dark', 'light']) {
@@ -325,7 +423,7 @@ const smallestText = () => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       await page.goto(`${BASE}?backend=mock&state=ready&screen=settings&telemetry=missions&theme=${theme}`);
-      await page.getByRole('button', { name: /^Advanced/ }).click();
+      await page.locator('[data-cat="telemetry"]').click();
       await page.locator('#tele-display-mode').waitFor();
       await page.evaluate(() => {
         const m = document.getElementById('main');

@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # StarOrg Codex docs
@@ -51,8 +51,12 @@ updated: 2026-12-20
 - [Mission reputation: every faction a contract changes](plans/specs/mission-rep-all-factions.md)
 - [Live telemetry: find the game's port and passphrase (Windows: never sees the game)](plans/specs/telemetry-port-discovery.md)
 - [Settings tree, Live telemetry quick settings and the bridge's root page](plans/specs/settings-tree.md)
+- [Cockpit group in the sidebar](plans/specs/cockpit-group.md)
 - [Mission reputation: per-faction title tag and affinity](plans/specs/mission-rep-toggles.md)
+- [Cockpit: the current ship in 3D](plans/specs/cockpit-ship-model.md)
 - [Alert sounds: per-alert choice, volumes, own files and Game.log event sounds](plans/specs/alert-sounds.md)
+- [Refinery orders: your work orders with a countdown, marked READY from Game.log](plans/specs/refinery-orders.md)
+- [Blueprints Plan: summed materials](plans/specs/blueprint-plan-materials.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

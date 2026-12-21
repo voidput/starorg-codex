@@ -1,25 +1,144 @@
 /**
- * Whether LAN view is part of this build (docs/plans/specs/telemetry-lan-view.md): `lan_status`
- * says `available` only in a build with the app's `lan` cargo feature, never a shipped one. The
- * Settings rail's "LAN view" child, its search entries and its card show only then. A build
- * answers the same forever, so one read is enough; the card (LanDevSection) polls on its own.
+ * LAN view's state, shared by every place that shows it (docs/plans/specs/telemetry-lan-view.md):
+ * the developer card (LanDevSection), the "Pair a device" drawer (PairDrawer) and its pairing
+ * panel (PairingPanel), and the privacy lines that must not say "Nothing leaves this PC" while
+ * paired devices can view the live data (`sharing`).
+ *
+ * `lan_status` says `available` only in a build with the app's `lan` cargo feature, never a
+ * shipped one. The Settings rail's "LAN view" child, its search entries, its card and the
+ * "Pair a device" buttons show only then. `ensure()` reads it once; `watch()` keeps `status`
+ * fresh (every 2 s and on each `lan` event) while at least one view needs it, and stops asking
+ * in a build without LAN view, which answers the same forever. One status, one QR code and one
+ * error for all of them: nothing is copied per view.
  */
-import { lanApi } from '@/lib/contract/lan';
+import { api, toContractError } from '@/lib/contract/client';
+import { lanApi, type LanSettings, type LanStatus } from '@/lib/contract/lan';
+import { lanQrSrc } from '@/lib/lanQr';
+import { lanSharing } from '@/lib/lanView';
 
-class LanAvailability {
+class LanView {
   /** False until `lan_status` says otherwise (and on any error). */
   available = $state(false);
-  private asked = false;
+  /** The last `lan_status` (or a change's answer); null until read. */
+  status = $state<LanStatus | null>(null);
+  /** The open window's QR code, with the URL it was drawn for (never an old window's). */
+  qr = $state<{ url: string; src: string } | null>(null);
+  /** The last refused change's message; cleared by the next change. */
+  error = $state<string | null>(null);
+  /** Paired devices on the network can view the live data now. */
+  sharing = $derived(lanSharing(this.status));
 
-  /** Reads `lan_status` once per window. */
+  private asked = false;
+  private watchers = 0;
+  private stopPolling: (() => void) | null = null;
+  private qrFor: string | null = null;
+
+  /** Reads `lan_status` once per window (availability; `watch` keeps it fresh). */
   ensure(): void {
     if (this.asked) return;
     this.asked = true;
-    lanApi
+    void this.read();
+  }
+
+  /** Keeps `status` fresh until the returned function is called (counted: several views may watch). */
+  watch(): () => void {
+    this.asked = true;
+    this.watchers++;
+    if (this.watchers === 1) this.start();
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      this.watchers--;
+      if (this.watchers === 0) {
+        this.stopPolling?.();
+        this.stopPolling = null;
+      }
+    };
+  }
+
+  private read(): Promise<LanStatus | null> {
+    return lanApi
       .status()
-      .then((s) => (this.available = !!s.available))
+      .then((s) => (this.apply(s), s))
+      .catch(() => null);
+  }
+
+  private start() {
+    let stale = false;
+    const read = () =>
+      void this.read().then((s) => {
+        // A build without LAN view (every shipped one) answers the same forever: stop asking.
+        if (!stale && s && !s.available) clearInterval(id);
+      });
+    read();
+    const id = setInterval(read, 2000);
+    const off = api.onLan(() => read());
+    this.stopPolling = () => {
+      stale = true;
+      clearInterval(id);
+      void off.then((f) => f());
+    };
+  }
+
+  private apply(s: LanStatus) {
+    this.status = s;
+    this.available = !!s.available;
+    this.syncQr(s.pairing?.url ?? null);
+  }
+
+  /** Asks for the QR code once per pairing window (a new window: a new secret, a new code). */
+  private syncQr(url: string | null) {
+    if (url === this.qrFor) return;
+    this.qrFor = url;
+    this.qr = null;
+    if (!url) return;
+    lanApi
+      .pairQr()
+      .then((q) => {
+        if (this.qrFor === url && q) this.qr = { url, src: lanQrSrc(q) };
+      })
       .catch(() => {});
+  }
+
+  /** Runs a change; its answer is the new status. False (and `error` set) when refused. */
+  async run(p: Promise<LanStatus>): Promise<boolean> {
+    this.error = null;
+    try {
+      this.apply(await p);
+      return true;
+    } catch (e) {
+      this.error = toContractError(e).message;
+      return false;
+    }
+  }
+
+  configure(settings: LanSettings) {
+    return this.run(lanApi.configure(settings));
+  }
+
+  /** Opens a pairing window unless one is open or LAN view is not listening (nothing to pair with). */
+  async beginPairing(): Promise<void> {
+    const s = this.status ?? (await this.read());
+    if (!s || s.state !== 'listening' || s.pairing || s.request) return;
+    await this.run(lanApi.pairBegin());
+  }
+
+  cancelPairing() {
+    return this.run(lanApi.pairCancel());
+  }
+
+  decide(request: string, accept: boolean) {
+    return this.run(lanApi.decide(request, accept));
+  }
+
+  remove(id: string) {
+    return this.run(lanApi.remove(id));
+  }
+
+  clear() {
+    return this.run(lanApi.clear());
   }
 }
 
-export const lan = new LanAvailability();
+export const lan = new LanView();

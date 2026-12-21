@@ -554,3 +554,39 @@ pub(super) fn wikelo_samples() -> Vec<(&'static str, Value)> {
         ("wikelo_detail", json!(detail)),
     ]
 }
+
+/// Samples of the Blueprints page's Plan materials: before "Read game data", and every LIVE
+/// mock blueprint plus a name row (no recipe) after it. The TS mock answers from these.
+pub(super) fn plan_materials_samples() -> Vec<(&'static str, Value)> {
+    let b = MockBackend::default();
+    let ask = |b: &MockBackend, keys: Vec<String>| {
+        b.blueprint_materials(BlueprintMaterialsRequest {
+            target: Some(live()),
+            keys,
+        })
+        .unwrap()
+    };
+    let missing = ask(&b, vec!["x".into()]);
+    assert_eq!(missing.state, WikeloState::Missing);
+    assert!(missing.blueprints.is_empty());
+    read_live(&b);
+    let mut keys: Vec<String> = super::mock_finder::catalog("LIVE")
+        .unwrap()
+        .iter()
+        .map(|c| c.id.to_ascii_lowercase())
+        .collect();
+    keys.push("name:unknown blueprint".into());
+    let all = ask(&b, keys.clone());
+    assert_eq!(all.state, WikeloState::Ready);
+    assert_eq!(all.blueprints.len(), keys.len());
+    assert!(
+        all.blueprints[..keys.len() - 1]
+            .iter()
+            .all(|c| c.need.is_some())
+    );
+    assert!(all.blueprints.last().unwrap().need.is_none());
+    vec![
+        ("blueprint_materials_missing", json!(missing)),
+        ("blueprint_materials", json!(all)),
+    ]
+}

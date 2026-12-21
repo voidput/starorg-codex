@@ -578,6 +578,25 @@ export interface WikeloBlueprintAward {
   chance: number | null;
 }
 
+/** The Blueprints page's Plan materials: one craft of each listed blueprint (`blueprint_materials`). */
+export interface BlueprintMaterials {
+  /** `missing` until "Read game data". */
+  state: WikeloState;
+  build: string | null;
+  blueprints: BlueprintCost[];
+}
+
+/** One listed blueprint; `need: null` when this build has no recipe for it. */
+export interface BlueprintCost {
+  key: string;
+  need: WikeloNeed | null;
+}
+
+export interface BlueprintMaterialsRequest {
+  target: ChannelRef | null;
+  keys: string[];
+}
+
 export interface WikeloRepAward {
   faction: string | null;
   amount: number | null;

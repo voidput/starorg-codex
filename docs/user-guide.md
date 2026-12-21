@@ -404,8 +404,18 @@ each layer comes from.
     the selected tile is only marked.
   - **Plan:** a short list on the left and **How to get it** on the right: the best bet first,
     then the other missions surest first, then the rest of its type and which you own. With
-    nothing picked it sums up the list. **List: Blueprints | Missions** above the list turns it
-    around:
+    nothing picked it sums up the list, and below that **Everything you need** sums the raw
+    materials of one craft of every listed blueprint you do not own (maybe owned counts as not
+    owned), in the same card as a [Wikelo](#wikelo) trade: SCU resources first, then items,
+    each with the blueprints it is for and the highest "lowest quality" any of them asks for.
+    Amounts only, no prices. The mode, search and filters narrow it with the list. Pick an
+    option where a slot has a choice; tick what you have, **Copy list** copies it. Ticks and
+    picks are kept per channel on this PC and dropped when the build changes. A listed
+    blueprint the channel's game data has no recipe for (a name-only row, one of another
+    channel) is counted under the card, not summed. Until the channel's game data is read the
+    pane says so, with a **Read game data** button right there. If the materials cannot be read,
+    it says why with **Try again**; when that happens after a change to the list, the last sum
+    stays, dimmed, under the message. **List: Blueprints | Missions** above the list turns it around:
     - **Missions** lists the missions that award the listed blueprints, the ones with most
       still to get first. Each says its faction and system, how many of what it awards you own
       (*2 of 5 owned*, with a bar) and how many are missing (maybe owned counts as missing).
@@ -690,6 +700,32 @@ the ground and the density in place of the patch columns (see *Ground* below).
 The rock physics come from a dataset **Read game data** adds; a build read before it shows "not
 known yet" and the top line offers **Read game data** again.
 
+### Refinery orders
+
+Under the Mining list (and on the Mining page before the game data is read, or when it cannot
+be read), **Refinery orders** keeps your own refinery work orders with a countdown. The game logs nothing when you
+place an order, so you type it in:
+
+- **Add:** the station as the refinery names it (earlier stations are suggested), the ores, an
+  optional note, and the time left the refinery shows in hours and minutes.
+- Each order shows its time left (`2h 05m`, `12m 05s`), **Time up** once it has run out, or
+  **READY**. The tick mark marks one ready by hand; the pencil edits it. Leave the time as it is
+  to keep the countdown, or change it to count down again from now (a READY order runs again).
+  The bin deletes it (click twice).
+- **Clear finished** removes the READY and time-up orders.
+- **From Game.log:** while **Live telemetry** runs with **Read Game.log events** on (the Live
+  telemetry page is open, or the telemetry display window keeps it running), the game's
+  "refinery work order completed" notice marks that station's orders READY, whichever page you
+  are on: as many as the
+  notice says, soonest due first (the notice never says which order, so this is a best guess),
+  the station matched without regard to case. A notice from before you added an order does not
+  count for it, and the same notice is never counted twice. The game often shows the notice only
+  when you log in. Leaving the Live telemetry page stops the stream (unless the display window
+  holds it), and with it the marking; the countdown still runs and **Mark ready** works by hand.
+
+The orders stay in this app on this PC (one list for every channel, up to 100) and are never
+sent anywhere.
+
 ## Loot
 
 **Loot** (Game group, or Ctrl+K) shows what drops where, from the channel's game data (loot
@@ -841,12 +877,17 @@ service on `127.0.0.1`. Live telemetry reads it while you play. It is offered on
 channel whose build is 5.0 or newer: PTU today, LIVE by itself once LIVE reaches 5.0. Settings
 lists every channel and why one is not offered (an older version, or no build manifest).
 
-Nothing leaves the computer: the app talks to `127.0.0.1` only, refuses any other address,
-records nothing unless you turn on **Record sessions**, and sends nothing anywhere
-([privacy](privacy.md)). The screen and its Settings section say it in one line: "Live data
-comes from your own game on this PC, through the game's local telemetry API new in 5.0. Nothing
-leaves this PC." The Events, People and Sessions panels add the same for Game.log: "Read from
-the game's own log file on this PC. Nothing leaves this PC."
+Nothing leaves the computer unless you share it: the app talks to `127.0.0.1` only, refuses
+any other address, records nothing unless you turn on **Record sessions**, and sends nothing
+anywhere ([privacy](privacy.md)) until you turn on a way of sharing (the relay, or LAN view in
+a build with it; Cockpit -> Sharing). The screen and its Settings section say it in one line:
+"Live data comes from your own game on this PC, through the game's local telemetry API new in
+5.0. Nothing leaves this PC." The Game.log panels and settings add the same for Game.log: "Read
+from the game's own log file on this PC. Nothing leaves this PC." While LAN view is on, these
+lines say instead that paired devices on your network can view the data (Events, Missions and
+the shard history included), and nothing else leaves this PC; People are never sent to a
+device, so their line stays "Nothing leaves this PC". While relay sharing is on, the screen's
+line names the relay.
 
 **Each part is its own choice, off by default**, and turning one on never turns on another:
 
@@ -911,8 +952,8 @@ sounds**. The ones you change while playing are on the Live telemetry page too, 
    offers a password field: type the passphrase the game shows under **Options > Comms**. It
    stays in memory until the stream stops or you pick another channel, and is never logged or
    shown again. Restarting the game also saves it to the profile, which the page reads by
-   itself. **Remember passphrase on this PC** (a switch under the field, and in Settings under
-   **More from Live telemetry**; off by default) keeps a typed passphrase for the next time:
+   itself. **Remember passphrase on this PC** (a switch under the field, and in Settings ->
+   Live telemetry -> Connection; off by default) keeps a typed passphrase for the next time:
    in the system keyring, or, on a system without one, in a private file in the app's config
    folder (the page and Settings say which). It is kept only once the game has accepted it, so a
    mistyped passphrase is never saved. It is tried right after one typed this session.
@@ -946,14 +987,21 @@ stays after the main menu, another program may hold 2942 to 2945 (pin a free por
 optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cfg` echo is
 missing too, the game has not read the line (check it in Settings, restart the game).
 
-Then **Live telemetry** appears in the sidebar under Game (marked Exp). Opening it starts
-reading; leaving it stops. A strip on top shows the connection (Connecting, Connected, Game
-not running: it retries by itself every few seconds), the channel, the frame number and
-**Start** / **Stop**, with the note that nothing leaves this PC under it. Under it six tabs,
-pinned while the page scrolls (arrow keys move between them; the app remembers the last one):
+Then the sidebar gets a **Cockpit** group, between Game and App (and Dev, in Developer mode),
+with four pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (marked Exp),
+**Missions & stats**, **Sharing** and **Display window**. Opening Live telemetry or Missions &
+stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
+top of both shows the connection (Connecting, Connected, Game not running: it retries by
+itself every few seconds), the channel, the frame number and **Start** / **Stop**, with the
+privacy note under it (nothing leaves this PC, or where the data goes while the relay or LAN
+view shares it). Under it the page's tabs, pinned while the page
+scrolls (arrow keys move between them; each page remembers its last one). Live telemetry:
 
 - **Now**: the replay bar, the Cockpit, Alerts and History;
-- **Actions**: game actions;
+- **Actions**: game actions.
+
+Missions & stats:
+
 - **Missions**: open contracts, cooldowns, recent runs, Farming now and a one-line server
   health badge;
 - **Session**: this session, the server, the events timeline and People;
@@ -963,7 +1011,11 @@ pinned while the page scrolls (arrow keys move between them; the app remembers t
 - **Recordings**: recordings, the raw frame, the game's local address and the schema line.
 
 A tab shows a count or a dot for something new you have not looked at (new events, more open
-contracts, cockpit warnings, recording). On every tab but Now a glance bar above it keeps the
+contracts, cockpit warnings, recording). When a tab of the other page has a dot, that page's
+name shows beside the tabs with the same dot (on Live telemetry: **Missions & stats** for new
+Session events or more open contracts); it opens that page. A link to a tab of the other page (**Open cockpit**,
+**Open Stats**) opens that page. If the app last showed one of the moved tabs on Live telemetry,
+Missions & stats opens on it the first time. On every tab but Now a glance bar above it keeps the
 ship (or *On foot*), the place (where there is room), speed, *Quantum* with the time to
 arrival while traveling, hull, shields and health (quantum fuel and oxygen where there is
 room), a **CrimeStat** chip from 1 up and the warning count in view, with **Open cockpit**.
@@ -1004,7 +1056,19 @@ Each tab lists its own **Not active** rows. What the panels show:
   - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
   - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
     pills, with the **Decoys** and **Noise** counts, and an **Off:** line naming the power
-    switches the game reports off (a ship without the part reads off too).
+    switches the game reports off (a ship without the part reads off too);
+  - **Ship model**, closed by default (the app remembers whether you left it open): the ship
+    you are in, in 3D, as the Explorer's Model tab draws it (geometry only), at its lightest
+    detail. It needs Developer mode and reads the model from the game files of the channel
+    you stream from. Nothing loads while it is closed; closing it or changing ship frees the
+    view, and stops an export it started. A model already in the asset cache at any detail
+    the Explorer's Model tab offers shows at once (the lightest cached one); otherwise **Load
+    model** exports the lightest detail once, in its own process under the memory limit. If
+    the 3D view itself fails to load, **Try again** (or closing and opening the card) retries
+    it. Drag to orbit, scroll to zoom. It
+    turns slowly while you can see it (**Rotate** switches that off), and never with
+    *reduce motion* set in your system. When the game does not name the ship's class, or the
+    game files have no model for it, the card says so.
   In a seat that does not get the pilot's instruments (a gunner or crew seat that reads 0
   for both fuels), the fuels read *unknown*, and so do speed, heading, vertical speed and G
   while they read 0, rather than empty or standing still; no fuel warning is raised there,
@@ -1132,7 +1196,9 @@ environment variables set, no schema), as long as the screen is open:
 - refinery work ready to collect: the game's notice names the station, never the order, so
   the app cannot say which order finished. Nothing is logged when you place an order, so
   there is no countdown, and the game often shows the notice only when you log in. With
-  Notifications on, the **refinery_done** rule toasts it (on by default).
+  Notifications on, the **refinery_done** rule toasts it (on by default). For a countdown, type
+  your orders into **Refinery orders** on the Mining tab: the notice marks that station's
+  orders READY there.
 
 These are the game's unofficial debug lines: a patch can change or drop them. The app reads
 only what the game added since the last read, twice a second, and keeps the newest 200 events.
@@ -1323,6 +1389,43 @@ ended. Arena Commander matches and seat time are not counted yet.
 (level and score, for the OpenDeck server key); nothing else of the missions
 ([bridge](telemetry-bridge.md)).
 
+### The Cockpit group in the sidebar
+
+While Live telemetry is on (Settings -> Live telemetry), the sidebar has a **Cockpit** group
+after Game; with it off the group is hidden and its pages open Home. Collapsed to icons: a
+gauge (Live telemetry), a clipboard (Missions & stats), a share sign (Sharing) and a screen
+(Display window); hover or focus one for its name. Arrow keys move through the sidebar as
+anywhere else, and Ctrl+K finds each page as **Go to ...**.
+
+- **Live telemetry**: the Now and Actions tabs ([above](#live-telemetry)).
+- **Missions & stats**: the Missions, Session, Stats and Recordings tabs, with the same strip
+  on top. The same panels as before, now on their own page.
+- **Sharing**: every way the live data leaves this window, on one page: the **Telemetry
+  bridge** for programs on this PC ([below](#telemetry-bridge)), the **Relay** for your team
+  (a build with the relay only, [below](#share-with-a-relay)), and **LAN view** for a phone or
+  tablet on your network, with pairing and its QR code (a build with LAN view only). Each is
+  off until you turn it on. *OBS overlay: planned for a later release* is a note, nothing yet.
+  In a build with LAN view, **Pair a device** (here and in the Live telemetry strip) opens a
+  side drawer with the QR code, the code to type, the time left and the device's 4-digit check
+  to accept; with LAN view off it offers **Turn on LAN view** first. While LAN view is on, the
+  privacy lines say paired devices on your network can view the live data.
+- **Display window**: the telemetry display window ([below](#telemetry-display-second-screen)):
+  open or close it, the **Monitor** it opens on (centred there at its last size; **Where the
+  desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**
+  (Windowed, Borderless, and Fullscreen while it is open) and the **Page it shows** (Cockpit,
+  Missions or Session; while the window is open it shows the page it shows now, following
+  included, and a pick switches it at once). The monitor is chosen while the window
+  is closed (open, drag it there: its place is remembered), and not on Wayland, where the
+  desktop places windows.
+
+**One setting, one place to save it.** Sharing shows the same Bridge and LAN view sections as
+Settings -> Live telemetry, and the same Relay settings as the drawer on the Live telemetry
+page: a change on one shows on the other. The window mode is the same row in Settings and on
+Display window; the monitor and the first page are set on Display window only (Settings links
+there). Settings search and links into Settings land where they did; a relay join link still
+opens Relay settings on the Live telemetry page; **Open relay settings** in Settings opens
+Sharing.
+
 ### Telemetry settings on the Live telemetry page
 
 **Telemetry settings** in the page's status strip opens the few settings you change while
@@ -1343,7 +1446,8 @@ the other. The Live telemetry mode and the channel are not there, because they c
 
 ### Telemetry display (second screen)
 
-**Open telemetry display** (on the Live telemetry page, beside Start and Stop) opens a second
+**Open telemetry display** (on the Live telemetry page beside Start and Stop, and on Cockpit ->
+Display window) opens a second
 window made for a touch strip such as the Corsair Xeneon Edge (2560x720, or 720x2560
 upright); it works on any screen. **Close telemetry display** on the same page, or **Close** in
 the window, closes it. It is never opened on its own at app start.
@@ -1362,16 +1466,27 @@ the window, closes it. It is never opened on its own at app start.
   Session show the same panels as the Live page (the balance is never shown, only gains and
   spends). Alerts, History, Actions, Events, People, Stats and Recordings stay in the main
   window.
+- **Follow what I'm doing.** Off by default. Turn it on with **Follow** in its bar or on
+  Cockpit -> Display window or Settings -> Live telemetry (one switch for both windows). When what you do in game changes (going on
+  foot, taking a seat in a ship or a ground vehicle, quantum travel, the mining or salvage
+  mode), the display goes back to its **Cockpit** page, and the Live telemetry page to **Now**
+  with the cockpit on top; the cockpit itself shows what fits each one. It never moves a page
+  you are using: it waits until the window has been left alone for 10 seconds. A page you pick
+  yourself stays until the next change, and a window or page you open (Live telemetry after
+  Missions & stats too) stays on its page until then. Turned on, it follows at once in the
+  window you turned it on in; the other window still waits until it has been left alone.
+  The menu, loading screens and replays switch nothing, and Missions & stats is never switched.
 - **Touch.** Every button is at least 44 px with 8 px between them; nothing needs a mouse
   hover; a long press selects nothing and opens no menu; pages scroll with a finger.
-- **Windowed, Borderless or Fullscreen.** Pick one in its bar, or in Settings > Advanced >
-  Experimental > Live telemetry > **Telemetry display window**. **Windowed** has the usual
+- **Windowed, Borderless or Fullscreen.** Pick one in its bar, on Cockpit -> Display window,
+  or in Settings -> Live telemetry -> Display window (**Telemetry display window**). **Windowed** has the usual
   title bar and edges: move and resize it like any window. **Borderless** has no frame, for a
   touch panel: drag the handle at the left of its bar (mouse or touch) to move it, and drag
-  its outer edges or corners with the mouse to resize it (a touch there does nothing).
+  its outer edges or corners with the mouse to resize it (a touch there taps or swipes the
+  page under it, as anywhere else).
   **Fullscreen** covers the screen; Esc or F11 go back to the frame you had (F11 also enters
-  it). The first time it opens windowed, so you can size it first; if you used the display
-  before, it stays borderless. On Wayland, switching between Windowed and Borderless opens
+  it). The first time it opens windowed, so you can size it first, and it stays windowed until
+  you pick another; if you used the display before there were modes, it stays borderless. On Wayland, switching between Windowed and Borderless opens
   the window again at its size (a blink). See [Linux](linux.md#troubleshooting).
 - **Size.** Text scales with the window's short side (1.5 times at 720 px tall), so a 2560x720
   panel reads like a desktop window at arm's length. Settings > Interface size does not apply

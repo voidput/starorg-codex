@@ -6,13 +6,15 @@
    *   bar) it is the drag handle: a press moves the window (`startDragging`, also for a touch).
    *   Windowed the OS title bar moves it; fullscreen nothing does, and it says so;
    * - the page tabs (WAI-ARIA tabs: Left, Right, Home, End move and select);
-   * - Mute for alert sounds (only with "In app + sound"), the mode (Windowed, Borderless,
-   *   Fullscreen: a radio group, Left and Right move and pick), and Close (not windowed: the
+   * - Follow ("Follow what I'm doing", a switch: the Cockpit page comes back by itself when what
+   *   you do in game changes; lib/follow.ts), Mute for alert sounds (only with "In app + sound"),
+   *   the mode (Windowed, Borderless, Fullscreen: a radio group, Left and Right move and pick), and Close (not windowed: the
    *   title bar has one).
    * Every control has an icon and a text label; nothing depends on hover.
    */
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Frame from '@lucide/svelte/icons/frame';
+  import LocateFixed from '@lucide/svelte/icons/locate-fixed';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import Maximize from '@lucide/svelte/icons/maximize';
   import X from '@lucide/svelte/icons/x';
@@ -29,6 +31,8 @@
     now,
     place,
     mode,
+    follow,
+    onfollow,
     onpage,
     onmode,
     onclose,
@@ -43,6 +47,9 @@
     /** The short place (the last two parts of the frame's place, or Game.log's). */
     place: string | null;
     mode: DisplayMode;
+    /** "Follow what I'm doing" is on. */
+    follow: boolean;
+    onfollow: (on: boolean) => void;
     onpage: (p: DisplayPage) => void;
     onmode: (m: DisplayMode) => void;
     onclose: () => void;
@@ -97,7 +104,7 @@
 
 <header class="td-bar @container/bar bg-card/80 flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
   <div
-    class={cn('td-handle flex min-h-11 min-w-0 flex-1 basis-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 @min-[1100px]/bar:basis-0 @min-[1100px]/bar:flex-nowrap', shows.drag ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')}
+    class={cn('td-handle flex min-h-11 min-w-0 flex-1 basis-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 @min-[1440px]/bar:basis-0 @min-[1440px]/bar:flex-nowrap', shows.drag ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')}
     data-tauri-drag-region={shows.drag ? '' : undefined}
     data-mode={mode}
     onpointerdown={onDown}
@@ -110,10 +117,10 @@
     {#if channel}<span class="shrink-0 text-[13px]"><span class="text-muted-foreground">Channel</span> <span class="font-medium">{channel}</span></span>{/if}
     {#if now}<span class="shrink-0 text-[13px]"><span class="text-muted-foreground">Now:</span> <span class="font-medium">{now}</span></span>{/if}
     {#if place}<span class="text-muted-foreground min-w-0 truncate text-[13px]">{place}</span>{/if}
-    {#if shows.drag}<span class="text-muted-foreground ml-auto hidden shrink-0 text-[12px] @min-[1100px]/bar:inline">Drag here to move</span>{/if}
+    {#if shows.drag}<span class="text-muted-foreground ml-auto hidden shrink-0 text-[12px] @min-[1440px]/bar:inline">Drag here to move</span>{/if}
   </div>
 
-  <div bind:this={list} role="tablist" aria-label="Pages" tabindex="-1" class="flex flex-1 items-center gap-2 @min-[1100px]/bar:flex-none" onkeydown={onKey}>
+  <div bind:this={list} role="tablist" aria-label="Pages" tabindex="-1" class="flex flex-1 items-center gap-2 @min-[1440px]/bar:flex-none" onkeydown={onKey}>
     {#each DISPLAY_PAGES as p (p)}
       <button
         id="td-tab-{p}"
@@ -123,7 +130,7 @@
         aria-controls="td-panel-{p}"
         tabindex={page === p ? 0 : -1}
         class={cn(
-          'focus-visible:ring-ring/60 inline-flex h-11 min-w-[5.5rem] flex-1 items-center @min-[1100px]/bar:min-w-[7.5rem] justify-center rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2',
+          'focus-visible:ring-ring/60 inline-flex h-11 min-w-[5.5rem] flex-1 items-center @min-[1440px]/bar:min-w-[7.5rem] justify-center rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2',
           page === p ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-muted-foreground bg-transparent',
         )}
         onclick={() => go(p)}>{DISPLAY_PAGE_LABELS[p]}</button
@@ -132,6 +139,18 @@
   </div>
 
   <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+    <button
+      type="button"
+      role="switch"
+      aria-checked={follow}
+      aria-label="Follow what I'm doing"
+      title="Follow what I'm doing: the Cockpit page comes back by itself when what you do in game changes, once the window is left alone for 10 seconds"
+      class={cn(
+        'focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2 @max-[560px]/bar:gap-1.5 @max-[560px]/bar:px-2 @max-[560px]/bar:text-[13px]',
+        follow ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-muted-foreground bg-transparent',
+      )}
+      onclick={() => onfollow(!follow)}><LocateFixed class="size-5" aria-hidden="true" /> Follow</button
+    >
     <SoundMuteButton touch />
     <div bind:this={modes} role="radiogroup" aria-label="Window mode" tabindex="-1" class="td-modes flex items-center gap-2" onkeydown={onModeKey}>
       {#each DISPLAY_MODES as m (m)}

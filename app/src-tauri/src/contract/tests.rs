@@ -311,6 +311,7 @@ fn samples() -> Value {
         .into_iter()
         .chain(super::tests_loot::loot_samples())
         .chain(super::tests_loot::wikelo_samples())
+        .chain(super::tests_loot::plan_materials_samples())
         .chain(super::tests_relay::relay_samples())
         .chain(super::tests_lan::lan_samples())
     {

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { lanQrSrc } from '../src/lib/lanQr.ts';
-import { createLanMock } from '../src/lib/contract/mock-lan.ts';
+import { createLanMock, lanMockFor } from '../src/lib/contract/mock-lan.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const fail = (code: string, message: string): never => {
@@ -33,4 +33,18 @@ test('a build without LAN view has no code; the demo has one only while its wind
   assert.equal(demo.lan_pair_qr(), null);
   assert.ok(demo.lan_pair_begin().pairing);
   assert.deepEqual(demo.lan_pair_qr(), samples.lan_pair_qr);
+});
+
+test('the mock never shows an open pairing window without its QR code', () => {
+  for (const param of ['on', 'pairing']) {
+    const { sample, demo } = lanMockFor(param, samples);
+    const h = createLanMock(sample, fail, demo).handlers;
+    assert.ok(h.lan_status().available, param);
+    if (h.lan_status().pairing) assert.deepEqual(h.lan_pair_qr(), samples.lan_pair_qr, param);
+  }
+  for (const param of [null, 'off', 'bogus']) {
+    const { sample, demo } = lanMockFor(param, samples);
+    assert.equal(demo, null);
+    assert.equal(createLanMock(sample, fail, demo).handlers.lan_status().available, false, String(param));
+  }
 });

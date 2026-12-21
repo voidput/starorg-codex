@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGES, RESIZE_EDGES, barFor, frameFor, frameOf, isDisplayWindow, joinStep, modeOf, orientationOf, pageAt, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, modeOf, orientationOf, pageAt, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -211,6 +211,10 @@ test('resize edges: eight, a cursor each, never by touch', () => {
   const edges = readFileSync(new URL('../src/components/telemetry/display/ResizeEdges.svelte', import.meta.url), 'utf8');
   assert.match(edges, /if \(!resizeStarts\(e\.pointerType, e\.button\)\) return;/);
   assert.match(edges, /aria-hidden="true"/);
+  // Touch never hits a strip: they take no pointer until a mouse or pen hovers an edge.
+  assert.match(edges, /\.td-resize \{[^}]*pointer-events: none;/);
+  assert.match(edges, /\.td-resize\.armed \{\s*pointer-events: auto;/);
+  assert.match(edges, /armed = e\.pointerType !== 'touch' && edgeAt\(/);
   const root = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
   assert.match(root, /\{#if shows\.edges\}<ResizeEdges onresize=\{\(d\) => void startResizing\(d\)\} \/>\{\/if\}/);
 });
@@ -224,4 +228,85 @@ test('the display lays Missions and Session out wide; the main window keeps its 
   assert.doesNotMatch(screen, /<(MissionsPanel|SessionPanel)[^>]*\bwide\b/);
   const missions = readFileSync(new URL('../src/components/telemetry/MissionsPanel.svelte', import.meta.url), 'utf8');
   assert.match(missions, /const w3 = \(c: string\) => \(wide \? c : ''\)/);
+});
+
+test('resize edges: where each is, and the corners clear of the bar\'s Close', () => {
+  const W = 2560, H = 720;
+  assert.equal(edgeAt(0, 0, W, H), 'NorthWest');
+  assert.equal(edgeAt(W - 1, 0, W, H), 'NorthEast');
+  assert.equal(edgeAt(0, H - 1, W, H), 'SouthWest');
+  assert.equal(edgeAt(W - 1, H - 1, W, H), 'SouthEast');
+  assert.equal(edgeAt(400, 0, W, H), 'North');
+  assert.equal(edgeAt(400, H - 1, W, H), 'South');
+  assert.equal(edgeAt(0, 300, W, H), 'West');
+  assert.equal(edgeAt(W - 1, 300, W, H), 'East');
+  assert.equal(edgeAt(400, 300, W, H), null);
+  assert.equal(edgeAt(RESIZE_EDGE_PX, 300, W, H), null, 'just inside the left edge');
+  // The bar is px-2 py-1.5: Close ends 8 px from the right and starts 6 px from the top.
+  assert.ok(RESIZE_CORNER_PX <= 8);
+  assert.ok(RESIZE_EDGE_PX <= 6);
+  assert.equal(edgeAt(W - 9, 6, W, H), null, 'the top-right of Close is not an edge');
+  const bar = readFileSync(new URL('../src/components/telemetry/display/DisplayBar.svelte', import.meta.url), 'utf8');
+  assert.match(bar, /<header class="td-bar[^"]*\bpx-2 py-1\.5\b/);
+});
+
+test('frame: a first-ever open stays windowed on the next open, an old display stays borderless', () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+  const geometry = JSON.stringify({ width: 1600, height: 500, x: 10, y: 10, fullscreen: false, monitor: null });
+  // New user: nothing saved, the first open is windowed and that is written down...
+  const fresh = store();
+  assert.equal(openFrame(fresh), 'windowed');
+  assert.equal(fresh.m.get('starorg.telemetry.display.frame'), 'windowed');
+  // ...so after that open saves its size, the next open is still windowed.
+  fresh.setItem('starorg.telemetry.display.window', geometry);
+  assert.equal(openFrame(fresh), 'windowed');
+  // A display used before modes existed (a size, no frame): borderless, and kept so.
+  const old = store();
+  old.setItem('starorg.telemetry.display.window', geometry);
+  assert.equal(openFrame(old), 'borderless');
+  assert.equal(old.m.get('starorg.telemetry.display.frame'), 'borderless');
+  // A picked frame wins and is not rewritten.
+  const picked = store();
+  picked.setItem('starorg.telemetry.display.frame', 'borderless');
+  assert.equal(openFrame(picked), 'borderless');
+  const src = readFileSync(new URL('../src/lib/displayWindow.ts', import.meta.url), 'utf8');
+  assert.match(src, /frame = openFrame\(localStorage\);/);
+});
+
+test('"Page it shows" on Cockpit > Display window: what the open display shows, and a pick always reaches it', () => {
+  // Open: what it shows now (following included); closed or not said yet: the saved page.
+  assert.equal(pageShownOf(true, 'cockpit', 'missions'), 'cockpit');
+  assert.equal(pageShownOf(false, 'cockpit', 'missions'), 'missions');
+  assert.equal(pageShownOf(true, null, 'session'), 'session');
+  // A fake storage that records the `storage` events another window would get (none for an unchanged value).
+  const data = new Map<string, string>();
+  const events: (string | null)[] = [];
+  const store = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (data.get(k) !== v) events.push(v);
+      data.set(k, v);
+    },
+    removeItem: (k: string) => {
+      if (data.has(k)) events.push(null);
+      data.delete(k);
+    },
+  };
+  writePage(store, 'session');
+  assert.deepEqual(events, ['session']);
+  // Following moved the display to Cockpit without saving; picking the saved page still tells it.
+  writePage(store, 'session');
+  assert.deepEqual(events, ['session', null, 'session']);
+  assert.equal(data.get(DISPLAY_PAGE_KEY), 'session');
+  const app = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  assert.match(app, /\$effect\(\(\) => publishShown\(page\)\);/, 'the display says what it shows');
+  assert.match(app, /if \(e\.key === DISPLAY_PAGE_KEY\) \{\s*if \(e\.newValue\)/, 'the cleared value is skipped');
+  const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /addEventListener\('storage', onStorage\)/, 'the page follows the display');
+  assert.match(screen, /DISPLAY_SHOWN_KEY/);
+  assert.match(screen, /const page = \$derived\(pageShownOf\(displayWin\.open, shown, savedP\)\);/);
+  assert.ok(DISPLAY_SHOWN_KEY !== DISPLAY_PAGE_KEY);
 });

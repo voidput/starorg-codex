@@ -2668,6 +2668,66 @@ fn the_display_mode_switches_the_open_window_and_tells_both() {
     assert_eq!(st["open"], json!(true));
 }
 
+/// The frame changes over IPC's backend: live (`set_decorations`) off Wayland, by reopening the
+/// window under Wayland, and a close by hand ends the reopen. The mock window is borderless
+/// (`is_decorated` false) and never really closes (its run loop is not running).
+#[test]
+fn the_display_frame_changes_live_or_by_reopening() {
+    use crate::display::{
+        DisplayFrame, DisplayMode, DisplayOpenRequest, reopen_phase, set_mode_on,
+    };
+    use tauri::{Listener, Manager};
+    let (app, _main, _display, _seen) = two_windows(on_ptu());
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let log = told.clone();
+    app.listen_any(crate::display::DISPLAY_EVENT, move |e| {
+        log.lock()
+            .unwrap()
+            .push(serde_json::from_str(e.payload()).unwrap());
+    });
+    let h = app.app_handle();
+    let saved = DisplayOpenRequest {
+        width: Some(2560.0),
+        height: Some(720.0),
+        frame: Some(DisplayFrame::Borderless),
+        ..DisplayOpenRequest::default()
+    };
+    // Not Wayland: live, the new mode returned and told to both windows; no reopen.
+    let st = set_mode_on(h, DisplayMode::Windowed, &saved, false);
+    assert_eq!(
+        serde_json::to_value(st).unwrap(),
+        json!({ "open": true, "mode": "windowed" })
+    );
+    assert_eq!(
+        told.lock().unwrap().last(),
+        Some(&json!({ "open": true, "mode": "windowed" }))
+    );
+    assert_eq!(reopen_phase(h), "idle");
+    // Wayland: the window closes to open again windowed (the new open tells the windows).
+    told.lock().unwrap().clear();
+    let st = set_mode_on(h, DisplayMode::Windowed, &saved, true);
+    assert_eq!(
+        serde_json::to_value(st).unwrap(),
+        json!({ "open": true, "mode": "windowed" })
+    );
+    assert_eq!(reopen_phase(h), "closing");
+    assert!(
+        told.lock().unwrap().is_empty(),
+        "no event until the new window opens"
+    );
+    // The same frame: nothing to reopen.
+    let st = set_mode_on(h, DisplayMode::Borderless, &saved, true);
+    assert_eq!(
+        serde_json::to_value(st).unwrap(),
+        json!({ "open": true, "mode": "borderless" })
+    );
+    // Close by hand while it reopens: the reopen is dropped.
+    let _ = set_mode_on(h, DisplayMode::Windowed, &saved, true);
+    assert_eq!(reopen_phase(h), "closing");
+    let _ = crate::display::close(h);
+    assert_eq!(reopen_phase(h), "idle");
+}
+
 /// The sound library: imports are checked copies, read back by id only; deleting one makes
 /// every choice naming it fall back, so no alert waits for a gone file.
 #[test]

@@ -2740,6 +2740,48 @@ impl Tools {
             .map_or_else(crate::wikelo::missing_detail, |s| s.detail(id))
     }
 
+    /// The Blueprints page's Plan materials index for the channel's current build (cached
+    /// data only): the blueprints with item names, no trades. `None` while the blueprints
+    /// are not cached.
+    fn plan_screen(&self, channel: Option<&str>) -> Option<Arc<crate::wikelo::WikeloScreen>> {
+        let ctx = self.cached_ctx(channel)?;
+        ctx.store
+            .typed_files(
+                &ctx.dir,
+                "plan-materials",
+                crate::wikelo::PLAN_DATASETS,
+                || {
+                    let blueprints = ctx.json("game-blueprints")?;
+                    let label = format!(
+                        "{} {}",
+                        ctx.ch.name,
+                        ctx.ch.build.as_deref().unwrap_or("unknown build")
+                    );
+                    Ok(crate::wikelo::WikeloScreen::build(
+                        &Value::Null,
+                        Some(&*blueprints),
+                        ctx.json("game-item-tags").ok().as_deref(),
+                        ctx.json(starorg_gamedata::strings::NAME).ok().as_deref(),
+                        Some(label),
+                    ))
+                },
+            )
+            .ok()
+    }
+
+    /// One craft of each blueprint `keys` names (finder keys), expanded down to raw
+    /// materials, for the Blueprints page's Plan list (`missing` while not cached).
+    pub fn plan_materials(
+        &self,
+        channel: Option<&str>,
+        keys: &[String],
+    ) -> crate::wikelo::PlanMaterials {
+        self.plan_screen(channel)
+            .map_or_else(crate::wikelo::missing_plan_materials, |s| {
+                s.plan_materials(keys)
+            })
+    }
+
     /// Extract what the Wikelo screen reads for the channel's current build: the trades,
     /// the blueprints, item names and the string table. The app's "Read game data" calls
     /// this; a cached one is not extracted again.

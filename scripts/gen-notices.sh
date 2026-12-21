@@ -13,6 +13,8 @@ out=THIRD_PARTY_NOTICES.md
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+# Default features only: the optional `lan` feature's crates (qrcode, starorg-lan's extras) are
+# not listed. A shipped build that turns `lan` on must add `--features lan` here first.
 cargo about generate --workspace --fail --locked -c about.toml scripts/notices/rust.hbs -o "$tmp/rust.md"
 node scripts/notices/npm.mjs > "$tmp/npm.md"
 

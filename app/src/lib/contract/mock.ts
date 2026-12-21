@@ -32,8 +32,11 @@
  * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
- * LAN view: `&lan=on` (a build with LAN view: the Settings > Live telemetry > LAN view card).
+ * LAN view: `&lan=on` or `&lan=pairing` (a build with LAN view, a pairing window open with its
+ * QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (the same build with
+ * LAN view turned off: the "Pair a device" drawer's "Turn on LAN view").
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
+ * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
  */
@@ -48,16 +51,16 @@ import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
-import { mockFinder, seedOwned } from './mock-finder';
+import { mockFinder, mockMaterials, seedOwned } from './mock-finder';
 import { createDevMock, type DevMockData } from './mock-dev';
 import devData from './mock-dev.gen.json';
 import { createAssetMock, type AssetMockData } from './mock-assets';
 import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
-import { AWAY_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type MissionsDemo } from './mock-telemetry';
+import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
-import { createLanMock } from './mock-lan';
+import { createLanMock, lanMockFor } from './mock-lan';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -71,11 +74,15 @@ const builtinRows = (): T.PatchView[] =>
 const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as MissionsDemo) : null;
 /** `?away=<state>`: one of AWAY_DEMO_STATES, else none. */
 const awayDemo = (p: string | null): AwayDemo | null => (AWAY_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as AwayDemo) : null;
+/** `?context=<state>`: one of CONTEXT_DEMO_STATES, else the sample's pilot seat. */
+const contextDemo = (p: string | null): ContextDemo | null => (CONTEXT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as ContextDemo) : null;
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   wikelo_list_missing: T.WikeloList;
   wikelo_list: T.WikeloList;
   wikelo_detail: T.WikeloDetail;
+  blueprint_materials_missing: T.BlueprintMaterials;
+  blueprint_materials: T.BlueprintMaterials;
   profile_schema: T.ProfileSchema;
   list_patches: T.PatchView[];
   get_settings: T.Settings;
@@ -928,8 +935,19 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   });
 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
+  // `&ship=<class>` (e.g. SYN_Ship_003, a mock record with a model): the stream's ship class, for
+  // the cockpit's Ship model card (docs/plans/specs/cockpit-ship-model.md).
+  const shipDemo = (ev: typeof SAMPLES.telemetry_event_frame, cls: string | null): typeof SAMPLES.telemetry_event_frame => {
+    if (!cls) return ev;
+    const e = clone(ev);
+    const vs = (e.frame?.raw as { vehicle?: { state?: Record<string, unknown> } } | undefined)?.vehicle?.state;
+    if (vs) vs.class_name = cls;
+    if (e.frame?.snapshot.ship) e.frame.snapshot.ship.class_name = cls;
+    if (e.context) e.context.ship = cls;
+    return e;
+  };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')) },
+    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')), recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')) },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
@@ -997,11 +1015,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
 
   // LAN view (mock-lan.ts): not available in this version, as in every shipped build;
-  // `?lan=pairing` shows the developer card with a pairing window open (renders); `&lan=on`
-  // answers the sample of a build with LAN view (the Settings card, for renders).
-  const lanParam = params.get('lan');
-  const lanDemo = lanParam === 'pairing' && SAMPLES.lan_status ? { status: SAMPLES.lan_status, qr: SAMPLES.lan_pair_qr ?? null } : null;
-  const lan = createLanMock(lanParam === 'on' ? SAMPLES.lan_status : SAMPLES.lan_status_unavailable, (c, m) => fail(c, m), lanDemo);
+  // `?lan=pairing` and `&lan=on` answer a build with LAN view with a pairing window open, its
+  // QR code included (the Settings card, for renders).
+  const lanArgs = lanMockFor(params.get('lan'), SAMPLES);
+  const lan = createLanMock(lanArgs.sample, (c, m) => fail(c, m), lanArgs.demo);
 
   const h: Handlers = {
     ...dev.handlers,
@@ -1250,6 +1267,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       // The sample holds the Tiburon trade; other ids answer "not a trade of this build".
       const d = clone(SAMPLES.wikelo_detail);
       return d.trade?.summary.id === req.id ? d : { ...d, trade: null };
+    },
+    // The Rust mock's made-up recipes once the channel's game data was read, for the target
+    // channel's own catalogue only (mockMaterials); a name row has no recipe.
+    blueprint_materials: async ({ req }) => {
+      await sleep(delay);
+      if (!req.target || !dataRead.has(id(req.target))) return clone(SAMPLES.blueprint_materials_missing);
+      return mockMaterials(SAMPLES.blueprint_finder, SAMPLES.blueprint_materials, req.target.channel, req.keys);
     },
     loot_list: async ({ req }) => {
       await sleep(delay);

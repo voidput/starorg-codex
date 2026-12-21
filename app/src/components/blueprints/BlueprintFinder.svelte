@@ -369,6 +369,7 @@
   {:else}
     <BlueprintPlan
       bind:this={planRef}
+      {target}
       {ctx}
       {rows}
       inView={inViewRows}

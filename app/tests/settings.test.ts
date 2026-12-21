@@ -1,6 +1,7 @@
 // Settings page model (src/lib/settings.ts): categories, search, section jumps, summaries. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   SETTINGS_CATEGORIES,
   SETTINGS_INDEX,
@@ -110,7 +111,7 @@ test('tree: child ids unique per category, anchors unique overall', () => {
   }
   assert.deepEqual(
     SETTINGS_CATEGORIES.find((c) => c.id === 'telemetry')!.children.map((ch) => ch.label),
-    ['Connection', 'Data and recording', 'Relay', 'Alerts and sounds', 'Bridge', 'LAN view'],
+    ['Connection', 'Data and recording', 'Display window', 'Relay', 'Alerts and sounds', 'Bridge', 'LAN view'],
   );
 });
 
@@ -305,6 +306,9 @@ test('summary lines', () => {
   assert.equal(telemetrySummary(false, true, 'relay.example'), 'Off');
   assert.equal(telemetrySummary(true, false, null), 'Metrics · on this PC only');
   assert.equal(telemetrySummary(true, true, 'relay.example'), 'Metrics + actions · relay sharing to relay.example');
+  assert.equal(telemetrySummary(true, false, null, true), 'Metrics · paired devices on your network (LAN view)', 'never "on this PC only" while LAN view listens');
+  assert.equal(telemetrySummary(true, false, 'relay.example', true), 'Metrics · relay sharing to relay.example · paired devices on your network (LAN view)');
+  assert.equal(telemetrySummary(false, false, null, true), 'Off');
 });
 
 test('keys: "/" finds unless typing; arrows step and wrap', () => {
@@ -327,4 +331,32 @@ test('storage areas: one sentence each, asset exports developer-only', async () 
   const { AREA_ONE, DEV_AREAS } = await import('../src/lib/settings.ts');
   for (const [id, t] of Object.entries(AREA_ONE)) assert.ok(t.length <= 90 && t.endsWith('.'), id);
   assert.deepEqual(DEV_AREAS, ['asset-exports']);
+});
+
+test('search finds the merged-in Live telemetry rows: Remember passphrase and the display window', () => {
+  for (const q of ['remember passphrase', 'passphrase', 'keyring'])
+    assert.ok(searchSettings(q, false).hits.some((e) => e.id === 'tele-remember'), q);
+  assert.equal(categoryOfSection('tele-remember'), 'telemetry');
+  assert.equal(SETTINGS_INDEX.find((e) => e.id === 'tele-remember')?.sec, 'Connection');
+  for (const q of ['windowed', 'borderless', 'fullscreen', 'display window'])
+    assert.ok(searchSettings(q, false).hits.some((e) => e.id === 'tele-display-mode'), q);
+  assert.equal(categoryOfSection('tele-display-mode'), 'telemetry');
+  assert.equal(visibleChildren('telemetry', false).find((ch) => ch.id === 'display')?.anchor, 'tele-display-mode');
+  assert.deepEqual(revealChain('tele-display-mode'), ['tele-display-mode', 'telemetry', 'telemetry-on']);
+  assert.deepEqual(revealChain('tele-remember'), ['tele-remember', 'telemetry', 'telemetry-on']);
+});
+
+test('search finds "Follow what I\'m doing", a row of Settings > Live telemetry', () => {
+  for (const q of ['follow', 'follow what', 'auto switch'])
+    assert.ok(searchSettings(q, false).hits.some((e) => e.id === 'tele-follow'), q);
+  assert.equal(categoryOfSection('tele-follow'), 'telemetry');
+  assert.deepEqual(revealChain('tele-follow'), ['tele-follow', 'telemetry', 'telemetry-on']);
+  const section = readFileSync(new URL('../src/components/settings/TelemetrySection.svelte', import.meta.url), 'utf8');
+  assert.match(section, /id="tele-follow" data-setting-row/);
+  assert.match(section, /checked=\{followSetting\.on\}/, 'the one shared switch');
+});
+
+test('search: "qr" finds LAN view pairing only in a build with LAN view', () => {
+  assert.ok(searchSettings('qr', false, false, true).hits.some((e) => e.id === 'lan-pair'));
+  assert.deepEqual(searchSettings('qr', false, false, false).hits, []);
 });

@@ -15,6 +15,31 @@ import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStat
 export const TELEMETRY_LOCAL = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. Nothing leaves this PC.";
 /** The matching line of the Game.log panels (Events, People, Sessions, the shard history). */
 export const GAMELOG_LOCAL = "Read from the game's own log file on this PC. Nothing leaves this PC.";
+/** [`TELEMETRY_LOCAL`] while LAN view listens (`lanSharing`, lib/lanView.ts): paired devices see the data too. */
+export const TELEMETRY_LAN = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. LAN view is on: paired devices on your network can view the live data, and nothing else leaves this PC.";
+/** [`GAMELOG_LOCAL`] while LAN view listens, for what a paired device is served (Game.log events, missions, the shard history; never People). */
+export const GAMELOG_LAN = "Read from the game's own log file on this PC. LAN view is on: paired devices on your network can view it, and nothing else leaves this PC.";
+
+/** The privacy line of a Game.log part that LAN view serves (Game.log events, missions, the shard history; People are withheld and keep [`GAMELOG_LOCAL`]). */
+export const gamelogNote = (lanOn: boolean): string => (lanOn ? GAMELOG_LAN : GAMELOG_LOCAL);
+
+/**
+ * The Live telemetry page's privacy note: where the live data goes. `relay`: `sharingNote`
+ * (lib/relay.ts; `local` in a build without the relay); `lanOn`: LAN view listens
+ * (`lanSharing`, lib/lanView.ts). Never says "nothing leaves" of data that does.
+ */
+export function liveNote(relay: 'local' | 'sharing' | 'nothing_chosen', relayHost: string | null, lanOn: boolean): string {
+  const lan = 'LAN view is on: paired devices on your network can view the live data';
+  if (relay === 'sharing') {
+    const head = `Live data comes from your own game on this PC. Relay sharing is on: the kinds of data you chose under Relay settings go to ${relayHost || 'your relay'}`;
+    return lanOn ? `${head}. ${lan}. Nothing else leaves this PC.` : `${head}, and nothing else leaves this PC.`;
+  }
+  if (relay === 'nothing_chosen') {
+    const head = 'Live data comes from your own game on this PC. Relay sharing is on, but no kind of data is chosen yet';
+    return lanOn ? `${head}. ${lan}, and nothing else leaves this PC.` : `${head}, so nothing leaves this PC.`;
+  }
+  return lanOn ? TELEMETRY_LAN : TELEMETRY_LOCAL;
+}
 
 type Obj = { [k: string]: TelemetryJson };
 
@@ -1322,11 +1347,65 @@ export function parseTab(v: string | null | undefined): TelemetryTab {
   return TELEMETRY_TABS.some((t) => t.id === v) ? (v as TelemetryTab) : 'now';
 }
 
-/** The tab after `dir` steps (wraps), for the arrow keys of the tab list. */
-export function stepTab(tab: TelemetryTab, dir: number): TelemetryTab {
-  const i = TELEMETRY_TABS.findIndex((t) => t.id === tab);
-  const n = TELEMETRY_TABS.length;
-  return TELEMETRY_TABS[(((i < 0 ? 0 : i) + dir) % n + n) % n]!.id;
+/** The tab after `dir` steps among `tabs` (wraps), for the arrow keys of the tab list. */
+export function stepTab(tab: TelemetryTab, dir: number, tabs: readonly TelemetryTab[] = TELEMETRY_TABS.map((t) => t.id)): TelemetryTab {
+  const i = tabs.indexOf(tab);
+  const n = tabs.length;
+  return tabs[(((i < 0 ? 0 : i) + dir) % n + n) % n]!;
+}
+
+/**
+ * The two sidebar pages the tabs live on (docs/plans/specs/cockpit-group.md): Live telemetry
+ * (Now, Actions) and Missions & stats (Missions, Session, Stats, Recordings). One screen
+ * (TelemetryScreen.svelte), one view state; each page remembers its own tab.
+ */
+export type TelemetryPage = 'live' | 'missions';
+export const PAGE_TABS: Record<TelemetryPage, readonly TelemetryTab[]> = {
+  live: ['now', 'actions'],
+  missions: ['missions', 'events', 'stats', 'recordings'],
+};
+/** The sidebar screen of each page (nav.ts). */
+export const PAGE_SCREEN = { live: 'telemetry', missions: 'tele-missions' } as const satisfies Record<TelemetryPage, string>;
+/** The tab list's accessible name on each page. */
+export const PAGE_TABS_LABEL: Record<TelemetryPage, string> = { live: 'Live telemetry sections', missions: 'Missions and stats sections' };
+/** localStorage key of each page's last tab. Live keeps the old key (it held any of the six tabs before the split). */
+export const TELEMETRY_TAB_KEYS: Record<TelemetryPage, string> = { live: TELEMETRY_TAB_KEY, missions: 'starorg.telemetry.missions.tab' };
+
+/** The page a tab lives on. */
+export const pageOfTab = (t: TelemetryTab): TelemetryPage => (PAGE_TABS.live.includes(t) ? 'live' : 'missions');
+
+/** A page's tabs, in order, with labels and hints. */
+export const tabsOf = (page: TelemetryPage) => TELEMETRY_TABS.filter((t) => PAGE_TABS[page].includes(t.id));
+
+/** A stored tab of `page`, or the page's first tab for anything else. */
+export function parsePageTab(v: string | null | undefined, page: TelemetryPage): TelemetryTab {
+  const t = parseTab(v);
+  return t === v && pageOfTab(t) === page ? t : PAGE_TABS[page][0]!;
+}
+
+/**
+ * Both pages' remembered tabs, from what is stored. The Live key held any of the six tabs before
+ * the split: one of the moved tabs (Missions, Session, Stats, Recordings) goes to Missions &
+ * stats (unless that page already remembers one) and Live starts on Now. `migrated`: what to
+ * write back (null: nothing changed).
+ */
+export function readPageTabs(live: string | null | undefined, missions: string | null | undefined): { live: TelemetryTab; missions: TelemetryTab; migrated: { live: TelemetryTab; missions: TelemetryTab } | null } {
+  const old = parseTab(live);
+  const moved = old === live && pageOfTab(old) === 'missions';
+  const m = parsePageTab(missions, 'missions');
+  const keptMissions = m === missions;
+  const out = { live: parsePageTab(live, 'live'), missions: moved && !keptMissions ? old : m };
+  return { ...out, migrated: moved ? out : null };
+}
+
+/** Read both pages' tabs from `store` (localStorage), migrating an old Live value once. */
+export function loadPageTabs(store: Pick<Storage, 'getItem' | 'setItem'>): Record<TelemetryPage, TelemetryTab> {
+  const r = readPageTabs(store.getItem(TELEMETRY_TAB_KEYS.live), store.getItem(TELEMETRY_TAB_KEYS.missions));
+  if (r.migrated) {
+    store.setItem(TELEMETRY_TAB_KEYS.live, r.migrated.live);
+    store.setItem(TELEMETRY_TAB_KEYS.missions, r.migrated.missions);
+  }
+  return { live: r.live, missions: r.missions };
 }
 
 /** Which tab each section of [`sectionPlan`] lives on. */
@@ -1420,6 +1499,35 @@ export function tabBadges(s: {
   else if (s.recordingNow) recordings = { ...recordings, dot: 'destructive', hint: 'Recording this session' };
 
   return { now, actions: NO_BADGE, missions, events, stats: NO_BADGE, recordings };
+}
+
+/** Each page's name, as in the sidebar (nav.ts COCKPIT_GROUP). */
+export const PAGE_LABEL: Record<TelemetryPage, string> = { live: 'Live telemetry', missions: 'Missions & stats' };
+
+/** The other page's tabs with a dot, folded into one: the strongest dot and every hint. */
+export interface OtherPageBadge {
+  page: TelemetryPage;
+  label: string;
+  dot: StatusTone;
+  hint: string;
+}
+
+/**
+ * What happened on the other page (its tabs' dots from [`tabBadges`]), so the tab list can say
+ * so beside its own tabs: new Session events or more open contracts seen from Live telemetry,
+ * cockpit warnings from Missions & stats. Null when none of its tabs has a dot.
+ */
+export function otherPageBadge(page: TelemetryPage, badges: Record<TelemetryTab, TabBadge>): OtherPageBadge | null {
+  const other: TelemetryPage = page === 'live' ? 'missions' : 'live';
+  let dot: StatusTone | null = null;
+  const hints: string[] = [];
+  for (const t of PAGE_TABS[other]) {
+    const b = badges[t];
+    if (!b.dot) continue;
+    if (dot === null || TONE_RANK[b.dot] > TONE_RANK[dot]) dot = b.dot;
+    if (b.hint) hints.push(`${TELEMETRY_TABS.find((x) => x.id === t)?.label ?? t}: ${b.hint}`);
+  }
+  return dot === null ? null : { page: other, label: PAGE_LABEL[other], dot, hint: hints.join('; ') };
 }
 
 /** One line of the glance bar shown above the other tabs: the cockpit's key numbers. */

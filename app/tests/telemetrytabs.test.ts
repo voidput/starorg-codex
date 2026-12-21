@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SECTION_TAB, TELEMETRY_TABS, glanceItems, lastEventSeq, parseTab, rowsForTab, sectionPlan, stepTab, tabBadges, type TelemetryTab } from '../src/lib/telemetry.ts';
+import { SECTION_TAB, TELEMETRY_TABS, otherPageBadge, glanceItems, lastEventSeq, parseTab, rowsForTab, sectionPlan, stepTab, tabBadges, type TelemetryTab } from '../src/lib/telemetry.ts';
 
 test('parseTab keeps a known id and falls back to now', () => {
   assert.equal(parseTab('missions'), 'missions');
@@ -168,4 +168,24 @@ test('glanceItems: place name, quantum ETA only while traveling, CrimeStat only 
     assert.equal(g.items.some((i) => i.id === 'qt'), false, state);
     assert.equal(g.crimeStat, null, 'CrimeStat 0 shows nothing');
   }
+});
+
+test('the other page\'s dots show beside the tabs: new events and open contracts seen from Live', () => {
+  assert.equal(otherPageBadge('live', tabBadges(base)), null);
+  // On Live (tab Now): newer events and one more open contract than last seen.
+  const events = [{ seq: 1, kind: 'spawned' as const }, { seq: 2, kind: 'vehicle_destroyed' as const }];
+  const b = tabBadges({ ...base, events, eventsSeen: 1, openContracts: 2, openSeen: 1 });
+  const o = otherPageBadge('live', b)!;
+  assert.equal(o.page, 'missions');
+  assert.equal(o.label, 'Missions & stats');
+  assert.equal(o.dot, b.events.dot, 'the strongest dot');
+  assert.match(o.hint, /^Missions: 2 open contracts, new since you last looked; Session: 1 new since you last looked$/);
+  // Its own page's dots are not repeated: cockpit warnings on Live stay on Now (shown there anyway).
+  assert.equal(otherPageBadge('live', tabBadges({ ...base, tab: 'actions', warnings: 1 })), null);
+  // From Missions & stats, cockpit warnings point back to Live.
+  const m = otherPageBadge('missions', tabBadges({ ...base, tab: 'missions', warnings: 1 }))!;
+  assert.deepEqual([m.page, m.dot, m.hint], ['live', 'destructive', 'Now: 1 warning in the cockpit']);
+  const tabs = readFileSync(new URL('../src/components/telemetry/TelemetryTabs.svelte', import.meta.url), 'utf8');
+  // The link is outside the tab list (only tabs inside a tablist).
+  assert.match(tabs, /<\/div>\s*\{#if other && onother\}/);
 });

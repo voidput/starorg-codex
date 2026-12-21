@@ -52,6 +52,68 @@ export interface TelemetryMockData {
   usage?: L.TelemetryUsage;
   /** An away state for the Now tab (AWAY_DEMO_STATES). */
   awayDemo?: AwayDemo | null;
+  /** A game context to show instead of the sample's pilot seat, or a walk through them (CONTEXT_DEMO_STATES). */
+  contextDemo?: ContextDemo | null;
+}
+
+/**
+ * `?context=<state>` in the browser preview, for "Follow what I'm doing" (lib/follow.ts): one
+ * context held (`foot`, `ship`, `ground` a ground vehicle, `quantum` traveling, `mining` and
+ * `salvage` an operator mode), or `walk` through them all, `CONTEXT_WALK_S` seconds each.
+ */
+export const CONTEXT_DEMO_STATES = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage', 'walk'] as const;
+export type ContextDemo = (typeof CONTEXT_DEMO_STATES)[number];
+export type ContextStep = Exclude<ContextDemo, 'walk'>;
+/** The walk's order and how long each context holds (longer than following's 10 s wait). */
+export const CONTEXT_WALK: readonly ContextStep[] = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage'];
+export const CONTEXT_WALK_S = 15;
+
+/** The context a demo shows `t` seconds into the stream, and since when (seconds into it). */
+export function contextStepAt(demo: ContextDemo, t: number): { step: ContextStep; from: number } {
+  if (demo !== 'walk') return { step: demo, from: 0 };
+  const i = Math.max(0, Math.floor(t / CONTEXT_WALK_S));
+  return { step: CONTEXT_WALK[i % CONTEXT_WALK.length]!, from: i * CONTEXT_WALK_S };
+}
+
+/**
+ * A synthetic frame turned into one context: on foot it has no vehicle; in a seat the vehicle's
+ * type, the quantum drive (traveling for `quantum`, else idle) and the operator mode are set. The
+ * snapshot is read again from the raw frame. Returns the context the stream would commit.
+ */
+export function applyContextDemo(f: L.TelemetryFrame, step: ContextStep, since: number | null): L.TelemetryContext {
+  const raw = f.raw as Obj;
+  if (step === 'foot') {
+    delete raw.vehicle;
+    put(raw, 'actor.state.operator_mode', 'ACTOR_OPERATOR_MODE_INACTIVE');
+    f.snapshot = snapshotFromRaw(raw);
+    return { mode: 'onfoot', vehicle_type: null, ship: null, master: null, since };
+  }
+  const vs = 'vehicle.state';
+  const ground = step === 'ground';
+  put(raw, `${vs}.type`, ground ? 'VEHICLE_TYPE_GROUND' : 'VEHICLE_TYPE_SPACESHIP');
+  const q = `${vs}.quantum_travel`;
+  const qt = at(raw, q);
+  if (qt && typeof qt === 'object' && !Array.isArray(qt)) {
+    delete qt.destination;
+    delete qt.eta_seconds;
+    delete qt.remaining_distance_m;
+  }
+  if (step === 'quantum') {
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_TRAVELING');
+    put(raw, `${q}.spool_ratio`, 1);
+    put(raw, `${q}.calibration_ratio`, 1);
+    put(raw, `${q}.destination`, { id: 'MockStation', display_name: 'Mock Station' });
+    put(raw, `${q}.eta_seconds`, 12);
+    put(raw, `${q}.remaining_distance_m`, 144_000_000);
+  } else {
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_IDLE');
+    put(raw, `${q}.spool_ratio`, 0);
+    put(raw, `${q}.calibration_ratio`, 0);
+  }
+  const op = step === 'mining' ? 'MINING' : step === 'salvage' ? 'SALVAGE' : step === 'quantum' ? 'QUANTUM_NAVIGATION' : 'FLIGHT';
+  put(raw, 'actor.state.operator_mode', `ACTOR_OPERATOR_MODE_${op}`);
+  f.snapshot = snapshotFromRaw(raw);
+  return { mode: 'pilot', vehicle_type: ground ? 'ground' : 'ship', ship: f.snapshot.ship?.class_name ?? null, master: null, since };
 }
 
 /** `?away=<state>` in the browser preview: `menu` and `loading` (frames with that game state and no ship), `closed` (no frames and a Game.log quiet for 20 minutes), `arena` (an Arena Commander match: the `arena` missions state). */
@@ -137,6 +199,7 @@ export interface TelemetryHandlers {
   telemetry_display_close: H<Record<string, never>, L.DisplayStatus>;
   telemetry_display_status: H<Record<string, never>, L.DisplayStatus>;
   telemetry_display_mode: H<{ req: L.DisplayModeRequest }, L.DisplayStatus>;
+  telemetry_display_monitors: H<Record<string, never>, L.DisplayMonitors>;
   telemetry_actions: H<Record<string, never>, L.TelemetryActions>;
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
   telemetry_history: H<{ req: L.TelemetryHistoryRequest }, L.TelemetryHistory>;
@@ -887,6 +950,9 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           put(f.raw, 'game.state', data.awayDemo === 'menu' ? 'GAME_STATE_FRONT_END' : 'GAME_STATE_LOADING');
           f.snapshot = snapshotFromRaw(f.raw);
           if (context) context = { mode: data.awayDemo, vehicle_type: null, ship: null, master: null, since: Math.round(t0 / 1000) - 300 };
+        } else if (data.contextDemo) {
+          const { step, from } = contextStepAt(data.contextDemo, t);
+          context = applyContextDemo(f, step, Math.round(t0 / 1000 + from));
         }
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
@@ -931,6 +997,14 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       for (const l of displayListeners) l(st);
       return st;
     },
+    // A desk with a main screen and a touch panel below it (the names display.rs tests use).
+    telemetry_display_monitors: () => ({
+      monitors: [
+        { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
+        { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false },
+      ],
+      can_place: true,
+    }),
     telemetry_actions: () => ({ ...clone(data.actions), triggers_active: triggersOn(), source: streaming ? 'mock' : 'none', actions: streaming ? clone(data.actions.actions) : [] }),
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });

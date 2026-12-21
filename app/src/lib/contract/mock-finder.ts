@@ -232,3 +232,22 @@ function missionTable(from: T.BlueprintMission[], rows: T.BlueprintRow[]): T.Blu
   for (const r of rows) r.earn = [...r.earn].sort((a, b) => earnOrder(a, b, from)).map((e) => ({ ...e, mission: at.get(JSON.stringify(from[e.mission])) ?? e.mission }));
   return structuredClone(list);
 }
+
+/**
+ * TS mock of `blueprint_materials` once `channel`'s game data was read (Rust
+ * `mock_finder::materials`): the recipes come from the LIVE sample, but only for a key in
+ * `channel`'s own catalogue (a blueprint of another channel has none), with that channel's
+ * build. The Rust mock makes a recipe from the item alone, so a blueprint in both channels has
+ * the same one; one only in another channel than LIVE has no recipe here (the sample lacks it).
+ */
+export function mockMaterials(finder: T.BlueprintFinder, live: T.BlueprintMaterials, channel: string, keys: string[]): T.BlueprintMaterials {
+  const cat = catalog(finder, channel);
+  if (!cat) return { state: 'missing', build: null, blueprints: [] };
+  const inCat = new Set(cat.map((r) => r.key));
+  const by = new Map(live.blueprints.map((b) => [b.key, b.need]));
+  return {
+    ...live,
+    build: `${channel} mock`,
+    blueprints: keys.map((key) => ({ key, need: inCat.has(key) ? structuredClone(by.get(key) ?? null) : null })),
+  };
+}

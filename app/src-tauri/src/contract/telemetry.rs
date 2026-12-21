@@ -2052,6 +2052,15 @@ pub async fn telemetry_display_mode<R: tauri::Runtime>(
     Ok(crate::display::set_mode(&app, req.mode, &req.saved))
 }
 
+/// The monitors there are now, for the display window's monitor choice (Cockpit > Display
+/// window); `can_place` false under Wayland (`crate::display::monitors_now`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_monitors<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayMonitors> {
+    Ok(crate::display::monitors_now(&app))
+}
+
 /// Command names, in handler order (the TS client's `TELEMETRY_COMMANDS` matches).
 pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_status",
@@ -2097,4 +2106,5 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_display_close",
     "telemetry_display_status",
     "telemetry_display_mode",
+    "telemetry_display_monitors",
 ];

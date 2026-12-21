@@ -8,7 +8,7 @@
  */
 import { inTauri } from '@/lib/contract/client';
 import { telemetryApi, type DisplayOpenRequest, type DisplayStatus } from '@/lib/contract/telemetry';
-import { DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, frameFor, parseFrame, parseGeometry, type DisplayFrame, type DisplayGeometry, type DisplayMode, type ResizeDir } from '@/lib/display';
+import { DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, DISPLAY_PAGE_KEY, DISPLAY_SHOWN_KEY, frameFor, openFrame, parseFrame, parseGeometry, parsePage, placeOnMonitor, writePage, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplayPage, type MonitorInfo, type ResizeDir } from '@/lib/display';
 
 type TauriWindow = import('@tauri-apps/api/window').Window;
 
@@ -55,15 +55,22 @@ export function saveFrame(f: DisplayFrame): void {
   }
 }
 
-/** The request `telemetry_display_open` takes: the saved geometry and frame. */
+/**
+ * The request `telemetry_display_open` takes: the saved geometry and frame. The frame is saved
+ * here the first time ([`openFrame`]), so a first open's windowed frame outlives the size that
+ * open saves.
+ */
 export function openRequest(): DisplayOpenRequest {
   let g: DisplayGeometry | null = null;
+  let frame: DisplayFrame;
   try {
     g = parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY));
+    frame = openFrame(localStorage);
   } catch {
-    /* storage blocked: the default size */
+    /* storage blocked: the default size, the frame for this open only */
+    frame = savedFrame();
   }
-  return { width: g?.width ?? null, height: g?.height ?? null, x: g?.x ?? null, y: g?.y ?? null, fullscreen: g?.fullscreen ?? false, monitor: g?.monitor ?? null, frame: savedFrame() };
+  return { width: g?.width ?? null, height: g?.height ?? null, x: g?.x ?? null, y: g?.y ?? null, fullscreen: g?.fullscreen ?? false, monitor: g?.monitor ?? null, frame };
 }
 
 /** This window's frame now: decorated or not in the app; the saved one in the preview. */
@@ -132,11 +139,76 @@ async function readGeometry(): Promise<DisplayGeometry & { fullscreenNow: boolea
   };
 }
 
-function readSaved(): DisplayGeometry | null {
+/** The remembered geometry (size, place, fullscreen, monitor), or null. */
+export function readSaved(): DisplayGeometry | null {
   try {
     return parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY));
   } catch {
     return null;
+  }
+}
+
+/**
+ * Change the remembered geometry from the main window (Cockpit > Display window), for the next
+ * open: `f` gets the saved one (or null) and returns the new one, or null to forget the place.
+ * The frame is written down first ([`openFrame`]), so a saved size never turns a first-ever
+ * display borderless. False when storage is blocked.
+ */
+function editSaved(f: (g: DisplayGeometry | null) => DisplayGeometry | null): boolean {
+  try {
+    openFrame(localStorage);
+    const next = f(readSaved());
+    if (next) localStorage.setItem(DISPLAY_GEOMETRY_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Open on monitor `m` next time (centred, at the saved size); null lets the desktop place it. */
+export function chooseMonitor(m: MonitorInfo | null): boolean {
+  return editSaved((g) => (m ? placeOnMonitor(g, m) : g && { ...g, x: null, y: null, monitor: null, fullscreen: false }));
+}
+
+/** Open fullscreen on the chosen monitor next time (Rust does it only where it can place the window). */
+export function setOpenFullscreen(on: boolean): boolean {
+  return editSaved((g) => g && { ...g, fullscreen: on });
+}
+
+/** The page the display shows first (its last one; the open display follows a change through the `storage` event). */
+export function savedPage(): DisplayPage {
+  try {
+    return parsePage(localStorage.getItem(DISPLAY_PAGE_KEY));
+  } catch {
+    return 'cockpit';
+  }
+}
+
+/** Save the page picked in the main window; the open display switches to it (`writePage`). */
+export function savePage(p: DisplayPage): void {
+  try {
+    writePage(localStorage, p);
+  } catch {
+    /* storage blocked: the display keeps its own */
+  }
+}
+
+/** The page the open display shows now (following included); null before it has said. */
+export function shownPage(): DisplayPage | null {
+  try {
+    const v = localStorage.getItem(DISPLAY_SHOWN_KEY);
+    return v ? parsePage(v) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The display says what it shows now, for Cockpit > Display window in the main window. */
+export function publishShown(p: DisplayPage): void {
+  try {
+    localStorage.setItem(DISPLAY_SHOWN_KEY, p);
+  } catch {
+    /* storage blocked: the main window shows the saved page */
   }
 }
 

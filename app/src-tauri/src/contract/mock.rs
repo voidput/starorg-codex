@@ -2123,6 +2123,23 @@ impl Backend for MockBackend {
         })
     }
 
+    /// Recipes made up for the mock blueprint catalogue (`mock_finder::materials`) once the
+    /// channel's game data was read: `missing` until then, and without a channel.
+    fn blueprint_materials(&self, req: BlueprintMaterialsRequest) -> CmdResult<BlueprintMaterials> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        Ok(
+            match req
+                .target
+                .as_ref()
+                .filter(|_| read)
+                .and_then(|t| super::mock_finder::materials(&t.channel))
+            {
+                Some(screen) => screen.plan_materials(&req.keys),
+                None => starorg_mcp::wikelo::missing_plan_materials(),
+            },
+        )
+    }
+
     /// The synthetic shops of `mock_shops` once "Fetch now" ran (the sample user's folder
     /// lacks the terminals file before that): `missing` until then.
     fn shop_inventory(&self, req: ShopInventoryRequest) -> CmdResult<ShopDirectory> {

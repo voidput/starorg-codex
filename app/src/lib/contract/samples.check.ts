@@ -37,6 +37,8 @@ interface Samples {
   wikelo_list_missing: T.WikeloList;
   wikelo_list: T.WikeloList;
   wikelo_detail: T.WikeloDetail;
+  blueprint_materials_missing: T.BlueprintMaterials;
+  blueprint_materials: T.BlueprintMaterials;
   shop_inventory: T.ShopDirectory;
   shop_inventory_missing: T.ShopDirectory;
   shop_inventory_linked: T.ShopDirectory;

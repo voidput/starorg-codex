@@ -32,7 +32,7 @@ its control).
 | Category (id) | Sections: child id -> DOM anchor (fallback) |
 |---|---|
 | Game (`game`) | `install` -> `game`, `hooks` -> `hooks`, `game-data` -> `game-data` |
-| Live telemetry (`telemetry`), badge Experimental | `connection` -> `telemetry`; `data` -> `tele-more` (`telemetry`); `relay` -> `tele-relay` (`telemetry`; only with the relay in the build); `alerts` -> `telemetry-alerts` (`telemetry`); `bridge` -> `telemetry-bridge` |
+| Live telemetry (`telemetry`), badge Experimental | `connection` -> `telemetry`; `data` -> `tele-more` (`telemetry`); `display` -> `tele-display-mode` (`telemetry`); `relay` -> `tele-relay` (`telemetry`; only with the relay in the build); `alerts` -> `telemetry-alerts` (`telemetry`); `bridge` -> `telemetry-bridge` |
 | Look and window (`look`) | `appearance` -> `appearance`, `window` -> `window` |
 | Online and privacy (`online`) | `downloads` -> `network`, `starorg` -> `starorg` |
 | Storage and help (`storage`) | `storage` -> `storage`, `diagnostics` -> `diagnostics` |
@@ -138,13 +138,17 @@ no longer in `NOT_SERVED`; `/favicon.ico`, `/missions` and `/stats` still answer
 
 ## Slots for the open pull requests
 
-- **PR #120** (`feat/telemetry-port-choice`): the **Remember passphrase** row (`#tele-remember`)
-  belongs to **Connection**. Add the index entry
-  `{id: 'tele-remember', cat: 'telemetry', sec: 'Connection', anchor: 'tele-remember', fallback: 'telemetry'}`
-  (marked SLOT in `settings.ts`) in whichever PR merges second. Its render shot
-  `settings-telemetry-remember` must open `[data-cat="telemetry"]` instead of the Advanced
-  button. Follow-up once both are in: move the remember row and the "Fix the port" block up
-  beside channel and port.
+- **PR #120** (`feat/telemetry-port-choice`, merged in): the **Remember passphrase** row
+  (`#tele-remember`) belongs to **Connection**: it sits first under the on switch, above Data and
+  recording, with the index entry `{id: 'tele-remember', cat: 'telemetry', sec: 'Connection',
+  anchor: 'tele-remember', fallback: 'telemetry'}`. Its render shot `settings-telemetry-remember`
+  opens `[data-cat="telemetry"]`. Follow-up: move the "Fix the port" block up beside channel and
+  port.
+- **Display window** (`feat/display-windowed`, merged in): the Windowed / Borderless /
+  Fullscreen row (`DisplayModeSetting`, `#tele-display-mode`) has its own rail child `display`
+  -> `tele-display-mode` ("Display window", after Data and recording) and one index entry
+  (search words windowed, borderless, fullscreen). Render shot `settings-display-mode-*` in
+  `render-display.cjs` opens `[data-cat="telemetry"]`.
 - **PR #115** (`feat/telemetry-lan-view`, merged in): `LanDevSection` left McpCard and sits at
   the end of `TelemetryCategory.svelte` in a headerless card (section `#lan-view`), with the rail
   child `lan` -> `lan-view` and two index entries (`sec: 'LAN view'`). All three show only in a
@@ -166,3 +170,7 @@ no longer in `NOT_SERVED`; `/favicon.ico`, `/missions` and `/stats` still answer
   `bridge::tests::root_page_is_static_and_lists_routes`.
 - Renders: `app/scripts/render-screens.cjs` shots `settings-tree*` and `telemetry-quick*`, light
   and dark, 1280x800 and 1000x700.
+
+## Since: the Cockpit group
+
+The sidebar's Cockpit group ([cockpit-group](cockpit-group.md)) adds the pages Missions & stats, Sharing and Display window; its ownership table says which settings are shown where (the same components, no copies). Settings' "Open relay settings" now opens Cockpit > Sharing; the relay join dialog still opens the drawer on Live telemetry.

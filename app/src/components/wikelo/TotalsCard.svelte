@@ -3,7 +3,8 @@
    * "Everything you need": the raw materials of the whole trade, summed, each with a tick for
    * "gathered" and a progress bar. Slots with a choice are picked here too (the same pick as in
    * the recipe). Copy list puts the list on the clipboard. Ticks and picks are kept per trade
-   * on this PC by the screen.
+   * on this PC by the screen. The Blueprints page's Plan materials reuse it with their own
+   * wording (`subtitle`, `note`) and ids (`idBase`); without them it reads as a trade's.
    */
   import Copy from '@lucide/svelte/icons/copy';
   import Check from '@lucide/svelte/icons/check';
@@ -21,6 +22,9 @@
     onpick,
     onhl,
     oncopy,
+    subtitle,
+    note = 'Tick what you already have. Ticks and picks are kept per trade on this PC.',
+    idBase = 'wk',
   }: {
     plan: TradePlan;
     got: ReadonlySet<string>;
@@ -31,6 +35,12 @@
     onpick: (slot: string, i: number) => void;
     onhl: (row: string | null) => void;
     oncopy: () => Promise<boolean>;
+    /** The line under the title; default: what the trade's sum covers. */
+    subtitle?: string;
+    /** The line under Copy list. */
+    note?: string;
+    /** Prefix of the card's element ids and radio-group names (one card per page each). */
+    idBase?: string;
   } = $props();
 
   const done = $derived(plan.rows.filter((r) => got.has(r.id)).length);
@@ -54,12 +64,12 @@
   </div>
   <section
     class="border-primary/40 from-primary/[0.07] to-card rounded-[10px] border bg-gradient-to-b from-0% to-[140px] shadow-[0_0_0_1px_color-mix(in_srgb,var(--primary)_8%,transparent)]"
-    aria-labelledby="wk-totals-title"
+    aria-labelledby="{idBase}-totals-title"
   >
     <div class="border-b px-4 pt-3.5 pb-2.5">
-      <h4 id="wk-totals-title" class="m-0 text-[15px] font-bold">Everything you need</h4>
+      <h4 id="{idBase}-totals-title" class="m-0 text-[15px] font-bold">Everything you need</h4>
       <p class="text-muted-foreground m-0 mt-0.5 text-[12px]">
-        {plan.crafted ? `Raw materials for the whole trade, summed across ${handIns === 2 ? 'both hand-ins' : handIns === 1 ? 'the hand-in' : `all ${handIns} hand-ins`}` : 'For the whole trade'}
+        {subtitle ?? (plan.crafted ? `Raw materials for the whole trade, summed across ${handIns === 2 ? 'both hand-ins' : handIns === 1 ? 'the hand-in' : `all ${handIns} hand-ins`}` : 'For the whole trade')}
       </p>
       <div class="text-muted-foreground mt-2.5 flex items-center gap-2.5 text-[12px]">
         <span class="bg-secondary h-1.5 flex-1 overflow-hidden rounded-full" role="progressbar" aria-label="Gathered" aria-valuemin={0} aria-valuemax={n} aria-valuenow={done}>
@@ -118,7 +128,7 @@
               )}
               title={amountText(o)}
             >
-              <input class="sr-only" type={c.pick === 1 ? 'radio' : 'checkbox'} name="wk-tot-{c.id}" checked={on} onchange={() => onpick(c.id, k)} />
+              <input class="sr-only" type={c.pick === 1 ? 'radio' : 'checkbox'} name="{idBase}-tot-{c.id}" checked={on} onchange={() => onpick(c.id, k)} />
               <b class="mono">{amountShort(o)}</b><span class="truncate">{o.name}</span>
             </label>
           {/each}
@@ -138,7 +148,7 @@
           {copied ? 'Copied' : 'Copy list'}
         </Button>
       </div>
-      <p class="text-muted-foreground m-0 text-[11.5px]">Tick what you already have. Ticks and picks are kept per trade on this PC.</p>
+      <p class="text-muted-foreground m-0 text-[11.5px]">{note}</p>
     </div>
   </section>
 </div>

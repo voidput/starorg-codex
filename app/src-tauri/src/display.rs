@@ -333,14 +333,138 @@ pub fn status<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayStatus {
         .map_or(DisplayStatus::CLOSED, |w| status_of(&w))
 }
 
-/// A reopen in progress ([`set_mode`] under Wayland): the request the window opens again with
-/// once the old one is gone. Its hold on the stream is kept meanwhile (same label).
+/// One monitor as `telemetry_display_monitors` lists it (Cockpit > Display window's monitor
+/// choice). Rectangle in physical px, `scale` its scale factor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplayMonitor {
+    /// The name Tauri reports (on Linux the model, not the connector); `None` when it has none.
+    pub name: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub scale: f64,
+    pub primary: bool,
+}
+
+/// `telemetry_display_monitors`: the monitors there are now, and whether the app may put the
+/// window on one (`can_place` false under Wayland: the compositor decides).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplayMonitors {
+    pub monitors: Vec<DisplayMonitor>,
+    pub can_place: bool,
+}
+
+/// The monitors in [`DisplayMonitors`] form: `primary` marks the one at the primary monitor's
+/// place (names can repeat, places cannot).
+pub fn monitor_list(
+    monitors: &[MonitorRect],
+    scales: &[f64],
+    primary: Option<(f64, f64)>,
+    can_place: bool,
+) -> DisplayMonitors {
+    DisplayMonitors {
+        monitors: monitors
+            .iter()
+            .enumerate()
+            .map(|(i, m)| DisplayMonitor {
+                name: m.name.clone(),
+                x: m.x,
+                y: m.y,
+                width: m.width,
+                height: m.height,
+                scale: scales
+                    .get(i)
+                    .copied()
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .unwrap_or(1.0),
+                primary: primary == Some((m.x, m.y)),
+            })
+            .collect(),
+        can_place,
+    }
+}
+
+/// The monitors now, for the main window's monitor choice.
+pub fn monitors_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayMonitors {
+    let mons = monitors(app);
+    let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
+    let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
+    let primary = app.primary_monitor().ok().flatten().map(|m| {
+        let p = m.position();
+        (f64::from(p.x), f64::from(p.y))
+    });
+    let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
+    monitor_list(&rects, &scales, primary, can_place)
+}
+
+/// Where a reopen ([`set_mode`] under Wayland) is. The window's hold on the stream is kept
+/// throughout (same label); only a failed or cancelled reopen lets go of it.
+#[derive(Debug, Clone, Default, PartialEq)]
+enum ReopenPhase {
+    /// No reopen.
+    #[default]
+    Idle,
+    /// The old window is closing; it opens again with this request once it is gone.
+    Closing(Box<DisplayOpenRequest>),
+    /// The old window is gone and the new one is being opened (off the event loop).
+    Opening,
+    /// Closed by hand (or the main window went) while [`Opening`](Self::Opening): no new
+    /// window, or close it as soon as it is there.
+    Cancelled,
+}
+
+impl ReopenPhase {
+    /// The window is switched by reopening it with `req`.
+    fn start(&mut self, req: DisplayOpenRequest) {
+        *self = Self::Closing(Box::new(req));
+    }
+
+    /// The display window was destroyed: the request to open it again with, if a reopen is
+    /// pending ([`Opening`](Self::Opening) then); otherwise none (let go of the stream).
+    fn destroyed(&mut self) -> Option<DisplayOpenRequest> {
+        match std::mem::take(self) {
+            Self::Closing(req) => {
+                *self = Self::Opening;
+                Some(*req)
+            }
+            _ => None,
+        }
+    }
+
+    /// [`close`] by hand. A window that is closing for a reopen just closes (its `Destroyed`
+    /// lets go); one being opened again is cancelled. `window_there`: a display window exists.
+    fn cancel(&mut self, window_there: bool) {
+        match self {
+            Self::Closing(_) => *self = Self::Idle,
+            Self::Opening if !window_there => *self = Self::Cancelled,
+            _ => {}
+        }
+    }
+
+    /// The reopen thread, once it has waited for the old window: true to open the new one;
+    /// false (back to idle, let go) when the reopen was cancelled or the old window is still
+    /// there (`old_gone` false: `open` would only bring the dying window to the front).
+    fn may_open(&mut self, old_gone: bool) -> bool {
+        let go = *self == Self::Opening && old_gone;
+        if !go {
+            *self = Self::Idle;
+        }
+        go
+    }
+
+    /// The new window is open: true when the reopen was cancelled meanwhile (close it again).
+    fn opened(&mut self) -> bool {
+        std::mem::take(self) == Self::Cancelled
+    }
+}
+
 #[derive(Default)]
-struct Reopen(std::sync::Mutex<Option<DisplayOpenRequest>>);
+struct Reopen(std::sync::Mutex<ReopenPhase>);
 
 fn reopen_slot<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-) -> std::sync::MutexGuard<'_, Option<DisplayOpenRequest>> {
+) -> std::sync::MutexGuard<'_, ReopenPhase> {
     if app.try_state::<Reopen>().is_none() {
         app.manage(Reopen::default());
     }
@@ -359,12 +483,22 @@ pub fn set_mode<R: tauri::Runtime>(
     mode: DisplayMode,
     saved: &DisplayOpenRequest,
 ) -> DisplayStatus {
+    let wayland = crate::gpu::session_now() == crate::gpu::Session::Wayland;
+    set_mode_on(app, mode, saved, wayland)
+}
+
+/// [`set_mode`] on a session that is Wayland or not (`wayland`), so tests reach both branches.
+pub(crate) fn set_mode_on<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    mode: DisplayMode,
+    saved: &DisplayOpenRequest,
+    wayland: bool,
+) -> DisplayStatus {
     let Some(w) = app.get_webview_window(DISPLAY_LABEL) else {
         return DisplayStatus::CLOSED;
     };
     let frame = frame_now(&w);
     let fullscreen = w.is_fullscreen().unwrap_or(false);
-    let wayland = crate::gpu::session_now() == crate::gpu::Session::Wayland;
     let (fs, change) = mode_plan(frame, fullscreen, mode, wayland);
     if let FrameChange::Reopen(f) = change {
         let mut req = DisplayOpenRequest {
@@ -375,13 +509,15 @@ pub fn set_mode<R: tauri::Runtime>(
         // Windowed now: its size now (fresher than the saved one); no position under Wayland.
         if let (false, Ok(sf), Ok(s)) = (fullscreen, w.scale_factor(), w.inner_size())
             && sf > 0.0
+            && s.width > 0
+            && s.height > 0
         {
             req.width = Some(f64::from(s.width) / sf);
             req.height = Some(f64::from(s.height) / sf);
         }
-        *reopen_slot(app) = Some(req);
+        reopen_slot(app).start(req);
         if w.close().is_err() {
-            reopen_slot(app).take();
+            *reopen_slot(app) = ReopenPhase::Idle;
         }
         return DisplayStatus::open(DisplayMode::of(f, false));
     }
@@ -400,19 +536,55 @@ pub fn set_mode<R: tauri::Runtime>(
     st
 }
 
-/// The old window is gone: open it again (`req`), keeping its hold; let go only if that fails.
+/// The reopen phase by name, for the contract tests.
+#[cfg(test)]
+pub(crate) fn reopen_phase<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> &'static str {
+    match *reopen_slot(app) {
+        ReopenPhase::Idle => "idle",
+        ReopenPhase::Closing(_) => "closing",
+        ReopenPhase::Opening => "opening",
+        ReopenPhase::Cancelled => "cancelled",
+    }
+}
+
+/// The display window was destroyed: open it again if a reopen is pending, else let go.
+fn display_gone<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let pending = reopen_slot(app).destroyed();
+    match pending {
+        Some(req) => reopen(app, req),
+        None => released(app),
+    }
+}
+
+/// The old window is gone: open it again (`req`), keeping its hold; let go if it is still
+/// there after 2 s, if the reopen was cancelled meanwhile ([`close`]) or if the open fails.
 /// Off the event loop (as the open command), once the manager has let go of the old label.
 fn reopen<R: tauri::Runtime>(app: &tauri::AppHandle<R>, req: DisplayOpenRequest) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let mut gone = false;
         for _ in 0..100 {
             if app.get_webview_window(DISPLAY_LABEL).is_none() {
+                gone = true;
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        if open(&app, &req).is_err() {
+        if !reopen_slot(&app).may_open(gone) {
             released(&app);
+            return;
+        }
+        let opened = open(&app, &req);
+        let cancelled = reopen_slot(&app).opened();
+        match opened {
+            // Closed while it opened: close the new one too (its Destroyed lets go).
+            Ok(_) if cancelled => {
+                if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
+                    let _ = w.close();
+                }
+            }
+            Ok(_) => {}
+            Err(_) => released(&app),
         }
     });
 }
@@ -469,9 +641,10 @@ pub fn open<R: tauri::Runtime>(
 
 /// Close the display, if open (its `Destroyed` event releases its hold).
 pub fn close<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayStatus {
-    if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
-        // A close by hand ends a reopen in progress.
-        reopen_slot(app).take();
+    let w = app.get_webview_window(DISPLAY_LABEL);
+    // A close by hand ends a reopen in progress, also between the old window and the new one.
+    reopen_slot(app).cancel(w.is_some());
+    if let Some(w) = w {
         let _ = w.close();
     }
     DisplayStatus::CLOSED
@@ -532,13 +705,7 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
                 apply_zoom(&wv);
             }
         }
-        Reaction::Release => {
-            let pending = reopen_slot(app).take();
-            match pending {
-                Some(req) => reopen(app, req),
-                None => released(app),
-            }
-        }
+        Reaction::Release => display_gone(app),
         Reaction::CloseDisplay => {
             close(app);
         }
@@ -566,6 +733,37 @@ mod tests {
             mon("MOCK-MAIN", 0.0, 0.0, 2560.0, 1440.0),
             mon("MOCK-EDGE", 0.0, 1440.0, 2560.0, 720.0),
         ]
+    }
+
+    #[test]
+    fn the_monitor_list_marks_the_primary_by_place_and_mends_bad_scales() {
+        let l = monitor_list(&desk(), &[1.25, f64::NAN], Some((0.0, 0.0)), true);
+        assert!(l.can_place);
+        assert_eq!(l.monitors.len(), 2);
+        assert_eq!(l.monitors[0].name.as_deref(), Some("MOCK-MAIN"));
+        assert!(l.monitors[0].primary);
+        assert_eq!(l.monitors[0].scale, 1.25);
+        assert!(!l.monitors[1].primary);
+        assert_eq!(
+            l.monitors[1].scale, 1.0,
+            "a scale that is not a number reads as 1"
+        );
+        assert_eq!((l.monitors[1].y, l.monitors[1].height), (1440.0, 720.0));
+        // Two monitors of one name: only the one at the primary's place is primary.
+        let twins = vec![
+            mon("SAME", 0.0, 0.0, 1920.0, 1080.0),
+            mon("SAME", 1920.0, 0.0, 1920.0, 1080.0),
+        ];
+        let l = monitor_list(&twins, &[], Some((1920.0, 0.0)), false);
+        assert_eq!(
+            l.monitors.iter().map(|m| m.primary).collect::<Vec<_>>(),
+            [false, true]
+        );
+        assert!(!l.can_place);
+        assert_eq!(l.monitors[0].scale, 1.0, "a missing scale reads as 1");
+        let json = serde_json::to_value(&l).unwrap();
+        assert_eq!(json["can_place"], serde_json::json!(false));
+        assert_eq!(json["monitors"][1]["name"], serde_json::json!("SAME"));
     }
 
     #[test]
@@ -814,6 +1012,54 @@ mod tests {
             serde_json::to_value(DisplayStatus::CLOSED).unwrap(),
             serde_json::json!({ "open": false, "mode": null })
         );
+    }
+
+    #[test]
+    fn a_reopen_survives_the_old_window_and_a_close_cancels_it() {
+        let req = DisplayOpenRequest {
+            width: Some(1600.0),
+            frame: Some(DisplayFrame::Windowed),
+            ..DisplayOpenRequest::default()
+        };
+        // The happy path: closing, the old window destroyed (no release: reopen), opened.
+        let mut p = ReopenPhase::default();
+        p.start(req.clone());
+        assert_eq!(p.destroyed(), Some(req.clone()));
+        assert_eq!(p, ReopenPhase::Opening);
+        assert!(p.may_open(true));
+        assert!(!p.opened(), "not cancelled");
+        assert_eq!(p, ReopenPhase::Idle);
+        // A Destroyed with nothing pending lets go (a close by hand, or the main window's).
+        assert_eq!(p.destroyed(), None);
+        // Close by hand while the old window closes: no reopen, its Destroyed lets go.
+        p.start(req.clone());
+        p.cancel(true);
+        assert_eq!(p, ReopenPhase::Idle);
+        assert_eq!(p.destroyed(), None);
+        // Close by hand (or the main window gone) after Destroyed, before the new window: cancelled.
+        p.start(req.clone());
+        let _ = p.destroyed();
+        p.cancel(false);
+        assert_eq!(p, ReopenPhase::Cancelled);
+        assert!(!p.may_open(true), "no new window");
+        assert_eq!(p, ReopenPhase::Idle);
+        // ... or while the new one was being made: close it again.
+        p.start(req.clone());
+        let _ = p.destroyed();
+        assert!(p.may_open(true));
+        p.cancel(false);
+        assert!(p.opened());
+        assert_eq!(p, ReopenPhase::Idle);
+        // The old window still there after the wait: no open (it would only raise the dying
+        // window), back to idle and let go.
+        p.start(req.clone());
+        let _ = p.destroyed();
+        assert!(!p.may_open(false));
+        assert_eq!(p, ReopenPhase::Idle);
+        // A close with no reopen changes nothing.
+        p.cancel(true);
+        p.cancel(false);
+        assert_eq!(p, ReopenPhase::Idle);
     }
 
     #[test]

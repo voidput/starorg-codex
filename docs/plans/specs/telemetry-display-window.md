@@ -42,16 +42,18 @@ in a wide, short layout and is driven by touch. The main window stays as it is.
 ## Window modes
 
 Owner ask (2026-12-21): a borderless window is hard to resize on Linux/Wayland (KDE) and Windows
-(no edges, no handles). Three modes, picked in the display's bar or in Settings > Advanced >
-Experimental > Live telemetry > **Telemetry display window** (Windowed and Borderless always;
+(no edges, no handles). Three modes, picked in the display's bar or in Settings > Live telemetry >
+Display window (**Telemetry display window**, rail child `display`, searchable) (Windowed and Borderless always;
 Fullscreen too while the display is open):
 
 - **Windowed**: the OS title bar, its buttons and resize edges. The bar hides its drag handle and
   Close (the title bar has both).
 - **Borderless**: the touch panel's look (the old only mode). The bar's handle moves it;
-  invisible resize edges (6 px sides, 12 px corners, `ResizeEdges.svelte`) start the OS resize
-  (`startResizeDragging`) with the matching cursor, for a mouse's main button or a pen only: a
-  touch does nothing there, so a touch screen taps and scrolls as before.
+  invisible resize edges (6 px sides, 8 px corners: no more than the bar's padding, so the
+  top-right corner never covers Close; `ResizeEdges.svelte`, `edgeAt`) start the OS resize
+  (`startResizeDragging`) with the matching cursor, for a mouse's main button or a pen only.
+  The strips take no pointer until a mouse or pen hovers an edge, so a touch there reaches the
+  page under it: taps work and the pages swipe from the very edge.
 - **Fullscreen**: as before. The frame is kept apart from fullscreen, so leaving it (Esc, F11,
   or a pick) goes back to Windowed or Borderless.
 
@@ -59,7 +61,9 @@ Defaults: a first-ever open (nothing saved) is **Windowed**, so it can be sized 
 edges before going borderless; a display used before modes existed (a saved size but no frame)
 stays **Borderless**. TS `frameFor` and Rust `display::frame_for` hold the same rule. The frame is
 remembered in `starorg.telemetry.display.frame` (localStorage, both windows) and passed to
-`telemetry_display_open` as `frame`.
+`telemetry_display_open` as `frame`. The first open writes the frame it used (`openFrame`), so a
+first-ever user stays Windowed after that open saves its size (a size with no frame would read
+as a display from before modes).
 
 Switching (`telemetry_display_mode { mode, saved }`, `display::set_mode`, planned by the pure
 `display::mode_plan`): fullscreen on or off with `set_fullscreen`; a frame change live with
@@ -69,7 +73,10 @@ its own), and turning decorations on afterwards shows no title bar; a window mad
 turned borderless can keep the compositor's frame. So the window is closed and opened again
 with the new frame at its size (the saved size if it was fullscreen); the reopen keeps its hold
 on the stream (same label; `Reaction::Release` opens it again instead of letting go) and lets go
-only if the new window fails. Rust tells both windows the new mode (`DisplayStatus.mode` on the
+only if the new window fails, if the old one is still there after 2 s, or if the display is
+closed meanwhile (`close` by hand or the main window going cancels the reopen at any point,
+even with no window between the old one and the new one: `ReopenPhase`, unit-tested;
+`set_mode_on` takes the session so the contract test covers the live and reopen branches). Rust tells both windows the new mode (`DisplayStatus.mode` on the
 `telemetry-display` event); the display bar and Settings follow it.
 
 The frame is set from Rust only: the display's capability gains just
@@ -99,6 +106,38 @@ point to Settings in the main window. With the feature off, or no 5.0 channel, t
 says so and the bar stays (Close is always there).
 
 Alerts, History, Actions, Events and People, Stats and Recordings stay in the main window.
+
+## Follow what I'm doing
+
+One switch, **off by default**, stored with the display's settings (localStorage
+`starorg.telemetry.display.follow`, `'1'` on; both windows follow it through the `storage`
+event): **Follow** in the bar (a `role="switch"`, 44 px, between the tabs and Mute) and
+"Follow what I'm doing" on Cockpit > Display window > What it shows.
+
+- **Context.** `followPage(context, snapshot)` (`src/lib/followPage.ts`) on the stream's
+  debounced `telemetry.context`, refined by the latest snapshot: `foot` (on foot, EVA), in a
+  seat `quantum` (aligning or traveling), else `mining` or `salvage` (the operator mode), else
+  `ground` (ground, gravlev, boat) or `ship`; null (offline, loading, menu, a replay) stays.
+- **Mapping** (`src/lib/follow.ts`, `DISPLAY_FOLLOW`, `LIVE_FOLLOW`). The display has three
+  pages and the Cockpit is the one for any context: its body is already the vitals on foot and
+  the flight and ship in a seat (a ground vehicle included), with the quantum strip while
+  traveling; there is no mining or salvage page, so those are the ship's. Every context
+  therefore shows **Cockpit**. On the main window the Live telemetry page shows **Now**,
+  scrolled to the top so the cockpit is in view; Actions is never a context's page, and
+  Missions & stats (the other sidebar page of the same screen) is never switched. The page
+  following shows is not saved: the remembered page stays the one you picked.
+- **Never mid-interaction** (`followStep`). It acts once per context. A switch waits until the
+  window has had no press, key, wheel or touch for `FOLLOW_IDLE_MS` (10 s); a pending one acts
+  when that time is up. A page picked by hand (a tab, a swipe, keys, Cockpit > Display
+  window's "Page it shows") marks the context that holds as handled: following pauses until the
+  context changes. A page just opened takes its first context as handled (it opens where you
+  left it), and so does a page shown again in the same mount (Live telemetry after Missions &
+  stats: `followShown`). Turning the switch on follows the context at once in the window where
+  it was pressed; the other window, told through the `storage` event, acts on the context too
+  but keeps its idle wait (`followTurnedOn`), so it never switches mid-interaction.
+- **Demo.** The mock takes `?context=foot|ship|ground|quantum|mining|salvage`, or `walk`
+  through all six, 15 s each (`CONTEXT_WALK`, longer than the 10 s wait), passed on to the
+  display popup with the other mock parameters.
 
 ## Touch rules (only inside the display)
 
@@ -237,7 +276,16 @@ centred), so this stays simple:
   each other page scrolls), the context menu prevented, tabs by tap, by a touch swipe both ways
   and by keys, the shown page focusable, F11 and Esc through the modes and Left/Right on them;
   the three modes at 2560x720 and 1280x360, dark and light (what the bar shows: handle, Close,
-  eight resize edges with their cursors only borderless); Settings' mode row. Writes PNGs to `.tmp/renders/display/` (never committed).
+  eight resize edges with their cursors only borderless); Settings' mode row; the bar with
+  Follow on at 2560x720 and 1280x360, dark and light; `follow-walk` (by name, about a minute)
+  walks the mock's contexts and checks the page stays on open, follows an untouched window,
+  stays after a page picked by hand and waits 10 s after a touch. Writes PNGs to
+  `.tmp/renders/display/` (never committed).
+- `tests/followpage.test.ts` (the context's page) and `tests/follow.test.ts` (the switch's
+  default, the mappings, `followStep`'s wait, pause and first context, the mock walk read back
+  through `followPage`). `scripts/render-screens.cjs` `cockpit-display-follow` (the switch on
+  Cockpit > Display window) and `cockpit-live-follow` (the Live page from Actions back to Now
+  as the walk takes a seat).
 
 ## Not verified here
 
@@ -246,8 +294,15 @@ borderless window on Wayland), Windows (WebView2), and resizing a borderless win
 The window modes in a real window: the live `set_decorations` switch on X11 and Windows, the
 reopen under Wayland (KWin, GNOME), and `startResizeDragging` from the edges on each (the renders
 run in a browser, where there is no frame).
+"Follow what I'm doing" against the real game: the contexts the game reports (a ground
+vehicle's `vehicle_type`, the mining and salvage operator modes, quantum aligning) and how often
+they change in play; checked only on the mock's context walk.
 
 ## Follow-ups (not in this change)
 
 - Wayland: `gtk_window().fullscreen_on_monitor` by the remembered monitor name (needs a direct
   `gtk` dependency), or a "Next screen" button.
+
+## Since: the Cockpit group
+
+The sidebar's Cockpit group ([cockpit-group](cockpit-group.md)) adds the pages Missions & stats, Sharing and Display window; its ownership table says which settings are shown where (the same components, no copies). Settings' "Open relay settings" now opens Cockpit > Sharing; the relay join dialog still opens the drawer on Live telemetry.

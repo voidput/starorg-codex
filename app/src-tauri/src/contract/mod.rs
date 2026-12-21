@@ -121,6 +121,9 @@ pub trait Backend:
     fn wikelo_list(&self, req: WikeloListRequest) -> CmdResult<WikeloList>;
     /// One Wikelo trade: rewards, hand-ins expanded through their blueprints, raw totals.
     fn wikelo_detail(&self, req: WikeloDetailRequest) -> CmdResult<WikeloDetail>;
+    /// The Blueprints page's Plan materials: one craft of each listed blueprint, expanded
+    /// down to raw materials (`missing` until "Read game data").
+    fn blueprint_materials(&self, req: BlueprintMaterialsRequest) -> CmdResult<BlueprintMaterials>;
     /// The Shops screen: every UEX item terminal by system and place, with what it sells
     /// (`state: missing` while the UEX files are not there). Reads the UEX files and the
     /// channel's cached item data; nothing is downloaded or extracted.
@@ -364,6 +367,7 @@ commands! {
     loot_detail(req: LootDetailRequest) -> LootDetail;
     wikelo_list(req: WikeloListRequest) -> WikeloList;
     wikelo_detail(req: WikeloDetailRequest) -> WikeloDetail;
+    blueprint_materials(req: BlueprintMaterialsRequest) -> BlueprintMaterials;
     shop_inventory(req: ShopInventoryRequest) -> ShopDirectory;
     shop_items(req: ShopItemsRequest) -> ShopItems;
     shop_item_search(req: ShopItemSearchRequest) -> ShopItemSearch;
@@ -507,6 +511,7 @@ macro_rules! contract_handler {
             $crate::contract::loot_detail,
             $crate::contract::wikelo_list,
             $crate::contract::wikelo_detail,
+            $crate::contract::blueprint_materials,
             $crate::contract::shop_inventory,
             $crate::contract::shop_items,
             $crate::contract::shop_item_search,
@@ -684,6 +689,7 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_display_close,
             $crate::contract::telemetry::telemetry_display_status,
             $crate::contract::telemetry::telemetry_display_mode,
+            $crate::contract::telemetry::telemetry_display_monitors,
             $crate::contract::relay::relay_status,
             $crate::contract::relay::set_relay_settings,
             $crate::contract::relay::relay_sign_in,
@@ -736,6 +742,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "loot_detail",
     "wikelo_list",
     "wikelo_detail",
+    "blueprint_materials",
     "shop_inventory",
     "shop_items",
     "shop_item_search",
@@ -913,6 +920,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_display_close",
     "telemetry_display_status",
     "telemetry_display_mode",
+    "telemetry_display_monitors",
     "relay_status",
     "set_relay_settings",
     "relay_sign_in",

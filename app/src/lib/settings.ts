@@ -50,9 +50,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     desc: 'Live data from the game on this PC: what is read, alerts and sounds, the relay and the bridge for programs on this PC.',
     badge: 'Experimental',
     children: [
-      // SLOT (PR #120): the "Remember passphrase" row (#tele-remember) belongs to Connection.
       { id: 'connection', label: 'Connection', anchor: 'telemetry' },
       { id: 'data', label: 'Data and recording', anchor: 'tele-more', fallback: 'telemetry' },
+      { id: 'display', label: 'Display window', anchor: 'tele-display-mode', fallback: 'telemetry' },
       { id: 'relay', label: 'Relay', anchor: 'tele-relay', fallback: 'telemetry', relay: true },
       { id: 'alerts', label: 'Alerts and sounds', anchor: 'telemetry-alerts', fallback: 'telemetry' },
       { id: 'bridge', label: 'Bridge', anchor: 'telemetry-bridge' },
@@ -142,21 +142,23 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'telemetry', cat: 'telemetry', sec: 'Connection', label: 'Live telemetry', one: 'Health, ship, fuel and shields while you play, read from the game on this PC.', words: 'metrics actions user.cfg port experimental off on', anchor: 'telemetry-on', fallback: 'telemetry' },
   { id: 'tele-channel', cat: 'telemetry', sec: 'Connection', label: 'Channel and port', one: 'Which channel gets the USER.cfg lines, and the port the game is read on.', words: 'user.cfg port 2942 channel live ptu', anchor: 'tele-port', fallback: 'telemetry' },
   { id: 'tele-fix-port', cat: 'telemetry', sec: 'Connection', label: 'Fix the port (game setup steps)', one: 'Launcher steps for when other programs hold the ports the game uses.', words: 'launcher environment variable steps copy 2942 2950', anchor: 'tele-fix-port', fallback: 'telemetry' },
-  // SLOT (PR #120): { id: 'tele-remember', cat: 'telemetry', sec: 'Connection', ..., anchor: 'tele-remember', fallback: 'telemetry' },
+  { id: 'tele-remember', cat: 'telemetry', sec: 'Connection', label: 'Remember passphrase on this PC', one: 'Keeps a passphrase you type on the Live telemetry page for the next time.', words: 'passphrase password keyring credential secret forget', anchor: 'tele-remember', fallback: 'telemetry' },
   { id: 'tele-record', cat: 'telemetry', sec: 'Data and recording', label: 'Record sessions', one: 'Saves each live stream so you can replay it.', words: 'recording replay', anchor: 'tele-record', fallback: 'telemetry' },
   { id: 'tele-gamelog', cat: 'telemetry', sec: 'Data and recording', label: 'Read Game.log events', one: 'Adds where you are, your shard, quantum travel and deaths to Live telemetry.', words: 'people shard history missions log', anchor: 'tele-gamelog', fallback: 'telemetry' },
   { id: 'tele-people', cat: 'telemetry', sec: 'Data and recording', label: 'People', one: 'Also lists the player names Game.log mentions, in memory only.', words: 'players crew party names handles', anchor: 'tele-people', fallback: 'tele-more' },
   { id: 'tele-sessions', cat: 'telemetry', sec: 'Data and recording', label: 'Shard history', one: 'Keeps a list of the shards you join, on this PC.', words: 'sessions server region', anchor: 'tele-sessions', fallback: 'tele-more' },
   { id: 'tele-missions', cat: 'telemetry', sec: 'Data and recording', label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
-  { id: 'relay', cat: 'telemetry', sec: 'Relay', label: "Share with your team's relay", one: 'Its settings are on the Live telemetry page.', words: 'relay team share', relay: true, anchor: 'tele-relay', fallback: 'telemetry' },
+  { id: 'tele-display-mode', cat: 'telemetry', sec: 'Display window', label: 'Telemetry display window', one: 'Windowed, Borderless or Fullscreen; its monitor and page on Cockpit → Display window.', words: 'display window windowed borderless fullscreen full screen touch panel second screen monitor title bar frame cockpit', anchor: 'tele-display-mode', fallback: 'telemetry' },
+  { id: 'tele-follow', cat: 'telemetry', sec: 'Display window', label: "Follow what I'm doing", one: 'The display window and the Live telemetry page switch to what you do in game, after 10 s left alone.', words: 'follow auto switch page context cockpit now foot ship quantum mining salvage display', anchor: 'tele-follow', fallback: 'telemetry' },
+  { id: 'relay', cat: 'telemetry', sec: 'Relay', label: "Share with your team's relay", one: 'Its settings are on Cockpit → Sharing and the Live telemetry page.', words: 'relay team share', relay: true, anchor: 'tele-relay', fallback: 'telemetry' },
   { id: 'notifications', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
   { id: 'tele-sounds', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert sounds', one: 'What each alert plays: a tone, a spoken callout or your own file.', words: 'sound tone speech callout file display window', anchor: 'tele-sounds-h', fallback: 'telemetry-alerts' },
   { id: 'tele-mute', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Mute alert sounds', one: 'No sound at all; toasts and the Alerts panel still show.', words: 'mute silent quiet sound', anchor: 'tele-sound-mute', fallback: 'telemetry-alerts' },
   { id: 'tele-volume', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert volume', one: 'How loud alert sounds play on this PC.', words: 'volume loud quiet sound speech tones', anchor: 'tele-vol-volume', fallback: 'telemetry-alerts' },
   { id: 'bridge', cat: 'telemetry', sec: 'Bridge', label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck dashboard port 8765 programs', anchor: 'telemetry-bridge' },
   { id: 'bridge-keys', cat: 'telemetry', sec: 'Bridge', label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry screen offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
-  { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port developer', lan: true, anchor: 'lan-view' },
-  { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code accept decline remove devices', lan: true, anchor: 'lan-view' },
+  { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port developer qr', lan: true, anchor: 'lan-view' },
+  { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code qr scan camera accept decline remove devices', lan: true, anchor: 'lan-view' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -358,10 +360,14 @@ export function advancedSummary(devMode: boolean): string {
   return devMode ? 'Developer mode on' : 'Developer mode off';
 }
 
-/** Live telemetry's line: "Off", or the mode and where the data goes ("on this PC only" or the relay host). */
-export function telemetrySummary(enabled: boolean, triggers: boolean, relayHost: string | null): string {
+/**
+ * Live telemetry's line: "Off", or the mode and where the data goes: "on this PC only", or the
+ * relay host and, while LAN view listens (`lanOn`), the paired devices on the network.
+ */
+export function telemetrySummary(enabled: boolean, triggers: boolean, relayHost: string | null, lanOn = false): string {
   if (!enabled) return 'Off';
-  return `${triggers ? 'Metrics + actions' : 'Metrics'} · ${relayHost ? `relay sharing to ${relayHost}` : 'on this PC only'}`;
+  const to = [relayHost ? `relay sharing to ${relayHost}` : '', lanOn ? 'paired devices on your network (LAN view)' : ''].filter(Boolean);
+  return `${triggers ? 'Metrics + actions' : 'Metrics'} · ${to.length ? to.join(' · ') : 'on this PC only'}`;
 }
 
 // Keyboard -------------------------------------------------------------------------------

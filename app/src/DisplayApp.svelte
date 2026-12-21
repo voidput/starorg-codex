@@ -23,7 +23,12 @@
    *   the webview zoom Rust sets from the window's size (display.rs `zoom_for`).
    * - Keyboard: Esc leaves fullscreen, F11 toggles it (back to the frame it had); the tabs take
    *   Left, Right, Home, End, the modes Left and Right.
-   * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts).
+   * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts);
+   *   Cockpit > Display window in the main window can pick the monitor and the page shown (the
+   *   page follows at once through the `storage` event).
+   * - "Follow what I'm doing" (lib/follow.ts, off by default; the bar's Follow switch and Cockpit >
+   *   Display window): the Cockpit page comes back by itself when what you do in game changes,
+   *   once the window has been left alone for 10 s. A page you pick waits for the next change.
    *
    * The pages and the state around them are DisplayShell.svelte (shared with LAN view's paired
    * page); this root adds the bar's window controls, the theme and the stream it joins.
@@ -33,13 +38,15 @@
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import ResizeEdges from '@/components/telemetry/display/ResizeEdges.svelte';
   import { DISPLAY_FRAME_KEY, DISPLAY_PAGE_KEY, barFor, frameOf, modeOf, parseFrame, parsePage, type DisplayFrame, type DisplayMode, type DisplayPage } from '@/lib/display';
-  import { closeWindow, currentFrame, isFullscreen, saveGeometry, savedFrame, setMode, startDragging, startResizing, watchGeometry } from '@/lib/displayWindow';
+  import { closeWindow, currentFrame, isFullscreen, publishShown, saveGeometry, savedFrame, setMode, startDragging, startResizing, watchGeometry } from '@/lib/displayWindow';
   import { api, inTauri } from '@/lib/contract/client';
   import { applyAppearance } from '@/lib/theme';
   import type { Appearance } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import { followSetting, useFollow } from '@/lib/stores/follow.svelte';
+  import { DISPLAY_FOLLOW } from '@/lib/follow';
 
   // The main window shows alerts; this one stays quiet, but may play their sounds.
   telemetry.quietAlerts = true;
@@ -53,7 +60,12 @@
     }
   }
   let page = $state<DisplayPage>(readPage());
+  // Following shows the context's page without saving it: the remembered page stays yours.
+  const follow = useFollow({ active: () => true, go: (to) => (page = DISPLAY_FOLLOW[to]) });
+  // What it shows now, following included, for Cockpit > Display window's "Page it shows".
+  $effect(() => publishShown(page));
   function selectPage(p: DisplayPage) {
+    follow.picked();
     page = p;
     try {
       localStorage.setItem(DISPLAY_PAGE_KEY, p);
@@ -102,6 +114,14 @@
 
   // ---- Appearance: follows the main window's theme -------------------------------------------
   function onStorage(e: StorageEvent) {
+    // The page picked on Cockpit > Display window in the main window (the same key).
+    if (e.key === DISPLAY_PAGE_KEY) {
+      if (e.newValue) {
+        follow.picked();
+        page = parsePage(e.newValue);
+      }
+      return;
+    }
     // The preview has no Rust to switch the frame: Settings' choice shows through storage.
     if (e.key === DISPLAY_FRAME_KEY && !inTauri()) {
       const f = parseFrame(e.newValue);
@@ -169,6 +189,8 @@
     now={b.now}
     place={b.place}
     {mode}
+    follow={followSetting.on}
+    onfollow={(on) => followSetting.set(on)}
     onpage={selectPage}
     onmode={(m) => void pickMode(m)}
     onclose={() => void closeWindow()}

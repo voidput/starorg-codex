@@ -24,6 +24,9 @@
    * block below: a tall page (portrait window, under 860px) stacks into one column with larger
    * numbers and a taller standby block; a very wide one (1500px and up) gives the flight and
    * pilot columns more room and puts the four ship gauges in one row.
+   * The in-ship body ends with the "Ship model" card (`ShipModelCard`, page layout only): the
+   * current ship in 3D, closed by default, loading nothing until opened
+   * (docs/plans/specs/cockpit-ship-model.md).
    * `layout="strip"` (the telemetry display, a wide and short window such as 2560x720): at 1500px
    * and up the in-ship body is four columns side by side, so it fits the height: status (ship,
    * place, warnings, lamps, quantum), flight, ship (gauges 2x2, boost, faces), pilot and systems.
@@ -42,8 +45,10 @@
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
   import LampStrip from '@/components/telemetry/LampStrip.svelte';
   import QuantumStrip from '@/components/telemetry/QuantumStrip.svelte';
+  import ShipModelCard from '@/components/telemetry/ShipModelCard.svelte';
   import WarningBand from '@/components/telemetry/WarningBand.svelte';
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
   import { altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
@@ -147,6 +152,8 @@
   /** The screen passes it only when it wins over the hero and the live body (`awayShown`); menu and loading never over a ship. */
   const awayNow = $derived(away && (away.kind === 'closed' || !ship) ? away : null);
   const chip = $derived(arenaChip(arena));
+  /** The record of the current ship's 3D model (the frame's class, else the context's); null: unknown. */
+  const modelWhat = $derived(shipModelWhat(ship?.class_name, context?.ship));
 </script>
 
 {#snippet small(label: string, value: number | null, low: number, hue: string, quiet: boolean = false)}
@@ -349,6 +356,7 @@
           {/if}
         </div>
       {/if}
+      {#if layout === 'page'}<ShipModelCard what={modelWhat} name={shipName} />{/if}
     </div>
   {:else}
     <!-- No frame and no hero (the screen always passes one of them); kept so the block never collapses. -->

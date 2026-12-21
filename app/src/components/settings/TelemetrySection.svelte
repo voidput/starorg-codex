@@ -39,17 +39,20 @@
   import { toContractError } from '@/lib/contract/client';
   import type { CvarState, TelemetryCfgLine, TelemetryChannel, TelemetryConfigureResult, TelemetrySettings } from '@/lib/contract/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
-  import { GAMELOG_LOCAL, passphraseMemoryText, TELEMETRY_LOCAL, telemetryTarget } from '@/lib/telemetry';
+  import { GAMELOG_LOCAL, gamelogNote, passphraseMemoryText, TELEMETRY_LAN, TELEMETRY_LOCAL, telemetryTarget } from '@/lib/telemetry';
+  import { lan } from '@/lib/stores/lan.svelte';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Radio from '@lucide/svelte/icons/radio';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import { relay } from '@/lib/stores/relay.svelte';
   import { cn } from '@/lib/utils';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
+  import { followSetting } from '@/lib/stores/follow.svelte';
 
   let introMore = $state(false);
   let stepsOpen = $state(false);
@@ -78,11 +81,17 @@
    */
   const target = $derived<TelemetryChannel | null>(telemetryTarget(offered, telemetry.picked, st?.streaming ?? null, app.targetKey));
 
+  /** The relay's settings live on Cockpit > Sharing (their one place outside the Live page's drawer). */
+  const openSharing = () => app.go('tele-sharing');
+  /** The display window's monitor, frame and first page live on Cockpit > Display window. */
+  const openDisplayPage = () => app.go('tele-display');
+  /** "Follow what I'm doing": one switch for both windows (lib/stores/follow.svelte.ts). */
+  let followError = $state<string | null>(null);
+  const pickFollow = (on: boolean) => (followError = followSetting.set(on) ? null : 'Not saved: this window cannot store settings.');
+  /** The privacy lines say so while LAN view listens (paired devices see the live data). */
+  onMount(() => lan.watch());
+
   /** Another channel picked while on: its USER.cfg gets the lines now, the old one's go. */
-  function openRelay() {
-    relay.panelOpen = true;
-    app.go('telemetry');
-  }
 
   function pick(v: string) {
     telemetry.picked = v;
@@ -123,7 +132,7 @@
       const ask = [r.telemetry_line, r.triggers_line].find((l) => l?.outcome === 'needs-decision');
       decision = ask ? { line: ask.line, value: ask.value ?? '' } : null;
       for (const w of r.warnings) toast('warning', 'USER.cfg not changed', w);
-      if (next.enabled === true && !st.settings.enabled && !ask) toast('success', 'Live telemetry on', 'Reads the game on this PC (127.0.0.1) only. Open it from the sidebar under Game.');
+      if (next.enabled === true && !st.settings.enabled && !ask) toast('success', 'Live telemetry on', 'Reads the game on this PC (127.0.0.1) only. Open it from the sidebar under Cockpit.');
       if (next.enabled === false) toast('success', 'Live telemetry off', 'Its USER.cfg lines were taken out again.');
     } catch (e) {
       error = toContractError(e).message;
@@ -198,9 +207,9 @@
         <span class="text-[13px] font-medium">Live telemetry</span>
         <Segmented ariaLabel="Live telemetry" size="sm" options={MODES} value={mode} disabled={telemetry.busy || (mode === 'off' && !target)} onchange={setMode} />
       </div>
-      <p class="text-muted-foreground text-xs">Health, ship, fuel and shields while you play, read from the game on this PC. Nothing leaves this PC. <DetailsToggle controls="tele-intro-more" bind:open={introMore} /></p>
+      <p class="text-muted-foreground text-xs">Health, ship, fuel and shields while you play, read from the game on this PC. {lan.sharing ? 'LAN view is on: paired devices on your network can view it.' : 'Nothing leaves this PC.'} <DetailsToggle controls="tele-intro-more" bind:open={introMore} /></p>
       <DetailsPanel id="tele-intro-more" open={introMore}>
-        <p>{TELEMETRY_LOCAL} It reads Star Citizen's own local service on 127.0.0.1, and only while this is on. For game builds 5.0 and newer only.</p>
+        <p>{lan.sharing ? TELEMETRY_LAN : TELEMETRY_LOCAL} It reads Star Citizen's own local service on 127.0.0.1, and only while this is on. For game builds 5.0 and newer only.</p>
         <p>Each part is its own choice and off by default; turning one on never turns on another: Metrics or Metrics + actions here, then Record sessions, Read Game.log events (with People, Shard history and Missions) and Notifications below.</p>
       </DetailsPanel>
     </div>
@@ -277,6 +286,28 @@
         </div>
       {/if}
       {#if st.settings.enabled}
+        <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-remember">
+          <SwitchRow
+            id="tele-remember-pass"
+            size="sm"
+            label="Remember passphrase on this PC"
+            hint="Keeps a passphrase you type on the Live telemetry page for the next time."
+            checked={st.passphrase_memory.remember}
+            disabled={telemetry.busy || memoryBusy}
+            onchange={(v) => void setMemory(v)}
+          >
+            {#snippet details()}
+              <p>Only a passphrase you type on the Live telemetry page; the ones in USER.cfg and the game profile are read where they are. Kept in the system keyring (Windows Credential Manager, the Secret Service on Linux), or in a private file in the app folder when there is no keyring. Tried right after one typed this session.</p>
+              <p>Never shown, logged, sent or put in a diagnostics report. Forget, or switching this off, removes it.</p>
+            {/snippet}
+          </SwitchRow>
+          {#if st.passphrase_memory.remember || st.passphrase_memory.saved}
+            <div class="flex flex-wrap items-center gap-2 pl-[34px] text-[12px]">
+              <span class="text-muted-foreground" role="status">{passphraseMemoryText(st.passphrase_memory)}</span>
+              {#if st.passphrase_memory.saved}<Button size="xs" variant="ghost" disabled={memoryBusy} onclick={() => void setMemory(null)}>Forget</Button>{/if}
+            </div>
+          {/if}
+        </div>
         <div class="grid gap-1.5 rounded-md border px-3 py-2" role="group" aria-labelledby="tele-extras" id="tele-more">
           <div class="grid gap-0.5">
             <span id="tele-extras" class="text-[12.5px] font-medium">More from Live telemetry</span>
@@ -302,7 +333,7 @@
             disabled={telemetry.busy}
             onchange={(v) => void save({ gamelog: v, people: v ? st.settings.people : false, sessions: v ? st.settings.sessions : false, missions: v ? st.settings.missions : false })}
           >
-            {#snippet details()}<p>While the Live telemetry screen is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. {GAMELOG_LOCAL}</p>{/snippet}
+            {#snippet details()}<p>While the Live telemetry screen is open, follows this channel's Game.log: where you are, the shard you are on, quantum travel, ships nearby, deaths and respawns. Read only, nothing is written. {gamelogNote(lan.sharing)}</p>{/snippet}
           </SwitchRow>
           <SwitchRow
             id="tele-people"
@@ -326,7 +357,7 @@
             disabled={telemetry.busy || !st.settings.gamelog}
             onchange={(v) => void save({ sessions: v })}
           >
-            {#snippet details()}<p>Region, times and why you left; never a server address, session id or player name. Kept in the app's data folder, with the older logs in this channel's logbackups folder read in (the newest 40). 2000 rows at most; Storage and help shows it and can clear it. {GAMELOG_LOCAL}</p>{/snippet}
+            {#snippet details()}<p>Region, times and why you left; never a server address, session id or player name. Kept in the app's data folder, with the older logs in this channel's logbackups folder read in (the newest 40). 2000 rows at most; Storage and help shows it and can clear it. {gamelogNote(lan.sharing)}</p>{/snippet}
           </SwitchRow>
           <SwitchRow
             id="tele-missions"
@@ -341,40 +372,31 @@
             {#snippet details()}
               <p>Accepted, shared by someone else, completed, failed, abandoned or withdrawn. The Missions panel shows the open ones, cooldowns, this session's earnings and server health; Mission stats sums up the history.</p>
               <p>Each contract that ends is saved as one row in a small file on this PC, and older logs in logbackups are read in once (Storage and help counts it and can clear it). The game's mission ids, contract titles (a title can name a player) and money are never saved; titles and wallet changes stay in memory for this session only.</p>
-              <p>Game data has no time limits for contracts yet, so an open contract ends only when Game.log ends it, when you leave the server, or after 12 hours. {GAMELOG_LOCAL}</p>
+              <p>Game data has no time limits for contracts yet, so an open contract ends only when Game.log ends it, when you leave the server, or after 12 hours. {gamelogNote(lan.sharing)}</p>
             {/snippet}
           </SwitchRow>
         </div>
-        <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-remember">
+        <DisplayModeSetting>
+          {#snippet more()}<Button size="xs" variant="link" class="h-auto p-0 text-[12px]" onclick={openDisplayPage}>Monitor and first page: Cockpit → Display window <ArrowRight aria-hidden="true" /></Button>{/snippet}
+        </DisplayModeSetting>
+        <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-follow" data-setting-row>
           <SwitchRow
-            id="tele-remember-pass"
+            id="tele-follow-switch"
             size="sm"
-            label="Remember passphrase on this PC"
-            hint="Keeps a passphrase you type on the Live telemetry page for the next time."
-            checked={st.passphrase_memory.remember}
-            disabled={telemetry.busy || memoryBusy}
-            onchange={(v) => void setMemory(v)}
-          >
-            {#snippet details()}
-              <p>Only a passphrase you type on the Live telemetry page; the ones in USER.cfg and the game profile are read where they are. Kept in the system keyring (Windows Credential Manager, the Secret Service on Linux), or in a private file in the app folder when there is no keyring. Tried right after one typed this session.</p>
-              <p>Never shown, logged, sent or put in a diagnostics report. Forget, or switching this off, removes it.</p>
-            {/snippet}
-          </SwitchRow>
-          {#if st.passphrase_memory.remember || st.passphrase_memory.saved}
-            <div class="flex flex-wrap items-center gap-2 pl-[34px] text-[12px]">
-              <span class="text-muted-foreground" role="status">{passphraseMemoryText(st.passphrase_memory)}</span>
-              {#if st.passphrase_memory.saved}<Button size="xs" variant="ghost" disabled={memoryBusy} onclick={() => void setMemory(null)}>Forget</Button>{/if}
-            </div>
-          {/if}
+            label="Follow what I'm doing"
+            hint="When what you do in game changes, the display window goes back to its Cockpit page and the Live telemetry page to Now, once the window has been left alone for 10 seconds. Off by default; the same switch as on Cockpit → Display window and the display's bar."
+            checked={followSetting.on}
+            onchange={pickFollow}
+          />
+          {#if followError}<span class="text-destructive text-[12px]" role="alert">{followError}</span>{/if}
         </div>
-        <DisplayModeSetting />
         {#if relay.available}
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-relay" data-setting-row>
             <div class="grid min-w-48 flex-1 gap-0.5">
               <span class="text-[12.5px] font-medium">Share with your team's relay</span>
-              <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on the Live telemetry page, so you can change them while you play.</span>
+              <span class="text-muted-foreground text-[12px]">Off until you turn it on. Its settings are on Cockpit → Sharing, and behind the Relay settings button on the Live telemetry page, so you can change them while you play.</span>
             </div>
-            <Button size="sm" variant="outline" onclick={openRelay}><Radio aria-hidden="true" /> Open relay settings</Button>
+            <Button size="sm" variant="outline" onclick={openSharing}><Radio aria-hidden="true" /> Open relay settings</Button>
           </div>
         {/if}
         {#if st.settings.triggers}

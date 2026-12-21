@@ -14,6 +14,10 @@
    * refined, quality per place, rock physics and difficulty. Its list
    * loads the first time the tab opens, then stays for the build like the commodity list.
    *
+   * Under the Mining list and detail, the Refinery orders card (the player's own orders with a
+   * countdown, marked READY by Game.log refinery notices while Live telemetry runs). It needs no
+   * game data, so it shows in every state of the screen, as one instance below them all.
+   *
    * Lazy: nothing loads until this screen opens; the list call returns summaries only, and a
    * detail loads per pick (a slower one never blocks the list; an answer for a row no longer
    * picked is dropped). The backend builds both from the build's cached game data once per
@@ -39,6 +43,7 @@
   import CommodityDetailView from '@/components/commodities/CommodityDetailView.svelte';
   import MiningDetailView from '@/components/commodities/MiningDetailView.svelte';
   import MiningPlaceView from '@/components/commodities/MiningPlaceView.svelte';
+  import RefineryOrdersCard from '@/components/commodities/RefineryOrdersCard.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { CommodityDirectory, CommodityInfo, MiningDirectory, MiningInfo } from '@/lib/contract/types';
@@ -675,3 +680,6 @@
     </div>
   </div>
 {/if}
+<!-- Refinery orders need no game data: one instance below every state (loading, error, not read,
+     ready), so reading the game data or a failed list call never hides it or resets its form. -->
+{#if tab === 'mining'}<div class="mt-3"><RefineryOrdersCard /></div>{/if}

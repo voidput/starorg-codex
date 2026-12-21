@@ -56,6 +56,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   loot_detail: [{ req: T.LootDetailRequest }, T.LootDetail];
   wikelo_list: [{ req: { target: T.ChannelRef | null } }, T.WikeloList];
   wikelo_detail: [{ req: { target: T.ChannelRef | null; id: string } }, T.WikeloDetail];
+  blueprint_materials: [{ req: T.BlueprintMaterialsRequest }, T.BlueprintMaterials];
   shop_inventory: [{ req: T.ShopInventoryRequest }, T.ShopDirectory];
   shop_items: [{ req: T.ShopItemsRequest }, T.ShopItems];
   shop_item_search: [{ req: T.ShopItemSearchRequest }, T.ShopItemSearch];
@@ -171,6 +172,7 @@ export const COMMANDS = [
   'loot_detail',
   'wikelo_list',
   'wikelo_detail',
+  'blueprint_materials',
   'shop_inventory',
   'shop_items',
   'shop_item_search',
@@ -348,6 +350,7 @@ export const COMMANDS = [
   'telemetry_display_close',
   'telemetry_display_status',
   'telemetry_display_mode',
+  'telemetry_display_monitors',
   'relay_status',
   'set_relay_settings',
   'relay_sign_in',
@@ -532,6 +535,8 @@ export const api = {
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
   wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
   wikeloDetail: (target: T.ChannelRef | null, id: string) => call('wikelo_detail', { req: { target, id } }),
+  /** One craft of each listed blueprint down to raw materials, for the Blueprints Plan list (`missing` until the game data is read). */
+  blueprintMaterials: (target: T.ChannelRef | null, keys: string[]) => call('blueprint_materials', { req: { target, keys } }),
   lootList: (target: T.ChannelRef | null, view: T.LootView) => call('loot_list', { req: { target, view } }),
   /** One area's items or one item's areas, likeliest first (rough odds per spawned box). */
   lootDetail: (target: T.ChannelRef | null, view: T.LootView, id: string, filter: string | null = null, group_by: T.LootGroupBy | null = null, groups: string[] | null = null) =>

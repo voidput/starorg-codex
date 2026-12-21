@@ -1,9 +1,10 @@
-// Sidebar groups: Game is for reading the game, App holds what the app did (Backups, Activity)
-// and Settings. Developer mode puts Dev before App and moves only Settings to Alt+0.
+// Sidebar groups: Game is for reading the game, Cockpit holds Live telemetry and its pages (while
+// it is on), App holds what the app did (Backups, Activity) and Settings. Developer mode puts Dev
+// before App and moves only Settings to Alt+0.
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findNav, isScreen, navGroups, navItems } from '../src/lib/nav.ts';
+import { COCKPIT_SCREENS, findNav, isCockpitScreen, isScreen, isTelemetryScreen, navGroups, navItems } from '../src/lib/nav.ts';
 
 const layout = (dev: boolean, telemetry = false) => navGroups(dev, telemetry).map((g) => [g.label, g.items.map((i) => `${i.id}:${i.key}`)]);
 
@@ -29,17 +30,35 @@ test('Developer mode adds Dev before App and moves only Settings to Alt+0', () =
   assert.equal(new Set(keys).size, keys.length, 'no Alt key used twice');
 });
 
-test('Live telemetry joins Game only while the feature is on, labelled experimental and without a key', () => {
-  assert.ok(!navItems(false).some((i) => i.id === 'telemetry'));
-  assert.ok(!navItems(true).some((i) => i.id === 'telemetry'));
-  assert.deepEqual(layout(false, true)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:', 'telemetry:']]);
+test('the Cockpit group sits between Game and Dev only while Live telemetry is on, without keys', () => {
+  for (const dev of [false, true]) {
+    assert.ok(!navItems(dev).some((i) => isCockpitScreen(i.id)), 'hidden while Live telemetry is off');
+    assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'));
+  }
+  const cockpit = ['Cockpit', ['telemetry:', 'tele-missions:', 'tele-sharing:', 'tele-display:']];
+  assert.deepEqual(layout(false, true)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
+  assert.deepEqual(layout(false, true)[3], cockpit);
+  assert.deepEqual(layout(false, true).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
   const withDev = layout(true, true);
-  assert.deepEqual(withDev[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:', 'telemetry:']]);
+  assert.deepEqual(withDev.map((g) => g[0]), [null, 'Customize', 'Game', 'Cockpit', 'Dev', 'App']);
+  assert.deepEqual(withDev[3], cockpit);
   assert.deepEqual(withDev.at(-1), ['App', ['backups:7', 'activity:8', 'settings:0']]);
-  const item = navItems(false, true).find((i) => i.id === 'telemetry')!;
-  assert.equal(item.label, 'Live telemetry');
-  assert.equal(item.badge, 'Experimental');
-  // Deep links and the palette know the screen even while it is hidden.
-  assert.ok(isScreen('telemetry'));
+  const keys = navItems(true, true).map((i) => i.key).filter(Boolean);
+  assert.equal(new Set(keys).size, keys.length, 'no Alt key used twice');
+});
+
+test('Live telemetry keeps its id and Experimental badge; the pages have labels and icons-only names', () => {
+  const items = navItems(false, true).filter((i) => isCockpitScreen(i.id));
+  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Display window']);
+  assert.equal(items[0]!.badge, 'Experimental');
+  assert.ok(items.slice(1).every((i) => !i.badge));
+  assert.ok(items.every((i) => i.description.length > 0));
+  // Deep links and the palette know the screens even while they are hidden.
+  for (const id of COCKPIT_SCREENS) {
+    assert.ok(isScreen(id), id);
+    assert.equal(findNav(id).id, id);
+  }
   assert.equal(findNav('telemetry').label, 'Live telemetry');
+  assert.ok(isTelemetryScreen('telemetry') && isTelemetryScreen('tele-missions'));
+  assert.ok(!isTelemetryScreen('tele-sharing') && !isTelemetryScreen('tele-display'));
 });

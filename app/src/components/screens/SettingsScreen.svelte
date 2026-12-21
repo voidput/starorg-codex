@@ -45,6 +45,7 @@
   import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
   import { relaySendsTo } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { lan } from '@/lib/stores/lan.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { sizeText } from '@/lib/storage';
   import { app } from '@/lib/stores/app.svelte';
@@ -55,6 +56,8 @@
   let storage = $state<StorageStatus | null>(null);
   let findEl = $state<HTMLInputElement | null>(null);
 
+  // The Live telemetry summary says so while LAN view listens.
+  onMount(() => lan.watch());
   onMount(() => {
     // The Live telemetry summary line (the page loads the rest itself).
     if (!telemetry.status) void telemetry.load();
@@ -87,7 +90,7 @@
       online: s ? downloadsSummary(downloadRows(s, { storeManaged: storeManaged(updates.status) })) : '',
       storage: storageSummary(storage?.total_bytes, sizeText),
       advanced: advancedSummary(s?.advanced.developer_mode ?? false),
-      telemetry: telemetrySummary(telemetry.enabled, !!telemetry.status?.settings.triggers, relaySendsTo(relay.status)),
+      telemetry: telemetrySummary(telemetry.enabled, !!telemetry.status?.settings.triggers, relaySendsTo(relay.status), lan.sharing),
     };
   });
 

@@ -24,6 +24,7 @@ Apply, hooks and blueprints
 
 - [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
+- [ ] Blueprints Plan materials: built locally on `feat/plan-materials` (uncommitted); owner checks the sum of two or three LIVE blueprints against their in-game recipes — [[specs/blueprint-plan-materials]] ([plain](../specs/blueprint-plan-materials.md))
 - [ ] Owner: replace the Smart Citizen block in the real `sc-prelaunch.sh` with `hook install` (agents never edit the real prefix) ([#11](https://github.com/voidput/starorg-codex/issues/11))
 
 Fleet import and ship ordering (addendum §6)
@@ -89,6 +90,19 @@ Settings tree and Live telemetry quick settings — [[specs/settings-tree]] ([pl
 
 - [ ] Settings as a tree with Live telemetry as its own category, Telemetry settings on the Live page, the bridge's root page (`feat/settings-tree`); owner: try the tree and the quick settings on a real install; after #120 and #115 merge, fill the spec's slots
 
+Cockpit group in the sidebar — [[specs/cockpit-group]] ([plain](../specs/cockpit-group.md))
+
+- [ ] Cockpit group (Live telemetry, Missions & stats, Sharing, Display window), built locally on `local/integration`, not committed; owner: try it, then commit and open the PR; check the display window's monitor pick on a multi-monitor desk and that an open display follows the page picked
+- [ ] "Follow what I'm doing" (display window and Live telemetry page follow the game context; off by default), built locally on `local/integration`, not committed — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#follow-what-im-doing)); owner: try it in game (on foot, a seat, quantum, a ground vehicle, mining), then commit with the Cockpit group
+
 Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
 
 - [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and confirm the 16 affinity-only (mission-giver) titles keep their tag from the affinity ([#117](https://github.com/voidput/starorg-codex/pull/117))
+
+Refinery orders on the Mining tab — [[specs/refinery-orders]] ([plain](../specs/refinery-orders.md))
+
+- [ ] Owner: add a real order with the refinery's time left and see it go READY from the Game.log notice while Live telemetry runs (branch `feat/refinery-orders`, local only, not pushed)
+- [ ] Later: next due order and READY count on the telemetry display (Edge tile) through the bridge (spec "Later")
+Cockpit: the current ship in 3D — [[specs/cockpit-ship-model]] ([plain](../specs/cockpit-ship-model.md))
+
+- [ ] Owner: open the Ship model card in a ship on a real install (cached and first export) and check that the game's class names find the right model for a few ships (variants, ground vehicles)

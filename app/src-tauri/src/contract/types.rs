@@ -803,6 +803,19 @@ pub struct WikeloDetailRequest {
     pub id: String,
 }
 
+// The Blueprints page's Plan materials (`blueprint_materials`): one craft of each listed
+// blueprint down to raw materials, read the Wikelo way (`starorg_mcp::wikelo`); the app sums
+// them. Reuses the Wikelo need, recipe and part shapes.
+pub use starorg_mcp::wikelo::{PlanCost as BlueprintCost, PlanMaterials as BlueprintMaterials};
+
+/// The recipes of the blueprints `keys` names ([`BlueprintRow::key`]), in the target
+/// channel's cached data (`None`: `missing`). Nothing is extracted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintMaterialsRequest {
+    pub target: Option<ChannelRef>,
+    pub keys: Vec<String>,
+}
+
 // The Loot screen (`loot_list`, `loot_detail`): every loot area with what drops there and
 // every item with where, from the channel's cached loot data, typed in `starorg_mcp::loot`.
 pub use starorg_mcp::loot::{

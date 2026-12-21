@@ -174,6 +174,7 @@ const shots = [
   }],
   ['settings-starorg-hooks', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
+    await openOnline(p);
     await p.locator('#starorg').scrollIntoViewIfNeeded();
     await p.evaluate(() => document.getElementById('starorg').scrollIntoView({ block: 'start' }));
     await p.getByText('Characters to push').waitFor();
@@ -236,7 +237,7 @@ const shots = [
     await p.locator('[data-port-notice]').waitFor();
   }, '&telemetry=on&port=notice'],
   ['settings-telemetry-remember', 'settings', async (p) => {
-    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-cat="telemetry"]').click();
     await p.locator('#tele-remember').waitFor();
     await p.evaluate(() => {
       const m = document.getElementById('main');
@@ -246,7 +247,7 @@ const shots = [
   // LAN view's developer card (docs/plans/specs/telemetry-lan-view.md) with a pairing window
   // open: the QR code (black on white in both themes) above the URL text. `?lan=pairing` only.
   ['settings-lan-pairing', 'settings', async (p) => {
-    await p.locator('[data-cat="advanced"]').click();
+    await p.locator('[data-cat="telemetry"]').click();
     const card = p.getByRole('region', { name: 'LAN view (developer)' });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
     await card.evaluate((el) => {
@@ -293,8 +294,148 @@ const shots = [
     await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
     await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
   }, '&telemetry=on&alerts=sound'],
+  // The Cockpit group (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
+  // each page. Run with SIZES=1280x800,1000x700 for the two sizes the spec asks for.
+  ['cockpit-live', 'telemetry', async (p) => {
+    await p.getByRole('tab', { name: /^Now/ }).waitFor();
+    await p.getByRole('navigation', { name: 'Screens' }).getByRole('list', { name: 'Cockpit' }).waitFor();
+  }, '&telemetry=missions'],
+  ['cockpit-live-collapsed', 'telemetry', async (p) => {
+    await p.getByRole('tab', { name: /^Now/ }).waitFor();
+    await p.getByRole('button', { name: 'Missions & stats' }).waitFor();
+  }, '&telemetry=missions', true],
+  ['cockpit-missions', 'tele-missions', async (p) => {
+    await p.getByRole('tab', { name: /^Missions/ }).waitFor();
+    await p.waitForTimeout(400);
+  }, '&telemetry=missions'],
+  ['cockpit-missions-stats', 'tele-missions', async (p) => {
+    await p.getByRole('tab', { name: /^Stats/ }).click();
+    await p.waitForTimeout(400);
+  }, '&telemetry=missions'],
+  ['cockpit-sharing', 'tele-sharing', async (p) => {
+    await p.getByText('OBS overlay: planned for a later release').waitFor();
+    await p.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+  }, '&telemetry=on&lan=pairing'],
+  ['cockpit-sharing-lan', 'tele-sharing', async (p) => {
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await p.getByText('OBS overlay: planned for a later release').scrollIntoViewIfNeeded();
+    await card.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&lan=pairing'],
+  // "Pair a device" (docs/plans/specs/telemetry-lan-view.md): the drawer on the Live telemetry
+  // page and on Sharing, with a window open (and a device asking), and with LAN view off (its
+  // "Turn on LAN view", then the window it opens). The privacy note says paired devices see the data.
+  ['telemetry-pair', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await p.locator('[data-pair-drawer]').getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await p.getByText('LAN view is on: paired devices on your network can view the live data').waitFor();
+  }, '&telemetry=on&lan=pairing'],
+  ['telemetry-pair-off', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await p.locator('[data-pair-drawer]').getByRole('button', { name: 'Turn on LAN view' }).waitFor();
+  }, '&telemetry=on&lan=disabled'],
+  ['telemetry-pair-turned-on', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await p.locator('[data-pair-drawer]').getByRole('button', { name: 'Turn on LAN view' }).click();
+    await p.locator('[data-pair-drawer]').getByText(/Closes in/).waitFor();
+  }, '&telemetry=on&lan=disabled'],
+  ['cockpit-sharing-pair', 'tele-sharing', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).first().click();
+    await p.locator('[data-pair-drawer]').getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+  }, '&telemetry=on&lan=pairing'],
+  ['settings-rail-lan', 'settings', async (p) => {
+    await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor();
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-display', 'tele-display', async (p) => {
+    await p.getByRole('combobox', { name: 'Monitor the display window opens on' }).waitFor();
+  }, '&telemetry=on'],
+  // "Follow what I'm doing" (src/lib/follow.ts): the switch on Cockpit > Display window, turned on
+  // with its details open; then the Live telemetry page following the mock's context walk
+  // (`&context=walk`: on foot, then a ship at 15 s) from Actions back to Now. The switch and the
+  // tab are put back after (the browser context is shared by the shots).
+  ['cockpit-display-follow', 'tele-display', async (p) => {
+    const row = p.locator('#display-follow');
+    await row.scrollIntoViewIfNeeded();
+    await row.getByRole('switch', { name: "Follow what I'm doing" }).click();
+    await row.getByRole('button', { name: 'Details' }).click();
+    if ((await p.evaluate(() => localStorage.getItem('starorg.telemetry.display.follow'))) !== '1') throw new Error('the switch was not saved');
+    await p.waitForTimeout(200);
+    await p.evaluate(() => localStorage.removeItem('starorg.telemetry.display.follow'));
+  }, '&telemetry=on'],
+  ['cockpit-live-follow', 'telemetry', async (p) => {
+    await p.evaluate(() => {
+      localStorage.setItem('starorg.telemetry.display.follow', '1');
+      localStorage.setItem('starorg.telemetry.tab', 'actions');
+    });
+    await p.reload();
+    await p.getByRole('tab', { name: /^Actions/, selected: true }).waitFor();
+    await p.waitForTimeout(6000);
+    if (!(await p.getByRole('tab', { name: /^Actions/, selected: true }).count())) throw new Error('a page just opened moved before the context changed');
+    await p.getByRole('tab', { name: /^Now/, selected: true }).waitFor({ timeout: 15000 });
+    await p.evaluate(() => {
+      localStorage.removeItem('starorg.telemetry.display.follow');
+      localStorage.setItem('starorg.telemetry.tab', 'now');
+    });
+  }, '&telemetry=missions&context=walk'],
+  // The Game.log lines follow LAN view: the Events panel says paired devices can view it.
+  ['cockpit-session-lan', 'tele-missions', async (p) => {
+    await p.getByRole('tab', { name: /^Session/ }).click();
+    await p.locator('[aria-labelledby="tele-events"]').getByText('LAN view is on: paired devices on your network can view it').waitFor();
+    await p.waitForTimeout(300);
+    // Below the sticky tab list and glance bar.
+    await p.locator('[aria-labelledby="tele-events"]').evaluate((el) => {
+      el.scrollIntoView({ block: 'start' });
+      document.getElementById('main').scrollTop -= 120;
+    });
+  }, '&telemetry=missions&lan=on'],
+  // The other page's dot beside the tabs (lib/telemetry.ts otherPageBadge): from Missions &
+  // stats, the cockpit warnings of the mock's frames point back to Live telemetry (new Session
+  // events and open contracts do the same from Live; the mock's Game.log view does not grow).
+  ['cockpit-missions-other-page', 'tele-missions', async (p) => {
+    await p.locator('[data-other-page="live"]').waitFor({ timeout: 25000 });
+  }, '&telemetry=missions'],
+  // "Follow what I'm doing" in Settings > Live telemetry (search finds it).
+  ['settings-telemetry-follow', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const row = p.locator('#tele-follow');
+    await row.waitFor();
+    await row.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
+    });
+  }, '&telemetry=on'],
+  // Refinery orders card on the Mining tab (docs/plans/specs/refinery-orders.md): one READY, one
+  // with its time up, two counting down; seeded in localStorage, then reloaded.
+  ['mining-refinery', 'mining', async (p) => {
+    await p.evaluate(() => {
+      const now = Date.now();
+      const o = (id, station, ores, note, left, state) => ({ id, station, ores, note, readyAtMs: now + left, createdMs: now - 3600000, state });
+      localStorage.setItem('starorg.refinery.orders.v1', JSON.stringify([
+        o('r1', 'Mock Station Two', 'Quantanium 24 SCU', 'Dinyx, fast', 2 * 3600000 + 5 * 60000, 'pending'),
+        o('r2', 'Mock Station Two', 'Laranite 12 SCU', '', -60000, 'pending'),
+        o('r3', 'Mock Refinery Station', 'Gold 8 SCU, Copper 30 SCU', 'Second run', -3600000, 'ready'),
+        o('r4', 'Mock Station Three', 'Agricium 16 SCU', '', 14 * 60000 + 30000, 'pending'),
+      ]));
+    });
+    await p.reload();
+    await p.getByText('Refinery orders', { exact: true }).waitFor();
+    for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click();
+    await p.evaluate(() => document.getElementById('refinery-orders').scrollIntoView({ block: 'end' }));
+  }],
+  // The same with the game data read (the card under the Mining list and detail).
+  ['mining-refinery-read', 'mining', async (p) => {
+    await p.getByRole('button', { name: 'Read game data' }).click();
+    await p.getByText(/mineable resources/).waitFor({ timeout: 20000 });
+    await p.getByText('Refinery orders', { exact: true }).waitFor();
+    for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click();
+    await p.evaluate(() => document.getElementById('refinery-orders').scrollIntoView({ block: 'end' }));
+  }],
   ['settings-diagnostics', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
+    await p.locator('[data-cat="storage"]').click();
     await p.getByRole('button', { name: 'Run doctor' }).click();
     await p.getByText('Smart Citizen stamp in LIVE global.ini').waitFor();
     await p.evaluate(() => document.getElementById('diagnostics').scrollIntoView({ block: 'start' }));

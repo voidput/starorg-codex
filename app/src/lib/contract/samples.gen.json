@@ -4640,6 +4640,1856 @@
       }
     ]
   },
+  "blueprint_materials": {
+    "blueprints": [
+      {
+        "key": "00000000-0000-4000-8000-0000000000b0",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cooler_s1",
+          "min_quality": null,
+          "name": "Synthetic Cooler S1",
+          "recipe": {
+            "blueprint": "Synthetic Cooler S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": 500.0,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b1",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cooler_s2",
+          "min_quality": null,
+          "name": "Synthetic Cooler S2",
+          "recipe": {
+            "blueprint": "Synthetic Cooler S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b2",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cooler_s3",
+          "min_quality": null,
+          "name": "Synthetic Cooler S3",
+          "recipe": {
+            "blueprint": "Synthetic Cooler S3",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.75,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b3",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_power_plant_s1",
+          "min_quality": null,
+          "name": "Sample Power Plant S1",
+          "recipe": {
+            "blueprint": "Sample Power Plant S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b4",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_power_plant_s2",
+          "min_quality": null,
+          "name": "Sample Power Plant S2",
+          "recipe": {
+            "blueprint": "Sample Power Plant S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": 500.0,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b5",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_shield_s1",
+          "min_quality": null,
+          "name": "Sample Shield S1",
+          "recipe": {
+            "blueprint": "Sample Shield S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "FIELD EMITTER",
+                "options": [
+                  {
+                    "amount": 0.4,
+                    "key": "Quartz",
+                    "min_quality": null,
+                    "name": "Quartz",
+                    "recipe": null,
+                    "unit": "SCU"
+                  },
+                  {
+                    "amount": 0.6,
+                    "key": "Tin",
+                    "min_quality": null,
+                    "name": "Tin",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b6",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_shield_s2",
+          "min_quality": null,
+          "name": "Sample Shield S2",
+          "recipe": {
+            "blueprint": "Sample Shield S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "FIELD EMITTER",
+                "options": [
+                  {
+                    "amount": 0.8,
+                    "key": "Quartz",
+                    "min_quality": null,
+                    "name": "Quartz",
+                    "recipe": null,
+                    "unit": "SCU"
+                  },
+                  {
+                    "amount": 1.2,
+                    "key": "Tin",
+                    "min_quality": null,
+                    "name": "Tin",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b7",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_quantum_drive_s2",
+          "min_quality": null,
+          "name": "Test Quantum Drive S2",
+          "recipe": {
+            "blueprint": "Test Quantum Drive S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": 500.0,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b8",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_radar_s1",
+          "min_quality": null,
+          "name": "Test Radar S1",
+          "recipe": {
+            "blueprint": "Test Radar S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b9",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_mining_laser_s1",
+          "min_quality": null,
+          "name": "Sample Mining Laser S1",
+          "recipe": {
+            "blueprint": "Sample Mining Laser S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bb",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cannon_s3",
+          "min_quality": null,
+          "name": "Synthetic Cannon S3",
+          "recipe": {
+            "blueprint": "Synthetic Cannon S3",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.25,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.75,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bc",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_repeater_s2",
+          "min_quality": null,
+          "name": "Synthetic Repeater S2",
+          "recipe": {
+            "blueprint": "Synthetic Repeater S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.5,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bd",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_gatling_s4",
+          "min_quality": null,
+          "name": "Sample Gatling S4",
+          "recipe": {
+            "blueprint": "Sample Gatling S4",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 3.0,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 240.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000be",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_scattergun_s1",
+          "min_quality": null,
+          "name": "Test Scattergun S1",
+          "recipe": {
+            "blueprint": "Test Scattergun S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.75,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bf",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_mass_driver_s5",
+          "min_quality": null,
+          "name": "Sample Mass Driver S5",
+          "recipe": {
+            "blueprint": "Sample Mass Driver S5",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 3.75,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.25,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 300.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c0",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_rifle_mk1",
+          "min_quality": null,
+          "name": "Synthetic Rifle Mk1",
+          "recipe": {
+            "blueprint": "Synthetic Rifle Mk1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c1",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_rifle_mk2",
+          "min_quality": null,
+          "name": "Synthetic Rifle Mk2",
+          "recipe": {
+            "blueprint": "Synthetic Rifle Mk2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c2",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_pistol_variant",
+          "min_quality": null,
+          "name": "Test Pistol Variant",
+          "recipe": {
+            "blueprint": "Test Pistol Variant",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c3",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_smg",
+          "min_quality": null,
+          "name": "Sample SMG",
+          "recipe": {
+            "blueprint": "Sample SMG",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c4",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_shotgun",
+          "min_quality": null,
+          "name": "Sample Shotgun",
+          "recipe": {
+            "blueprint": "Sample Shotgun",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c5",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_sniper",
+          "min_quality": null,
+          "name": "Test Sniper",
+          "recipe": {
+            "blueprint": "Test Sniper",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 240.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c6",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_medical_gun",
+          "min_quality": null,
+          "name": "Sample Medical Gun",
+          "recipe": {
+            "blueprint": "Sample Medical Gun",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c7",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_multitool",
+          "min_quality": null,
+          "name": "Test Multitool",
+          "recipe": {
+            "blueprint": "Test Multitool",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c8",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_knife",
+          "min_quality": null,
+          "name": "Test Knife",
+          "recipe": {
+            "blueprint": "Test Knife",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c9",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_armor_core",
+          "min_quality": null,
+          "name": "Synthetic Armor Core",
+          "recipe": {
+            "blueprint": "Synthetic Armor Core",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000ca",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_armor_arms",
+          "min_quality": null,
+          "name": "Sample Armor Arms",
+          "recipe": {
+            "blueprint": "Sample Armor Arms",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cb",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_armor_legs",
+          "min_quality": null,
+          "name": "Sample Armor Legs",
+          "recipe": {
+            "blueprint": "Sample Armor Legs",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cc",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_helmet_grey",
+          "min_quality": null,
+          "name": "Sample Helmet Grey",
+          "recipe": {
+            "blueprint": "Sample Helmet Grey",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cd",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_helmet_red",
+          "min_quality": null,
+          "name": "Sample Helmet Red",
+          "recipe": {
+            "blueprint": "Sample Helmet Red",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000ce",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_heavy_core",
+          "min_quality": null,
+          "name": "Test Heavy Core",
+          "recipe": {
+            "blueprint": "Test Heavy Core",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cf",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_heavy_arms",
+          "min_quality": null,
+          "name": "Test Heavy Arms",
+          "recipe": {
+            "blueprint": "Test Heavy Arms",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d0",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_light_legs",
+          "min_quality": null,
+          "name": "Test Light Legs",
+          "recipe": {
+            "blueprint": "Test Light Legs",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d1",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_undersuit",
+          "min_quality": null,
+          "name": "Sample Undersuit",
+          "recipe": {
+            "blueprint": "Sample Undersuit",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d2",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_backpack",
+          "min_quality": null,
+          "name": "Sample Backpack",
+          "recipe": {
+            "blueprint": "Sample Backpack",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d3",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_rifle_magazine",
+          "min_quality": null,
+          "name": "Test Rifle Magazine",
+          "recipe": {
+            "blueprint": "Test Rifle Magazine",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.02,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d4",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_battery",
+          "min_quality": null,
+          "name": "Sample Battery",
+          "recipe": {
+            "blueprint": "Sample Battery",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.02,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d5",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_crate",
+          "min_quality": null,
+          "name": "Sample Crate",
+          "recipe": {
+            "blueprint": "Sample Crate",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.02,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d6",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_visor",
+          "min_quality": null,
+          "name": "Sample Visor",
+          "recipe": {
+            "blueprint": "Sample Visor",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d7",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_visor_b",
+          "min_quality": null,
+          "name": "Sample Visor",
+          "recipe": {
+            "blueprint": "Sample Visor",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "name:unknown blueprint",
+        "need": null
+      }
+    ],
+    "build": "LIVE mock",
+    "state": "ready"
+  },
+  "blueprint_materials_missing": {
+    "blueprints": [],
+    "build": null,
+    "state": "missing"
+  },
   "build_preview": [
     {
       "category": "ships",

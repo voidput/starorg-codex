@@ -3002,6 +3002,13 @@ impl Backend for RealBackend {
         })
     }
 
+    fn blueprint_materials(&self, req: BlueprintMaterialsRequest) -> CmdResult<BlueprintMaterials> {
+        Ok(match self.loot_tools(req.target.as_ref()) {
+            Some((tools, ch)) => tools.plan_materials(Some(&ch), &req.keys),
+            None => starorg_mcp::wikelo::missing_plan_materials(),
+        })
+    }
+
     fn shop_inventory(&self, req: ShopInventoryRequest) -> CmdResult<ShopDirectory> {
         Ok(self.shop_directory(req))
     }

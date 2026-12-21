@@ -4,6 +4,7 @@
   import { downloadRows, telemetrySummary } from '@/lib/settings';
   import { relaySendsTo } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { lan } from '@/lib/stores/lan.svelte';
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -15,10 +16,11 @@
   const tele = $derived.by(() => {
     const s = telemetry.status?.settings;
     if (!s?.enabled) return 'Off. Nothing is read from the game service.';
-    return telemetrySummary(true, s.triggers, relaySendsTo(relay.status));
+    return telemetrySummary(true, s.triggers, relaySendsTo(relay.status), lan.sharing);
   });
   onMount(() => {
     if (!relay.status) void relay.load(true);
+    return lan.watch();
   });
 </script>
 

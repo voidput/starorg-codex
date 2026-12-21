@@ -52,6 +52,24 @@ export interface DisplayModeRequest {
   saved: DisplayOpenRequest;
 }
 
+/** One monitor (display.rs `DisplayMonitor`): rectangle in physical px, its scale factor. */
+export interface DisplayMonitor {
+  /** On Linux the model, not the connector; null when it has none. */
+  name: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  primary: boolean;
+}
+
+/** `telemetry_display_monitors` (display.rs `DisplayMonitors`): `can_place` false under Wayland, where the desktop places windows. */
+export interface DisplayMonitors {
+  monitors: DisplayMonitor[];
+  can_place: boolean;
+}
+
 /** Whether the telemetry display window is open (also the `telemetry-display` event's payload), and its mode while open. */
 export interface DisplayStatus {
   open: boolean;
@@ -1393,6 +1411,7 @@ export interface TelemetryCommandMap {
   telemetry_display_close: [Record<string, never>, DisplayStatus];
   telemetry_display_status: [Record<string, never>, DisplayStatus];
   telemetry_display_mode: [{ req: DisplayModeRequest }, DisplayStatus];
+  telemetry_display_monitors: [Record<string, never>, DisplayMonitors];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -1440,6 +1459,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_display_close',
   'telemetry_display_status',
   'telemetry_display_mode',
+  'telemetry_display_monitors',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -1460,6 +1480,8 @@ export const telemetryApi = {
   displayStatus: () => call('telemetry_display_status', none),
   /** Windowed, borderless or fullscreen for the open display (closed: nothing; display.rs `set_mode`). */
   displayMode: (req: DisplayModeRequest) => call('telemetry_display_mode', { req }),
+  /** The monitors there are now, and whether the app may place the window (not under Wayland). */
+  displayMonitors: () => call('telemetry_display_monitors', none),
   actions: () => call('telemetry_actions', none),
   trigger: (req: TelemetryTriggerRequest) => call('telemetry_trigger', { req }),
   /** The graphs' history since the last answer (`epoch`/`since_ms` of it; null for all). */

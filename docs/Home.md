@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # StarOrg Codex
@@ -48,8 +48,12 @@ updated: 2026-12-20
 - [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
 - [[plans/specs/telemetry-port-discovery|Live telemetry: find the game's port and passphrase (Windows: never sees the game)]] ([plain](plans/specs/telemetry-port-discovery.md))
 - [[plans/specs/settings-tree|Settings tree, Live telemetry quick settings and the bridge's root page]] ([plain](plans/specs/settings-tree.md))
+- [[plans/specs/cockpit-group|Cockpit group in the sidebar]] ([plain](plans/specs/cockpit-group.md))
 - [[plans/specs/mission-rep-toggles|Mission reputation: per-faction title tag and affinity]] ([plain](plans/specs/mission-rep-toggles.md))
+- [[plans/specs/cockpit-ship-model|Cockpit: the current ship in 3D]] ([plain](plans/specs/cockpit-ship-model.md))
 - [[plans/specs/alert-sounds|Alert sounds: per-alert choice, volumes, own files and Game.log event sounds]] ([plain](plans/specs/alert-sounds.md))
+- [[plans/specs/refinery-orders|Refinery orders: your work orders with a countdown, marked READY from Game.log]] ([plain](plans/specs/refinery-orders.md))
+- [[plans/specs/blueprint-plan-materials|Blueprints Plan: summed materials]] ([plain](plans/specs/blueprint-plan-materials.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)

@@ -141,16 +141,26 @@ export function choose(chosen: number[], pick: number, i: number): number[] {
 type Leaf = Pick<WikeloAmount, 'key' | 'name' | 'unit' | 'amount' | 'min_quality'>;
 
 /**
+ * For a list that is not a trade (the Blueprints page's Plan materials): `roots` names each
+ * need's choice slots (`<root>.p0`, default `h<i>`), so a pick stays with its need when the
+ * list changes; `uses` names each need on a material's "for" line (default `shortNames`).
+ */
+export interface PlanOptions {
+  roots?: string[];
+  uses?: string[];
+}
+
+/**
  * The whole trade as a shopping list: every hand-in walked down to raw materials (a slot with
  * a choice adds its picked options, and lists the slot in `choices`), summed per material in
  * the order the recipe names them.
  */
-export function tradePlan(handIns: WikeloNeed[], picks: Picks): TradePlan {
+export function tradePlan(handIns: WikeloNeed[], picks: Picks, opts: PlanOptions = {}): TradePlan {
   const rows = new Map<string, TotalRow>();
   const choices: ChoiceSlot[] = [];
   let crafts = 0;
   let seconds = 0;
-  const short = shortNames(handIns.map((h) => h.name));
+  const short = opts.uses ?? shortNames(handIns.map((h) => h.name));
   const add = (a: Leaf, use: string, picked: boolean) => {
     const id = `${a.key}|${a.unit}`;
     const r = rows.get(id);
@@ -179,7 +189,7 @@ export function tradePlan(handIns: WikeloNeed[], picks: Picks): TradePlan {
       chosen.forEach((k) => walk(p.options[k], `${slot}.o${k}`, hand, partUse, true));
     });
   };
-  handIns.forEach((h, i) => (h.recipe ? walk(h, `h${i}`, short[i], short[i], false) : add(h, 'hand in as is', false)));
+  handIns.forEach((h, i) => (h.recipe ? walk(h, opts.roots?.[i] ?? `h${i}`, short[i], short[i], false) : add(h, 'hand in as is', false)));
   return { rows: [...rows.values()], choices, crafts, seconds, crafted: handIns.some((h) => !!h.recipe) };
 }
 
@@ -262,9 +272,14 @@ export function saveMarks(s: MarksStore | null, tradeId: string, sig: string, ma
   }
 }
 
-/** The list a player pastes into a note or chat. */
+/** A heading, then one `- <amount>` line per material: the list a player pastes into a note or chat. */
+export function listText(heading: string, rows: TotalRow[]): string {
+  return [heading, ...rows.map((r) => `- ${amountText(r)}`)].join('\n');
+}
+
+/** The trade's list to paste. */
 export function copyText(title: string, rows: TotalRow[]): string {
-  return [`Wikelo: ${title}`, ...rows.map((r) => `- ${amountText(r)}`)].join('\n');
+  return listText(`Wikelo: ${title}`, rows);
 }
 
 /** `110 SCU` / `44 ×`: the amount without the name. */

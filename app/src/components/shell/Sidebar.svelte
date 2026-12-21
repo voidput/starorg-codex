@@ -25,6 +25,9 @@
   import GitCompare from '@lucide/svelte/icons/git-compare';
   import FolderTree from '@lucide/svelte/icons/folder-tree';
   import Gauge from '@lucide/svelte/icons/gauge';
+  import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+  import Share2 from '@lucide/svelte/icons/share-2';
+  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
   import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
   import { Button } from '@/components/ui/button';
@@ -36,9 +39,9 @@
     version = '',
     dev = false,
     telemetry = false,
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Settings > Advanced > Experimental). */ telemetry?: boolean } = $props();
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on: the Cockpit group shows. */ telemetry?: boolean } = $props();
 
-  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
+  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'tele-display': MonitorUp, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const NAV = $derived(navGroups(dev, telemetry));
   const NAV_ITEMS = $derived(navItems(dev, telemetry));
   const MIN = 168;
@@ -146,7 +149,8 @@
         {:else if group.label}
           <div class="bg-sidebar-border mx-2 my-1 h-px" aria-hidden="true"></div>
         {/if}
-        <ul class="flex flex-col gap-0.5">
+        <!-- The group's name for screen readers (in the rail its heading is a plain line). -->
+        <ul class="flex flex-col gap-0.5" aria-label={group.label ?? undefined}>
           {#each group.items as item (item.id)}
             {@const Icon = icons[item.id]}
             {@const active = current === item.id}
