@@ -202,16 +202,25 @@ fn configure_user_cfg_on_triggers_off() {
         }
     );
     assert_eq!(
+        c.displayinfo,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::Written
+        }
+    );
+    assert_eq!(
         cfg_text(&ch.join("USER.cfg")),
-        format!("{before}{}\r\n", TELEMETRY.line)
+        format!(
+            "{before}{}\r\n{}\r\n",
+            TELEMETRY.line, TELEMETRY_DISPLAYINFO.line
+        )
     );
 
     s.triggers = true;
     configure_user_cfg(&dirs, &ch, "i/PTU", &s, false).unwrap();
     let on = cfg_text(&ch.join("USER.cfg"));
     assert!(on.ends_with(&format!(
-        "{}\r\n{}\r\n",
-        TELEMETRY.line, TELEMETRY_TRIGGERS.line
+        "{}\r\n{}\r\n{}\r\n",
+        TELEMETRY.line, TELEMETRY_DISPLAYINFO.line, TELEMETRY_TRIGGERS.line
     )));
 
     s.triggers = false;
@@ -223,6 +232,14 @@ fn configure_user_cfg_on_triggers_off() {
         }
     );
     assert!(!cfg_text(&ch.join("USER.cfg")).contains("trigger"));
+    // Triggers off keeps the displayinfo line.
+    assert!(cfg_text(&ch.join("USER.cfg")).contains(TELEMETRY_DISPLAYINFO.line));
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::AlreadySet
+        }
+    );
 
     s.enabled = false;
     s.triggers = true; // ignored while telemetry is off
@@ -246,7 +263,7 @@ fn configure_user_cfg_off_removes_the_file_it_created() {
     configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
     assert!(cfg_text(&ch.join("user.cfg")).contains(TELEMETRY_TRIGGERS.line));
     let c = configure_user_cfg(&dirs, &ch, "i/PTU", &Settings::default(), false).unwrap();
-    for l in [c.telemetry, c.triggers] {
+    for l in [c.telemetry, c.triggers, c.displayinfo] {
         assert_eq!(
             l,
             LineChange::Released {
@@ -277,13 +294,22 @@ fn configure_user_cfg_respects_other_value() {
             outcome: AdoptOutcome::NeedsDecision { value: "0".into() }
         }
     );
-    // No triggers line without the telemetry line.
+    // No triggers or displayinfo line without the telemetry line.
     assert_eq!(cfg_text(&ch.join("USER.cfg")), before);
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Released {
+            outcome: UndoOutcome::NotOurs
+        }
+    );
 
     configure_user_cfg(&dirs, &ch, "i/PTU", &s, true).unwrap();
     assert_eq!(
         cfg_text(&ch.join("USER.cfg")),
-        format!("{}\n{}\n", TELEMETRY.line, TELEMETRY_TRIGGERS.line)
+        format!(
+            "{}\n{}\n{}\n",
+            TELEMETRY.line, TELEMETRY_TRIGGERS.line, TELEMETRY_DISPLAYINFO.line
+        )
     );
     let off = Settings::default();
     configure_user_cfg(&dirs, &ch, "i/PTU", &off, false).unwrap();
@@ -444,6 +470,226 @@ fn configure_user_cfg_refuses_when_elevated() {
     let e = r.unwrap_err().to_string();
     assert!(e.contains(crate::fsutil::ELEVATED_REFUSAL), "{e}");
     assert_eq!(cfg_text(&ch.join("USER.cfg")), "r_width = 1\n");
+}
+
+/// Telemetry was switched on before the displayinfo line existed: the next configure adds
+/// the third line without a switch off and on, and switching off takes all three out.
+#[test]
+fn configure_user_cfg_adds_displayinfo_to_existing_lines() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    let before = "r_width = 1\n";
+    std::fs::write(ch.join("USER.cfg"), before).unwrap();
+    let on = Settings {
+        enabled: true,
+        triggers: true,
+        ..Settings::default()
+    };
+    // The two older lines, adopted the way an older build did it.
+    usercfg::adopt(&dirs, &ch, "i/PTU", &TELEMETRY, false).unwrap();
+    usercfg::adopt(&dirs, &ch, "i/PTU", &TELEMETRY_TRIGGERS, false).unwrap();
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    for (l, want) in [
+        (&c.telemetry, AdoptOutcome::AlreadySet),
+        (&c.triggers, AdoptOutcome::AlreadySet),
+        (&c.displayinfo, AdoptOutcome::Written),
+    ] {
+        assert_eq!(*l, LineChange::Adopted { outcome: want });
+    }
+    assert_eq!(
+        cfg_text(&ch.join("USER.cfg")),
+        format!(
+            "{before}{}\n{}\n{}\n",
+            TELEMETRY.line, TELEMETRY_TRIGGERS.line, TELEMETRY_DISPLAYINFO.line
+        )
+    );
+    // Again: nothing more is written.
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::AlreadySet
+        }
+    );
+    configure_user_cfg(&dirs, &ch, "i/PTU", &Settings::default(), false).unwrap();
+    assert_eq!(cfg_text(&ch.join("USER.cfg")), before);
+}
+
+/// The user's own `displayinfo = 0` is theirs: never replaced (not even with
+/// `replace_other`), reported, and left as it is when switching off.
+#[test]
+fn configure_user_cfg_keeps_the_users_displayinfo_value() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    let before = "server.game.telemetry.debug.displayinfo = 0\r\n";
+    std::fs::write(ch.join("USER.cfg"), before).unwrap();
+    let on = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    for replace in [false, true] {
+        let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, replace).unwrap();
+        assert_eq!(
+            c.displayinfo,
+            LineChange::Adopted {
+                outcome: AdoptOutcome::NeedsDecision { value: "0".into() }
+            }
+        );
+    }
+    // CRLF kept for the line we add.
+    assert_eq!(
+        cfg_text(&ch.join("USER.cfg")),
+        format!("{before}{}\r\n", TELEMETRY.line)
+    );
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &Settings::default(), false).unwrap();
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Released {
+            outcome: UndoOutcome::NotOurs
+        }
+    );
+    assert_eq!(cfg_text(&ch.join("USER.cfg")), before);
+}
+
+/// A byte order mark before the user's own `displayinfo = 0` on the first line: still their
+/// line, never overridden by an appended `= 1`.
+#[test]
+fn configure_user_cfg_sees_the_users_displayinfo_after_a_bom() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    let before = "\u{feff}server.game.telemetry.debug.displayinfo = 0\r\n";
+    std::fs::write(ch.join("USER.cfg"), before).unwrap();
+    let on = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::NeedsDecision { value: "0".into() }
+        }
+    );
+    assert_eq!(
+        cfg_text(&ch.join("USER.cfg")),
+        format!("{before}{}\r\n", TELEMETRY.line)
+    );
+}
+
+/// A fixed passphrase line in USER.cfg: the reference copy the first write makes keeps every
+/// other line but not the passphrase's value, and the copy is all that stays after Off.
+#[test]
+fn reference_copy_never_keeps_the_passphrase() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    let before = "server.game.telemetry.enabled = 1\r\nServer.Game.Telemetry.Passphrase = synthetic-not-a-secret\r\nr_width = 1\r\n";
+    std::fs::write(ch.join("USER.cfg"), before).unwrap();
+    let on = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::Written
+        }
+    );
+    configure_user_cfg(&dirs, &ch, "i/PTU", &Settings::default(), false).unwrap();
+    // The user's own file is untouched by the copy: their passphrase line stays there.
+    assert_eq!(cfg_text(&ch.join("USER.cfg")), before);
+    let mut copies = 0;
+    for e in std::fs::read_dir(dirs.cfg_dir()).unwrap() {
+        let text = cfg_text(&e.unwrap().path());
+        assert!(!text.contains("synthetic-not-a-secret"), "{text}");
+        copies += 1;
+        assert!(
+            text.starts_with(
+                "server.game.telemetry.enabled = 1\r\n; server.game.telemetry.passphrase line"
+            ),
+            "{text}"
+        );
+        assert!(text.ends_with("\r\nr_width = 1\r\n"), "{text}");
+    }
+    assert_eq!(copies, 1);
+}
+
+/// Our displayinfo line edited by the user since: switching off leaves their line, takes the
+/// others out.
+#[test]
+fn configure_user_cfg_leaves_an_edited_displayinfo_line() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    std::fs::write(ch.join("USER.cfg"), "r_width = 1\n").unwrap();
+    let on = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    let edited = cfg_text(&ch.join("USER.cfg")).replace(
+        TELEMETRY_DISPLAYINFO.line,
+        "server.game.telemetry.debug.displayinfo = 1 ; mine",
+    );
+    std::fs::write(ch.join("USER.cfg"), &edited).unwrap();
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &Settings::default(), false).unwrap();
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Released {
+            outcome: UndoOutcome::ChangedSince
+        }
+    );
+    assert_eq!(
+        cfg_text(&ch.join("USER.cfg")),
+        "r_width = 1\nserver.game.telemetry.debug.displayinfo = 1 ; mine\n"
+    );
+}
+
+/// A `USER.cfg` that cannot be written and already has the telemetry line: the missing displayinfo line
+/// is a failure of that line only, never an error of the whole change, and nothing is written.
+#[cfg(unix)]
+#[test]
+fn configure_user_cfg_read_only_file_reports_displayinfo() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    let before = format!("{}\n", TELEMETRY.line);
+    let p = ch.join("USER.cfg");
+    std::fs::write(&p, &before).unwrap();
+    // Read-only file in a read-only folder (the write goes through a temp file beside it).
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o444)).unwrap();
+    std::fs::set_permissions(&ch, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let on = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    assert_eq!(
+        c.telemetry,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::AlreadySet
+        }
+    );
+    assert!(
+        matches!(&c.displayinfo, LineChange::Failed { reason } if !reason.is_empty()),
+        "{:?}",
+        c.displayinfo
+    );
+    assert_eq!(cfg_text(&p), before);
+    std::fs::set_permissions(&ch, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // No folder at all: the telemetry line fails as before (an error), never a panic.
+    assert!(configure_user_cfg(&dirs, &t.path().join("GONE"), "i/GONE", &on, false).is_err());
 }
 
 #[test]
