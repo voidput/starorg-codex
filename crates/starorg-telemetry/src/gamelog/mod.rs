@@ -7,7 +7,8 @@
 //!   link, disconnects ([`session`]). Server address, port and session ids are never kept.
 //! - **Signals** ([`signals`]): ships streamed in nearby (class names only), quantum route and
 //!   arrivals, HUD zone notices (armistice, monitored space, jurisdiction), leaving the pilot
-//!   seat, vehicles destroyed nearby, corpse item lists and spawns / respawns.
+//!   seat, vehicles destroyed nearby, corpse item lists, spawns / respawns, refinery work
+//!   orders completed and the ATC you last called (a place hint, [`signals::AtcHint`]).
 //! - **People** ([`people`], its own switch): handles named in Game.log lines, grouped by how
 //!   they relate to you (crew, party, party?, nearby). Memory only, for the current Game.log;
 //!   never in events, the Activity log or the diagnostics text. No network lookup.
@@ -79,6 +80,9 @@ pub enum EventKind {
     /// The first spawn of a session (login).
     Spawned,
     Respawned,
+    /// A HUD notice: refinery work is ready to collect at a station (the station only; which
+    /// order finished is not in the log).
+    RefineryDone,
 }
 
 /// Typed fields of some [`LogEvent`]s beside the detail text (sc-telemetry's event fields), for
@@ -112,6 +116,9 @@ pub enum EventData {
     /// An Arena Commander loading screen (`<rules>` starts with `EA_`): the mode and the map
     /// tokens as the log writes them (`EA_FreeFlight`).
     Arena { mode: String, map: Option<String> },
+    /// Refinery work ready to collect: how many orders (1 for the singular notice) and the
+    /// station as the notice names it.
+    RefineryDone { count: u32, station: String },
 }
 
 /// One line of the Events panel. Never carries an entity id, an address or a handle.

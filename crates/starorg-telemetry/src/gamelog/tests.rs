@@ -3,7 +3,7 @@
 
 use super::mock::{iso, session_lines};
 use super::people::{clean_name, is_npc, toast_hits, valid_handle};
-use super::signals::classify_zone;
+use super::signals::{ATC_HINT_MAX_MS, atc_name, classify_refinery, classify_zone};
 use super::tail::Tail;
 use super::*;
 use std::io::Write;
@@ -275,6 +275,195 @@ fn zones() {
     assert!(v.signals.armistice, "only Leaving Armistice clears it");
     assert_eq!(v.signals.zone.unwrap().kind, "monitored");
     assert_eq!(kinds(&log), [EventKind::Zone, EventKind::Zone]);
+}
+
+#[test]
+fn refinery_notices() {
+    assert_eq!(
+        classify_refinery("A Refinery Work Order has been Completed at Mock Station Two: "),
+        Some((1, "Mock Station Two".into()))
+    );
+    // UNVERIFIED shape (a guess from the wording): read the same way.
+    assert_eq!(
+        classify_refinery("3 Refinery Work Orders have been Completed at Mock-L1 Station"),
+        Some((3, "Mock-L1 Station".into()))
+    );
+    assert_eq!(
+        classify_refinery("a refinery work order has been completed at mock station"),
+        Some((1, "mock station".into()))
+    );
+    for bad in [
+        "",
+        "Refinery Work Order has been Completed at Mock Station",
+        "A Refinery Work Order has been Completed at X",
+        "A Refinery Work Order has been Started at Mock Station",
+        "0 Refinery Work Orders have been Completed at Mock Station",
+        "1234 Refinery Work Orders have been Completed at Mock Station",
+        "Entering Armistice Zone - Combat Prohibited",
+        &format!(
+            "A Refinery Work Order has been Completed at {}",
+            "x".repeat(81)
+        ),
+    ] {
+        assert_eq!(classify_refinery(bad), None, "{bad}");
+    }
+    let mut log = GameLog::new(false);
+    log.fold_line(&at(
+        T0,
+        &hud("A Refinery Work Order has been Completed at Mock Station Two"),
+    ));
+    // The game's own repeats of the same notice (not an `Added notification` line) are not read.
+    log.fold_line(&at(T0 + 1, "[Notice] <UpdateNotificationItem> Notification \"A Refinery Work Order has been Completed at Mock Station Two: \" [3], Action: Next"));
+    log.fold_line(&at(
+        T0 + 2,
+        &hud("2 Refinery Work Orders have been Completed at Mock Station Three"),
+    ));
+    let v = log.view("game_log", true, 0);
+    assert_eq!(
+        kinds(&log),
+        [EventKind::RefineryDone, EventKind::RefineryDone]
+    );
+    assert_eq!(
+        v.events[0].detail,
+        "Refinery work order ready at Mock Station Two"
+    );
+    assert_eq!(
+        v.events[0].data,
+        Some(EventData::RefineryDone {
+            count: 1,
+            station: "Mock Station Two".into()
+        })
+    );
+    assert_eq!(
+        v.events[1].detail,
+        "2 refinery work orders ready at Mock Station Three"
+    );
+    // Not a zone notice: the zone and armistice state are untouched.
+    assert!(v.signals.zone.is_none() && !v.signals.armistice);
+    let json = serde_json::to_string(&v.events[1]).unwrap();
+    assert!(json.contains("\"type\":\"refinery_done\""), "{json}");
+}
+
+fn atc(module: &str) -> String {
+    format!(
+        "[Notice] <Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: Update bubble created for communication connection '000000000091' on channel '0' for TestPilot_Self [000000000092] to track their communication partner {module} [000000000093] [Team_CoreGameplayFeatures][Comms]"
+    )
+}
+
+#[test]
+fn atc_names_are_read_from_the_module_name() {
+    assert_eq!(
+        atc_name("AImodule_ATC_MockHaven_000000000001").as_deref(),
+        Some("Mock Haven")
+    );
+    assert_eq!(
+        atc_name("AImodule_ATC_MockCityATC01_000000000001").as_deref(),
+        Some("Mock City")
+    );
+    assert_eq!(
+        atc_name("AImodule_ATC_NewMockATC02_000000000001").as_deref(),
+        Some("New Mock")
+    );
+    // Digits go only with the `ATC` suffix: a name ending in digits keeps them.
+    assert_eq!(
+        atc_name("AImodule_ATC_Mock18_000000000001").as_deref(),
+        atc_name("AImodule_ATC_Mock18ATC01_000000000001").as_deref(),
+    );
+    assert!(
+        atc_name("AImodule_ATC_Mock18_000000000001").is_some_and(|n| n.contains("18")),
+        "{:?}",
+        atc_name("AImodule_ATC_Mock18_000000000001")
+    );
+    assert_eq!(
+        atc_name("AImodule_ATC_Mock_Port_ATC_01_000000000001").as_deref(),
+        Some("Mock Port")
+    );
+    for none in [
+        "AImodule_ATC_000000000001",
+        "AImodule_ATC_SystemATC01_000000000001",
+        "AImodule_ATC_",
+        "AImodule_Other_MockHaven_000000000001",
+        "MockHaven",
+    ] {
+        assert_eq!(atc_name(none), None, "{none}");
+    }
+}
+
+#[test]
+fn the_atc_hint_and_when_it_ends() {
+    let mut log = GameLog::new(true);
+    let hint = |log: &GameLog| {
+        log.view("game_log", true, 0)
+            .signals
+            .atc
+            .map(|a| (a.name, a.since_ms))
+    };
+    log.fold_line(&at(T0, &atc("AImodule_ATC_MockHaven_000000000001")));
+    assert_eq!(hint(&log), Some(("Mock Haven".into(), Some(T0))));
+    assert!(kinds(&log).is_empty(), "a hint, not an event");
+    // The stop line and an ATC without a name change nothing; another named one replaces it.
+    log.fold_line(&at(T0 + 1000, "[Notice] <Connection Flow> CSCCommsComponent::DoStopCommunicationCommon: Update bubble removed for communication connection '000000000091' on channel '0' for TestPilot_Self [000000000092] to track their communication partner AImodule_ATC_MockHaven_000000000001 [000000000001]"));
+    log.fold_line(&at(T0 + 2000, &atc("AImodule_ATC_000000000002")));
+    assert_eq!(hint(&log).unwrap().0, "Mock Haven");
+    log.fold_line(&at(
+        T0 + 3000,
+        &atc("AImodule_ATC_MockCityATC01_000000000003"),
+    ));
+    assert_eq!(hint(&log), Some(("Mock City".into(), Some(T0 + 3000))));
+    // The handle in the line is never kept with the hint.
+    let json = serde_json::to_string(&log.view("game_log", true, 0).signals).unwrap();
+    assert!(
+        !json.contains("TestPilot") && !json.contains("000000000003"),
+        "{json}"
+    );
+    // Entering an armistice zone keeps it, leaving one ends it.
+    log.fold_line(&at(
+        T0 + 4000,
+        &hud("Entering Armistice Zone - Combat Prohibited"),
+    ));
+    assert!(hint(&log).is_some());
+    log.fold_line(&at(
+        T0 + 5000,
+        &hud("Leaving Armistice Zone - Caution Advised"),
+    ));
+    assert_eq!(hint(&log), None);
+    // A quantum route of yours ends it.
+    log.fold_line(&at(T0 + 6000, &atc("AImodule_ATC_MockHaven_000000000001")));
+    let pipe = "[ItemNavigation][CL][1] | NOT AUTH | AEGS_Gladius_000000000001[000000000001]";
+    log.fold_line(&at(T0 + 7000, &format!("[Notice] <Player Selected Quantum Target - Local> {pipe}|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point Mock_Dest_1 as their destination, routing locally")));
+    assert_eq!(hint(&log), None);
+    // Another ship's arrival keeps a new hint; your own arrival ends it.
+    log.set_telemetry_vehicle(Some("Mock Gladius"), Some("AEGS_Gladius"));
+    log.fold_line(&at(T0 + 7100, &atc("AImodule_ATC_MockHaven_000000000001")));
+    log.fold_line(&at(T0 + 7200, "[Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation][CL][1] | NOT AUTH | MISC_Freelancer_000000000014[000000000014]|CSCItemNavigation::OnQuantumDriveArrived|arrived"));
+    assert!(hint(&log).is_some());
+    log.fold_line(&at(T0 + 7300, &format!("[Notice] <Quantum Drive Arrived - Arrived at Final Destination> {pipe}|CSCItemNavigation::OnQuantumDriveArrived|arrived")));
+    assert_eq!(hint(&log), None);
+    // So does a new shard.
+    log.fold_line(&at(T0 + 8000, &atc("AImodule_ATC_MockHaven_000000000001")));
+    log.fold_line(&at(T0 + 9000, "[Notice] <Join PU> address[203.0.113.10] port[64000] shard[mock_use1b_0_002] locationId[0] [Team_GameServices][Login]"));
+    assert_eq!(hint(&log), None);
+    // The login spawn keeps it; a respawn (you regenerated elsewhere) ends it.
+    log.fold_line(&at(T0 + 9100, &atc("AImodule_ATC_MockHaven_000000000001")));
+    log.fold_line(&at(T0 + 9200, SPAWNED));
+    assert!(hint(&log).is_some());
+    log.fold_line(&at(T0 + 9300, SPAWNED));
+    assert_eq!(hint(&log), None);
+    // And time: past the limit (log time) it is no longer shown.
+    log.fold_line(&at(
+        T0 + 10_000,
+        &atc("AImodule_ATC_MockHaven_000000000001"),
+    ));
+    log.fold_line(&at(
+        T0 + 10_000 + ATC_HINT_MAX_MS,
+        &hud("Hangar Request Completed"),
+    ));
+    assert!(hint(&log).is_some());
+    log.fold_line(&at(
+        T0 + 10_001 + ATC_HINT_MAX_MS,
+        &hud("Hangar Request Completed"),
+    ));
+    assert_eq!(hint(&log), None);
 }
 
 fn corpse(log: &mut GameLog, ms: i64, n: u32) {
@@ -577,6 +766,7 @@ fn the_mock_session_has_every_kind_of_signal() {
     );
     assert_eq!(v.signals.location.as_deref(), Some("Mock Planet One"));
     assert_eq!(v.signals.own_ship.as_ref().unwrap().class, "AEGS_Gladius");
+    assert_eq!(v.signals.atc.as_ref().unwrap().name, "Mock Port");
     let p = v.people.unwrap();
     assert_eq!(p.counts.total, 4, "{:?}", p.people);
     assert_eq!(p.self_name.as_deref(), Some("TestPilot_Self"));
@@ -592,6 +782,7 @@ fn the_mock_session_has_every_kind_of_signal() {
         K::VehicleReleased,
         K::CorpseItems,
         K::Respawned,
+        K::RefineryDone,
     ] {
         assert!(v.events.iter().any(|e| e.kind == k), "{k:?}");
     }

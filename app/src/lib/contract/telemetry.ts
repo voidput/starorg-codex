@@ -389,7 +389,7 @@ export interface TelemetryFrame {
   raw: { [k: string]: TelemetryJson };
 }
 
-/** Mirrors `starorg_telemetry::gamelog::EventKind`. */
+/** Mirrors `starorg_telemetry::gamelog::EventKind`. `refinery_done`: refinery work ready to collect (a HUD notice naming the station, never the order). */
 export type GameLogEventKind =
   | 'log_started'
   | 'session_join'
@@ -409,7 +409,8 @@ export type GameLogEventKind =
   | 'vehicle_destroyed'
   | 'corpse_items'
   | 'spawned'
-  | 'respawned';
+  | 'respawned'
+  | 'refinery_done';
 
 /** Mirrors `starorg_telemetry::gamelog::EventData`: typed fields of some events (class names and counts only). */
 export type GameLogEventData =
@@ -422,7 +423,9 @@ export type GameLogEventData =
   /** A vehicle destroyed: `own` = a ship you flew; `soft` = disabled (level 1), else lost. */
   | { type: 'vehicle_destroyed'; class: string; own: boolean; soft: boolean }
   /** An Arena Commander loading screen: the mode and map tokens as the log writes them. */
-  | { type: 'arena'; mode: string; map: string | null };
+  | { type: 'arena'; mode: string; map: string | null }
+  /** Refinery work ready: how many orders (1 for the singular notice) and the station. */
+  | { type: 'refinery_done'; count: number; station: string };
 
 /** One line of the Events panel; never carries an entity id, an address or a handle. */
 export interface GameLogEvent {
@@ -508,6 +511,8 @@ export interface GameLogSignals {
   deaths: number;
   respawns: number;
   vehicles_destroyed: number;
+  /** The ATC you last hailed, read from Game.log: a hint at the place near you, never the frame's place. Null when none or it ended. */
+  atc: { name: string; since_ms: number | null } | null;
 }
 
 export type PersonRelation = 'crew' | 'party' | 'party_likely' | 'nearby';
@@ -780,7 +785,7 @@ export interface ServerHealth {
 }
 
 /** What a session timeline entry is about. */
-export type TimelineKind = 'join' | 'shard' | 'accept' | 'end' | 'income' | 'spend' | 'disconnect' | 'blueprint' | 'death' | 'ship' | 'arena';
+export type TimelineKind = 'join' | 'shard' | 'accept' | 'end' | 'income' | 'spend' | 'disconnect' | 'blueprint' | 'death' | 'ship' | 'arena' | 'refinery';
 
 /** One session timeline entry; `auec` only for income and spend (memory only, never the balance). */
 export interface TimelineEntry {

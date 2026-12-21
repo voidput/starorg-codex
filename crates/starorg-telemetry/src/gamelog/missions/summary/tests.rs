@@ -606,3 +606,44 @@ fn the_mock_lines_fill_the_summary_and_the_arena_scene() {
     assert_eq!(a.mode.as_deref(), Some("Mock Mode"));
     assert_eq!(a.map.as_deref(), Some("Mock Arena"));
 }
+
+#[test]
+fn a_refinery_notice_is_a_timeline_entry() {
+    let (mut log, m) = reader();
+    let hud = |sec: i64, text: &str| {
+        format!(
+            "{}[Notice] <SHUDEvent_OnNotification> Added notification \"{text}: \" [2] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_X][Comms]",
+            ts(sec)
+        )
+    };
+    fold(
+        &mut log,
+        &[
+            started(0),
+            join(5, "pub_euw1b_1_010"),
+            hud(
+                10,
+                "A Refinery Work Order has been Completed at Mock Station Two",
+            ),
+            hud(
+                20,
+                "2 Refinery Work Orders have been Completed at Mock Station Three",
+            ),
+        ],
+    );
+    let s = m.view(at(30)).summary;
+    let r: Vec<(Option<i64>, &str)> = s
+        .timeline
+        .iter()
+        .filter(|e| e.kind == TimelineKind::Refinery)
+        .map(|e| (e.t_ms, e.text.as_str()))
+        .collect();
+    assert_eq!(
+        r,
+        [
+            (Some(at(20)), "2 refinery orders ready: Mock Station Three"),
+            (Some(at(10)), "Refinery order ready: Mock Station Two"),
+        ]
+    );
+    assert!(s.timeline.iter().all(|e| e.auec.is_none()));
+}

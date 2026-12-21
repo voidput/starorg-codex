@@ -105,8 +105,8 @@ fn defaults_are_valid() {
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
     // sc-telemetry's 46 rules (36 on frames, 10 on events), every kind used, and codex's
-    // own `contract_ready` (package B).
-    assert_eq!(rules.len(), 47);
+    // own `contract_ready` (package B) and `refinery_done`.
+    assert_eq!(rules.len(), 48);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
     // Off by default only where sc-telemetry has it off: the corpse rule.
@@ -1115,6 +1115,75 @@ fn contract_ready_fires_on_its_event_every_time_and_obeys_its_switch() {
     let mut off = AlertEngine::new(rules);
     assert!(
         off.evaluate_event(&back(100.0, "up", "is back"), 100.0, 7)
+            .is_empty()
+    );
+}
+
+#[test]
+fn refinery_done_toasts_the_station_from_a_game_log_notice() {
+    use crate::gamelog::GameLog;
+    use crate::gamelog::mock::iso;
+    let t0: i64 = 1_795_000_000_000;
+    let mut log = GameLog::new(false);
+    log.fold_line(&format!(
+        "<{}> [Notice] <SHUDEvent_OnNotification> Added notification \"A Refinery Work Order has been Completed at Mock Station Two: \" [3] to queue. New queue size: 1",
+        iso(t0)
+    ));
+    let v = log.view("game_log", true, 0);
+    let [ev] = v.events.as_slice() else {
+        panic!("{:?}", v.events)
+    };
+    let input = EventInput::from_log(ev);
+    assert_eq!(input.kind, "refinery_done");
+    assert_eq!(input.fields.get("count"), Some(&json!(1)));
+    assert_eq!(
+        input.fields.get("station"),
+        Some(&json!("Mock Station Two"))
+    );
+    let now = t0 as f64 / 1000.0 + 1.0;
+    let mut e = only(&["refinery_done"]);
+    let a = e.evaluate_event(&input, now, 7);
+    let [a] = a.as_slice() else { panic!("{a:?}") };
+    assert_eq!(a.text, "Refinery work order ready at Mock Station Two");
+    assert_eq!(a.speech.as_deref(), Some("Refinery order ready"));
+    assert_eq!(
+        (a.severity, a.sound.as_deref()),
+        (Severity::Info, Some("info"))
+    );
+    // Cooldown 0: orders ready at several stations arrive together at login, each toasts.
+    let mut other = input.clone();
+    other.fields.insert(
+        "detail".into(),
+        json!("Refinery work order ready at Mock Station Three"),
+    );
+    other
+        .fields
+        .insert("station".into(), json!("Mock Station Three"));
+    let b = e.evaluate_event(&other, now, 7);
+    let [b] = b.as_slice() else { panic!("{b:?}") };
+    assert_eq!(b.text, "Refinery work order ready at Mock Station Three");
+    // On by default; a notice read from an old log fires nothing.
+    assert!(
+        defaults()
+            .iter()
+            .any(|r| r.id == "refinery_done" && r.enabled && r.cooldown_s == 0.0)
+    );
+    let mut e = only(&["refinery_done"]);
+    assert!(e.evaluate_event(&input, now + 60.0, 7).is_empty());
+    // Switched off by the user: nothing.
+    let mut o = BTreeMap::new();
+    o.insert(
+        "refinery_done".to_owned(),
+        RuleOverride {
+            enabled: Some(false),
+            ..RuleOverride::default()
+        },
+    );
+    let (rules, w) = apply_overrides(&defaults(), &o);
+    assert!(w.is_empty(), "{w:?}");
+    assert!(
+        AlertEngine::new(rules)
+            .evaluate_event(&input, now, 7)
             .is_empty()
     );
 }

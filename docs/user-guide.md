@@ -958,7 +958,13 @@ things the live service does not. It works even when the service is not reachabl
 environment variables set, no schema), as long as the screen is open:
 
 - where you are: star system, the start of your last quantum route (planet, moon, station),
-  armistice, monitored space and jurisdiction notices;
+  armistice, monitored space and jurisdiction notices, and the ATC you last called (for
+  example *near <place> (ATC, from Game.log)*). The ATC name is read from the game's own
+  name for that ATC, so it can be rough; it is a hint only: the cockpit shows it when the
+  live frame gives no place, the Events panel's **Where** always lists it, and it never
+  replaces the frame's place. It ends when you pick a quantum route or arrive, respawn,
+  leave an armistice zone, change shard, or 30 minutes after the call. An ATC with no name in the log, and the
+  system-wide one, say nothing;
 - the shard and region, the build, the login queue, the backend link and disconnects;
 - quantum travel: the destination you picked, the fuel estimate, your arrival;
 - ships streamed in near you (class names only: parked and AI ships count too, and there is
@@ -966,7 +972,11 @@ environment variables set, no schema), as long as the screen is open:
 - vehicles disabled or destroyed nearby, leaving the pilot seat;
 - corpse item lists near you, spawns and respawns. A corpse list followed within a minute by
   your own respawn counts as your death (the log names no owner, so a corpse of someone you
-  killed shows as a corpse only).
+  killed shows as a corpse only);
+- refinery work ready to collect: the game's notice names the station, never the order, so
+  the app cannot say which order finished. Nothing is logged when you place an order, so
+  there is no countdown, and the game often shows the notice only when you log in. With
+  Notifications on, the **refinery_done** rule toasts it (on by default).
 
 These are the game's unofficial debug lines: a patch can change or drop them. The app reads
 only what the game added since the last read, twice a second, and keeps the newest 200 events.
@@ -1136,7 +1146,7 @@ cards above the events:
 
 The **Events** card's timeline then has two views: **Highlights** (joins, shard moves,
 contracts accepted and ended, income and spend, disconnects, blueprints, deaths, ships, Arena
-Commander matches; up to 60, newest first) and **All log events** (the quantum route shows how
+Commander matches, refinery orders ready; up to 60, newest first) and **All log events** (the quantum route shows how
 old it is). With Missions off only the events show, with Missions in the *Not active* list.
 
 **Older logs.** With Missions on, the app also reads the channel's older logs in

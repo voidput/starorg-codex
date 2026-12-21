@@ -57,3 +57,7 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md))
 
 - [ ] Second window for the Corsair Xeneon Edge, opened from the Live telemetry page ([#104](https://github.com/voidput/starorg-codex/issues/104)); owner: check it on the real panel (touch, fullscreen, Wayland placement)
+
+Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
+
+- [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
