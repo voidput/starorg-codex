@@ -8,6 +8,9 @@
 //   npm run build && npx vite preview --host 127.0.0.1 --port 4317
 //   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] node scripts/render-display.cjs [filter]
 //
+// `filter` is plain text, not a pattern: only renders whose tag (`2560x720-ship-dark`, `main`)
+// contains it run.
+//
 // Writes PNGs to ../.tmp/renders/display (RENDER_DIR overrides) and exits non-zero when a check
 // fails: horizontal overflow, a control under 44x44 CSS px or closer than 8 px to the next,
 // text under 16 device px at the Edge sizes, a cockpit taller than the 2560x720 window in a
@@ -18,7 +21,9 @@ const fs = require('fs');
 const path = require('path');
 const OUT = (process.env.RENDER_DIR || path.resolve(__dirname, '../../.tmp/renders')) + '/display';
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4317/';
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const filter = process.argv[2] || '';
+/** Whether a render's tag matches the command-line filter (a plain substring, never a pattern). */
+const wanted = (tag) => !filter || tag.includes(filter);
 fs.mkdirSync(OUT, { recursive: true });
 
 /** Window size -> the page the zoomed webview shows (logical px / zoom) and the zoom. */
@@ -107,7 +112,7 @@ const smallestText = () => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: zoom, hasTouch: true, isMobile: false, colorScheme: theme, reducedMotion: 'reduce' });
       for (const s of STATES) {
         const tag = `${size.id}-${s.id}-${theme}`;
-        if (only && !only.test(tag)) continue;
+        if (!wanted(tag)) continue;
         // The other states once, in dark: the sizes and themes are what the ship state is for.
         if (s.id !== 'ship' && theme === 'light' && !size.edge) continue;
         const page = await ctx.newPage();
@@ -221,7 +226,7 @@ const smallestText = () => {
   }
 
   // The main window's Live screen with its new button (1280x800).
-  if (!only || only.test('main')) {
+  if (wanted('main')) {
     for (const theme of ['dark', 'light']) {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
