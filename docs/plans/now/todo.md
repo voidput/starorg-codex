@@ -68,4 +68,4 @@ Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([pla
 
 Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
 
-- [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and say whether the 16 affinity-only titles should keep a tag
+- [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and say whether the 16 affinity-only titles should keep a tag ([#117](https://github.com/voidput/starorg-codex/pull/117))
