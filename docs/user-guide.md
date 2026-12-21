@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # User guide
@@ -129,6 +129,12 @@ data** button. A dataset that could not be read is named there and in Activity.
   - A giver's intro contracts (offered once, before its regular ones) get the same sections,
     and their item rewards count for the `Reward:` line of WHERE TO GET.
     The faction's in-game name follows `Reputation` when the game data has one.
+  - A contract that changes reputation with several factions gets one line each: a guild-hall
+    contract shows the guild and the company (`Reputation (<guild>): 150` then
+    `Reputation (<company>): 175`), guilds first. Reputation a contract takes from a
+    rival faction when you complete it reads `Reputation loss (Faction): 190,500`, after the
+    gains. The `[N Rep]` title tag stays one short tag and shows the largest gain of any
+    faction.
   - `Systems: Stanton, Pyro, Nyx` lists the systems when the contracts with this description are
     offered in more than one (a single contract offered in two systems gets it too). A shared
     description also gets `Shared text: shown on 9 contracts (Very Easy, Easy, Medium)`, so you
@@ -402,7 +408,7 @@ each layer comes from.
   completion awards it), **From a pool** (every completion awards one blueprint of a pool it is
   in; *1 of N*) and **By chance** (only some completions, or some variants of the mission),
   with the chance per run when the game data gives it. Each mission shows its in-game title
-  (or its contract record when it has none), the faction it pays reputation with, the star
+  (or its contract record when it has none), every faction it changes reputation with and by how much (guild first, a rival's loss last), the star
   system when the game data names one, the type (Chain, Once only), the standing it requires,
   and the in-game MISSION DETAILS odds with the pool size. A pool mission also says how many of
   the blueprints the mission awards are still new to you (*3 of the 5 blueprints this mission
