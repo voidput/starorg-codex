@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_LABEL, DISPLAY_PAGES, isDisplayWindow, orientationOf, pageAt, parseGeometry, parsePage, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_LABEL, DISPLAY_PAGES, isDisplayWindow, joinStep, orientationOf, pageAt, parseGeometry, parsePage, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -76,6 +76,26 @@ test('the zoom rule is the same in Rust', () => {
   assert.match(rs, /\* 20\.0\)\.round\(\) \/ 20\.0/);
 });
 
+test('the display joins the main window\'s stream once per channel and never starts one itself', () => {
+  const ptu = { install: 'inst-mock', channel: 'PTU' };
+  const live = { install: 'inst-mock', channel: 'LIVE' };
+  // Opened while the main window streams PTU: join it.
+  let s = joinStep('', ptu);
+  assert.deepEqual(s, { joined: 'inst-mock/PTU', join: ptu });
+  // The same channel again (a status re-read): no second start.
+  s = joinStep(s.joined, { ...ptu });
+  assert.deepEqual(s, { joined: 'inst-mock/PTU', join: null });
+  // The main window switches channel: follow it.
+  s = joinStep(s.joined, live);
+  assert.deepEqual(s, { joined: 'inst-mock/LIVE', join: live });
+  // A Stop or a replay (no stream): nothing started, and the channel is forgotten...
+  s = joinStep(s.joined, null);
+  assert.deepEqual(s, { joined: '', join: null });
+  assert.deepEqual(joinStep('', undefined), { joined: '', join: null });
+  // ...so a later start of the same channel is joined again.
+  assert.deepEqual(joinStep(s.joined, live), { joined: 'inst-mock/LIVE', join: live });
+});
+
 test('the display root: touch rules, keys, no context menu, quiet alerts', () => {
   const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
   assert.match(src, /oncontextmenu=\{noMenu\}/);
@@ -89,7 +109,15 @@ test('the display root: touch rules, keys, no context menu, quiet alerts', () =>
   assert.match(src, /telemetry\.quietAlerts = true/);
   assert.match(src, /autoStart: false/);
   assert.match(src, /onDestroy\([\s\S]*void telemetry\.release\(\)/);
-  assert.doesNotMatch(src, /telemetry\.stop\(/, 'the display never stops the stream');
+  // No Stop of its own: the cockpit's Start (startFresh, shown while the stream does not read)
+  // is the one control that restarts the stream, as in the main window.
+  assert.doesNotMatch(src, /telemetry\.stop\(/);
+  assert.match(src, /onstart=\{\(\) => void v\.startFresh\(\)\}/);
+  // It takes the stream's events from the start (a replay the main window plays), and joins by joinStep.
+  assert.match(src, /onMount\([\s\S]*telemetry\.follow\(\);/);
+  assert.match(src, /joinStep\(joined, st\?\.streaming\)/);
+  const store = readFileSync(new URL('../src/lib/stores/telemetry.svelte.ts', import.meta.url), 'utf8');
+  assert.match(store, /follow\(\): void \{\s*this\.followOthers\(\);\s*this\.listen\(\);/);
 });
 
 test('main.ts picks the root by the query; the display has no relay, sidebar or other screen', () => {
@@ -116,7 +144,13 @@ test('the bar and pages: labelled controls, tabs pattern, swipe strip', () => {
   assert.match(pages, /scroll-snap-type: x mandatory/);
   assert.match(pages, /inert=\{p !== page\}/);
   assert.match(pages, /prefers-reduced-motion: reduce/);
-  assert.match(pages, /overscroll-behavior: contain/);
+  // A page keeps only its vertical overscroll: \`overscroll-behavior: contain\` on it stopped
+  // every sideways swipe (render-display.cjs swipes with touch events to check it).
+  assert.match(pages, /overscroll-behavior-x: auto;\s*overscroll-behavior-y: contain;/);
+  assert.doesNotMatch(pages, /\.td-page \{[^}]*overscroll-behavior: contain/);
+  // The shown page is in the Tab order (keys scroll it; WebKitGTK focuses no scroller itself).
+  assert.match(pages, /tabindex=\{p === page \? 0 : -1\}/);
+  assert.match(pages, /focus-visible:ring-\[3px\]/);
 });
 
 test('only the display capability can drag, go fullscreen and close; the main window keeps core:default', () => {
@@ -126,4 +160,14 @@ test('only the display capability can drag, go fullscreen and close; the main wi
   const d = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/telemetry-display.json', import.meta.url), 'utf8'));
   assert.deepEqual(d.windows, [DISPLAY_LABEL]);
   assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
+});
+
+test('the display lays Missions and Session out wide; the main window keeps its layout', () => {
+  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  assert.match(src, /<MissionsPanel wide /);
+  assert.match(src, /<SessionPanel wide /);
+  const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
+  assert.doesNotMatch(screen, /<(MissionsPanel|SessionPanel)[^>]*\bwide\b/);
+  const missions = readFileSync(new URL('../src/components/telemetry/MissionsPanel.svelte', import.meta.url), 'utf8');
+  assert.match(missions, /const w3 = \(c: string\) => \(wide \? c : ''\)/);
 });

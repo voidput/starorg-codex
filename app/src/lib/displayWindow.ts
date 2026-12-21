@@ -5,7 +5,7 @@
  * fullscreen, close (the getters and events are in `core:default`).
  */
 import { inTauri } from '@/lib/contract/client';
-import { DISPLAY_GEOMETRY_KEY, type DisplayGeometry } from '@/lib/display';
+import { DISPLAY_GEOMETRY_KEY, parseGeometry, type DisplayGeometry } from '@/lib/display';
 
 type TauriWindow = import('@tauri-apps/api/window').Window;
 
@@ -59,8 +59,7 @@ async function readGeometry(): Promise<DisplayGeometry & { fullscreenNow: boolea
 
 function readSaved(): DisplayGeometry | null {
   try {
-    const s = localStorage.getItem(DISPLAY_GEOMETRY_KEY);
-    return s ? (JSON.parse(s) as DisplayGeometry) : null;
+    return parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY));
   } catch {
     return null;
   }

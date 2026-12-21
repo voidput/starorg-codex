@@ -6,7 +6,7 @@
 // 1707x480 page at DPR 1.5.
 //
 //   npm run build && npx vite preview --host 127.0.0.1 --port 4317
-//   PLAYWRIGHT_CORE=/path/to/playwright-core node scripts/render-display.cjs [filter]
+//   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] node scripts/render-display.cjs [filter]
 //
 // Writes PNGs to ../.tmp/renders/display (RENDER_DIR overrides) and exits non-zero when a check
 // fails: horizontal overflow, a control under 44x44 CSS px or closer than 8 px to the next,
@@ -99,7 +99,7 @@ const smallestText = () => {
 };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   for (const size of SIZES) {
     const zoom = zoomFor(size.w, size.h);
     const viewport = { width: Math.round(size.w / zoom), height: Math.round(size.h / zoom) };
@@ -136,13 +136,14 @@ const smallestText = () => {
           const txt = await page.evaluate(smallestText);
           if (txt.min * txt.dpr < 15.95) fail(tag, `text ${txt.min}px x DPR ${txt.dpr} = ${(txt.min * txt.dpr).toFixed(1)} device px ("${txt.where}")`);
         }
-        if (s.id === 'ship' && size.id === '2560x720') {
-          const v = await page.evaluate(() => {
-            const p = document.getElementById('td-panel-cockpit');
-            return p ? p.scrollHeight - p.clientHeight : -1;
-          });
-          if (v > 1) fail(tag, `cockpit page overflows vertically by ${v}px`);
-        }
+        // How much the shown page scrolls (reported; a failure for the cockpit in a ship on
+        // the Edge lying down and at the 1920x540 a new window opens at).
+        const v = await page.evaluate(() => {
+          const p = [...document.querySelectorAll('[role="tabpanel"]')].find((x) => !x.hasAttribute('inert'));
+          return p ? [p.id.replace('td-panel-', ''), p.scrollHeight - p.clientHeight] : ['none', 0];
+        });
+        if (v[1] > 1) console.log(`${tag}: the ${v[0]} page scrolls ${v[1]}px`);
+        if (s.id === 'ship' && (size.id === '2560x720' || size.id === '1920x540') && v[1] > 1) fail(tag, `cockpit page overflows vertically by ${v[1]}px`);
         await page.close();
       }
       await ctx.close();
@@ -172,12 +173,29 @@ const smallestText = () => {
       const want = ['cockpit', 'missions', 'session'].indexOf(p) * 1707;
       if (Math.abs(left - want) > 2) fail('behaviour', `the ${p} tab scrolled to ${left}, not ${want}`);
     }
-    await page.evaluate(() => {
-      const el = document.querySelector('.td-pages');
-      el.scrollTo({ left: el.clientWidth * 2, behavior: 'auto' });
-    });
-    await page.waitForTimeout(1500);
-    if ((await selected()) !== 'td-tab-session') fail('behaviour', 'a swipe to the last page did not select its tab');
+    // A real finger: touch events through CDP, not a scrollTo (a page that keeps the drag to
+    // itself passes a scrollTo and fails a finger).
+    const cdp = await ctx.newCDPSession(page);
+    const swipe = async (fromX, toX) => {
+      const y = 480 * 0.6;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fromX, y }] });
+      for (let i = 1; i <= 20; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: fromX + ((toX - fromX) * i) / 20, y }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(1500);
+    };
+    await swipe(1707 * 0.8, 1707 * 0.2);
+    if ((await selected()) !== 'td-tab-missions') fail('behaviour', `a swipe left from the cockpit selected ${await selected()}, not missions`);
+    await swipe(1707 * 0.8, 1707 * 0.2);
+    if ((await selected()) !== 'td-tab-session') fail('behaviour', `a second swipe left selected ${await selected()}, not session`);
+    await swipe(1707 * 0.2, 1707 * 0.8);
+    if ((await selected()) !== 'td-tab-missions') fail('behaviour', `a swipe right selected ${await selected()}, not missions`);
+    if (!/window=display/.test(page.url())) fail('behaviour', `a swipe navigated away: ${page.url()}`);
+    await cdp.detach();
+    const panelTab = await page.evaluate(() => [...document.querySelectorAll('[role="tabpanel"]')].map((p) => p.tabIndex));
+    if (JSON.stringify(panelTab) !== JSON.stringify([-1, 0, -1])) fail('behaviour', `the shown page is not in the Tab order: ${panelTab}`);
     await page.locator('#td-tab-session').focus();
     await page.keyboard.press('Home');
     await page.waitForTimeout(1500);

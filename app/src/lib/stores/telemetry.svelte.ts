@@ -96,6 +96,16 @@ class TelemetryState {
     });
   }
 
+  /**
+   * Take the stream's events from now on, whoever started it: the telemetry display shows a
+   * replay the main window plays, or a stream it has not joined yet (the main window starts
+   * listening with its own start).
+   */
+  follow(): void {
+    this.followOthers();
+    this.listen();
+  }
+
   private listen(): void {
     this.unlisten ??= api.onTelemetry((e) => {
       const step = sessionStep(this.session, e.session);

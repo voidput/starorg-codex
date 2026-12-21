@@ -5,10 +5,12 @@
    * header, palette or relay: its bar (drag handle, pages, Fullscreen, Close) and three pages
    * (Cockpit, Missions, Session) of the Live telemetry page's own panels.
    *
-   * - Live data: the same events as the main window (no second reader). On open it joins the
-   *   stream the main window runs, and follows the channel it switches to; it never stops the
-   *   stream (no Stop, no channel picker). Its close lets go (Rust does it when the window is
-   *   closed without JS running).
+   * - Live data: the same events as the main window (no second reader). It takes the stream's
+   *   events from the start (`telemetry.follow`), so a replay the main window plays shows too;
+   *   it joins the stream the main window runs, and follows the channel it switches to
+   *   (`joinStep`). No Stop and no channel picker: only the cockpit's Start, shown while the
+   *   stream does not read, restarts it, for both windows. Its close lets go (Rust does it when
+   *   the window is closed without JS running).
    * - Alerts sound and toast in the main window only (`quietAlerts`); warnings still show in
    *   the cockpit.
    * - Touch: every control 44x44 CSS px at least, 8 px apart; no selection, callout or context
@@ -26,7 +28,7 @@
   import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
   import DisplayBar from '@/components/telemetry/display/DisplayBar.svelte';
   import DisplayPages from '@/components/telemetry/display/DisplayPages.svelte';
-  import { DISPLAY_PAGE_KEY, parsePage, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_PAGE_KEY, joinStep, parsePage, type DisplayPage } from '@/lib/display';
   import { closeWindow, isFullscreen, saveGeometry, setFullscreen, startDragging, watchGeometry } from '@/lib/displayWindow';
   import { placeText } from '@/lib/telemetry';
   import { applyAppearance } from '@/lib/theme';
@@ -64,17 +66,11 @@
   const streamKey = $derived(st?.streaming ? `${st.streaming.install}/${st.streaming.channel}` : '');
   let joined = '';
   $effect(() => {
-    const k = streamKey;
+    void streamKey;
     untrack(() => {
-      if (!k) {
-        joined = '';
-        return;
-      }
-      const s = st?.streaming;
-      if (s && k !== joined) {
-        joined = k;
-        void telemetry.start({ install: s.install, channel: s.channel });
-      }
+      const step = joinStep(joined, st?.streaming);
+      joined = step.joined;
+      if (step.join) void telemetry.start(step.join);
     });
   });
 
@@ -129,6 +125,7 @@
   let gone = false;
   onMount(() => {
     void app.loadSettings();
+    telemetry.follow();
     void telemetry.load();
     void telemetry.loadSessions();
     void telemetry.loadUsage();
@@ -173,7 +170,7 @@
 
 {#snippet missionsPage()}
   {#if v.missionsOn}
-    <MissionsPanel bind:historyRev={v.missionsRev} bind:openCount={v.openContracts} />
+    <MissionsPanel wide bind:historyRev={v.missionsRev} bind:openCount={v.openContracts} />
   {:else}
     {@render off(offLine)}
   {/if}
@@ -182,7 +179,7 @@
 {#snippet sessionPage()}
   {#if v.missionsOn}
     <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
-      <SessionPanel view={v.missionsView} loaded={v.missionsLoaded} />
+      <SessionPanel wide view={v.missionsView} loaded={v.missionsLoaded} />
       <ServerPanel view={v.missionsView} log={telemetry.gamelog} stints={v.sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={v.missionsAt} />
     </div>
   {:else}

@@ -4,7 +4,10 @@
    * to the next page with the browser's own touch scrolling (no gesture code), and the tabs in
    * the bar jump there (instantly under reduced motion). The page shown follows the scroll
    * position; the others are `inert`, so Tab and screen readers stay on the shown one. Each page
-   * scrolls vertically on its own when its content is taller than the window.
+   * scrolls vertically on its own when its content is taller than the window: by touch, wheel,
+   * or keys once focused (the shown page is in the Tab order with a visible ring, as WebKitGTK
+   * does not focus a scroller by itself). A page contains only its vertical overscroll: a
+   * sideways drag on it must reach the strip, or a swipe would never change the page.
    */
   import type { Snippet } from 'svelte';
   import { DISPLAY_PAGES, pageAt, type DisplayPage } from '@/lib/display';
@@ -92,7 +95,7 @@
 
 <div bind:this={strip} class="td-pages flex h-full min-h-0 overflow-x-auto overflow-y-hidden" onscroll={onScroll} onscrollend={settle}>
   {#each DISPLAY_PAGES as p (p)}
-    <div id="td-panel-{p}" role="tabpanel" aria-labelledby="td-tab-{p}" tabindex="-1" inert={p !== page} class="td-page @container/tele h-full w-full min-w-full shrink-0 p-3 outline-none">
+    <div id="td-panel-{p}" role="tabpanel" aria-labelledby="td-tab-{p}" tabindex={p === page ? 0 : -1} inert={p !== page} class="td-page @container/tele focus-visible:ring-ring h-full w-full min-w-full shrink-0 px-3 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-inset">
       {@render pages[p]()}
     </div>
   {/each}
@@ -113,7 +116,9 @@
     scroll-snap-align: start;
     scroll-snap-stop: always;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    /* Contained up and down only: contained sideways too, a swipe never reaches the strip. */
+    overscroll-behavior-x: auto;
+    overscroll-behavior-y: contain;
     touch-action: pan-x pan-y;
     scrollbar-width: thin;
   }

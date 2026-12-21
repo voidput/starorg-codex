@@ -58,7 +58,7 @@ export function pageAt(scrollLeft: number, pageWidth: number): DisplayPage {
   return DISPLAY_PAGES[Math.min(DISPLAY_PAGES.length - 1, Math.max(0, i))]!;
 }
 
-/** The display window's remembered geometry (logical px). `x`/`y` are null when unknown (Wayland). */
+/** The display window's remembered geometry: size in logical px, `x`/`y` (outer position) in physical px, null when unknown (Wayland). */
 export interface DisplayGeometry {
   width: number;
   height: number;
@@ -109,4 +109,22 @@ export function zoomFor(width: number, height: number): number {
   if (!(short > 0)) return 1;
   const z = Math.min(3, Math.max(1, short / 480));
   return Math.round(z * 20) / 20;
+}
+
+/** A channel as the stream names it (`ChannelRef`). */
+export interface StreamRef {
+  install: string;
+  channel: string;
+}
+
+/**
+ * The display joins the stream the main window runs, and the channel it switches to, once per
+ * channel: `joined` is the channel key it last joined ('' for none). No stream (a Stop, a replay)
+ * forgets it and never starts one; the same channel again is not joined twice.
+ */
+export function joinStep(joined: string, streaming: StreamRef | null | undefined): { joined: string; join: StreamRef | null } {
+  if (!streaming) return { joined: '', join: null };
+  const key = `${streaming.install}/${streaming.channel}`;
+  if (key === joined) return { joined, join: null };
+  return { joined: key, join: { install: streaming.install, channel: streaming.channel } };
 }
