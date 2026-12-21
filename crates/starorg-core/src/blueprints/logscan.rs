@@ -18,7 +18,10 @@
 //!   the same file. Before any login line it is *unattributed*. The queue dump and
 //!   `UpdateNotificationItem` lines repeat the text and are not counted. A blueprint credited
 //!   to a character drops the matching entry (same name, same line time) from the
-//!   unattributed set, so a re-read moves what an older rule left unattributed.
+//!   unattributed set, so a re-read moves what an older rule left unattributed. The name ends
+//!   at the quote before the toast id and queue note (`" [<n>] to queue.`), since a name can
+//!   hold quotes itself (`Model-K2 "Dire Camo" Rifle`); a line without that end falls back
+//!   to the first quote. A name of only quotes is no name.
 //! - Both markers count only right after the line's `<time> [Notice] ` prefix (the blueprint
 //!   text after `<SHUDEvent_OnNotification> `), so the same words quoted inside another line,
 //!   such as a channel name another player chose, are ignored; this holds for character lines
@@ -37,13 +40,23 @@
 //!   unattributed: characters are not recorded again (one the user forgot stays forgotten)
 //!   and nothing else is added. Past the old offset it is an ordinary read. A line dated at or
 //!   before a character's reset is refused as on any scan and then stays unattributed.
+//! - [`SCAN_PARSER`] versions the blueprint line parser the same way: under an older one every
+//!   log is read once more from the start (store backed up first, deadline-bounded). Up to the
+//!   old offset that read only adds the names holding a quote, which the older parser cut at
+//!   their first quote, where the attribution rules put them (a forgotten character stays
+//!   forgotten, a reset refuses older lines). The cut name it stored for such a line (same
+//!   line time, log source only, not a favourite) is noted in `scan.json` and removed by the
+//!   first scan given the build's blueprint names ([`Store::known_names`]), unless it is a
+//!   blueprint name itself (`Venture Arms` of `Venture Arms "Rust Society"`: the entry keeps
+//!   only its earliest time, so a real line of that name may hide behind the cut one) or it
+//!   was read whole from a line of its own in a scan meanwhile.
 
 use super::{Characters, OwnedSet, SCAN_JSON, SCHEMA, SOURCE_LOG, Source};
 use crate::fsutil;
 use crate::paths::resolve_ci;
 use memchr::memmem;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -58,6 +71,12 @@ pub const MAX_READ: u64 = 512 << 20;
 /// unattributed: the next scan reads every log again once (see the module docs).
 /// 1: a file with only `STATE_UNSPECIFIED` lines of one character credits that character.
 pub const SCAN_RULE: u32 = 1;
+
+/// Version of the blueprint line parser. Bump when a change reads names that older scans
+/// missed or cut: the next scan reads every log again once and adds only those lines.
+/// 1: a name holding quotes (`Model-K2 "Mock Camo" Rifle`) is read whole; before, it was cut
+/// at its first quote.
+pub const SCAN_PARSER: u32 = 1;
 
 const LOGIN: &[u8] = b"<AccountLoginCharacterStatus_Character>";
 const NOTIFY: &[u8] = b"<SHUDEvent_OnNotification>";
@@ -81,6 +100,10 @@ pub struct FileState {
     /// bytes up to `offset` only move what that rule left unattributed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub older_rule: bool,
+    /// `offset` was reached with an older [`SCAN_PARSER`]: the next read starts at 0, and the
+    /// bytes up to `offset` only add the blueprint names that parser cut short.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub older_parser: bool,
 }
 
 /// The character lines of a file that are not `STATE_CURRENT`.
@@ -111,9 +134,19 @@ pub struct ScanState {
     /// [`SCAN_RULE`] the offsets were read with; missing (0) in a file an older version wrote.
     #[serde(default)]
     pub rule: u32,
+    /// [`SCAN_PARSER`] the offsets were read with; missing (0) in a file an older version
+    /// wrote.
+    #[serde(default)]
+    pub parser: u32,
     /// Keyed by path relative to the channel folder (`Game.log`, `logbackups/<name>`).
     #[serde(default)]
     pub files: BTreeMap<String, FileState>,
+    /// Names the parser before [`SCAN_PARSER`] 1 cut at a quote, found by the once-only
+    /// re-read and not removed yet: that waits for a scan given the build's blueprint names
+    /// ([`Store::known_names`]), so a cut name that is a real blueprint of its own
+    /// (`Venture Arms` of `Venture Arms "Rust Society"`) is never removed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<CutName>,
 }
 
 impl Default for ScanState {
@@ -121,9 +154,23 @@ impl Default for ScanState {
         Self {
             schema: SCHEMA,
             rule: SCAN_RULE,
+            parser: SCAN_PARSER,
             files: BTreeMap::new(),
+            cut: Vec::new(),
         }
     }
+}
+
+/// A name the older parser stored cut at a quote, for one re-read line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CutName {
+    /// The character the line went to; `None`: unattributed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// [`super::normalize`] key of the cut name.
+    pub key: String,
+    /// The line time (the cut entry holds a log source of exactly this time).
+    pub time: String,
 }
 
 /// The `state` of a character line.
@@ -229,12 +276,48 @@ fn parse_login(line: &str) -> Option<Event> {
     })
 }
 
+/// The notification text after its opening quote: up to the `"` that is followed by
+/// ` [<digits>] to queue.` (the toast id and the queue note, the end the mission parser
+/// also needs), since the text itself can hold quotes (`Model-K2 "Mock Camo" Rifle`) and
+/// even `" [2]`. A line without that end has another shape: up to the first quote, as
+/// before [`SCAN_PARSER`] 1.
+pub fn toast_text(rest: &str) -> Option<&str> {
+    const QUEUE: &str = "] to queue.";
+    rest.match_indices("\" [")
+        .find(|&(at, _)| {
+            let after = &rest[at + 3..];
+            let n = after.bytes().take_while(u8::is_ascii_digit).count();
+            n > 0 && after[n..].starts_with(QUEUE)
+        })
+        .map(|(at, _)| &rest[..at])
+        .or_else(|| rest.find('"').map(|e| &rest[..e]))
+}
+
+/// A name as stored from the notification text: spaces and the trailing `:` trimmed.
+fn toast_name(text: &str) -> &str {
+    text.trim().trim_end_matches(':').trim()
+}
+
+/// A text with something to read: not empty, and not only quotes (`""`), which the parser
+/// before [`SCAN_PARSER`] 1 read as nothing.
+fn has_name(name: &str) -> bool {
+    !name
+        .trim_matches(|c: char| c == '"' || c == ':' || c.is_whitespace())
+        .is_empty()
+}
+
+/// The name a parser before [`SCAN_PARSER`] 1 read for a blueprint line whose full name is
+/// `name` (it stopped at the first quote); `None` when it read nothing or the same name.
+pub fn legacy_name(name: &str) -> Option<&str> {
+    let cut = toast_name(&name[..name.find('"')?]);
+    (!cut.is_empty()).then_some(cut)
+}
+
 fn parse_blueprint(line: &str) -> Option<Event> {
     let needle = std::str::from_utf8(BLUEPRINT).ok()?;
     let rest = after_tag(line, NOTIFY)?.strip_prefix(needle)?;
-    let end = rest.find('"')?;
-    let name = rest[..end].trim().trim_end_matches(':').trim();
-    (!name.is_empty()).then(|| Event::Blueprint {
+    let name = toast_name(toast_text(rest)?);
+    has_name(name).then(|| Event::Blueprint {
         name: name.to_string(),
         time: line_time(line),
     })
@@ -289,9 +372,19 @@ pub struct Store {
     dirty_scan: bool,
     /// Back the store up here before the next save writes anything (a merge or a rebuild).
     pub(crate) backup: Option<PathBuf>,
+    /// [`super::normalize`] keys of the build's blueprint names, set by a caller that has
+    /// them ([`super::catalog::names`]), only when [`Self::wants_known_names`]. With them, a
+    /// scan removes the cut names in [`ScanState::cut`] that are no blueprint; without them,
+    /// they wait.
+    pub known_names: Option<BTreeSet<String>>,
 }
 
 impl Store {
+    /// Cut names wait (or may come from the once-only re-read) for [`Self::known_names`].
+    pub fn wants_known_names(&self) -> bool {
+        self.scan.parser < SCAN_PARSER || !self.scan.cut.is_empty()
+    }
+
     pub fn load(channel_data: &Path) -> Result<Self, String> {
         let scan: ScanState = fsutil::read_json(&super::dir(channel_data).join(SCAN_JSON))
             .map_err(|e| e.to_string())?
@@ -472,6 +565,15 @@ pub struct ScanReport {
     /// (a line refused by the character's reset stays unattributed and is not counted).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub claimed: usize,
+    /// A log recorded with an older [`SCAN_PARSER`] was read again from the start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reparsed: bool,
+    /// Blueprint names that re-read added whole (an older parser had cut them at a quote).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub backfilled: usize,
+    /// Cut names the older parser had stored, removed now that the whole name is held.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped_cut: Vec<String>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -584,9 +686,24 @@ pub fn scan(
         store.scan.rule = SCAN_RULE;
         store.dirty_scan = true;
     }
+    if store.scan.parser < SCAN_PARSER {
+        // Same once-only pass for names an older parser cut short: only those lines are added.
+        if !old.is_empty() && store.backup.is_none() {
+            store.backup = Some(super::repair::backup_dir(
+                channel_data,
+                &format!("parser-{SCAN_PARSER}"),
+            ));
+        }
+        for s in old.values_mut() {
+            s.older_parser = true;
+        }
+        store.scan.parser = SCAN_PARSER;
+        store.dirty_scan = true;
+    }
     let mut new_files = BTreeMap::new();
     let mut newest_login: Option<(Option<String>, String)> = None;
     let mut claims: Vec<Claim> = Vec::new();
+    let mut cut = CutNames::default();
     let files = log_files(channel_dir);
     rep.files = files.len();
     let mut stopped = false;
@@ -607,6 +724,7 @@ pub fn scan(
             &mut rep,
             &mut newest_login,
             &mut claims,
+            &mut cut,
         ) {
             Ok(Some(st)) => {
                 new_files.insert(rel, st);
@@ -642,6 +760,23 @@ pub fn scan(
             Err(e) => rep.warnings.push(format!("crediting {}: {e}", c.name)),
         }
     }
+    note_cut_names(store, cut);
+    if let Some(known) = store.known_names.take() {
+        let pending = std::mem::take(&mut store.scan.cut);
+        match drop_cut_names(channel_data, store, &pending, &known) {
+            Ok(d) => {
+                rep.dropped_cut = d;
+                if !pending.is_empty() {
+                    store.dirty_scan = true;
+                }
+            }
+            Err(e) => {
+                rep.warnings.push(format!("removing cut names: {e}"));
+                store.scan.cut = pending;
+            }
+        }
+        store.known_names = Some(known);
+    }
     for (g, _) in &mut rep.new_blueprints {
         if let Some(x) = g {
             *x = store.characters.canonical(x);
@@ -676,6 +811,79 @@ fn settle_claim(channel_data: &Path, store: &mut Store, c: &Claim) -> Result<boo
     store.claim_unattributed(channel_data, &c.name, Some(&c.time))
 }
 
+/// What the once-only re-read for an older [`SCAN_PARSER`] found about cut names.
+#[derive(Debug, Default)]
+struct CutNames {
+    /// Per re-read line whose name holds a quote: the owner it went to (`None`: unattributed),
+    /// the key of the name the older parser read instead, and the line time.
+    cut: Vec<(Option<String>, String, String)>,
+    /// Keys of names without a quote read in this scan: a cut name equal to one of them is
+    /// also a real name of its own and stays.
+    whole: BTreeSet<String>,
+}
+
+/// A stored entry that only the older parser's cut read of a line made: a log source of that
+/// very line time and nothing else (no import, not a favourite).
+fn only_cut_line(e: &super::OwnedEntry, time: &str) -> bool {
+    !e.favorite
+        && !e.sources.is_empty()
+        && e.sources
+            .iter()
+            .all(|s| s.kind == SOURCE_LOG && s.time.as_deref() == Some(time))
+}
+
+/// Keep this scan's cut names in [`ScanState::cut`] until a scan has the blueprint names. A
+/// name also read whole on a line of its own (no quote) in this scan is a real name: it is
+/// not noted, and one noted before is forgotten.
+fn note_cut_names(store: &mut Store, cut: CutNames) {
+    let before = store.scan.cut.clone();
+    for (owner, key, time) in cut.cut {
+        let c = CutName { owner, key, time };
+        if !cut.whole.contains(&c.key) && !store.scan.cut.contains(&c) {
+            store.scan.cut.push(c);
+        }
+    }
+    store.scan.cut.retain(|c| !cut.whole.contains(&c.key));
+    if store.scan.cut != before {
+        store.dirty_scan = true;
+    }
+}
+
+/// Remove the cut names the older parser stored for the lines re-read whole: from the owner's
+/// set (a forgotten character is left alone) and from the unattributed set (an older rule may
+/// have left the line there). A cut name that is a blueprint of this build (`known`) stays:
+/// the entry may hold a real line of that name too, since an entry keeps only the earliest
+/// time per source kind, and its log may be gone. Returns the names removed.
+fn drop_cut_names(
+    channel_data: &Path,
+    store: &mut Store,
+    pending: &[CutName],
+    known: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for CutName { owner, key, time } in pending {
+        if known.contains(key) {
+            continue;
+        }
+        let owner = owner.as_deref().map(|g| store.characters.canonical(g));
+        for target in [owner, None] {
+            let set = match &target {
+                Some(g) if store.characters.characters.contains_key(g) => {
+                    store.set_mut(channel_data, g)?
+                }
+                Some(_) => continue,
+                None => store.unattributed_mut(channel_data)?,
+            };
+            if set.entries.get(key).is_some_and(|e| only_cut_line(e, time))
+                && let Some(e) = set.entries.remove(key)
+            {
+                out.push(e.name);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// An unattributed entry an older read left for this line (same name, same line time).
 fn unattributed_has(
     channel_data: &Path,
@@ -708,6 +916,7 @@ fn scan_file(
     rep: &mut ScanReport,
     newest_login: &mut Option<(Option<String>, String)>,
     claims: &mut Vec<Claim>,
+    cut: &mut CutNames,
 ) -> std::io::Result<Option<FileState>> {
     let mut f = std::fs::File::open(path)?;
     let meta = f.metadata()?;
@@ -724,7 +933,7 @@ fn scan_file(
         && s.head_len <= size
         && head_hash(&mut f, s.head_len)? == s.head_sha256
     {
-        if s.size == size && s.mtime_ns == mtime_ns && !s.older_rule {
+        if s.size == size && s.mtime_ns == mtime_ns && !s.older_rule && !s.older_parser {
             return Ok(Some(s.clone()));
         }
         resume = Some(s);
@@ -746,9 +955,10 @@ fn scan_file(
     // A record from an older rule is read again from the start. Up to its offset (`old_until`)
     // the older read already recorded the characters and the blueprints: a line there only
     // moves what that rule left unattributed, so a character the user forgot since does not
-    // come back and nothing is added twice.
+    // come back and nothing is added twice. A record from an older parser is read again the
+    // same way; up to its offset a line only adds a name that parser cut at a quote.
     let (start, mut geid, mut others, old_until) = match resume {
-        Some(s) if s.older_rule => (0, None, None, s.offset),
+        Some(s) if s.older_rule || s.older_parser => (0, None, None, s.offset),
         Some(s) => (
             s.offset,
             s.geid.as_deref().map(|g| store.characters.canonical(g)),
@@ -757,6 +967,8 @@ fn scan_file(
         ),
         None => (0, None, None, 0),
     };
+    let older_rule = resume.is_some_and(|s| s.older_rule);
+    let older_parser = resume.is_some_and(|s| s.older_parser);
     // The character `others` credits, once recorded in this call.
     let mut adopted: Option<String> = None;
     let want = size - start;
@@ -773,7 +985,8 @@ fn scan_file(
     rep.files_read += 1;
     rep.bytes_read += buf.len() as u64;
     if old_until > 0 {
-        rep.reread = true;
+        rep.reread |= older_rule;
+        rep.reparsed |= older_parser;
     }
     // `old_until` is an offset a scan stored: the end of a complete line.
     let before = parse(&buf[..(old_until as usize).min(buf.len())]);
@@ -856,8 +1069,34 @@ fn scan_file(
                     }
                     _ => None,
                 };
+                // An older parser cut this name at its first quote: that read stored the cut
+                // name (or nothing), never this one.
+                if reread && older_parser && name.contains('"') {
+                    backfill_line(
+                        rel,
+                        channel_data,
+                        store,
+                        rep,
+                        newest_login,
+                        cut,
+                        Backfill {
+                            geid: geid.as_deref(),
+                            candidate: candidate.as_ref(),
+                            adopted: &mut adopted,
+                            older_rule,
+                        },
+                        name,
+                        time,
+                    )
+                    .map_err(std::io::Error::other)?;
+                    continue;
+                }
+                if !name.contains('"') {
+                    cut.whole.insert(super::normalize(&name));
+                }
                 if reread
-                    && (candidate.is_none()
+                    && (!older_rule
+                        || candidate.is_none()
                         || !unattributed_has(channel_data, store, &name, time.as_deref())
                             .map_err(std::io::Error::other)?)
                 {
@@ -916,7 +1155,92 @@ fn scan_file(
         geid,
         others,
         older_rule: false,
+        older_parser: false,
     }))
+}
+
+/// Where a re-read line stands in its file.
+struct Backfill<'a> {
+    /// The `STATE_CURRENT` character at the line.
+    geid: Option<&'a str>,
+    /// The one UNSPECIFIED character the line may go to.
+    candidate: Option<&'a OtherLogin>,
+    /// The character `candidate` credits, once recorded in this read.
+    adopted: &'a mut Option<String>,
+    /// The file was also read under an older [`SCAN_RULE`].
+    older_rule: bool,
+}
+
+/// A re-read line (up to the old offset of a log an older [`SCAN_PARSER`] read) whose name
+/// holds a quote: add the whole name where the attribution rules put it. A character the user
+/// forgot since stays forgotten (the line is skipped); a reset refuses an older line as on any
+/// scan. The cut name the older read stored is noted for [`drop_cut_names`].
+#[allow(clippy::too_many_arguments)]
+fn backfill_line(
+    rel: &str,
+    channel_data: &Path,
+    store: &mut Store,
+    rep: &mut ScanReport,
+    newest_login: &mut Option<(Option<String>, String)>,
+    cut: &mut CutNames,
+    at: Backfill<'_>,
+    name: String,
+    time: Option<String>,
+) -> Result<(), String> {
+    let known = |store: &Store, g: &str| store.characters.characters.contains_key(g);
+    let owner = match (at.geid, at.candidate) {
+        (Some(g), _) if known(store, g) => Some(g.to_string()),
+        (Some(_), _) => return Ok(()),
+        (None, Some(o)) => {
+            let me = store.characters.canonical(&o.geid);
+            if known(store, &me) {
+                Some(me)
+            } else if at.adopted.is_some() {
+                at.adopted.clone()
+            } else if at.older_rule
+                && let Some(l) = legacy_name(&name)
+                && unattributed_has(channel_data, store, l, time.as_deref())?
+            {
+                // The older rule left the cut name unattributed: the character was never
+                // recorded, not forgotten. Credit it as that rule's re-read does.
+                *at.adopted = record_login(
+                    store,
+                    rep,
+                    newest_login,
+                    &o.geid,
+                    o.account_id.clone(),
+                    &o.name,
+                    o.time.clone(),
+                );
+                match at.adopted.clone() {
+                    Some(g) => Some(g),
+                    None => return Ok(()),
+                }
+            } else {
+                return Ok(());
+            }
+        }
+        (None, None) => None,
+    };
+    if let (Some(l), Some(t)) = (legacy_name(&name), &time) {
+        cut.cut
+            .push((owner.clone(), super::normalize(l), t.clone()));
+    }
+    let src = Source {
+        kind: SOURCE_LOG.into(),
+        time,
+        file: Some(rel.to_string()),
+    };
+    let set = match &owner {
+        Some(g) => store.set_mut(channel_data, g)?,
+        None => store.unattributed_mut(channel_data)?,
+    };
+    if set.add(&name, src) {
+        rep.backfilled += 1;
+        rep.new_blueprints
+            .push((owner, super::strip_tags(&name).to_string()));
+    }
+    Ok(())
 }
 
 /// Record a character line in `characters.json`; returns the id it counts for.
@@ -989,6 +1313,92 @@ mod tests {
         );
     }
 
+    fn bp_names(text: &str) -> Vec<String> {
+        parse(text.as_bytes())
+            .events
+            .into_iter()
+            .filter_map(|e| match e {
+                Event::Blueprint { name, .. } => Some(name),
+                Event::Login { .. } => None,
+            })
+            .collect()
+    }
+
+    /// The game writes some names with quotes inside (`Model-K2 "Dire Camo" Rifle` shape):
+    /// the name ends at the quote before the toast id, not at its first quote.
+    #[test]
+    fn names_with_quotes_are_read_whole() {
+        let t = "2026-01-02T03:00:00.000Z";
+        let one = |name: &str| bp_names(&bp(t, name));
+        assert_eq!(
+            one("Mock-K9 \"Test Camo\" Rifle"),
+            ["Mock-K9 \"Test Camo\" Rifle"]
+        );
+        assert_eq!(
+            one("Mockbow \"Night Owl\" LMG"),
+            ["Mockbow \"Night Owl\" LMG"]
+        );
+        assert_eq!(
+            one("Mock: Edition \"Red\" Rifle"),
+            ["Mock: Edition \"Red\" Rifle"]
+        );
+        assert_eq!(
+            one("Mock Rifle \"Red\""),
+            ["Mock Rifle \"Red\""],
+            "ends with a quote"
+        );
+        assert_eq!(one("Mock \"A\" [x] Rifle"), ["Mock \"A\" [x] Rifle"]);
+        // A toast id inside the name: only the one followed by `to queue.` ends it.
+        assert_eq!(one("Mock \"A\" [2] Rifle"), ["Mock \"A\" [2] Rifle"]);
+        // Only quotes: nothing to read, as the parser before SCAN_PARSER 1 read nothing.
+        assert!(one("\"\"").is_empty());
+        assert!(one(" \" \" ").is_empty());
+        assert_eq!(one("\"Quoted\" Start"), ["\"Quoted\" Start"]);
+        // Extra spaces before the colon, and a name ending with a quote and no colon.
+        let head = format!("<{t}> [Notice] <SHUDEvent_OnNotification> Added notification ");
+        let text = format!(
+            "{head}\"Received Blueprint: Mock Compensator1  : \" [97] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_X][Missions][Comms]\r\n\
+             {head}\"Received Blueprint: Mock Rifle \"Blue\"\" [98] to queue.\r\n"
+        );
+        assert_eq!(
+            bp_names(&text),
+            ["Mock Compensator1", "Mock Rifle \"Blue\""]
+        );
+        // CRLF lines.
+        assert_eq!(
+            bp_names(&bp(t, "Mock-K9 \"Test Camo\" Rifle").replace('\n', "\r\n")),
+            ["Mock-K9 \"Test Camo\" Rifle"]
+        );
+        // A line still being written: not read, as before.
+        let cut = format!("{head}\"Received Blueprint: Mock-K9 \"Test Camo\" Rifle: \" [2");
+        let p = parse(cut.as_bytes());
+        assert!(p.events.is_empty() && p.consumed == 0);
+        let cut =
+            format!("{head}\"Received Blueprint: Mock-K9 \"Test Camo\" Rifle: \" [231] to queue.");
+        assert!(parse(cut.as_bytes()).events.is_empty());
+        // No toast id after the text (another shape): up to the first quote, as before.
+        assert_eq!(
+            bp_names(&format!("{head}\"Received Blueprint: Old Shape: \" done\n")),
+            ["Old Shape"]
+        );
+        assert_eq!(
+            bp_names(&format!(
+                "{head}\"Received Blueprint: Mock \"X\" Rifle: \" [id]\n"
+            )),
+            ["Mock"]
+        );
+        // What the parser before SCAN_PARSER 1 read.
+        assert_eq!(legacy_name("Mock-K9 \"Test Camo\" Rifle"), Some("Mock-K9"));
+        assert_eq!(legacy_name("Mock: \"Red\" Rifle"), Some("Mock"));
+        assert_eq!(legacy_name("\"Quoted\" Start"), None);
+        assert_eq!(legacy_name("Plain"), None);
+        // The whole name matches a record written with curly quotes or double spaces.
+        assert_eq!(
+            crate::blueprints::normalize("Mock-K9 \u{201C}Test Camo\u{201D}  Rifle"),
+            crate::blueprints::normalize("Mock-K9 \"Test Camo\" Rifle")
+        );
+    }
+
     #[test]
     fn markers_quoted_inside_other_lines_are_ignored() {
         let fake_bp = "Added notification \"Received Blueprint: Forged Rifle: \"";
@@ -1052,6 +1462,20 @@ mod tests {
 
     fn run(ch: &Path, data: &Path) -> ScanReport {
         let mut s = Store::load(data).unwrap();
+        let r = scan(ch, data, &mut s, None);
+        s.save(data).unwrap();
+        r
+    }
+
+    /// [`run`] with these blueprint names known (as a caller with the build's data sets them).
+    fn run_known(ch: &Path, data: &Path, names: &[&str]) -> ScanReport {
+        let mut s = Store::load(data).unwrap();
+        s.known_names = Some(
+            names
+                .iter()
+                .map(|n| crate::blueprints::normalize(n))
+                .collect(),
+        );
         let r = scan(ch, data, &mut s, None);
         s.save(data).unwrap();
         r
@@ -1859,6 +2283,237 @@ mod tests {
         let r = run(&ch, &data);
         assert!(!r.reread);
         assert_eq!(r.files_read, 0);
+    }
+
+    /// A store an older parser wrote: names with quotes were cut at the first quote. The next
+    /// scan reads every log again once and adds only those names whole, where the attribution
+    /// rules put them; the cut names go, a forgotten character stays forgotten, a cut name that
+    /// is also a real name of its own stays, and nothing else changes.
+    #[test]
+    fn older_parser_store_gets_quoted_names_once() {
+        let (_d, ch, data) = setup();
+        let bdir = crate::blueprints::dir(&data);
+        let (camo, gray, owl, loose, gone) = (
+            "Mock-K9 \"Test Camo\" Rifle",
+            "Mock-K9 \"Gray Paint\" Rifle",
+            "Mockbow \"Night Owl\" LMG",
+            "Loose \"Quote\" Helmet",
+            "Alt \"Gone\" Rifle",
+        );
+        std::fs::write(
+            ch.join("logbackups/a.log"),
+            format!(
+                "{L1}{}{}{}{}{}",
+                bp("2026-01-02T03:06:00.000Z", camo),
+                bp("2026-01-02T03:07:00.000Z", gray),
+                bp("2026-01-02T03:08:00.000Z", "Arms One"),
+                bp("2026-01-02T03:09:00.000Z", owl),
+                bp("2026-01-02T03:10:00.000Z", "Mockbow"),
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            ch.join("logbackups/b.log"),
+            format!("{L2}{}", bp("2026-01-02T05:01:00.000Z", gone)),
+        )
+        .unwrap();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "<2026-01-03T00:00:00.000Z> start\n{}",
+                bp("2026-01-03T00:01:00.000Z", loose)
+            ),
+        )
+        .unwrap();
+        run(&ch, &data);
+
+        // What the older parser left: the cut names, 2002 forgotten since, no `parser` in
+        // scan.json.
+        let src = |t: &str, f: &str| Source {
+            kind: SOURCE_LOG.into(),
+            time: Some(t.into()),
+            file: Some(f.into()),
+        };
+        let mut mine = OwnedSet::new(Some("1001"));
+        for (n, t) in [
+            ("Mock-K9", "2026-01-02T03:06:00.000Z"),
+            ("Arms One", "2026-01-02T03:08:00.000Z"),
+            ("Mockbow", "2026-01-02T03:09:00.000Z"),
+        ] {
+            mine.add(n, src(t, "logbackups/a.log"));
+        }
+        mine.add(
+            "Imported Rifle",
+            Source {
+                kind: crate::blueprints::SOURCE_SMART_CITIZEN.into(),
+                time: None,
+                file: None,
+            },
+        );
+        crate::blueprints::save_set(&data, &mine).unwrap();
+        let mut un = OwnedSet::new(None);
+        un.add("Loose", src("2026-01-03T00:01:00.000Z", "Game.log"));
+        crate::blueprints::save_set(&data, &un).unwrap();
+        let mut chars = crate::blueprints::load_characters(&data).unwrap();
+        chars.characters.remove("2002").unwrap();
+        crate::blueprints::save_characters(&data, &chars).unwrap();
+        std::fs::remove_file(bdir.join("2002.json")).unwrap();
+        let scan_json = bdir.join("scan.json");
+        let mut v: serde_json::Value = fsutil::read_json(&scan_json).unwrap().unwrap();
+        v.as_object_mut().unwrap().remove("parser");
+        fsutil::write_json(&scan_json, &v).unwrap();
+        let st = Store::load(&data).unwrap().scan;
+        assert_eq!((st.parser, st.rule), (0, SCAN_RULE));
+        let chars_before = std::fs::read(bdir.join("characters.json")).unwrap();
+        let arms_before = mine.entries["arms one"].clone();
+        let before = backups(&data);
+
+        let r = run(&ch, &data);
+        assert!(r.reparsed && !r.reread, "{r:?}");
+        assert_eq!(r.files_read, 3);
+        assert_eq!(r.backfilled, 4, "{r:?}");
+        assert_eq!(
+            r.new_blueprints,
+            vec![
+                (Some("1001".into()), camo.to_string()),
+                (Some("1001".into()), gray.to_string()),
+                (Some("1001".into()), owl.to_string()),
+                (None, loose.to_string()),
+            ]
+        );
+        // Without the build's blueprint names the cut names wait in scan.json.
+        assert!(r.dropped_cut.is_empty(), "{r:?}");
+        assert!(set_names(&data, "1001").contains(&"mock-k9".to_string()));
+        let mut waiting: Vec<_> = Store::load(&data)
+            .unwrap()
+            .scan
+            .cut
+            .into_iter()
+            .map(|c| c.key)
+            .collect();
+        waiting.sort();
+        waiting.dedup();
+        assert_eq!(
+            waiting,
+            ["loose", "mock-k9"],
+            "\"mockbow\" has a line of its own"
+        );
+
+        // A later scan with them removes the cut names that are no blueprint.
+        let r = run_known(&ch, &data, &["Arms One", "Mockbow", camo, gray, owl, loose]);
+        assert_eq!(r.files_read, 0);
+        let mut dropped = r.dropped_cut.clone();
+        dropped.sort();
+        assert_eq!(dropped, ["Loose", "Mock-K9"]);
+        assert!(Store::load(&data).unwrap().scan.cut.is_empty());
+        assert_eq!(
+            set_names(&data, "1001"),
+            [
+                "arms one",
+                "imported rifle",
+                "mock-k9 \"gray paint\" rifle",
+                "mock-k9 \"test camo\" rifle",
+                "mockbow",
+                "mockbow \"night owl\" lmg",
+            ]
+        );
+        let set = crate::blueprints::load_set(&data, "1001").unwrap();
+        assert_eq!(set.entries["arms one"], arms_before, "untouched");
+        assert_eq!(set.entries["mock-k9 \"test camo\" rifle"].name, camo);
+        assert_eq!(unattributed_names(&data), ["loose \"quote\" helmet"]);
+        assert!(
+            !bdir.join("2002.json").exists(),
+            "forgotten stays forgotten"
+        );
+        assert_eq!(
+            std::fs::read(bdir.join("characters.json")).unwrap(),
+            chars_before,
+            "no character recorded again"
+        );
+        assert_eq!(backups(&data), before + 1, "backed up first");
+        let st = Store::load(&data).unwrap().scan;
+        assert_eq!(st.parser, SCAN_PARSER);
+        assert!(st.files.values().all(|f| !f.older_parser));
+
+        // Once only.
+        let r = run(&ch, &data);
+        assert!(!r.reparsed);
+        assert_eq!((r.files_read, r.new_blueprints.len()), (0, 0));
+    }
+
+    /// A cut name that is a blueprint of its own is never removed: its entry may also hold a
+    /// real line of that name (an entry keeps the earliest time per source kind), from a log
+    /// gone since or read in another scan.
+    #[test]
+    fn cut_name_that_is_a_blueprint_stays() {
+        let (_d, ch, data) = setup();
+        let owl = "Mockbow \"Night Owl\" LMG";
+        std::fs::write(
+            ch.join("logbackups/a.log"),
+            format!("{L1}{}", bp("2026-01-02T03:09:00.000Z", owl)),
+        )
+        .unwrap();
+        std::fs::write(
+            ch.join("logbackups/b.log"),
+            format!("{L1}{}", bp("2026-01-02T04:10:00.000Z", "Mockbow")),
+        )
+        .unwrap();
+        run(&ch, &data);
+        // The older parser's store: `Mockbow` from both lines (earliest time: the cut one),
+        // no whole name; b.log is gone since.
+        let bdir = crate::blueprints::dir(&data);
+        let mut set = crate::blueprints::load_set(&data, "1001").unwrap();
+        set.entries
+            .remove(&crate::blueprints::normalize(owl))
+            .unwrap();
+        let e = set.entries.get_mut("mockbow").unwrap();
+        e.sources[0].time = Some("2026-01-02T03:09:00.000Z".into());
+        e.sources[0].file = Some("logbackups/a.log".into());
+        crate::blueprints::save_set(&data, &set).unwrap();
+        std::fs::remove_file(ch.join("logbackups/b.log")).unwrap();
+        let p = bdir.join("scan.json");
+        let mut v: serde_json::Value = fsutil::read_json(&p).unwrap().unwrap();
+        v.as_object_mut().unwrap().remove("parser");
+        fsutil::write_json(&p, &v).unwrap();
+
+        let r = run_known(&ch, &data, &["Mockbow", owl]);
+        assert!(r.reparsed && r.backfilled == 1, "{r:?}");
+        assert!(r.dropped_cut.is_empty(), "{r:?}");
+        assert_eq!(
+            set_names(&data, "1001"),
+            ["mockbow", "mockbow \"night owl\" lmg"]
+        );
+        assert!(Store::load(&data).unwrap().scan.cut.is_empty());
+    }
+
+    /// A deadline splits the once-only re-read: the files not reached stay marked.
+    #[test]
+    fn older_parser_reread_survives_a_deadline() {
+        let (_d, ch, data) = setup();
+        std::fs::write(
+            ch.join("Game.log"),
+            format!("{L1}{}", bp("2026-01-02T03:06:00.000Z", "Mock \"X\" Rifle")),
+        )
+        .unwrap();
+        run(&ch, &data);
+        let bdir = crate::blueprints::dir(&data);
+        std::fs::remove_file(bdir.join("1001.json")).unwrap();
+        let p = bdir.join("scan.json");
+        let mut v: serde_json::Value = fsutil::read_json(&p).unwrap().unwrap();
+        v.as_object_mut().unwrap().remove("parser");
+        fsutil::write_json(&p, &v).unwrap();
+
+        let mut s = Store::load(&data).unwrap();
+        let r = scan(&ch, &data, &mut s, Some(Instant::now()));
+        s.save(&data).unwrap();
+        assert_eq!(r.files_read, 0);
+        let st = Store::load(&data).unwrap().scan;
+        assert_eq!(st.parser, SCAN_PARSER);
+        assert!(st.files.values().all(|f| f.older_parser), "{st:?}");
+
+        let r = run(&ch, &data);
+        assert!(r.reparsed);
+        assert_eq!(set_names(&data, "1001"), ["mock \"x\" rifle"]);
     }
 
     /// Re-scan from scratch: the log part is rebuilt, an imported entry stays; a dry run
