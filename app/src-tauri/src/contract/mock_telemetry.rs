@@ -170,10 +170,12 @@ pub struct TelemetryMock {
     pub settings: TelemetrySettings,
     /// By `install/CHANNEL`.
     pub lines: BTreeMap<String, MockLines>,
-    /// Notifications, speech and rule overrides (in memory).
+    /// Notifications, sounds and rule overrides (in memory).
     pub alerts: TelemetryAlertSettings,
     /// `[bridge]` (in memory; off by default).
     pub bridge: starorg_core::config::BridgePrefs,
+    /// The alert sound library (in memory): each import adds a synthetic WAV.
+    pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
 }
 
 impl Default for TelemetryMock {
@@ -183,7 +185,22 @@ impl Default for TelemetryMock {
             lines: BTreeMap::new(),
             alerts: TelemetryAlertSettings::default(),
             bridge: starorg_core::config::BridgePrefs::default(),
+            sounds: Vec::new(),
         }
+    }
+}
+
+/// Where the mock says its sounds are kept.
+pub const SOUNDS_DIR: &str = "/synthetic/data/telemetry/sounds";
+
+fn mock_sound_view(sounds: &[(TelemetrySoundFile, Vec<u8>)]) -> TelemetrySoundLibrary {
+    use starorg_core::telemetry::sound_library as lib;
+    TelemetrySoundLibrary {
+        files: sounds.iter().map(|(f, _)| f.clone()).collect(),
+        max_files: lib::MAX_FILES as u32,
+        max_bytes: lib::MAX_BYTES,
+        max_duration_ms: lib::MAX_DURATION_MS,
+        path: SOUNDS_DIR.into(),
     }
 }
 
@@ -214,6 +231,15 @@ impl MockBackend {
     /// Live telemetry's switch (the relay counts only while it is on).
     pub(crate) fn telemetry_settings_enabled(&self) -> bool {
         self.tele().settings.enabled
+    }
+
+    /// The mock's sound library size (Settings > Storage).
+    pub(crate) fn mock_sounds_usage(&self) -> (u64, u64) {
+        let t = self.tele();
+        (
+            t.sounds.iter().map(|(f, _)| f.bytes).sum(),
+            t.sounds.len() as u64,
+        )
     }
 
     fn tele(&self) -> MutexGuard<'_, TelemetryMock> {
@@ -610,7 +636,20 @@ impl TelemetryBackend for MockBackend {
     ) -> CmdResult<TelemetryAlerts> {
         let a = crate::telemetry::alerts_normalize(&req)
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
-        self.tele().alerts = a.clone();
+        {
+            let mut t = self.tele();
+            if let Some(gone) = a
+                .sounds
+                .files()
+                .find(|id| !t.sounds.iter().any(|(f, _)| f.id == *id))
+            {
+                return Err(AppError::new(
+                    ErrorCode::Invalid,
+                    format!("The sound {gone} is not in the library (deleted?)."),
+                ));
+            }
+            t.alerts = a.clone();
+        }
         self.telemetry.set_alerts(&a);
         Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
@@ -618,5 +657,78 @@ impl TelemetryBackend for MockBackend {
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         let a = self.tele().alerts.clone();
         crate::telemetry::alert_test(&a, &req.rule).map_err(|(c, m)| AppError::new(c, m))
+    }
+
+    fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {
+        Ok(mock_sound_view(&self.tele().sounds))
+    }
+
+    /// No dialog: a short synthetic beep, a little longer each time (so never the same sound).
+    fn telemetry_sound_import(&self) -> CmdResult<TelemetrySoundLibrary> {
+        use starorg_core::telemetry::sound_library as lib;
+        let mut t = self.tele();
+        let n = t.sounds.len() as u32 + 1;
+        let bytes = lib::synth_wav(200 + 100 * n, 8000);
+        let refused = |e: lib::LibraryError| AppError::new(ErrorCode::Invalid, e.to_string());
+        let f = lib::check(&bytes, &format!("Mock beep {n}")).map_err(refused)?;
+        let files: Vec<_> = t.sounds.iter().map(|(f, _)| f.clone()).collect();
+        lib::room_for(&files, &f).map_err(refused)?;
+        t.sounds.push((f, bytes));
+        Ok(mock_sound_view(&t.sounds))
+    }
+
+    fn telemetry_sound_rename(
+        &self,
+        req: TelemetrySoundRename,
+    ) -> CmdResult<TelemetrySoundLibrary> {
+        let mut t = self.tele();
+        let name = starorg_core::telemetry::sound_library::clean_name(&req.name);
+        if name.is_empty() {
+            return Err(AppError::new(ErrorCode::Invalid, "A name is needed."));
+        }
+        let (f, _) = t
+            .sounds
+            .iter_mut()
+            .find(|(f, _)| f.id == req.id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("No sound {}", req.id)))?;
+        f.name = name;
+        Ok(mock_sound_view(&t.sounds))
+    }
+
+    fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary> {
+        let (view, alerts) = {
+            let mut t = self.tele();
+            let before = t.sounds.len();
+            t.sounds.retain(|(f, _)| f.id != req.id);
+            if t.sounds.len() == before {
+                return Err(AppError::new(
+                    ErrorCode::NotFound,
+                    format!("No sound {}", req.id),
+                ));
+            }
+            let changed = t.alerts.sounds.forget_file(&req.id);
+            (
+                mock_sound_view(&t.sounds),
+                changed.then(|| t.alerts.clone()),
+            )
+        };
+        if let Some(a) = alerts {
+            self.telemetry.set_alerts(&a);
+        }
+        Ok(view)
+    }
+
+    fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData> {
+        let t = self.tele();
+        let (f, bytes) = t
+            .sounds
+            .iter()
+            .find(|(f, _)| f.id == req.id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("No sound {}", req.id)))?;
+        Ok(TelemetrySoundData {
+            id: f.id.clone(),
+            mime: f.format.mime().into(),
+            data: starorg_core::assetcache::base64(bytes),
+        })
     }
 }

@@ -30281,6 +30281,14 @@
         "path": "/synthetic/data/telemetry/missions"
       },
       {
+        "bytes": 0,
+        "files": 0,
+        "id": "telemetry-sounds",
+        "in_cache": false,
+        "label": "Live telemetry alert sounds",
+        "path": "/synthetic/data/telemetry/sounds"
+      },
+      {
         "bytes": 37800000,
         "files": 30,
         "id": "backups",
@@ -30371,6 +30379,14 @@
         "in_cache": false,
         "label": "Live telemetry mission history",
         "path": "/synthetic/data/telemetry/missions"
+      },
+      {
+        "bytes": 0,
+        "files": 0,
+        "id": "telemetry-sounds",
+        "in_cache": false,
+        "label": "Live telemetry alert sounds",
+        "path": "/synthetic/data/telemetry/sounds"
       },
       {
         "bytes": 37800000,
@@ -30646,17 +30662,83 @@
   },
   "telemetry_alert_test": {
     "at_ms": 1795123456789,
+    "plan": {
+      "fallback_tone": "warn",
+      "file": null,
+      "speech": null,
+      "tone": "warn"
+    },
     "rule": "hull_half",
     "severity": "warn",
     "sound": "warn",
+    "sound_only": false,
     "speech": null,
     "test": true,
     "text": "TEST: Hull 60%",
     "value": 0.6
   },
+  "telemetry_alert_test_event": {
+    "at_ms": 1795123456789,
+    "plan": {
+      "fallback_tone": "info",
+      "file": null,
+      "speech": null,
+      "tone": "rise"
+    },
+    "rule": "event:qt_route",
+    "severity": "info",
+    "sound": "rise",
+    "sound_only": true,
+    "speech": null,
+    "test": true,
+    "text": "TEST: Quantum route set",
+    "value": null
+  },
   "telemetry_alerts": {
     "active": [],
     "evaluating": false,
+    "event_sounds": [
+      {
+        "kind": "log_started",
+        "label": "Game started"
+      },
+      {
+        "kind": "session_leave",
+        "label": "Back at the main menu"
+      },
+      {
+        "kind": "session_system",
+        "label": "Loading screen closed"
+      },
+      {
+        "kind": "session_disconnect",
+        "label": "Disconnected"
+      },
+      {
+        "kind": "nearby_ship",
+        "label": "Ships nearby"
+      },
+      {
+        "kind": "qt_route",
+        "label": "Quantum route set"
+      },
+      {
+        "kind": "vehicle_released",
+        "label": "Left the pilot seat"
+      },
+      {
+        "kind": "vehicle_destroyed",
+        "label": "Vehicle destroyed nearby"
+      },
+      {
+        "kind": "spawned",
+        "label": "Spawned"
+      },
+      {
+        "kind": "respawned",
+        "label": "Respawned"
+      }
+    ],
     "recent": [],
     "recent_max": 50,
     "rules": [
@@ -31720,13 +31802,88 @@
     "settings": {
       "notifications": "off",
       "overrides": {},
-      "speech": false
+      "sounds": {
+        "critical": {
+          "kind": "tone",
+          "tone": "critical"
+        },
+        "critical_only": false,
+        "display": false,
+        "events": {},
+        "info": {
+          "kind": "tone",
+          "tone": "info"
+        },
+        "muted": false,
+        "rules": {},
+        "speech_volume": 100,
+        "tone_volume": 100,
+        "volume": 100,
+        "warn": {
+          "kind": "tone",
+          "tone": "warn"
+        }
+      }
     },
+    "tones": [
+      "info",
+      "warn",
+      "critical",
+      "chime",
+      "ping",
+      "rise",
+      "fall",
+      "pulse",
+      "knock",
+      "siren"
+    ],
     "warnings": []
   },
   "telemetry_alerts_configure": {
     "active": [],
     "evaluating": false,
+    "event_sounds": [
+      {
+        "kind": "log_started",
+        "label": "Game started"
+      },
+      {
+        "kind": "session_leave",
+        "label": "Back at the main menu"
+      },
+      {
+        "kind": "session_system",
+        "label": "Loading screen closed"
+      },
+      {
+        "kind": "session_disconnect",
+        "label": "Disconnected"
+      },
+      {
+        "kind": "nearby_ship",
+        "label": "Ships nearby"
+      },
+      {
+        "kind": "qt_route",
+        "label": "Quantum route set"
+      },
+      {
+        "kind": "vehicle_released",
+        "label": "Left the pilot seat"
+      },
+      {
+        "kind": "vehicle_destroyed",
+        "label": "Vehicle destroyed nearby"
+      },
+      {
+        "kind": "spawned",
+        "label": "Spawned"
+      },
+      {
+        "kind": "respawned",
+        "label": "Respawned"
+      }
+    ],
     "recent": [],
     "recent_max": 50,
     "rules": [
@@ -32797,8 +32954,51 @@
           "value": 0.6
         }
       },
-      "speech": false
+      "sounds": {
+        "critical": {
+          "file": "3739b3d5dfa76de2",
+          "kind": "file"
+        },
+        "critical_only": false,
+        "display": false,
+        "events": {
+          "qt_route": {
+            "kind": "tone",
+            "tone": "rise"
+          }
+        },
+        "info": {
+          "kind": "tone",
+          "tone": "info"
+        },
+        "muted": false,
+        "rules": {
+          "g_load": {
+            "kind": "tone_speech",
+            "tone": "siren"
+          }
+        },
+        "speech_volume": 100,
+        "tone_volume": 100,
+        "volume": 80,
+        "warn": {
+          "kind": "tone",
+          "tone": "warn"
+        }
+      }
     },
+    "tones": [
+      "info",
+      "warn",
+      "critical",
+      "chime",
+      "ping",
+      "rise",
+      "fall",
+      "pulse",
+      "knock",
+      "siren"
+    ],
     "warnings": []
   },
   "telemetry_bridge_configure": {
@@ -34471,9 +34671,16 @@
     "alerts": [
       {
         "at_ms": 1795123456789,
+        "plan": {
+          "fallback_tone": "warn",
+          "file": null,
+          "speech": null,
+          "tone": "warn"
+        },
         "rule": "hull_half",
         "severity": "warn",
         "sound": "warn",
+        "sound_only": false,
         "speech": null,
         "test": false,
         "text": "Hull 60%",
@@ -37528,6 +37735,50 @@
     "max_items": 2000,
     "path": null,
     "revision": 2
+  },
+  "telemetry_sound_data": {
+    "data": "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",
+    "id": "3739b3d5dfa76de2",
+    "mime": "audio/wav"
+  },
+  "telemetry_sound_import": {
+    "files": [
+      {
+        "bytes": 4844,
+        "duration_ms": 300,
+        "format": "wav",
+        "id": "3739b3d5dfa76de2",
+        "name": "Mock beep 1",
+        "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+      }
+    ],
+    "max_bytes": 2097152,
+    "max_duration_ms": 10000,
+    "max_files": 32,
+    "path": "/synthetic/data/telemetry/sounds"
+  },
+  "telemetry_sound_rename": {
+    "files": [
+      {
+        "bytes": 4844,
+        "duration_ms": 300,
+        "format": "wav",
+        "id": "3739b3d5dfa76de2",
+        "name": "Klaxon",
+        "sha256": "3739b3d5dfa76de2a6d234606d1af98d4e733e5b757da631985dd639a5610470"
+      }
+    ],
+    "max_bytes": 2097152,
+    "max_duration_ms": 10000,
+    "max_files": 32,
+    "path": "/synthetic/data/telemetry/sounds"
+  },
+  "telemetry_sounds": {
+    "files": [],
+    "max_bytes": 2097152,
+    "max_duration_ms": 10000,
+    "max_files": 32,
+    "path": "/synthetic/data/telemetry/sounds"
   },
   "telemetry_start": {
     "channels": [

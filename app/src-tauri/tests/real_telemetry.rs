@@ -928,3 +928,115 @@ fn bridge_key_presses_and_approvals_are_saved_in_config_and_noted() {
     let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
     assert!(!toml.contains("[bridge]"), "defaults are no key: {toml}");
 }
+
+/// `Dialogs` that always picks one file.
+struct PickOne(PathBuf);
+impl starorg_codex_app::contract::real::Dialogs for PickOne {
+    fn pick_folder(&self, _: &str) -> Option<PathBuf> {
+        None
+    }
+    fn pick_file(
+        &self,
+        _: &str,
+        _: starorg_codex_app::contract::real::FileFilter,
+    ) -> Option<PathBuf> {
+        Some(self.0.clone())
+    }
+    fn save_file(
+        &self,
+        _: &str,
+        _: &str,
+        _: starorg_codex_app::contract::real::FileFilter,
+    ) -> Option<PathBuf> {
+        None
+    }
+}
+
+/// Alert sounds (docs/plans/specs/alert-sounds.md): a picked file is checked and copied into the
+/// data folder, read back by id only, chosen in config.toml, and deleting it puts the choice
+/// back to the default. The sound is a tiny wav made in code; no audio file is in the repo.
+#[test]
+fn an_imported_sound_is_copied_read_by_id_and_deleting_it_restores_the_default() {
+    use starorg_core::telemetry::sound_library::synth_wav;
+    let t = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(t.path()).unwrap();
+    let src = base.join("Klaxon.wav");
+    std::fs::write(&src, synth_wav(250, 8000)).unwrap();
+    let dirs = AppDirs::under(&base.join("app"));
+    let slot = DialogSlot::default();
+    slot.set(PickOne(src.clone()));
+    let b = RealBackend::new(RealConfig {
+        ctx: Ctx::new(dirs.clone(), "0.0.0-test", "test"),
+        discovery: DiscoveryRequest {
+            game_dir: None,
+            prefix: None,
+        },
+        env: DiscoveryEnv::from_process(),
+        source: Arc::new(NoSource),
+        dialogs: slot,
+    });
+    assert!(b.telemetry_sounds().unwrap().files.is_empty());
+    let lib = b.telemetry_sound_import().unwrap();
+    let f = lib.files[0].clone();
+    assert_eq!(
+        (f.name.as_str(), f.format, f.duration_ms),
+        ("Klaxon", TelemetrySoundFormat::Wav, 250)
+    );
+    // A copy: the original can go.
+    std::fs::remove_file(&src).unwrap();
+    let copy = starorg_core::storage::telemetry_sounds_dir(&dirs).join(format!("{}.wav", f.id));
+    assert!(copy.is_file(), "{}", copy.display());
+    let d = b
+        .telemetry_sound_data(TelemetrySoundRef { id: f.id.clone() })
+        .unwrap();
+    assert_eq!(d.mime, "audio/wav");
+    for bad in ["../config", "Klaxon", "", "0000000000000000"] {
+        let e = b
+            .telemetry_sound_data(TelemetrySoundRef { id: bad.into() })
+            .unwrap_err();
+        assert!(
+            matches!(e.code, ErrorCode::NotFound | ErrorCode::Invalid),
+            "{bad}: {:?}",
+            e.code
+        );
+    }
+    // The same file again is refused, not copied twice.
+    std::fs::write(&src, synth_wav(250, 8000)).unwrap();
+    assert!(b.telemetry_sound_import().is_err());
+    // Renamed, then chosen for critical alerts.
+    let lib = b
+        .telemetry_sound_rename(TelemetrySoundRename {
+            id: f.id.clone(),
+            name: "  Horn  ".into(),
+        })
+        .unwrap();
+    assert_eq!(lib.files[0].name, "Horn");
+    let mut a = b.telemetry_alerts().unwrap().settings;
+    a.notifications = TelemetryNotifications::InAppSound;
+    a.sounds.critical = TelemetrySoundChoice::File { file: f.id.clone() };
+    b.telemetry_alerts_configure(a).unwrap();
+    let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
+    assert!(
+        toml.contains(&format!("telemetry_sound_critical = \"file:{}\"", f.id)),
+        "{toml}"
+    );
+    assert!(
+        !toml.contains("telemetry_sound_warn"),
+        "defaults are no key: {toml}"
+    );
+    // Deleting it: gone from the folder, and critical back to its tone.
+    let lib = b
+        .telemetry_sound_delete(TelemetrySoundRef { id: f.id.clone() })
+        .unwrap();
+    assert!(lib.files.is_empty());
+    assert!(!copy.exists());
+    let s = b.telemetry_alerts().unwrap().settings.sounds;
+    assert_eq!(
+        s.critical,
+        TelemetrySoundChoice::Tone {
+            tone: "critical".into()
+        }
+    );
+    let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
+    assert!(!toml.contains("telemetry_sound_critical"), "{toml}");
+}

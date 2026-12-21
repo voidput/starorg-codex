@@ -27,7 +27,11 @@
 //!   (events carry [`TelemetryReplayState`]); `telemetry_stop` ends a replay too.
 //! - `telemetry_alerts`, `telemetry_alerts_configure` and `telemetry_alert_test`: alerts over
 //!   the frames (`starorg_telemetry::alerts`), behind their own Notifications choice (Off by
-//!   default, independent of Metrics and actions). Alerts come with the frame event.
+//!   default, independent of Metrics and actions). Alerts come with the frame event, each with
+//!   its sound plan (docs/plans/specs/alert-sounds.md); a Game.log event's own sound comes as a
+//!   `sound_only` alert. `telemetry_sounds`, `telemetry_sound_import`, `telemetry_sound_rename`,
+//!   `telemetry_sound_delete` and `telemetry_sound_data` keep the user's own sound files: copies
+//!   in the data folder, read back by id only.
 //! - "Read Game.log events" (its own switch, off) follows the channel's `Game.log` while the
 //!   stream runs: the view goes out in the same event ([`TelemetryEvent::gamelog`]), at most
 //!   twice a second. "People" (another switch, off) adds the handles Game.log names, memory
@@ -589,7 +593,8 @@ pub type TelemetryAlertSettings = starorg_core::telemetry::AlertSettings;
 
 pub use starorg_telemetry::alerts::{
     Notifications as TelemetryNotifications, RuleOverride as TelemetryRuleOverride,
-    Scope as AlertScope, Severity as AlertSeverity,
+    Scope as AlertScope, Severity as AlertSeverity, SoundChoice as TelemetrySoundChoice,
+    SoundPlan as TelemetrySoundPlan, SoundSettings as TelemetrySoundSettings,
 };
 
 /// One alert rule as the user has it, with its defaults.
@@ -640,11 +645,59 @@ pub struct TelemetryAlerts {
     pub active: Vec<String>,
     /// Saved overrides that no longer fit a rule (skipped).
     pub warnings: Vec<String>,
+    /// The built-in tone ids, in menu order (`starorg_core::telemetry::sounds::TONE_IDS`).
+    pub tones: Vec<String>,
+    /// The Game.log events that can have a sound of their own (silent unless chosen).
+    pub event_sounds: Vec<TelemetryEventSoundKind>,
 }
 
+/// A Game.log event kind with a sound of its own (`starorg_telemetry::alerts::EVENT_SOUND_KINDS`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetryEventSoundKind {
+    pub kind: String,
+    pub label: String,
+}
+
+/// `telemetry_alert_test`: a rule id, or `event:<kind>` for a Game.log event's sound.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetryAlertTestRequest {
     pub rule: String,
+}
+
+/// One of the user's own alert sounds (`starorg_core::telemetry::sound_library`).
+pub type TelemetrySoundFile = starorg_core::telemetry::sound_library::SoundFile;
+pub use starorg_core::telemetry::sound_library::SoundFormat as TelemetrySoundFormat;
+
+/// The user's own alert sounds: copies in the app's data folder, and the caps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetrySoundLibrary {
+    /// In import order.
+    pub files: Vec<TelemetrySoundFile>,
+    pub max_files: u32,
+    pub max_bytes: u64,
+    pub max_duration_ms: u64,
+    /// The folder they are kept in (shown, never sent back).
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetrySoundRef {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetrySoundRename {
+    pub id: String,
+    pub name: String,
+}
+
+/// A library sound's bytes, for the webview to decode and play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetrySoundData {
+    pub id: String,
+    pub mime: String,
+    /// Base64.
+    pub data: String,
 }
 
 /// `telemetry_bridge_configure`: the telemetry bridge's switch and port (`[bridge]` in
@@ -805,13 +858,25 @@ pub trait TelemetryBackend {
     fn telemetry_replay_control(&self, req: TelemetryReplayControl) -> CmdResult<TelemetryStatus>;
     /// The alert rules, the user's choices and the recent alerts.
     fn telemetry_alerts(&self) -> CmdResult<TelemetryAlerts>;
-    /// Save the Notifications choice, speech and the rule overrides (all of them; an override
+    /// Save the Notifications choice, the sounds and the rule overrides (all of them; an override
     /// that does not fit its rule refuses the whole request). Works with telemetry off too.
     fn telemetry_alerts_configure(&self, req: TelemetryAlertSettings)
     -> CmdResult<TelemetryAlerts>;
     /// A test alert of one rule, shaped as a real one would be. Refused while notifications
     /// are off.
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert>;
+    /// The user's own alert sounds.
+    fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary>;
+    /// Pick a sound file (the native dialog, on the Rust side) and copy it into the library.
+    /// `cancelled` when nothing was picked; `invalid` with the reason when it is refused.
+    fn telemetry_sound_import(&self) -> CmdResult<TelemetrySoundLibrary>;
+    fn telemetry_sound_rename(&self, req: TelemetrySoundRename)
+    -> CmdResult<TelemetrySoundLibrary>;
+    /// Delete a sound; every choice naming it falls back (a severity to its tone, a rule or
+    /// an event to its default) and is saved.
+    fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary>;
+    /// A library sound's bytes by id (never a path).
+    fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData>;
     /// The Game.log view now (`None` while the reader does not run).
     fn telemetry_gamelog(&self) -> CmdResult<Option<GameLogView>> {
         Ok(self.telemetry_host().gamelog_view())
@@ -1174,6 +1239,11 @@ telemetry_commands! {
     telemetry_alerts() -> TelemetryAlerts;
     telemetry_alerts_configure(req: TelemetryAlertSettings) -> TelemetryAlerts;
     telemetry_alert_test(req: TelemetryAlertTestRequest) -> TelemetryAlert;
+    telemetry_sounds() -> TelemetrySoundLibrary;
+    telemetry_sound_import() -> TelemetrySoundLibrary;
+    telemetry_sound_rename(req: TelemetrySoundRename) -> TelemetrySoundLibrary;
+    telemetry_sound_delete(req: TelemetrySoundRef) -> TelemetrySoundLibrary;
+    telemetry_sound_data(req: TelemetrySoundRef) -> TelemetrySoundData;
     telemetry_gamelog() -> Option<GameLogView>;
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
@@ -1475,6 +1545,11 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_alerts",
     "telemetry_alerts_configure",
     "telemetry_alert_test",
+    "telemetry_sounds",
+    "telemetry_sound_import",
+    "telemetry_sound_rename",
+    "telemetry_sound_delete",
+    "telemetry_sound_data",
     "telemetry_gamelog",
     "telemetry_people_clear",
     "telemetry_sessions",

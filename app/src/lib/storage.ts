@@ -40,6 +40,7 @@ export const AREA_HINTS: Record<StorageAreaId, string> = {
   'telemetry-recordings': 'Live telemetry sessions you recorded ("Record sessions", off by default), in the data folder: 20 files and 256 MB at most, the oldest go first. Delete them on the Live telemetry screen.',
   'telemetry-sessions': 'Live telemetry server and shard join history read from Game.log ("Read Game.log events", off by default), in the data folder: one file, 2000 rows and 2 MB at most, the oldest go first. Clear it in the Sessions panel on the Live telemetry screen.',
   'telemetry-missions': 'Live telemetry contracts you finished, read from Game.log and the older logs in logbackups ("Missions", off by default), in the data folder: one file, 2000 rows and 1 MB at most, the oldest go first. Each row has the contract name and type, times and result; no mission id, title (a title can name a player), giver or money. The file also notes which older logs were read in (name and size). Clear it here; cleared runs never come back.',
+  'telemetry-sounds': 'Live telemetry alert sounds you added (Settings, Notifications, Sounds): copies of the files you picked, in the data folder, 32 files of 2 MB at most. Only these copies are played; they never leave this PC. Delete them under Your sounds.',
   backups: 'Copies of global.ini, compressed. Not part of the cache and never removed by its cap.',
 };
 
