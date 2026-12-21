@@ -120,7 +120,8 @@ pub fn language_value(line: &str) -> Option<String> {
 /// If `line` sets the cvar `name`, its value (unquoted, comment removed). `name` must be
 /// followed by `=` (spaces allowed), so `g_language_audio` is not `g_language`.
 pub fn cvar_value(line: &str, name: &str) -> Option<String> {
-    let t = line.trim_start();
+    // A UTF-8 byte order mark before the first line is not part of the name.
+    let t = line.trim_start_matches('\u{feff}').trim_start();
     if !t.get(..name.len())?.eq_ignore_ascii_case(name) {
         return None;
     }
@@ -483,6 +484,27 @@ pub fn reference_copy_path(dirs: &AppDirs, real: &Path) -> PathBuf {
         .join(format!("{}.before.cfg", path_hash(real)))
 }
 
+/// The cvar of the game's fixed telemetry passphrase: a secret, never kept in a copy.
+pub const PASSPHRASE_CVAR: &str = "server.game.telemetry.passphrase";
+
+/// What the reference copy keeps of `before`: the file as it was, except that the value of a
+/// [`PASSPHRASE_CVAR`] line is not kept (the line is replaced by a comment naming the cvar).
+/// Every other line and every line ending stays byte for byte.
+pub fn reference_text(before: &str) -> String {
+    let mut out = String::with_capacity(before.len());
+    for l in split_lines(before) {
+        if cvar_value(l.content, PASSPHRASE_CVAR).is_some() {
+            out.push_str("; ");
+            out.push_str(PASSPHRASE_CVAR);
+            out.push_str(" line (its value is not kept in this copy)");
+        } else {
+            out.push_str(l.content);
+        }
+        out.push_str(l.ending);
+    }
+    out
+}
+
 /// Outcome of undoing a channel's reliance on the line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -670,7 +692,7 @@ pub fn adopt(
             let reference_copy = if text.is_some() {
                 let p = reference_copy_path(dirs, &cfg.real);
                 if !p.exists() {
-                    fsutil::write_atomic(&p, before.as_bytes())?;
+                    fsutil::write_atomic(&p, reference_text(before).as_bytes())?;
                 }
                 Some(p)
             } else {

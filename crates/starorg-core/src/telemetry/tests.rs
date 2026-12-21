@@ -555,6 +555,73 @@ fn configure_user_cfg_keeps_the_users_displayinfo_value() {
     assert_eq!(cfg_text(&ch.join("USER.cfg")), before);
 }
 
+/// A byte order mark before the user's own `displayinfo = 0` on the first line: still their
+/// line, never overridden by an appended `= 1`.
+#[test]
+fn configure_user_cfg_sees_the_users_displayinfo_after_a_bom() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    let before = "\u{feff}server.game.telemetry.debug.displayinfo = 0\r\n";
+    std::fs::write(ch.join("USER.cfg"), before).unwrap();
+    let on = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::NeedsDecision { value: "0".into() }
+        }
+    );
+    assert_eq!(
+        cfg_text(&ch.join("USER.cfg")),
+        format!("{before}{}\r\n", TELEMETRY.line)
+    );
+}
+
+/// A fixed passphrase line in USER.cfg: the reference copy the first write makes keeps every
+/// other line but not the passphrase's value, and the copy is all that stays after Off.
+#[test]
+fn reference_copy_never_keeps_the_passphrase() {
+    let t = tempfile::tempdir().unwrap();
+    let dirs = AppDirs::under(&t.path().join("app"));
+    let ch = t.path().join("PTU");
+    std::fs::create_dir_all(&ch).unwrap();
+    let before = "server.game.telemetry.enabled = 1\r\nServer.Game.Telemetry.Passphrase = synthetic-not-a-secret\r\nr_width = 1\r\n";
+    std::fs::write(ch.join("USER.cfg"), before).unwrap();
+    let on = Settings {
+        enabled: true,
+        ..Settings::default()
+    };
+    let c = configure_user_cfg(&dirs, &ch, "i/PTU", &on, false).unwrap();
+    assert_eq!(
+        c.displayinfo,
+        LineChange::Adopted {
+            outcome: AdoptOutcome::Written
+        }
+    );
+    configure_user_cfg(&dirs, &ch, "i/PTU", &Settings::default(), false).unwrap();
+    // The user's own file is untouched by the copy: their passphrase line stays there.
+    assert_eq!(cfg_text(&ch.join("USER.cfg")), before);
+    let mut copies = 0;
+    for e in std::fs::read_dir(dirs.cfg_dir()).unwrap() {
+        let text = cfg_text(&e.unwrap().path());
+        assert!(!text.contains("synthetic-not-a-secret"), "{text}");
+        copies += 1;
+        assert!(
+            text.starts_with(
+                "server.game.telemetry.enabled = 1\r\n; server.game.telemetry.passphrase line"
+            ),
+            "{text}"
+        );
+        assert!(text.ends_with("\r\nr_width = 1\r\n"), "{text}");
+    }
+    assert_eq!(copies, 1);
+}
+
 /// Our displayinfo line edited by the user since: switching off leaves their line, takes the
 /// others out.
 #[test]
