@@ -56,4 +56,4 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
-- [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones
+- [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
