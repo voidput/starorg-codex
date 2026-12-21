@@ -438,6 +438,43 @@ fn per_peer_connection_cap() {
 }
 
 #[test]
+fn silent_over_cap_connections_do_not_hold_up_accepting() {
+    let mut c = config();
+    c.max_per_peer = 2;
+    c.request_timeout = Duration::from_secs(3);
+    c.read_timeout = Duration::from_secs(3);
+    let (s, _, _) = start(c);
+    let port = s.port();
+    let held: Vec<TcpStream> = (0..2).map(|_| connect(port)).collect();
+    wait_until("two open", || s.open_connections() == 2);
+    // Twenty more that never send a byte: each is over the cap and answered 503.
+    let silent: Vec<TcpStream> = (0..20).map(|_| connect(port)).collect();
+    // One more over the cap: a 503, or closed at once while the 503s before it are still
+    // being written; either way at once, not after the silent ones.
+    let t0 = std::time::Instant::now();
+    let mut x = connect(port);
+    let _ = x.write_all(format!("GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes());
+    let mut out = Vec::new();
+    let _ = x.read_to_end(&mut out);
+    assert!(
+        t0.elapsed() < Duration::from_millis(1500),
+        "an over-cap answer waited {:?}",
+        t0.elapsed()
+    );
+    assert!(out.is_empty() || out.starts_with(b"HTTP/1.1 503"));
+    drop(held);
+    wait_until("closed", || s.open_connections() == 0);
+    let t0 = std::time::Instant::now();
+    assert_eq!(get(port, "/").status, 200);
+    assert!(
+        t0.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        t0.elapsed()
+    );
+    drop(silent);
+}
+
+#[test]
 fn streams_carry_events_end_on_drop_and_on_stop() {
     let (mut s, senders, _) = start(config());
     let port = s.port();

@@ -104,6 +104,8 @@ struct Shared {
     per_peer: Mutex<HashMap<IpAddr, usize>>,
     streams: OpenStreams,
     next_id: AtomicU64,
+    /// Over-cap connections being answered `503` on their own short-lived threads.
+    rejecting: Arc<AtomicUsize>,
 }
 
 /// The running server. [`LanServer::stop`] (or dropping it) stops accepting, ends every open
@@ -155,6 +157,7 @@ impl LanServer {
             per_peer: Mutex::default(),
             streams: OpenStreams::default(),
             next_id: AtomicU64::new(1),
+            rejecting: Arc::default(),
         });
         let s = shared.clone();
         let thread = std::thread::Builder::new()
@@ -272,8 +275,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
                     }
                 };
                 if peer_full {
-                    let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
-                    finish(&stream, &busy());
+                    reject(stream, &shared.rejecting);
                     continue;
                 }
                 let slot = Slot {
@@ -282,8 +284,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
                 };
                 if shared.open.fetch_add(1, Ordering::SeqCst) >= shared.config.max_connections {
                     drop(slot);
-                    let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
-                    finish(&stream, &busy());
+                    reject(stream, &shared.rejecting);
                     continue;
                 }
                 // The slot is freed when the closure is dropped: after `connection` returns,
@@ -441,6 +442,31 @@ fn is_json(content_type: Option<&str>) -> bool {
 
 fn run(f: &crate::router::Plain, req: &Request) -> Reply {
     catch_unwind(AssertUnwindSafe(|| f(req))).unwrap_or_else(|_| Reply::error(500, "internal"))
+}
+
+/// Over-cap connections answered at once at most (each on its own short-lived thread); past
+/// that a connection is closed without an answer.
+pub const MAX_REJECTING: usize = 16;
+
+/// An over-cap connection: the `503` and its short drain run on a short-lived thread, never on
+/// the accept thread, so a peer that keeps opening silent connections cannot hold up accepting
+/// anyone else's. At most [`MAX_REJECTING`] at once.
+fn reject(stream: TcpStream, rejecting: &Arc<AtomicUsize>) {
+    if rejecting.fetch_add(1, Ordering::SeqCst) >= MAX_REJECTING {
+        rejecting.fetch_sub(1, Ordering::SeqCst);
+        return;
+    }
+    let count = rejecting.clone();
+    let spawned = std::thread::Builder::new()
+        .name("lan-reject".into())
+        .spawn(move || {
+            let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+            finish(&stream, &busy());
+            count.fetch_sub(1, Ordering::SeqCst);
+        });
+    if spawned.is_err() {
+        rejecting.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Writes the answer, then lets the client read it before the socket closes.
