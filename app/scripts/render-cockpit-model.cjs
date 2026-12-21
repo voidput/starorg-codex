@@ -8,7 +8,8 @@
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const OUT = (process.env.RENDER_DIR || require('path').resolve(__dirname, '../../.tmp/renders')) + '/cockpit-model';
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4317/';
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+// A plain substring filter on the shot name (no pattern built from the command line).
+const only = process.argv[2] || null;
 require('fs').mkdirSync(OUT, { recursive: true });
 
 const KEY = 'starorg.cockpit.shipModel.open';
@@ -137,7 +138,7 @@ const GL = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-
         motion: await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, reducedMotion: 'no-preference' }),
       };
       for (const [name, extra, open, prep, reduced = true] of shots) {
-        if (only && !only.test(name)) continue;
+        if (only && !name.includes(only)) continue;
         const page = await ctxs[reduced ? 'reduce' : 'motion'].newPage();
         page.setDefaultTimeout(12000);
         await page.addInitScript(([k, o]) => localStorage.setItem(k, o ? '1' : '0'), [KEY, open]);
