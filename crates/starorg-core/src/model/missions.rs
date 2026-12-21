@@ -231,13 +231,81 @@ pub struct CrimeStat {
     pub max: f64,
 }
 
+/// What tells one faction's reputation entries apart: the faction record short name in lower
+/// case, else its name key, else empty (an entry the extraction could not tie to a faction).
+pub fn faction_key(r: &ReputationReward) -> String {
+    r.faction
+        .as_deref()
+        .or(r.faction_name_key.as_deref())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+/// A career-board guild record (`factionreputation_guild_industrial`): listed before the
+/// contracting company.
+pub fn is_guild_faction(key: &str) -> bool {
+    let k = key.to_ascii_lowercase();
+    let short = k.rsplit('.').next().unwrap_or(&k);
+    short.starts_with("factionreputation_guild_") || short.starts_with("faction_reputation_guild_")
+}
+
+/// The order reputation lines are listed in, the same in every build and reader (spec
+/// mission-rep-all-factions): gains before losses, then guilds before other factions, then
+/// faction key. Not the record order, which is not stable between builds.
+pub fn rep_order(key: &str, loss: bool) -> (bool, bool, String) {
+    (loss, !is_guild_faction(key), key.to_ascii_lowercase())
+}
+
 impl Contract {
-    /// First positive reputation reward granted on success (spec 6.1).
+    /// Largest reputation gain granted on success, over every faction (spec 6.1, spec
+    /// mission-rep-all-factions): what the `[N Rep]` title tag shows.
     pub fn reputation_gain(&self) -> Option<f64> {
         self.reputation
             .iter()
-            .find(|r| r.on_success && r.amount > 0.0)
+            .filter(|r| r.on_success && r.amount > 0.0)
             .map(|r| r.amount)
+            .reduce(f64::max)
+    }
+
+    /// The factions ([`faction_key`]) with a reputation change for one outcome, in no
+    /// particular order, each once.
+    pub fn reputation_factions(&self, on_success: bool) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for r in &self.reputation {
+            if self.counts(r, on_success) {
+                let k = faction_key(r);
+                if !out.contains(&k) {
+                    out.push(k);
+                }
+            }
+        }
+        out
+    }
+
+    /// The reputation change with one faction ([`faction_key`]) for one outcome. On success:
+    /// the largest gain, else the largest loss (negative). On failure: the largest loss. Several
+    /// entries for one faction are not added up (the data holds pairs such as a tiered amount
+    /// plus a flat 50 whose meaning the extraction does not read).
+    pub fn reputation_with(&self, key: &str, on_success: bool) -> Option<f64> {
+        let mine = || {
+            self.reputation
+                .iter()
+                .filter(|r| self.counts(r, on_success) && faction_key(r) == key)
+                .map(|r| r.amount)
+        };
+        let gain = mine().filter(|a| *a > 0.0).reduce(f64::max);
+        let loss = mine().filter(|a| *a < 0.0).reduce(f64::min);
+        if on_success { gain.or(loss) } else { loss }
+    }
+
+    /// An entry that counts for an outcome: success changes of either sign, failure losses.
+    fn counts(&self, r: &ReputationReward, on_success: bool) -> bool {
+        r.amount.is_finite()
+            && if on_success {
+                r.on_success && r.amount != 0.0
+            } else {
+                r.on_failure && r.amount < 0.0
+            }
     }
 
     /// Largest reputation loss on failure, as a negative number.
@@ -348,6 +416,64 @@ mod tests {
         };
         assert_eq!(c.reputation_gain(), Some(150.0));
         assert_eq!(c.failure_penalty(), Some(-1000.0));
+    }
+
+    fn rr(faction: &str, amount: f64, on_success: bool) -> ReputationReward {
+        ReputationReward {
+            faction: Some(faction.into()),
+            faction_name_key: None,
+            amount,
+            on_success,
+            on_failure: !on_success,
+        }
+    }
+
+    #[test]
+    fn every_faction_counts_and_the_title_gain_is_the_largest() {
+        // A board contract: company first in the record, guild second, with a rival's loss
+        // and a second (smaller) entry for the company.
+        let c = Contract {
+            reputation: vec![
+                rr("FactionReputation_Lawful_SynCo", 175.0, true),
+                rr("factionreputation_guild_synthetic", 150.0, true),
+                rr("factionreputation_unlawful_synrival", -900.0, true),
+                rr("FactionReputation_Lawful_SynCo", 50.0, true),
+                rr("factionreputation_guild_synthetic", -300.0, false),
+                rr("FactionReputation_Lawful_SynCo", -200.0, false),
+            ],
+            ..Contract::default()
+        };
+        assert_eq!(c.reputation_gain(), Some(175.0));
+        let mut f = c.reputation_factions(true);
+        f.sort_by_key(|k| rep_order(k, c.reputation_with(k, true).unwrap() < 0.0));
+        assert_eq!(
+            f,
+            [
+                "factionreputation_guild_synthetic",
+                "factionreputation_lawful_synco",
+                "factionreputation_unlawful_synrival"
+            ]
+        );
+        assert_eq!(
+            c.reputation_with("factionreputation_lawful_synco", true),
+            Some(175.0)
+        );
+        assert_eq!(
+            c.reputation_with("factionreputation_unlawful_synrival", true),
+            Some(-900.0)
+        );
+        assert_eq!(c.reputation_factions(false).len(), 2);
+        assert_eq!(
+            c.reputation_with("factionreputation_lawful_synco", false),
+            Some(-200.0)
+        );
+        assert_eq!(c.failure_penalty(), Some(-300.0));
+        assert!(is_guild_faction(
+            "FactionReputation.factionreputation_guild_x"
+        ));
+        assert!(!is_guild_faction(
+            "factionreputation_lawful_bountyhuntersguild"
+        ));
     }
 
     #[test]
