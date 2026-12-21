@@ -301,15 +301,19 @@ mod tests {
     fn the_view_follows_the_game_log_and_what_worked() {
         let tmp = tempfile::tempdir().unwrap();
         let d = dialer(tmp.path());
-        // No Game.log: the game's ports, 50051 last; the launcher line says "not set".
+        // No Game.log: the game's ports, 50051 last; the launcher line says "not set" (unless
+        // the shell running the tests exports the variable itself).
         let t = d.targets();
-        assert_eq!(t[0].port, 2942);
+        let env_set = std::env::var_os(discover::VAR_PORT).is_some();
+        if !env_set {
+            assert_eq!(t[0].port, 2942);
+            assert!(
+                lock(&d.view)
+                    .launcher_var
+                    .contains("not set (game default 2942)")
+            );
+        }
         assert_eq!(t.last().unwrap().port, 50051);
-        assert!(
-            lock(&d.view)
-                .launcher_var
-                .contains("not set (game default 2942)")
-        );
         // A port that worked goes first next time.
         let addr = LoopbackAddr::localhost(2944).unwrap();
         d.worked(&t[2], addr, None);
