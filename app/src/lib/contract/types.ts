@@ -345,11 +345,15 @@ export interface MissionSettings {
   /** [BP], or [BP?] when only some variants can reward one. */
   title_blueprint: boolean;
   title_reputation: boolean;
+  /** [250 / 425 Rep]: each faction's amount when a title's factions pay different amounts (guild first); off: the largest. */
+  title_rep_factions: boolean;
   title_em: boolean;
   blueprints: boolean;
   item_rewards: boolean;
   spawns: boolean;
   details: boolean;
+  /** MISSION DETAILS: an `Affinity (Faction):` line for the affinity scope; the reputation line and title tag count the standing scope only. */
+  rep_affinity: boolean;
   bullet_tags: boolean;
   owned_marker: boolean;
   max_list: number;

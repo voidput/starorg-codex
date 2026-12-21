@@ -6,7 +6,9 @@ use super::owned::{BlueprintRef, Owned, OwnedBlueprints};
 use super::profile::{Mission, em};
 use super::{Category, Engine, Payload, items, stock_name, tags};
 use crate::ini::fold_key;
-use crate::model::{Blueprint, Contract, GameData, Wait, faction_key, loc_key, rep_order};
+use crate::model::{
+    Blueprint, Contract, GameData, RepTrack, Wait, faction_key, loc_key, rep_order,
+};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// `N` or `A–B` over the values present; `None` when there are none.
@@ -409,11 +411,114 @@ pub fn title_tags(group: &[&Contract], m: &Mission, all_owned: bool) -> Option<S
         out.push_str(&wrap(m.title_bp_em, t.into()));
     }
     if m.title_reputation
-        && let Some(r) = range(group.iter().filter_map(|c| c.reputation_gain()))
+        && let Some(r) = rep_tag(group, m)
     {
         out.push_str(&wrap(m.title_rep_em, format!("{r} Rep")));
     }
     (!out.is_empty()).then_some(out)
+}
+
+/// The track the reputation amounts of the text count: the standing scope when the affinity
+/// setting is on (affinity gets its own line), else every entry, as before.
+fn success_track(m: &Mission) -> RepTrack {
+    if m.rep_affinity {
+        RepTrack::Standing
+    } else {
+        RepTrack::Any
+    }
+}
+
+/// Most factions [`rep_tag`] lists one by one; with more it shows the largest.
+pub const TITLE_REP_FACTIONS_MAX: usize = 2;
+
+/// Longest title (visible characters: EM tags not counted, a `~mission(...)` token as
+/// written) the per-faction tag may make; a title it would make longer keeps the largest
+/// (spec mission-rep-toggles). The game cuts the title header to one line. On LIVE 5.0.205
+/// the per-faction tag makes 5 of 126 titles longer than this (81 to 88); the longest title
+/// that keeps it is 71.
+pub const TITLE_SPLIT_MAX_CHARS: usize = 80;
+
+/// Characters a player sees: the text without its `<EMn>` / `</EMn>` tags.
+fn visible_len(s: &str) -> usize {
+    let mut n = 0;
+    let mut rest = s;
+    while let Some(i) = rest.find('<') {
+        n += rest[..i].chars().count();
+        let tail = &rest[i..];
+        let tag = tail.find('>').map(|j| &tail[..=j]).filter(|t| {
+            let t = t.trim_start_matches("</").trim_start_matches('<');
+            t.len() == 4 && t.starts_with("EM") && t.as_bytes()[2].is_ascii_digit()
+        });
+        match tag {
+            Some(t) => rest = &tail[t.len()..],
+            None => {
+                n += 1;
+                rest = &tail[1..];
+            }
+        }
+    }
+    n + rest.chars().count()
+}
+
+/// [`title_tags`] for a title whose stock text is `stock`: the per-faction tag only while
+/// the title stays within [`TITLE_SPLIT_MAX_CHARS`], else the largest.
+pub fn title_tags_for(
+    stock: Option<&str>,
+    group: &[&Contract],
+    m: &Mission,
+    all_owned: bool,
+) -> Option<String> {
+    let tags = title_tags(group, m, all_owned)?;
+    let long = |t: &str| visible_len(stock.unwrap_or_default().trim_end()) + visible_len(t);
+    if m.title_rep_factions && long(&tags) > TITLE_SPLIT_MAX_CHARS {
+        let short = Mission {
+            title_rep_factions: false,
+            ..m.clone()
+        };
+        return title_tags(group, &short, all_owned);
+    }
+    Some(tags)
+}
+
+/// The number of the `[N Rep]` tag over a title's contract group (spec 6.3, spec
+/// mission-rep-toggles): the largest faction gain (a range over the contracts), or, with
+/// `title_rep_factions`, each paying faction's gain (its own range) in [`rep_order`] joined
+/// with ` / ` (`250 / 425`) when they differ. Equal amounts read as one; more than
+/// [`TITLE_REP_FACTIONS_MAX`] factions read as the largest. Losses never count.
+fn rep_tag(group: &[&Contract], m: &Mission) -> Option<String> {
+    let track = success_track(m);
+    let largest = || range(group.iter().filter_map(|c| c.reputation_gain_in(track)));
+    if !m.title_rep_factions {
+        return largest();
+    }
+    let mut keys: Vec<String> = Vec::new();
+    for c in group {
+        for k in c.reputation_factions_in(true, track) {
+            if !keys.contains(&k) && c.reputation_in(&k, true, track).is_some_and(|a| a > 0.0) {
+                keys.push(k);
+            }
+        }
+    }
+    keys.sort_by_key(|k| rep_order(k, false));
+    let mut parts: Vec<String> = keys
+        .iter()
+        .filter_map(|k| {
+            range(
+                group
+                    .iter()
+                    .filter_map(|c| c.reputation_in(k, true, track))
+                    .filter(|a| *a > 0.0),
+            )
+        })
+        .collect();
+    parts.dedup();
+    let distinct: BTreeSet<&String> = parts.iter().collect();
+    match distinct.len() {
+        0 => None,
+        1 => parts.into_iter().next(),
+        n if n <= TITLE_REP_FACTIONS_MAX => Some(parts.join(" / ")),
+        _ => largest(),
+    }
 }
 
 /// One blueprint bullet, structured until render so markers can be added (spec 6.5).
@@ -871,37 +976,60 @@ pub fn description_body(
         // One line per faction and outcome (spec mission-rep-all-factions): on success every
         // faction's change (a loss reads `Reputation loss (Faction):` with its size), then
         // failure losses. One faction keeps the single line of before (`Failure:` unnamed).
+        // With `rep_affinity` (spec mission-rep-toggles) the success line counts the
+        // faction's standing scope, and an `Affinity (Faction):` line under it the affinity
+        // scope, each with the same per-variant and range handling; a faction paid in one of
+        // them only gets that line. Failure lines count every entry either way.
         for on_success in [true, false] {
             let factions = rep_factions(group, lk.stock, on_success);
             let several = factions.len() > 1;
+            let tracks: &[RepTrack] = if on_success && m.rep_affinity {
+                &[RepTrack::Standing, RepTrack::Affinity]
+            } else {
+                &[RepTrack::Any]
+            };
             for f in &factions {
                 let name = f
                     .name
                     .map(str::to_string)
                     .or_else(|| several.then(|| f.words.clone()));
-                let base = match (on_success, f.loss) {
-                    (true, false) => "Reputation",
-                    (true, true) => "Reputation loss",
-                    (false, _) => "Failure",
-                };
-                let text = match name {
-                    Some(n) if on_success || several => format!("{base} ({n})"),
-                    _ => base.to_string(),
-                };
-                // A loss line shows the size of the loss; others the signed value.
-                let sign = if f.loss { -1.0 } else { 1.0 };
-                let amount = |c: &Contract| c.reputation_with(&f.key, on_success).map(|a| a * sign);
-                let shown = |c: &Contract| amount(c).map(int);
-                let vs = per_variant(group, lk, None, shown);
-                note(&vs, values_of(&shown));
-                if let Some(vs) = vs {
-                    d.push(format!(
-                        "{} {}",
-                        label(&text),
-                        inline(&vs.values, m.max_list)
-                    ));
-                } else if let Some(r) = range(group.iter().filter_map(|c| amount(c))) {
-                    d.push(format!("{} {r}", label(&text)));
+                for &track in tracks {
+                    let of = |c: &Contract| c.reputation_in(&f.key, on_success, track);
+                    // Every contract that changes it in this track takes reputation away.
+                    // (For `Any` this is the faction's `loss`, as before.)
+                    let loss = on_success && {
+                        let v: Vec<f64> = group.iter().filter_map(|c| of(c)).collect();
+                        !v.is_empty() && v.iter().all(|a| *a < 0.0)
+                    };
+                    let base = match (on_success, track, loss) {
+                        (false, ..) => "Failure",
+                        (true, RepTrack::Affinity, false) => "Affinity",
+                        (true, RepTrack::Affinity, true) => "Affinity loss",
+                        (true, _, false) => "Reputation",
+                        (true, _, true) => "Reputation loss",
+                    };
+                    let text = match &name {
+                        Some(n) if on_success || several => format!("{base} ({n})"),
+                        _ => base.to_string(),
+                    };
+                    // A loss line shows the size of the loss; others the signed value.
+                    let sign = if loss { -1.0 } else { 1.0 };
+                    let amount = |c: &Contract| of(c).map(|a| a * sign);
+                    let shown = |c: &Contract| amount(c).map(int);
+                    if group.iter().all(|c| amount(c).is_none()) {
+                        continue;
+                    }
+                    let vs = per_variant(group, lk, None, shown);
+                    note(&vs, values_of(&shown));
+                    if let Some(vs) = vs {
+                        d.push(format!(
+                            "{} {}",
+                            label(&text),
+                            inline(&vs.values, m.max_list)
+                        ));
+                    } else if let Some(r) = range(group.iter().filter_map(|c| amount(c))) {
+                        d.push(format!("{} {r}", label(&text)));
+                    }
                 }
             }
         }
@@ -1104,7 +1232,7 @@ pub fn generate(
     if m.title_blueprint || m.title_reputation {
         for (key, group) in titles.values() {
             let all_owned = m.title_blueprint && m.title_owned && lk.all_owned(group);
-            if let Some(t) = title_tags(group, m, all_owned) {
+            if let Some(t) = title_tags_for(en.stock.value(key), group, m, all_owned) {
                 en.offer(
                     Category::MissionTitles,
                     key,

@@ -4037,8 +4037,14 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             let tag = if m.title_owned { "[BP Owned]" } else { "[BP]" };
             tt.push_str(&wrap(m.title_bp_em, tag));
         }
+        // A guild paying 100 and the company 150: each with `title_rep_factions`.
         if m.title_reputation {
-            tt.push_str(&wrap(m.title_rep_em, "[150 Rep]"));
+            let tag = if m.title_rep_factions {
+                "[100 / 150 Rep]"
+            } else {
+                "[150 Rep]"
+            };
+            tt.push_str(&wrap(m.title_rep_em, tag));
         }
     }
     out.push(PreviewItem {
@@ -4084,11 +4090,15 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
         ));
     }
     if p.missions && m.details {
-        body.push(format!(
+        let mut d = format!(
             "{}\\n{} 150",
             em(m.header_em, "MISSION DETAILS"),
             em(m.label_em, "Reputation:")
-        ));
+        );
+        if m.rep_affinity {
+            d.push_str(&format!("\\n{} 50", em(m.label_em, "Affinity:")));
+        }
+        body.push(d);
     }
     out.push(PreviewItem {
         key: "mission_DescSYN_Recovery".into(),

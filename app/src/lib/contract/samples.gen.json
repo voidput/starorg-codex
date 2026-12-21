@@ -3802,14 +3802,14 @@
       "key": "mission_TitleSYN_Recovery",
       "label": "Mission title",
       "original": "Synthetic Recovery Contract",
-      "result": "Synthetic Recovery Contract <EM4>[BP]</EM4> <EM4>[150 Rep]</EM4>"
+      "result": "Synthetic Recovery Contract <EM4>[BP]</EM4> <EM4>[100 / 150 Rep]</EM4>"
     },
     {
       "category": "missions",
       "key": "mission_DescSYN_Recovery",
       "label": "Contract description",
       "original": "Recover the synthetic cargo.",
-      "result": "Recover the synthetic cargo.\\n\\n<EM3>BLUEPRINTS</EM3>\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n\\n<EM3>ITEM REWARDS</EM3>\\n- Sample Scrip ×3\\n\\n<EM3>SPAWNS</EM3>\\n<EM4>Salvage target:</EM4> Sample Wreck (small, light damage)\\n\\n<EM3>MISSION DETAILS</EM3>\\n<EM4>Reputation:</EM4> 150"
+      "result": "Recover the synthetic cargo.\\n\\n<EM3>BLUEPRINTS</EM3>\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n\\n<EM3>ITEM REWARDS</EM3>\\n- Sample Scrip ×3\\n\\n<EM3>SPAWNS</EM3>\\n<EM4>Salvage target:</EM4> Sample Wreck (small, light damage)\\n\\n<EM3>MISSION DETAILS</EM3>\\n<EM4>Reputation:</EM4> 150\\n<EM4>Affinity:</EM4> 50"
     },
     {
       "category": "quest-hints",
@@ -15929,6 +15929,7 @@
       "owned_em": 4,
       "owned_line": false,
       "owned_marker": true,
+      "rep_affinity": true,
       "reward_em": 0,
       "spawns": true,
       "title_blueprint": true,
@@ -15936,6 +15937,7 @@
       "title_em": true,
       "title_owned": false,
       "title_rep_em": 4,
+      "title_rep_factions": true,
       "title_reputation": true,
       "variant_em": 4
     },
