@@ -1164,7 +1164,8 @@ upright); it works on any screen. **Close telemetry display** on the same page, 
 the window, closes it. It is never opened on its own at app start.
 
 - **Same data.** It shows the stream the Live page runs, with no second connection to the game.
-  It has no Stop and no channel picker: it follows the channel of the main window. Closing it
+  It has no Stop and no channel picker: it follows the channel of the main window (when the
+  stream does not read, its cockpit offers Start, which restarts it for both). Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
   the display. Alerts sound and toast in the main window only.
 - **Pages.** **Cockpit**, **Missions** and **Session**: tap a tab, or swipe left and right.
@@ -1182,7 +1183,9 @@ the window, closes it. It is never opened on its own at app start.
   panel reads like a desktop window at arm's length. Settings > Interface size does not apply
   to it. It follows the app's theme, accent and reduced motion.
 - **Remembered.** Its size, place, fullscreen and last page are kept for next time. Fullscreen
-  comes back only on the same screen it was on; otherwise it opens windowed, centred.
+  comes back only on the same screen it was on, and only when the app can tell that screen
+  apart (not on Wayland, and on Linux not when two screens are the same model); otherwise it
+  opens windowed, centred. The first time it opens at 1920x540 (smaller on a small screen).
 
 ### Share with a relay
 
