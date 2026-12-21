@@ -18,24 +18,19 @@
    *   the webview zoom Rust sets from the window's size (display.rs `zoom_for`).
    * - Keyboard: Esc leaves fullscreen, F11 toggles it; the tabs take Left, Right, Home, End.
    * - Size, place, fullscreen and monitor are saved for the next open (displayWindow.ts).
+   *
+   * The pages and the state around them are DisplayShell.svelte (shared with LAN view's paired
+   * page); this root adds the bar's window controls, the theme and the stream it joins.
    */
-  import { onDestroy, onMount, untrack } from 'svelte';
-  import Gauge from '@lucide/svelte/icons/gauge';
-  import Toaster from '@/components/shell/Toaster.svelte';
-  import Cockpit from '@/components/telemetry/Cockpit.svelte';
-  import MissionsPanel from '@/components/telemetry/MissionsPanel.svelte';
-  import SessionPanel from '@/components/telemetry/SessionPanel.svelte';
-  import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
+  import { onDestroy, onMount } from 'svelte';
   import DisplayBar from '@/components/telemetry/display/DisplayBar.svelte';
-  import DisplayPages from '@/components/telemetry/display/DisplayPages.svelte';
-  import { DISPLAY_PAGE_KEY, joinStep, parsePage, type DisplayPage } from '@/lib/display';
+  import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
+  import { DISPLAY_PAGE_KEY, parsePage, type DisplayPage } from '@/lib/display';
   import { closeWindow, isFullscreen, saveGeometry, setFullscreen, startDragging, watchGeometry } from '@/lib/displayWindow';
-  import { placeText } from '@/lib/telemetry';
   import { applyAppearance } from '@/lib/theme';
   import type { Appearance } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
-  import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
 
   // The main window plays and shows alerts; this one stays quiet.
   telemetry.quietAlerts = true;
@@ -56,32 +51,6 @@
       /* storage blocked: remembered while open only */
     }
   }
-
-  const v = createTelemetryView({ autoStart: false, missionsPollMs: () => (page === 'session' ? 2000 : 5000) });
-  const st = $derived(v.st);
-  const frame = $derived(v.frame);
-
-  // Join the stream the main window runs, and the channel it switches to; a primitive key, so
-  // a Stop in the main window (no stream) never starts one here.
-  const streamKey = $derived(st?.streaming ? `${st.streaming.install}/${st.streaming.channel}` : '');
-  let joined = '';
-  $effect(() => {
-    void streamKey;
-    untrack(() => {
-      const step = joinStep(joined, st?.streaming);
-      joined = step.joined;
-      if (step.join) void telemetry.start(step.join);
-    });
-  });
-
-  // The Session page's Server card counts visits from the saved shard history.
-  const sessionsRev = $derived(telemetry.gamelog?.sessions_rev ?? null);
-  $effect(() => {
-    if (page === 'session' && v.missionsOn && v.sessionsOn) telemetry.sessionsChanged(sessionsRev);
-  });
-
-  const link = $derived(v.replay ? { tone: 'info' as const, label: 'Replay' } : st ? { tone: v.view.tone, label: v.view.label } : null);
-  const shortPlace = $derived(placeText(frame?.snapshot.place ?? null)?.short ?? v.where);
 
   // ---- Window controls -----------------------------------------------------------------------
   let fullscreen = $state(false);
@@ -149,99 +118,23 @@
     document.removeEventListener('contextmenu', noMenu);
     void telemetry.release();
   });
-
-  const offLine = $derived(
-    !v.gamelogOn
-      ? 'Read Game.log events is off. Turn it on, then Missions, in the main window: Settings > Advanced > Experimental.'
-      : 'Missions is off. Turn it on in the main window: Settings > Advanced > Experimental.',
-  );
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-{#snippet off(text: string)}
-  <p class="bg-card text-muted-foreground rounded-xl border border-dashed px-4 py-6 text-[14px]">{text}</p>
-{/snippet}
-
-{#snippet cockpitPage()}
-  {#if v.replay}<p class="text-info mb-2 text-[13px]">Replaying a recording from this computer. The game is not read.</p>{/if}
-  <Cockpit layout="strip" {frame} context={v.replay ? null : telemetry.context} hero={v.hero} where={v.where} starting={telemetry.starting} canStart={!!v.target} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
-{/snippet}
-
-{#snippet missionsPage()}
-  {#if v.missionsOn}
-    <MissionsPanel wide bind:historyRev={v.missionsRev} bind:openCount={v.openContracts} />
-  {:else}
-    {@render off(offLine)}
-  {/if}
-{/snippet}
-
-{#snippet sessionPage()}
-  {#if v.missionsOn}
-    <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
-      <SessionPanel wide view={v.missionsView} loaded={v.missionsLoaded} />
-      <ServerPanel view={v.missionsView} log={telemetry.gamelog} stints={v.sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={v.missionsAt} />
-    </div>
-  {:else}
-    {@render off(offLine)}
-  {/if}
-{/snippet}
-
-<div class="td-root bg-background text-foreground flex h-full flex-col" oncontextmenu={noMenu} role="presentation">
+{#snippet bar(b: ShellBar)}
   <DisplayBar
     {page}
-    {link}
-    channel={v.target?.channel ?? null}
-    now={v.gameContext?.word ?? null}
-    place={shortPlace}
+    link={b.link}
+    channel={b.channel}
+    now={b.now}
+    place={b.place}
     {fullscreen}
     onpage={selectPage}
     onfullscreen={() => void toggleFullscreen()}
     onclose={() => void closeWindow()}
     ondrag={() => void startDragging()}
   />
-  <main class="min-h-0 flex-1" aria-label="Telemetry display">
-    {#if !st}
-      <p class="text-muted-foreground p-4 text-[14px]" role="status">Reading the live telemetry state…</p>
-    {:else if !st.settings.enabled || v.offered.length === 0}
-      <div class="grid h-full place-items-center p-4">
-        <div class="grid max-w-[60ch] justify-items-center gap-2 text-center">
-          <Gauge class="text-muted-foreground size-8" aria-hidden="true" />
-          <h1 class="text-[20px] font-semibold">{!st.settings.enabled ? 'Live telemetry is off' : 'No 5.0 channel'}</h1>
-          <p class="text-muted-foreground text-[14px]">
-            {!st.settings.enabled ? 'Turn it on in the main window: Settings > Advanced > Experimental.' : 'None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.'}
-          </p>
-        </div>
-      </div>
-    {:else}
-      <DisplayPages {page} onpage={selectPage} pages={{ cockpit: cockpitPage, missions: missionsPage, session: sessionPage }} />
-    {/if}
-  </main>
-  <Toaster />
-</div>
+{/snippet}
 
-<style>
-  /* Touch rules, for this window only (the main window is unchanged). */
-  .td-root {
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .td-root :global(:is(button, [role='tab'], [role='button'], a[href], summary, select, input:not([type='hidden']))) {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  .td-root :global(:is(.flex, .grid, .inline-flex):has(> :is(button, [role='tab'], a[href], summary))) {
-    gap: max(8px, var(--td-gap, 8px));
-  }
-  /* A hint only in a tooltip (title) is shown as text here: there is no hover. */
-  .td-root :global([data-hint]::after) {
-    content: ' · ' attr(data-hint);
-    font-weight: 400;
-  }
-  /* The gauges' small LOW tag, readable here. */
-  .td-root :global(.gauge-low) {
-    font-size: 11.5px;
-  }
-</style>
+<DisplayShell {page} onpage={selectPage} {bar} join />
