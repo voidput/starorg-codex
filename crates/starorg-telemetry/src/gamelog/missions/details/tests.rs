@@ -20,6 +20,7 @@ fn rep(faction: &str, amount: f64, on_success: bool) -> ReputationReward {
         amount,
         on_success,
         on_failure: !on_success,
+        scope: None,
     }
 }
 

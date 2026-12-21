@@ -463,6 +463,7 @@ fn earn(channel: &str) -> HashMap<String, Vec<Earn<Mission>>> {
         amount: 250.0,
         on_success: true,
         on_failure: false,
+        scope: None,
     };
     let mut easy = contract(
         "SYN_Bounty_Easy",

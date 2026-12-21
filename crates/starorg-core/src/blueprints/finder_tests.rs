@@ -737,6 +737,7 @@ fn rep(faction: &str, name_key: Option<&str>) -> crate::model::ReputationReward 
         amount: 100.0,
         on_success: true,
         on_failure: false,
+        scope: None,
     }
 }
 

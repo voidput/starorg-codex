@@ -945,6 +945,7 @@ mod variants {
                 amount: rep,
                 on_success: true,
                 on_failure: false,
+                scope: None,
             }],
             ..Default::default()
         }
@@ -1097,6 +1098,7 @@ mod variants {
             amount: -500.0,
             on_success: false,
             on_failure: true,
+            scope: None,
         });
         let (g, stock) = run_with(vec![e, h]);
         let b = added(&g, &stock, "var_shared");
@@ -1118,6 +1120,7 @@ mod variants {
             amount,
             on_success,
             on_failure: !on_success,
+            scope: None,
         }
     }
 
