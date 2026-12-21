@@ -517,13 +517,14 @@ impl AlertHub {
 
     /// The sound of a Game.log event of a kind no rule watches, when the user gave it one: only
     /// with "In app + sound", under the event rules' own guard (an event older than
-    /// [`alerts::EVENT_MAX_AGE_S`], of a log read from its start, plays nothing), one a second
-    /// per kind. Never kept in the recent list.
+    /// [`alerts::EVENT_MAX_AGE_S`], of a log read from its start, plays nothing) made stricter:
+    /// a line without a time plays nothing either (its age is unknown), one a second per kind.
+    /// Never kept in the recent list.
     fn event_sound(&mut self, ev: &EventInput, now: f64, at_ms: u64) -> Option<Alert> {
         if self.notifications != Notifications::InAppSound
             || !alerts::EVENT_SOUND_KINDS.contains(&ev.kind.as_str())
             || !self.sounds.events.contains_key(&ev.kind)
-            || ev.t_s.is_some_and(|t| now - t > alerts::EVENT_MAX_AGE_S)
+            || ev.t_s.is_none_or(|t| now - t > alerts::EVENT_MAX_AGE_S)
             || self
                 .event_sounded
                 .get(&ev.kind)
@@ -3563,6 +3564,10 @@ mod tests {
         assert!(
             h.event(&ev("qt_route", Some(900.0)), 1010.0, 0).is_empty(),
             "an old line (a log read from its start) plays nothing"
+        );
+        assert!(
+            h.event(&ev("qt_route", None), 1030.0, 0).is_empty(),
+            "a line without a time (age unknown) plays nothing"
         );
         // A kind an alert rule watches sounds through the rule only.
         h.sounds
