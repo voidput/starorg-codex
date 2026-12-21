@@ -4195,14 +4195,13 @@ impl Backend for RealBackend {
 
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
         open::that_detached(link.url()).map_err(|e| {
-            AppError::new(ErrorCode::Internal, format!("cannot open the browser: {e}"))
+            let what = match link {
+                ExternalLink::StoreUpdates => "the Microsoft Store",
+                _ => "the browser",
+            };
+            AppError::new(ErrorCode::Internal, format!("cannot open {what}: {e}"))
         })?;
-        self.log(
-            LogLevel::Info,
-            None,
-            None,
-            &format!("Opened the {} link in the browser", link.label()),
-        );
+        self.log(LogLevel::Info, None, None, &link.opened_text());
         Ok(())
     }
 

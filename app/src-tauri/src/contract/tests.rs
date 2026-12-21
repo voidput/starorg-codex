@@ -3279,6 +3279,15 @@ fn open_link_takes_only_allowlisted_links() {
         ExternalLink::StoreUpdates.url(),
         "ms-windows-store://downloadsandupdates"
     );
+    // Activity says where it opened: the Store app is not a browser.
+    assert_eq!(
+        ExternalLink::StoreUpdates.opened_text(),
+        "Opened the Microsoft Store app"
+    );
+    assert_eq!(
+        ExternalLink::Support.opened_text(),
+        "Opened the Support link in the browser"
+    );
     for l in [
         ExternalLink::Support,
         ExternalLink::Donate,

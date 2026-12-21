@@ -2714,6 +2714,15 @@ impl ExternalLink {
             Self::StoreUpdates => "Microsoft Store",
         }
     }
+
+    /// The Activity line after opening it: web links open in the browser, the Store link in
+    /// the Microsoft Store app.
+    pub fn opened_text(self) -> String {
+        match self {
+            Self::StoreUpdates => "Opened the Microsoft Store app".into(),
+            _ => format!("Opened the {} link in the browser", self.label()),
+        }
+    }
 }
 
 /// The Microsoft Store app's "Downloads and updates" page (the documented
