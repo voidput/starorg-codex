@@ -947,3 +947,38 @@ fn a_directory_named_game_log_is_not_opened() {
     assert!(!tail.step(&mut log, T0));
     assert!(!tail.found);
 }
+
+#[test]
+fn a_held_open_log_that_grows_is_fresh_even_with_a_stale_write_time() {
+    // The game holds Game.log open; on Windows its last-write time can lag behind. Growth
+    // since the last poll counts as a write now.
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("Game.log");
+    let mut w = std::fs::File::create(&p).unwrap();
+    w.write_all(b"<t> Log started\n").unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    w.set_modified(old).unwrap();
+    let mut t = tail::Tail::for_channel(tmp.path());
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64
+    };
+    t.read();
+    // First read: only the time the file reports (an hour old).
+    assert!(t.log_age_s(now()).unwrap() > 3000.0);
+    // The writer (still open) adds a line but the reported time stays old.
+    w.write_all(b"<t> more\n").unwrap();
+    w.set_modified(old).unwrap();
+    let r = t.read();
+    assert!(!r.data.is_empty());
+    assert!(
+        t.log_age_s(now()).unwrap() < 60.0,
+        "growth counts as a write"
+    );
+    // A quiet poll keeps the write seen (never backwards for the same file).
+    t.read();
+    assert!(t.log_age_s(now()).unwrap() < 60.0);
+    drop(w);
+}

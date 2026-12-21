@@ -30,8 +30,13 @@ struct MockServer {
     /// How long the stream's response headers are held back (a game that sends its initial
     /// metadata with the first frame, after spawning).
     hold_headers: Duration,
-    /// The `authorization` value every call must carry (a 5.0.203+ game), if any.
-    need_auth: Option<&'static str>,
+    /// The `authorization` value every call must carry (a 5.0.203+ game), if any; the game
+    /// can change it while it runs.
+    need_auth: Arc<Mutex<Option<String>>>,
+    /// Not the game's service: every call is UNIMPLEMENTED (another program on a probed port).
+    decoy: bool,
+    /// Every `authorization` header this server saw.
+    seen_auth: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone)]
@@ -151,6 +156,15 @@ impl Service<http::Request<Body>> for MockServer {
         let srv = self.clone();
         Box::pin(async move {
             let path = req.uri().path().to_owned();
+            if let Some(a) = req.headers().get("authorization") {
+                srv.seen_auth
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(a.as_bytes()).into_owned());
+            }
+            if srv.decoy {
+                return Ok(Status::unimplemented(path).into_http());
+            }
             let Some(name) = path
                 .strip_prefix(&format!("/{SERVICE}/"))
                 .and_then(|n| srv.schema.method(n).map(|m| (n.to_owned(), m)))
@@ -158,7 +172,8 @@ impl Service<http::Request<Body>> for MockServer {
                 return Ok(Status::unimplemented(path).into_http());
             };
             let (name, m) = name;
-            if let Some(want) = srv.need_auth
+            let want = srv.need_auth.lock().unwrap().clone();
+            if let Some(want) = want
                 && req.headers().get("authorization").map(|v| v.as_bytes()) != Some(want.as_bytes())
             {
                 return Ok(Status::unauthenticated("passphrase").into_http());
@@ -190,15 +205,37 @@ async fn serve_with(
     hold_headers: Duration,
     need_auth: Option<&'static str>,
 ) -> (LoopbackAddr, Arc<Schema>, Arc<Mutex<MockGame>>) {
+    let (addr, schema, game, _) = serve_full(hold_headers, need_auth, false).await;
+    (addr, schema, game)
+}
+
+/// The auth the server asks for (changeable) and the headers it saw.
+#[derive(Clone)]
+struct Auth {
+    need: Arc<Mutex<Option<String>>>,
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+async fn serve_full(
+    hold_headers: Duration,
+    need_auth: Option<&str>,
+    decoy: bool,
+) -> (LoopbackAddr, Arc<Schema>, Arc<Mutex<MockGame>>, Auth) {
     let schema = Arc::new(mock::schema());
     let game = Arc::new(Mutex::new(MockGame::default()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = LoopbackAddr::from_socket_addr(listener.local_addr().unwrap()).unwrap();
+    let auth = Auth {
+        need: Arc::new(Mutex::new(need_auth.map(str::to_owned))),
+        seen: Arc::new(Mutex::new(Vec::new())),
+    };
     let svc = MockServer {
         schema: schema.clone(),
         game: game.clone(),
         hold_headers,
-        need_auth,
+        need_auth: auth.need.clone(),
+        decoy,
+        seen_auth: auth.seen.clone(),
     };
     tokio::spawn(async move {
         tonic::transport::Server::builder()
@@ -206,7 +243,7 @@ async fn serve_with(
             .await
             .unwrap();
     });
-    (addr, schema, game)
+    (addr, schema, game, auth)
 }
 
 fn lights(frame: &DynamicMessage) -> Option<bool> {
@@ -363,4 +400,288 @@ async fn passphrase_goes_in_the_authorization_header() {
     let mut stream = ok.stream().await.unwrap();
     assert!(stream.message().await.unwrap().is_some());
     assert!(!format!("{ok:?}").contains("sesame"));
+}
+
+// ---- Dialing: passphrase candidates, address discovery -------------------------------------
+
+use starorg_core::telemetry::PassSource;
+use starorg_core::telemetry::discover::{self, AddrOrigin, DialTarget};
+use starorg_telemetry::client::Passphrase;
+use starorg_telemetry::live::{Dialer, PassTry};
+
+/// A dialer whose answers the test changes as it goes ("files" in memory).
+#[derive(Default)]
+struct TestDialer {
+    targets: Mutex<Vec<DialTarget>>,
+    passes: Mutex<Vec<(PassSource, String)>>,
+    /// Ports in the order they were dialled.
+    dialled: Mutex<Vec<u16>>,
+    worked: Mutex<Vec<(u16, Option<PassSource>)>>,
+    /// How often the passphrase sources were read.
+    reads: Mutex<usize>,
+}
+
+impl Dialer for TestDialer {
+    fn targets(&self) -> Vec<DialTarget> {
+        self.targets.lock().unwrap().clone()
+    }
+
+    fn passphrases(&self) -> Vec<PassTry> {
+        *self.reads.lock().unwrap() += 1;
+        self.passes
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(s, v)| PassTry {
+                source: *s,
+                pass: Passphrase::new(v).unwrap(),
+            })
+            .collect()
+    }
+
+    fn dialling(&self, t: &DialTarget) {
+        self.dialled.lock().unwrap().push(t.port);
+    }
+
+    fn worked(&self, _: &DialTarget, addr: LoopbackAddr, pass: Option<&PassTry>) {
+        self.worked
+            .lock()
+            .unwrap()
+            .push((addr.port(), pass.map(|p| p.source)));
+    }
+}
+
+fn target(port: u16, proven: bool) -> DialTarget {
+    DialTarget {
+        host: "127.0.0.1".into(),
+        port,
+        origin: if proven {
+            AddrOrigin::GameLog
+        } else {
+            AddrOrigin::Default
+        },
+        proven,
+    }
+}
+
+fn fast() -> LiveOptions {
+    LiveOptions {
+        ui_interval: Duration::from_millis(20),
+        backoff_min: Duration::from_millis(30),
+        backoff_max: Duration::from_millis(60),
+        passphrase: None,
+    }
+}
+
+/// Run the loop over `d` until `until` says so about the statuses seen (10 s at most).
+async fn dial_until(
+    schema: Arc<Schema>,
+    d: Arc<TestDialer>,
+    mut until: impl FnMut(&[LinkStatus], &TestDialer) -> bool + Send,
+) -> Vec<LinkStatus> {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s2 = seen.clone();
+    let d2 = d.clone();
+    let fut = live::run_dial(schema, d.clone(), fast(), move |ev| {
+        if let LiveEvent::Status(s) = ev {
+            s2.lock().unwrap().push(s);
+        }
+        let s = s2.lock().unwrap().clone();
+        !until(&s, &d2)
+    });
+    tokio::time::timeout(Duration::from_secs(10), fut)
+        .await
+        .expect("done within 10 s");
+    seen.lock().unwrap().clone()
+}
+
+fn connects(s: &[LinkStatus]) -> usize {
+    s.iter().filter(|s| **s == LinkStatus::Connected).count()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wrong_first_passphrase_then_the_right_second_connects() {
+    let (addr, schema, _game, auth) =
+        serve_full(Duration::ZERO, Some("Bearer profile-pass"), false).await;
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![target(addr.port(), true)];
+    *d.passes.lock().unwrap() = vec![
+        (PassSource::UserCfg, "old-cfg-pass".into()),
+        (PassSource::Profile, "profile-pass".into()),
+    ];
+    let s = dial_until(schema, d.clone(), |s, _| connects(s) >= 1).await;
+    assert_eq!(s, [LinkStatus::Connecting, LinkStatus::Connected]);
+    assert_eq!(
+        *d.worked.lock().unwrap(),
+        [(addr.port(), Some(PassSource::Profile))]
+    );
+    // Never a value anywhere but the header of the loopback calls.
+    assert!(
+        auth.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|h| h.starts_with("Bearer "))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn none_right_is_refused_then_a_typed_one_connects() {
+    let (addr, schema, _game, _auth) =
+        serve_full(Duration::ZERO, Some("Bearer in-game-pass"), false).await;
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![target(addr.port(), true)];
+    *d.passes.lock().unwrap() = vec![
+        (PassSource::UserCfg, "a".into()),
+        (PassSource::Profile, "b".into()),
+    ];
+    let s = dial_until(schema, d.clone(), |s, d| {
+        // Once refused, the player types the one the game shows under Options > Comms.
+        if s.last()
+            .is_some_and(|l| matches!(l, LinkStatus::PassphraseRefused { .. }))
+        {
+            d.passes
+                .lock()
+                .unwrap()
+                .insert(0, (PassSource::Typed, "in-game-pass".into()));
+        }
+        connects(s) >= 1
+    })
+    .await;
+    assert_eq!(
+        s[..3],
+        [
+            LinkStatus::Connecting,
+            LinkStatus::PassphraseRefused {
+                tried: vec!["USER.cfg".into(), "game profile".into()]
+            },
+            LinkStatus::Connecting,
+        ]
+    );
+    assert_eq!(s.last(), Some(&LinkStatus::Connected));
+    assert_eq!(
+        d.worked.lock().unwrap().last(),
+        Some(&(addr.port(), Some(PassSource::Typed)))
+    );
+    // No passphrase at all: refused with an empty list (the game still runs).
+    let d0 = Arc::new(TestDialer::default());
+    *d0.targets.lock().unwrap() = vec![target(addr.port(), true)];
+    let s = dial_until(Arc::new(mock::schema()), d0, |s, _| {
+        s.iter()
+            .any(|l| matches!(l, LinkStatus::PassphraseRefused { .. }))
+    })
+    .await;
+    assert_eq!(s[1], LinkStatus::PassphraseRefused { tried: vec![] });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_passphrase_changed_mid_run_is_read_again_and_reconnects() {
+    let (addr, schema, _game, auth) = serve_full(Duration::ZERO, Some("Bearer one"), false).await;
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![target(addr.port(), true)];
+    *d.passes.lock().unwrap() = vec![(PassSource::Profile, "one".into())];
+    let need = auth.need.clone();
+    let s = dial_until(schema, d.clone(), move |s, d| {
+        if connects(s) == 1 && s.last() == Some(&LinkStatus::Connected) {
+            // The player changes it in the game's options: the game asks for the new one.
+            *need.lock().unwrap() = Some("Bearer two".into());
+        }
+        if s.last()
+            .is_some_and(|l| matches!(l, LinkStatus::PassphraseRefused { .. }))
+        {
+            // ... and the game saves it to the profile, which the next attempt reads.
+            *d.passes.lock().unwrap() = vec![(PassSource::Profile, "two".into())];
+        }
+        connects(s) >= 2
+    })
+    .await;
+    assert!(
+        s.contains(&LinkStatus::PassphraseRefused {
+            tried: vec!["game profile".into()]
+        }),
+        "{s:?}"
+    );
+    assert_eq!(s.last(), Some(&LinkStatus::Connected));
+    // Read again on every attempt, bounded by the backoff (not a tight loop).
+    let reads = *d.reads.lock().unwrap();
+    assert!((2..50).contains(&reads), "{reads} reads");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_probed_port_gets_no_passphrase_until_it_answers_as_the_service() {
+    // 1. A program on a probed port that is not the game's service.
+    let (decoy, _, _, decoy_auth) = serve_full(Duration::ZERO, None, true).await;
+    // 2. The game, on the next probed port.
+    let (game, schema, _, game_auth) = serve_full(Duration::ZERO, Some("Bearer p"), false).await;
+    // 3. Nothing at all on the first.
+    let free = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![
+        target(free, false),
+        target(decoy.port(), false),
+        target(game.port(), false),
+    ];
+    *d.passes.lock().unwrap() = vec![(PassSource::UserCfg, "p".into())];
+    let s = dial_until(schema, d.clone(), |s, _| connects(s) >= 1).await;
+    assert_eq!(s.last(), Some(&LinkStatus::Connected));
+    assert_eq!(
+        *d.dialled.lock().unwrap(),
+        [free, decoy.port(), game.port()]
+    );
+    assert!(
+        decoy_auth.seen.lock().unwrap().is_empty(),
+        "the decoy never sees it"
+    );
+    // The game's first call came without the passphrase (the proof), then with it.
+    let seen = game_auth.seen.lock().unwrap().clone();
+    assert!(!seen.is_empty() && seen.iter().all(|h| h == "Bearer p"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn end_to_end_the_port_from_a_synthetic_game_log_wins_over_50051() {
+    // The mock game on a non-default port, named by a synthetic Game.log in a temp channel.
+    let (game, schema, _, _) = serve_full(Duration::ZERO, Some("Bearer e2e"), false).await;
+    assert_ne!(game.port(), 50051);
+    let ch = tempfile::tempdir().unwrap();
+    std::fs::write(
+        ch.path().join("Game.log"),
+        format!(
+            "<2026-01-01T00:00:00.000Z> Log started\r\n\
+             <2026-01-01T00:00:00.100Z> [User CFG ] server.game.telemetry.enabled=true\r\n\
+             <2026-01-01T00:00:03.000Z> [Notice] <GRPC Server> Services configured: 1 [Team_X][gRPC]\r\n\
+             <2026-01-01T00:00:03.000Z>    [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:{} [Insecure]\r\n",
+            game.port()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        ch.path().join("USER.cfg"),
+        "server.game.telemetry.enabled = 1\nserver.game.telemetry.passphrase = e2e\n",
+    )
+    .unwrap();
+    let startup = discover::read_startup(ch.path());
+    let order = discover::dial_order(&discover::inputs(
+        startup.as_ref(),
+        &discover::Detected::default(),
+        None,
+        50051,
+    ));
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = order;
+    *d.passes.lock().unwrap() = starorg_core::telemetry::passphrase_candidates(ch.path(), None)
+        .candidates
+        .into_iter()
+        .map(|c| (c.source, c.value))
+        .collect();
+    let s = dial_until(schema, d.clone(), |s, _| connects(s) >= 1).await;
+    assert_eq!(s.last(), Some(&LinkStatus::Connected));
+    assert_eq!(*d.dialled.lock().unwrap(), [game.port()], "never 50051");
+    assert_eq!(
+        *d.worked.lock().unwrap(),
+        [(game.port(), Some(PassSource::UserCfg))]
+    );
 }

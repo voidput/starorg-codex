@@ -1,7 +1,8 @@
 //! gRPC client for [`SERVICE`](crate::SERVICE) over plaintext HTTP/2 on loopback.
 //!
-//! The game's service has no TLS, and before 5.0.203 no authentication either (api-spec §1,
-//! §6); later builds ask for the player's own [`Passphrase`] in an `authorization` header.
+//! The game's service has no TLS. Before 5.0.203 it had no authentication either (api-spec
+//! §1, §6); 5.0.203 and later ask for the player's own [`Passphrase`] in an `authorization`
+//! header on every call.
 //! The client only ever connects to a loopback address: [`LoopbackAddr`] refuses anything else, `localhost`
 //! included only as the literal name (it maps to `127.0.0.1` without a DNS lookup).
 //! Messages are [`DynamicMessage`]s of the run-time [`Schema`]; request types come from the
@@ -34,13 +35,19 @@ pub const UNARY_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Passphrase(String);
 
 impl Passphrase {
-    /// `None` for an empty or blank value.
+    /// `None` for a value [`Self::parse`] refuses (blank, too long, not printable ASCII).
     pub fn new(value: &str) -> Option<Self> {
-        let v = value.trim();
-        (!v.is_empty()).then(|| Self(v.to_owned()))
+        Self::parse(value).ok()
     }
 
-    /// The header value, `None` when the passphrase cannot go into a header (non-ASCII).
+    /// Surrounding whitespace dropped; the rest must be printable ASCII of bounded length
+    /// ([`starorg_core::telemetry::check_passphrase`]), so it always fits the header: a value
+    /// that cannot is refused here with its reason, never dropped silently on the way out.
+    pub fn parse(value: &str) -> Result<Self, starorg_core::telemetry::PassProblem> {
+        starorg_core::telemetry::check_passphrase(value).map(|v| Self(v.to_owned()))
+    }
+
+    /// The header value (`None` only for a value [`Self::parse`] would refuse).
     fn header(&self) -> Option<MetadataValue<Ascii>> {
         let mut v: MetadataValue<Ascii> = format!("Bearer {}", self.0).parse().ok()?;
         v.set_sensitive(true);
@@ -123,10 +130,10 @@ pub enum ClientError {
     NotListening(LoopbackAddr),
     #[error("cannot connect to {addr}: {reason}")]
     Connect { addr: LoopbackAddr, reason: String },
-    /// The game asks for a passphrase and got none, or not its own.
+    /// The game asks for a passphrase and got none, or not its own. It answered, so it runs.
     #[error(
-        "the game refused the telemetry passphrase (it reads the one saved in this channel's \
-         game profile, or `server.game.telemetry.passphrase` in USER.cfg)"
+        "the game refused the telemetry passphrase (wrong or missing; the game shows it under \
+         Options > Comms)"
     )]
     Unauthenticated,
     #[error("the game answered {code:?}: {message}")]
