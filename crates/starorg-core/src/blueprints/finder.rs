@@ -12,7 +12,9 @@
 
 use super::{Characters, OwnedSet, normalize};
 use crate::enhance::format::{int, pct};
-use crate::enhance::missions::{Odds, groups as title_groups, odds_by, record_label, usable};
+use crate::enhance::missions::{
+    Odds, groups as title_groups, odds_by, record_label, rep_factions, usable,
+};
 use crate::enhance::stock_name;
 use crate::enhance::tags::grade_letter;
 use crate::groups::GroupIndex;
@@ -87,7 +89,7 @@ pub struct Mission {
     /// Contract generator record short name of the first contract (an Explorer search).
     pub generator: String,
     /// Faction reputation records its contracts' success rewards pay
-    /// (`factionreputation_x`), in first-seen order.
+    /// (`factionreputation_x`), guilds first, then by record ([`crate::model::rep_order`]).
     pub factions: Vec<String>,
     /// Those factions readable, one per entry of `factions`: the game's own name when the
     /// record has one, else the record name in words.
@@ -101,10 +103,24 @@ pub struct Mission {
     pub requires: Option<String>,
     /// Contracts with this title.
     pub contracts: u32,
+    /// Every reputation change on success, one per faction in the MISSION DETAILS order:
+    /// gains (guilds first), then losses with rival factions.
+    pub rep_changes: Vec<RepChange>,
     /// Their contract ids (for when they were added, spec first-seen-version). They never make
     /// two missions different: the same mission on two channels joins its ids.
     #[serde(skip)]
     pub contract_ids: Ids,
+}
+
+/// One faction's reputation change on a mission's success, over its contracts.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct RepChange {
+    /// Faction reputation record (`factionreputation_x`), lower case.
+    pub faction: String,
+    /// Readable: the game's name, else the record in words.
+    pub name: String,
+    /// Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`.
+    pub amount: String,
 }
 
 /// Ids that ride along with a value without taking part in its comparisons, order or hash.
@@ -654,23 +670,43 @@ pub fn earn_index(gd: &GameData, stock: &StockIni) -> Option<HashMap<String, Vec
         if held.is_empty() {
             continue;
         }
-        // Every faction the title's success rewards pay, with the game's name when known.
-        let mut factions: Vec<(String, Option<String>)> = Vec::new();
-        for r in group
-            .iter()
-            .flat_map(|c| &c.reputation)
-            .filter(|r| r.on_success && r.amount > 0.0)
-        {
-            let Some(f) = &r.faction else { continue };
-            let name = stock_name(stock, r.faction_name_key.as_deref()).map(str::to_string);
-            match factions.iter_mut().find(|(x, _)| x == f) {
-                Some((_, n)) => {
-                    if n.is_none() {
-                        *n = name;
-                    }
-                }
-                None => factions.push((f.clone(), name)),
+        // Every faction the title's success rewards change, in the MISSION DETAILS order, with
+        // the game's name when known. Factions (the facet) are the ones it pays.
+        let mut factions: Vec<(String, String)> = Vec::new();
+        let mut rep_changes: Vec<RepChange> = Vec::new();
+        for f in rep_factions(group, stock, true) {
+            let amounts: Vec<f64> = group
+                .iter()
+                .filter_map(|c| c.reputation_with(&f.key, true))
+                .collect();
+            let lo = amounts.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = amounts.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            let signed = |a: f64| match a < 0.0 {
+                true => format!("−{}", int(-a)),
+                false => format!("+{}", int(a)),
+            };
+            let amount = if int(lo) == int(hi) {
+                signed(hi)
+            } else if f.loss {
+                // Losses read largest first: `−400–190,500` would look like a minus range.
+                format!("−{}–{}", int(-hi), int(-lo))
+            } else if lo < 0.0 {
+                format!("{} to {}", signed(lo), signed(hi))
+            } else {
+                format!("+{}–{}", int(lo), int(hi))
+            };
+            let name = f
+                .name
+                .map(str::to_string)
+                .unwrap_or_else(|| f.words.clone());
+            if !f.loss {
+                factions.push((f.key.clone(), name.clone()));
             }
+            rep_changes.push(RepChange {
+                faction: f.key,
+                name,
+                amount,
+            });
         }
         let mut kinds = Vec::new();
         if group.iter().all(|c| c.chain) {
@@ -693,10 +729,7 @@ pub fn earn_index(gd: &GameData, stock: &StockIni) -> Option<HashMap<String, Vec
             title: title.clone(),
             record: record_label(group),
             generator: group[0].generator.clone(),
-            reputation: factions
-                .iter()
-                .map(|(f, n)| n.clone().unwrap_or_else(|| faction_label(f)))
-                .collect(),
+            reputation: factions.iter().map(|(_, n)| n.clone()).collect(),
             factions: factions.into_iter().map(|(f, _)| f).collect(),
             systems: systems.into_iter().map(str::to_string).collect(),
             kinds,
@@ -707,6 +740,7 @@ pub fn earn_index(gd: &GameData, stock: &StockIni) -> Option<HashMap<String, Vec
                 .filter(|c| !c.id.is_empty())
                 .map(|c| c.id.to_ascii_lowercase())
                 .collect()),
+            rep_changes,
         };
         for (bp, in_pools) in held {
             let chance_of = |c: &Contract| {

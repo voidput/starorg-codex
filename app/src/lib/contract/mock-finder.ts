@@ -207,7 +207,11 @@ function missionOrder(a: T.BlueprintMission, b: T.BlueprintMission): number {
     lists(a.systems, b.systems) ||
     lists(a.kinds, b.kinds) ||
     nullFirst(a.requires, b.requires) ||
-    a.contracts - b.contracts
+    a.contracts - b.contracts ||
+    lists(
+      a.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}`),
+      b.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}`),
+    )
   );
 }
 

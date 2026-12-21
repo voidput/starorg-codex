@@ -6,21 +6,33 @@
    * which visit it is and whether it is the same server as last time (only when the log named
    * the node both times), the last disconnect, the last place an inventory was opened,
    * jurisdiction when the frame gives no place, inventory totals and ships destroyed nearby.
-   * Moved here from the Missions panel's "Server and session" block.
+   * Moved here from the Missions panel's "Server and session" block. "This PC": the player's
+   * own fps, frame and GPU time (and the shard when Game.log names none) from the frame's
+   * game.debug, which the displayinfo line in USER.cfg turns on (unconfirmed). This card shows
+   * only with Game.log events and Missions on; otherwise the Now tab's ThisPcLine carries them.
    */
   import Server from '@lucide/svelte/icons/server';
   import * as Card from '@/components/ui/card';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import type { GameLogView, MissionsView, TelemetryStint } from '@/lib/contract/telemetry';
+  import type { GameLogView, MissionsView, TelemetryPerf, TelemetryStint } from '@/lib/contract/telemetry';
   import { clock } from '@/lib/telemetry';
   import { HEALTH_VIEW } from '@/lib/missions';
-  import { agoText, lastDisconnect, NET_NOTE, netItems, shardVisits, shardVisitText } from '@/lib/session';
+  import { agoText, lastDisconnect, NET_NOTE, netItems, perfItems, shardVisits, shardVisitText } from '@/lib/session';
 
-  let { view, log, stints, framePlace, now }: { view: MissionsView | null; log: GameLogView | null; stints: readonly TelemetryStint[] | null; framePlace: boolean; now: number } = $props();
+  let {
+    view,
+    log,
+    stints,
+    framePlace,
+    now,
+    perf = null,
+    perfNote = null,
+  }: { view: MissionsView | null; log: GameLogView | null; stints: readonly TelemetryStint[] | null; framePlace: boolean; now: number; perf?: TelemetryPerf | null; perfNote?: string | null } = $props();
 
   const health = $derived(view?.health ?? null);
   const hv = $derived(health ? HEALTH_VIEW[health.level] : null);
   const net = $derived(netItems(view?.net));
+  const pc = $derived(perfItems(perf, log?.session.shard));
   const current = $derived(log?.stint ?? null);
   const visits = $derived(shardVisitText(shardVisits(stints, current), now));
   const dropped = $derived(lastDisconnect(log?.session, now));
@@ -39,6 +51,16 @@
     <Card.Description class="text-[12px]">How the server looks from Game.log (and the game's debug values when it sends them). It describes now; it predicts nothing.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3 text-[12px]">
+    {#if pc.length}
+      <section class="grid gap-1" aria-labelledby="tele-server-pc">
+        <h3 id="tele-server-pc" class="text-muted-foreground">This PC, {NET_NOTE.toLowerCase()}</h3>
+        <dl class="flex flex-wrap gap-x-5 gap-y-1">
+          {#each pc as n (n.id)}<div><dt class="text-muted-foreground">{n.label}</dt><dd class="mono">{n.text}</dd></div>{/each}
+        </dl>
+      </section>
+    {:else if perfNote}
+      <p class="text-muted-foreground">{perfNote}</p>
+    {/if}
     {#if !view}
       <p class="text-muted-foreground">Server health starts with the Game.log reader and "Missions" on.</p>
     {:else}

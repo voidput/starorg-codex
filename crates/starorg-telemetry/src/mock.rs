@@ -399,8 +399,9 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
             ],
         ),
         msg("Vehicle", &[F("state", 1, Message, "VehicleState")]),
-        // `game.debug` (GameDebugInfo): only the values the session card reads; the game sends
-        // the block only with its debug display switch on (UNVERIFIED: never seen in a frame).
+        // `game.debug` (GameDebugInfo): only the values the session card and the client perf
+        // line read; the game sends the block only with its debug display switch on
+        // (UNVERIFIED: never seen in a frame).
         msg(
             "NetworkStats",
             &[
@@ -412,8 +413,12 @@ pub fn file_descriptor_protos() -> Vec<FileDescriptorProto> {
         msg(
             "GameDebugInfo",
             &[
+                F("fps", 1, Float, ""),
+                F("frame_time_ms", 2, Float, ""),
+                F("gpu_ms", 5, Float, ""),
                 F("network", 7, Message, "NetworkStats"),
                 F("server", 8, Message, "ServerPerformance"),
+                F("shard_id", 10, Str, ""),
             ],
         ),
         msg("GameFrame", &[F("debug", 5, Message, "GameDebugInfo")]),
@@ -773,6 +778,15 @@ pub fn frame(schema: &Schema, t: f64, state: &MockState) -> DynamicMessage {
     set(&mut m, "game.debug.network.ping_ms", f(48.0));
     set(&mut m, "game.debug.network.packet_loss_percent", f(0.2));
     set(&mut m, "game.debug.server.fps", f(28.5));
+    // The player's own game (displayinfo): a plainly synthetic shard id.
+    set(&mut m, "game.debug.fps", f(60.0 + 2.0 * s(t / 5.0)));
+    set(&mut m, "game.debug.frame_time_ms", f(16.5));
+    set(&mut m, "game.debug.gpu_ms", f(11.25));
+    set(
+        &mut m,
+        "game.debug.shard_id",
+        Value::String("mock_use1b_0_001".into()),
+    );
     m
 }
 

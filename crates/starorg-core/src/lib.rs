@@ -82,4 +82,8 @@ pub mod validate;
 /// 17 = a stock value that is only `~mission(...)` placeholders (the game fills it in at run
 /// time, e.g. `Local_description`) is left as stock: no title tags, MISSION DETAILS or other
 /// text on it (blank Local mission titles and objectives in game).
-pub const OUTPUT_VERSION: u32 = 17;
+/// 18 = every faction's reputation in MISSION DETAILS: one `Reputation (Faction):` line per
+/// faction a contract pays (guild before company), on-success losses as `Reputation loss
+/// (Faction):`, one `Failure (Faction):` line each when several lose; the `[N Rep]` title tag
+/// shows the largest gain of any faction.
+pub const OUTPUT_VERSION: u32 = 18;

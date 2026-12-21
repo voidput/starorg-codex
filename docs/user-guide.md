@@ -129,6 +129,12 @@ data** button. A dataset that could not be read is named there and in Activity.
   - A giver's intro contracts (offered once, before its regular ones) get the same sections,
     and their item rewards count for the `Reward:` line of WHERE TO GET.
     The faction's in-game name follows `Reputation` when the game data has one.
+  - A contract that changes reputation with several factions gets one line each: a guild-hall
+    contract shows the guild and the company (`Reputation (<guild>): 150` then
+    `Reputation (<company>): 175`), guilds first. Reputation a contract takes from a
+    rival faction when you complete it reads `Reputation loss (Faction): 190,500`, after the
+    gains. The `[N Rep]` title tag stays one short tag and shows the largest gain of any
+    faction. A contract that pays one faction keeps exactly the tag and line it had.
   - `Systems: Stanton, Pyro, Nyx` lists the systems when the contracts with this description are
     offered in more than one (a single contract offered in two systems gets it too). A shared
     description also gets `Shared text: shown on 9 contracts (Very Easy, Easy, Medium)`, so you
@@ -402,7 +408,7 @@ each layer comes from.
   completion awards it), **From a pool** (every completion awards one blueprint of a pool it is
   in; *1 of N*) and **By chance** (only some completions, or some variants of the mission),
   with the chance per run when the game data gives it. Each mission shows its in-game title
-  (or its contract record when it has none), the faction it pays reputation with, the star
+  (or its contract record when it has none), every faction it changes reputation with and by how much (guild first, a rival's loss last), the star
   system when the game data names one, the type (Chain, Once only), the standing it requires,
   and the in-game MISSION DETAILS odds with the pool size. A pool mission also says how many of
   the blueprints the mission awards are still new to you (*3 of the 5 blueprints this mission
@@ -828,12 +834,18 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
 
 **Turning it on** (Settings -> Advanced -> Experimental -> Live telemetry):
 
-1. Choose **Metrics** (or **Metrics + actions**) under **Live telemetry** for a 5.0 channel. The app adds one line to that channel's
-   `USER.cfg`, `server.game.telemetry.enabled = 1`, and keeps every other line as it is. If
-   the file already has another value there (`= 0`), it asks before replacing it; your line
-   comes back when you choose **Off**. Choosing Off takes the line out again (unless you changed
-   it since), the same way the language line works. Only one channel carries the lines: picking
-   another **Channel** moves them there and takes them out of the one before.
+1. Choose **Metrics** (or **Metrics + actions**) under **Live telemetry** for a 5.0 channel. The app adds two lines to that channel's
+   `USER.cfg`, `server.game.telemetry.enabled = 1` and
+   `server.game.telemetry.debug.displayinfo = 1` (the second adds your own fps, frame time,
+   GPU time and shard to the game's frames), and keeps every other line as it is. If the file
+   already has another value for the first line (`= 0`), it asks before replacing it; your line
+   comes back when you choose **Off**. Your own value for the displayinfo line is never
+   replaced. Choosing Off takes the lines out again (unless you changed them since), the same
+   way the language line works. Only one channel carries the lines: picking another
+   **Channel** moves them there and takes them out of the one before. USER.cfg is only changed
+   when you change something here; the game reads it at start, so restart the game after a
+   change. Turned on before the app wrote the displayinfo line? Settings shows it as
+   **Not there** with **Add it**. The app never writes a passphrase line.
 2. **Port**: the port the game should use (default 50051, 1024 to 65535).
 3. **Launcher setup**: the game also reads two environment variables from the RSI Launcher,
    `GRPC_CLIENT_SERVER_ENABLED=1` and `GRPC_CLIENT_SERVER_PORT=<port>`. The app never changes
@@ -870,7 +882,8 @@ In a seat that does not get the pilot's instruments it reads speed and quantum f
 Each tab lists its own **Not active** rows. What the panels show:
 
 - the **Cockpit**, always there. Before the first frame it says what it waits for, with
-  three steps: the **USER.cfg line** (with **Open Settings** when it is missing), **Game
+  three steps: the **USER.cfg line** (with **Open Settings** when it is missing, or while
+  waiting for the game when only the optional displayinfo line is), **Game
   running** and **Spawned**. On foot it shows a warning band, health and oxygen large, heart
   rate, body temperature and gravity, and where you are (with Game.log events on). Away from
   the PU (the game closed, the main menu or a loading screen) it says so, for how long, the
@@ -928,13 +941,20 @@ the layout of the game's service from that channel's `Bin64/StarCitizen.exe` (a 
 and keeps it in the cache folder (Settings -> Storage and help, *Live telemetry schemas*); nothing of
 the game is shipped with the app.
 
-**Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a second line,
+**This PC** (Session tab, Server card; with Game.log events or Missions off, one line on the
+Now tab instead): with the displayinfo line in `USER.cfg` and the game restarted, your own fps,
+frame time and GPU time, and the shard when Game.log events are off.
+These values are not yet confirmed against a real game frame; each shows only when the game
+sends it. When frames come without them, the card says whether the game still needs a restart
+or the line is missing.
+
+**Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a third line,
 `server.game.telemetry.trigger.actions.enabled = 1`, and lets the Actions panel press inputs
 in the game for you: only the ones the game itself lists as triggerable (lights, landing
 gear, shield power, ping...), with **Hold** for the holdable ones. A press is sent at
 once; self destruct, eject, emergency exit and power off ask every time. The app
 also refuses a second press of the same action within a second. With **Metrics** only, the list is
-shown but every button is disabled, and the second line is taken out of every channel's
+shown but every button is disabled, and that line is taken out of every channel's
 `USER.cfg`.
 
 **Record sessions and replay**: a switch of its own under Settings -> Advanced -> Experimental -> Live
@@ -1076,7 +1096,8 @@ The open contracts also carry two things worked out on each look, never saved:
   not named is shown on its own row.
 - **Details and rewards.** From the channel's game data (once Apply or Preview changes has read it):
   the personal cooldown and respawn time, the CrimeStat range that may take it, the standing it
-  asks for, the reputation it pays, once-only, systems, and the blueprints it can award with
+  asks for, the reputation it changes with each faction (guild first, a rival's loss last, as in
+  the mission text), once-only, systems, and the blueprints it can award with
   how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
   contract time limits yet, so only the tracked contract has an end time.
 

@@ -1798,7 +1798,7 @@ export interface BlueprintMission {
   record: string;
   /** Contract generator record short name (an Explorer search finds it). */
   generator: string;
-  /** Faction reputation records its success rewards pay, first seen first. */
+  /** Faction reputation records its success rewards pay, guilds first, then by record. */
   factions: string[];
   /** Those factions readable (one per `factions` entry): the game's name, else the record in words. */
   reputation: string[];
@@ -1812,6 +1812,18 @@ export interface BlueprintMission {
   contracts: number;
   /** When the first of its contracts was added; null = not known. */
   added: AddedIn | null;
+  /** Every reputation change on success, one per faction in the MISSION DETAILS order: gains (guilds first), then losses with rival factions. */
+  rep_changes: BlueprintRepChange[];
+}
+
+/** One faction's reputation change on a mission's success, over its contracts. */
+export interface BlueprintRepChange {
+  /** Faction reputation record (`factionreputation_x`), lower case. */
+  faction: string;
+  /** Readable: the game's name, else the record in words. */
+  name: string;
+  /** Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`. */
+  amount: string;
 }
 
 /** How sure one blueprint is from one mission: a sure pool of just it, a sure pool of several, or by chance (some variants only included). */

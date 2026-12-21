@@ -562,6 +562,16 @@ fn earn(channel: &str) -> HashMap<String, Vec<Earn<Mission>>> {
         "factionreputation_lawful_synthetic_security",
         Some("@syn_faction_security"),
     ));
+    // Career-board style: a guild paid next to the company (a larger amount on this tier)
+    // and a rival faction's loss on success.
+    hard.reputation.push(ReputationReward {
+        amount: 300.0,
+        ..rep("factionreputation_guild_synthetic_mercenary", None)
+    });
+    hard.reputation.push(ReputationReward {
+        amount: -900.0,
+        ..rep("factionreputation_unlawful_synthetic_rival", None)
+    });
     hard.systems = vec!["Pyro".into()];
     let mut salvage = contract(
         "SYN_Salvage",

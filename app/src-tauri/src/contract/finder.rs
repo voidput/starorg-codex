@@ -65,6 +65,15 @@ fn mission(m: finder::Mission, fs: &FirstSeen) -> BlueprintMission {
         kinds: m.kinds,
         requires: m.requires,
         contracts: m.contracts,
+        rep_changes: m
+            .rep_changes
+            .into_iter()
+            .map(|r| BlueprintRepChange {
+                faction: r.faction,
+                name: r.name,
+                amount: r.amount,
+            })
+            .collect(),
     }
 }
 
