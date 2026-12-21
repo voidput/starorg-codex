@@ -9,9 +9,11 @@
 //!    prebuilt_dumps`) and keeps the last good copy in its cache folder ([`index_path`]).
 //!    Another schema is ignored quietly; a malformed file is refused and the old copy kept.
 //! 2. **Local tracking** ([`Local`], [`local_path`]): the first build in which this install
-//!    saw each id, written when the app reads a build's game data. The first build recorded
-//!    for a kind is its baseline: everything in it is only "at or before" that build, never
-//!    "added in" it. Never sent anywhere.
+//!    saw each id, written when the app reads a build's game data. Builds are ordered by
+//!    version, not by when they were read. Every channel read before any channel's build
+//!    changes is a baseline: everything in it is only "at or before" that build, never "added
+//!    in" it; so is an id whose oldest build has no older build read before it. Never sent
+//!    anywhere.
 //!
 //! The index wins when it has the id, else the local record, else nothing is known (a newer
 //! build than the index, or the index off). Nothing here touches the network: the transport
@@ -36,6 +38,8 @@ pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_BUILDS: usize = 2_000;
 /// Most ids per kind, in the index and in the local file.
 pub const MAX_IDS: usize = 200_000;
+/// Most builds (build and channel) the local file keeps; past it new builds are not noted.
+pub const MAX_LOCAL_BUILDS: usize = 1_000;
 /// The local tracking file, in the data folder.
 pub const LOCAL_FILE: &str = "first-seen-local.json";
 /// Largest local file read.
@@ -82,7 +86,7 @@ pub struct AddedIn {
     /// The short game version for the headline (`5.0`). With `at_or_before`, the version it
     /// was there in or before.
     pub version: String,
-    /// The first build it was seen in (`5.0.203.55743`).
+    /// The first build it was seen in (`5.0.100.1`).
     pub build: String,
     /// Already in the oldest build known: only "`version` or earlier" is known.
     pub at_or_before: bool,
@@ -90,7 +94,8 @@ pub struct AddedIn {
     pub live: Option<String>,
     /// Not on a LIVE build yet (only on PTU and other test channels so far).
     pub ptu_only: bool,
-    /// Gone since: the first build without it.
+    /// Gone since: the first build without it, or `after <build>` (its last build) when the
+    /// builds after that one were not published for this kind.
     pub removed: Option<String>,
     /// Builds before `build` were not published for this kind: it may date from this one on.
     pub earlier: Option<String>,
@@ -281,16 +286,24 @@ impl Index {
         None
     }
 
-    fn added(&self, kind: Kind, id: &str) -> Option<(usize, AddedIn)> {
+    fn added(&self, kind: Kind, id: &str) -> Option<Ranked<usize>> {
         let t = self.kinds.get(&kind)?;
         let e = *t.entries.get(&id.to_ascii_lowercase())?;
-        let at_or_before = e.first == t.baseline;
-        let version = self.headline(e.first, at_or_before)?;
-        let next_kind_build = |after: usize| t.builds.iter().copied().find(|&b| b > after);
-        let removed = e.last.map(|l| match next_kind_build(l) {
-            Some(b) => self.builds[b].build.clone(),
-            None => format!("after {}", self.builds[l].build),
-        });
+        let baseline = e.first == t.baseline;
+        // A first build without a trustworthy version (an old `1.x` tag) that is not the
+        // baseline still answers from the index: "`<next real version>` or earlier".
+        let (version, at_or_before) = match self.headline(e.first, baseline) {
+            Some(v) => (v, baseline),
+            None => (self.headline(e.first, true)?, true),
+        };
+        // The first build without it is named only when it is the next build of all; across
+        // builds not published for this kind it went somewhere after its last sighting.
+        let removed = e
+            .last
+            .map(|l| match t.builds.iter().copied().find(|&b| b > l) {
+                Some(b) if b == l + 1 => self.builds[b].build.clone(),
+                _ => format!("after {}", self.builds[l].build),
+            });
         // Builds between the kind's previous build and the first sighting that were not
         // published for this kind: the id may date from the first of them.
         let earlier = (!at_or_before)
@@ -301,33 +314,79 @@ impl Index {
                     .map(|b| self.builds[b].build.clone())
             })
             .flatten();
-        Some((
-            e.first,
-            AddedIn {
+        let channel_known =
+            |r: std::ops::Range<usize>| self.builds[r].iter().all(|b| b.channel.is_some());
+        // The first LIVE build is said only when every build from the first sighting up to it
+        // has a channel: older builds have none, so one of them may have been LIVE already.
+        // Never for "or earlier" ones (it was there before the oldest build known).
+        let live = e
+            .live
+            .filter(|&l| !at_or_before && channel_known(e.first..l));
+        // PTU only: no build it was in is marked LIVE, and every one of them has a channel.
+        let present_to = e.last.map_or(self.builds.len(), |l| l + 1);
+        let ptu_only = e.live.is_none() && channel_known(e.first..present_to);
+        Some(Ranked {
+            first: e.first,
+            live,
+            last: e.last,
+            added: AddedIn {
                 version,
                 build: self.builds[e.first].build.clone(),
                 at_or_before,
-                live: e.live.map(|l| self.builds[l].build.clone()),
-                ptu_only: e.live.is_none(),
+                live: live.map(|l| self.builds[l].build.clone()),
+                ptu_only,
                 removed,
                 earlier,
                 origin: Origin::Index,
             },
-        ))
+        })
     }
+}
+
+/// One id's [`AddedIn`] with the order of its first, first LIVE and last builds (`K`: an index
+/// into the index's builds, or a local build's version order), for merging several ids.
+#[derive(Debug, Clone)]
+struct Ranked<K> {
+    first: K,
+    live: Option<K>,
+    /// Last build it was in, when gone since.
+    last: Option<K>,
+    added: AddedIn,
+}
+
+/// Several ids (one mission's contracts) as one: the headline (version, first build, "or
+/// earlier", gap) of the earliest; the earliest first LIVE build of any; PTU only when all are;
+/// removed only when all are, as of the last to go.
+fn merge<K: Ord + Copy>(v: Vec<Ranked<K>>) -> Option<AddedIn> {
+    let head = v.iter().min_by_key(|r| (r.first, !r.added.at_or_before))?;
+    let mut a = head.added.clone();
+    a.live = v
+        .iter()
+        .filter_map(|r| Some((r.live?, &r.added.live)))
+        .min_by_key(|(k, _)| *k)
+        .and_then(|(_, l)| l.clone());
+    a.ptu_only = v.iter().all(|r| r.added.ptu_only);
+    a.removed = if v.iter().all(|r| r.added.removed.is_some()) {
+        v.iter()
+            .max_by_key(|r| r.last)
+            .and_then(|r| r.added.removed.clone())
+    } else {
+        None
+    };
+    Some(a)
 }
 
 // ------------------------------------------------------------------------------------------
 // Local tracking
 // ------------------------------------------------------------------------------------------
 
-/// Schema of [`Local`].
-pub const LOCAL_SCHEMA: u32 = 1;
+/// Schema of [`Local`] (2: builds ordered by version, several baseline builds).
+pub const LOCAL_SCHEMA: u32 = 2;
 
 /// One build this install read, in the order first read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalBuild {
-    /// `Data.Version` (`5.0.205.33738`).
+    /// `Data.Version` (`5.0.100.1`).
     pub build: String,
     /// Short version from the branch (`5.0`), when known.
     #[serde(default)]
@@ -336,15 +395,45 @@ pub struct LocalBuild {
     pub channel: String,
 }
 
-/// One id: the build it was first seen in and the first LIVE one (indices into
-/// [`Local::builds`]).
+/// Version order of a local build: its short version, then the build's own numbers after the
+/// first two (an old `1.0.191.5` of branch 4.10 is a 4.10 build before `4.10.197.x`). `None`:
+/// no version known, so it is older or newer than nothing.
+type LocalOrder = (u32, u32, u64, u64);
+
+impl LocalBuild {
+    fn order(&self) -> Option<LocalOrder> {
+        let v = self
+            .version
+            .clone()
+            .or_else(|| short_version(&self.build))?;
+        let mut v = v.split('.');
+        let major = v.next()?.parse().ok()?;
+        let minor = v.next()?.parse().ok()?;
+        let mut n = self
+            .build
+            .split('.')
+            .skip(2)
+            .map(|x| x.parse::<u64>().unwrap_or(0));
+        Some((major, minor, n.next().unwrap_or(0), n.next().unwrap_or(0)))
+    }
+}
+
+/// One id: the oldest build (in version order) it was seen in and the oldest LIVE one
+/// (indices into [`Local::builds`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalSeen(pub u32, pub Option<u32>);
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalKind {
-    /// The first build recorded for the kind: its ids are only "at or before" it.
-    pub baseline: u32,
+    /// Builds read before any channel's build changed (the first run, and every channel met
+    /// before an update): their ids are only "at or before" them.
+    pub baseline: Vec<u32>,
+    /// A channel's build has changed since the first read: a channel met from now on is no
+    /// baseline.
+    #[serde(default)]
+    pub settled: bool,
+    /// Every build read for the kind, in the order first read.
+    pub read: Vec<u32>,
     pub ids: BTreeMap<String, LocalSeen>,
 }
 
@@ -379,15 +468,26 @@ impl Local {
 
     fn consistent(&self) -> bool {
         let n = self.builds.len() as u32;
-        self.kinds.values().all(|k| {
-            k.baseline < n
-                && k.ids.len() <= MAX_IDS
-                && k.ids.values().all(|s| s.0 < n && s.1.is_none_or(|l| l < n))
-        })
+        self.builds.len() <= MAX_LOCAL_BUILDS
+            && self.kinds.values().all(|k| {
+                k.baseline.iter().chain(&k.read).all(|&b| b < n)
+                    && k.ids.len() <= MAX_IDS
+                    && k.ids.values().all(|s| s.0 < n && s.1.is_none_or(|l| l < n))
+            })
     }
 
-    /// Note the ids of `kind` in `build`. The first build recorded for a kind is its
-    /// baseline. `true` when anything changed (then save it).
+    fn order(&self, b: u32) -> Option<LocalOrder> {
+        self.builds.get(b as usize)?.order()
+    }
+
+    /// `a` is an older build than `b` (both with a known version).
+    fn older(&self, a: u32, b: u32) -> bool {
+        matches!((self.order(a), self.order(b)), (Some(x), Some(y)) if x < y)
+    }
+
+    /// Note the ids of `kind` in `build`. Every channel read before any channel's build
+    /// changes is a baseline; an id keeps the oldest build (by version, not by when it was
+    /// read) it was seen in. `true` when anything changed (then save it).
     pub fn record<'a>(
         &mut self,
         kind: Kind,
@@ -405,20 +505,26 @@ impl Local {
             .position(|x| x.build == build.build && x.channel == build.channel)
         {
             Some(i) => i as u32,
-            None => {
+            None if self.builds.len() < MAX_LOCAL_BUILDS => {
                 self.builds.push(build.clone());
                 changed = true;
                 (self.builds.len() - 1) as u32
             }
+            None => return false,
         };
         let live = is_live(&build.channel).then_some(b);
-        let k = self.kinds.entry(kind).or_insert_with(|| {
-            changed = true;
-            LocalKind {
-                baseline: b,
-                ids: BTreeMap::new(),
+        let mut k = self.kinds.remove(&kind).unwrap_or_default();
+        if !k.read.contains(&b) {
+            let same_channel = |r: &u32| self.builds[*r as usize].channel == build.channel;
+            if k.read.iter().any(same_channel) {
+                k.settled = true;
             }
-        });
+            if !k.settled {
+                k.baseline.push(b);
+            }
+            k.read.push(b);
+            changed = true;
+        }
         for id in ids {
             if !plain_id(id) {
                 continue;
@@ -427,7 +533,11 @@ impl Local {
             let room = k.ids.len() < MAX_IDS;
             match k.ids.get_mut(&id) {
                 Some(s) => {
-                    if s.1.is_none() && live.is_some() {
+                    if self.older(b, s.0) {
+                        s.0 = b;
+                        changed = true;
+                    }
+                    if live.is_some() && s.1.is_none_or(|l| self.older(b, l)) && s.1 != live {
                         s.1 = live;
                         changed = true;
                     }
@@ -439,24 +549,31 @@ impl Local {
                 None => {}
             }
         }
+        self.kinds.insert(kind, k);
         changed
     }
 
-    fn added(&self, kind: Kind, id: &str) -> Option<(u32, AddedIn)> {
+    fn added(&self, kind: Kind, id: &str) -> Option<Ranked<(Option<LocalOrder>, u32)>> {
         let k = self.kinds.get(&kind)?;
         let s = *k.ids.get(&id.to_ascii_lowercase())?;
         let b = self.builds.get(s.0 as usize)?;
         let version = b.version.clone().or_else(|| short_version(&b.build))?;
-        let at_or_before = s.0 == k.baseline;
-        // Not on LIVE yet only when a LIVE build was read after it and lacked it.
+        // "Added in" only when an older build of the kind was read (and so lacked it) and its
+        // first build is no baseline; else only "at or before".
+        let at_or_before = k.baseline.contains(&s.0) || !k.read.iter().any(|&r| self.older(r, s.0));
+        // Not on LIVE yet only when a LIVE build no older than it was read and lacked it.
         let ptu_only = s.1.is_none()
             && !at_or_before
-            && self.builds[s.0 as usize + 1..]
-                .iter()
-                .any(|x| is_live(&x.channel));
-        Some((
-            s.0,
-            AddedIn {
+            && k.read.iter().any(|&r| {
+                is_live(&self.builds[r as usize].channel)
+                    && matches!((self.order(r), b.order()), (Some(x), Some(y)) if x >= y)
+            });
+        let key = |i: u32| (self.order(i), i);
+        Some(Ranked {
+            first: key(s.0),
+            live: s.1.map(key),
+            last: None,
+            added: AddedIn {
                 version,
                 build: b.build.clone(),
                 at_or_before,
@@ -469,7 +586,7 @@ impl Local {
                 earlier: None,
                 origin: Origin::Local,
             },
-        ))
+        })
     }
 }
 
@@ -487,32 +604,34 @@ pub struct FirstSeen {
 impl FirstSeen {
     /// The index wins when it has the id, else the local record, else `None`.
     pub fn added(&self, kind: Kind, id: &str) -> Option<AddedIn> {
-        if let Some((_, a)) = self.index.as_ref().and_then(|i| i.added(kind, id)) {
-            return Some(a);
+        if let Some(r) = self.index.as_ref().and_then(|i| i.added(kind, id)) {
+            return Some(r.added);
         }
-        self.local.added(kind, id).map(|(_, a)| a)
+        self.local.added(kind, id).map(|r| r.added)
     }
 
-    /// The earliest of several ids (the contracts of one mission): over the index when it has
-    /// any of them, else over the local record.
+    /// Several ids as one (the contracts of one mission, see [`merge`]): over the index when
+    /// it has any of them, else over the local record.
     pub fn earliest<'a>(
         &self,
         kind: Kind,
         ids: impl IntoIterator<Item = &'a str> + Clone,
     ) -> Option<AddedIn> {
         if let Some(ix) = &self.index
-            && let Some((_, a)) = ids
-                .clone()
-                .into_iter()
-                .filter_map(|id| ix.added(kind, id))
-                .min_by_key(|(i, a)| (*i, !a.at_or_before))
+            && let Some(a) = merge(
+                ids.clone()
+                    .into_iter()
+                    .filter_map(|id| ix.added(kind, id))
+                    .collect(),
+            )
         {
             return Some(a);
         }
-        ids.into_iter()
-            .filter_map(|id| self.local.added(kind, id))
-            .min_by_key(|(i, a)| (*i, !a.at_or_before))
-            .map(|(_, a)| a)
+        merge(
+            ids.into_iter()
+                .filter_map(|id| self.local.added(kind, id))
+                .collect(),
+        )
     }
 }
 
@@ -551,15 +670,19 @@ pub fn cached_index(dirs: &AppDirs) -> Option<Index> {
 struct Checked {
     at: u64,
     ok: bool,
+    /// The try stored a copy (another schema answers `ok` without one).
+    #[serde(default)]
+    stored: bool,
 }
 
-/// Whether the index should be asked for again at `now` (unix seconds): a day after a good
-/// answer, an hour after a failed one, at once when never asked or the copy is missing.
+/// Whether the index should be asked for again at `now` (unix seconds): a day after an answer
+/// (a good copy or another schema), an hour after a failed try, at once when never asked or
+/// the copy stored last time is gone.
 pub fn due(dirs: &AppDirs, now: u64) -> bool {
     let c: Option<Checked> = fsutil::read_json(&checked_path(dirs)).ok().flatten();
     match c {
         None => true,
-        Some(c) if c.ok && !index_path(dirs).is_file() => true,
+        Some(c) if c.stored && !index_path(dirs).is_file() => true,
         Some(c) => {
             let wait = if c.ok { REFRESH_SECS } else { RETRY_SECS };
             now < c.at || now - c.at >= wait
@@ -597,6 +720,7 @@ pub fn refresh(dirs: &AppDirs, t: &dyn IndexTransport, now: u64) -> Result<Refre
         &Checked {
             at: now,
             ok: res.is_ok(),
+            stored: matches!(res, Ok(Refreshed::Stored { .. })),
         },
     );
     res
