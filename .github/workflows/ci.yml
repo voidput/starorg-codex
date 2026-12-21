@@ -67,6 +67,15 @@ jobs:
         run: |
           cargo clippy --all-targets --locked --features relay -- -D warnings
           cargo test --locked --features relay --lib relay
+      # LAN view (app/src-tauri/src/lan.rs, docs/plans/specs/telemetry-lan-view.md): not in any
+      # shipped build yet (the `lan` feature is not in `default`). This keeps the build that turns
+      # it on clean and its tests green.
+      - name: LAN view feature
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        working-directory: app/src-tauri
+        run: |
+          cargo clippy --all-targets --locked --features lan -- -D warnings
+          cargo test --locked --features lan --lib lan
       # Microsoft Store flavour (docs/windows.md): no release check, no updater, "Updates come
       # from the Microsoft Store". Built by release.yml's store job for the .msix.
       - name: Store flavour
@@ -135,11 +144,12 @@ jobs:
           cargo check --release --locked -p starorg-cli --target x86_64-unknown-linux-musl
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through
       # dev-dependencies; a release build of the CLI or the app must never carry them.
+      # The same for starorg-lan's `test-loopback` (a LAN view server on 127.0.0.1, tests only).
       - name: No test hooks in release builds
         run: |
           for p in starorg-cli starorg-codex-app; do
-            if cargo tree -p "$p" --locked -e normal,features --prefix none | grep -q 'test-hooks'; then
-              echo "::error::$p enables a test-hooks feature in its normal dependency tree"
+            if cargo tree -p "$p" --locked -e normal,features --prefix none | grep -qE 'test-hooks|test-loopback'; then
+              echo "::error::$p enables a test-hooks or test-loopback feature in its normal dependency tree"
               exit 1
             fi
           done

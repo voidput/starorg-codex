@@ -191,10 +191,6 @@ impl Sessions {
     pub fn clear(&mut self) {
         self.map.clear();
     }
-
-    pub fn len(&self) -> usize {
-        self.map.len()
-    }
 }
 
 /// Failures per address.

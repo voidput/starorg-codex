@@ -80,9 +80,11 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
     ]
 }
 
+/// A build without the `lan` feature, as every shipped one.
 #[test]
+#[cfg(not(feature = "lan"))]
 fn not_available_in_this_build_on_the_mock() {
-    assert!(!crate::lan::LAN_AVAILABLE, "no shipped build has LAN view");
+    const { assert!(!crate::lan::LAN_AVAILABLE, "no shipped build has LAN view") };
     let b = MockBackend::default();
     let s = b.lan_status().unwrap();
     assert_eq!(s, LanStatus::unavailable());
@@ -146,6 +148,7 @@ fn configure_checks_the_port_and_address_and_waits_for_telemetry() {
 
 /// [`super::tests::ipc_on`] on the default mock (no LAN view in this build).
 #[test]
+#[cfg(not(feature = "lan"))]
 fn lan_over_ipc_without_lan_view() {
     let v = super::tests::ipc_on(MockBackend::default(), "lan_status", json!({})).unwrap();
     assert_eq!(v["available"], json!(false));
