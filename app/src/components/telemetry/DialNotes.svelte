@@ -1,0 +1,70 @@
+<script lang="ts">
+  /**
+   * Under the waiting hero: where the page dials and why, the launcher port variable, what the
+   * game's Game.log says, and (when the game refused the passphrase, or one is held) a
+   * password field for the passphrase the game shows under Options > Comms. Text only. The
+   * typed value goes to the app once and the field is emptied; the app keeps it in memory
+   * until Stop and never shows it again (`docs/plans/specs/telemetry-port-discovery.md`).
+   */
+  import { Button } from '@/components/ui/button';
+  import { Input } from '@/components/ui/input';
+  import { telemetryApi } from '@/lib/contract/telemetry';
+  import { toContractError } from '@/lib/contract/client';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { dialLines } from '@/lib/telemetry';
+
+  const d = $derived(telemetry.status?.discovery ?? null);
+  const lines = $derived(dialLines(d));
+  const refused = $derived(telemetry.link.state === 'passphrase_refused');
+  const showEntry = $derived(refused || !!d?.typed);
+  let draft = $state('');
+  let error = $state<string | null>(null);
+  let busy = $state(false);
+
+  // A new link state: read the dialling facts again (they change with it). Primitive dependency.
+  const linkState = $derived(telemetry.link.state);
+  $effect(() => {
+    if (linkState === 'disabled') return;
+    void telemetry.load();
+  });
+
+  async function send(value: string | null) {
+    busy = true;
+    error = null;
+    try {
+      await telemetryApi.passphrase(value);
+      await telemetry.load();
+    } catch (e) {
+      error = toContractError(e).message;
+    } finally {
+      // Never kept in the page.
+      draft = '';
+      busy = false;
+    }
+  }
+</script>
+
+{#if lines.length || d?.external_warning || showEntry}
+  <div class="grid max-w-prose gap-1 text-[12px]">
+    {#if d?.external_warning}<p class="text-warning font-medium" role="alert">{d.external_warning}</p>{/if}
+    {#each lines as l, i (i)}
+      <p class="text-muted-foreground">{l}</p>
+    {/each}
+    {#if showEntry}
+      <form
+        class="mt-1 flex flex-wrap items-center gap-2"
+        onsubmit={(e) => {
+          e.preventDefault();
+          if (draft.trim()) void send(draft);
+        }}
+      >
+        <label class="sr-only" for="tele-passphrase">Telemetry passphrase</label>
+        <Input id="tele-passphrase" type="password" class="mono h-7 w-56 text-[12px]" bind:value={draft} placeholder={d?.typed ? 'Typed one held; type to replace' : 'Passphrase from Options > Comms'} spellcheck={false} autocomplete="off" aria-describedby="tele-passphrase-hint" />
+        <Button type="submit" variant="outline" size="sm" disabled={busy || !draft.trim()}>Use</Button>
+        {#if d?.typed}<Button type="button" variant="ghost" size="sm" disabled={busy} onclick={() => send(null)}>Forget</Button>{/if}
+      </form>
+      <p id="tele-passphrase-hint" class="text-muted-foreground">Kept in memory for this app session only, never saved or shown; Stop forgets it.</p>
+      {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+    {/if}
+  </div>
+{/if}

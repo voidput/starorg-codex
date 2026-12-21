@@ -72,6 +72,7 @@
     linkView,
     pagePhase,
     parseTab,
+    passphraseHelp,
     rowsForTab,
     sectionPlan,
     statusHero,
@@ -170,7 +171,9 @@
   const hasFrame = $derived(!!frame);
   const inShip = $derived(!!frame?.snapshot.ship);
   const inReplay = $derived(!!replay);
-  const linkReason = $derived(telemetry.link.state === 'unreachable' || telemetry.link.state === 'no_schema' ? telemetry.link.reason : undefined);
+  const linkReason = $derived(
+    telemetry.link.state === 'unreachable' || telemetry.link.state === 'no_schema' ? telemetry.link.reason : telemetry.link.state === 'passphrase_refused' ? passphraseHelp(telemetry.link.tried) : undefined,
+  );
   const lineState = $derived(target?.telemetry_line.state ?? null);
   const phase = $derived(pagePhase({ link: telemetry.link, running, starting: telemetry.starting, replay: inReplay, hasFrame, inShip }));
   const hero = $derived(statusHero(phase, lineState, linkReason));

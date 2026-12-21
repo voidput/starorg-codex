@@ -9,7 +9,7 @@
  */
 import type { ContextMode, CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryActor, TelemetryCountermeasures, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryLamp, TelemetryLampLevel, TelemetryPlace, TelemetryQuantum, TelemetryQuantumState, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
 import type { StatusTone } from './format';
-import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone } from './contract/telemetry';
+import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone, TelemetryDiscovery } from './contract/telemetry';
 
 /** The Live telemetry screen's and its Settings section's privacy line (docs/privacy.md). */
 export const TELEMETRY_LOCAL = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. Nothing leaves this PC.";
@@ -237,7 +237,9 @@ export function linkView(l: LinkStatus, streaming: boolean): { tone: StatusTone;
     case 'connecting':
       return { tone: 'info', label: 'Connecting', detail: 'Looking for the game on this computer…' };
     case 'game_not_running':
-      return { tone: 'muted', label: 'Game not running', detail: 'Nothing answers on the port yet. Start the game with the launcher set up as in Settings; this retries by itself.' };
+      return { tone: 'muted', label: 'Game not running', detail: "Nothing answers on the game's telemetry port yet. Start the game with the USER.cfg line set; this retries by itself." };
+    case 'passphrase_refused':
+      return { tone: 'warning', label: 'Passphrase refused', detail: passphraseHelp(l.tried) };
     case 'unreachable':
       return { tone: 'warning', label: 'Unreachable', detail: `${l.reason}. Retrying.` };
     case 'no_schema':
@@ -275,7 +277,28 @@ export function contextWord(c: TelemetryContext | null, connected: boolean): { w
 // ---- Page layout: phase, status hero, warnings, cards or rows ------------------------------
 
 /** What the Live screen shows as a whole, from the link and the frame. */
-export type PagePhase = 'starting' | 'stopped' | 'waiting' | 'connecting' | 'unreachable' | 'no_schema' | 'no_frames' | 'replay_loading' | 'on_foot' | 'in_ship';
+export type PagePhase = 'starting' | 'stopped' | 'waiting' | 'connecting' | 'refused' | 'unreachable' | 'no_schema' | 'no_frames' | 'replay_loading' | 'on_foot' | 'in_ship';
+
+/**
+ * What to do when the game refuses the passphrase: the sources tried by name only (never a
+ * value, a length or a fragment), where the player finds it in the game, and the manual entry.
+ */
+export function passphraseHelp(tried: readonly string[] | null | undefined): string {
+  const names = Array.isArray(tried) ? tried.filter(Boolean) : [];
+  const what = names.length ? `Tried: ${names.join(', ')}.` : 'No passphrase was found in USER.cfg or the game profile.';
+  return `The game is running and refused the telemetry passphrase. ${what} The game shows it under Options > Comms: type it below (kept in memory until you stop). Restarting the game also saves it to the game profile, which this page reads by itself.`;
+}
+
+/** The small waiting diagnostics: where the page dials and why, the launcher variable, what Game.log says. Text only; never a passphrase. */
+export function dialLines(d: TelemetryDiscovery | null | undefined): string[] {
+  if (!d) return [];
+  const out: string[] = [];
+  if (d.dialling) out.push(`Dialling ${d.dialling}${d.dialling_from ? ` (${d.dialling_from})` : ''}.`);
+  if (d.launcher_var) out.push(d.launcher_var);
+  for (const n of Array.isArray(d.notes) ? d.notes : []) out.push(n);
+  for (const u of Array.isArray(d.unusable) ? d.unusable : []) out.push(`Passphrase in ${u}`);
+  return out;
+}
 
 /**
  * The page phase: a frame wins while it is live (a replay, or the link connected), then replay,
@@ -293,6 +316,8 @@ export function pagePhase(s: { link: LinkStatus; running: boolean; starting: boo
       return 'connecting';
     case 'game_not_running':
       return 'waiting';
+    case 'passphrase_refused':
+      return 'refused';
     case 'unreachable':
       return 'unreachable';
     case 'no_schema':
@@ -328,8 +353,10 @@ export function statusHero(phase: PagePhase, lineState: CvarState | null, reason
   if (phase === 'on_foot' || phase === 'in_ship') return null;
   if (phase === 'replay_loading') return { tone: 'info', title: 'Loading the recording', detail: '', action: null, steps: [] };
   const connected = phase === 'no_frames';
+  // A refusal is an answer: the game runs and read the USER.cfg line.
+  const answered = connected || phase === 'refused';
   const lineMissing = lineState !== null && lineState !== 'set';
-  const line: HeroStep = connected
+  const line: HeroStep = answered
     ? { id: 'line', label: 'USER.cfg line', text: lineState === 'set' ? 'set' : 'working', state: 'done' }
     : lineState === null
       ? { id: 'line', label: 'USER.cfg line', text: 'not known', state: 'todo' }
@@ -337,7 +364,7 @@ export function statusHero(phase: PagePhase, lineState: CvarState | null, reason
         ? { id: 'line', label: 'USER.cfg line', text: 'set', state: 'done' }
         : { id: 'line', label: 'USER.cfg line', text: 'missing', state: 'problem' };
   const gameNow = phase === 'connecting' || phase === 'unreachable' || (phase === 'waiting' && !lineMissing);
-  const game: HeroStep = connected
+  const game: HeroStep = answered
     ? { id: 'game', label: 'Game running', text: 'running', state: 'done' }
     : { id: 'game', label: 'Game running', text: 'not yet', state: gameNow ? 'now' : 'todo' };
   const spawn: HeroStep = { id: 'spawn', label: 'Spawned', text: 'not yet', state: connected ? 'now' : 'todo' };
@@ -352,6 +379,8 @@ export function statusHero(phase: PagePhase, lineState: CvarState | null, reason
         : { tone: 'muted', title: 'Waiting for the game', detail: 'Start Star Citizen. This page connects by itself.', action: null, steps };
     case 'connecting':
       return { tone: 'info', title: 'Looking for the game', detail: 'On this computer only.', action: null, steps };
+    case 'refused':
+      return { tone: 'warning', title: 'The game refused the passphrase', detail: why, action: null, steps };
     case 'unreachable':
       return { tone: 'warning', title: 'Cannot reach the game', detail: why ? `${why}. Retrying.` : 'Retrying.', action: null, steps };
     case 'no_schema':
