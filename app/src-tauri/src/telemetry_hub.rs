@@ -363,6 +363,11 @@ pub fn log_event_parts(ev: &LogEvent) -> (String, Map<String, Value>) {
         Some(EventData::CorpseItems { count }) => {
             f.insert("count".into(), Value::from(*count));
         }
+        // The station as `text` (sc-telemetry's own field name for it).
+        Some(EventData::RefineryDone { count, station }) => {
+            f.insert("count".into(), Value::from(*count));
+            f.insert("text".into(), Value::from(station.clone()));
+        }
         // Package C's typed fields are for the session card only: the bridge's events stay as
         // they were.
         Some(EventData::Respawned { .. })
