@@ -69,7 +69,7 @@ So no new silent write path is added:
   telemetry line set and the displayinfo line missing); it re-sends the saved switches, which
   adds the line. On the Live telemetry screen, the "Waiting for the game" hero names the
   missing line with its existing Settings button (before the game starts, when adding it still
-  counts). A toast after adding: "Restart the game: it reads the displayinfo line at start."
+  counts). That hint is optional: it never hides the "game closed" away card (`awayShown`). A toast after adding: "Restart the game: it reads the displayinfo line at start."
   The Settings box says "The game reads USER.cfg at start: restart it after a change."
 - The CLI has no telemetry, doctor or status output that lists these lines (it only reads the
   language line), so there is nothing to add there.
@@ -91,17 +91,19 @@ or less is "no value", never shown as 0.
   `Snapshot.perf`, `None` without the block. TS twin `TelemetryPerf` and `snapshotFromRaw`'s
   `perfOf`, compared with the Rust snapshot on the regenerated samples. The synthetic schema
   and mock frame carry the four fields (shard `mock_use1b_0_001`).
-- Shown on the Session tab's Server card as "This PC" (Your fps, Frame time, GPU time; never
-  labelled server fps), above the Missions-only content, so it shows whenever the card does.
-  The card renders only with Missions on (unchanged): a compact line elsewhere is left to the
-  page work running in parallel, to avoid touching the same components.
+- Shown as "This PC" (Your fps, Frame time, GPU time; never labelled server fps) on the
+  Session tab's Server card, which renders only with Game.log events and Missions on. Without
+  that card (Metrics only, or Missions off) the Now tab shows the same values, or the missing
+  note, as one compact line (`ThisPcLine`, `perfLineShown`), so the line the app writes is
+  visible for every user. A value that rounds to 0 is no value; below 1 fps keeps a decimal.
 - Held 30 s after the last frame that had the block (the game may send `game` on some frames
   only; the UI gets at most 10 frames a second), timed by frame arrival, dropped on a new
   stream.
 - **Shard precedence:** Game.log's shard (`GameLogView.session.shard`) wins; the frame's
-  shard shows only when Game.log names none (Game.log events off). The frame's shard id stays
-  in memory: it is never written to a file by this change (the shard history file keeps what
-  it kept before: Game.log's shard name and the 12-hex node hash).
+  shard shows only when Game.log names none (Game.log events off, which the Now tab line
+  covers). The app's own files never take the frame's shard id (the shard history file keeps
+  what it kept before: Game.log's shard name and the 12-hex node hash). Raw frames do carry
+  it, so with Record sessions on a recording holds it, and the localhost bridge serves it.
 - When frames come but carry no `game.debug`, the card says so in one line: "show after the
   next game start" when the line is in USER.cfg, "need the displayinfo line ... then restart
   the game" when it is not, nothing when the user set their own value.
@@ -116,9 +118,11 @@ the game profile's `GameTelemetryPassphrase` (what the game itself saved), then
 `authorization` header (marked sensitive); `Passphrase`'s `Debug` prints `Passphrase(..)`
 (pinned by a test). Audit: no log, error, status or diagnostics path prints it; the USER.cfg
 line states the app reports cover the managed lines only. New test: a USER.cfg with a
-passphrase line never shows its value in a configure result or status. Note: the reference
-copy `<hash>.before.cfg` the app keeps in its own data folder is the whole file as it was, as
-it has always been for the language line.
+passphrase line never shows its value in a configure result or status. The reference copy
+`<hash>.before.cfg` the app keeps in its own data folder (made on the first write of any
+managed line, kept after Off) is the file as it was except a passphrase line, which
+`usercfg::reference_text` replaces by a comment naming the cvar (language line and telemetry
+lines alike; test `reference_copy_never_keeps_the_passphrase`).
 
 ## Tests
 

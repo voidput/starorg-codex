@@ -923,8 +923,9 @@ the layout of the game's service from that channel's `Bin64/StarCitizen.exe` (a 
 and keeps it in the cache folder (Settings -> Storage and help, *Live telemetry schemas*); nothing of
 the game is shipped with the app.
 
-**This PC** (Session tab, Server card): with the displayinfo line in `USER.cfg` and the game
-restarted, your own fps, frame time and GPU time, and the shard when Game.log events are off.
+**This PC** (Session tab, Server card; with Game.log events or Missions off, one line on the
+Now tab instead): with the displayinfo line in `USER.cfg` and the game restarted, your own fps,
+frame time and GPU time, and the shard when Game.log events are off.
 These values are not yet confirmed against a real game frame; each shows only when the game
 sends it. When frames come without them, the card says whether the game still needs a restart
 or the line is missing.
