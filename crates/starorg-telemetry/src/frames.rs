@@ -73,7 +73,7 @@ impl ClientPerf {
     /// From a frame's `game.debug`; `None` without that block.
     pub fn of(f: &Value) -> Option<Self> {
         let d = get(f, &["game", "debug"]).filter(|v| v.is_object())?;
-        let pos = |k: &str| num(d, &[k]).filter(|x| *x > 0.0).map(|x| round_to(x, 1));
+        let pos = |k: &str| num(d, &[k]).map(|x| round_to(x, 1)).filter(|x| *x > 0.0);
         let shard_id = folded(d, &["shard_id"], 64);
         Some(Self {
             fps: pos("fps"),
@@ -756,6 +756,10 @@ mod tests {
         assert!(!p.any());
         let f = json!({"game": {"debug": {"fps": "60"}}});
         assert_eq!(Snapshot::from_json(&f).perf.unwrap().fps, None);
+        // A value that rounds to 0 is no value either (never shown as 0).
+        let f = json!({"game": {"debug": {"fps": 0.04, "frame_time_ms": 0.3}}});
+        let p = Snapshot::from_json(&f).perf.unwrap();
+        assert_eq!((p.fps, p.frame_time_ms), (None, Some(0.3)));
         // From the mock frame (the synthetic schema has the fields).
         let s = mock::schema();
         let j = json::to_json(&mock::frame(&s, 0.0, &mock::MockState::default()));
