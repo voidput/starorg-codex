@@ -106,6 +106,9 @@ fn router(senders: Senders) -> Router {
             |_| json!({"actions": ["v_example_a"], "n": 1}),
         )
         .get("/api/boom", |_| panic!("synthetic handler failure"))
+        .get("/", |_| {
+            Reply::html(200, "<!doctype html><title>t</title><p>synthetic</p>")
+        })
         .get("/api/query", |req| {
             Reply::text(200, &req.query_param("client").unwrap_or_default())
         })
@@ -698,4 +701,64 @@ fn stream_cap_and_refusal() {
     let a = get(port, "/events?refuse=1");
     assert_eq!(a.status, 409);
     assert_eq!(s.open_streams(), 0);
+}
+
+#[test]
+fn html_reply_is_locked_down() {
+    let r = Reply::html(200, "<p>x</p>");
+    assert_eq!(r.status(), 200);
+    assert_eq!(
+        r.get_header("content-type"),
+        Some("text/html; charset=utf-8")
+    );
+    let csp = r.get_header("content-security-policy").unwrap();
+    assert!(csp.starts_with("default-src 'none'"), "{csp}");
+    assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
+    assert_eq!(r.get_header("x-frame-options"), Some("DENY"));
+    assert_eq!(r.get_header("referrer-policy"), Some("no-referrer"));
+    assert_eq!(
+        r.get_header("cross-origin-resource-policy"),
+        Some("same-origin")
+    );
+    let wire = String::from_utf8(r.encode()).unwrap();
+    assert!(wire.contains("X-Content-Type-Options: nosniff\r\n"));
+    assert!(wire.contains("Cache-Control: no-store\r\n"));
+    assert!(wire.ends_with("<p>x</p>"));
+}
+
+#[test]
+fn html_page_is_served_and_still_guarded() {
+    let (s, _) = start(config());
+    let port = s.port();
+    let a = get(port, "/");
+    assert_eq!(a.status, 200);
+    assert_eq!(
+        a.header("content-type").as_deref(),
+        Some("text/html; charset=utf-8")
+    );
+    assert!(a.header("content-security-policy").is_some());
+    assert_eq!(
+        a.header("x-content-type-options").as_deref(),
+        Some("nosniff")
+    );
+    // The address typed in a browser bar passes; another site's link or a rebinding name does not.
+    assert_eq!(get_with(port, "/", "Sec-Fetch-Site: none\r\n").status, 200);
+    assert_eq!(
+        get_with(port, "/", "Sec-Fetch-Site: cross-site\r\n").status,
+        403
+    );
+    let raw = format!("GET / HTTP/1.1\r\nHost: rebind.example:{port}\r\n\r\n");
+    assert_eq!(send_raw(port, raw.as_bytes()).status, 403);
+    let a = get_with(port, "/", "Origin: http://rebind.example\r\n");
+    assert_eq!(a.status, 403);
+}
+
+#[test]
+fn routes_lists_every_route_with_its_method() {
+    let r = router(Arc::default());
+    let routes = r.routes();
+    assert!(routes.contains(&("GET", "/api/snapshot".to_string())));
+    assert!(routes.contains(&("POST", "/api/echo".to_string())));
+    assert!(routes.contains(&("GET", "/events".to_string())));
+    assert!(routes.contains(&("GET", "/".to_string())));
 }

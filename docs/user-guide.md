@@ -850,7 +850,7 @@ the game's own log file on this PC. Nothing leaves this PC."
 
 **Each part is its own choice, off by default**, and turning one on never turns on another:
 
-| Choice (Settings -> Advanced -> Experimental -> Live telemetry) | What it adds |
+| Choice (Settings -> Live telemetry) | What it adds |
 |---|---|
 | **Off** / **Metrics** / **Metrics + actions** | the screen itself; actions also press game inputs ([below](#live-telemetry)) |
 | **Record sessions** | a file per stream, for replay |
@@ -860,9 +860,12 @@ the game's own log file on this PC. Nothing leaves this PC."
 | **Missions** (under it) | the Missions panel (open contracts, cooldowns, farming, recent runs), the Session tab's This session and Server cards, and Mission stats; the ended contracts are saved to a mission history |
 | **Notifications**: Off / In app / In app + sound | toasts, tones and spoken callouts |
 
-The last six sit under **More from Live telemetry** and **Notifications** once Metrics is on.
+The four after the mode sit under **More from Live telemetry** (Settings -> Live telemetry ->
+Data and recording) once Metrics is on; **Notifications** has its own section, **Alerts and
+sounds**. The ones you change while playing are on the Live telemetry page too, under
+**Telemetry settings** ([below](#telemetry-settings-on-the-live-telemetry-page)).
 
-**Turning it on** (Settings -> Advanced -> Experimental -> Live telemetry):
+**Turning it on** (Settings -> Live telemetry -> Connection):
 
 1. Choose **Metrics** (or **Metrics + actions**) under **Live telemetry** for a 5.0 channel. The app adds two lines to that channel's
    `USER.cfg`, `server.game.telemetry.enabled = 1` and
@@ -1022,8 +1025,8 @@ also refuses a second press of the same action within a second. With **Metrics**
 shown but every button is disabled, and that line is taken out of every channel's
 `USER.cfg`.
 
-**Record sessions and replay**: a switch of its own under Settings -> Advanced -> Experimental -> Live
-telemetry, off by default (choosing Metrics never turns it on). While it is on, each stream
+**Record sessions and replay**: a switch of its own under Settings -> Live telemetry -> Data and
+recording, off by default (choosing Metrics never turns it on). While it is on, each stream
 is saved from its first frame, 4 frames a second, to a file in the app's data folder
 (`telemetry/recordings/`, *Live telemetry recordings* in Settings -> Storage and help): at most 20
 files and 256 MB in all, 64 MB each, the oldest go first. The **Recordings** panel lists
@@ -1298,6 +1301,24 @@ ended. Arena Commander matches and seat time are not counted yet.
 (level and score, for the OpenDeck server key); nothing else of the missions
 ([bridge](telemetry-bridge.md)).
 
+### Telemetry settings on the Live telemetry page
+
+**Telemetry settings** in the page's status strip opens the few settings you change while
+playing, beside the cockpit (docked on a wide window, over the page on a narrow one; Esc or the
+X closes it, and it closes the Relay settings drawer when it opens, and the other way round):
+
+- **Notifications**: Off, In app or In app + sound.
+- With sound: **Mute**, **Critical alerts only**, the **Volume**, and a link to every alert
+  sound in Settings.
+- **Telemetry bridge**: **Serve telemetry to programs on this PC** and **Allow key presses from
+  the bridge**, with the same warnings as in Settings, and a link to choose the dangerous
+  actions there.
+- **All telemetry settings** opens Settings -> Live telemetry.
+
+They are the same settings as in Settings, saved the same way: a change in one place shows in
+the other. The Live telemetry mode and the channel are not there, because they change
+`USER.cfg`.
+
 ### Telemetry display (second screen)
 
 **Open telemetry display** (on the Live telemetry page, beside Start and Stop) opens a second,
@@ -1357,7 +1378,7 @@ the X or a click beside it closes it). The drawer starts with the connection sta
 still missing, then three numbered steps, **Join** (link or address, room, password, your name),
 **Sign in** and **What is sent**, each ticked when done, and ends with **Start sharing** (grey
 until nothing is missing) or **Stop sharing**. Stopping keeps your sign-in and choices; **Sign
-out** removes the sign-in. Settings → Advanced → Experimental only has a button that takes you there.
+out** removes the sign-in. Settings → Live telemetry → Relay only has a button that takes you there.
 
 **Set up relay sharing** at the top of that panel walks you through it in five steps. Once an
 address and room are saved it reads **Change relay setup**.
@@ -1419,12 +1440,12 @@ How a join link reaches the app:
 ### Telemetry bridge
 
 **Off by default.** The telemetry bridge lets other programs on this PC read your live
-telemetry, for example Stream Deck keys (the OpenDeck plugin for sc-telemetry) or the Edge
-Dash plugin. It does what sc-telemetry's own bridge does for those plugins, so the two should not
-run on the same port.
+telemetry, for example Stream Deck keys or a dashboard. Another program that serves the same
+routes should not run on the same port.
 
-Turn it on under Settings → Advanced → Experimental → **Telemetry bridge** with **Serve telemetry to
-programs on this PC**. Your choice and the port are kept for the next start. It works only
+Turn it on under Settings → Live telemetry → **Bridge** with **Serve telemetry to
+programs on this PC** (or with the same switch under **Telemetry settings** on the Live
+telemetry page). Your choice and the port are kept for the next start. It works only
 while Live telemetry is on, for the channel set up for it; the Live telemetry screen does not
 need to be open.
 
@@ -1455,7 +1476,9 @@ Activity notes when the bridge starts, stops or cannot start, and each key press
 asks for (the action, and whether it was done or refused); never a read. After one refused
 key press, the next refused ones for 10 seconds are counted into a single line. While the
 bridge is on, the game stream keeps running with the Live telemetry screen closed, so relay
-sharing, alerts and shard history keep running too when their own switches are on. The routes
+sharing, alerts and shard history keep running too when their own switches are on. Opening
+`http://127.0.0.1:8765/` in a browser shows a short page that says what the bridge is and lists
+the routes programs use; it shows no data and runs no script. The routes
 it serves, and the sc-telemetry ones it does not, are listed in [Telemetry
 bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-default))
 
@@ -1558,10 +1581,15 @@ sent: [privacy](privacy.md#network).
 
 ## Settings worth knowing
 
-Settings has five categories on the left, one shown at a time: **Game** (install, channels,
-**Show older channels**, launch hooks, game data), **Look and window**, **Online and privacy**
-(every download switch, StarOrg Tools, and a count of what is on), **Storage and help**
-(storage, diagnostics) and **Advanced** (Developer mode, early features, the command line).
+Settings has six categories on the left, one shown at a time: **Game** (install, channels,
+**Show older channels**, launch hooks, game data), **Live telemetry** (experimental: connection,
+data and recording, relay, alerts and sounds, bridge), **Look and window**, **Online and
+privacy** (every download switch, StarOrg Tools, and a count of what is on), **Storage and
+help** (storage, diagnostics) and **Advanced** (Developer mode, the local MCP server, the
+command line). The list is a tree: the arrow beside a category shows its sections, and a
+section takes you to it on that category's page; the section in view is marked. Which
+categories are open is kept for the next start. With the keyboard: Up and Down move, Right
+opens a category or steps into it, Left closes it or steps back up, Home and End, Enter opens.
 **Find a setting** ("/" jumps to it) searches them all and takes you to the row. Each switch has
 one sentence; the rest sits behind **Details**. Paths, ids and developer-only settings show only
 with Developer mode on (a card says how many it hides). Changes save as you make them.
@@ -1606,12 +1634,13 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   Clear, or a folder you choose).
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
   ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
-- **Local MCP server** (experimental, off): read-only game data tools for Claude Code or Claude
-  Desktop ([mcp](mcp.md)).
-- **Live telemetry** (experimental, off): your vitals, ship and shields while you play, from the
-  game's own local service, for 5.0 builds ([below](#live-telemetry)); Record sessions,
-  Read Game.log events, People, Shard history and Notifications are more choices there, each
-  off.
+- **Advanced -> Local MCP server** (experimental, off): read-only game data tools for Claude
+  Code or Claude Desktop ([mcp](mcp.md)).
+- **Live telemetry** (experimental, off; its own category): your vitals, ship and shields while
+  you play, from the game's own local service, for 5.0 builds ([below](#live-telemetry));
+  Record sessions, Read Game.log events, People, Shard history, Notifications and the bridge
+  are more choices there, each off. It shows whether Live telemetry is on or off, with its
+  switch first.
 - **Diagnostics** (Activity): a report with user names and home paths replaced, for bug reports.
 
 ## Interface size and narrow windows

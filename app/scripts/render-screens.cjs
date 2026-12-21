@@ -210,7 +210,7 @@ const shots = [
   }],
   // Alert sounds (docs/plans/specs/alert-sounds.md): the Sounds part, its lists open.
   ['settings-telemetry-sounds', 'settings', async (p) => {
-    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-cat="telemetry"]').click();
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.locator('[data-event-sounds] summary').click();
     await p.locator('[data-sound-library] summary').click();
@@ -221,7 +221,7 @@ const shots = [
     });
   }, '&telemetry=gamelog&alerts=sound'],
   ['settings-telemetry-sounds-rules', 'settings', async (p) => {
-    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-cat="telemetry"]').click();
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.getByText(/^Rules \(/).click();
     await p.locator('#snd-g_load').waitFor();
@@ -231,6 +231,38 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
     });
   }, '&telemetry=gamelog&alerts=sound'],
+  // Settings tree (docs/plans/specs/settings-tree.md): the rail, the Live telemetry branch off
+  // and on, search into the branch. Narrow chips come from the 1000x700 size.
+  ['settings-tree', 'settings', async (p) => {
+    await p.getByText('Default channel').waitFor();
+  }],
+  ['settings-tree-telemetry-off', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    await p.locator('#telemetry-on').waitFor();
+  }],
+  ['settings-tree-telemetry', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    await p.locator('[data-telemetry-sounds]').waitFor();
+    const child = p.locator('[data-node="telemetry/alerts"]:visible').first();
+    await child.click();
+    await p.waitForTimeout(400);
+  }, '&telemetry=gamelog&alerts=sound'],
+  ['settings-tree-search', 'settings', async (p) => {
+    await p.getByRole('searchbox', { name: 'Find a setting' }).fill('volume');
+    await p.getByText(/Live telemetry › Alerts and sounds/).first().waitFor();
+  }, '&telemetry=on&alerts=sound'],
+  // Live telemetry page: the quick settings drawer, and only one drawer at a time.
+  ['telemetry-quick', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Telemetry settings' }).click();
+    await p.locator('[data-quick-settings]').getByText('Volume').waitFor();
+  }, '&telemetry=on&alerts=sound'],
+  ['telemetry-quick-relay-exclusive', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Telemetry settings' }).click();
+    await p.locator('[data-quick-settings]').waitFor();
+    // Over the page (narrow) the quick drawer is modal: the relay button is reached by a click event.
+    await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
+    await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
+  }, '&telemetry=on&alerts=sound'],
   ['settings-diagnostics', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
     await p.getByRole('button', { name: 'Run doctor' }).click();
@@ -255,6 +287,8 @@ const shots = [
         page.setDefaultTimeout(8000);
         await page.addInitScript((c) => {
           localStorage.setItem('starorg:sidebar', JSON.stringify({ w: 208, collapsed: c }));
+          // Each shot starts from the default Settings tree (Game expanded).
+          localStorage.removeItem('starorg:settings-tree');
           // Each shot starts from default Strings group prefs (the context is shared).
           for (const k of Object.keys(localStorage)) if (k.startsWith('starorg.strings.')) localStorage.removeItem(k);
         }, !!collapsed);

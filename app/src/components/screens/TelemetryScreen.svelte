@@ -1,12 +1,11 @@
 <script lang="ts">
   /**
    * Live telemetry (experimental; docs/user-guide.md#live-telemetry): the game's own live data,
-   * read from its local service on 127.0.0.1 while this screen is open. After sc-telemetry's
-   * dashboard (same owner, MIT) in this app's style.
+   * read from its local service on 127.0.0.1 while this screen is open.
    *
    * Top: the status strip (channel, link or Replay badge, relay pill and the "Relay settings"
-   * button, the game context in one word, frame number, "Open telemetry display" for the second
-   * window, Start/Stop), the privacy note and one
+   * button, the game context in one word, frame number, Mute, "Telemetry settings", "Open
+   * telemetry display" for the second window, Start/Stop), the privacy note and one
    * short live line (replay, recording). Then six tabs, the last one remembered
    * (`TELEMETRY_TAB_KEY`), each with a badge when something new or alerting happened there
    * ([`tabBadges`]):
@@ -22,7 +21,10 @@
    * cockpit's key numbers in view. The tab list and the glance bar stick to the top.
    *
    * Relay settings open in a side drawer (RelayDrawer.svelte, `relay.panelOpen`): docked beside
-   * the page when it is wide (the page makes room), over it when narrow.
+   * the page when it is wide (the page makes room), over it when narrow. "Telemetry settings"
+   * opens the quick settings the same way (QuickSettingsDrawer.svelte, `telePanels.quickOpen`):
+   * notifications, sound, the bridge, and a link to all of Settings -> Live telemetry. One
+   * drawer at a time: opening one closes the other.
    *
    * Replay: a recording plays into the same panels in place of the game (a "Replay" badge and
    * its controls replace the connection and Start/Stop); "Back to live" reads the game again.
@@ -78,14 +80,28 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
+  import QuickSettingsButton from '@/components/telemetry/QuickSettingsButton.svelte';
+  import QuickSettingsDrawer from '@/components/telemetry/QuickSettingsDrawer.svelte';
+  import { telePanels } from '@/lib/stores/telePanels.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
   const uid = $props.id();
   const drawerId = `${uid}-relay`;
   const relayBtnId = `${uid}-relay-btn`;
-  /** Room the docked drawer needs on the right (px), from RelayDrawer. */
-  let reserve = $state(0);
+  const quickId = `${uid}-quick`;
+  const quickBtnId = `${uid}-quick-btn`;
+  /** Room the docked drawers need on the right (px), from RelayDrawer and QuickSettingsDrawer. */
+  let relayReserve = $state(0);
+  let quickReserve = $state(0);
+  const reserve = $derived(Math.max(relayReserve, quickReserve));
+  // One side drawer at a time: the one opened last stays.
+  $effect(() => {
+    if (relay.panelOpen) untrack(() => (telePanels.quickOpen = false));
+  });
+  $effect(() => {
+    if (telePanels.quickOpen) untrack(() => (relay.panelOpen = false));
+  });
 
   // ---- Tabs ----------------------------------------------------------------------------------
   function readTab(): TelemetryTab {
@@ -142,7 +158,7 @@
   });
   /** What the privacy note says about the relay (always `local` in a build without it). */
   const note = $derived(sharingNote(relay.status));
-  const openSettings = () => ((app.settingsSection = 'experimental'), app.go('settings'));
+  const openSettings = () => ((app.settingsSection = 'telemetry'), app.go('settings'));
 
   // Leaving the screen lets go of the stream: it stops unless the telemetry display holds it.
   onDestroy(() => void telemetry.release());
@@ -270,7 +286,7 @@
 
 {#if !st?.settings.enabled}
   <FullEmpty icon={Gauge} title="Live telemetry is off">
-    Turn it on under Settings → Advanced → Experimental. It reads the game's own local service on this computer, for 5.0 builds and newer.
+    Turn it on under Settings → Live telemetry. It reads the game's own local service on this computer, for 5.0 builds and newer.
     {#snippet actions()}<Button onclick={openSettings}>Open Settings</Button>{/snippet}
   </FullEmpty>
 {:else if offered.length === 0}
@@ -295,6 +311,7 @@
       {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
       {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
       <SoundMuteButton />
+      <QuickSettingsButton id={quickBtnId} controls={quickId} />
       <Button size="sm" variant="outline" onclick={() => void toggleDisplay()} disabled={displayBusy}>
         <MonitorUp aria-hidden="true" />
         {displayOpen ? 'Close telemetry display' : 'Open telemetry display'}
@@ -364,7 +381,7 @@
           {/if}
         {:else}
           <Empty class="rounded-xl border border-dashed">
-            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Advanced → Experimental.
+            Play time, ships, mission stats and the shard history fill in from Game.log and the live data. Turn on "Read Game.log events", then "Missions" and "Shard history", under Settings → Live telemetry.
             {#snippet action()}<Button size="sm" variant="outline" onclick={openSettings}>Open Settings</Button>{/snippet}
           </Empty>
         {/if}
@@ -389,6 +406,7 @@
     </div>
   </div>
   {#if relay.available}
-    <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve />
+    <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve={relayReserve} />
   {/if}
+  <QuickSettingsDrawer id={quickId} returnTo={quickBtnId} bind:reserve={quickReserve} />
 {/if}

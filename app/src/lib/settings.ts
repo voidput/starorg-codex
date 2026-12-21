@@ -1,26 +1,106 @@
 /**
- * Settings page model (components/screens/SettingsScreen.svelte): the five categories, the
- * searchable index of every setting and action ("Find a setting"), which category holds a
- * section id that other screens jump to (`app.settingsSection`), the live summary line under
- * each category, the "downloads on" count and the "N developer settings hidden" note.
+ * Settings page model (components/screens/SettingsScreen.svelte): the six categories as a
+ * two-level tree (each category opens one page; its children are the sections on that page,
+ * jump points in the rail), the searchable index of every setting and action ("Find a setting"),
+ * which category holds a section id that other screens jump to (`app.settingsSection`), the live
+ * summary line under each category, the "downloads on" count and the "N developer settings
+ * hidden" note. Spec: docs/plans/specs/settings-tree.md.
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-export type SettingsCat = 'game' | 'look' | 'online' | 'storage' | 'advanced';
+export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'storage' | 'advanced';
+
+/** One section of a category: a child in the rail. `anchor` is the DOM id on the page. */
+export interface SettingsChild {
+  id: string;
+  /** Also the `sec` of the index entries in it ("Category › Section" in search results). */
+  label: string;
+  anchor: string;
+  /** Scrolled to when `anchor` is not shown (a part that shows only while something is on). */
+  fallback?: string;
+  /** Only in a build with the relay (`RelayStatus.available`). */
+  relay?: boolean;
+}
 
 export interface SettingsCategory {
   id: SettingsCat;
   name: string;
   desc: string;
+  /** A badge beside the name (Live telemetry: Experimental). */
+  badge?: string;
+  children: readonly SettingsChild[];
 }
 
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
-  { id: 'game', name: 'Game', desc: 'Where StarOrg Codex writes, your channels, launch hooks and game data.' },
-  { id: 'look', name: 'Look and window', desc: 'Theme, colours, size, and how the window behaves.' },
-  { id: 'online', name: 'Online and privacy', desc: 'Everything that can reach the internet, and StarOrg Tools.' },
-  { id: 'storage', name: 'Storage and help', desc: 'What the app keeps on this PC, and tools for when something goes wrong.' },
-  { id: 'advanced', name: 'Advanced', desc: 'Developer mode, early features and the command line.' },
+  {
+    id: 'game',
+    name: 'Game',
+    desc: 'Where StarOrg Codex writes, your channels, launch hooks and game data.',
+    children: [
+      { id: 'install', label: 'Install', anchor: 'game' },
+      { id: 'hooks', label: 'Launch hooks', anchor: 'hooks' },
+      { id: 'game-data', label: 'Game data', anchor: 'game-data' },
+    ],
+  },
+  {
+    id: 'telemetry',
+    name: 'Live telemetry',
+    desc: 'Live data from the game on this PC: what is read, alerts and sounds, the relay and the bridge for programs on this PC.',
+    badge: 'Experimental',
+    children: [
+      // SLOT (PR #120): the "Remember passphrase" row (#tele-remember) belongs to Connection.
+      { id: 'connection', label: 'Connection', anchor: 'telemetry' },
+      { id: 'data', label: 'Data and recording', anchor: 'tele-more', fallback: 'telemetry' },
+      { id: 'relay', label: 'Relay', anchor: 'tele-relay', fallback: 'telemetry', relay: true },
+      { id: 'alerts', label: 'Alerts and sounds', anchor: 'telemetry-alerts', fallback: 'telemetry' },
+      { id: 'bridge', label: 'Bridge', anchor: 'telemetry-bridge' },
+      // SLOT (PR #115): { id: 'lan', label: 'LAN view', anchor: 'lan-view' }, shown only when LAN view is available.
+    ],
+  },
+  {
+    id: 'look',
+    name: 'Look and window',
+    desc: 'Theme, colours, size, and how the window behaves.',
+    children: [
+      { id: 'appearance', label: 'Appearance', anchor: 'appearance' },
+      { id: 'window', label: 'Window', anchor: 'window' },
+    ],
+  },
+  {
+    id: 'online',
+    name: 'Online and privacy',
+    desc: 'Everything that can reach the internet, and StarOrg Tools.',
+    children: [
+      { id: 'downloads', label: 'Downloads', anchor: 'network' },
+      { id: 'starorg', label: 'StarOrg Tools', anchor: 'starorg' },
+    ],
+  },
+  {
+    id: 'storage',
+    name: 'Storage and help',
+    desc: 'What the app keeps on this PC, and tools for when something goes wrong.',
+    children: [
+      { id: 'storage', label: 'Storage', anchor: 'storage' },
+      { id: 'diagnostics', label: 'Diagnostics', anchor: 'diagnostics' },
+    ],
+  },
+  {
+    id: 'advanced',
+    name: 'Advanced',
+    desc: 'Developer mode, the local MCP server and the command line.',
+    children: [
+      { id: 'dev-mode', label: 'Developer mode', anchor: 'advanced' },
+      { id: 'mcp', label: 'Local MCP server', anchor: 'experimental' },
+      { id: 'cli', label: 'Command line', anchor: 'cli' },
+    ],
+  },
 ];
+
+/** The children shown in the rail (the relay one only in a build with the relay). */
+export function visibleChildren(cat: SettingsCat, relay: boolean): readonly SettingsChild[] {
+  const c = SETTINGS_CATEGORIES.find((x) => x.id === cat);
+  return (c?.children ?? []).filter((ch) => relay || !ch.relay);
+}
 
 export function isSettingsCat(v: unknown): v is SettingsCat {
   return typeof v === 'string' && SETTINGS_CATEGORIES.some((c) => c.id === v);
@@ -54,6 +134,24 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'rescan', cat: 'game', sec: 'Install', label: 'Re-scan for installs', one: 'Looks for game installs again.', words: 'rescan find install', anchor: 'set-rescan', fallback: 'game' },
   { id: 'hooks', cat: 'game', sec: 'Launch hooks', label: 'Launch hooks', one: 'Re-apply before launch and import blueprints after you quit (LUG Helper on Linux).', words: 'prelaunch postexit sc-prelaunch.sh sc-postexit.sh install update remove script', anchor: 'hooks' },
   { id: 'data-prebuilt', cat: 'game', sec: 'Game data', label: 'Download prebuilt game data', one: 'Faster than reading Data.p4k when your exact build is published.', words: 'dumps github checksum datasets p4k network internet online privacy', anchor: 'data-prebuilt' },
+  // Live telemetry
+  { id: 'telemetry', cat: 'telemetry', sec: 'Connection', label: 'Live telemetry', one: 'Health, ship, fuel and shields while you play, read from the game on this PC.', words: 'metrics actions user.cfg port experimental off on', anchor: 'telemetry-on', fallback: 'telemetry' },
+  { id: 'tele-channel', cat: 'telemetry', sec: 'Connection', label: 'Channel and port', one: 'Which channel gets the USER.cfg lines, and the port the game is read on.', words: 'user.cfg port 2942 channel live ptu', anchor: 'tele-port', fallback: 'telemetry' },
+  { id: 'tele-fix-port', cat: 'telemetry', sec: 'Connection', label: 'Fix the port (game setup steps)', one: 'Launcher steps for when other programs hold the ports the game uses.', words: 'launcher environment variable steps copy 2942 2950', anchor: 'tele-fix-port', fallback: 'telemetry' },
+  // SLOT (PR #120): { id: 'tele-remember', cat: 'telemetry', sec: 'Connection', ..., anchor: 'tele-remember', fallback: 'telemetry' },
+  { id: 'tele-record', cat: 'telemetry', sec: 'Data and recording', label: 'Record sessions', one: 'Saves each live stream so you can replay it.', words: 'recording replay', anchor: 'tele-record', fallback: 'telemetry' },
+  { id: 'tele-gamelog', cat: 'telemetry', sec: 'Data and recording', label: 'Read Game.log events', one: 'Adds where you are, your shard, quantum travel and deaths to Live telemetry.', words: 'people shard history missions log', anchor: 'tele-gamelog', fallback: 'telemetry' },
+  { id: 'tele-people', cat: 'telemetry', sec: 'Data and recording', label: 'People', one: 'Also lists the player names Game.log mentions, in memory only.', words: 'players crew party names handles', anchor: 'tele-people', fallback: 'tele-more' },
+  { id: 'tele-sessions', cat: 'telemetry', sec: 'Data and recording', label: 'Shard history', one: 'Keeps a list of the shards you join, on this PC.', words: 'sessions server region', anchor: 'tele-sessions', fallback: 'tele-more' },
+  { id: 'tele-missions', cat: 'telemetry', sec: 'Data and recording', label: 'Missions', one: 'Follows the contracts you accept, finish or lose, for the Missions panels.', words: 'contracts earnings cooldowns stats', anchor: 'tele-missions', fallback: 'tele-more' },
+  { id: 'relay', cat: 'telemetry', sec: 'Relay', label: "Share with your team's relay", one: 'Its settings are on the Live telemetry page.', words: 'relay team share', relay: true, anchor: 'tele-relay', fallback: 'telemetry' },
+  { id: 'notifications', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules in app', anchor: 'telemetry-notifications', fallback: 'telemetry-alerts' },
+  { id: 'tele-sounds', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert sounds', one: 'What each alert plays: a tone, a spoken callout or your own file.', words: 'sound tone speech callout file display window', anchor: 'tele-sounds-h', fallback: 'telemetry-alerts' },
+  { id: 'tele-mute', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Mute alert sounds', one: 'No sound at all; toasts and the Alerts panel still show.', words: 'mute silent quiet sound', anchor: 'tele-sound-mute', fallback: 'telemetry-alerts' },
+  { id: 'tele-volume', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert volume', one: 'How loud alert sounds play on this PC.', words: 'volume loud quiet sound speech tones', anchor: 'tele-vol-volume', fallback: 'telemetry-alerts' },
+  { id: 'bridge', cat: 'telemetry', sec: 'Bridge', label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck dashboard port 8765 programs', anchor: 'telemetry-bridge' },
+  { id: 'bridge-keys', cat: 'telemetry', sec: 'Bridge', label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry screen offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
+  // SLOT (PR #115): { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', ..., dev: true, anchor: 'lan-view' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -88,43 +186,44 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'dev-mode', cat: 'advanced', sec: 'Developer mode', label: 'Developer mode', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'explorer datasets diff files developer', anchor: 'dev-mode' },
   { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
   { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
-  { id: 'mcp', cat: 'advanced', sec: 'Experimental', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token', anchor: 'mcp-server' },
-  { id: 'telemetry', cat: 'advanced', sec: 'Experimental', label: 'Live telemetry', one: 'Health, ship, fuel and shields while you play, read from the game on this PC.', words: 'metrics actions user.cfg port', anchor: 'telemetry-on', fallback: 'experimental' },
-  { id: 'notifications', cat: 'advanced', sec: 'Experimental', label: 'Live telemetry notifications', one: 'Low fuel, shields, hull and other alerts while Live telemetry is open.', words: 'alerts sound spoken callouts rules', anchor: 'telemetry-notifications', fallback: 'experimental' },
-  { id: 'tele-record', cat: 'advanced', sec: 'Experimental', label: 'Record sessions', one: 'Saves each live stream so you can replay it.', words: 'recording replay', anchor: 'tele-record', fallback: 'telemetry-on' },
-  { id: 'tele-gamelog', cat: 'advanced', sec: 'Experimental', label: 'Read Game.log events', one: 'Adds where you are, your shard, quantum travel and deaths to Live telemetry.', words: 'people shard history missions log', anchor: 'tele-gamelog', fallback: 'telemetry-on' },
-  { id: 'relay', cat: 'advanced', sec: 'Experimental', label: "Share with your team's relay", one: 'Its settings are on the Live telemetry page.', words: 'relay team share', relay: true, anchor: 'tele-relay', fallback: 'telemetry-on' },
-  { id: 'bridge', cat: 'advanced', sec: 'Experimental', label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck edge dash port 8765 key presses', anchor: 'telemetry-bridge', fallback: 'experimental' },
+  { id: 'mcp', cat: 'advanced', sec: 'Local MCP server', label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental', anchor: 'mcp-server' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
 ];
 
 /**
  * Section ids other screens ask for (`app.settingsSection = 'network'`, footer Privacy, Live
- * telemetry links), and the card ids the page renders, mapped to their category.
+ * telemetry links) that are not a child anchor or an index anchor: older ids kept so stale
+ * callers still land in the right category, and wrappers the page renders.
  */
-const SECTION_CATS: Record<string, SettingsCat> = {
-  game: 'game',
-  hooks: 'game',
-  'game-data': 'game',
-  appearance: 'look',
-  window: 'look',
-  network: 'online',
-  starorg: 'online',
-  storage: 'storage',
-  diagnostics: 'storage',
-  advanced: 'advanced',
-  experimental: 'advanced',
-  cli: 'advanced',
-  'live-telemetry': 'advanced',
-  'telemetry-on': 'advanced',
-  'telemetry-notifications': 'advanced',
-  'telemetry-bridge': 'advanced',
+const SECTION_ALIASES: Record<string, SettingsCat> = {
+  'live-telemetry': 'telemetry',
+  'telemetry-on': 'telemetry',
+  'telemetry-notifications': 'telemetry',
+  'tele-sounds-h': 'telemetry',
 };
 
 /** The category that shows this section or setting anchor; null when unknown. */
 export function categoryOfSection(id: string | null | undefined): SettingsCat | null {
   if (!id) return null;
-  return SECTION_CATS[id] ?? SETTINGS_INDEX.find((e) => e.anchor === id || e.id === id)?.cat ?? null;
+  return (
+    SETTINGS_CATEGORIES.find((c) => c.children.some((ch) => ch.anchor === id))?.id ??
+    SECTION_ALIASES[id] ??
+    SETTINGS_INDEX.find((e) => e.anchor === id || e.id === id)?.cat ??
+    null
+  );
+}
+
+/** The rail child a section anchor or index entry belongs to (`{cat, child}`), for the highlight; null when unknown. */
+export function childOfAnchor(id: string | null | undefined): { cat: SettingsCat; child: string } | null {
+  if (!id) return null;
+  for (const c of SETTINGS_CATEGORIES) {
+    const ch = c.children.find((x) => x.anchor === id);
+    if (ch) return { cat: c.id, child: ch.id };
+  }
+  const e = SETTINGS_INDEX.find((x) => x.anchor === id || x.id === id);
+  if (!e) return null;
+  const ch = SETTINGS_CATEGORIES.find((c) => c.id === e.cat)?.children.find((x) => x.label === e.sec);
+  return ch ? { cat: e.cat, child: ch.id } : null;
 }
 
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
@@ -244,6 +343,12 @@ export function advancedSummary(devMode: boolean): string {
   return devMode ? 'Developer mode on' : 'Developer mode off';
 }
 
+/** Live telemetry's line: "Off", or the mode and where the data goes ("on this PC only" or the relay host). */
+export function telemetrySummary(enabled: boolean, triggers: boolean, relayHost: string | null): string {
+  if (!enabled) return 'Off';
+  return `${triggers ? 'Metrics + actions' : 'Metrics'} · ${relayHost ? `relay sharing to ${relayHost}` : 'on this PC only'}`;
+}
+
 // Keyboard -------------------------------------------------------------------------------
 
 /** "/" focuses Find a setting unless the user is typing or a modifier is held. */
@@ -252,15 +357,92 @@ export function isFindKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; 
   return !editable && !['INPUT', 'TEXTAREA', 'SELECT'].includes((targetTag ?? '').toUpperCase());
 }
 
-/** Arrow keys in the category list: the next or previous category, wrapping. */
+/** Arrow keys over the categories alone (the narrow chip row): the next or previous category, wrapping. */
 export function stepCategory(cur: SettingsCat, key: string): SettingsCat | null {
   const ids = SETTINGS_CATEGORIES.map((c) => c.id);
   const i = ids.indexOf(cur);
-  if (key === 'ArrowDown') return ids[(i + 1) % ids.length]!;
-  if (key === 'ArrowUp') return ids[(i - 1 + ids.length) % ids.length]!;
+  if (key === 'ArrowDown' || key === 'ArrowRight') return ids[(i + 1) % ids.length]!;
+  if (key === 'ArrowUp' || key === 'ArrowLeft') return ids[(i - 1 + ids.length) % ids.length]!;
   if (key === 'Home') return ids[0]!;
   if (key === 'End') return ids[ids.length - 1]!;
   return null;
+}
+
+// The rail tree -------------------------------------------------------------------------------
+
+/** localStorage key of the expanded categories (a JSON array of category ids). */
+export const TREE_KEY = 'starorg:settings-tree';
+
+/** A rail node: a category ("game") or one of its children ("telemetry/alerts"). */
+export type TreeKey = string;
+
+export const treeKey = (cat: SettingsCat, child?: string): TreeKey => (child ? `${cat}/${child}` : cat);
+
+export function parseTreeKey(k: TreeKey): { cat: SettingsCat; child: string | null } | null {
+  const [cat, child] = k.split('/', 2);
+  return isSettingsCat(cat) ? { cat, child: child ?? null } : null;
+}
+
+/** The expanded categories saved in localStorage; junk, or no saved state, gives `fallback` alone. */
+export function parseTreeState(raw: string | null | undefined, fallback: SettingsCat): SettingsCat[] {
+  if (!raw) return [fallback];
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!Array.isArray(v)) return [fallback];
+    return [...new Set(v.filter(isSettingsCat))];
+  } catch {
+    return [fallback];
+  }
+}
+
+/** The nodes the rail shows, top to bottom: each category, then its children when it is expanded. */
+export function visibleNodes(expanded: ReadonlySet<SettingsCat> | readonly SettingsCat[], relay: boolean): TreeKey[] {
+  const open = new Set(expanded);
+  const out: TreeKey[] = [];
+  for (const c of SETTINGS_CATEGORIES) {
+    out.push(c.id);
+    if (open.has(c.id)) for (const ch of visibleChildren(c.id, relay)) out.push(treeKey(c.id, ch.id));
+  }
+  return out;
+}
+
+export type TreeStep = { focus: TreeKey } | { expand: SettingsCat } | { collapse: SettingsCat };
+
+/**
+ * A key in the rail tree (disclosure navigation): Up/Down move across the shown nodes, wrapping;
+ * Home/End to the first and last; Right expands a category, or moves into its first child; Left
+ * collapses a category, or moves from a child to its category. Null for any other key.
+ */
+export function stepTree(visible: readonly TreeKey[], cur: TreeKey, key: string): TreeStep | null {
+  const n = visible.length;
+  if (!n) return null;
+  const i = Math.max(0, visible.indexOf(cur));
+  const node = parseTreeKey(cur);
+  switch (key) {
+    case 'ArrowDown':
+      return { focus: visible[(i + 1) % n]! };
+    case 'ArrowUp':
+      return { focus: visible[(i - 1 + n) % n]! };
+    case 'Home':
+      return { focus: visible[0]! };
+    case 'End':
+      return { focus: visible[n - 1]! };
+    case 'ArrowRight': {
+      if (!node || node.child) return null;
+      const next = visible[i + 1];
+      if (next && next.startsWith(`${node.cat}/`)) return { focus: next };
+      const hasChildren = (SETTINGS_CATEGORIES.find((c) => c.id === node.cat)?.children.length ?? 0) > 0;
+      return hasChildren ? { expand: node.cat } : null;
+    }
+    case 'ArrowLeft': {
+      if (!node) return null;
+      if (node.child) return { focus: node.cat };
+      const next = visible[i + 1];
+      return next && next.startsWith(`${node.cat}/`) ? { collapse: node.cat } : null;
+    }
+    default:
+      return null;
+  }
 }
 
 // Storage ----------------------------------------------------------------------------------

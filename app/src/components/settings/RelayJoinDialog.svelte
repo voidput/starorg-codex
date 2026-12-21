@@ -53,7 +53,7 @@
         relay.panelOpen = true;
         app.go('telemetry');
       } else {
-        app.settingsSection = 'experimental';
+        app.settingsSection = 'telemetry';
         app.go('settings');
       }
     } catch (e) {

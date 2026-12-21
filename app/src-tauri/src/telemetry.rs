@@ -456,7 +456,8 @@ pub fn alert_test(
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
-            "Turn on Notifications under Settings -> Advanced -> Experimental first.".into(),
+            "Turn on Notifications under Settings -> Live telemetry -> Alerts and sounds first."
+                .into(),
         ));
     }
     if let Some(kind) = rule.strip_prefix("event:") {

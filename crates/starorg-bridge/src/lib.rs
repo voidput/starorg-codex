@@ -21,7 +21,8 @@
 //!   `Content-Type: application/json` (`415`). Refusals before a handler runs (guard, media
 //!   type, size) are reported to [`Router::on_refused`] for the app's own log.
 //! - `GET` routes answer JSON, optionally with an `ETag` and `304 Not Modified`
-//!   ([`etag_of`], [`Reply::json_etag`]).
+//!   ([`etag_of`], [`Reply::json_etag`]), or a static page the app wrote ([`Reply::html`]:
+//!   a strict `Content-Security-Policy`, no framing, no referrer).
 //! - Event-stream routes stay open: the app gets an [`SseSender`] per client to push events,
 //!   sees when the client went away ([`SseSender::is_closed`]), and ends the stream by dropping
 //!   the sender. [`BridgeServer::open_streams`] counts the clients.
@@ -36,7 +37,7 @@ mod server;
 mod sse;
 
 pub use etag::{canonical_json, etag_matches, etag_of};
-pub use reply::Reply;
+pub use reply::{HTML_CSP, Reply};
 pub use request::Request;
 pub use router::{MAX_POST_BODY, Refused, Router};
 pub use server::{BridgeError, BridgeServer, Config, OpenStreams};

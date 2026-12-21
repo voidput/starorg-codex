@@ -158,6 +158,15 @@ impl Router {
         self.add(path, Handler::Stream(Arc::new(open)))
     }
 
+    /// Every registered route as `(method, path)`, in the order they were added (event
+    /// streams are `GET`). For the app's own index page and its tests.
+    pub fn routes(&self) -> Vec<(&'static str, String)> {
+        self.routes
+            .iter()
+            .map(|(p, h)| (h.method(), p.clone()))
+            .collect()
+    }
+
     pub(crate) fn find(&self, method: &str, path: &str) -> Found<'_> {
         let mut allow: Vec<&str> = Vec::new();
         for (p, h) in &self.routes {

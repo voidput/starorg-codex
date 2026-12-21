@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlertAudioQueue, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
+import { AlertAudioQueue, NOTIFICATION_MODES, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import { migratedSounds } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
@@ -212,4 +212,12 @@ test('the mock alert engine reports what holds now, fired or not', () => {
   assert.deepEqual(e.held(), ['r'], 'held while settling, though nothing fires');
   e.evaluate([rule], { x: 0 }, 5, 5);
   assert.deepEqual(e.held(), []);
+});
+
+test('notification modes: Off, In app, In app + sound (Settings and the Live page share them)', () => {
+  assert.deepEqual(
+    NOTIFICATION_MODES.map((m) => m.id),
+    ['off', 'in_app', 'in_app_sound'],
+  );
+  for (const m of NOTIFICATION_MODES) assert.ok(m.label && m.hint, m.id);
 });

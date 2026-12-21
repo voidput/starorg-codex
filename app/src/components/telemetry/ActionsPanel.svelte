@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Live telemetry -> Actions: the inputs the game lists as triggerable, by category, with a
-   * Press (and for holdable ones a Hold) button. Disabled unless Settings > Advanced > Experimental >
+   * Press (and for holdable ones a Hold) button. Disabled unless Settings > Live telemetry >
    * "Metrics + actions" is chosen. The dangerous actions (self destruct, eject, power off...) ask
    * every time.
    *
@@ -217,7 +217,7 @@
       {#if triggersOn}
         A press acts in your game at once. Dangerous ones ask first, every time.
       {:else}
-        Pressing is off. Choose "Metrics + actions" under <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'experimental'), app.go('settings'))}>Settings → Advanced → Experimental</button> to use these buttons.
+        Pressing is off. Choose "Metrics + actions" under <button type="button" class="text-primary underline-offset-2 hover:underline" onclick={() => ((app.settingsSection = 'telemetry'), app.go('settings'))}>Settings → Live telemetry</button> to use these buttons.
       {/if}
     </Card.Description>
   </Card.Header>

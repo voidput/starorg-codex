@@ -1,5 +1,7 @@
 <script lang="ts">
   import { jumpToSection } from '@/lib/scroll';
+  import { categoryOfSection } from '@/lib/settings';
+  import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
   /**
    * App frame (spec 9.3): sidebar, header with channel switcher / status / Apply, footer bar,
    * toasts, command palette (Ctrl/Cmd+K), Alt+0..9 screen shortcuts, Ctrl+= / Ctrl+- / Ctrl+0
@@ -65,14 +67,25 @@
   function go(s: ScreenId) {
     app.go(s);
   }
+  /**
+   * A Settings section asked for by another screen: a card goes to the top with its title
+   * focused; a row inside a card (or a headerless card's section) is scrolled to, flashed and
+   * its control focused, following its fallbacks when it is not shown. False when nothing fits.
+   */
+  async function showSettingsSection(section: string): Promise<boolean> {
+    const el = document.getElementById(section);
+    if (el?.dataset.slot === 'card') return jumpToSection(section, 'instant');
+    return revealSetting(categoryOfSection(section) ?? settingsNav.cat, section);
+  }
+
   // Every navigation (sidebar, palette, Alt+n, links inside screens) moves focus to <main>, or
   // to a Settings section when one was asked for (footer Privacy -> Network settings).
   $effect(() => {
     if (app.navSeq === 0) return;
-    void tick().then(() => {
+    void tick().then(async () => {
       const section = app.settingsSection;
       app.settingsSection = null;
-      if (section && app.screen === 'settings' && jumpToSection(section, 'instant')) return;
+      if (section && app.screen === 'settings' && (await showSettingsSection(section))) return;
       main?.focus();
       main?.scrollTo({ top: 0 });
     });

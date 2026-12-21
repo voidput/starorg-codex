@@ -41,7 +41,7 @@
       {#if recordOn}
         Record sessions is on: each stream is saved here from its first frame, {list?.record_hz ?? 4} frames a second.
       {:else}
-        Record sessions is off. Turn it on under Settings → Advanced → Experimental to save your sessions and replay them here.
+        Record sessions is off. Turn it on under Settings → Live telemetry to save your sessions and replay them here.
       {/if}
       Saved on this computer only{list ? `: ${list.max_files} at most, ${sizeText(list.max_total_bytes)} in all, the oldest go first` : ''}.
     </Card.Description>
@@ -72,7 +72,7 @@
     <div class="flex flex-wrap gap-1.5">
       <Button variant="ghost" size="xs" onclick={() => void telemetry.loadRecordings()}><RefreshCw aria-hidden="true" /> Refresh</Button>
       {#if !recordOn}
-        <Button variant="ghost" size="xs" onclick={() => ((app.settingsSection = 'experimental'), app.go('settings'))}>Open Settings</Button>
+        <Button variant="ghost" size="xs" onclick={() => ((app.settingsSection = 'tele-more'), app.go('settings'))}>Open Settings</Button>
       {/if}
     </div>
   </Card.Content>
