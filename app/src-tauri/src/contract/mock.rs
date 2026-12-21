@@ -4089,14 +4089,20 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             em(m.label_em, "Salvage target:")
         ));
     }
+    // The guild and the company of the title tag, guild first; the company's affinity under
+    // its line with `rep_affinity`.
     if p.missions && m.details {
         let mut d = format!(
-            "{}\\n{} 150",
+            "{}\\n{} 100\\n{} 150",
             em(m.header_em, "MISSION DETAILS"),
-            em(m.label_em, "Reputation:")
+            em(m.label_em, "Reputation (Sample Guild):"),
+            em(m.label_em, "Reputation (Sample Company):")
         );
         if m.rep_affinity {
-            d.push_str(&format!("\\n{} 50", em(m.label_em, "Affinity:")));
+            d.push_str(&format!(
+                "\\n{} 50",
+                em(m.label_em, "Affinity (Sample Company):")
+            ));
         }
         body.push(d);
     }

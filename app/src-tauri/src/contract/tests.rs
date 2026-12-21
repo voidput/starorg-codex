@@ -2728,6 +2728,43 @@ fn preview_title_shows_bp_owned_when_it_is_on() {
     assert!(t.contains("[BP Owned]") && !t.contains("[BP]"), "{t}");
 }
 
+/// The preview's per-faction title tag and its MISSION DETAILS name the same two factions,
+/// guild first, and the affinity line sits under the company that is paid it.
+#[test]
+fn preview_rep_title_and_details_agree() {
+    let b = MockBackend::default();
+    let mut p = b.preset_profile(Preset::Recommended).unwrap();
+    let item = |p: &Profile, key: &str| {
+        b.build_preview(PreviewRequest {
+            target: live(),
+            profile: Some(p.clone()),
+            preset: None,
+            component_tag_placement: TagPlacement::Prefix,
+        })
+        .unwrap()
+        .into_iter()
+        .find(|i| i.key == key)
+        .unwrap()
+        .result
+    };
+    p.mission.title_reputation = true;
+    p.mission.title_rep_factions = true;
+    p.mission.rep_affinity = true;
+    assert!(item(&p, "mission_TitleSYN_Recovery").contains("[100 / 150 Rep]"));
+    let d = item(&p, "mission_DescSYN_Recovery");
+    assert!(
+        d.contains(
+            "Reputation (Sample Guild):</EM4> 100\\n<EM4>Reputation (Sample Company):</EM4> 150\\n\
+             <EM4>Affinity (Sample Company):</EM4> 50"
+        ),
+        "{d}"
+    );
+    p.mission.title_rep_factions = false;
+    p.mission.rep_affinity = false;
+    assert!(item(&p, "mission_TitleSYN_Recovery").contains("[150 Rep]"));
+    assert!(!item(&p, "mission_DescSYN_Recovery").contains("Affinity"));
+}
+
 #[test]
 fn starorg_pull_and_push_need_a_connection_and_respect_q22() {
     let b = MockBackend::default();

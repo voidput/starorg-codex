@@ -493,7 +493,8 @@ export function preview(p: T.Profile): T.PreviewItem[] {
   }
   if (p.missions && m.item_rewards) body.push(`${em(m.header_em, 'ITEM REWARDS')}\\n- ${em(m.reward_em, 'Sample Scrip')} ×3`);
   if (p.missions && m.spawns) body.push(`${em(m.header_em, 'SPAWNS')}\\n${em(m.label_em, 'Salvage target:')} Sample Wreck (small, light damage)`);
-  if (p.missions && m.details) body.push(`${em(m.header_em, 'MISSION DETAILS')}\\n${em(m.label_em, 'Reputation:')} 150${m.rep_affinity ? `\\n${em(m.label_em, 'Affinity:')} 50` : ''}`);
+  // The guild and the company of the title tag, guild first; the company's affinity under its line with rep_affinity.
+  if (p.missions && m.details) body.push(`${em(m.header_em, 'MISSION DETAILS')}\\n${em(m.label_em, 'Reputation (Sample Guild):')} 100\\n${em(m.label_em, 'Reputation (Sample Company):')} 150${m.rep_affinity ? `\\n${em(m.label_em, 'Affinity (Sample Company):')} 50` : ''}`);
   const out: T.PreviewItem[] = [
     { key: 'vehicle_DescSYN_Fighter', label: 'Ship description', category: 'ships', original: shipProse, result: block(shipProse, lines) },
     { key: 'item_NameSYN_Cooler_S2', label: 'Component name', category: 'components', original: name, result: tagged },
