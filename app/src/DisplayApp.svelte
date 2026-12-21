@@ -244,7 +244,7 @@
     font-weight: 400;
   }
   /* The gauges' small LOW tag, readable here. */
-  .td-root :global(.bg-low-tag) {
+  .td-root :global(.gauge-low) {
     font-size: 11.5px;
   }
 </style>

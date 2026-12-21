@@ -24,6 +24,9 @@
    * block below: a tall page (portrait window, under 860px) stacks into one column with larger
    * numbers and a taller standby block; a very wide one (1500px and up) gives the flight and
    * pilot columns more room and puts the four ship gauges in one row.
+   * `layout="strip"` (the telemetry display, a wide and short window such as 2560x720): at 1500px
+   * and up the in-ship body is four columns side by side, so it fits the height: status (ship,
+   * place, warnings, lamps, quantum), flight, ship (gauges 2x2, boost, faces), pilot and systems.
    */
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Circle from '@lucide/svelte/icons/circle';
@@ -248,20 +251,22 @@
     </div>
   {:else if frame && ship}
     <!-- In a ship. -->
-    <div class="grid gap-3 p-4">
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 class="text-[16px] font-semibold break-words">{shipName ?? 'Ship'}</h2>
-        {#if devOn && className_ && className_ !== shipName}<span class="mono text-muted-foreground text-[12px] break-all">{className_}</span>{/if}
-        {#if seat.seat}<span class="text-[12.5px] font-medium">{seat.seat}</span>{/if}
-        {#if seat.vehicle || seat.since}<span class="text-muted-foreground text-[12px]">{[seat.vehicle, seat.since].filter(Boolean).join(', ')}</span>{/if}
-        {@render whereLine()}
+    <div class="ck-body grid gap-3 p-4">
+      <div class="ck-head grid gap-3">
+        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 class="text-[16px] font-semibold break-words">{shipName ?? 'Ship'}</h2>
+          {#if devOn && className_ && className_ !== shipName}<span class="mono text-muted-foreground text-[12px] break-all">{className_}</span>{/if}
+          {#if seat.seat}<span class="text-[12.5px] font-medium">{seat.seat}</span>{/if}
+          {#if seat.vehicle || seat.since}<span class="text-muted-foreground text-[12px]">{[seat.vehicle, seat.since].filter(Boolean).join(', ')}</span>{/if}
+          {@render whereLine()}
+        </div>
+        {@render arenaLine()}
+        <WarningBand items={warn} />
+        <LampStrip lamps={ship.lamps ?? null} />
+        <QuantumStrip quantum={ship.quantum ?? null} />
       </div>
-      {@render arenaLine()}
-      <WarningBand items={warn} />
-      <LampStrip lamps={ship.lamps ?? null} />
-      <QuantumStrip quantum={ship.quantum ?? null} />
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
-        <div class="grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight">
+        <div class="ck-flight grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight">
           <div>
             <div class="text-muted-foreground text-[12px]">Speed</div>
             <div class="flex flex-wrap items-baseline gap-1.5">
@@ -313,27 +318,31 @@
           {@render vitalsRow()}
         </div>
       </div>
-      {#if sys.length}
-        <ul aria-label="Systems" class="flex flex-wrap gap-1.5">
-          {#each sys as s (s.id)}
-            <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]">
-              <span>{s.label}</span>
-              <span class={cn('mono text-[11.5px]', s.on === true ? 'text-success' : s.on === false ? 'text-muted-foreground' : 'text-muted-foreground/60')}>{s.text ?? (s.on === null ? '—' : s.on ? 'ON' : 'OFF')}</span>
-            </li>
-          {/each}
-          {#if cm?.decoy !== null && cm?.decoy !== undefined}
-            <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Decoys</span><span class="mono text-[11.5px]">{cm.decoy}</span></li>
+      {#if sys.length || powerOff !== null}
+        <div class="ck-sys grid gap-3">
+          {#if sys.length}
+            <ul aria-label="Systems" class="flex flex-wrap gap-1.5">
+              {#each sys as s (s.id)}
+                <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]">
+                  <span>{s.label}</span>
+                  <span class={cn('mono text-[11.5px]', s.on === true ? 'text-success' : s.on === false ? 'text-muted-foreground' : 'text-muted-foreground/60')}>{s.text ?? (s.on === null ? '—' : s.on ? 'ON' : 'OFF')}</span>
+                </li>
+              {/each}
+              {#if cm?.decoy !== null && cm?.decoy !== undefined}
+                <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Decoys</span><span class="mono text-[11.5px]">{cm.decoy}</span></li>
+              {/if}
+              {#if cm?.noise !== null && cm?.noise !== undefined}
+                <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Noise</span><span class="mono text-[11.5px]">{cm.noise}</span></li>
+              {/if}
+            </ul>
           {/if}
-          {#if cm?.noise !== null && cm?.noise !== undefined}
-            <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Noise</span><span class="mono text-[11.5px]">{cm.noise}</span></li>
+          {#if powerOff !== null}
+            <p class="text-[12px] break-words">
+              <span class="text-muted-foreground">Off:</span> <span class={cn(powerOff !== 'None' && 'font-medium')}>{powerOff}</span>
+              <span class="text-muted-foreground block text-[11.5px]">The game reports these as off. A ship without the part reads off too.</span>
+            </p>
           {/if}
-        </ul>
-      {/if}
-      {#if powerOff !== null}
-        <p class="text-[12px] break-words">
-          <span class="text-muted-foreground">Off:</span> <span class={cn(powerOff !== 'None' && 'font-medium')}>{powerOff}</span>
-          <span class="text-muted-foreground block text-[11.5px]">The game reports these as off. A ship without the part reads off too.</span>
-        </p>
+        </div>
       {/if}
     </div>
   {:else}
@@ -380,6 +389,53 @@
       .ck-vitals {
         grid-column: 1 / -1;
       }
+    }
+  }
+
+  /*
+   * The telemetry display's strip (wide and short): four columns in a ship. `.ck-ship` gives its
+   * three groups to the body's grid; the status block and the systems take the first and last
+   * column. The gauges stay 2x2 and a little smaller, so the block fits 480 CSS px of height.
+   */
+  @container tele (min-width: 1500px) {
+    .ck-strip .ck-body {
+      grid-template-columns: minmax(0, 1.25fr) minmax(13rem, 0.7fr) minmax(0, 1.45fr) minmax(0, 1.15fr);
+      grid-template-rows: auto 1fr;
+      column-gap: 1.25rem;
+      align-items: start;
+    }
+    .ck-strip .ck-head {
+      grid-column: 1;
+      grid-row: 1 / span 2;
+    }
+    .ck-strip .ck-ship {
+      display: contents;
+    }
+    .ck-strip .ck-flight {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+    .ck-strip .ck-shipgrp {
+      grid-column: 3;
+      grid-row: 1 / span 2;
+    }
+    .ck-strip .ck-gauges {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ck-strip .ck-pilot {
+      grid-column: 4;
+      grid-row: 1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ck-strip .ck-pilot > :nth-child(n + 3) {
+      grid-column: 1 / -1;
+    }
+    .ck-strip .ck-sys {
+      grid-column: 4;
+      grid-row: 2;
+    }
+    .ck-strip :global(.gauge-value) {
+      font-size: 24px;
     }
   }
 
