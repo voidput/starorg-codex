@@ -12,9 +12,9 @@
 //!
 //! **Managed lines.** The same rules hold for every line we own ([`ManagedLine`]): the
 //! language line ([`LANGUAGE`]) and the opt-in live telemetry lines ([`TELEMETRY`],
-//! [`TELEMETRY_TRIGGERS`], see [`crate::telemetry`]). Each line has its own ledger per real
-//! file (`data/cfg/<hash>.json` for the language, `data/cfg/<hash>.<key>.json` for the
-//! others), so undoing one never touches another. All of them share the per-file lock
+//! [`TELEMETRY_TRIGGERS`], [`TELEMETRY_DISPLAYINFO`], see [`crate::telemetry`]). Each line
+//! has its own ledger per real file (`data/cfg/<hash>.json` for the language,
+//! `data/cfg/<hash>.<key>.json` for the others), so undoing one never touches another. All of them share the per-file lock
 //! ([`lock_path`]) because they edit the same file.
 
 use crate::appdirs::AppDirs;
@@ -69,6 +69,16 @@ pub const TELEMETRY_TRIGGERS: ManagedLine = ManagedLine {
     key: Some("telemetry-triggers"),
 };
 
+/// Adds the game's own debug values (client fps, frame and GPU time, shard) to every telemetry
+/// frame. Written whenever [`TELEMETRY`] is ours too (no opt-in of its own: it only adds
+/// values to frames the user already chose to read); released with it.
+pub const TELEMETRY_DISPLAYINFO: ManagedLine = ManagedLine {
+    name: "server.game.telemetry.debug.displayinfo",
+    accepts: &["1", "true"],
+    line: "server.game.telemetry.debug.displayinfo = 1",
+    key: Some("telemetry-displayinfo"),
+};
+
 /// One physical line, split into content and ending.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Line<'a> {
@@ -110,7 +120,7 @@ pub fn language_value(line: &str) -> Option<String> {
 /// If `line` sets the cvar `name`, its value (unquoted, comment removed). `name` must be
 /// followed by `=` (spaces allowed), so `g_language_audio` is not `g_language`.
 pub fn cvar_value(line: &str, name: &str) -> Option<String> {
-    // A UTF-8 BOM before line 1 (Notepad writes one) is not part of the name.
+    // A UTF-8 byte order mark before the first line is not part of the name.
     let t = line.trim_start_matches('\u{feff}').trim_start();
     if !t.get(..name.len())?.eq_ignore_ascii_case(name) {
         return None;
@@ -503,6 +513,27 @@ pub fn reference_copy_path(dirs: &AppDirs, real: &Path) -> PathBuf {
         .join(format!("{}.before.cfg", path_hash(real)))
 }
 
+/// The cvar of the game's fixed telemetry passphrase: a secret, never kept in a copy.
+pub const PASSPHRASE_CVAR: &str = "server.game.telemetry.passphrase";
+
+/// What the reference copy keeps of `before`: the file as it was, except that the value of a
+/// [`PASSPHRASE_CVAR`] line is not kept (the line is replaced by a comment naming the cvar).
+/// Every other line and every line ending stays byte for byte.
+pub fn reference_text(before: &str) -> String {
+    let mut out = String::with_capacity(before.len());
+    for l in split_lines(before) {
+        if cvar_value(l.content, PASSPHRASE_CVAR).is_some() {
+            out.push_str("; ");
+            out.push_str(PASSPHRASE_CVAR);
+            out.push_str(" line (its value is not kept in this copy)");
+        } else {
+            out.push_str(l.content);
+        }
+        out.push_str(l.ending);
+    }
+    out
+}
+
 /// Outcome of undoing a channel's reliance on the line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -581,7 +612,12 @@ pub fn release_line(
 }
 
 /// Every line we manage; they share one file, one lock and the "we created it" fact.
-const MANAGED: [&ManagedLine; 3] = [&LANGUAGE, &TELEMETRY, &TELEMETRY_TRIGGERS];
+const MANAGED: [&ManagedLine; 4] = [
+    &LANGUAGE,
+    &TELEMETRY,
+    &TELEMETRY_TRIGGERS,
+    &TELEMETRY_DISPLAYINFO,
+];
 
 /// The file `from` created outlives `from`'s line (another managed line is still in it):
 /// pass the fact on to the ledgers still there, so whichever line goes last removes the
@@ -685,7 +721,7 @@ pub fn adopt(
             let reference_copy = if text.is_some() {
                 let p = reference_copy_path(dirs, &cfg.real);
                 if !p.exists() {
-                    fsutil::write_atomic(&p, before.as_bytes())?;
+                    fsutil::write_atomic(&p, reference_text(before).as_bytes())?;
                 }
                 Some(p)
             } else {

@@ -183,8 +183,9 @@ PC. Nothing leaves this PC."
   saves each live stream, 4 frames a second, as a JSONL file in the app's data folder
   (`telemetry/recordings/` under `%APPDATA%\StarOrg Tools\Codex\data\` or
   `~/.local/share/starorg-codex/`). A file holds what the game sent in those frames: your
-  in-game state (vitals, ship, position), the channel and the build's schema name; no account,
-  no address. At most 20 files and 256 MB in all (64 MB each); the oldest go first. Settings ->
+  in-game state (vitals, ship, position), the channel and the build's schema name, and, with
+  the displayinfo line active, the game's debug values (your fps, frame and GPU time and the
+  raw shard id); no account, no address. At most 20 files and 256 MB in all (64 MB each); the oldest go first. Settings ->
   Storage and help counts them, the Live telemetry screen lists, replays and deletes them, and turning
   the switch off ends a recording at once. They never leave the computer: share one only if you
   mean to.
@@ -203,9 +204,18 @@ PC. Nothing leaves this PC."
   that first answered as the game's service without it (or that the game named in its log).
   A typed one stays in memory until Stop or a channel change; none is ever written, logged,
   shown, sent to the relay or put in a recording.
-- Turning it on writes one line to the chosen channel's `USER.cfg`
-  (`server.game.telemetry.enabled = 1`; a second one only with "Metrics + actions" chosen) and
-  saves the switches in `config.toml`. Only that one channel carries the lines: picking another
+- Turning it on writes two lines to the chosen channel's `USER.cfg`
+  (`server.game.telemetry.enabled = 1` and `server.game.telemetry.debug.displayinfo = 1`, which
+  adds your own fps, frame and GPU time and shard to the frames; a third one,
+  `server.game.telemetry.trigger.actions.enabled = 1`, only with "Metrics + actions" chosen) and
+  saves the switches in `config.toml`. It writes them only when you change something in
+  Settings, never a passphrase line. The passphrase the game saved is read to talk to the game's
+  local service and goes nowhere else (never logged). The first time the app changes a
+  `USER.cfg` it keeps a reference copy of the file as it was (`data/cfg/<hash>.before.cfg`, it
+  stays after you turn this off); a passphrase line in it is replaced by a comment, so the copy
+  never holds the passphrase. The frame's shard id is shown, not stored by the app itself; it
+  is in a recording's frames when Record sessions is on, and the localhost bridge serves it.
+  Only that one channel carries the lines: picking another
   channel, or going back to "Metrics", takes them out of the others. Turning it off
   takes them out everywhere. That line is all the game needs; the launcher's port variable is
   optional and the app never sets it (it shows you how).

@@ -62,6 +62,10 @@ Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-
 
 - [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
 
+Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-displayinfo]] ([plain](../specs/telemetry-displayinfo.md))
+
+- [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
+
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
 - [ ] Owner: answer the spec's open questions (same faction twice: read the reputation scope; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))

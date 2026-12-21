@@ -29,7 +29,7 @@ use starorg_core::apply::Target;
 use starorg_core::config::Config;
 use starorg_core::discovery::Channel;
 use starorg_core::telemetry::{self as gate, Settings};
-use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_TRIGGERS};
+use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
 use starorg_telemetry::client::LoopbackAddr;
 use starorg_telemetry::schema::{self, CacheKey};
 use std::sync::Arc;
@@ -37,6 +37,18 @@ use std::sync::Arc;
 /// How long the owned blueprints the missions view joins are reused before they are read from
 /// disk again.
 pub const MISSION_OWNED_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A displayinfo line that could not be written or taken out, as a warning (the other lines
+/// went on; the switch is not refused for an optional line).
+fn displayinfo_warning(channel: &str, c: &gate::CfgChange) -> Option<String> {
+    match &c.displayinfo {
+        gate::LineChange::Failed { reason } => Some(format!(
+            "{channel}: USER.cfg not changed for {}: {reason}",
+            TELEMETRY_DISPLAYINFO.line
+        )),
+        _ => None,
+    }
+}
 
 impl RealBackend {
     /// The owned blueprints as Apply picks them for `data` (the channel's character setting
@@ -90,6 +102,7 @@ impl RealBackend {
                 .unwrap_or_else(|| path_text(&ch.dir.join("USER.cfg"))),
             telemetry_line: TelemetryCfgLine::of(text.as_deref(), &TELEMETRY),
             triggers_line: TelemetryCfgLine::of(text.as_deref(), &TELEMETRY_TRIGGERS),
+            displayinfo_line: TelemetryCfgLine::of(text.as_deref(), &TELEMETRY_DISPLAYINFO),
             exe_found: gate::game_exe(ch).ok().flatten().is_some(),
         }
     }
@@ -148,7 +161,7 @@ impl RealBackend {
         Ok((f, ch))
     }
 
-    /// Release both lines of every registered channel but `keep` (`<install-id>/<CHANNEL>`):
+    /// Release the lines of every registered channel but `keep` (`<install-id>/<CHANNEL>`):
     /// all of them when switching off, the others when the lines move to `keep`. Only one
     /// channel carries the lines, so neither line stays in a USER.cfg the app no longer
     /// streams from. Failures become warnings.
@@ -168,8 +181,9 @@ impl RealBackend {
                 if keep == Some(me.as_str()) {
                     continue;
                 }
-                if let Err(e) = gate::configure_user_cfg(self.dirs(), &ch.dir, &me, &off, false) {
-                    warnings.push(format!("{}: USER.cfg not changed: {e}", ch.name));
+                match gate::configure_user_cfg(self.dirs(), &ch.dir, &me, &off, false) {
+                    Ok(c) => warnings.extend(displayinfo_warning(&ch.name, &c)),
+                    Err(e) => warnings.push(format!("{}: USER.cfg not changed: {e}", ch.name)),
                 }
             }
         }
@@ -399,7 +413,7 @@ impl TelemetryBackend for RealBackend {
             ..s
         };
         gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
-        let (mut tl, mut gl) = (None, None);
+        let (mut tl, mut gl, mut dl) = (None, None, None);
         let warnings = if s.enabled {
             let Some((mut f, ch)) = target else {
                 unreachable!("refused above without a target");
@@ -429,9 +443,15 @@ impl TelemetryBackend for RealBackend {
                 TELEMETRY_TRIGGERS.line,
                 &c.triggers,
             ));
+            dl = Some(TelemetryLineChange::of(
+                TELEMETRY_DISPLAYINFO.line,
+                &c.displayinfo,
+            ));
+            let mut warnings: Vec<String> = displayinfo_warning(&ch.name, &c).into_iter().collect();
             // The lines live in the target's USER.cfg only: a changed channel must not
             // leave them (the triggers line above all) in another one.
-            self.telemetry_release_others(Some(&me))
+            warnings.extend(self.telemetry_release_others(Some(&me)));
+            warnings
         } else {
             // Off is saved first and always wins: the stream and the trigger gate read
             // `config.toml`, and a USER.cfg that cannot be changed is only a warning.
@@ -452,6 +472,11 @@ impl TelemetryBackend for RealBackend {
                             TELEMETRY_TRIGGERS.line,
                             &c.triggers,
                         ));
+                        dl = Some(TelemetryLineChange::of(
+                            TELEMETRY_DISPLAYINFO.line,
+                            &c.displayinfo,
+                        ));
+                        warnings.extend(displayinfo_warning(&ch.name, &c));
                     }
                     Err(e) => warnings.push(format!("{}: USER.cfg not changed: {e}", ch.name)),
                 }
@@ -514,6 +539,7 @@ impl TelemetryBackend for RealBackend {
             status: self.telemetry_view(),
             telemetry_line: tl,
             triggers_line: gl,
+            displayinfo_line: dl,
             warnings,
         })
     }

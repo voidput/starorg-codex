@@ -42,8 +42,13 @@ owner, MIT, Python) into StarOrg Codex as an opt-in experimental feature. User g
   channel's `USER.cfg` with the language line's ledger rules (`usercfg::adopt`, its own ledger
   `<hash>.telemetry.json`); "Metrics + actions" adds
   `server.game.telemetry.trigger.actions.enabled = 1` only on top of a telemetry line that is
-  really there. An explicit other value (`= 0`) is replaced only after the user agrees, and
-  comes back on undo. Switching off releases both lines on every registered channel.
+  really there. `server.game.telemetry.debug.displayinfo = 1` (its own ledger
+  `<hash>.telemetry-displayinfo.json`) is adopted with the telemetry line whenever that line is
+  there, never over the user's own value, and a failure on it is a warning, not an error
+  ([telemetry-displayinfo](telemetry-displayinfo.md)). An explicit other value (`= 0`) of the
+  telemetry or triggers line is replaced only after the user agrees, and comes back on undo.
+  Switching off releases all three lines on every registered channel. USER.cfg is written only
+  by a save in Settings (never at app or stream start); no passphrase line is ever written.
 - **Environment (optional since 2026-12-20).** The `USER.cfg` line is the requirement, as the
   game's own setup notes say; the game serves on its default port 2942 (2943 to 2945 when
   taken). `GRPC_CLIENT_SERVER_PORT` from the RSI Launcher's environment only fixes the port.

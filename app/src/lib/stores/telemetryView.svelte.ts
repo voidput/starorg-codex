@@ -12,6 +12,7 @@ import { untrack } from 'svelte';
 import { telemetryApi, type MissionsView, type TelemetryChannel } from '@/lib/contract/telemetry';
 import { contextWord, linkView, pagePhase, passphraseHelp, statusHero, telemetryTarget, whereText, annunciators } from '@/lib/telemetry';
 import { awayBlock, awayShown, awayView, historyCounts, historyReadKey } from '@/lib/usage';
+import { PERF_HOLD_MS, perfItems, perfMissingNote } from '@/lib/session';
 import { telemetry } from './telemetry.svelte';
 import { app } from './app.svelte';
 
@@ -66,10 +67,16 @@ export function createTelemetryView(opts: TelemetryViewOptions) {
   );
   const lineState = $derived(target?.telemetry_line.state ?? null);
   const phase = $derived(pagePhase({ link: telemetry.link, running, starting: telemetry.starting, replay: inReplay, hasFrame, inShip }));
-  const hero = $derived(statusHero(phase, lineState, linkReason));
+  const hero = $derived(statusHero(phase, lineState, linkReason, target?.displayinfo_line.state ?? null));
   const where = $derived(gamelogOn && telemetry.gamelog ? whereText(telemetry.gamelog) : null);
   const connected = $derived(!inReplay && telemetry.link.state === 'connected');
   const gameContext = $derived(contextWord(telemetry.context, connected));
+  /** This PC's game.debug values (the displayinfo line), held a while after the last frame that had them; the frame's arrival is the clock. */
+  const perfNow = $derived(telemetry.perf && frame && frame.received_ms - telemetry.perf.at < PERF_HOLD_MS ? telemetry.perf.v : null);
+  /** The note when frames come without them (needs a restart, or the line is missing). */
+  const perfNote = $derived(perfMissingNote(!!perfNow, connected && hasFrame, target?.displayinfo_line.state));
+  /** "This PC" items for the Now tab's line (Game.log's shard wins, as on the Server card). */
+  const pcItems = $derived(perfItems(perfNow, gamelogOn ? telemetry.gamelog?.session.shard : null));
   const warnings = $derived(frame ? annunciators(frame.snapshot, frame.raw, telemetry.context?.mode ?? null).length : 0);
 
   function toggle() {
@@ -267,6 +274,15 @@ export function createTelemetryView(opts: TelemetryViewOptions) {
     },
     get warnings() {
       return warnings;
+    },
+    get perfNow() {
+      return perfNow;
+    },
+    get perfNote() {
+      return perfNote;
+    },
+    get pcItems() {
+      return pcItems;
     },
     get openContracts() {
       return openContracts;

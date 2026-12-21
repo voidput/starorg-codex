@@ -7,7 +7,7 @@
  * Frames come at most 10 a second. Everything here is a cheap pure function over one frame,
  * so a panel re-renders only the numbers that changed.
  */
-import type { ContextMode, CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryActor, TelemetryCountermeasures, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryLamp, TelemetryLampLevel, TelemetryPlace, TelemetryQuantum, TelemetryQuantumState, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
+import type { ContextMode, CvarState, GameLogEvent, GameLogEventKind, GameLogPerson, GameLogView, LeftReason, LinkStatus, PersonRelation, TelemetryActor, TelemetryCountermeasures, TelemetryHistory, TelemetryContext, TelemetryJson, TelemetryLamp, TelemetryLampLevel, TelemetryPerf, TelemetryPlace, TelemetryQuantum, TelemetryQuantumState, TelemetryRecording, TelemetrySeriesKey, TelemetrySnapshot, TelemetryShip, TelemetryStint, TriggerableAction } from './contract/telemetry';
 import type { StatusTone } from './format';
 import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStates, TelemetryControlTone, TelemetryDiscovery } from './contract/telemetry';
 
@@ -177,6 +177,26 @@ function quantumOf(vs: Obj): TelemetryQuantum | null {
   };
 }
 
+/** `ptu_use1b_13248297_020` as `USE1B · 020` (the Rust `parse_shard`'s short form). */
+export function shardShort(shard: string): string {
+  const parts = shard.split('_');
+  if (parts.length < 2) return shard.toUpperCase();
+  const code = parts[1]!.toUpperCase();
+  return parts.length >= 3 ? `${code} · ${parts.at(-1)}` : code;
+}
+
+/** `game.debug` (the Rust `ClientPerf::of`): null without the block; 0 or less is no value. Not yet seen in a real frame. */
+function perfOf(raw: Obj): TelemetryPerf | null {
+  const d = at(raw, 'game.debug');
+  if (!isObj(d)) return null;
+  const pos = (k: string) => {
+    const v = numAt(d, k);
+    return v === null || roundTo(v, 1) <= 0 ? null : roundTo(v, 1);
+  };
+  const shard = foldedAt(d, 'shard_id', 64);
+  return { fps: pos('fps'), frame_time_ms: pos('frame_time_ms'), gpu_ms: pos('gpu_ms'), shard_id: shard, shard_short: shard === null ? null : shardShort(shard) };
+}
+
 /** The snapshot of a raw frame: the same rules as the Rust `Snapshot::from_json` (tests compare them on the samples). */
 export function snapshotFromRaw(raw: Obj): TelemetrySnapshot {
   const vitals = {
@@ -190,8 +210,9 @@ export function snapshotFromRaw(raw: Obj): TelemetrySnapshot {
   };
   const actor = actorOf(raw);
   const place = placeOf(raw);
+  const perf = perfOf(raw);
   const vs = at(raw, 'vehicle.state');
-  if (!isObj(vs)) return { vitals, ship: null, actor, place };
+  if (!isObj(vs)) return { vitals, ship: null, actor, place, perf };
   const faces = at(vs, 'shields.faces');
   const lights = at(vs, 'lights_enabled');
   const altitude = numAt(vs, 'flight.instruments.altitude') ?? numAt(vs, 'flight.instruments.radar_altitude');
@@ -226,7 +247,7 @@ export function snapshotFromRaw(raw: Obj): TelemetrySnapshot {
     countermeasures: countermeasuresOf(raw),
     quantum: quantumOf(vs),
   };
-  return { vitals, ship, actor, place };
+  return { vitals, ship, actor, place, perf };
 }
 
 /** The connection as a badge: tone, short label and the sentence under it. */
@@ -349,7 +370,12 @@ export interface StatusHero {
  * channel's USER.cfg telemetry line (null: not known); `reason` the link's, when it has one.
  * Once connected the line evidently works, so it shows done whatever the file says.
  */
-export function statusHero(phase: PagePhase, lineState: CvarState | null, reason?: string): StatusHero | null {
+/**
+ * The hero for the page phase. `displayinfo`: the optional displayinfo line's state; while
+ * waiting for the game with the telemetry line set, a missing one (not the user's own other
+ * value) is named with the Settings button, before the game starts and reads USER.cfg.
+ */
+export function statusHero(phase: PagePhase, lineState: CvarState | null, reason?: string, displayinfo?: CvarState | null): StatusHero | null {
   if (phase === 'on_foot' || phase === 'in_ship') return null;
   if (phase === 'replay_loading') return { tone: 'info', title: 'Loading the recording', detail: '', action: null, steps: [] };
   const connected = phase === 'no_frames';
@@ -374,9 +400,10 @@ export function statusHero(phase: PagePhase, lineState: CvarState | null, reason
     case 'starting':
       return { tone: 'info', title: "Reading the game's schema", detail: 'The first start of a build takes a few seconds.', action: null, steps };
     case 'waiting':
-      return lineMissing
-        ? { tone: 'warning', title: 'One line is missing in USER.cfg', detail: 'Add the telemetry line in Settings, then start the game.', action: 'settings', steps }
-        : { tone: 'muted', title: 'Waiting for the game', detail: 'Start Star Citizen. This page connects by itself.', action: null, steps };
+      if (lineMissing) return { tone: 'warning', title: 'One line is missing in USER.cfg', detail: 'Add the telemetry line in Settings, then start the game.', action: 'settings', steps };
+      if (displayinfo === 'missing' || displayinfo === 'no-file')
+        return { tone: 'muted', title: 'Waiting for the game', detail: 'Start Star Citizen. Optional first: add the displayinfo line in Settings for your fps and frame time (the game reads USER.cfg at start).', action: 'settings', steps };
+      return { tone: 'muted', title: 'Waiting for the game', detail: 'Start Star Citizen. This page connects by itself.', action: null, steps };
     case 'connecting':
       return { tone: 'info', title: 'Looking for the game', detail: 'On this computer only.', action: null, steps };
     case 'refused':
