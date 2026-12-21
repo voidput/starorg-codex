@@ -26,7 +26,7 @@ pub use items::{
 pub use missions::{
     Blueprint, BlueprintPool, BlueprintPoolEntry, BlueprintReward, BlueprintTier, Contract,
     CrimeStat, ItemReward, KeySource, ReputationReward, ReputationStanding, SpawnGroup,
-    SpawnOption, SpawnRole, SpawnSlot, Wait,
+    SpawnOption, SpawnRole, SpawnSlot, Wait, faction_key, is_guild_faction, rep_order,
 };
 pub use obtain::{
     ItemObtain, LootHint, MinedHint, ObtainHints, QualityHint, QualityOverride, SellHint, ShopHint,

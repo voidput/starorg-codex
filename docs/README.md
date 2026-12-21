@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-11-29
+updated: 2026-12-20
 ---
 
 # StarOrg Codex docs
@@ -43,8 +43,10 @@ updated: 2026-11-29
 - [Port sc-telemetry and its local bridge into the app](plans/specs/sc-telemetry-port.md)
 - [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
 - [Live telemetry page: more live info (ship, location, farm, session, long-term stats)](plans/specs/telemetry-xeon-port.md)
+- [Telemetry display: a second window for the Corsair Xeneon Edge](plans/specs/telemetry-display-window.md)
 - [Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks](plans/specs/telemetry-refinery-atc.md)
 - [Live telemetry: the displayinfo line and this PC's fps](plans/specs/telemetry-displayinfo.md)
+- [Mission reputation: every faction a contract changes](plans/specs/mission-rep-all-factions.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

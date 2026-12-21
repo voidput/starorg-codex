@@ -779,11 +779,25 @@ fn game_with_missions() -> (GameData, StockIni) {
         vec![reward("bp_pool_b", Some(1.0))],
     );
     let courier_b = contract("SYN_Courier_B", Some("syn_courier"), Vec::new());
-    let crate_run = contract(
+    let mut crate_run = contract(
         "SYN_Crate_Run",
         Some("syn_crate"),
         vec![reward("BP_POOL_C", Some(1.0))],
     );
+    // A career-board style contract: the company listed before the guild in the record,
+    // amounts that differ, and a rival faction's loss.
+    let amount = |mut r: crate::model::ReputationReward, a: f64| {
+        r.amount = a;
+        r
+    };
+    crate_run.reputation = vec![
+        amount(rep("factionreputation_lawful_syn_company", None), 175.0),
+        amount(
+            rep("factionreputation_guild_syn_industrial", Some("@syn_guild")),
+            150.0,
+        ),
+        amount(rep("factionreputation_unlawful_syn_rival", None), -900.0),
+    ];
     let untitled = contract("SYN_Untitled", None, vec![reward("BP_POOL_A", Some(1.0))]);
     let mut unreleased = contract(
         "SYN_Test_Only",
@@ -829,9 +843,40 @@ syn_courier=Sample Courier Run\n\
 syn_crate=Sample Crate Run\n\
 syn_test=Unreleased Test\n\
 syn_standing_trusted=Trusted\n\
-syn_faction_cds=Synthetic Salvage Corp\n",
+syn_faction_cds=Synthetic Salvage Corp\n\
+syn_guild=Synthetic Industrial Guild\n",
     );
     (gd, StockIni::parse(ini))
+}
+
+#[test]
+fn earn_lists_every_faction_a_mission_changes_guild_first_losses_last() {
+    let (gd, stock) = game_with_missions();
+    let c = catalog(&gd, &stock, None);
+    let earn = by_record(&c, "BP_CRAFT_SYN_Crate").earn.clone().unwrap();
+    let m = &earn[0].mission;
+    // Only the factions it pays are facets.
+    assert_eq!(
+        m.factions,
+        [
+            "factionreputation_guild_syn_industrial",
+            "factionreputation_lawful_syn_company"
+        ]
+    );
+    assert_eq!(m.reputation, ["Synthetic Industrial Guild", "SYN Company"]);
+    let changes: Vec<(&str, &str)> = m
+        .rep_changes
+        .iter()
+        .map(|r| (r.name.as_str(), r.amount.as_str()))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            ("Synthetic Industrial Guild", "+150"),
+            ("SYN Company", "+175"),
+            ("SYN Rival", "−900"),
+        ]
+    );
 }
 
 #[test]
@@ -865,17 +910,28 @@ fn earn_lists_the_missions_that_award_a_blueprint() {
     );
     assert_eq!(bounty.mission.record, "SYN_Bounty_Easy (+1 more)");
     assert_eq!(bounty.mission.generator, "SYN_Generator");
-    // Every faction the title pays: the game's name when the record has one.
+    // Every faction the title pays: the game's name when the record has one, in record order
+    // (no guild record here), not first-seen order.
     assert_eq!(
         bounty.mission.factions,
         [
-            "factionreputation_synthetic_cds",
-            "factionreputation_lawful_other_guild"
+            "factionreputation_lawful_other_guild",
+            "factionreputation_synthetic_cds"
         ]
     );
     assert_eq!(
         bounty.mission.reputation,
-        ["Synthetic Salvage Corp", "Other Guild"]
+        ["Other Guild", "Synthetic Salvage Corp"]
+    );
+    let changes: Vec<(&str, &str)> = bounty
+        .mission
+        .rep_changes
+        .iter()
+        .map(|r| (r.name.as_str(), r.amount.as_str()))
+        .collect();
+    assert_eq!(
+        changes,
+        [("Other Guild", "+100"), ("Synthetic Salvage Corp", "+100")]
     );
     assert_eq!(bounty.mission.systems, ["Pyro", "Stanton"]);
     assert!(bounty.mission.kinds.is_empty());

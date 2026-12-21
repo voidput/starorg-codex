@@ -126,8 +126,8 @@ export function missionList(data: Pick<BlueprintFinder, 'missions'>, rows: reado
 /** The blueprints of these missions (keys): what the Plan can select while it lists missions. */
 export const missionKeys = (list: readonly MissionEntry[]): Set<string> => new Set(list.flatMap((m) => m.awards.map((a) => a.row.key)));
 
-/** "faction · system" of a mission's list row (what it has of the two). */
-export const missionWhere = (m: BlueprintMission): string => [m.reputation[0], m.systems.length ? m.systems.join(', ') : null].filter(Boolean).join(' · ');
+/** "factions · systems" of a mission's list row (what it has of the two): every faction it pays, guild first. */
+export const missionWhere = (m: BlueprintMission): string => [m.reputation.length ? m.reputation.join(', ') : null, m.systems.length ? m.systems.join(', ') : null].filter(Boolean).join(' · ');
 
 /** The Missions list's summary with nothing selected. */
 export function missionSummary(list: readonly MissionEntry[]): { missions: number; withMissing: number; missing: number } {

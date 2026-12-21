@@ -142,6 +142,24 @@ fn probe_process(args: &[OsString]) -> Probe {
     }
 }
 
+/// The display session this process's windows run in (`Unknown` off Linux): GTK takes
+/// Wayland when `WAYLAND_DISPLAY` is set unless `GDK_BACKEND` says otherwise, as
+/// [`Probe::session`] reads it. A Wayland client cannot place its windows (crate::display).
+pub fn session_now() -> Session {
+    if !cfg!(target_os = "linux") {
+        return Session::Unknown;
+    }
+    let var = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    Probe {
+        gdk_backend: var("GDK_BACKEND"),
+        xdg_session_type: var("XDG_SESSION_TYPE"),
+        wayland_display: var("WAYLAND_DISPLAY").is_some(),
+        display: var("DISPLAY").is_some(),
+        ..Probe::default()
+    }
+    .session()
+}
+
 /// A variable we changed and what it was before (`None` = unset).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Changed {

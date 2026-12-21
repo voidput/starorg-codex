@@ -41,7 +41,7 @@
   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
     <span class="text-muted-foreground text-[12px] font-medium">{label}</span>
     {#if isLowNow}
-      <span class="border-destructive/50 text-destructive inline-flex items-center gap-1 rounded-full border px-1.5 text-[10.5px] font-semibold tracking-wide">
+      <span class="gauge-low border-destructive/50 text-destructive inline-flex items-center gap-1 rounded-full border px-1.5 text-[10.5px] font-semibold tracking-wide">
         <TriangleAlert class="size-3" aria-hidden="true" />LOW
       </span>
     {/if}

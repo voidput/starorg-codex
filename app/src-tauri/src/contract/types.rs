@@ -1958,7 +1958,7 @@ pub struct BlueprintMission {
     pub record: String,
     /// Contract generator record short name (an Explorer search finds it).
     pub generator: String,
-    /// Faction reputation records its success rewards pay, first seen first.
+    /// Faction reputation records its success rewards pay, guilds first, then by record.
     pub factions: Vec<String>,
     /// Those factions readable (one per `factions` entry): the game's name, else the record
     /// in words.
@@ -1971,6 +1971,20 @@ pub struct BlueprintMission {
     pub requires: Option<String>,
     /// Contracts with this title.
     pub contracts: u32,
+    /// Every reputation change on success, one per faction in the MISSION DETAILS order:
+    /// gains (guilds first), then losses with rival factions.
+    pub rep_changes: Vec<BlueprintRepChange>,
+}
+
+/// One faction's reputation change on a mission's success, over its contracts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintRepChange {
+    /// Faction reputation record (`factionreputation_x`), lower case.
+    pub faction: String,
+    /// Readable: the game's name, else the record in words.
+    pub name: String,
+    /// Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`.
+    pub amount: String,
 }
 
 /// How sure one blueprint is from one mission.

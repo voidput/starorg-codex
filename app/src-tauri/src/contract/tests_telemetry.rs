@@ -1143,6 +1143,9 @@ fn ts_mirror_lists_every_variant_and_command() {
         .collect();
     assert_eq!(listed, TELEMETRY_COMMAND_NAMES);
     assert!(ts.contains(&format!("TELEMETRY_EVENT = '{TELEMETRY_EVENT}'")));
+    assert!(ts.contains(&format!(
+        "TELEMETRY_STATUS_EVENT = '{TELEMETRY_STATUS_EVENT}'"
+    )));
 }
 
 #[test]
@@ -1973,4 +1976,305 @@ fn mission_cooldowns_come_from_your_own_last_run_only_with_missions_on() {
     }
     b.telemetry_stop().unwrap();
     assert_eq!(b.telemetry_mission_cooldowns().unwrap(), None);
+}
+
+// ---------------------------------------------------------------------------------------
+// Two windows, one stream (docs/plans/specs/telemetry-display-window.md)
+// ---------------------------------------------------------------------------------------
+
+type MockWindow = tauri::WebviewWindow<tauri::test::MockRuntime>;
+
+/// The app on `b` with the main window and a telemetry display, and every
+/// `telemetry-status` event's sender.
+fn two_windows(
+    b: MockBackend,
+) -> (
+    tauri::App<tauri::test::MockRuntime>,
+    MockWindow,
+    MockWindow,
+    std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+) {
+    use tauri::Listener;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    let app = crate::builder(
+        mock_builder(),
+        crate::commands::DiscoveryConfig::default(),
+        super::BackendState::new(b),
+    )
+    .build(mock_context(noop_assets()))
+    .unwrap();
+    let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let display = tauri::WebviewWindowBuilder::new(&app, "telemetry-display", Default::default())
+        .build()
+        .unwrap();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    app.listen_any(TELEMETRY_STATUS_EVENT, move |e| {
+        let ev: TelemetryStatusEvent = serde_json::from_str(e.payload()).unwrap();
+        log.lock().unwrap().push(ev.from);
+    });
+    (app, main, display, seen)
+}
+
+/// A command invoked from window `w`.
+fn invoke(w: &MockWindow, cmd: &str, body: Value) -> Value {
+    use tauri::test::{INVOKE_KEY, get_ipc_response};
+    get_ipc_response(
+        w,
+        tauri::webview::InvokeRequest {
+            cmd: cmd.into(),
+            callback: tauri::ipc::CallbackFn(0),
+            error: tauri::ipc::CallbackFn(1),
+            url: if cfg!(windows) {
+                "http://tauri.localhost"
+            } else {
+                "tauri://localhost"
+            }
+            .parse()
+            .unwrap(),
+            body: tauri::ipc::InvokeBody::Json(body),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        },
+    )
+    .map(|r| r.deserialize::<Value>().unwrap())
+    .unwrap_or_else(|e| panic!("{cmd} failed: {e}"))
+}
+
+fn on_ptu() -> MockBackend {
+    let b = MockBackend::default();
+    configure(&b, ptu(), on(false));
+    b
+}
+
+#[test]
+fn a_second_window_joins_the_stream_without_restarting_it() {
+    let (_app, main, display, _) = two_windows(on_ptu());
+    let req = json!({ "req": ptu() });
+    let a = invoke(&main, "telemetry_start", req.clone());
+    assert_eq!(a["streaming"]["channel"], json!("PTU"));
+    let d = invoke(&display, "telemetry_start", req.clone());
+    assert_eq!(d["session"], a["session"], "joined: same session");
+    // The main window leaves the Live page: the display still holds it.
+    let r = invoke(&main, "telemetry_release", json!({}));
+    assert_eq!(r["streaming"]["channel"], json!("PTU"));
+    assert_eq!(r["session"], a["session"]);
+    // It comes back: joins again, no restart.
+    let a2 = invoke(&main, "telemetry_start", req.clone());
+    assert_eq!(a2["session"], a["session"]);
+    // Alone, a start still restarts (the Live screen's Start after "no schema", as before).
+    invoke(&display, "telemetry_release", json!({}));
+    let a3 = invoke(&main, "telemetry_start", req);
+    assert_ne!(a3["session"], a["session"]);
+}
+
+#[test]
+fn the_last_window_out_stops_the_stream() {
+    let (app, main, display, _) = two_windows(on_ptu());
+    let req = json!({ "req": ptu() });
+    invoke(&main, "telemetry_start", req.clone());
+    invoke(&display, "telemetry_start", req);
+    let r = invoke(&display, "telemetry_release", json!({}));
+    assert_eq!(
+        r["streaming"]["channel"],
+        json!("PTU"),
+        "main still holds it"
+    );
+    let r = invoke(&main, "telemetry_release", json!({}));
+    assert_eq!(r["streaming"], Value::Null, "the last one out stops it");
+    use tauri::Manager;
+    assert!(app.state::<ScreenHolds>().labels().is_empty());
+    // A release with nothing running changes nothing.
+    let r = invoke(&main, "telemetry_release", json!({}));
+    assert_eq!(r["streaming"], Value::Null);
+}
+
+#[test]
+fn stop_is_for_every_window_and_each_change_is_announced() {
+    let (_app, main, display, seen) = two_windows(on_ptu());
+    let req = json!({ "req": ptu() });
+    invoke(&main, "telemetry_start", req.clone());
+    invoke(&display, "telemetry_start", req);
+    let r = invoke(&main, "telemetry_stop", json!({}));
+    assert_eq!(r["streaming"], Value::Null);
+    let d = invoke(&display, "telemetry_status", json!({}));
+    assert_eq!(d["streaming"], Value::Null, "stopped for the display too");
+    invoke(
+        &display,
+        "telemetry_record",
+        json!({ "req": { "on": true } }),
+    );
+    invoke(&display, "telemetry_release", json!({}));
+    invoke(
+        &main,
+        "telemetry_configure",
+        json!({ "req": { "target": ptu(), "settings": on(false), "replace_other": false } }),
+    );
+    // Read-only commands are not announced.
+    invoke(&main, "telemetry_status", json!({}));
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(
+        seen,
+        [
+            "main",
+            "telemetry-display",
+            "main",
+            "telemetry-display",
+            "telemetry-display",
+            "main"
+        ],
+        "start, start, stop, record, release, configure: each names the window"
+    );
+}
+
+#[test]
+fn a_closed_window_without_cleanup_is_released_in_rust() {
+    // A webview closed by the user runs no JS cleanup: `release_for` is what its Destroyed
+    // event runs (crate::display).
+    let b = on_ptu();
+    let holds = ScreenHolds::default();
+    let (s, _rx) = sink();
+    start_for(&b, &holds, "main", ptu(), s.clone()).unwrap();
+    let first = start_for(&b, &holds, "telemetry-display", ptu(), s.clone()).unwrap();
+    assert_eq!(holds.labels(), ["main", "telemetry-display"]);
+    assert!(release_for(&b, &holds, "main").unwrap().streaming.is_some());
+    let gone = release_for(&b, &holds, "telemetry-display").unwrap();
+    assert!(gone.streaming.is_none() && first.streaming.is_some());
+}
+
+#[test]
+fn a_replay_is_not_joined_by_a_channel_start() {
+    let b = on_ptu();
+    let holds = ScreenHolds::default();
+    let name = b.telemetry_recordings().unwrap().items[0].name.clone();
+    let (s, _rx) = sink();
+    // The main window streams PTU, then plays a recording in its place.
+    start_for(&b, &holds, "main", ptu(), s.clone()).unwrap();
+    let r = replay_for(
+        &b,
+        &holds,
+        "main",
+        TelemetryRecordingRef { name },
+        s.clone(),
+    )
+    .unwrap();
+    // What keeps a start from joining it: a replay's status names no stream.
+    assert!(r.replay.is_some() && r.streaming.is_none(), "{r:?}");
+    let st = start_for(&b, &holds, "telemetry-display", ptu(), s).unwrap();
+    assert!(
+        st.replay.is_none() && st.streaming.is_some(),
+        "the start runs"
+    );
+    assert_ne!(st.session, r.session, "a new stream, not the replay joined");
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn a_replay_is_held_by_the_window_that_plays_it() {
+    let (app, main, display, _) = two_windows(on_ptu());
+    use tauri::Manager;
+    let req = json!({ "req": ptu() });
+    invoke(&main, "telemetry_start", req.clone());
+    invoke(&display, "telemetry_start", req);
+    let name = invoke(&main, "telemetry_recordings", json!({}))["items"][0]["name"].clone();
+    let r = invoke(
+        &main,
+        "telemetry_replay_start",
+        json!({ "req": { "name": name } }),
+    );
+    assert!(r["replay"].is_object() && r["streaming"].is_null());
+    assert_eq!(
+        app.state::<ScreenHolds>().labels(),
+        ["main"],
+        "the display does not hold a replay the main window plays"
+    );
+    // The display closing leaves it playing; the main window leaving the Live page stops it.
+    let d = invoke(&display, "telemetry_release", json!({}));
+    assert!(d["replay"].is_object(), "the main window still plays it");
+    let m = invoke(&main, "telemetry_release", json!({}));
+    assert!(
+        m["replay"].is_null(),
+        "the main window's leave stops the replay"
+    );
+    assert!(app.state::<ScreenHolds>().labels().is_empty());
+}
+
+#[test]
+fn a_window_joining_gets_the_context_and_game_log_at_once() {
+    let b = MockBackend::default();
+    configure(
+        &b,
+        ptu(),
+        TelemetrySettings {
+            gamelog: true,
+            ..on(false)
+        },
+    );
+    let holds = ScreenHolds::default();
+    let (s, rx) = sink();
+    start_for(&b, &holds, "main", ptu(), s.clone()).unwrap();
+    // The main window has had them; the stream sends only changes from now on.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut seen_log = false;
+    while !seen_log {
+        let ev = rx.recv_timeout(Duration::from_secs(5)).expect("events");
+        seen_log = ev.gamelog.is_some();
+        assert!(std::time::Instant::now() < deadline, "a Game.log view");
+    }
+    while rx.try_recv().is_ok() {}
+    start_for(&b, &holds, "telemetry-display", ptu(), s).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let ev = rx.recv_timeout(Duration::from_secs(5)).expect("events");
+        if ev.status.is_some() && ev.context.is_some() && ev.gamelog.is_some() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the joiner gets link, context and Game.log at once"
+        );
+    }
+    b.telemetry_stop().unwrap();
+}
+
+#[test]
+fn the_display_window_destroyed_releases_its_hold() {
+    let (_app, main, display, seen) = two_windows(on_ptu());
+    let req = json!({ "req": ptu() });
+    invoke(&main, "telemetry_start", req.clone());
+    invoke(&display, "telemetry_start", req);
+    invoke(&main, "telemetry_release", json!({}));
+    let open = invoke(&main, "telemetry_display_status", json!({}));
+    assert_eq!(open["open"], json!(true));
+    // The user closes the display: no JS runs, Rust lets go for it.
+    let window = display.as_ref().window();
+    crate::display::on_window_event(&window, &tauri::WindowEvent::Destroyed);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let st = invoke(&main, "telemetry_status", json!({}));
+        if st["streaming"].is_null() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the stream should stop"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|l| l == "telemetry-display")
+        || seen.lock().unwrap().last().map(String::as_str) != Some("telemetry-display")
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the release is announced"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }

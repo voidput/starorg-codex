@@ -11,6 +11,10 @@
 //!   off releases the lines everywhere and stops the stream.
 //! - `telemetry_start` streams one channel and sends [`TELEMETRY_EVENT`]s (status changes, and
 //!   frames at most [`starorg_telemetry::frames::UI_HZ`] a second); `telemetry_stop` ends it.
+//!   Events go to every window. Windows hold the stream ([`ScreenHolds`]): a second window
+//!   joins a running stream of the same channel, `telemetry_release` lets go and the last
+//!   window out stops it; [`TELEMETRY_STATUS_EVENT`] tells the other windows a command changed
+//!   the state (docs/plans/specs/telemetry-display-window.md).
 //! - `telemetry_trigger` presses an action the game lists as triggerable, refused unless
 //!   "Allow game actions" is on; dangerous ones need `confirmed`, and the UI asks before the
 //!   first press of each session.
@@ -1170,15 +1174,11 @@ macro_rules! telemetry_commands {
 
 telemetry_commands! {
     telemetry_status() -> TelemetryStatus;
-    telemetry_configure(req: TelemetryConfigureRequest) -> TelemetryConfigureResult;
-    telemetry_stop() -> TelemetryStatus;
     telemetry_actions() -> TelemetryActions;
     telemetry_trigger(req: TelemetryTriggerRequest) -> TelemetryTriggerResult;
     telemetry_history(req: TelemetryHistoryRequest) -> TelemetryHistory;
-    telemetry_record(req: TelemetryRecordRequest) -> TelemetryStatus;
     telemetry_recordings() -> TelemetryRecordings;
     telemetry_recording_delete(req: TelemetryRecordingRef) -> TelemetryRecordings;
-    telemetry_replay_control(req: TelemetryReplayControl) -> TelemetryStatus;
     telemetry_alerts() -> TelemetryAlerts;
     telemetry_alerts_configure(req: TelemetryAlertSettings) -> TelemetryAlerts;
     telemetry_alert_test(req: TelemetryAlertTestRequest) -> TelemetryAlert;
@@ -1197,36 +1197,273 @@ telemetry_commands! {
     telemetry_bridge_triggers(req: TelemetryBridgeTriggers) -> TelemetryBridgeStatus;
 }
 
-/// The stream's events go to the window as [`TELEMETRY_EVENT`].
+/// Event name of [`TelemetryStatusEvent`]: the stream's state changed through a command of
+/// one window (start, stop, release, replay, configure, record); the other windows read the
+/// status again.
+pub const TELEMETRY_STATUS_EVENT: &str = "telemetry-status";
+
+/// [`TELEMETRY_STATUS_EVENT`]'s payload: the label of the window whose command changed it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryStatusEvent {
+    pub from: String,
+}
+
+/// The windows that want the live stream (managed state, labels): the main window's Live
+/// screen and the telemetry display (`crate::display`). The stream is shared: a window that
+/// joins a stream another window already runs for the same channel does not restart it, and
+/// the stream stops only when the last of them lets go ([`release_for`]). `telemetry_stop`
+/// stays the explicit stop for every window.
+#[derive(Debug, Clone, Default)]
+pub struct ScreenHolds(std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>);
+
+impl ScreenHolds {
+    fn set(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeSet<String>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn hold(&self, label: &str) {
+        self.set().insert(label.to_owned());
+    }
+
+    /// Lets go for `label`; true when no window holds the stream any more.
+    pub fn release(&self, label: &str) -> bool {
+        let mut s = self.set();
+        s.remove(label);
+        s.is_empty()
+    }
+
+    /// `label` alone holds it (a replay: the window that plays it).
+    pub fn only(&self, label: &str) {
+        let mut s = self.set();
+        s.clear();
+        s.insert(label.to_owned());
+    }
+
+    /// Another window than `label` holds the stream.
+    pub fn others(&self, label: &str) -> bool {
+        self.set().iter().any(|l| l != label)
+    }
+
+    /// The labels holding the stream, sorted.
+    pub fn labels(&self) -> Vec<String> {
+        self.set().iter().cloned().collect()
+    }
+}
+
+/// `telemetry_start` for the window `label`: joins the stream when another window already
+/// streams that channel (same session, no second reader), otherwise starts it as before. A
+/// replay is never joined: its status has no `streaming`. The joiner gets the link state,
+/// context and Game.log view at once ([`crate::telemetry::TelemetryHost::resend`]): the stream
+/// sends only their changes, and the first window already has them.
+pub fn start_for(
+    b: &dyn super::Backend,
+    holds: &ScreenHolds,
+    label: &str,
+    req: ChannelRef,
+    sink: Sink,
+) -> CmdResult<TelemetryStatus> {
+    if holds.others(label) {
+        let st = b.telemetry_status()?;
+        if st.streaming.as_ref() == Some(&req) {
+            holds.hold(label);
+            b.telemetry_host().resend();
+            return Ok(st);
+        }
+    }
+    let st = b.telemetry_start(req, sink)?;
+    holds.hold(label);
+    Ok(st)
+}
+
+/// `telemetry_release` for the window `label`: the last window out stops the stream (or
+/// replay) as the screen's close did before; with another window still holding it, nothing
+/// changes. Also run for a telemetry display window that was closed (`crate::display`).
+pub fn release_for(
+    b: &dyn super::Backend,
+    holds: &ScreenHolds,
+    label: &str,
+) -> CmdResult<TelemetryStatus> {
+    if !holds.release(label) {
+        return b.telemetry_status();
+    }
+    let st = b.telemetry_status()?;
+    if st.streaming.is_some() || st.replay.is_some() {
+        b.telemetry_stop()
+    } else {
+        Ok(st)
+    }
+}
+
+/// `telemetry_replay_start` for the window `label`: the replay replaces the stream for every
+/// window, and only the window that plays it holds it, so its close (or leaving the Live page)
+/// stops the replay as before. The display joins no replay (spec: two windows).
+pub fn replay_for(
+    b: &dyn super::Backend,
+    holds: &ScreenHolds,
+    label: &str,
+    req: TelemetryRecordingRef,
+    sink: Sink,
+) -> CmdResult<TelemetryStatus> {
+    let st = b.telemetry_replay_start(req, sink)?;
+    holds.only(label);
+    Ok(st)
+}
+
+/// Tell every window that the stream's state changed through `from`'s command.
+pub fn status_changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>, from: &str) {
+    let _ = app.emit(
+        TELEMETRY_STATUS_EVENT,
+        TelemetryStatusEvent {
+            from: from.to_owned(),
+        },
+    );
+}
+
+/// A command that changes the stream's state for every window: run it, then tell the others.
+async fn changing<R: tauri::Runtime, T: Send + 'static>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+    state: &BackendState,
+    f: impl FnOnce(&dyn super::Backend) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    let r = run(state, f).await;
+    if r.is_ok() {
+        status_changed(app, window.label());
+    }
+    r
+}
+
+/// The stream's events go to every window as [`TELEMETRY_EVENT`]; the caller holds the stream.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_start<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
     state: tauri::State<'_, BackendState>,
+    holds: tauri::State<'_, ScreenHolds>,
     req: ChannelRef,
 ) -> CmdResult<TelemetryStatus> {
-    run(&state, move |b| {
+    let holds = holds.inner().clone();
+    let label = window.label().to_owned();
+    let to = app.clone();
+    changing(&app, &window, &state, move |b| {
         let sink: Sink = std::sync::Arc::new(move |ev: TelemetryEvent| {
-            let _ = app.emit(TELEMETRY_EVENT, ev);
+            let _ = to.emit(TELEMETRY_EVENT, ev);
         });
-        b.telemetry_start(req, sink)
+        start_for(b, &holds, &label, req, sink)
     })
     .await
 }
 
-/// A replay's events go to the window as [`TELEMETRY_EVENT`], like a stream's.
+/// The explicit stop (Stop, Back to live, the cockpit's Start): for every window.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_stop<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, |b| b.telemetry_stop()).await
+}
+
+/// The caller's view closed: it lets go of the stream ([`release_for`]).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_release<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    holds: tauri::State<'_, ScreenHolds>,
+) -> CmdResult<TelemetryStatus> {
+    let holds = holds.inner().clone();
+    let label = window.label().to_owned();
+    changing(&app, &window, &state, move |b| {
+        release_for(b, &holds, &label)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_configure<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryConfigureRequest,
+) -> CmdResult<TelemetryConfigureResult> {
+    changing(&app, &window, &state, move |b| b.telemetry_configure(req)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_record<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryRecordRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| b.telemetry_record(req)).await
+}
+
+/// A replay's events go to every window as [`TELEMETRY_EVENT`], like a stream's; the caller
+/// holds it.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_replay_start<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
     state: tauri::State<'_, BackendState>,
+    holds: tauri::State<'_, ScreenHolds>,
     req: TelemetryRecordingRef,
 ) -> CmdResult<TelemetryStatus> {
-    run(&state, move |b| {
+    let holds = holds.inner().clone();
+    let label = window.label().to_owned();
+    let to = app.clone();
+    changing(&app, &window, &state, move |b| {
         let sink: Sink = std::sync::Arc::new(move |ev: TelemetryEvent| {
-            let _ = app.emit(TELEMETRY_EVENT, ev);
+            let _ = to.emit(TELEMETRY_EVENT, ev);
         });
-        b.telemetry_replay_start(req, sink)
+        replay_for(b, &holds, &label, req, sink)
     })
     .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_replay_control<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryReplayControl,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| {
+        b.telemetry_replay_control(req)
+    })
+    .await
+}
+
+/// Open the telemetry display window, or bring it to the front (`crate::display`). Async:
+/// a window built from a sync command deadlocks on Windows.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_open<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    req: crate::display::DisplayOpenRequest,
+) -> CmdResult<crate::display::DisplayStatus> {
+    crate::display::open(&app, &req).map_err(|e| {
+        AppError::new(
+            ErrorCode::Internal,
+            format!("The telemetry display did not open: {e}"),
+        )
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_close<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::close(&app))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_status<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::status(&app))
 }
 
 /// Command names, in handler order (the TS client's `TELEMETRY_COMMANDS` matches).
@@ -1259,4 +1496,8 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",
+    "telemetry_release",
+    "telemetry_display_open",
+    "telemetry_display_close",
+    "telemetry_display_status",
 ];
