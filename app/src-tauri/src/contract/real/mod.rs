@@ -1676,6 +1676,13 @@ impl RealBackend {
         let Ok(mut store) = Store::load(&data) else {
             return;
         };
+        if store.wants_known_names() {
+            // Cut names wait for the blueprint names: from this build's data when it is
+            // already in memory (never read just for this; an import gives them too).
+            let held = self.mem().data.get(&(id.clone(), ch.name.clone())).cloned();
+            store.known_names = held
+                .map(|d| blueprints::catalog::names(&GameDataCatalog::new(&d.game_data, &d.stock)));
+        }
         let r = logscan::scan_if(
             self.prefs().import_game_log,
             &ch.dir,
@@ -1740,19 +1747,31 @@ impl RealBackend {
                 ),
             );
         }
-        if r.backfilled > 0 || !r.dropped_cut.is_empty() {
+        if r.backfilled > 0 {
             self.log(
                 LogLevel::Info,
                 Some(JobKind::Import),
                 Some(&ch.name),
                 &format!(
-                    "Read {} blueprint name{} with quotes whole (logs read again once; {} cut name{} removed)",
+                    "Read {} blueprint name{} with quotes whole (logs read again once)",
                     r.backfilled,
                     if r.backfilled == 1 { "" } else { "s" },
+                ),
+            );
+        }
+        if !r.dropped_cut.is_empty() {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &format!(
+                    "Removed {} blueprint name{} an older version cut at a quote",
                     r.dropped_cut.len(),
                     if r.dropped_cut.len() == 1 { "" } else { "s" }
                 ),
             );
+        }
+        if r.backfilled > 0 || !r.dropped_cut.is_empty() {
             self.forget_tables(f, ch);
         }
         if !r.new_blueprints.is_empty() {
@@ -3668,6 +3687,9 @@ impl Backend for RealBackend {
             } else {
                 Store::default()
             };
+            if store.wants_known_names() {
+                store.known_names = Some(blueprints::catalog::names(&catalog));
+            }
             logscan::scan_if(
                 self.prefs().import_game_log,
                 &ch.dir,

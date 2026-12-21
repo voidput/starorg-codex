@@ -454,7 +454,10 @@ each layer comes from.
     character gets it, and when it names several none does (shown as unattributed). Names
     with quotes in them (such as `Model-K2 "Dire Camo" Rifle`) are read whole; versions before
     this fix cut them at the first quote, so the first scan after updating reads your logs
-    again once and adds just those (a copy of the store goes to `blueprints/backups/` first). The app reads new lines when you open Blueprints; on Linux the
+    again once and adds just those (a copy of the store goes to `blueprints/backups/` first).
+    The cut leftovers (such as `Model-K2`) are removed once the app has that version's game
+    data loaded, or on the next blueprint import; a leftover that is a blueprint name of its own
+    stays. The app reads new lines when you open Blueprints; on Linux the
     post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
     On Windows, a scheduled task can scan and re-apply for you
     ([windows](windows.md#after-playing-blueprints-and-re-apply)).
