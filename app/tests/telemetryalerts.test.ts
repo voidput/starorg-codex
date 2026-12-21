@@ -6,17 +6,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { AlertAudioQueue, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
+import { migratedSounds } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const view = samples.telemetry_alerts as TelemetryAlerts;
 const rule = (id: string) => view.rules.find((r) => r.id === id)!;
 
-const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false });
+const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false, plan: null, sound_only: false });
 
 test('the Rust samples: off by default, every rule but corpse on, alerts on the frame event', () => {
   assert.equal(view.settings.notifications, 'off');
-  assert.equal(view.settings.speech, false);
+  assert.deepEqual(view.settings.sounds, migratedSounds(false), 'each severity its own tone, nothing else');
   assert.deepEqual(view.settings.overrides, {});
   // Every rule on except corpse, which ships off (spec C4); none changed from its default.
   assert.ok(view.rules.length >= 15 && view.rules.every((r) => r.enabled === (r.id !== 'corpse') && !isChanged(r)));
@@ -147,6 +148,10 @@ test('the TS mock: notifications are their own choice, and a test alert matches 
   tick(5);
   assert.ok(events.every((e) => e.alerts.length === 0));
   const rust = samples.telemetry_alerts_configure as TelemetryAlerts;
+  // The Rust sample's critical sound is its mock's first import: the TS mock's is the same bytes.
+  await assert.rejects(async () => h.telemetry_alerts_configure({ req: rust.settings }), (e: { code: string }) => e.code === 'invalid', 'a sound not in the library');
+  const lib = await h.telemetry_sound_import({});
+  assert.deepEqual(lib.files, (samples.telemetry_sound_import as { files: unknown[] }).files);
   const v = await h.telemetry_alerts_configure({ req: rust.settings });
   assert.deepEqual(
     v.rules.map((r) => [r.id, r.enabled, r.cooldown_s, r.threshold]),
@@ -155,7 +160,11 @@ test('the TS mock: notifications are their own choice, and a test alert matches 
   assert.equal(v.evaluating, true);
   const t = await h.telemetry_alert_test({ req: { rule: 'hull_half' } });
   const r = samples.telemetry_alert_test as TelemetryAlert;
-  assert.deepEqual({ ...t, at_ms: 0 }, { ...r, at_ms: 0 });
+  assert.deepEqual({ ...t, at_ms: 0, speech: null, plan: t.plan && { ...t.plan, speech: null } }, { ...r, at_ms: 0, speech: null, plan: r.plan && { ...r.plan, speech: null } }, 'the TS rules carry no callout text');
+  const te = await h.telemetry_alert_test({ req: { rule: 'event:qt_route' } });
+  const re = samples.telemetry_alert_test_event as TelemetryAlert;
+  assert.deepEqual({ ...te, at_ms: 0 }, { ...re, at_ms: 0 });
+  assert.equal(te.sound_only, true);
   await assert.rejects(async () => h.telemetry_alerts_configure({ req: { ...rust.settings, overrides: { g_load: { enabled: null, cooldown_s: null, value: 3, rearm: null } } } }), (e: { code: string }) => e.code === 'invalid');
   await h.telemetry_stop({});
 });

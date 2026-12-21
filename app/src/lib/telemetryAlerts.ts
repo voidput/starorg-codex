@@ -1,18 +1,22 @@
 /**
  * Live telemetry alerts (experimental) in the webview: pure helpers, no DOM, so node tests load
  * them. The backend evaluates the rules (starorg_telemetry::alerts) and sends what fired with
- * the frame; it already strips the tone and the speech text unless the user chose sound (and
- * speech). Here: the audio queue (one alert at a time, priority, critical first), the tone
- * patterns, the recent list and how a rule's threshold reads.
+ * the frame, each with its sound plan (soundPlan.ts; none unless the user chose sound). Here: the
+ * audio queue (one alert at a time, priority, critical first), the recent list and how a rule's
+ * threshold reads. The tone patterns live in alertTones.ts.
  */
 import type { StatusTone } from './format';
 import type { AlertSeverity, TelemetryAlert, TelemetryAlertRule, TelemetryAlertSettings, TelemetryRuleOverride } from './contract/telemetry';
+import { hasSound } from './soundPlan.ts';
+
+export { TONES, tonePattern, type TonePattern } from './alertTones.ts';
 
 const RANK: Record<AlertSeverity, number> = { info: 0, warn: 1, critical: 2 };
 
-/** Rough playback length of an alert (tone plus speech), ms. */
+/** Rough playback length of an alert (tone or own file, plus speech), ms. */
 export function estDuration(a: TelemetryAlert): number {
-  return 600 + 75 * (a.speech?.length ?? 0);
+  const speech = a.plan ? a.plan.speech : a.speech;
+  return (a.plan?.file ? 3000 : 600) + 75 * (speech?.length ?? 0);
 }
 
 export interface Queued {
@@ -47,7 +51,7 @@ export class AlertAudioQueue {
   }
 
   submit(alert: TelemetryAlert, now: number): void {
-    if (!alert.sound && !alert.speech) return;
+    if (!hasSound(alert)) return;
     this.queue = this.queue.filter((q) => q.alert.rule !== alert.rule);
     this.queue.push({ alert, t: now });
     while (this.queue.length > this.max) {
@@ -93,26 +97,6 @@ export class AlertAudioQueue {
     if (this.queue.length === 0) return null;
     return Math.max(now + 50, this.lastStart + this.gapMs, this.playing?.until ?? 0);
   }
-}
-
-/** A short tone per sound id, made in the app (WebAudio): no audio file, nothing from the game. */
-export interface TonePattern {
-  freq: number;
-  beeps: number;
-  beepMs: number;
-  gapMs: number;
-  wave: 'sine' | 'square' | 'triangle';
-}
-
-export const TONES: Record<string, TonePattern> = {
-  info: { freq: 880, beeps: 1, beepMs: 140, gapMs: 0, wave: 'sine' },
-  warn: { freq: 660, beeps: 2, beepMs: 130, gapMs: 90, wave: 'triangle' },
-  critical: { freq: 990, beeps: 3, beepMs: 110, gapMs: 60, wave: 'square' },
-};
-
-export function tonePattern(sound: string | null, severity: AlertSeverity): TonePattern | null {
-  if (!sound) return null;
-  return TONES[sound] ?? TONES[severity === 'critical' ? 'critical' : severity === 'warn' ? 'warn' : 'info']!;
 }
 
 export function severityTone(s: AlertSeverity): StatusTone {

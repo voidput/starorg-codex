@@ -75,6 +75,7 @@
   import { DISPLAY_GEOMETRY_KEY, parseGeometry } from '@/lib/display';
   import { toast } from '@/lib/stores/toast.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
@@ -288,6 +289,7 @@
       <span class="flex-1"></span>
       {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
       {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
+      <SoundMuteButton />
       <Button size="sm" variant="outline" onclick={() => void toggleDisplay()} disabled={displayBusy}>
         <MonitorUp aria-hidden="true" />
         {displayOpen ? 'Close telemetry display' : 'Open telemetry display'}
