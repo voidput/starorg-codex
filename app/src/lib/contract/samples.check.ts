@@ -241,6 +241,10 @@ interface Samples {
   telemetry_record: T.TelemetryStatus;
   telemetry_passphrase: T.TelemetryStatus;
   telemetry_no_passphrase_yet: T.TelemetryStatus;
+  telemetry_passphrase_remember: T.TelemetryStatus;
+  telemetry_passphrase_forget: T.TelemetryStatus;
+  telemetry_port_notice: T.TelemetryStatus;
+  telemetry_port_choice: T.TelemetryStatus;
   telemetry_recordings: T.TelemetryRecordings;
   telemetry_recording_delete: T.TelemetryRecordings;
   telemetry_replay_start: T.TelemetryStatus;

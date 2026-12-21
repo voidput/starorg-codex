@@ -19,7 +19,12 @@
    * folder, with the channel's logbackups read in: the one that writes, so its own switch)
    * and "Missions" (the contracts Game.log names, for the Missions and Mission stats panels;
    * the ended ones saved to the mission history, with the channel's logbackups read in).
-   * None changes USER.cfg or sends anything.
+   * None changes USER.cfg or sends anything. "Remember passphrase on this PC" (off) keeps a
+   * passphrase typed on the Live telemetry page in the system keyring (a private file in the app
+   * folder when there is none), with Forget; switching it off forgets every one.
+   *
+   * The port: a dial candidate after the address the game names in its Game.log. When the log
+   * names another port, the Live telemetry page asks which counts; "Keep" there shows here.
    */
   import Copy from '@lucide/svelte/icons/copy';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -35,7 +40,8 @@
   import { toContractError } from '@/lib/contract/client';
   import type { CvarState, TelemetryCfgLine, TelemetryChannel, TelemetryConfigureResult, TelemetrySettings } from '@/lib/contract/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
-  import { GAMELOG_LOCAL, TELEMETRY_LOCAL, telemetryTarget } from '@/lib/telemetry';
+  import { GAMELOG_LOCAL, passphraseMemoryText, TELEMETRY_LOCAL, telemetryTarget } from '@/lib/telemetry';
+  import { telemetryApi } from '@/lib/contract/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { untrack } from 'svelte';
@@ -134,6 +140,24 @@
     if (n !== st.settings.port) void save({ port: n });
   }
 
+  let memoryBusy = $state(false);
+  /** "Remember passphrase on this PC" on or off, or Forget (`null`). A refusal of the keyring is said plainly. */
+  async function setMemory(on: boolean | null) {
+    memoryBusy = true;
+    error = null;
+    try {
+      const s = on === null ? await telemetryApi.forgetPassphrases() : await telemetryApi.rememberPassphrase(on);
+      telemetry.status = s;
+      if (on === null) toast('success', 'Remembered passphrase forgotten');
+    } catch (e) {
+      // What is kept may have changed all the same: show what is saved now.
+      await telemetry.load();
+      toast('error', on === true ? 'Passphrase not remembered' : 'Remembered passphrase not removed everywhere', toContractError(e).message);
+    } finally {
+      memoryBusy = false;
+    }
+  }
+
   async function setRecord(on: boolean) {
     error = null;
     try {
@@ -219,7 +243,13 @@
             onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && savePort()}
             disabled={telemetry.busy}
           />
-          <span class="text-muted-foreground">Tried after the address the game names in its Game.log; the game's default is 127.0.0.1:2942.</span>
+          <span class="text-muted-foreground">
+            {#if st.port_kept_over !== null}
+              Kept over port {st.port_kept_over} that the game's log names (you chose Keep on the Live telemetry page). A new port here asks again.
+            {:else}
+              Tried after the address the game names in its Game.log; the game's default is 127.0.0.1:2942.
+            {/if}
+          </span>
         </div>
         <p class="text-muted-foreground text-[12px]">{st.discovery?.launcher_var ?? 'Launcher port variable: shown once Live telemetry is reading the game.'}</p>
         {#if st.discovery?.external_warning}<p class="text-warning text-[12px]" role="alert">{st.discovery.external_warning}</p>{/if}
@@ -314,6 +344,28 @@
               <p>Game data has no time limits for contracts yet, so an open contract ends only when Game.log ends it, when you leave the server, or after 12 hours. {GAMELOG_LOCAL}</p>
             {/snippet}
           </SwitchRow>
+        </div>
+        <div class="grid gap-1 rounded-md border px-3 py-2" id="tele-remember">
+          <SwitchRow
+            id="tele-remember-pass"
+            size="sm"
+            label="Remember passphrase on this PC"
+            hint="Keeps a passphrase you type on the Live telemetry page for the next time."
+            checked={st.passphrase_memory.remember}
+            disabled={telemetry.busy || memoryBusy}
+            onchange={(v) => void setMemory(v)}
+          >
+            {#snippet details()}
+              <p>Only a passphrase you type on the Live telemetry page; the ones in USER.cfg and the game profile are read where they are. Kept in the system keyring (Windows Credential Manager, the Secret Service on Linux), or in a private file in the app folder when there is no keyring. Tried right after one typed this session.</p>
+              <p>Never shown, logged, sent or put in a diagnostics report. Forget, or switching this off, removes it.</p>
+            {/snippet}
+          </SwitchRow>
+          {#if st.passphrase_memory.remember || st.passphrase_memory.saved}
+            <div class="flex flex-wrap items-center gap-2 pl-[34px] text-[12px]">
+              <span class="text-muted-foreground" role="status">{passphraseMemoryText(st.passphrase_memory)}</span>
+              {#if st.passphrase_memory.saved}<Button size="xs" variant="ghost" disabled={memoryBusy} onclick={() => void setMemory(null)}>Forget</Button>{/if}
+            </div>
+          {/if}
         </div>
         {#if relay.available}
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-relay" data-setting-row>

@@ -255,6 +255,9 @@ pub fn remote_status(s: &TelemetryStatus) -> Value {
         "replay": full.get("replay").filter(|r| !r.is_null()).map(remote_replay),
         "recording": null,
         "record_error": null,
+        // Where the PC keeps a passphrase and which port it chose: the PC's only.
+        "passphrase_memory": {"remember": false, "saved": false, "store": null},
+        "port_kept_over": null,
     })
 }
 

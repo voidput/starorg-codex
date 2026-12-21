@@ -297,6 +297,39 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
     // The game has made no passphrase yet (it answered, so it runs).
     let mut no_pass_yet = typed.clone();
     no_pass_yet.link = starorg_telemetry::live::LinkStatus::NoPassphraseYet;
+    // "Remember passphrase on this PC" on: the typed one is kept (the mock: in memory).
+    let mut remembered = b
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: true })
+        .unwrap();
+    remembered.link = starorg_telemetry::live::LinkStatus::Connecting;
+    assert!(
+        !serde_json::to_string(&remembered)
+            .unwrap()
+            .contains("fake typed")
+    );
+    let mut forgotten = b.telemetry_passphrase_forget().unwrap();
+    forgotten.link = starorg_telemetry::live::LinkStatus::Connecting;
+    b.telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: false })
+        .unwrap();
+    // A port of the user's own in Settings that the game's log disagrees with: the notice.
+    configure(
+        &b,
+        ptu(),
+        TelemetrySettings {
+            port: 2950,
+            ..on(true)
+        },
+    );
+    let mut port_notice = b.telemetry_status().unwrap();
+    port_notice.link = starorg_telemetry::live::LinkStatus::Connected;
+    let mut port_kept = b
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::KeepSettings,
+            log_port: 2942,
+        })
+        .unwrap();
+    port_kept.link = starorg_telemetry::live::LinkStatus::Connecting;
+    configure(&b, ptu(), on(true));
     let pressed = b
         .telemetry_trigger(TelemetryTriggerRequest {
             action: "v_lights".into(),
@@ -546,6 +579,10 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_record", json!(record_on)),
         ("telemetry_passphrase", json!(typed)),
         ("telemetry_no_passphrase_yet", json!(no_pass_yet)),
+        ("telemetry_passphrase_remember", json!(remembered)),
+        ("telemetry_passphrase_forget", json!(forgotten)),
+        ("telemetry_port_notice", json!(port_notice)),
+        ("telemetry_port_choice", json!(port_kept)),
         ("telemetry_recordings", json!(recordings)),
         ("telemetry_recording_delete", json!(deleted)),
         ("telemetry_replay_start", json!(replaying)),
@@ -2093,6 +2130,209 @@ fn a_typed_passphrase_is_memory_only_checked_and_forgotten_on_stop() {
     let (s, _rx) = sink();
     let st = b.telemetry_start(ptu(), s).unwrap();
     assert!(!st.discovery.unwrap().typed);
+}
+
+#[test]
+fn remember_passphrase_is_opt_in_kept_in_the_store_and_forgotten_with_the_switch() {
+    let b = MockBackend::default();
+    configure(&b, ptu(), on(false));
+    let (s, _rx) = sink();
+    let st = b.telemetry_start(ptu(), s).unwrap();
+    assert_eq!(st.passphrase_memory, TelemetryPassphraseMemory::default());
+    // Off (the default): a typed one stays in memory only.
+    b.telemetry_passphrase(TelemetryPassphraseRequest {
+        value: Some("first-secret".into()),
+    })
+    .unwrap();
+    let tokens = b.telemetry_tokens();
+    assert_eq!(
+        tokens
+            .get(crate::tokens::Slot::TelemetryPassphrase)
+            .unwrap(),
+        None
+    );
+    // On: the one held now is kept at once, and named as a source (never its value).
+    let st = b
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: true })
+        .unwrap();
+    assert!(st.passphrase_memory.remember && st.passphrase_memory.saved);
+    assert_eq!(st.passphrase_memory.store, Some(TokenStoreKind::Keyring));
+    assert!(st.discovery.as_ref().unwrap().remembered);
+    let json = serde_json::to_string(&st).unwrap();
+    assert!(!json.contains("first-secret"), "{json}");
+    // Stop forgets the typed one; the remembered one is loaded again at the next start.
+    b.telemetry_stop().unwrap();
+    let (s, _rx) = sink();
+    let st = b.telemetry_start(ptu(), s).unwrap();
+    let d = st.discovery.unwrap();
+    assert!(!d.typed && d.remembered);
+    // A new typed one replaces it in the store.
+    b.telemetry_passphrase(TelemetryPassphraseRequest {
+        value: Some("second-secret".into()),
+    })
+    .unwrap();
+    let (stored, _) = tokens
+        .get(crate::tokens::Slot::TelemetryPassphrase)
+        .unwrap()
+        .unwrap();
+    assert!(stored.contains("second-secret") && !stored.contains("first-secret"));
+    // Forget on the page: this channel's typed and remembered one go.
+    let st = b
+        .telemetry_passphrase(TelemetryPassphraseRequest { value: None })
+        .unwrap();
+    let d = st.discovery.unwrap();
+    assert!(!d.typed && !d.remembered);
+    assert!(st.passphrase_memory.remember && !st.passphrase_memory.saved);
+    assert_eq!(
+        tokens
+            .get(crate::tokens::Slot::TelemetryPassphrase)
+            .unwrap(),
+        None
+    );
+    // The Settings Forget empties the store and keeps the switch.
+    b.telemetry_passphrase(TelemetryPassphraseRequest {
+        value: Some("third-secret".into()),
+    })
+    .unwrap();
+    let st = b.telemetry_passphrase_forget().unwrap();
+    assert!(st.passphrase_memory.remember && !st.passphrase_memory.saved);
+    assert!(!st.discovery.unwrap().remembered);
+    // Switch off: everything forgotten, and a typed one is not kept again.
+    b.telemetry_passphrase(TelemetryPassphraseRequest {
+        value: Some("fourth-secret".into()),
+    })
+    .unwrap();
+    let st = b
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: false })
+        .unwrap();
+    assert_eq!(st.passphrase_memory, TelemetryPassphraseMemory::default());
+    assert_eq!(
+        tokens
+            .get(crate::tokens::Slot::TelemetryPassphrase)
+            .unwrap(),
+        None
+    );
+    b.telemetry_passphrase(TelemetryPassphraseRequest {
+        value: Some("fifth-secret".into()),
+    })
+    .unwrap();
+    assert_eq!(
+        tokens
+            .get(crate::tokens::Slot::TelemetryPassphrase)
+            .unwrap(),
+        None
+    );
+    // Activity never holds a value.
+    let log = serde_json::to_string(&b.activity(200).unwrap()).unwrap();
+    assert!(!log.contains("secret"), "{log}");
+    assert!(
+        log.contains("Remember passphrase on this PC turned on"),
+        "{log}"
+    );
+    assert!(
+        log.contains("Remember passphrase on this PC turned off"),
+        "{log}"
+    );
+}
+
+#[test]
+fn the_port_notice_asks_until_answered_and_the_answer_is_kept() {
+    let b = MockBackend::default();
+    // The game's or the app's own default in Settings: never asked.
+    configure(&b, ptu(), on(false));
+    let (s, _rx) = sink();
+    let st = b.telemetry_start(ptu(), s).unwrap();
+    assert_eq!(st.discovery.unwrap().port_notice, None);
+    for p in [2943, 50051] {
+        configure(
+            &b,
+            ptu(),
+            TelemetrySettings {
+                port: p,
+                ..on(false)
+            },
+        );
+        assert_eq!(
+            b.telemetry_status().unwrap().discovery.unwrap().port_notice,
+            None
+        );
+    }
+    // A port of the user's own: asked, and the log's port is dialled meanwhile.
+    configure(
+        &b,
+        ptu(),
+        TelemetrySettings {
+            port: 2950,
+            ..on(false)
+        },
+    );
+    let d = b.telemetry_status().unwrap().discovery.unwrap();
+    assert_eq!(
+        d.port_notice,
+        Some(TelemetryPortNotice {
+            log_port: 2942,
+            settings_port: 2950
+        })
+    );
+    assert_eq!(d.dialling.as_deref(), Some("127.0.0.1:2942"));
+    // Keep: pinned, no notice, the Settings port dialled.
+    let st = b
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::KeepSettings,
+            log_port: 2942,
+        })
+        .unwrap();
+    assert_eq!(st.port_kept_over, Some(2942));
+    assert_eq!(st.settings.port, 2950);
+    let d = st.discovery.unwrap();
+    assert_eq!(d.port_notice, None);
+    assert_eq!(d.dialling.as_deref(), Some("127.0.0.1:2950"));
+    // A port typed in Settings is a new choice: the pin goes, the notice is back.
+    configure(
+        &b,
+        ptu(),
+        TelemetrySettings {
+            port: 2951,
+            ..on(false)
+        },
+    );
+    let st = b.telemetry_status().unwrap();
+    assert_eq!(st.port_kept_over, None);
+    assert!(st.discovery.unwrap().port_notice.is_some());
+    // Use the log's: saved to Settings, no pin, no notice.
+    let st = b
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::UseLog,
+            log_port: 2942,
+        })
+        .unwrap();
+    assert_eq!((st.settings.port, st.port_kept_over), (2942, None));
+    assert_eq!(st.discovery.unwrap().port_notice, None);
+    // Keep refused when Settings holds no port of the user's own; a port below 1024 too.
+    let e = b
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::KeepSettings,
+            log_port: 2943,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    let e = b
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::UseLog,
+            log_port: 80,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    // Activity names the ports and nothing else.
+    let log = serde_json::to_string(&b.activity(200).unwrap()).unwrap();
+    assert!(
+        log.contains("keeping port 2950 from Settings over port 2942"),
+        "{log}"
+    );
+    assert!(
+        log.contains("port 2942 from the game's log saved to Settings"),
+        "{log}"
+    );
 }
 
 // ---------------------------------------------------------------------------------------

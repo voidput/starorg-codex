@@ -69,7 +69,7 @@ use crate::contract::telemetry::{
     TelemetryTriggerResult,
 };
 use crate::contract::types::ChannelRef;
-use crate::telemetry_dial::{Conn, DialState, DialView, GameDialer};
+use crate::telemetry_dial::{Conn, DialState, DialView, GameDialer, PortPrefs};
 use crate::telemetry_hub::{self, BridgeHub};
 use starorg_telemetry::alerts::EventInput;
 use starorg_telemetry::alerts::{
@@ -367,6 +367,8 @@ struct Running {
     closed: bool,
     /// What the running game stream's dialer shows (`None`: no game stream).
     dial_view: Option<Arc<Mutex<DialView>>>,
+    /// The running game stream's redial signal (`None`: no game stream).
+    redial: Option<Arc<starorg_telemetry::live::Notify>>,
 }
 
 /// The live stream's game context ([`starorg_telemetry::context`]) and the frames' own game
@@ -656,6 +658,7 @@ impl Default for Running {
             background: None,
             closed: false,
             dial_view: None,
+            redial: None,
         }
     }
 }
@@ -1244,6 +1247,7 @@ impl TelemetryHost {
         r.target = target;
         r.source = None;
         r.dial_view = None;
+        r.redial = None;
         r.replay = None;
         r.actions_error = None;
         // The allowlist belongs to the old stream's build: a new one starts empty, as on stop.
@@ -1700,13 +1704,14 @@ impl TelemetryHost {
         target: ChannelRef,
         schema: Arc<Schema>,
         channel_dir: PathBuf,
-        settings_port: u16,
+        prefs: PortPrefs,
         sink: Sink,
     ) {
         let mut r = lock(&self.state);
         let key = Self::live_key(&target);
         // A typed passphrase belongs to its channel only.
         self.dial.keep_typed_for(&key);
+        self.dial.set_prefs(prefs);
         let session = self.begin(
             &mut r,
             Some(target.clone()),
@@ -1721,17 +1726,19 @@ impl TelemetryHost {
             conn: conn.clone(),
         });
         r.dial_view = Some(view.clone());
+        let redial: Arc<starorg_telemetry::live::Notify> = Arc::default();
+        r.redial = Some(redial.clone());
         r.link = LinkStatus::Connecting;
         let host = self.clone();
         let dialer = Arc::new(GameDialer {
             channel_key: key,
             channel_name: target.channel.clone(),
             channel_dir,
-            settings_port,
             state: self.dial.clone(),
             view,
             conn,
             game_since: Mutex::default(),
+            redial,
         });
         let fut = live::run_dial(schema, dialer, LiveOptions::default(), move |ev| {
             host.forward(session, ev)
@@ -1744,6 +1751,17 @@ impl TelemetryHost {
     /// The typed passphrase and the per-channel memory of what worked.
     pub fn dial(&self) -> &DialState {
         &self.dial
+    }
+
+    /// What Settings says about the port changed (a port choice, a configure): the running
+    /// game stream, if any, follows it at once (a connection to another port is dropped and
+    /// the new choice dialled; never a loop: one signal, one redial).
+    pub fn set_port_prefs(&self, prefs: PortPrefs) {
+        let changed = self.dial.prefs() != prefs;
+        self.dial.set_prefs(prefs);
+        if changed && let Some(n) = lock(&self.state).redial.clone() {
+            n.notify_one();
+        }
     }
 
     /// The running game stream's dialling, for the page (`None`: no game stream).
@@ -1776,11 +1794,11 @@ impl TelemetryHost {
 
     /// The page's view of the running game stream's dialling (`None`: no game stream).
     pub fn discovery(&self) -> Option<crate::contract::telemetry::TelemetryDiscovery> {
-        let typed = self
-            .target()
-            .is_some_and(|t| self.dial.has_typed(&Self::live_key(&t)));
+        let key = self.target().map(|t| Self::live_key(&t));
+        let typed = key.as_deref().is_some_and(|k| self.dial.has_typed(k));
+        let remembered = key.as_deref().is_some_and(|k| self.dial.has_remembered(k));
         self.dial_view()
-            .map(|v| crate::contract::telemetry::TelemetryDiscovery::of(v, typed))
+            .map(|v| crate::contract::telemetry::TelemetryDiscovery::of(v, typed, remembered))
     }
 
     /// The channel key of a target, as the dial memory keys it.
@@ -1943,6 +1961,7 @@ impl TelemetryHost {
         r.target = None;
         r.source = None;
         r.dial_view = None;
+        r.redial = None;
         r.link = LinkStatus::Disabled;
         r.actions_error = None;
         r.gate.clear_actions();

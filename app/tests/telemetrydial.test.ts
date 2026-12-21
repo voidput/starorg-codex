@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dialLines, linkView, pagePhase, passphraseHelp, statusHero } from '../src/lib/telemetry.ts';
+import { dialLines, linkView, pagePhase, passphraseHelp, passphraseMemoryText, portNoticeText, statusHero } from '../src/lib/telemetry.ts';
 import { createTelemetryMock, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import type { TelemetryEvent, TelemetryStatus } from '../src/lib/contract/telemetry.ts';
 
@@ -49,6 +49,8 @@ test('the dialling facts as plain lines', () => {
     unusable: ['USER.cfg: the passphrase may hold printable ASCII characters only'],
     typed: false,
     worked_with: 'game profile',
+    remembered: false,
+    port_notice: null,
   });
   assert.deepEqual(lines, [
     "Dialling 127.0.0.1:2942 (the game's default).",
@@ -110,4 +112,87 @@ test('the game process runs but nothing answers: the game step is running, the h
   // A missing USER.cfg line still wins.
   const p = pagePhase({ link: { state: 'game_not_running' }, running: true, starting: false, replay: false, hasFrame: false, inShip: false });
   assert.equal(statusHero(p, 'missing', undefined, null, true)!.title, 'One line is missing in USER.cfg');
+});
+
+function mock(logged: string[] = []) {
+  const data: TelemetryMockData = { status: samples.telemetry_status, actions: samples.telemetry_actions, frame: samples.telemetry_event_frame as TelemetryEvent, recordings: samples.telemetry_recordings, alerts: samples.telemetry_alerts, gamelog: samples.telemetry_gamelog, sessions: samples.telemetry_sessions, missions: samples.telemetry_missions, controlStates: samples.telemetry_control_states };
+  return createTelemetryMock(data, {
+    fail: (c, msg) => {
+      throw new Fail(c, msg);
+    },
+    log: (m) => logged.push(m),
+    every: () => () => {},
+  }).handlers;
+}
+
+const ptu = { install: 'inst-7f3a', channel: 'PTU' };
+const on = (port: number) => ({ enabled: true, port, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false });
+
+test('the port notice: asked for a port of your own only, Keep pins it, a new Settings port asks again', async () => {
+  const logged: string[] = [];
+  const h = mock(logged);
+  await h.telemetry_configure({ req: { target: ptu, settings: on(50051), replace_other: false } });
+  let s = await h.telemetry_start({ req: ptu });
+  assert.equal(s.discovery?.port_notice, null, 'the legacy 50051 is not a choice');
+  await h.telemetry_configure({ req: { target: ptu, settings: on(2950), replace_other: false } });
+  s = await h.telemetry_status({});
+  assert.deepEqual(s.discovery?.port_notice, { log_port: 2942, settings_port: 2950 });
+  assert.equal(s.discovery?.dialling, '127.0.0.1:2942', 'the log wins until answered');
+  s = await h.telemetry_port_choice({ req: { choice: 'keep_settings', log_port: 2942 } });
+  assert.equal(s.discovery?.port_notice, null);
+  assert.equal(s.discovery?.dialling, '127.0.0.1:2950');
+  assert.equal(s.port_kept_over, 2942);
+  await h.telemetry_configure({ req: { target: ptu, settings: on(2951), replace_other: false } });
+  s = await h.telemetry_status({});
+  assert.equal(s.port_kept_over, null);
+  assert.ok(s.discovery?.port_notice);
+  s = await h.telemetry_port_choice({ req: { choice: 'use_log', log_port: 2942 } });
+  assert.equal(s.settings.port, 2942);
+  assert.equal(s.discovery?.port_notice, null);
+  await assert.rejects(async () => h.telemetry_port_choice({ req: { choice: 'keep_settings', log_port: 2942 } }), (e: Fail) => e.code === 'invalid');
+  assert.ok(logged.some((l) => l.includes('keeping port 2950 from Settings over port 2942')));
+  // The Rust samples of the same states, in the same shape.
+  const n = samples.telemetry_port_notice as TelemetryStatus;
+  assert.deepEqual(n.discovery?.port_notice, { log_port: 2942, settings_port: 2950 });
+  const k = samples.telemetry_port_choice as TelemetryStatus;
+  assert.equal(k.port_kept_over, 2942);
+  assert.equal(k.discovery?.port_notice, null);
+  assert.deepEqual(Object.keys(s.discovery!).sort(), Object.keys(n.discovery!).sort());
+  assert.deepEqual(Object.keys(s).sort(), Object.keys(n).sort());
+});
+
+test('the port notice in words: both ports and both buttons', () => {
+  const t = portNoticeText({ log_port: 43123, settings_port: 2950 });
+  assert.equal(t.title, 'Game is listening on port 43123 (from its log). Settings says 2950.');
+  assert.deepEqual([t.use, t.keep], ['Use 43123', 'Keep 2950']);
+});
+
+test('remember passphrase: opt-in, a flag in the mock, forgotten with the switch, never a value', async () => {
+  const logged: string[] = [];
+  const h = mock(logged);
+  await h.telemetry_configure({ req: { target: ptu, settings: on(2942), replace_other: false } });
+  let s = await h.telemetry_start({ req: ptu });
+  assert.deepEqual(s.passphrase_memory, { remember: false, saved: false, store: null });
+  await h.telemetry_passphrase({ req: { value: 'mock-secret' } });
+  s = await h.telemetry_passphrase_remember({ req: { on: true } });
+  assert.deepEqual(s.passphrase_memory, { remember: true, saved: true, store: 'keyring' });
+  assert.equal(s.discovery?.remembered, true);
+  await h.telemetry_stop({});
+  s = await h.telemetry_start({ req: ptu });
+  assert.equal(s.discovery?.typed, false);
+  assert.equal(s.discovery?.remembered, true);
+  s = await h.telemetry_passphrase_forget({});
+  assert.deepEqual(s.passphrase_memory, { remember: true, saved: false, store: null });
+  s = await h.telemetry_passphrase_remember({ req: { on: false } });
+  assert.deepEqual(s.passphrase_memory, { remember: false, saved: false, store: null });
+  assert.ok(!JSON.stringify(s).includes('mock-secret') && !logged.join('\n').includes('mock-secret'));
+  // The Rust sample has the same shape.
+  const r = samples.telemetry_passphrase_remember as TelemetryStatus;
+  assert.equal(r.passphrase_memory.remember, true);
+  assert.equal(r.discovery?.remembered, true);
+  assert.deepEqual(Object.keys(r.passphrase_memory).sort(), ['remember', 'saved', 'store']);
+  // Where it is kept, in words.
+  assert.match(passphraseMemoryText({ remember: true, saved: true, store: 'file' }), /private file in the app folder/);
+  assert.match(passphraseMemoryText({ remember: true, saved: true, store: 'keyring' }), /system keyring/);
+  assert.match(passphraseMemoryText(null), /memory until you stop/);
 });

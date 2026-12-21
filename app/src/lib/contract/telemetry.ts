@@ -5,7 +5,7 @@
  * the user has turned it on (Settings > Advanced > Experimental); it is offered for 5.0+ builds only.
  */
 import { call } from './client';
-import type { ChannelRef } from './types';
+import type { ChannelRef, TokenStoreKind } from './types';
 
 /** Event name of `TelemetryEvent`. */
 export const TELEMETRY_EVENT = 'telemetry';
@@ -105,7 +105,7 @@ export type LinkStatus =
   | { state: 'connecting' }
   | { state: 'connected' }
   | { state: 'game_not_running' }
-  /** The game answered and refused every passphrase tried (so it runs). `tried`: source names only ("typed", "USER.cfg", "game profile"). */
+  /** The game answered and refused every passphrase tried (so it runs). `tried`: source names only ("typed", "remembered on this PC", "USER.cfg", "game profile"). */
   | { state: 'passphrase_refused'; tried: string[] }
   /** The game answered that it has not made its passphrase yet (so it runs). */
   | { state: 'no_passphrase_yet' }
@@ -135,6 +135,34 @@ export interface TelemetryStatus {
   recording: string | null;
   /** Why the last recording could not start or stopped early. */
   record_error: string | null;
+  /** "Remember passphrase on this PC" (opt-in; never a value). */
+  passphrase_memory: TelemetryPassphraseMemory;
+  /** "Keep <Settings port>" was answered for this log port (null: not chosen). */
+  port_kept_over: number | null;
+}
+
+/** "Remember passphrase on this PC": a typed passphrase kept in the OS keyring (or a private file in the app's folder when there is none). Never a value. */
+export interface TelemetryPassphraseMemory {
+  remember: boolean;
+  /** A passphrase is remembered for at least one channel. */
+  saved: boolean;
+  /** Where (null: nothing saved). */
+  store: TokenStoreKind | null;
+}
+
+/** The game's log names a port other than the one chosen in Settings: the page asks which. */
+export interface TelemetryPortNotice {
+  log_port: number;
+  settings_port: number;
+}
+
+/** `use_log`: save the log's port to Settings. `keep_settings`: keep the Settings port over the log while it names this port. */
+export type TelemetryPortChoice = 'use_log' | 'keep_settings';
+
+export interface TelemetryPortChoiceRequest {
+  choice: TelemetryPortChoice;
+  /** The log port the notice showed. */
+  log_port: number;
 }
 
 /** How the running game stream finds the game. Never a passphrase value. */
@@ -155,8 +183,12 @@ export interface TelemetryDiscovery {
   unusable: string[];
   /** A typed passphrase is held for this channel (memory only). */
   typed: boolean;
-  /** The source whose passphrase the game took on the last connection, by name ("game profile", "USER.cfg", "typed", "none needed"); null: not connected since a refusal. */
+  /** The source whose passphrase the game took on the last connection, by name ("game profile", "USER.cfg", "typed", "remembered on this PC", "none needed"); null: not connected since a refusal. */
   worked_with: string | null;
+  /** A passphrase remembered on this PC is held for this channel (never its value). */
+  remembered: boolean;
+  /** The game's log names a port other than the one chosen in Settings, unanswered (until then the log's port is dialled). */
+  port_notice: TelemetryPortNotice | null;
 }
 
 export interface TelemetryReplayState {
@@ -1315,6 +1347,9 @@ export interface TelemetryCommandMap {
   telemetry_history: [{ req: TelemetryHistoryRequest }, TelemetryHistory];
   telemetry_record: [{ req: { on: boolean } }, TelemetryStatus];
   telemetry_passphrase: [{ req: { value: string | null } }, TelemetryStatus];
+  telemetry_passphrase_remember: [{ req: { on: boolean } }, TelemetryStatus];
+  telemetry_passphrase_forget: [Record<string, never>, TelemetryStatus];
+  telemetry_port_choice: [{ req: TelemetryPortChoiceRequest }, TelemetryStatus];
   telemetry_recordings: [Record<string, never>, TelemetryRecordings];
   telemetry_recording_delete: [{ req: TelemetryRecordingRef }, TelemetryRecordings];
   telemetry_replay_start: [{ req: TelemetryRecordingRef }, TelemetryStatus];
@@ -1358,6 +1393,9 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_history',
   'telemetry_record',
   'telemetry_passphrase',
+  'telemetry_passphrase_remember',
+  'telemetry_passphrase_forget',
+  'telemetry_port_choice',
   'telemetry_recordings',
   'telemetry_recording_delete',
   'telemetry_replay_start',
@@ -1414,6 +1452,12 @@ export const telemetryApi = {
   record: (on: boolean) => call('telemetry_record', { req: { on } }),
   /** Hold a typed passphrase for the streamed channel (memory only, this app session); null forgets it. */
   passphrase: (value: string | null) => call('telemetry_passphrase', { req: { value } }),
+  /** "Remember passphrase on this PC" on (a typed one held now is kept at once) or off (every remembered one forgotten). */
+  rememberPassphrase: (on: boolean) => call('telemetry_passphrase_remember', { req: { on } }),
+  /** Forget every remembered passphrase; the switch stays. */
+  forgetPassphrases: () => call('telemetry_passphrase_forget', none),
+  /** The answer to the port notice; the stream follows it at once. */
+  portChoice: (req: TelemetryPortChoiceRequest) => call('telemetry_port_choice', { req }),
   recordings: () => call('telemetry_recordings', none),
   deleteRecording: (name: string) => call('telemetry_recording_delete', { req: { name } }),
   /** Plays a recording into the screen in place of the stream; events arrive through `onTelemetry`. */

@@ -1,6 +1,7 @@
 //! Where the app's secrets live: the StarOrg Tools sign-in token (addendum §5, one per
-//! environment), the user's UEX API token, and the telemetry relay's client token and room
-//! password or invite (crate::relay). The OS keyring (Windows Credential Manager,
+//! environment), the user's UEX API token, the telemetry relay's client token and room
+//! password or invite (crate::relay), and the game's telemetry passphrase when the user turned
+//! on "Remember passphrase on this PC" (crate::telemetry_dial::remember). The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
@@ -24,6 +25,9 @@ pub enum Slot {
     /// The way into the relay room: its password or an invite code, with the relay and room
     /// it belongs to (crate::relay).
     RelayDoor,
+    /// The game's telemetry passphrases the user chose to remember, per channel (opt-in;
+    /// crate::telemetry_dial::remember).
+    TelemetryPassphrase,
     /// LAN view's master secret (32 random bytes, hex): every paired device's key is derived
     /// from it (crate::lan::devices). "Remove all" replaces it.
     LanMaster,
@@ -44,6 +48,7 @@ impl Slot {
             Self::Uex => "uex",
             Self::RelayToken => "relay",
             Self::RelayDoor => "relay-room",
+            Self::TelemetryPassphrase => "telemetry-passphrase",
             Self::LanMaster => "lan-master",
         }
     }
@@ -54,6 +59,7 @@ impl Slot {
             Self::Uex => "uex".into(),
             Self::RelayToken => "relay-token".into(),
             Self::RelayDoor => "relay-room".into(),
+            Self::TelemetryPassphrase => "telemetry-passphrase".into(),
             Self::LanMaster => "lan-master".into(),
         }
     }
@@ -347,6 +353,18 @@ impl TokenStore for KeyringOrFile {
             let _ = self.file.delete(slot);
             return Ok(TokenStoreKind::Keyring);
         }
+        // The keyring did not take it. An older entry there is read before the file (`get`)
+        // and would win over this value: it goes first, and a keyring that still serves one
+        // after that is an error (nothing written), never a "saved" over a value that comes
+        // back at the next read.
+        let _ = self.keyring.delete(slot);
+        if self.keyring.get(slot).is_ok_and(|t| !t.is_empty()) {
+            return Err(
+                "keyring: it would not take the new value nor remove the older one \
+                        it holds; nothing was changed"
+                    .into(),
+            );
+        }
         self.file.set(slot, token)
     }
 
@@ -439,12 +457,25 @@ impl TokenStore for MemoryStore {
 
 /// A keyring stand-in: `there: false` is a system without a keyring service (every call
 /// fails the way no Secret Service on the bus does); `refuse` a keyring that holds its
-/// entries and refuses their delete (a locked item, a dismissed prompt).
+/// entries and refuses their delete (a locked item, a dismissed prompt). Writes are taken
+/// unless [`StandIn::writes`] says otherwise.
 #[cfg(test)]
 pub(crate) struct StandIn {
     there: bool,
     refuse: bool,
+    writes: Mutex<Writes>,
     kept: Mutex<Vec<(String, String)>>,
+}
+
+/// What a [`StandIn`] does with a write.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Writes {
+    Take,
+    /// Refused (a locked collection).
+    Refuse,
+    /// Answered "done" and lost (some Secret Service setups).
+    Drop,
 }
 
 #[cfg(test)]
@@ -453,8 +484,14 @@ impl StandIn {
         std::sync::Arc::new(Self {
             there,
             refuse,
+            writes: Mutex::new(Writes::Take),
             kept: Mutex::default(),
         })
+    }
+
+    /// From now on, writes do `w`.
+    pub(crate) fn writes(&self, w: Writes) {
+        *self.writes.lock().unwrap_or_else(|p| p.into_inner()) = w;
     }
 
     fn no_service() -> keyring::Error {
@@ -482,6 +519,15 @@ impl Keyring for StandIn {
     fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
         if !self.there {
             return Err(Self::no_service());
+        }
+        match *self.writes.lock().unwrap_or_else(|p| p.into_inner()) {
+            Writes::Take => {}
+            Writes::Refuse => {
+                return Err(keyring::Error::NoStorageAccess(
+                    "the collection is locked (synthetic)".into(),
+                ));
+            }
+            Writes::Drop => return Ok(()),
         }
         let user = slot.keyring_user();
         let mut kept = self.kept();
@@ -672,6 +718,51 @@ mod tests {
     }
 
     #[test]
+    fn a_write_the_keyring_will_not_take_never_leaves_an_older_entry_there_to_win() {
+        for w in [Writes::Refuse, Writes::Drop] {
+            // The keyring lets its older entry go: the file holds the new value, read back.
+            let t = tempfile::tempdir().unwrap();
+            let k = StandIn::new(true, false);
+            let s = KeyringOrFile::with_keyring(t.path().join("tok"), k.clone());
+            assert_eq!(
+                s.set(Slot::Uex, "synthetic-old").unwrap(),
+                TokenStoreKind::Keyring
+            );
+            k.writes(w);
+            assert_eq!(
+                s.set(Slot::Uex, "synthetic-new").unwrap(),
+                TokenStoreKind::File
+            );
+            assert_eq!(
+                s.get(Slot::Uex).unwrap(),
+                Some(("synthetic-new".into(), TokenStoreKind::File)),
+                "{w:?}"
+            );
+            assert!(k.get(Slot::Uex).is_err(), "{w:?}: the older entry stayed");
+            // It keeps the older entry too: an error, nothing written, never a secret in it.
+            let t = tempfile::tempdir().unwrap();
+            let k = StandIn::new(true, true);
+            let s = KeyringOrFile::with_keyring(t.path().join("tok"), k.clone());
+            s.set(Slot::Uex, "synthetic-old").unwrap();
+            k.writes(w);
+            let e = s.set(Slot::Uex, "synthetic-new").unwrap_err();
+            assert!(e.starts_with("keyring:") && !e.contains("synthetic"), "{e}");
+            assert!(!s.file_path(Slot::Uex).exists(), "{w:?}");
+            assert_eq!(s.get(Slot::Uex).unwrap().unwrap().0, "synthetic-old");
+        }
+        // Nothing older there: a refused write goes to the file as before.
+        let t = tempfile::tempdir().unwrap();
+        let k = StandIn::new(true, true);
+        k.writes(Writes::Refuse);
+        let s = KeyringOrFile::with_keyring(t.path().join("tok"), k);
+        assert_eq!(
+            s.set(Slot::Uex, "synthetic-new").unwrap(),
+            TokenStoreKind::File
+        );
+        assert_eq!(s.get(Slot::Uex).unwrap().unwrap().0, "synthetic-new");
+    }
+
+    #[test]
     fn a_keyring_that_keeps_the_entry_never_keeps_the_file_copy_too() {
         let t = tempfile::tempdir().unwrap();
         let file = FileStore::new(t.path().join("starorg-tokens"));
@@ -734,6 +825,16 @@ mod tests {
         );
         assert_eq!(Slot::RelayToken.keyring_user(), "relay-token");
         assert_eq!(Slot::RelayDoor.keyring_user(), "relay-room");
+        assert_eq!(
+            Slot::TelemetryPassphrase.keyring_user(),
+            "telemetry-passphrase"
+        );
+        assert_eq!(
+            s.path(Slot::TelemetryPassphrase),
+            t.path()
+                .join("starorg-tokens")
+                .join("telemetry-passphrase.token")
+        );
         s.set(Slot::RelayToken, "t").unwrap();
         s.set(Slot::RelayDoor, "d").unwrap();
         #[cfg(unix)]

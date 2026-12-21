@@ -19,7 +19,7 @@
 //!
 //! [`dial_order`] turns that into the ports to try, best first.
 
-use super::{DEFAULT_PORT, GAME_PORTS, LEGACY_PORT, MIN_PORT};
+use super::{DEFAULT_PORT, GAME_PORTS, LEGACY_PORT, MIN_PORT, port_is_choice};
 use serde::Serialize;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -558,6 +558,39 @@ pub struct DialInputs {
     pub settings_port: u16,
     /// The launcher port variable of the next launch.
     pub next_var: Option<u16>,
+    /// "Keep <Settings port>": the log port the user chose the Settings port over
+    /// ([`super::port_pin`]). Counts only while the log still names that port and the Settings
+    /// port is a choice ([`port_is_choice`]).
+    pub kept_over: Option<u16>,
+}
+
+impl DialInputs {
+    /// The user kept the Settings port over the port the log names now.
+    pub fn settings_kept(&self) -> bool {
+        port_is_choice(self.settings_port)
+            && self
+                .log_service
+                .as_ref()
+                .is_some_and(|(_, p)| Some(*p) == self.kept_over && *p != self.settings_port)
+    }
+}
+
+/// The game's log names a port that differs from the one in Settings, and the user has not
+/// chosen between them: `(log port, Settings port)` for the page's notice. Only while the
+/// game's process is seen (`game_seen`): a Game.log left behind by a closed game names a port
+/// nobody listens on, and "Use" must never save that. Never for a Settings port that is not a
+/// choice ([`port_is_choice`]: the game's own ports, tried anyway, and this app's earlier
+/// default), and never again for the log port the user answered "Keep" to (`kept_over`); a
+/// game that moves to another port asks again.
+pub fn port_notice(
+    log_port: Option<u16>,
+    settings_port: u16,
+    kept_over: Option<u16>,
+    game_seen: bool,
+) -> Option<(u16, u16)> {
+    let l = log_port?;
+    (game_seen && port_is_choice(settings_port) && l != settings_port && kept_over != Some(l))
+        .then_some((l, settings_port))
 }
 
 /// One address to try.
@@ -573,6 +606,9 @@ pub struct DialTarget {
 
 /// The ports to dial, best first.
 ///
+/// - The user kept the Settings port over the log's port ([`DialInputs::settings_kept`]): the
+///   Settings port only, probed without a passphrase first (never proven: the game did not name
+///   it).
 /// - With the game's own address line: that address only. The game is the truth about where it
 ///   listens, and a new game start writes a new Game.log. It counts as proven (the passphrase
 ///   may go there at once) only while this channel's game process is seen running: a closed
@@ -589,6 +625,9 @@ pub fn dial_order(i: &DialInputs) -> Vec<DialTarget> {
         origin,
         proven: false,
     };
+    if i.settings_kept() {
+        return vec![local(i.settings_port, AddrOrigin::Settings)];
+    }
     if let Some((host, port)) = &i.log_service {
         return vec![DialTarget {
             host: host.clone(),
@@ -627,6 +666,7 @@ pub fn inputs(
     last_worked: Option<u16>,
     settings_port: u16,
     game_seen: bool,
+    kept_over: Option<u16>,
 ) -> DialInputs {
     let log_service = match startup.and_then(|s| s.service.as_ref()) {
         Some(ServiceAddr::Loopback { host, port }) => Some((host.clone(), *port)),
@@ -639,6 +679,15 @@ pub fn inputs(
         last_worked,
         settings_port,
         next_var: detected.next_port(),
+        kept_over,
+    }
+}
+
+/// The port the log's address line names, when it is a usable loopback one.
+pub fn log_port(startup: Option<&Startup>) -> Option<u16> {
+    match startup?.service.as_ref()? {
+        ServiceAddr::Loopback { port, .. } => Some(*port),
+        _ => None,
     }
 }
 
@@ -691,14 +740,14 @@ mod tests {
         assert_eq!(external_warning(&d), None);
         assert!(startup_notes(Some(&s), Some(600)).is_empty());
         // The game's line wins over everything, alone.
-        let o = dial_order(&inputs(Some(&s), &d, Some(2943), 50051, true));
+        let o = dial_order(&inputs(Some(&s), &d, Some(2943), 50051, true, None));
         assert_eq!(o.len(), 1);
         assert_eq!(
             (o[0].port, o[0].origin, o[0].proven),
             (43123, AddrOrigin::GameLog, true)
         );
         // A line left behind by a game that is not running is not proven: probed first.
-        let o = dial_order(&inputs(Some(&s), &d, Some(2943), 50051, false));
+        let o = dial_order(&inputs(Some(&s), &d, Some(2943), 50051, false, None));
         assert_eq!((o.len(), o[0].port, o[0].proven), (1, 43123, false));
     }
 
@@ -734,7 +783,7 @@ mod tests {
             assert_eq!(d.running_port(), None);
             assert!(launcher_line(&d, None).contains("ignored"), "{bad}");
             // An invalid value never becomes a dial candidate.
-            let o = dial_order(&inputs(Some(&s), &d, None, 2942, true));
+            let o = dial_order(&inputs(Some(&s), &d, None, 2942, true, None));
             assert_eq!(o[0].port, 2942);
         }
 
@@ -768,7 +817,14 @@ mod tests {
             let s = parse_startup(&served(&line));
             assert_eq!(s.service.as_ref(), Some(&want), "{line}");
             assert_eq!(startup_notes(Some(&s), None).len(), 1);
-            let o = dial_order(&inputs(Some(&s), &Detected::default(), None, 2942, true));
+            let o = dial_order(&inputs(
+                Some(&s),
+                &Detected::default(),
+                None,
+                2942,
+                true,
+                None,
+            ));
             assert!(o.iter().all(|t| t.host == "127.0.0.1" && !t.proven));
             assert_eq!(o[0].port, 2942);
         }
@@ -809,6 +865,7 @@ mod tests {
             last_worked: Some(2944),
             settings_port: 40002,
             next_var: Some(40003),
+            kept_over: None,
         });
         let got: Vec<(u16, AddrOrigin)> = o.iter().map(|t| (t.port, t.origin)).collect();
         assert_eq!(
@@ -824,6 +881,57 @@ mod tests {
                 (50051, AddrOrigin::Legacy),
             ]
         );
+    }
+
+    #[test]
+    fn a_settings_port_that_differs_from_the_log_asks_once_and_keep_pins_it() {
+        let s = parse_startup(&served(ADDR));
+        assert_eq!(log_port(Some(&s)), Some(43123));
+        let d = Detected::default();
+        // A chosen Settings port that differs: the notice; until answered the log wins.
+        assert_eq!(
+            port_notice(Some(43123), 2950, None, true),
+            Some((43123, 2950))
+        );
+        let o = dial_order(&inputs(Some(&s), &d, None, 2950, true, None));
+        assert_eq!(
+            (o.len(), o[0].port, o[0].origin),
+            (1, 43123, AddrOrigin::GameLog)
+        );
+        // Same port, the game's own ports and the legacy one: never a notice.
+        for sp in [43123, 2942, 2943, 2945, 50051] {
+            assert_eq!(port_notice(Some(43123), sp, None, true), None, "{sp}");
+        }
+        assert_eq!(port_notice(None, 2950, None, true), None);
+        // The game not running (a Game.log left behind): no notice, nothing to save.
+        assert_eq!(port_notice(Some(43123), 2950, None, false), None);
+        // "Keep 2950": the Settings port only, probed first (never proven), and no notice.
+        let i = inputs(Some(&s), &d, Some(2944), 2950, true, Some(43123));
+        assert!(i.settings_kept());
+        let o = dial_order(&i);
+        assert_eq!(o.len(), 1);
+        assert_eq!(
+            (o[0].port, o[0].origin, o[0].proven, o[0].host.as_str()),
+            (2950, AddrOrigin::Settings, false, "127.0.0.1")
+        );
+        assert_eq!(port_notice(Some(43123), 2950, Some(43123), true), None);
+        // The game moved to another port: the notice again, and the log wins until answered.
+        let moved = parse_startup(&served(&ADDR.replace("43123", "43124")));
+        let i = inputs(Some(&moved), &d, None, 2950, true, Some(43123));
+        assert!(!i.settings_kept());
+        assert_eq!(dial_order(&i)[0].port, 43124);
+        assert_eq!(
+            port_notice(Some(43124), 2950, Some(43123), true),
+            Some((43124, 2950))
+        );
+        // A pin left over for a port that is not a choice any more counts for nothing.
+        let i = inputs(Some(&s), &d, None, 2942, true, Some(43123));
+        assert!(!i.settings_kept());
+        assert_eq!(dial_order(&i)[0].port, 43123);
+        // No log line: a pin changes nothing (Settings keeps its usual slot).
+        let i = inputs(None, &d, None, 2950, false, Some(43123));
+        assert!(!i.settings_kept());
+        assert_eq!(dial_order(&i)[0].port, 2950);
     }
 
     #[test]

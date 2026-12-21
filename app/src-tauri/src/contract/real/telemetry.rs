@@ -139,6 +139,8 @@ impl RealBackend {
     }
 
     fn telemetry_view(&self) -> TelemetryStatus {
+        // The port mismatch the dialer noted goes to Activity (ports only).
+        self.telemetry_dial_log();
         let s: TelemetrySettings = self.telemetry_settings().into();
         let channels = self
             .installs()
@@ -172,6 +174,8 @@ impl RealBackend {
             replay: self.telemetry.replay_state(),
             recording: self.telemetry.recording(),
             record_error: self.telemetry.record_error(),
+            passphrase_memory: self.telemetry_remember_prefs(),
+            port_kept_over: gate::port_pin(&self.config()),
         }
     }
 
@@ -443,7 +447,10 @@ impl TelemetryBackend for RealBackend {
             record: before.record,
             ..s
         };
+        // A port typed in Settings is a new choice: "Keep" was an answer about the old one.
+        let kept_over = gate::port_pin(&cfg).filter(|_| s.port == before.port);
         gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
+        gate::set_port_pin(&mut cfg, kept_over);
         let (mut tl, mut gl, mut dl) = (None, None, None);
         let warnings = if s.enabled {
             let Some((mut f, ch)) = target else {
@@ -458,6 +465,7 @@ impl TelemetryBackend for RealBackend {
                 self.register(&mut f)?;
                 cfg = Config::load(self.dirs()).map_err(io)?;
                 gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
+                gate::set_port_pin(&mut cfg, kept_over);
             }
             let me = Target::new(&f.install, f.id.clone(), &ch).channel_ref();
             let c = gate::configure_user_cfg(self.dirs(), &ch.dir, &me, &s, req.replace_other)
@@ -519,6 +527,12 @@ impl TelemetryBackend for RealBackend {
         if s.enabled {
             self.telemetry_gamelog_sync(&s);
         }
+        // A running stream follows a changed port at once.
+        self.telemetry
+            .set_port_prefs(crate::telemetry_dial::PortPrefs {
+                settings_port: s.port,
+                kept_over,
+            });
         // The telemetry relay counts only while Live telemetry is on: as saved now, read with
         // the host's switch lock, so a configure racing this one never leaves it on over a
         // switch saved off.
@@ -616,8 +630,13 @@ impl TelemetryBackend for RealBackend {
                 // Where the game listens and its passphrase (5.0.203+) are found on every
                 // attempt (crate::telemetry_dial); the passphrase goes only to the game's
                 // loopback service and is never logged.
+                self.telemetry_load_remembered();
+                let prefs = crate::telemetry_dial::PortPrefs {
+                    settings_port: s.port,
+                    kept_over: gate::port_pin(&self.config()),
+                };
                 self.telemetry
-                    .start_game(req, Arc::new(schema), ch.dir.clone(), s.port, sink);
+                    .start_game(req, Arc::new(schema), ch.dir.clone(), prefs, sink);
             }
             Err(reason) => {
                 self.log(
@@ -654,7 +673,47 @@ impl TelemetryBackend for RealBackend {
         self.telemetry
             .set_typed_passphrase(req.value.as_deref())
             .map_err(|m| err(ErrorCode::Invalid, m))?;
+        self.telemetry_remember_typed(req.value.is_some())?;
         Ok(self.telemetry_view())
+    }
+
+    fn telemetry_tokens(&self) -> Arc<dyn crate::tokens::TokenStore> {
+        self.starorg.tokens.clone()
+    }
+
+    fn telemetry_remember_prefs(&self) -> TelemetryPassphraseMemory {
+        let a = self.app_file();
+        TelemetryPassphraseMemory {
+            remember: a.telemetry_remember_passphrase,
+            saved: a.telemetry_passphrase.is_some(),
+            store: a.telemetry_passphrase,
+        }
+    }
+
+    fn telemetry_remember_put(
+        &self,
+        remember: bool,
+        store: Option<TokenStoreKind>,
+    ) -> CmdResult<()> {
+        let mut a = self.app_file();
+        a.telemetry_remember_passphrase = remember;
+        a.telemetry_passphrase = store;
+        self.save_app_file(&a)
+    }
+
+    fn telemetry_port_put(&self, port: u16, kept_over: Option<u16>) -> CmdResult<()> {
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let s = Settings {
+            port,
+            ..gate::settings(&cfg)
+        };
+        gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
+        gate::set_port_pin(&mut cfg, kept_over);
+        cfg.save(self.dirs()).map_err(io)
+    }
+
+    fn telemetry_port_kept_over(&self) -> Option<u16> {
+        gate::port_pin(&self.config())
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {

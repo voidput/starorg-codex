@@ -30,7 +30,8 @@
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
  * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
  * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
- * state); the stream is the synthetic generator (mock-telemetry.ts).
+ * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
+ * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
@@ -945,7 +946,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
-    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 2942, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
+    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: params.get('port') === 'notice' ? 2950 : 2942, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
     // The telemetry display page (`&window=display`) joins the stream the main window runs: in
     // the preview its mock streams already, as if the main window had started it. LAN view's
     // paired page (remote.html) only shows what the PC streams: the same. `&stream=stopped`:

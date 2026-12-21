@@ -457,6 +457,8 @@ struct TestDialer {
     worked: Mutex<Vec<(u16, Option<PassSource>)>>,
     /// How often the passphrase sources were read.
     reads: Mutex<usize>,
+    /// The redial signal the loop listens to (`None`: none).
+    redial: Option<Arc<tokio::sync::Notify>>,
 }
 
 impl Dialer for TestDialer {
@@ -479,6 +481,10 @@ impl Dialer for TestDialer {
 
     fn dialling(&self, t: &DialTarget) {
         self.dialled.lock().unwrap().push(t.port);
+    }
+
+    fn redial(&self) -> Option<Arc<tokio::sync::Notify>> {
+        self.redial.clone()
     }
 
     fn worked(&self, _: &DialTarget, addr: LoopbackAddr, pass: Option<&PassTry>) {
@@ -615,6 +621,49 @@ async fn none_right_is_refused_then_a_typed_one_connects() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_redial_drops_the_running_stream_and_dials_the_new_choice_at_once() {
+    // Two loopback stand-ins on ports the system picks (never a real game's port).
+    let (a, schema, _ga, _aa) = serve_full(Duration::ZERO, None, false).await;
+    let (b, _sb, _gb, _ab) = serve_full(Duration::ZERO, None, false).await;
+    let notify = Arc::new(tokio::sync::Notify::new());
+    let d = Arc::new(TestDialer {
+        redial: Some(notify.clone()),
+        ..TestDialer::default()
+    });
+    *d.targets.lock().unwrap() = vec![target(a.port(), true)];
+    let opts = LiveOptions {
+        // A long backoff: only the redial can make the second connection come quickly.
+        backoff_min: Duration::from_secs(30),
+        backoff_max: Duration::from_secs(30),
+        ..fast()
+    };
+    let started = std::time::Instant::now();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (s2, d2, n2) = (seen.clone(), d.clone(), notify.clone());
+    let fut = live::run_dial(schema, d.clone(), opts, move |ev| {
+        if let LiveEvent::Status(s) = ev {
+            s2.lock().unwrap().push(s);
+        }
+        let s = s2.lock().unwrap().clone();
+        if connects(&s) == 1
+            && s.last() == Some(&LinkStatus::Connected)
+            && d2.worked.lock().unwrap().len() == 1
+        {
+            // The user picked the other port: the plan changes, then the signal.
+            *d2.targets.lock().unwrap() = vec![target(b.port(), true)];
+            n2.notify_one();
+        }
+        d2.worked.lock().unwrap().len() < 2
+    });
+    tokio::time::timeout(Duration::from_secs(10), fut)
+        .await
+        .expect("redialled within 10 s, not after the 30 s backoff");
+    assert!(started.elapsed() < Duration::from_secs(10));
+    let worked: Vec<u16> = d.worked.lock().unwrap().iter().map(|w| w.0).collect();
+    assert_eq!(worked, [a.port(), b.port()]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_passphrase_changed_mid_run_is_read_again_and_reconnects() {
     let (addr, schema, _game, auth) = serve_full(Duration::ZERO, Some("Bearer one"), false).await;
     let d = Arc::new(TestDialer::default());
@@ -711,6 +760,7 @@ async fn end_to_end_the_port_from_a_synthetic_game_log_wins_over_50051() {
         None,
         50051,
         true,
+        None,
     ));
     assert!(order[0].proven);
     // Without a game process the same line is left over from a closed game: probed first.
@@ -721,6 +771,7 @@ async fn end_to_end_the_port_from_a_synthetic_game_log_wins_over_50051() {
             None,
             50051,
             false,
+            None,
         ))[0]
             .proven
     );

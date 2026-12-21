@@ -71,6 +71,45 @@ fn settings_default_off_and_round_trip() {
 }
 
 #[test]
+fn the_port_pin_is_stored_only_when_chosen() {
+    let mut cfg = Config::default();
+    assert_eq!(port_pin(&cfg), None);
+    set_settings(&mut cfg, &Settings::default()).unwrap();
+    let text = toml::to_string(&cfg).unwrap();
+    assert!(!text.contains("telemetry_port_pinned"), "{text}");
+    set_port_pin(&mut cfg, Some(43123));
+    let back: Config = toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap();
+    assert_eq!(port_pin(&back), Some(43123));
+    // Saving the switches keeps it (another key of the same table).
+    let mut back = back;
+    set_settings(&mut back, &Settings::default()).unwrap();
+    assert_eq!(port_pin(&back), Some(43123));
+    // Dropped: no key left behind.
+    set_port_pin(&mut back, None);
+    let text = toml::to_string(&back).unwrap();
+    assert!(
+        !text.contains("telemetry_port_pinned") && !text.contains("telemetry_port_dismissed"),
+        "{text}"
+    );
+    assert_eq!(port_pin(&back), None);
+    // A hand-edited half or a bad port is no pin.
+    for t in [
+        "[experimental]\ntelemetry_port_pinned = true\n",
+        "[experimental]\ntelemetry_port_dismissed = 43123\n",
+        "[experimental]\ntelemetry_port_pinned = true\ntelemetry_port_dismissed = 80\n",
+        "[experimental]\ntelemetry_port_pinned = \"yes\"\ntelemetry_port_dismissed = 43123\n",
+    ] {
+        let cfg: Config = toml::from_str(t).unwrap();
+        assert_eq!(port_pin(&cfg), None, "{t}");
+    }
+    // Only a port that is not the game's or this app's earlier default is a choice.
+    for p in [2942, 2943, 2944, 2945, 50051, 80] {
+        assert!(!port_is_choice(p), "{p}");
+    }
+    assert!(port_is_choice(2950) && port_is_choice(40000));
+}
+
+#[test]
 fn bad_values_read_as_defaults() {
     let cfg: Config = toml::from_str(
         "[experimental]\ntelemetry = \"yes\"\ntelemetry_port = 80\ntelemetry_triggers = true\n",

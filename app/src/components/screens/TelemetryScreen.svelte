@@ -7,7 +7,8 @@
    * Top: the status strip (channel, link or Replay badge, relay pill and the "Relay settings"
    * button, the game context in one word, frame number, "Open telemetry display" for the second
    * window, Start/Stop), the privacy note and one
-   * short live line (replay, recording). Then six tabs, the last one remembered
+   * short live line (replay, recording), and the port notice when the game's log names a port
+   * other than the one chosen in Settings (PortNotice.svelte). Then six tabs, the last one remembered
    * (`TELEMETRY_TAB_KEY`), each with a badge when something new or alerting happened there
    * ([`tabBadges`]):
    * - Now: the replay controls and the Cockpit (always there: while there is no frame it says
@@ -46,6 +47,7 @@
   import ActionsPanel from '@/components/telemetry/ActionsPanel.svelte';
   import AlertsPanel from '@/components/telemetry/AlertsPanel.svelte';
   import Cockpit from '@/components/telemetry/Cockpit.svelte';
+  import PortNotice from '@/components/telemetry/PortNotice.svelte';
   import EventsPanel from '@/components/telemetry/EventsPanel.svelte';
   import GlanceBar from '@/components/telemetry/GlanceBar.svelte';
   import HistoryPanel from '@/components/telemetry/HistoryPanel.svelte';
@@ -315,6 +317,7 @@
       {/if}
     </p>
     <p class={cn('text-muted-foreground -mt-1 max-w-[90ch] text-[12px]', !statusLine && 'sr-only')} aria-live="polite">{statusLine}</p>
+    {#if !replay}<PortNotice />{/if}
 
     <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
     <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">

@@ -213,8 +213,26 @@ PC. Nothing leaves this PC."
   channel's `USER.cfg` and the game profile on each connection attempt, or typed on the page.
   It is sent only to the game's loopback service, in the request header, and only to a port
   that first answered as the game's service without it (or that the game named in its log).
-  A typed one stays in memory until Stop or a channel change; none is ever written, logged,
-  shown, sent to the relay or put in a recording.
+  A typed one stays in memory until Stop or a channel change, unless you turn on **Remember
+  passphrase on this PC** (Settings -> Live telemetry -> More from Live telemetry, or the switch
+  under the passphrase field; off by default). Then a passphrase you type is also kept, per
+  channel, once the game has accepted it (a mistyped one is never saved), in the system keyring (Windows Credential Manager, the Secret Service on Linux) or,
+  when there is none, in a file only your user can read in the app's config folder
+  (`starorg-tokens/telemetry-passphrase.token`); the page and Settings say which. It is read
+  back into memory once when a stream starts and tried right after one typed this session.
+  **Forget** removes it (on the page: that channel's; in Settings: all); switching the option
+  off removes every one. If the keyring refuses the delete, the app says plainly where it is
+  still kept: with the option off it is never read again; with it on it would be read again at
+  the next start, which the message says, and **Forget** stays offered to try again. A keyring
+  that will not take a new value while it still holds an older one is an error and nothing
+  changes, so no second copy is left in the file behind an entry that would hide it. Apart from that store, no passphrase is ever
+  written, logged, shown, sent to the relay, put in a recording, an event, the Activity log or
+  a diagnostics report.
+- **The port** (`telemetry_port` in `config.toml`): when the game's log names a port other than
+  one you chose in Settings, the Live telemetry page asks which counts (**Use** the log's,
+  saved to Settings; or **Keep** yours, saved as `telemetry_port_pinned` and
+  `telemetry_port_dismissed`, two keys that exist only once you choose Keep) and notes the two
+  ports once in the Activity log. Nothing else is written.
 - Turning it on writes two lines to the chosen channel's `USER.cfg`
   (`server.game.telemetry.enabled = 1` and `server.game.telemetry.debug.displayinfo = 1`, which
   adds your own fps, frame and GPU time and shard to the frames; a third one,

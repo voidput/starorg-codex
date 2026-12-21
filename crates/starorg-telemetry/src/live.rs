@@ -24,6 +24,10 @@
 //!   one backoff later, reads the sources again: no tight loop.
 //! - While the game refuses, the retries do not report [`LinkStatus::Connecting`] in between:
 //!   the page stays on the refusal (and its passphrase field) instead of flickering.
+//! - **Redial now** ([`Dialer::redial`]): the user changed where to dial (Settings port chosen
+//!   over the log's, or the log's saved to Settings). A running stream ends and the next
+//!   attempt starts at once (minimum backoff); a wait between attempts is cut short. One
+//!   signal is one redial: it never loops.
 
 use crate::client::{ClientError, LoopbackAddr, Passphrase, TelemetryClient};
 use crate::frames::{Frame, Snapshot, Throttle, UI_INTERVAL};
@@ -35,6 +39,8 @@ use starorg_core::telemetry::PassSource;
 use starorg_core::telemetry::discover::{AddrOrigin, DialTarget};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+/// The redial signal type ([`Dialer::redial`]), for callers without their own tokio.
+pub use tokio::sync::Notify;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -151,6 +157,31 @@ pub trait Dialer: Send + Sync {
     fn worked(&self, t: &DialTarget, addr: LoopbackAddr, pass: Option<&PassTry>);
     /// The game at `t` refused every passphrase in `tried`.
     fn refused(&self, _t: &DialTarget, _tried: &[PassSource]) {}
+    /// Signalled (`notify_one`) when the user changed where to dial: the loop drops a running
+    /// stream and dials again at once. `None`: never.
+    fn redial(&self) -> Option<Arc<Notify>> {
+        None
+    }
+}
+
+/// Drop a redial signal given while an attempt was being planned: that attempt already used
+/// the new choice, so it must not end the stream it finds.
+async fn redial_drain(n: Option<&Notify>) {
+    if let Some(n) = n {
+        tokio::select! {
+            biased;
+            () = n.notified() => {}
+            () = std::future::ready(()) => {}
+        }
+    }
+}
+
+/// Wait for a redial signal; forever without one.
+async fn redial_wanted(n: Option<&Notify>) {
+    match n {
+        Some(n) => n.notified().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// One address with one optional passphrase: what [`run`] dials.
@@ -332,10 +363,12 @@ pub async fn run_dial(
     // Sources whose passphrase a stream refused although chosen: tried last next time, so a
     // choice the game could not check (no unary call in the schema) rotates.
     let mut demoted: Vec<PassSource> = Vec::new();
+    let redial = dialer.redial();
     loop {
         if !rep.holding() && !rep.send(LinkStatus::Connecting, &mut sink) {
             return;
         }
+        redial_drain(redial.as_deref()).await;
         let d = dialer.clone();
         let (targets, mut passes) =
             tokio::task::spawn_blocking(move || (d.targets(), d.passphrases()))
@@ -348,6 +381,7 @@ pub async fn run_dial(
         let mut failed: Option<LinkStatus> = None;
         let mut refused_elsewhere: Option<Vec<PassSource>> = None;
         let mut last_refusal: Option<Instant> = None;
+        let mut redialled = false;
         // Connect to every candidate at once, then go through them in order: a refused
         // connection can take a second or two on Windows, so one after another would keep a
         // waiting page on "connecting" for many seconds. A plain connection sends nothing.
@@ -450,6 +484,10 @@ pub async fn run_dial(
                                 Ok(None) => break LinkStatus::GameNotRunning,
                                 Err(s) => break end(&ClientError::from(s)),
                             },
+                            () = redial_wanted(redial.as_deref()) => {
+                                redialled = true;
+                                break LinkStatus::Connecting;
+                            }
                             () = tokio::time::sleep_until(wake), if pending.is_some() => {
                                 if let Some((n, m)) = pending.take() {
                                     throttle.admit(Instant::now());
@@ -462,6 +500,10 @@ pub async fn run_dial(
                     }
                 }
             };
+            if redialled {
+                // The user changed where to dial: again at once, from the shortest backoff.
+                break;
+            }
             if let LinkStatus::PassphraseRefused { .. } = &ended {
                 dialer.refused(&t, &tried);
                 for s in &tried {
@@ -476,12 +518,18 @@ pub async fn run_dial(
         for (_, _, other) in dials {
             other.abort();
         }
+        if redialled {
+            backoff = opts.backoff_min;
+            continue;
+        }
         let failed = failed.or_else(|| refused_elsewhere.map(|t| refused(&t)));
         if !rep.send(failed.unwrap_or(LinkStatus::GameNotRunning), &mut sink) {
             return;
         }
-        tokio::time::sleep(backoff).await;
-        backoff = (backoff * 2).min(opts.backoff_max);
+        tokio::select! {
+            () = tokio::time::sleep(backoff) => backoff = (backoff * 2).min(opts.backoff_max),
+            () = redial_wanted(redial.as_deref()) => backoff = opts.backoff_min,
+        }
     }
 }
 
