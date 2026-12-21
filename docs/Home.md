@@ -46,6 +46,7 @@ updated: 2026-12-20
 - [[plans/specs/first-seen-version|Added in: the game version that added a blueprint or mission]] ([plain](plans/specs/first-seen-version.md))
 - [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))
 - [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
+- [[plans/specs/mission-rep-toggles|Mission reputation: per-faction title tag and affinity]] ([plain](plans/specs/mission-rep-toggles.md))
 - [[plans/specs/alert-sounds|Alert sounds: per-alert choice, volumes, own files and Game.log event sounds]] ([plain](plans/specs/alert-sounds.md))
 
 ## Repo (outside the vault, plain links only)

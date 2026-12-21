@@ -1,5 +1,5 @@
 {
-  "schema": 10,
+  "schema": 11,
   "build": null,
   "datacore": null,
   "components": [
@@ -541,7 +541,16 @@
           "factionNameKey": "@Faction_TEST_Name",
           "amount": 150.0,
           "onSuccess": true,
-          "onFailure": false
+          "onFailure": false,
+          "scope": "reputationscope_test"
+        },
+        {
+          "faction": "factionreputation_test",
+          "factionNameKey": "@Faction_TEST_Name",
+          "amount": 150.0,
+          "onSuccess": true,
+          "onFailure": false,
+          "scope": "reputationscope_affinity"
         },
         {
           "amount": -1000.0,

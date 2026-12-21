@@ -345,11 +345,15 @@ export interface MissionSettings {
   /** [BP], or [BP?] when only some variants can reward one. */
   title_blueprint: boolean;
   title_reputation: boolean;
+  /** [250 / 425 Rep]: each faction's amount when a title's factions pay different amounts (guild first); off: the largest. */
+  title_rep_factions: boolean;
   title_em: boolean;
   blueprints: boolean;
   item_rewards: boolean;
   spawns: boolean;
   details: boolean;
+  /** MISSION DETAILS: an `Affinity (Faction):` line for the affinity scope; the reputation line and title tag count the standing scope only. */
+  rep_affinity: boolean;
   bullet_tags: boolean;
   owned_marker: boolean;
   max_list: number;
@@ -1812,7 +1816,7 @@ export interface BlueprintMission {
   contracts: number;
   /** When the first of its contracts was added; null = not known. */
   added: AddedIn | null;
-  /** Every reputation change on success, one per faction in the MISSION DETAILS order: gains (guilds first), then losses with rival factions. */
+  /** Every reputation change on success, one per faction and track in the MISSION DETAILS order: gains (guilds first), then losses with rival factions; a faction's affinity right after its standing. */
   rep_changes: BlueprintRepChange[];
 }
 
@@ -1824,6 +1828,8 @@ export interface BlueprintRepChange {
   name: string;
   /** Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`. */
   amount: string;
+  /** The faction's affinity scope; `false`: its standing. */
+  affinity: boolean;
 }
 
 /** How sure one blueprint is from one mission: a sure pool of just it, a sure pool of several, or by chance (some variants only included). */

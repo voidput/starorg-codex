@@ -55,6 +55,47 @@ pub struct ReputationReward {
     pub on_success: bool,
     #[serde(default)]
     pub on_failure: bool,
+    /// `contractResultReputationAmounts.reputationScope`: the scope record's short name in
+    /// lower case (`factionreputationscope`, `reputationscope_hauling`,
+    /// [`AFFINITY_SCOPE`]) (schema 11). `None`: the entry names no scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+}
+
+/// The scope record (`SReputationScopeParams.ReputationScope_Affinity`, `scopeName`
+/// `Affinity`, stock display name "Affinity") a second, per-faction reputation track is paid
+/// in. Every other scope is the faction's standing track.
+pub const AFFINITY_SCOPE: &str = "reputationscope_affinity";
+
+impl ReputationReward {
+    /// Paid in the affinity scope ([`AFFINITY_SCOPE`]).
+    pub fn is_affinity(&self) -> bool {
+        self.scope
+            .as_deref()
+            .is_some_and(|s| s.eq_ignore_ascii_case(AFFINITY_SCOPE))
+    }
+}
+
+/// Which of a faction's reputation entries count (spec mission-rep-toggles).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepTrack {
+    /// Every entry, whatever its scope: the rule before scopes were read (the first gain of
+    /// the faction), what the text shows with the affinity setting off.
+    Any,
+    /// The faction's standing: every scope but affinity (an entry without a scope counts).
+    Standing,
+    /// The affinity scope only.
+    Affinity,
+}
+
+impl RepTrack {
+    fn takes(self, r: &ReputationReward) -> bool {
+        match self {
+            RepTrack::Any => true,
+            RepTrack::Standing => !r.is_affinity(),
+            RepTrack::Affinity => r.is_affinity(),
+        }
+    }
 }
 
 /// What a spawn group is to the player, from its mission variable and group name (and the
@@ -261,9 +302,14 @@ impl Contract {
     /// [`Self::reputation_with`] gives it (spec 6.1, spec mission-rep-all-factions): what the
     /// `[N Rep]` title tag shows. One faction: its first gain, as before.
     pub fn reputation_gain(&self) -> Option<f64> {
-        self.reputation_factions(true)
+        self.reputation_gain_in(RepTrack::Any)
+    }
+
+    /// [`Self::reputation_gain`] over the entries of one track.
+    pub fn reputation_gain_in(&self, track: RepTrack) -> Option<f64> {
+        self.reputation_factions_in(true, track)
             .iter()
-            .filter_map(|k| self.reputation_with(k, true))
+            .filter_map(|k| self.reputation_in(k, true, track))
             .filter(|a| *a > 0.0)
             .reduce(f64::max)
     }
@@ -271,9 +317,14 @@ impl Contract {
     /// The factions ([`faction_key`]) with a reputation change for one outcome, in no
     /// particular order, each once.
     pub fn reputation_factions(&self, on_success: bool) -> Vec<String> {
+        self.reputation_factions_in(on_success, RepTrack::Any)
+    }
+
+    /// [`Self::reputation_factions`] with an entry in one track.
+    pub fn reputation_factions_in(&self, on_success: bool, track: RepTrack) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         for r in &self.reputation {
-            if self.counts(r, on_success) {
+            if self.counts(r, on_success) && track.takes(r) {
                 let k = faction_key(r);
                 if !out.contains(&k) {
                     out.push(k);
@@ -288,13 +339,18 @@ impl Contract {
     /// single line always had. On failure: the largest loss, as [`Self::failure_penalty`].
     ///
     /// Several on-success entries for one faction are neither added up nor maxed: they are
-    /// different reputation scopes (`reputationScope`: the faction's standing scope and
-    /// `reputationscope_affinity`), two tracks the extraction does not read yet.
+    /// different reputation scopes (the faction's standing scope and [`AFFINITY_SCOPE`]),
+    /// two tracks; [`Self::reputation_in`] reads one of them.
     pub fn reputation_with(&self, key: &str, on_success: bool) -> Option<f64> {
+        self.reputation_in(key, on_success, RepTrack::Any)
+    }
+
+    /// [`Self::reputation_with`] over the entries of one track.
+    pub fn reputation_in(&self, key: &str, on_success: bool, track: RepTrack) -> Option<f64> {
         let mine = self
             .reputation
             .iter()
-            .filter(|r| self.counts(r, on_success) && faction_key(r) == key)
+            .filter(|r| self.counts(r, on_success) && track.takes(r) && faction_key(r) == key)
             .map(|r| r.amount);
         if on_success {
             let all: Vec<f64> = mine.collect();
@@ -412,6 +468,7 @@ mod tests {
                     amount: -1000.0,
                     on_success: false,
                     on_failure: true,
+                    scope: None,
                 },
                 ReputationReward {
                     faction: None,
@@ -419,6 +476,7 @@ mod tests {
                     amount: 150.0,
                     on_success: true,
                     on_failure: false,
+                    scope: None,
                 },
             ],
             ..Contract::default()
@@ -434,7 +492,62 @@ mod tests {
             amount,
             on_success,
             on_failure: !on_success,
+            scope: None,
         }
+    }
+
+    fn scoped(faction: &str, amount: f64, scope: &str) -> ReputationReward {
+        ReputationReward {
+            scope: Some(scope.into()),
+            ..rr(faction, amount, true)
+        }
+    }
+
+    #[test]
+    fn tracks_split_standing_and_affinity() {
+        // Affinity listed first (the record order is not a rule), then the standing scope; a
+        // second faction pays only affinity; an entry without a scope is standing.
+        let c = Contract {
+            reputation: vec![
+                scoped(
+                    "factionreputation_lawful_synco",
+                    100.0,
+                    "ReputationScope_Affinity",
+                ),
+                scoped(
+                    "factionreputation_lawful_synco",
+                    400.0,
+                    "reputationscope_test",
+                ),
+                scoped("factionreputation_lawful_synaff", 50.0, AFFINITY_SCOPE),
+                rr("factionreputation_guild_synthetic", 150.0, true),
+            ],
+            ..Contract::default()
+        };
+        let co = "factionreputation_lawful_synco";
+        assert_eq!(
+            c.reputation_with(co, true),
+            Some(100.0),
+            "first entry, as before"
+        );
+        assert_eq!(c.reputation_in(co, true, RepTrack::Standing), Some(400.0));
+        assert_eq!(c.reputation_in(co, true, RepTrack::Affinity), Some(100.0));
+        assert_eq!(
+            c.reputation_in(
+                "factionreputation_guild_synthetic",
+                true,
+                RepTrack::Affinity
+            ),
+            None
+        );
+        assert_eq!(c.reputation_factions_in(true, RepTrack::Standing).len(), 2);
+        assert_eq!(c.reputation_factions_in(true, RepTrack::Affinity).len(), 2);
+        assert_eq!(c.reputation_factions(true).len(), 3);
+        assert_eq!(c.reputation_gain(), Some(150.0));
+        assert_eq!(c.reputation_gain_in(RepTrack::Standing), Some(400.0));
+        assert_eq!(c.reputation_gain_in(RepTrack::Affinity), Some(100.0));
+        assert!(c.reputation[0].is_affinity() && !c.reputation[1].is_affinity());
+        assert!(!c.reputation[3].is_affinity());
     }
 
     #[test]

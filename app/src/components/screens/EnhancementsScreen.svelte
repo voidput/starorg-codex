@@ -671,6 +671,9 @@
               <Card.Header><Card.Title>Mission titles</Card.Title><Card.Description>Tags after a contract's title in the mobiGlas list.</Card.Description></Card.Header>
               <Card.Content class="grid gap-1">
                 <SwitchRow id="m-rep" size="sm" disabled={off} label="Reputation reward, such as [150 Rep]" checked={d.mission.title_reputation} onchange={(v) => edit((p) => (p.mission.title_reputation = v))} />
+                <div class={cn("grid gap-1", NEST)}>
+                  <SwitchRow id="m-rep-factions" size="sm" disabled={off || !d.mission.title_reputation} label="Each faction's amount, such as [250 / 425 Rep]" hint="When a contract pays a guild and a company different amounts: guild first. Off: the largest. A title that would get long keeps the largest." checked={d.mission.title_rep_factions} onchange={(v) => edit((p) => (p.mission.title_rep_factions = v))} />
+                </div>
                 <SwitchRow id="m-em" size="sm" disabled={off} label="Highlight title tags" hint="Shows the reputation and blueprint tags in the colour picked below. Blue by default." checked={d.mission.title_em} onchange={(v) => edit((p) => (p.mission.title_em = v))} />
                 <div class={cn("grid gap-2 pt-1", NEST)}>
                   {@render emRow('title_rep_em', 'Reputation tag', off || !d.mission.title_em || !d.mission.title_reputation)}
@@ -684,6 +687,9 @@
                   <SwitchRow id="m-sec-items" size="sm" disabled={off} label="Item rewards" checked={d.mission.item_rewards} onchange={(v) => edit((p) => (p.mission.item_rewards = v))} />
                   <SwitchRow id="m-sec-spawns" size="sm" disabled={off} label="Spawns" checked={d.mission.spawns} onchange={(v) => edit((p) => (p.mission.spawns = v))} />
                   <SwitchRow id="m-sec-details" size="sm" disabled={off} label="Mission details" checked={d.mission.details} onchange={(v) => edit((p) => (p.mission.details = v))} />
+                </div>
+                <div class={cn("grid gap-1", NEST)}>
+                  <SwitchRow id="m-rep-affinity" size="sm" disabled={off} label="Affinity reputation, such as Affinity (Company): 50" hint="Many contracts also pay a faction's affinity, a second reputation track. On: its own line under the faction's reputation, which then counts the standing only (as does the title tag). Off: one line, as before." checked={d.mission.rep_affinity} onchange={(v) => edit((p) => (p.mission.rep_affinity = v))} />
                 </div>
               </Card.Content>
             </Card.Root>

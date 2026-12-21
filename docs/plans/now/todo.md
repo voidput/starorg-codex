@@ -75,5 +75,8 @@ Alert sounds (app side; the paired LAN device is a later stage) — [[specs/aler
 
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
-- [ ] Owner: answer the spec's open questions (same faction twice: read the reputation scope; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))
 - [ ] Owner: check a guild-hall contract and a rival-loss contract in game with an applied LIVE file ([#107](https://github.com/voidput/starorg-codex/pull/107))
+
+Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
+
+- [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and confirm the 16 affinity-only (mission-giver) titles keep their tag from the affinity ([#117](https://github.com/voidput/starorg-codex/pull/117))

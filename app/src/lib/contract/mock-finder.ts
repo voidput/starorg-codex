@@ -209,8 +209,8 @@ function missionOrder(a: T.BlueprintMission, b: T.BlueprintMission): number {
     nullFirst(a.requires, b.requires) ||
     a.contracts - b.contracts ||
     lists(
-      a.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}`),
-      b.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}`),
+      a.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}\u0000${r.affinity ? 1 : 0}`),
+      b.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}\u0000${r.affinity ? 1 : 0}`),
     )
   );
 }
