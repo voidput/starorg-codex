@@ -114,8 +114,8 @@
               <ToneBadge tone={severityTone(r.severity)} label={severityLabel(r.severity)} />
               {#if !r.verified}<ToneBadge tone="muted" label="Unverified" />{/if}
               <span class="flex-1"></span>
-              <Button variant="ghost" size="xs" disabled={!r.enabled} onclick={() => void telemetryAlerts.test(r.id)} title="Show (and play) this alert once"><Volume2 aria-hidden="true" /> Test</Button>
-              {#if isChanged(r) || snd?.own}<Button variant="ghost" size="xs" onclick={() => restore(r)} title="Back to the default"><RotateCcw aria-hidden="true" /> Default</Button>{/if}
+              <Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" disabled={!r.enabled} onclick={() => void telemetryAlerts.test(r.id)} title="Show (and play) this alert once"><Volume2 aria-hidden="true" /> Test</Button>
+              {#if isChanged(r) || snd?.own}<Button variant="ghost" size="xs" class="pointer-coarse:h-11 pointer-coarse:min-w-11" onclick={() => restore(r)} title="Back to the default"><RotateCcw aria-hidden="true" /> Default</Button>{/if}
             </div>
             <p class="text-muted-foreground">{r.description}</p>
             <div class="flex flex-wrap items-center gap-2">

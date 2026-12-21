@@ -65,6 +65,7 @@
   }
   async function rename(id: string, name: string) {
     libError = await telemetryAlerts.renameSound(id, name);
+    if (libError) names++;
   }
   /** Alerts that play it go back to their default sound (the backend saves that). */
   async function remove(id: string) {
@@ -74,23 +75,35 @@
   const usesSpeech = $derived([s.info, s.warn, s.critical, ...Object.values(s.rules), ...Object.values(s.events)].some((c) => c.kind === 'speech' || c.kind === 'tone_speech'));
   let speechOk = $state(true);
   $effect(() => {
-    if (usesSpeech) speechOk = canSpeak();
+    if (!usesSpeech) return;
+    speechOk = canSpeak();
+    // Chromium and WebView2 often list no voice until they have loaded them.
+    const synth = globalThis.speechSynthesis;
+    const again = () => (speechOk = canSpeak());
+    synth?.addEventListener?.('voiceschanged', again);
+    return () => synth?.removeEventListener?.('voiceschanged', again);
   });
 
   const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const silenceText = { muted: 'Sounds are muted, so the test was silent (the toast still showed).', 'critical-only': 'Only critical alerts play sound, so the test was silent.', volume: 'The volume is 0, so the test was silent.', 'no-plan': '' } as const;
   const BTN = 'pointer-coarse:h-11 pointer-coarse:min-w-11';
+  /** A switch row: the whole row (label included) is the target, 44 px on a touch screen. */
+  const ROW = 'pointer-coarse:min-h-11 pointer-coarse:items-center';
+  const full = $derived(lib !== null && files.length >= lib.max_files);
+  /** Bumped after a refused rename, so the name inputs show the saved names again. */
+  let names = $state(0);
 </script>
 
 <section class="grid gap-3 rounded-md border px-3 py-2.5 text-[12px]" aria-labelledby="tele-sounds-h" data-telemetry-sounds>
   <h4 id="tele-sounds-h" class="text-[13px] font-medium">Sounds</h4>
 
   <div class="grid gap-1.5">
-    <SwitchRow id="tele-sound-mute" size="sm" label="Mute" hint="No sound at all. Toasts and the Alerts panel still show." checked={s.muted} disabled={busy} onchange={(on) => void save({ ...s, muted: on })} />
-    <SwitchRow id="tele-sound-critical" size="sm" label="Critical alerts only" hint="Info and warning alerts, and Game.log events, stay silent." checked={s.critical_only} disabled={busy} onchange={(on) => void save({ ...s, critical_only: on })} />
+    <SwitchRow id="tele-sound-mute" size="sm" class={ROW} label="Mute" hint="No sound at all. Toasts and the Alerts panel still show." checked={s.muted} disabled={busy} onchange={(on) => void save({ ...s, muted: on })} />
+    <SwitchRow id="tele-sound-critical" size="sm" class={ROW} label="Critical alerts only" hint="Info and warning alerts, and Game.log events, stay silent." checked={s.critical_only} disabled={busy} onchange={(on) => void save({ ...s, critical_only: on })} />
     <SwitchRow
       id="tele-sound-display"
       size="sm"
+      class={ROW}
       label="Play sounds in the display window"
       hint="While the display window is open it plays the sounds and this window stays silent; closed, this window plays them. Never both."
       checked={s.display}
@@ -99,10 +112,10 @@
     />
   </div>
 
-  <fieldset class="grid gap-1.5" disabled={busy}>
+  <fieldset class="grid grid-cols-[auto_1fr_3rem] items-center gap-x-3 gap-y-1.5" disabled={busy}>
     <legend class="mb-1 font-medium">Volume on this PC</legend>
     {#each VOLUMES as vol (vol.key)}
-      <div class="grid grid-cols-[minmax(9rem,auto)_1fr_3rem] items-center gap-3 pointer-coarse:min-h-11">
+      <div class="col-span-3 grid grid-cols-subgrid items-center pointer-coarse:min-h-11">
         <label for="tele-vol-{vol.key}">{vol.label} <span class="text-muted-foreground">({vol.hint.toLowerCase()})</span></label>
         <input
           id="tele-vol-{vol.key}"
@@ -162,17 +175,19 @@
       <ul class="mt-2 grid gap-1.5" aria-label="Your sounds">
         {#each files as f (f.id)}
           <li class="flex flex-wrap items-center gap-2">
-            <Input class="h-8 w-48 text-[12px] pointer-coarse:h-11" value={f.name} aria-label="Name of {f.name}" maxlength={60} disabled={busy} onchange={(e: Event) => void rename(f.id, (e.currentTarget as HTMLInputElement).value)} />
+            {#key names}<Input class="h-8 w-48 text-[12px] md:text-[12px] pointer-coarse:h-11" value={f.name} aria-label="Name of {f.name}" maxlength={60} disabled={busy} onchange={(e: Event) => void rename(f.id, (e.currentTarget as HTMLInputElement).value)} />{/key}
             <span class="text-muted-foreground mono">{f.format.toUpperCase()} · {durationText(f.duration_ms)} · {kb(f.bytes)}</span>
-            <span class="flex-1"></span>
+            <span class="ml-auto flex items-center gap-2">
             <Button variant="ghost" size="xs" class={BTN} title="Play it" onclick={() => void telemetryAlerts.preview(f.id)}><Play aria-hidden="true" /> Play</Button>
             <ConfirmButton variant="ghost" class={BTN} confirmLabel="Delete? Alerts using it go back to their default" title="Delete it from the app's folder" disabled={busy} onconfirm={() => void remove(f.id)}><Trash aria-hidden="true" /> Delete</ConfirmButton>
+            </span>
           </li>
         {/each}
       </ul>
     {/if}
     <div class="mt-2 flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" class={BTN} disabled={busy || (lib !== null && files.length >= lib.max_files)} onclick={() => void add()}><Plus aria-hidden="true" /> Add a sound file…</Button>
+      <Button variant="outline" size="sm" class={BTN} disabled={busy || full} aria-describedby={full ? 'tele-sounds-full' : undefined} onclick={() => void add()}><Plus aria-hidden="true" /> Add a sound file…</Button>
+      {#if full && lib}<span id="tele-sounds-full" class="text-muted-foreground">The library is full ({lib.max_files} sounds): delete one to add another.</span>{/if}
       {#if lib}<span class="text-muted-foreground mono truncate" title={lib.path}>{lib.path}</span>{/if}
     </div>
     {#if libError}<p class="text-destructive mt-1" role="alert">{libError}</p>{/if}

@@ -28,7 +28,7 @@
     files?: readonly TelemetrySoundFile[];
     defaultLabel?: string | null;
     disabled?: boolean;
-    /** 44 px tall (the display window, touch screens). */
+    /** Always 44 px tall (it is on any touch screen: `pointer-coarse`). */
     touch?: boolean;
     onchange: (c: TelemetrySoundChoice | null) => void;
   } = $props();
@@ -45,7 +45,7 @@
 
 <select
   {id}
-  class="border-input bg-background text-foreground focus-visible:ring-ring max-w-full min-w-0 rounded-md border px-2 text-[12px] focus-visible:ring-2 focus-visible:outline-none {touch ? 'h-11' : 'h-8'}"
+  class="border-input bg-background text-foreground focus-visible:ring-ring max-w-full min-w-0 rounded-md border px-2 text-[12px] focus-visible:ring-2 focus-visible:outline-none {touch ? 'h-11' : 'h-8 pointer-coarse:h-11'}"
   aria-label={label}
   value={key}
   {disabled}
@@ -63,7 +63,7 @@
   </optgroup>
   {#if files.length || missing}
     <optgroup label="Your sounds">
-      {#each files as f (f.id)}<option value={`file:${f.id}`}>{f.name}</option>{/each}
+      {#each files as f (f.id)}<option value={`file:${f.id}`}>Own: {f.name}</option>{/each}
       {#if missing}<option value={key}>Missing sound</option>{/if}
     </optgroup>
   {/if}
