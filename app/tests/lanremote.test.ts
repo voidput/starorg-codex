@@ -9,6 +9,7 @@ import { hex, hmacSha256, utf8 } from '../src/lib/remote/hmac.ts';
 import { authorization, sessionKey } from '../src/lib/remote/protocol.ts';
 import { REMOTE_SERVED, createRemoteTransport, parseSse, unpairedTransport } from '../src/lib/remote/transport.ts';
 import { RECONNECT_MS, reconnectDelay, remoteHero } from '../src/lib/remote/view.ts';
+import { passphraseHelp } from '../src/lib/telemetry.ts';
 
 const KD = new Uint8Array(32).fill(7);
 const PAIRED = { device: '0011223344556677', key: hex(KD) };
@@ -138,6 +139,9 @@ test('the standby on a paired device has no Start, no Open Settings and none of 
   const waiting = { tone: 'info', title: 'Waiting', detail: 'For the game.', action: null, steps: [] } as const;
   assert.deepEqual(remoteHero({ ...waiting, steps: [] }), waiting);
   assert.equal(remoteHero(null), null);
+  // A refused passphrase is typed on the PC, never on the device.
+  const refused = remoteHero({ tone: 'warning', title: 'Refused', detail: passphraseHelp(['USER.cfg']), action: null, steps: [] });
+  assert.ok(refused?.detail.includes('type it on the PC') && !refused.detail.includes('below'), refused?.detail);
 });
 
 test('parseSse keeps a partial event for later', () => {

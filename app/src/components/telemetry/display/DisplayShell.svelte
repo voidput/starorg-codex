@@ -19,7 +19,8 @@
    *
    * - `join`: follow the stream the main window runs and the channel it switches to (the
    *   display window). A paired device never starts or joins anything.
-   * - `canStart`: the cockpit's Start, shown while the stream does not read.
+   * - `canStart`: the cockpit's Start, shown while the stream does not read; false (a paired
+   *   device) also leaves out the dialling notes and the passphrase field.
    * - `hero`: changes the cockpit's standby (the paired page: no button, no setup steps).
    * - `where`: how to reach the settings named in the "off" screens.
    */
@@ -97,7 +98,7 @@
 
 {#snippet cockpitPage()}
   {#if v.replay}<p class="text-info mb-2 text-[13px]">Replaying a recording from this computer. The game is not read.</p>{/if}
-  <Cockpit layout="strip" {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
+  <Cockpit layout="strip" {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} dialNotes={canStart} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
 {/snippet}
 
 {#snippet missionsPage()}

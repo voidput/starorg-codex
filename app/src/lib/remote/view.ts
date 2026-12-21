@@ -15,10 +15,13 @@ export function reconnectDelay(attempt: number): number {
 /**
  * The cockpit's standby on a paired device: no Start or Open Settings button and none of the
  * PC's setup steps (a device starts and sets up nothing); the action is named as a step to
- * take on the PC instead.
+ * take on the PC instead, and so is typing a refused passphrase.
  */
 export function remoteHero(hero: StatusHero | null): StatusHero | null {
-  if (!hero || (!hero.action && hero.steps.length === 0)) return hero;
+  if (!hero) return hero;
+  // The passphrase field is on the PC only (passphraseHelp's "type it below").
+  const detail = hero.detail.replace('type it below', 'type it on the PC');
+  if (!hero.action && hero.steps.length === 0) return detail === hero.detail ? hero : { ...hero, detail };
   const onPc = hero.action === 'start' ? 'Start it on the PC.' : hero.action === 'settings' ? 'Change it in Settings on the PC.' : '';
-  return { ...hero, action: null, steps: [], detail: [hero.detail, onPc].filter(Boolean).join(' ') };
+  return { ...hero, action: null, steps: [], detail: [detail, onPc].filter(Boolean).join(' ') };
 }
