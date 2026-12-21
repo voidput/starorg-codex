@@ -851,6 +851,20 @@ mod tests {
         assert_eq!(j[1]["classes"], json!(["TEST_A", "TEST_B"]));
         assert_eq!(j[0]["kind"], json!("armistice"));
         assert!(j[3].get("class").is_none());
+        // A refinery notice: its count and the station as `text`, nothing else.
+        let (kind, f) = log_event_parts(&log_event(
+            5,
+            EventKind::RefineryDone,
+            Some(EventData::RefineryDone {
+                count: 2,
+                station: "Mock Station Two".into(),
+            }),
+        ));
+        assert_eq!(kind, "REFINERY_DONE");
+        assert_eq!(
+            Value::Object(f),
+            json!({"count": 2, "text": "Mock Station Two"})
+        );
     }
 
     #[test]
