@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { hex, hmacSha256, utf8 } from '../src/lib/remote/hmac.ts';
 import { authorization, sessionKey } from '../src/lib/remote/protocol.ts';
 import { REMOTE_SERVED, createRemoteTransport, parseSse, unpairedTransport } from '../src/lib/remote/transport.ts';
+import { RECONNECT_MS, reconnectDelay, remoteHero } from '../src/lib/remote/view.ts';
 
 const KD = new Uint8Array(32).fill(7);
 const PAIRED = { device: '0011223344556677', key: hex(KD) };
@@ -111,6 +112,32 @@ test('events come from the signed stream; comments are skipped', async () => {
   stop();
   assert.deepEqual(got[0], { session: 3, status: null });
   assert.ok(s.log[0].startsWith('GET /api/events'));
+});
+
+test('the stream reports up and dropped for the reconnect banner', async () => {
+  const s = pc();
+  const link: boolean[] = [];
+  const t = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: PAIRED, onUnpaired: () => {}, onLink: (up) => link.push(up), fetch: s.fetch });
+  // The stand-in's stream ends at once: up, then dropped.
+  const stop = await t.onTelemetry(() => {});
+  for (let i = 0; i < 50 && link.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  stop();
+  assert.deepEqual(link.slice(0, 2), [true, false]);
+});
+
+test('reconnect waits 1, 2, 5, then 10 s', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 9].map(reconnectDelay), [1000, 2000, 5000, 10_000, 10_000, 10_000]);
+  assert.equal(RECONNECT_MS.length, 4);
+});
+
+test('the standby on a paired device has no Start, no Open Settings and none of the setup steps', () => {
+  const steps = [{ id: 'line', label: 'USER.cfg line', state: 'problem', text: 'missing' }] as never;
+  const stopped = remoteHero({ tone: 'muted', title: 'Stopped', detail: 'Not reading the game.', action: 'start', steps });
+  assert.deepEqual(stopped, { tone: 'muted', title: 'Stopped', detail: 'Not reading the game. Start it on the PC.', action: null, steps: [] });
+  assert.equal(remoteHero({ tone: 'warning', title: 'Off', detail: '', action: 'settings', steps: [] })?.detail, 'Change it in Settings on the PC.');
+  const waiting = { tone: 'info', title: 'Waiting', detail: 'For the game.', action: null, steps: [] } as const;
+  assert.deepEqual(remoteHero({ ...waiting, steps: [] }), waiting);
+  assert.equal(remoteHero(null), null);
 });
 
 test('parseSse keeps a partial event for later', () => {

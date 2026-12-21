@@ -20,6 +20,7 @@
    * - `join`: follow the stream the main window runs and the channel it switches to (the
    *   display window). A paired device never starts or joins anything.
    * - `canStart`: the cockpit's Start, shown while the stream does not read.
+   * - `hero`: changes the cockpit's standby (the paired page: no button, no setup steps).
    * - `where`: how to reach the settings named in the "off" screens.
    */
   import { untrack, type Snippet } from 'svelte';
@@ -31,7 +32,7 @@
   import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
   import DisplayPages from '@/components/telemetry/display/DisplayPages.svelte';
   import { joinStep, type DisplayPage } from '@/lib/display';
-  import { placeText } from '@/lib/telemetry';
+  import { placeText, type StatusHero } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
 
@@ -41,6 +42,7 @@
     bar,
     join = false,
     canStart = true,
+    hero = (h) => h,
     where = 'in the main window',
   }: {
     page: DisplayPage;
@@ -48,6 +50,7 @@
     bar: Snippet<[ShellBar]>;
     join?: boolean;
     canStart?: boolean;
+    hero?: (h: StatusHero | null) => StatusHero | null;
     where?: string;
   } = $props();
 
@@ -94,7 +97,7 @@
 
 {#snippet cockpitPage()}
   {#if v.replay}<p class="text-info mb-2 text-[13px]">Replaying a recording from this computer. The game is not read.</p>{/if}
-  <Cockpit layout="strip" {frame} context={v.replay ? null : telemetry.context} hero={v.hero} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
+  <Cockpit layout="strip" {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
 {/snippet}
 
 {#snippet missionsPage()}

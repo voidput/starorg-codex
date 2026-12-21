@@ -1,7 +1,8 @@
 // Headless renders and touch checks of LAN view's paired page (remote.html; docs/plans/specs/
 // telemetry-lan-view.md) against `vite preview` on the in-browser mock (`?backend=mock`: paired
-// already, no PC): phones and tablets, upright and lying down, dark and light, with touch on,
-// and the pairing screen. Never opens a socket to a PC.
+// already, no PC): phones and tablets, upright and lying down, every state in dark and light,
+// with touch on: the pages, "off", the stopped standby, the reconnect banner, "Removed on the
+// PC" and the pairing screen. Never opens a socket to a PC.
 //
 //   npm run build && npx vite preview --host 127.0.0.1 --port 4317
 //   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] node scripts/render-remote.cjs [filter]
@@ -31,6 +32,9 @@ const STATES = [
   { id: 'missions', q: '&telemetry=missions&missions=busy', page: 'missions' },
   { id: 'session', q: '&telemetry=missions', page: 'session' },
   { id: 'off', q: '' },
+  { id: 'stopped', q: '&telemetry=missions&stream=stopped' },
+  { id: 'reconnecting', q: '&telemetry=missions&link=lost' },
+  { id: 'removed', q: '&telemetry=missions&link=removed', removed: true },
   { id: 'pair', q: '&pair=1', pairing: true },
   { id: 'pair-waiting', q: '&pair=waiting', pairing: true },
   { id: 'pair-refused', q: '&pair=refused', pairing: true },
@@ -101,8 +105,6 @@ const smallestText = () => {
       for (const s of STATES) {
         const tag = `${size.id}-${s.id}-${theme}`;
         if (!wanted(tag)) continue;
-        // Other states once per size, in dark; the ship state in both themes.
-        if (s.id !== 'ship' && theme === 'light') continue;
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));
@@ -116,7 +118,7 @@ const smallestText = () => {
         }, s.page ?? null);
         await page.goto(`${BASE}remote.html?backend=mock&state=ready&theme=${theme}${s.q}`);
         await page.locator('.remote-root').waitFor();
-        await page.waitForTimeout(s.pairing || s.id === 'off' ? 600 : 1600);
+        await page.waitForTimeout(s.pairing || s.removed || s.id === 'off' ? 600 : 1600);
         await page.screenshot({ path: `${OUT}/${tag}.png` });
         if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -130,7 +132,14 @@ const smallestText = () => {
           const html = await page.content();
           if (/Fullscreen|Close<|Drag here/.test(html)) fail(tag, 'window controls on the paired page');
           if (/>\s*Start\s*</.test(html)) fail(tag, 'a Start button on the paired page');
+          if (/USER\.cfg|Setup steps|Open Settings/.test(html)) fail(tag, "the PC's setup steps on the paired page");
         }
+        if (s.id === 'stopped' && !/Start it on the PC/.test(await page.content())) fail(tag, 'the stopped standby does not point to the PC');
+        if (s.id === 'reconnecting') {
+          const html = await page.content();
+          if (!/Trying again/.test(html) || !/Reconnecting/.test(html)) fail(tag, 'no reconnect banner and badge');
+        }
+        if (s.id === 'removed' && !/Removed on the PC/.test(await page.content())) fail(tag, 'no "Removed on the PC" screen');
         await page.close();
       }
       await ctx.close();

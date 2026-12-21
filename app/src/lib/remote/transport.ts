@@ -13,7 +13,8 @@
  *   `onUnpaired`, and the page forgets its key and goes back to pairing; a request refused
  *   twice is an error, never a reason to forget the key.
  * - `onTelemetry` reads `GET /api/events` as a stream (fetch, so the request can be signed)
- *   and reconnects after a drop, slower each time up to 10 s.
+ *   and reconnects after a drop, after 1, 2, 5, then every 10 s (`reconnectDelay`); `onLink`
+ *   hears when the stream is up and when it dropped, for the page's reconnect banner.
  * - No jobs, no relay, no other window, no alert-settings or LAN events: those subscriptions
  *   never fire.
  */
@@ -22,6 +23,7 @@ import type { TelemetryEvent } from '../contract/telemetry';
 import type { AppError, ErrorCode } from '../contract/types';
 import { unhex, utf8 } from './hmac.ts';
 import { authorization, newNonce, openMac, sessionKey, type Paired } from './protocol.ts';
+import { reconnectDelay } from './view.ts';
 
 const JSON_POST = { method: 'POST', headers: { 'Content-Type': 'application/json' } } as const;
 
@@ -75,6 +77,8 @@ export interface RemoteOptions {
   paired: Paired;
   /** This device was removed on the PC (or its key no longer works). */
   onUnpaired: () => void;
+  /** The event stream is up (`true`) or dropped and waiting to try again (`false`). */
+  onLink?: (up: boolean) => void;
   fetch?: typeof fetch;
 }
 
@@ -151,14 +155,15 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
     async onTelemetry(cb: (e: TelemetryEvent) => void) {
       let stopped = false;
       let ctl: AbortController | null = null;
-      let wait = 500;
+      let attempt = 0;
       const loop = async () => {
         while (!stopped && !gone) {
           ctl = new AbortController();
           try {
             const r = await signed('GET', '/api/events', '', { signal: ctl.signal });
             if (!r.ok || !r.body) throw new Error(String(r.status));
-            wait = 500;
+            attempt = 0;
+            o.onLink?.(true);
             const reader = r.body.getReader();
             const dec = new TextDecoder();
             let buf = '';
@@ -181,8 +186,8 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
             /* dropped: try again below */
           }
           if (stopped || gone) break;
-          await new Promise((res) => setTimeout(res, wait));
-          wait = Math.min(wait * 2, 10_000);
+          o.onLink?.(false);
+          await new Promise((res) => setTimeout(res, reconnectDelay(attempt++)));
         }
       };
       void loop();

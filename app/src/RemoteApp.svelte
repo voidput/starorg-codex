@@ -9,7 +9,12 @@
    * - No Start, no window controls, no settings, no alerts sound or toast here
    *   (`quietAlerts`): the PC plays them.
    * - The device's key stays in this browser's storage for this address. "Unpair" forgets it
-   *   here; removing the device on the PC ends it there.
+   *   here; removing the device on the PC ends it there, and the page says so ("Removed on
+   *   the PC") with a way back to pairing.
+   * - The PC dropped away: a banner says the page is trying again and the bar's link badge
+   *   reads "Reconnecting", so the last frame is not taken for live data.
+   * - Demo (`?backend=mock` only): `&link=lost` shows the banner, `&link=removed` the removed
+   *   screen.
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
@@ -19,6 +24,7 @@
   import { DISPLAY_PAGE_KEY, parsePage, type DisplayPage } from '@/lib/display';
   import { forgetPaired, loadPaired, savePaired, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport } from '@/lib/remote/transport';
+  import { remoteHero } from '@/lib/remote/view';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
 
   telemetry.quietAlerts = true;
@@ -26,6 +32,7 @@
   const params = new URLSearchParams(window.location.search);
   const mock = params.get('backend') === 'mock';
   const demoPair = mock ? params.get('pair') : null;
+  const demoLink = mock ? params.get('link') : null;
   const base = window.location.origin;
   const storage = (() => {
     try {
@@ -41,11 +48,16 @@
 
   let paired = $state<Paired | null>(mock ? (demoPair ? null : { device: '0011223344556677', key: '00'.repeat(32) }) : loadPaired(storage));
   let ready = $state(false);
+  // The event stream dropped and is being tried again.
+  let lost = $state(demoLink === 'lost');
+  // The PC no longer knows this device (removed there): the key is forgotten already.
+  let removed = $state(demoLink === 'removed');
+  const onLink = (up: boolean) => (lost = !up);
   // Before anything can call: the PC's transport, or one that calls nothing (never the mock
   // the client would pick outside the app window).
   if (!mock) {
     const p = untrack(() => paired);
-    setTransport(p ? createRemoteTransport({ base, paired: p, onUnpaired: unpair }) : unpairedTransport());
+    setTransport(p ? createRemoteTransport({ base, paired: p, onUnpaired: onRemoved, onLink }) : unpairedTransport());
   }
 
   function readPage(): DisplayPage {
@@ -71,7 +83,7 @@
       // The mock reads its own query (`&telemetry=missions` and the rest).
       setTransport(createMockTransport({ ready: true }));
     } else {
-      setTransport(createRemoteTransport({ base, paired: p, onUnpaired: unpair }));
+      setTransport(createRemoteTransport({ base, paired: p, onUnpaired: onRemoved, onLink }));
     }
     ready = true;
     telemetry.follow();
@@ -92,6 +104,12 @@
     window.location.replace(window.location.pathname);
   }
 
+  /** The PC answered the session open with 401: forget the key now, say why, then pair. */
+  function onRemoved() {
+    forgetPaired(storage);
+    removed = true;
+  }
+
   /** No context menu on a long press: nothing here offers one. */
   const noMenu = (e: Event) => e.preventDefault();
   onMount(() => {
@@ -104,14 +122,25 @@
 </script>
 
 {#snippet bar(b: ShellBar)}
-  <RemoteBar {page} bar={b} onpage={selectPage} onunpair={unpair} />
+  <RemoteBar {page} bar={lost ? { ...b, link: { tone: 'warning', label: 'Reconnecting' } } : b} onpage={selectPage} onunpair={unpair} />
+  {#if lost}
+    <p class="bg-warning/15 text-foreground border-warning/40 border-b px-4 py-2 text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>
+  {/if}
 {/snippet}
 
 <div class="remote-root bg-background text-foreground h-full">
-  {#if !paired}
+  {#if removed}
+    <div class="grid h-full place-items-center p-4">
+      <div class="grid max-w-[44ch] justify-items-center gap-3 text-center" role="alert">
+        <h1 class="text-[20px] font-semibold">Removed on the PC</h1>
+        <p class="text-muted-foreground text-[15px]">Your PC no longer knows this device. Pair it again to keep watching.</p>
+        <button type="button" class="bg-primary text-primary-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-5 text-[15px] font-medium outline-none focus-visible:ring-2" onclick={unpair}>Pair again</button>
+      </div>
+    </div>
+  {:else if !paired}
     <RemotePair {base} {secret} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} />
   {:else if ready}
-    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} where="on the PC" />
+    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} hero={remoteHero} where="on the PC" />
   {:else}
     <p class="text-muted-foreground p-4 text-[15px]" role="status">Connecting to your PC…</p>
   {/if}
