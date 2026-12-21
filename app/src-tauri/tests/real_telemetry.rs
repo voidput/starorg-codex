@@ -1343,7 +1343,8 @@ fn remember_passphrase_is_saved_in_app_json_without_a_value_and_a_refused_forget
         e.message
     );
     let m = memory();
-    assert!(m.remember && m.saved, "{m:?}");
+    assert!(m.remember);
+    assert!(m.saved);
     assert_eq!(m.store, Some(TokenStoreKind::Keyring));
     assert_eq!(
         key("telemetry_passphrase"),
@@ -1355,7 +1356,9 @@ fn remember_passphrase_is_saved_in_app_json_without_a_value_and_a_refused_forget
         .store(false, std::sync::atomic::Ordering::SeqCst);
     f.backend.telemetry_passphrase_forget().unwrap();
     let m = memory();
-    assert!(m.remember && !m.saved && m.store.is_none(), "{m:?}");
+    assert!(m.remember);
+    assert!(!m.saved);
+    assert!(m.store.is_none());
     assert!(
         store
             .get(starorg_codex_app::tokens::Slot::TelemetryPassphrase)
