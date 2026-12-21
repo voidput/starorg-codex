@@ -3,9 +3,10 @@
 //!
 //! One exact route per file in the remote entry's closure in Vite's manifest
 //! (`remote-manifest.json` in the build output: the entry's script, its CSS, the chunks it
-//! imports, statically or lazily, and their assets such as fonts). No prefix route, no path
-//! joining, nothing from the request ever reaches a file lookup: the main app's own chunks
-//! are not served.
+//! imports statically, and their assets such as fonts). No prefix route, no path joining,
+//! nothing from the request ever reaches a file lookup: the main app's own chunks are not
+//! served. Lazy imports are not followed: the paired page loads none of them (they are the
+//! window's IPC bridge, the in-browser mock of `?backend=mock` and window-only notices).
 
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -49,8 +50,9 @@ impl RemoteAssets for MemoryAssets {
 }
 
 /// The files of the remote entry's closure, from the manifest: the entry's `file`, `css`
-/// and `assets`, and the same of every chunk it imports (`imports`, `dynamicImports`),
-/// transitively. Only plain relative paths are kept (no `..`, no leading `/`, no `\`).
+/// and `assets`, and the same of every chunk it imports statically (`imports`), transitively;
+/// never a lazy import (`dynamicImports`). Only plain relative paths are kept (no `..`, no
+/// leading `/`, no `\`).
 pub fn closure(manifest: &Value) -> Vec<String> {
     let mut out = BTreeSet::new();
     let mut seen = BTreeSet::new();
@@ -72,11 +74,9 @@ pub fn closure(manifest: &Value) -> Vec<String> {
                 }
             }
         }
-        for field in ["imports", "dynamicImports"] {
-            for k in chunk[field].as_array().into_iter().flatten() {
-                if let Some(k) = k.as_str() {
-                    todo.push(k.to_owned());
-                }
+        for k in chunk["imports"].as_array().into_iter().flatten() {
+            if let Some(k) = k.as_str() {
+                todo.push(k.to_owned());
             }
         }
     }
@@ -157,16 +157,22 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn closure_follows_imports_and_keeps_plain_paths_only() {
+    fn closure_follows_static_imports_only_and_keeps_plain_paths_only() {
         let m = json!({
             "remote.html": {
                 "file": "assets/remote-a1.js",
                 "css": ["assets/remote-b2.css"],
-                "imports": ["_shared-c3.js"],
-                "dynamicImports": ["src/RemoteApp.svelte"],
+                "imports": ["_shared-c3.js", "src/RemoteApp.svelte"],
+                "dynamicImports": ["src/lib/contract/mock.ts"],
             },
-            "_shared-c3.js": {"file": "assets/shared-c3.js", "assets": ["assets/inter-d4.woff2"]},
+            "_shared-c3.js": {
+                "file": "assets/shared-c3.js",
+                "assets": ["assets/inter-d4.woff2"],
+                "dynamicImports": ["node_modules/@tauri-apps/api/core.js"],
+            },
             "src/RemoteApp.svelte": {"file": "assets/RemoteApp-e5.js", "imports": ["_shared-c3.js"]},
+            "src/lib/contract/mock.ts": {"file": "assets/mock-g7.js"},
+            "node_modules/@tauri-apps/api/core.js": {"file": "assets/core-h8.js"},
             "index.html": {"file": "assets/index-f6.js"},
             "evil": {"file": "../secret"},
         });
