@@ -148,16 +148,17 @@ centred), so this stays simple:
 
 - Rust: `display.rs` (`zoom_for`, `sanitize`); two-window hold tests over IPC on the mock
   backend (second start keeps the session, release from one keeps streaming, from the last one
-  stops, stop clears, the display's destruction releases, the status event goes out); command
+  stops, stop is for every window, the display's destruction releases, a replay is not joined,
+  the status event goes out); command
   list parity; the capability files.
 - TypeScript: `tests/display.test.ts` (query, pages, geometry, orientation, and source checks:
   the context-menu handler and 44 px rule, the root pick in `main.ts`, the Live screen releasing
-  on close, no relay component in the display).
+  on close, no relay component in the display, the capability files).
 - `scripts/render-display.cjs`: headless Chromium against `vite preview` with the mock backend,
   touch on, dark and light, 2560x720 (1707x480 at DPR 1.5), 720x2560, 1920x540 and 1280x360;
   asserts no horizontal overflow, 44 px targets and 8 px gaps, device text size at the Edge
   sizes, no vertical overflow of the cockpit at 2560x720 in a ship, the context menu prevented,
-  tabs by tap and by scroll.
+  tabs by tap, by scroll and by keys. Writes PNGs to `.tmp/renders/display/` (never committed).
 
 ## Not verified here
 
