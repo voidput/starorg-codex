@@ -355,7 +355,7 @@ mod tests {
             "[::1]",
             "::ffff:127.0.0.1",
         ] {
-            let a = LoopbackAddr::new(ok, 50051).unwrap_or_else(|e| panic!("{ok}: {e}"));
+            let a = LoopbackAddr::new(ok, 2942).unwrap_or_else(|e| panic!("{ok}: {e}"));
             assert!(a.addr().ip().to_canonical().is_loopback());
         }
         for bad in [
@@ -369,10 +369,7 @@ mod tests {
             "",
         ] {
             assert!(
-                matches!(
-                    LoopbackAddr::new(bad, 50051),
-                    Err(AddrError::NotLoopback(_))
-                ),
+                matches!(LoopbackAddr::new(bad, 2942), Err(AddrError::NotLoopback(_))),
                 "{bad} must be refused"
             );
         }

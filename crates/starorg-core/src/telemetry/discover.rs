@@ -482,6 +482,33 @@ pub fn startup_notes(s: Option<&Startup>) -> Vec<String> {
     }
 }
 
+/// Tests only (`test-hooks`, never in a release build): the fixed candidates (the game's
+/// ports and the legacy one) replaced, so a test never dials a real game listening on this PC.
+#[cfg(feature = "test-hooks")]
+static TEST_PORTS: std::sync::Mutex<Option<Vec<u16>>> = std::sync::Mutex::new(None);
+
+/// Tests only: dial `ports` instead of 2942 to 2945 and 50051 (`None`: the real ones).
+#[cfg(feature = "test-hooks")]
+pub fn test_set_fixed_ports(ports: Option<Vec<u16>>) {
+    *TEST_PORTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = ports;
+}
+
+/// The game's ports then the legacy one.
+fn fixed_ports() -> (Vec<u16>, u16) {
+    #[cfg(feature = "test-hooks")]
+    if let Some(p) = TEST_PORTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        && let Some((last, game)) = p.split_last()
+    {
+        return (game.to_vec(), *last);
+    }
+    (GAME_PORTS.to_vec(), LEGACY_PORT)
+}
+
 /// What decides the ports to dial.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DialInputs {
@@ -540,17 +567,18 @@ pub fn dial_order(i: &DialInputs) -> Vec<DialTarget> {
             out.push(local(p, origin));
         }
     };
+    let (game_ports, legacy) = fixed_ports();
     add(i.running_var, AddrOrigin::LauncherVar);
     add(i.last_worked, AddrOrigin::LastWorked);
     let sp = i.settings_port;
     if !GAME_PORTS.contains(&sp) && sp != LEGACY_PORT {
         add(Some(sp), AddrOrigin::Settings);
     }
-    for p in GAME_PORTS {
+    for p in game_ports {
         add(Some(p), AddrOrigin::Default);
     }
     add(i.next_var, AddrOrigin::LaunchSetup);
-    add(Some(LEGACY_PORT), AddrOrigin::Legacy);
+    add(Some(legacy), AddrOrigin::Legacy);
     out
 }
 
