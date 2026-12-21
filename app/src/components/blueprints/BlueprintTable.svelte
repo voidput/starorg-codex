@@ -213,7 +213,7 @@
               <span class="grid min-w-0">
                 <span class="truncate font-semibold" title={r.name}><Hl text={r.name} q={ctx.search} /></span>
                 <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11.5px]"
-                  ><span class="truncate">{#if r.manufacturer}<Hl text={makerLabel(r)} q={ctx.search} />{:else}{kindLabel(r.kind)}{/if}</span><AddedChip added={r.added} class="h-4 px-1.5 text-[10.5px]" /></span
+                  ><span class="truncate">{#if r.manufacturer}<Hl text={makerLabel(r)} q={ctx.search} />{:else}{kindLabel(r.kind)}{/if}</span><AddedChip added={r.added} compact class="h-4 px-1.5 text-[10.5px]" /></span
                 >
               </span>
             </button>

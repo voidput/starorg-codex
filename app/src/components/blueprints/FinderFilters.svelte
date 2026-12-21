@@ -3,7 +3,8 @@
    * The one filter row every view shares: category chips and "where from" chips (how missions
    * award it), each with what it would give; then the sort (the Table's column names) and its
    * direction (or, in the Plan's Missions list, a note: that list has its own order), More
-   * filters (type, maker, size, source, character, missing for, channel, reputation) and Clear
+   * filters (type, maker, size, source, character, missing for, channel, reputation, new in,
+   * mission new in) and Clear
    * filters. Whose ownership counts (Character) is not a filter: it is not counted or cleared.
    */
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -60,6 +61,7 @@
     earn: 'Where from',
     faction: 'Reputation',
     added: 'New in',
+    mission_added: 'Mission new in',
   };
   const FACET_MAX = 8;
   const chips = (f: FacetId) => (v?.facets[f] ?? []).filter((x) => x.count > 0 || x.on);
@@ -118,7 +120,7 @@
   {#if showMore && v}
     <div id="bp-facets" class="bg-muted/30 grid gap-2 rounded-md border p-2.5">
       <p class="text-muted-foreground text-[11.5px]">
-        A number is what the list gives with that value added. Character picks whose ownership counts (none picked: any of them). Missing for keeps only what none of its characters owns (any source): pick Owned, a character (an alt, or a guild list pulled into one) and yourself under Missing for to see what they have and you lack. Reputation comes from the builds' contracts. New in keeps what a game version added (from the published first-seen index, or from the builds this app has read).
+        A number is what the list gives with that value added. Character picks whose ownership counts (none picked: any of them). Missing for keeps only what none of its characters owns (any source): pick Owned, a character (an alt, or a guild list pulled into one) and yourself under Missing for to see what they have and you lack. Reputation comes from the builds' contracts. New in keeps the blueprints a game version added; Mission new in keeps the ones a mission a game version added awards (and, in the Plan's Missions list, only those missions). Both come from the published first-seen index, or from the builds this app has read.
       </p>
       {#each MORE.filter(shown) as f (f)}
         {@const list = chips(f)}

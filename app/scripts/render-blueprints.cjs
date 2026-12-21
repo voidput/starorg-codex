@@ -2,7 +2,8 @@
 // with channel badges, Missing for one character, grouped by category, a search, and the Home
 // cards and channel picker with the shared channel colours; collapsed groups and cards, the
 // Markers in game card, Enhancements → Blueprints (reached from that card), and "Added in" (sorted
-// newest first, the "New in 5.0" filter, a row's details). Mock backend (?state=ready), dark and
+// newest first, the "New in 5.0" filter, a row's details, a Collection tile's chip, the Plan's
+// Missions list with "Mission new in 5.0"). Mock backend (?state=ready), dark and
 // light, SIZES=WxH,... (default 1024x700,1280x800). Never opens a window.
 // Output: $RENDER_DIR/blueprints (default ../../.tmp/renders/blueprints).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -91,7 +92,23 @@ const shots = [
     await ready(p);
     await p.getByRole('radio', { name: /^All \d/ }).click();
     await p.getByRole('button', { name: /^More filters/ }).click();
-    await chip(p, 'added', 'New in 5.0').click();
+    await chip(p, 'added', '5\\.0').click();
+  }, ''],
+  // The compact chip in a Collection tile (beside the type line, inside the tile) and in the Plan's
+  // Missions list kept to the missions 5.0 added ("Mission new in").
+  ['bp-added-collection', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="collection"]').click();
+    await p.locator('[data-hint]').first().waitFor();
+  }, ''],
+  ['bp-mission-new-in', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByRole('radio', { name: 'Missions' }).click();
+    await p.getByRole('button', { name: /^More filters/ }).click();
+    await chip(p, 'mission_added', '5\\.0').click();
   }, ''],
   ['bp-added-detail', 'blueprints', async (p) => {
     await ready(p);

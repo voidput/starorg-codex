@@ -12,6 +12,7 @@
 import type { BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintRow } from './contract/types.ts';
 import { earnFor, earnRank, fold, matchScore, missionFold, missionGroupId, missionOf, missionTitle, perRun, type OwnedFilter } from './bpfinder.ts';
 import { ownState, type OwnCtx, type OwnState } from './bpviews.ts';
+import { addedId } from './addedin.ts';
 
 /** One blueprint a mission awards: its surest entry there, how sure, and whether it is owned. */
 export interface MissionAward {
@@ -94,9 +95,10 @@ export function leftText(l: Left): string {
  * mission's (title, factions, systems) has every word, so a mission's name lists all it awards
  * and a blueprint's name lists the missions that award it. The mode keeps every mission (All),
  * those with something owned (Owned) or something still to get (Not owned); the counts are
- * always over all its blueprints. Most missing first, then most blueprints, then by title.
+ * always over all its blueprints. With `newIn` ("Mission new in"), only the missions a game
+ * version among them added. Most missing first, then most blueprints, then by title.
  */
-export function missionList(data: Pick<BlueprintFinder, 'missions'>, rows: readonly BlueprintRow[], c: OwnCtx, earnChans: ReadonlySet<string>, search: string, mode: OwnedFilter): MissionEntry[] {
+export function missionList(data: Pick<BlueprintFinder, 'missions'>, rows: readonly BlueprintRow[], c: OwnCtx, earnChans: ReadonlySet<string>, search: string, mode: OwnedFilter, newIn: readonly string[] = []): MissionEntry[] {
   const words = fold(search).split(' ').filter(Boolean);
   const by = new Map<string, { mission: BlueprintMission; awards: Map<string, MissionAward> }>();
   for (const row of rows) {
@@ -104,6 +106,7 @@ export function missionList(data: Pick<BlueprintFinder, 'missions'>, rows: reado
     for (const earn of earnFor(row, earnChans) ?? []) {
       const mission = missionOf(data, earn);
       if (!mission) continue;
+      if (newIn.length && !newIn.includes(addedId(mission.added) ?? '')) continue;
       if (words.length && !matchScore(row, words, missionFold(mission))) continue;
       const id = missionGroupId(mission);
       let m = by.get(id);

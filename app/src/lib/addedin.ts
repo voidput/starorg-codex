@@ -20,9 +20,12 @@ export function versionCmp(a: string, b: string): number {
   return 0;
 }
 
-/** Oldest first: by first build, "or earlier" before a real first sighting of the same build. */
+/** A build's own numbers after its first two (`5.0.110.2` -> `110.2`): an old `1.0.191.5` of a 4.10 branch orders inside 4.10, not before everything. */
+const buildTail = (b: string) => b.split('.').slice(2).join('.');
+
+/** Oldest first: by version, "or earlier" before what a build of that version added, then by build within the version. */
 export function addedCmp(a: AddedIn, b: AddedIn): number {
-  return versionCmp(a.at_or_before ? a.version : a.build, b.at_or_before ? b.version : b.build) || Number(b.at_or_before) - Number(a.at_or_before);
+  return versionCmp(a.version, b.version) || Number(b.at_or_before) - Number(a.at_or_before) || (a.at_or_before ? 0 : versionCmp(buildTail(a.build), buildTail(b.build)));
 }
 
 /** The chip's text: `Added in 5.0`, or `4.10 or earlier`. */
@@ -33,15 +36,19 @@ export function addedLabel(a: AddedIn): string {
 /** The "New in" filter value of an entry: its version, or null for "or earlier" ones. */
 export const addedId = (a: AddedIn | null | undefined): string | null => (a && !a.at_or_before ? a.version : null);
 
-/** Facet label of a "New in" value. */
-export const newInLabel = (v: string) => `New in ${v}`;
-
 /** One short line for a fact list: `5.0`, `5.0, PTU only so far`, `4.10 or earlier`. */
 export function addedShort(a: AddedIn): string {
   const bits = [a.at_or_before ? `${a.version} or earlier` : a.version];
   if (a.ptu_only) bits.push('PTU only so far');
   if (a.removed) bits.push('removed since');
   return bits.join(', ');
+}
+
+/** A fact-list value with the first build (keyboard and screen readers get it without the tooltip): `5.0 (build 5.0.110.2, may date from 5.0.100.1)`. */
+export function addedFact(a: AddedIn): string {
+  if (a.at_or_before) return addedShort(a);
+  const extra = [`build ${a.build}`, a.earlier ? `may date from ${a.earlier}` : null].filter(Boolean).join(', ');
+  return `${addedShort(a)} (${extra})`;
 }
 
 /** The details, one sentence each: first build, first LIVE build, not on LIVE yet, removed, where it comes from. */
@@ -51,8 +58,9 @@ export function addedLines(a: AddedIn): string[] {
   else out.push(`First seen in build ${a.build}.`);
   if (a.earlier) out.push(`Builds before it were not published for this, so it may date from build ${a.earlier}.`);
   if (a.ptu_only) out.push('PTU only so far: not on a LIVE build yet.');
-  else if (a.live && a.live !== a.build) out.push(`On LIVE from build ${a.live}.`);
-  if (a.removed) out.push(a.removed.startsWith('after ') ? `Removed ${a.removed}.` : `Removed in build ${a.removed}.`);
+  // Never for "or earlier": it was there before the oldest build known, LIVE or not.
+  else if (!a.at_or_before && a.live && a.live !== a.build) out.push(`On LIVE from build ${a.live}.`);
+  if (a.removed) out.push(a.removed.startsWith('after ') ? `Removed after build ${a.removed.slice(6)}.` : `Removed in build ${a.removed}.`);
   out.push(a.origin === 'index' ? 'From the published first-seen index.' : 'From the builds this app has read on this computer.');
   return out;
 }
@@ -69,3 +77,9 @@ export function addedVersions(list: readonly (AddedIn | null | undefined)[]): st
   }
   return [...s].sort((a, b) => versionCmp(b, a));
 }
+
+/** While the first-seen index downloads in the background (`added_refreshing`), the page asks again every `ms`, at most `max` times per channel and scope, so a new copy shows without leaving the page. */
+export const ADDED_RETRY = { ms: 4000, max: 8 } as const;
+
+/** Whether the Blueprints page should ask for the finder again: the answer says a download is in flight and the tries are not used up. */
+export const askAgainForAdded = (d: { added_refreshing?: boolean } | null | undefined, tries: number): boolean => !!d?.added_refreshing && tries < ADDED_RETRY.max;

@@ -46,7 +46,7 @@
       name: 'Prebuilt game data (Settings -> Game)',
       on: app.settings?.data?.prebuilt_dumps ?? true,
       state: (app.settings?.data?.prebuilt_dumps ?? true) ? 'On, when the build matches' : 'Off',
-      what: 'When you read game data, asks api.github.com whether voidput/sc-gamedata-dumps has the exact build you have installed (the request names the game build number, e.g. 4.10.201.48085; no personal data), and if so downloads the datasets it can use from raw.githubusercontent.com, checked by checksum. Sends only the app name and version: no token, no install id, nothing about you or your game. No match, a failed check or no network: read from Data.p4k on this computer as before. The game text is always read from Data.p4k. At most once a day it also fetches first-seen.json from the same repository (for "Added in" on Blueprints); that request names only the file.',
+      what: 'When you read game data, asks api.github.com whether voidput/sc-gamedata-dumps has the exact build you have installed (the request names the game build number, e.g. 4.10.201.48085; no personal data), and if so downloads the datasets it can use from raw.githubusercontent.com, checked by checksum. Sends only the app name and version: no token, no install id, nothing about you or your game. No match, a failed check or no network: read from Data.p4k on this computer as before. The game text is always read from Data.p4k. About once a day (an hour after a failed try) it also fetches first-seen.json from the same repository (for "Added in" on Blueprints); that request names only the file.',
     },
     {
       name: 'Patch repositories (Settings -> Online and privacy)',

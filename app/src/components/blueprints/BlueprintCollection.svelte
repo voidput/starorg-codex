@@ -198,7 +198,9 @@
             >
               <span class="absolute top-2.5 left-2.5"><OwnMark state={st === 'maybe' ? 'none' : st} /></span>
               <span class="truncate text-[13px] font-semibold"><Hl text={r.name} q={ctx.search} /></span>
-              <span class="text-muted-foreground truncate text-[11.5px]"><Hl text={spec(r) || kindLabel(r.kind)} q={ctx.search} /></span>
+              <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11.5px]"
+                ><span class="truncate"><Hl text={spec(r) || kindLabel(r.kind)} q={ctx.search} /></span><AddedChip added={r.added} compact class="h-4 px-1.5 text-[10.5px]" /></span
+              >
               <span class="mt-1 flex min-w-0 items-center gap-1.5">
                 {#if st === 'maybe'}<OwnMark state="maybe" />{/if}
                 <AwardBadge tone={tag.tone} label={tag.label} hint={tag.hint} />
@@ -207,7 +209,6 @@
                 {:else if n !== null && n > 0}
                   <span class="text-muted-foreground shrink-0 font-mono text-[11px]">{n} mission{n === 1 ? '' : 's'}</span>
                 {/if}
-                <AddedChip added={r.added} class="ml-auto h-4 px-1.5 text-[10.5px]" />
               </span>
             </button>
           {/each}
