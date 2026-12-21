@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Advanced -> Experimental -> Live telemetry -> Notifications (docs/user-guide.md#live-telemetry):
+   * Settings -> Live telemetry -> Alerts and sounds -> Notifications (docs/user-guide.md#live-telemetry):
    * alerts over the live frames (low fuel, shields, hull, G, health, oxygen...). Their own
    * choice, Off by default: Metrics never turns them on. In app = toasts and the screen's Alerts
    * panel; In app + sound adds sounds: a choice per severity, per rule and per Game.log event,
@@ -18,7 +18,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { TelemetryAlertRule, TelemetryAlertSettings, TelemetryNotifications, TelemetryRuleOverride, TelemetrySoundChoice } from '@/lib/contract/telemetry';
-  import { fromShown, isChanged, severityLabel, severityTone, thresholdText, toShown, unitSuffix, withOverride } from '@/lib/telemetryAlerts';
+  import { NOTIFICATION_MODES, fromShown, isChanged, severityLabel, severityTone, thresholdText, toShown, unitSuffix, withOverride } from '@/lib/telemetryAlerts';
   import TelemetrySoundsSection from '@/components/settings/sounds/TelemetrySoundsSection.svelte';
   import SoundChoiceSelect from '@/components/settings/sounds/SoundChoiceSelect.svelte';
   import { choiceLabel, ruleChoice, withRuleChoice } from '@/lib/soundPlan';
@@ -38,11 +38,7 @@
   const s = $derived(v?.settings ?? null);
   let error = $state<string | null>(null);
 
-  const MODES: { id: TelemetryNotifications; label: string; hint: string }[] = [
-    { id: 'off', label: 'Off', hint: 'No alerts are checked.' },
-    { id: 'in_app', label: 'In app', hint: 'A toast and the Alerts panel on the Live telemetry screen. Silent.' },
-    { id: 'in_app_sound', label: 'In app + sound', hint: 'Also a sound: a tone made by the app, a spoken callout or your own file, chosen under Sounds.' },
-  ];
+  const MODES = NOTIFICATION_MODES;
 
   async function save(next: TelemetryAlertSettings) {
     error = null;
@@ -81,7 +77,7 @@
   }
 </script>
 
-<div class="grid gap-2 border-t pt-3" id="telemetry-notifications">
+<div class="grid gap-2" id="telemetry-notifications">
   <div class="flex flex-wrap items-center gap-3">
     <span class="text-[13px] font-medium">Notifications</span>
     {#if s}

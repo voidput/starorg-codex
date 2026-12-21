@@ -1,28 +1,28 @@
 <script lang="ts">
   /**
-   * Settings (spec 9.4), in five categories picked from a sticky list on the left, each with a
-   * live summary line: Game (install, channels, launch hooks, game data), Look and window,
-   * Online and privacy (every download, StarOrg Tools), Storage and help (storage, diagnostics),
-   * Advanced (Developer mode, Experimental, command line). "Find a setting" (or "/") searches
-   * every setting and action (lib/settings.ts). Developer-only settings show only with
-   * Developer mode on; each category says how many it hides. Other screens open a card with
-   * `app.settingsSection` (e.g. 'network'): its category opens first. Wide windows add an
-   * "Online right now" rail.
+   * Settings (spec 9.4; docs/plans/specs/settings-tree.md), in six categories picked from a
+   * sticky tree on the left (SettingsTree.svelte), each with a live summary line and its
+   * sections as children: Game (install, launch hooks, game data), Live telemetry
+   * (experimental: connection, data and recording, relay, alerts and sounds, bridge), Look and
+   * window, Online and privacy (every download, StarOrg Tools), Storage and help (storage,
+   * diagnostics), Advanced (Developer mode, local MCP server, command line). "Find a setting"
+   * (or "/") searches every setting and action (lib/settings.ts). Developer-only settings show
+   * only with Developer mode on; each category says how many it hides. Other screens open a
+   * card with `app.settingsSection` (e.g. 'network'): its category opens first. Wide windows add
+   * an "Online right now" rail (not on Online and privacy or Live telemetry, which show it all).
    */
   import { onMount, untrack } from 'svelte';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
-  import Gamepad from '@lucide/svelte/icons/gamepad-2';
-  import Palette from '@lucide/svelte/icons/palette';
-  import Globe from '@lucide/svelte/icons/globe';
-  import Database from '@lucide/svelte/icons/database';
-  import Wrench from '@lucide/svelte/icons/wrench';
+  import ToneBadge from '@/components/common/ToneBadge.svelte';
   import GameCategory from '@/components/settings/GameCategory.svelte';
   import LookCategory from '@/components/settings/LookCategory.svelte';
   import OnlineCategory from '@/components/settings/OnlineCategory.svelte';
   import StorageCard from '@/components/settings/StorageCard.svelte';
   import DoctorCard from '@/components/settings/DoctorCard.svelte';
   import AdvancedCategory from '@/components/settings/AdvancedCategory.svelte';
+  import TelemetryCategory from '@/components/settings/TelemetryCategory.svelte';
+  import SettingsTree from '@/components/settings/SettingsTree.svelte';
   import HiddenDevNote from '@/components/settings/HiddenDevNote.svelte';
   import SettingsRail from '@/components/settings/SettingsRail.svelte';
   import SettingsSearchResults from '@/components/settings/SettingsSearchResults.svelte';
@@ -37,25 +37,28 @@
     gameSummary,
     isFindKey,
     lookSummary,
-    stepCategory,
     storageSummary,
+    telemetrySummary,
+    visibleChildren,
     type SettingsCat,
   } from '@/lib/settings';
-  import { settingsNav } from '@/lib/settingsNav.svelte';
+  import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
+  import { relaySendsTo } from '@/lib/relay';
+  import { relay } from '@/lib/stores/relay.svelte';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { sizeText } from '@/lib/storage';
   import { app } from '@/lib/stores/app.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { storeManaged } from '@/lib/update';
   import { normalizeUiScale } from '@/lib/uiscale';
-  import { cn } from '@/lib/utils';
-
-  const ICONS = { game: Gamepad, look: Palette, online: Globe, storage: Database, advanced: Wrench } as const;
 
   let storage = $state<StorageStatus | null>(null);
   let findEl = $state<HTMLInputElement | null>(null);
-  let listEl = $state<HTMLElement | null>(null);
 
   onMount(() => {
+    // The Live telemetry summary line (the page loads the rest itself).
+    if (!telemetry.status) void telemetry.load();
+    if (!relay.status) void relay.load(true);
     api
       .storageStatus()
       .then((s) => {
@@ -70,11 +73,7 @@
   // category before App scrolls to it.
   $effect.pre(() => {
     const c = categoryOfSection(app.settingsSection);
-    if (c)
-      untrack(() => {
-        settingsNav.cat = c;
-        settingsNav.query = '';
-      });
+    if (c) untrack(() => settingsNav.open(c));
   });
 
   const searching = $derived(settingsNav.query.trim() !== '');
@@ -88,22 +87,56 @@
       online: s ? downloadsSummary(downloadRows(s, { storeManaged: storeManaged(updates.status) })) : '',
       storage: storageSummary(storage?.total_bytes, sizeText),
       advanced: advancedSummary(s?.advanced.developer_mode ?? false),
+      telemetry: telemetrySummary(telemetry.enabled, !!telemetry.status?.settings.triggers, relaySendsTo(relay.status)),
     };
   });
 
   function pick(c: SettingsCat) {
-    settingsNav.cat = c;
-    settingsNav.query = '';
+    settingsNav.open(c);
     document.getElementById('main')?.scrollTo({ top: 0 });
   }
 
-  function listKey(e: KeyboardEvent) {
-    const next = stepCategory(settingsNav.cat, e.key);
-    if (!next) return;
-    e.preventDefault();
-    pick(next);
-    listEl?.querySelector<HTMLElement>(`[data-cat="${next}"]`)?.focus();
+  /** A section in the rail: its page, then the section scrolled to and flashed. */
+  function pickSection(c: SettingsCat, child: string) {
+    const ch = visibleChildren(c, true, true).find((x) => x.id === child);
+    if (!ch) return;
+    settingsNav.open(c);
+    settingsNav.section = child;
+    void revealSetting(c, ch.anchor);
   }
+
+  // Scroll-spy: the section of the open page nearest the top of the view is the one marked in
+  // the rail (the last one once the page is scrolled to its end).
+  $effect(() => {
+    const cat = settingsNav.cat;
+    if (searching) return;
+    const main = document.getElementById('main');
+    if (!main) return;
+    const kids = visibleChildren(cat, true, true);
+    let raf = 0;
+    const spy = () => {
+      raf = 0;
+      const top = main.getBoundingClientRect().top;
+      const shown = kids.map((ch) => ({ id: ch.id, el: document.getElementById(ch.anchor) })).filter((x): x is { id: string; el: HTMLElement } => !!x.el);
+      if (!shown.length) return;
+      let cur: string | null = null;
+      const atEnd = main.scrollTop > 0 && main.scrollTop + main.clientHeight >= main.scrollHeight - 2;
+      for (const x of shown) {
+        const t = x.el.getBoundingClientRect().top - top;
+        if (t <= 96 || (atEnd && t < main.clientHeight)) cur = x.id;
+      }
+      settingsNav.section = cur ?? (main.scrollTop <= 2 ? null : shown[0]!.id);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(spy);
+    };
+    main.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      main.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  });
 
   function clearFind(focus = true) {
     settingsNav.query = '';
@@ -153,31 +186,7 @@
           {/if}
         </label>
 
-        <nav aria-label="Settings categories">
-          <ul bind:this={listEl} class="flex gap-1 overflow-x-auto @min-[640px]/settings:grid @min-[640px]/settings:gap-0.5 @min-[640px]/settings:overflow-visible">
-            {#each SETTINGS_CATEGORIES as c (c.id)}
-              {@const Icon = ICONS[c.id]}
-              {@const on = !searching && settingsNav.cat === c.id}
-              <li class="shrink-0">
-                <button
-                  type="button"
-                  data-cat={c.id}
-                  aria-current={on ? 'page' : undefined}
-                  class={cn(
-                    'focus-visible:ring-ring/60 grid w-full grid-cols-[1.125rem_minmax(0,1fr)] items-start gap-x-2.5 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-2',
-                    on ? 'bg-accent text-primary shadow-[inset_3px_0_0_var(--primary)]' : 'hover:bg-accent/55 text-foreground/90',
-                  )}
-                  onclick={() => pick(c.id)}
-                  onkeydown={listKey}
-                >
-                  <Icon class="mt-0.5 size-4.5" aria-hidden="true" />
-                  <span class="text-[13px] font-semibold whitespace-nowrap">{c.name}</span>
-                  <span class={cn('col-start-2 hidden truncate text-[11.5px] @min-[640px]/settings:block', on ? 'text-foreground/75' : 'text-muted-foreground')}>{summaries[c.id]}</span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </nav>
+        <SettingsTree {summaries} {searching} onpick={pick} onsection={pickSection} />
         <p class="text-muted-foreground hidden px-1 text-[11.5px] @min-[640px]/settings:block">Changes save as you make them.</p>
       </div>
 
@@ -188,11 +197,13 @@
               <SettingsSearchResults query={settingsNav.query} onclear={() => clearFind()} />
             {:else}
               <div class="grid gap-0.5">
-                <h2 class="text-lg font-bold">{current.name}</h2>
+                <h2 class="flex flex-wrap items-center gap-2 text-lg font-bold">{current.name}{#if current.badge}<ToneBadge tone="warning" label={current.badge} />{/if}</h2>
                 <p class="text-muted-foreground">{current.desc}</p>
               </div>
               {#if current.id === 'game'}
                 <GameCategory />
+              {:else if current.id === 'telemetry'}
+                <TelemetryCategory />
               {:else if current.id === 'look'}
                 <LookCategory />
               {:else if current.id === 'online'}
@@ -206,7 +217,7 @@
               {/if}
             {/if}
           </div>
-          {#if !searching && current.id !== 'online'}
+          {#if !searching && current.id !== 'online' && current.id !== 'telemetry'}
             <div class="sticky top-0 hidden @min-[1060px]/content:block">
               <SettingsRail />
             </div>

@@ -87,8 +87,8 @@
 
   const offLine = $derived(
     !v.gamelogOn
-      ? `Read Game.log events is off. Turn it on, then Missions, ${where}: Settings > Advanced > Experimental.`
-      : `Missions is off. Turn it on ${where}: Settings > Advanced > Experimental.`,
+      ? `Read Game.log events is off. Turn it on, then Missions, ${where}: Settings > Live telemetry > Data and recording.`
+      : `Missions is off. Turn it on ${where}: Settings > Live telemetry > Data and recording.`,
   );
 </script>
 
@@ -131,7 +131,7 @@
           <Gauge class="text-muted-foreground size-8" aria-hidden="true" />
           <h1 class="text-[20px] font-semibold">{!st.settings.enabled ? 'Live telemetry is off' : 'No 5.0 channel'}</h1>
           <p class="text-muted-foreground text-[14px]">
-            {!st.settings.enabled ? `Turn it on ${where}: Settings > Advanced > Experimental.` : 'None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.'}
+            {!st.settings.enabled ? `Turn it on ${where}: Settings > Live telemetry.` : 'None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.'}
           </p>
         </div>
       </div>

@@ -14,6 +14,13 @@ import {
   hiddenDevText,
   isFindKey,
   isSettingsCat,
+  revealChain,
+  parseTreeState,
+  stepTree,
+  telemetrySummary,
+  visibleChildren,
+  visibleNodes,
+  TREE_KEY,
   lookSummary,
   markParts,
   resultsTitle,
@@ -30,11 +37,12 @@ const base = {
   advanced: { developer_mode: false },
 };
 
-test('five categories, each with entries, ids unique', () => {
+test('six categories, each with entries, ids unique', () => {
   assert.deepEqual(
     SETTINGS_CATEGORIES.map((c) => c.id),
-    ['game', 'look', 'online', 'storage', 'advanced'],
+    ['game', 'telemetry', 'look', 'online', 'storage', 'advanced'],
   );
+  assert.equal(SETTINGS_CATEGORIES.find((c) => c.id === 'telemetry')?.badge, 'Experimental');
   for (const c of SETTINGS_CATEGORIES) assert.ok(SETTINGS_INDEX.some((e) => e.cat === c.id), c.id);
   assert.equal(new Set(SETTINGS_INDEX.map((e) => e.id)).size, SETTINGS_INDEX.length);
   assert.ok(isSettingsCat('online'));
@@ -54,10 +62,152 @@ test('sections other screens jump to land in the right category', () => {
   assert.equal(categoryOfSection('game-data'), 'game');
   assert.equal(categoryOfSection('diagnostics'), 'storage');
   assert.equal(categoryOfSection('starorg'), 'online');
-  assert.equal(categoryOfSection('telemetry-bridge'), 'advanced');
+  assert.equal(categoryOfSection('telemetry-bridge'), 'telemetry');
+  // Older Live telemetry ids still land in its own branch now.
+  for (const id of ['live-telemetry', 'telemetry-on', 'telemetry-notifications', 'tele-sounds-h', 'tele-relay', 'telemetry', 'telemetry-alerts', 'tele-more', 'tele-fix-port', 'bridge-keys'])
+    assert.equal(categoryOfSection(id), 'telemetry', id);
+  assert.equal(categoryOfSection('dev-mode'), 'advanced');
+  assert.equal(categoryOfSection('cli'), 'advanced');
+  // The relay drawer's own id is a Live telemetry page id, not a Settings one.
+  assert.equal(categoryOfSection('telemetry-relay'), null);
   assert.equal(categoryOfSection('net-uex'), 'online');
   assert.equal(categoryOfSection('nope'), null);
   assert.equal(categoryOfSection(null), null);
+});
+
+test('every section id of the old flat map still lands, Live telemetry ones in its own branch', () => {
+  // The whole SECTION_CATS table before the tree (8c48a61), with where each id goes now.
+  const OLD: Record<string, string> = {
+    game: 'game',
+    hooks: 'game',
+    'game-data': 'game',
+    appearance: 'look',
+    window: 'look',
+    network: 'online',
+    starorg: 'online',
+    storage: 'storage',
+    diagnostics: 'storage',
+    advanced: 'advanced',
+    // Advanced > Experimental held Live telemetry too; the id is now the MCP section only.
+    experimental: 'advanced',
+    cli: 'advanced',
+    'live-telemetry': 'telemetry',
+    'telemetry-on': 'telemetry',
+    'telemetry-notifications': 'telemetry',
+    'telemetry-bridge': 'telemetry',
+  };
+  for (const [id, cat] of Object.entries(OLD)) assert.equal(categoryOfSection(id), cat, id);
+  assert.equal(SETTINGS_CATEGORIES.find((c) => c.id === 'advanced')!.children.find((ch) => ch.anchor === 'experimental')?.id, 'mcp');
+});
+
+test('tree: child ids unique per category, anchors unique overall', () => {
+  const anchors = SETTINGS_CATEGORIES.flatMap((c) => c.children.map((ch) => ch.anchor));
+  assert.equal(new Set(anchors).size, anchors.length);
+  for (const c of SETTINGS_CATEGORIES) {
+    const ids = c.children.map((ch) => ch.id);
+    assert.equal(new Set(ids).size, ids.length, c.id);
+    assert.ok(ids.length >= 2, c.id);
+  }
+  assert.deepEqual(
+    SETTINGS_CATEGORIES.find((c) => c.id === 'telemetry')!.children.map((ch) => ch.label),
+    ['Connection', 'Data and recording', 'Relay', 'Alerts and sounds', 'Bridge', 'LAN view'],
+  );
+});
+
+test('tree: every index entry sits in a section of its category, and every section has an entry', () => {
+  for (const e of SETTINGS_INDEX) {
+    const c = SETTINGS_CATEGORIES.find((x) => x.id === e.cat)!;
+    assert.ok(
+      c.children.some((ch) => ch.label === e.sec),
+      `${e.id}: "${e.sec}" is not a section of ${e.cat}`,
+    );
+  }
+  for (const c of SETTINGS_CATEGORIES)
+    for (const ch of c.children) assert.ok(SETTINGS_INDEX.some((e) => e.cat === c.id && e.sec === ch.label), `${c.id}/${ch.id} has no entry`);
+});
+
+test('tree: the relay section only in a build with the relay', () => {
+  assert.ok(!visibleChildren('telemetry', false).some((ch) => ch.id === 'relay'));
+  assert.ok(visibleChildren('telemetry', true).some((ch) => ch.id === 'relay'));
+  assert.ok(!searchSettings('relay', false, false).hits.some((e) => e.id === 'relay'));
+  assert.ok(searchSettings('relay', false, true).hits.some((e) => e.id === 'relay'));
+});
+
+test('tree: the LAN view section and its entries only in a build with LAN view', () => {
+  assert.ok(!visibleChildren('telemetry', true).some((ch) => ch.id === 'lan'));
+  assert.equal(visibleChildren('telemetry', false, true).find((ch) => ch.id === 'lan')?.anchor, 'lan-view');
+  assert.ok(!visibleNodes(['telemetry'], true).includes('telemetry/lan'));
+  assert.ok(visibleNodes(['telemetry'], false, true).includes('telemetry/lan'));
+  assert.equal(categoryOfSection('lan-view'), 'telemetry');
+  for (const q of ['lan view', 'pair a device', 'phone']) {
+    assert.ok(!searchSettings(q, true, true, false).hits.some((e) => e.sec === 'LAN view'), q);
+    assert.ok(searchSettings(q, false, false, true).hits.some((e) => e.sec === 'LAN view'), q);
+  }
+  // Not a Developer mode setting: a build without LAN view never counts it as hidden.
+  assert.equal(hiddenDevCount('telemetry', false), 0);
+});
+
+test('reveal: a search result lands on its own control first, then its fallbacks', () => {
+  // The "Live telemetry" result goes to its on switch, not the Connection card (id="telemetry").
+  assert.deepEqual(revealChain('telemetry-on'), ['telemetry-on', 'telemetry']);
+  // The rail's Connection child still goes to the card.
+  assert.deepEqual(revealChain('telemetry'), ['telemetry', 'telemetry-on']);
+  // Nested rows fall back to their parent, then the card.
+  assert.deepEqual(revealChain('tele-people'), ['tele-people', 'tele-more', 'telemetry', 'telemetry-on']);
+  // Every entry: what a search result reveals starts at its anchor and ends somewhere known.
+  for (const e of SETTINGS_INDEX) {
+    const chain = revealChain(e.anchor);
+    assert.equal(chain[0], e.anchor, e.id);
+    if (e.fallback) assert.ok(chain.includes(e.fallback), `${e.id}: ${chain.join(' > ')}`);
+  }
+  // An id no entry or section knows is tried as it is.
+  assert.deepEqual(revealChain('nope'), ['nope']);
+});
+
+test('tree: saved expansion is read defensively', () => {
+  assert.equal(TREE_KEY, 'starorg:settings-tree');
+  assert.deepEqual(parseTreeState(null, 'game'), ['game']);
+  assert.deepEqual(parseTreeState('', 'online'), ['online']);
+  assert.deepEqual(parseTreeState('{not json', 'game'), ['game']);
+  assert.deepEqual(parseTreeState('{"a":1}', 'game'), ['game']);
+  assert.deepEqual(parseTreeState('"telemetry"', 'game'), ['game']);
+  assert.deepEqual(parseTreeState('["telemetry","bogus",3,"telemetry","look"]', 'game'), ['telemetry', 'look']);
+  // An empty list is a choice (everything collapsed), not junk.
+  assert.deepEqual(parseTreeState('[]', 'game'), []);
+});
+
+test('tree keys: Up/Down wrap, Right expands or enters, Left collapses or goes up, Home/End', () => {
+  const collapsed = visibleNodes(['game'], false);
+  assert.deepEqual(collapsed.slice(0, 5), ['game', 'game/install', 'game/hooks', 'game/game-data', 'telemetry']);
+  assert.deepEqual(stepTree(collapsed, 'game', 'ArrowUp'), { focus: 'advanced' });
+  assert.deepEqual(stepTree(collapsed, 'advanced', 'ArrowDown'), { focus: 'game' });
+  assert.deepEqual(stepTree(collapsed, 'game/hooks', 'ArrowDown'), { focus: 'game/game-data' });
+  assert.deepEqual(stepTree(collapsed, 'telemetry', 'ArrowRight'), { expand: 'telemetry' });
+  assert.deepEqual(stepTree(collapsed, 'game', 'ArrowRight'), { focus: 'game/install' });
+  assert.deepEqual(stepTree(collapsed, 'game', 'ArrowLeft'), { collapse: 'game' });
+  assert.equal(stepTree(collapsed, 'telemetry', 'ArrowLeft'), null);
+  assert.deepEqual(stepTree(collapsed, 'game/hooks', 'ArrowLeft'), { focus: 'game' });
+  assert.equal(stepTree(collapsed, 'game/hooks', 'ArrowRight'), null);
+  assert.deepEqual(stepTree(collapsed, 'look', 'Home'), { focus: 'game' });
+  assert.deepEqual(stepTree(collapsed, 'look', 'End'), { focus: 'advanced' });
+  assert.equal(stepTree(collapsed, 'look', 'x'), null);
+  const tele = visibleNodes(['telemetry'], true);
+  assert.ok(tele.includes('telemetry/relay'));
+  assert.ok(!visibleNodes(['telemetry'], false).includes('telemetry/relay'));
+  assert.deepEqual(stepTree(tele, 'telemetry/bridge', 'ArrowDown'), { focus: 'look' });
+});
+
+test('search: telemetry settings open the Live telemetry branch', () => {
+  for (const [q, id] of [
+    ['volume', 'tele-volume'],
+    ['bridge key', 'bridge-keys'],
+    ['mute', 'tele-mute'],
+    ['shard history', 'tele-sessions'],
+  ] as const) {
+    const hit = searchSettings(q, false).hits.find((e) => e.id === id);
+    assert.ok(hit, q);
+    assert.equal(hit.cat, 'telemetry', q);
+  }
 });
 
 test('search: the old section names still find the settings', () => {
@@ -99,6 +249,7 @@ test('hidden developer counts per category', () => {
   assert.equal(hiddenDevCount('online', false), 2);
   assert.equal(hiddenDevCount('online', true), 0);
   assert.equal(hiddenDevCount('look', false), 0);
+  assert.equal(hiddenDevCount('telemetry', false), 0);
   assert.equal(hiddenDevText(1), '1 developer setting hidden here.');
   assert.equal(hiddenDevText(2), '2 developer settings hidden here.');
   assert.equal(hiddenDevMatchText(1), '1 more match with Developer mode on.');
@@ -151,6 +302,9 @@ test('summary lines', () => {
   assert.equal(storageSummary(null, String), 'Sizes not measured yet');
   assert.equal(storageSummary(5, (n) => `${n} B`), '5 B on this PC');
   assert.equal(advancedSummary(true), 'Developer mode on');
+  assert.equal(telemetrySummary(false, true, 'relay.example'), 'Off');
+  assert.equal(telemetrySummary(true, false, null), 'Metrics · on this PC only');
+  assert.equal(telemetrySummary(true, true, 'relay.example'), 'Metrics + actions · relay sharing to relay.example');
 });
 
 test('keys: "/" finds unless typing; arrows step and wrap', () => {
@@ -160,7 +314,8 @@ test('keys: "/" finds unless typing; arrows step and wrap', () => {
   assert.ok(!isFindKey(k('/'), 'DIV', true));
   assert.ok(!isFindKey(k('/', { ctrlKey: true }), 'DIV', false));
   assert.ok(!isFindKey(k('a'), 'DIV', false));
-  assert.equal(stepCategory('game', 'ArrowDown'), 'look');
+  assert.equal(stepCategory('game', 'ArrowDown'), 'telemetry');
+  assert.equal(stepCategory('game', 'ArrowRight'), 'telemetry');
   assert.equal(stepCategory('game', 'ArrowUp'), 'advanced');
   assert.equal(stepCategory('advanced', 'ArrowDown'), 'game');
   assert.equal(stepCategory('online', 'Home'), 'game');

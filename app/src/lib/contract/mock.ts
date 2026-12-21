@@ -32,6 +32,7 @@
  * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
  * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
+ * LAN view: `&lan=on` (a build with LAN view: the Settings > Live telemetry > LAN view card).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
@@ -996,9 +997,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
 
   // LAN view (mock-lan.ts): not available in this version, as in every shipped build;
-  // `?lan=pairing` shows the developer card with a pairing window open (renders).
-  const lanDemo = params.get('lan') === 'pairing' && SAMPLES.lan_status ? { status: SAMPLES.lan_status, qr: SAMPLES.lan_pair_qr ?? null } : null;
-  const lan = createLanMock(SAMPLES.lan_status_unavailable, (c, m) => fail(c, m), lanDemo);
+  // `?lan=pairing` shows the developer card with a pairing window open (renders); `&lan=on`
+  // answers the sample of a build with LAN view (the Settings card, for renders).
+  const lanParam = params.get('lan');
+  const lanDemo = lanParam === 'pairing' && SAMPLES.lan_status ? { status: SAMPLES.lan_status, qr: SAMPLES.lan_pair_qr ?? null } : null;
+  const lan = createLanMock(lanParam === 'on' ? SAMPLES.lan_status : SAMPLES.lan_status_unavailable, (c, m) => fail(c, m), lanDemo);
 
   const h: Handlers = {
     ...dev.handlers,

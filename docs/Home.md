@@ -47,6 +47,7 @@ updated: 2026-12-20
 - [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))
 - [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
 - [[plans/specs/telemetry-port-discovery|Live telemetry: find the game's port and passphrase (Windows: never sees the game)]] ([plain](plans/specs/telemetry-port-discovery.md))
+- [[plans/specs/settings-tree|Settings tree, Live telemetry quick settings and the bridge's root page]] ([plain](plans/specs/settings-tree.md))
 - [[plans/specs/mission-rep-toggles|Mission reputation: per-faction title tag and affinity]] ([plain](plans/specs/mission-rep-toggles.md))
 - [[plans/specs/alert-sounds|Alert sounds: per-alert choice, volumes, own files and Game.log event sounds]] ([plain](plans/specs/alert-sounds.md))
 

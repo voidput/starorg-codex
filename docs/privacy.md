@@ -74,7 +74,7 @@ switch them on):
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> Online and privacy -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings -> Online and privacy, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
 | Share live telemetry with a relay (Live telemetry -> Relay settings, off by default) | Not in this version: release builds contact no relay at all. When it returns: nothing until you turn it on, type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
-| Telemetry bridge (Settings -> Advanced -> Experimental, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
+| Telemetry bridge (Settings -> Live telemetry -> Bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -135,7 +135,7 @@ four fixed addresses.
 
 ## Local MCP server (experimental, off by default)
 
-Settings -> Advanced -> Experimental -> Local MCP server, and the command `starorg-codex mcp`, let an AI
+Settings -> Advanced -> Local MCP server, and the command `starorg-codex mcp`, let an AI
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
 - It makes no network request, unless you start the command-line server with `--online`
@@ -161,7 +161,7 @@ assistant on your computer ask read-only questions about your game data ([detail
 
 ## Live telemetry (experimental, off by default)
 
-Settings -> Advanced -> Experimental -> Live telemetry reads Star Citizen's own live data (vitals, ship,
+Settings -> Live telemetry reads Star Citizen's own live data (vitals, ship,
 fuel, shields) from the game's local service while you play, for 5.0 builds and newer
 ([details](user-guide.md#live-telemetry)). The app still collects nothing. The screen and its
 Settings section say so in one line: "Live data comes from your own game on this PC, through
@@ -381,7 +381,7 @@ PC. Nothing leaves this PC."
 
 ## Telemetry bridge (off by default)
 
-Settings -> Advanced -> Experimental -> **Telemetry bridge** serves your live telemetry over plain HTTP to
+Settings -> Live telemetry -> **Bridge** serves your live telemetry over plain HTTP to
 programs on this PC, such as Stream Deck keys (the OpenDeck plugin) and the Edge Dash plugin
 ([details](telemetry-bridge.md)). It is off until you turn it on; then the choice and the port
 are saved in `config.toml` (`[bridge]`) and it comes back at the next start.

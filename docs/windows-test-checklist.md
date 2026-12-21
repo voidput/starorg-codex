@@ -110,7 +110,7 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 - [ ] Note which build is under test: Microsoft Store or the installer.
 - [ ] With the game closed, open Live telemetry: within a few seconds it says "Game not
       running" (not a long "Connecting").
-- [ ] Settings -> Advanced -> Experimental -> Live telemetry: choose Metrics for the 5.0
+- [ ] Settings -> Live telemetry: choose Metrics for the 5.0
       channel. Set no launcher variables. Start the game.
 - [ ] In the channel's `Game.log`, near the top: `[User CFG ] server.game.telemetry.enabled=true`
       and a line `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`.

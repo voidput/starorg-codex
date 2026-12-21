@@ -85,7 +85,7 @@
 
 {#if st?.available}
   {@const s = st}
-  <section class="grid gap-2 border-t pt-3" aria-label="LAN view (developer)">
+  <section class="grid gap-2" id="lan-view" aria-label="LAN view (developer)">
     <div class="flex flex-wrap items-center gap-2">
       <h3 class="text-[14px] font-semibold">LAN view</h3>
       <ToneBadge tone={s.state === 'listening' ? 'success' : s.error ? 'warning' : 'muted'} label={s.state.replaceAll('_', ' ')} />

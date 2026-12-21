@@ -84,6 +84,10 @@ Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-d
 - [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions
 - [ ] Owner: check the port notice (Use / Keep) and Remember passphrase on Windows (spec steps 6 and 7, checklist §8b); relay terms question still open
 
+Settings tree and Live telemetry quick settings — [[specs/settings-tree]] ([plain](../specs/settings-tree.md))
+
+- [ ] Settings as a tree with Live telemetry as its own category, Telemetry settings on the Live page, the bridge's root page (`feat/settings-tree`); owner: try the tree and the quick settings on a real install; after #120 and #115 merge, fill the spec's slots
+
 Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
 
 - [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and confirm the 16 affinity-only (mission-giver) titles keep their tag from the affinity ([#117](https://github.com/voidput/starorg-codex/pull/117))

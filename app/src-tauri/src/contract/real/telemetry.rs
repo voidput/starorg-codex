@@ -594,7 +594,7 @@ impl TelemetryBackend for RealBackend {
         if !s.enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
@@ -859,7 +859,7 @@ impl TelemetryBackend for RealBackend {
         if !self.telemetry_settings().enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         self.telemetry

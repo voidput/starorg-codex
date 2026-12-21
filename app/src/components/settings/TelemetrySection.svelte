@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Settings -> Advanced -> Experimental -> Live telemetry (docs/user-guide.md#live-telemetry): off by
+   * Settings -> Live telemetry -> Connection (docs/user-guide.md#live-telemetry): off by
    * default. Offered only for a channel whose build is 5.0 or newer (each channel says why
    * not). One choice: Off, Metrics (read only) or Metrics + actions. Metrics writes two lines to
    * that channel's USER.cfg (telemetry and displayinfo, the second never over the user's own
@@ -10,7 +10,7 @@
    * port from the game's own Game.log line. The app reads the game's own service on
    * 127.0.0.1 only. "Record sessions" is a switch of its own (off): it saves streams to the
    * app's data folder for replay, and turning Metrics on never turns it on. Notifications
-   * (alerts) are a separate choice below (TelemetryAlertsSection).
+   * (alerts) are a separate choice in their own card (TelemetryAlertsSection).
    *
    * "More from Live telemetry" groups the other switches, each off by default and each its own
    * choice: "Record sessions", "Read Game.log events" (the channel's own Game.log on this
@@ -36,7 +36,6 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import PathText from '@/components/common/PathText.svelte';
-  import TelemetryAlertsSection from '@/components/settings/TelemetryAlertsSection.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { CvarState, TelemetryCfgLine, TelemetryChannel, TelemetryConfigureResult, TelemetrySettings } from '@/lib/contract/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -189,7 +188,7 @@
   const lineBadge = (l: TelemetryCfgLine) => (l.state === 'other' ? { ...lineState.other, label: `Set to ${l.value ?? '?'}` } : lineState[l.state]);
 </script>
 
-<div class="grid gap-2 border-t pt-3" id="live-telemetry">
+<div class="grid gap-2" id="live-telemetry">
   {#if !st}
     <Skeleton class="h-12 w-full" />
   {:else}
@@ -277,7 +276,7 @@
         </div>
       {/if}
       {#if st.settings.enabled}
-        <div class="grid gap-1.5 rounded-md border px-3 py-2" role="group" aria-labelledby="tele-extras">
+        <div class="grid gap-1.5 rounded-md border px-3 py-2" role="group" aria-labelledby="tele-extras" id="tele-more">
           <div class="grid gap-0.5">
             <span id="tele-extras" class="text-[12.5px] font-medium">More from Live telemetry</span>
             <span class="text-muted-foreground text-[12px]">Each off until you turn it on.</span>
@@ -380,7 +379,7 @@
           <p class="text-muted-foreground text-[12px]">Presses are sent at once; self destruct, eject, emergency exit and power off ask every time.</p>
           <p class="text-warning flex items-start gap-1.5 text-[12px]"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> A press acts in your game at once, as if you pressed the key. Use it only while you can see the game.</p>
         {/if}
-        <div class="grid gap-1.5">
+        <div class="grid gap-1.5" id="tele-fix-port">
           <div class="flex flex-wrap items-center gap-2 text-[12px]">
             <span class="font-medium">Fix the port (optional, {st.help_os === 'windows' ? 'Windows' : 'Linux'})</span>
             <span class="text-muted-foreground">Rarely needed: only when other programs hold 2942 to 2945 all; then use a free port (for example 2950) in place of 2942. The app does not change the launcher for you.</span>
@@ -394,6 +393,5 @@
       {/if}
       {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
     </div>
-    {#if offered.length > 0}<TelemetryAlertsSection enabled={st.settings.enabled} />{/if}
   {/if}
 </div>
