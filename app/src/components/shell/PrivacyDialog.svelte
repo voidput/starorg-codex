@@ -39,7 +39,7 @@
           name: 'Check for updates (Microsoft Store)',
           on: !!net?.check_updates,
           state: net?.check_updates ? 'On' : 'Off',
-          what: 'Never contacts GitHub. Asks Windows whether the Microsoft Store has an update waiting for this app (at most once a day, or when you press Check now). What Windows and the Store send for that is up to them; the app adds nothing of its own. The Store downloads and installs updates; the app never does. Off: nothing is asked.',
+          what: 'Never contacts GitHub. Asks Windows whether the Microsoft Store has an update waiting for this app (at most once a day, once more right after the app was updated, or when you press Check now). What Windows and the Store send for that is up to them; the app adds nothing of its own. The Store downloads and installs updates; the app never does. Off: nothing is asked.',
         }
       : {
           name: 'Check for updates',

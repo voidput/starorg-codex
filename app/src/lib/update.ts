@@ -70,7 +70,7 @@ export function requestHint(repo: string): string {
 
 /** What "Check for updates" does in the Microsoft Store build, for the switch hint. */
 export const STORE_REQUEST_HINT =
-  'When the app starts (at most once a day) and when you press Check now: the app asks Windows whether the Microsoft Store has an update waiting for it. It never contacts GitHub. What Windows and the Store send is up to them; the app adds nothing of its own. Nothing is downloaded or installed by the app.';
+  'When the app starts (at most once a day, and once more right after the app was updated) and when you press Check now: the app asks Windows whether the Microsoft Store has an update waiting for it. It never contacts GitHub. What Windows and the Store send is up to them; the app adds nothing of its own. Nothing is downloaded or installed by the app.';
 
 /** Settings switch for the update check: the save must land before the check or status
  *  read, because Rust reads the switch from app.json and each IPC call runs on its own

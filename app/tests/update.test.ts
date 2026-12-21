@@ -120,4 +120,17 @@ test('Microsoft Store build: settings line for waiting, none and could not tell,
   assert.match(line({ state: 'store-update' }, false).text, /Nothing is requested/);
   assert.doesNotMatch(line({ state: 'store-update' }).text, /\d+\.\d+/);
   assert.match(STORE_REQUEST_HINT, /never contacts GitHub/);
+  // The version-change re-ask (check_store) is part of the cadence, so the hint names it.
+  assert.match(STORE_REQUEST_HINT, /at most once a day, and once more right after the app was updated/);
+});
+
+test('privacy texts name the Store re-ask after an update, not only "once a day"', () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const dialog = read('../src/components/shell/PrivacyDialog.svelte');
+  const policy = read('../../docs/privacy.md');
+  for (const text of [dialog, policy]) {
+    const row = text.split('\n').find((l) => l.includes('Microsoft Store has an update waiting for'));
+    assert.ok(row, 'Store update row present');
+    assert.match(row, /once more right after the app was updated/);
+  }
 });
