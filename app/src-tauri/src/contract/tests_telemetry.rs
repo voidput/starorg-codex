@@ -293,6 +293,9 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
             .unwrap()
             .contains("fake typed")
     );
+    // The game has made no passphrase yet (it answered, so it runs).
+    let mut no_pass_yet = typed.clone();
+    no_pass_yet.link = starorg_telemetry::live::LinkStatus::NoPassphraseYet;
     let pressed = b
         .telemetry_trigger(TelemetryTriggerRequest {
             action: "v_lights".into(),
@@ -499,6 +502,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_history", json!(history)),
         ("telemetry_record", json!(record_on)),
         ("telemetry_passphrase", json!(typed)),
+        ("telemetry_no_passphrase_yet", json!(no_pass_yet)),
         ("telemetry_recordings", json!(recordings)),
         ("telemetry_recording_delete", json!(deleted)),
         ("telemetry_replay_start", json!(replaying)),
@@ -970,6 +974,7 @@ fn ts_mirror_lists_every_variant_and_command() {
         S::Connected,
         S::GameNotRunning,
         S::PassphraseRefused { tried: Vec::new() },
+        S::NoPassphraseYet,
         S::Unreachable {
             reason: String::new(),
         },

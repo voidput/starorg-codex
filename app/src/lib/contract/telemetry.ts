@@ -90,7 +90,7 @@ export interface TelemetrySchemaInfo {
 
 export type HelpOs = 'windows' | 'linux';
 
-export type LinkState = 'disabled' | 'no_schema' | 'connecting' | 'connected' | 'game_not_running' | 'passphrase_refused' | 'unreachable';
+export type LinkState = 'disabled' | 'no_schema' | 'connecting' | 'connected' | 'game_not_running' | 'passphrase_refused' | 'no_passphrase_yet' | 'unreachable';
 
 export type LinkStatus =
   | { state: 'disabled' }
@@ -100,6 +100,8 @@ export type LinkStatus =
   | { state: 'game_not_running' }
   /** The game answered and refused every passphrase tried (so it runs). `tried`: source names only ("typed", "USER.cfg", "game profile"). */
   | { state: 'passphrase_refused'; tried: string[] }
+  /** The game answered that it has not made its passphrase yet (so it runs). */
+  | { state: 'no_passphrase_yet' }
   | { state: 'unreachable'; reason: string };
 
 export interface TelemetryStatus {
@@ -146,6 +148,8 @@ export interface TelemetryDiscovery {
   unusable: string[];
   /** A typed passphrase is held for this channel (memory only). */
   typed: boolean;
+  /** The source whose passphrase the game took on the last connection, by name ("game profile", "USER.cfg", "typed", "none needed"); null: not connected since a refusal. */
+  worked_with: string | null;
 }
 
 export interface TelemetryReplayState {

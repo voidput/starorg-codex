@@ -331,7 +331,7 @@
         <div class="grid gap-1.5">
           <div class="flex flex-wrap items-center gap-2 text-[12px]">
             <span class="font-medium">Fix the port (optional, {st.help_os === 'windows' ? 'Windows' : 'Linux'})</span>
-            <span class="text-muted-foreground">Only when another program holds port 2942. The app does not change the launcher for you.</span>
+            <span class="text-muted-foreground">Rarely needed: only when other programs hold 2942 to 2945 all; then use a free port (for example 2950) in place of 2942. The app does not change the launcher for you.</span>
             <DetailsToggle controls="tele-steps" label="Show steps" bind:open={stepsOpen} />
             <Button variant="ghost" size="xs" onclick={() => copy(st.env_help)}><Copy aria-hidden="true" /> Copy steps</Button>
           </div>

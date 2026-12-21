@@ -15,8 +15,10 @@
 
   const d = $derived(telemetry.status?.discovery ?? null);
   const lines = $derived(dialLines(d));
-  const refused = $derived(telemetry.link.state === 'passphrase_refused');
-  const showEntry = $derived(refused || !!d?.typed);
+  const refused = $derived(telemetry.link.state === 'passphrase_refused' || telemetry.link.state === 'no_passphrase_yet');
+  // Kept while a refusal stands (until a connection works or Stop), so the field never unmounts
+  // between retries while the user types.
+  const showEntry = $derived(refused || !!d?.typed || (Array.isArray(d?.refused_tried) && telemetry.link.state !== 'connected'));
   let draft = $state('');
   let error = $state<string | null>(null);
   let busy = $state(false);
@@ -26,6 +28,15 @@
   $effect(() => {
     if (linkState === 'disabled') return;
     void telemetry.load();
+  });
+
+  // While nothing answers, the notes (what Game.log says, the launcher variable) can change
+  // without a new link state: read them again now and then.
+  const quietLink = $derived(linkState === 'game_not_running' || linkState === 'unreachable');
+  $effect(() => {
+    if (!quietLink) return;
+    const t = setInterval(() => void telemetry.load(), 15_000);
+    return () => clearInterval(t);
   });
 
   async function send(value: string | null) {

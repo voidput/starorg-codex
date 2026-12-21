@@ -297,6 +297,9 @@ pub struct TelemetryDiscovery {
     pub unusable: Vec<String>,
     /// A typed passphrase is held for this channel (memory only; never its value).
     pub typed: bool,
+    /// The source whose passphrase the game took on the last connection, by name ("game
+    /// profile", "USER.cfg", "typed", "none needed"); `None`: not connected since a refusal.
+    pub worked_with: Option<String>,
 }
 
 impl TelemetryDiscovery {
@@ -313,6 +316,7 @@ impl TelemetryDiscovery {
             refused_tried: v.refused_tried,
             unusable: v.unusable,
             typed,
+            worked_with: v.worked_with,
         }
     }
 }

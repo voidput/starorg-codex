@@ -523,6 +523,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
             refused_tried: null,
             unusable: [],
             typed: typedPass,
+            worked_with: null,
           }
         : null,
       channels: base.channels.map((c) => {
@@ -890,7 +891,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         const v = req.value.trim();
         if (!v) ctx.fail('invalid', 'Not used: the passphrase is empty.');
         if (!/^[\x20-\x7e]+$/.test(v)) ctx.fail('invalid', 'Not used: the passphrase may hold printable ASCII characters only (letters, digits, spaces and symbols on a US keyboard).');
-        if (v.length > 256) ctx.fail('invalid', 'Not used: the passphrase is longer than 256 characters.');
+        if (v.length > 128) ctx.fail('invalid', 'Not used: the passphrase is longer than 128 characters.');
       }
       typedPass = req.value !== null;
       return status();

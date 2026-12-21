@@ -261,6 +261,8 @@ export function linkView(l: LinkStatus, streaming: boolean): { tone: StatusTone;
       return { tone: 'muted', label: 'Game not running', detail: "Nothing answers on the game's telemetry port yet. Start the game with the USER.cfg line set; this retries by itself." };
     case 'passphrase_refused':
       return { tone: 'warning', label: 'Passphrase refused', detail: passphraseHelp(l.tried) };
+    case 'no_passphrase_yet':
+      return { tone: 'warning', label: 'No passphrase yet', detail: NO_PASSPHRASE_YET };
     case 'unreachable':
       return { tone: 'warning', label: 'Unreachable', detail: `${l.reason}. Retrying.` };
     case 'no_schema':
@@ -298,7 +300,11 @@ export function contextWord(c: TelemetryContext | null, connected: boolean): { w
 // ---- Page layout: phase, status hero, warnings, cards or rows ------------------------------
 
 /** What the Live screen shows as a whole, from the link and the frame. */
-export type PagePhase = 'starting' | 'stopped' | 'waiting' | 'connecting' | 'refused' | 'unreachable' | 'no_schema' | 'no_frames' | 'replay_loading' | 'on_foot' | 'in_ship';
+export type PagePhase = 'starting' | 'stopped' | 'waiting' | 'connecting' | 'refused' | 'no_passphrase' | 'unreachable' | 'no_schema' | 'no_frames' | 'replay_loading' | 'on_foot' | 'in_ship';
+
+/** The game runs but has made no passphrase yet (first start). Never shows a value. */
+export const NO_PASSPHRASE_YET =
+  'The game is running but has not made its telemetry passphrase yet. Open Options > Comms in the game (it makes one there), or wait; this page retries by itself.';
 
 /**
  * What to do when the game refuses the passphrase: the sources tried by name only (never a
@@ -315,6 +321,7 @@ export function dialLines(d: TelemetryDiscovery | null | undefined): string[] {
   if (!d) return [];
   const out: string[] = [];
   if (d.dialling) out.push(`Dialling ${d.dialling}${d.dialling_from ? ` (${d.dialling_from})` : ''}.`);
+  if (d.worked_with) out.push(`Passphrase that worked: ${d.worked_with}.`);
   if (d.launcher_var) out.push(d.launcher_var);
   for (const n of Array.isArray(d.notes) ? d.notes : []) out.push(n);
   for (const u of Array.isArray(d.unusable) ? d.unusable : []) out.push(`Passphrase in ${u}`);
@@ -339,6 +346,8 @@ export function pagePhase(s: { link: LinkStatus; running: boolean; starting: boo
       return 'waiting';
     case 'passphrase_refused':
       return 'refused';
+    case 'no_passphrase_yet':
+      return 'no_passphrase';
     case 'unreachable':
       return 'unreachable';
     case 'no_schema':
@@ -375,12 +384,14 @@ export interface StatusHero {
  * waiting for the game with the telemetry line set, a missing one (not the user's own other
  * value) is named with the Settings button, before the game starts and reads USER.cfg.
  */
-export function statusHero(phase: PagePhase, lineState: CvarState | null, reason?: string, displayinfo?: CvarState | null): StatusHero | null {
+export function statusHero(phase: PagePhase, lineState: CvarState | null, reason?: string, displayinfo?: CvarState | null, gameProcess?: boolean): StatusHero | null {
   if (phase === 'on_foot' || phase === 'in_ship') return null;
   if (phase === 'replay_loading') return { tone: 'info', title: 'Loading the recording', detail: '', action: null, steps: [] };
   const connected = phase === 'no_frames';
   // A refusal is an answer: the game runs and read the USER.cfg line.
-  const answered = connected || phase === 'refused';
+  const answered = connected || phase === 'refused' || phase === 'no_passphrase';
+  // The app sees the game's process, but its telemetry service does not answer (yet).
+  const silent = !answered && !!gameProcess && (phase === 'waiting' || phase === 'connecting' || phase === 'unreachable');
   const lineMissing = lineState !== null && lineState !== 'set';
   const line: HeroStep = answered
     ? { id: 'line', label: 'USER.cfg line', text: lineState === 'set' ? 'set' : 'working', state: 'done' }
@@ -390,12 +401,20 @@ export function statusHero(phase: PagePhase, lineState: CvarState | null, reason
         ? { id: 'line', label: 'USER.cfg line', text: 'set', state: 'done' }
         : { id: 'line', label: 'USER.cfg line', text: 'missing', state: 'problem' };
   const gameNow = phase === 'connecting' || phase === 'unreachable' || (phase === 'waiting' && !lineMissing);
-  const game: HeroStep = answered
+  const game: HeroStep = answered || silent
     ? { id: 'game', label: 'Game running', text: 'running', state: 'done' }
     : { id: 'game', label: 'Game running', text: 'not yet', state: gameNow ? 'now' : 'todo' };
   const spawn: HeroStep = { id: 'spawn', label: 'Spawned', text: 'not yet', state: connected ? 'now' : 'todo' };
   const steps = [line, game, spawn];
   const why = reason ?? '';
+  if (silent && !lineMissing)
+    return {
+      tone: 'warning',
+      title: 'The game runs but its telemetry service does not answer',
+      detail: `${why ? `${why}. ` : ''}It can take until the main menu. If it stays, see the notes below; this page retries by itself.`,
+      action: null,
+      steps,
+    };
   switch (phase) {
     case 'starting':
       return { tone: 'info', title: "Reading the game's schema", detail: 'The first start of a build takes a few seconds.', action: null, steps };
@@ -408,6 +427,8 @@ export function statusHero(phase: PagePhase, lineState: CvarState | null, reason
       return { tone: 'info', title: 'Looking for the game', detail: 'On this computer only.', action: null, steps };
     case 'refused':
       return { tone: 'warning', title: 'The game refused the passphrase', detail: why, action: null, steps };
+    case 'no_passphrase':
+      return { tone: 'warning', title: 'The game has no passphrase yet', detail: NO_PASSPHRASE_YET, action: null, steps };
     case 'unreachable':
       return { tone: 'warning', title: 'Cannot reach the game', detail: why ? `${why}. Retrying.` : 'Retrying.', action: null, steps };
     case 'no_schema':

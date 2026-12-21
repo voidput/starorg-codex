@@ -136,6 +136,17 @@ pub enum ClientError {
          Options > Comms)"
     )]
     Unauthenticated,
+    /// The game limits wrong passphrases ("Too many wrong telemetry passphrases. Retry after
+    /// one second."): says nothing about the passphrase just sent.
+    #[error("the game is limiting passphrase attempts after a wrong one; retrying")]
+    RateLimited,
+    /// The game has not made its passphrase yet ("Game telemetry has no passphrase yet"). It
+    /// answered, so it runs.
+    #[error(
+        "the game has not made its telemetry passphrase yet (open Options > Comms in the game, \
+         or wait)"
+    )]
+    NoPassphraseYet,
     #[error("the game answered {code:?}: {message}")]
     Rpc { code: Code, message: String },
     #[error("this build's schema lacks {0}")]
@@ -154,6 +165,14 @@ impl ClientError {
 
 impl From<tonic::Status> for ClientError {
     fn from(s: tonic::Status) -> Self {
+        // The game's own messages, whatever code carries them (not verified on a game).
+        let m = s.message().to_ascii_lowercase();
+        if m.contains("too many wrong") {
+            return Self::RateLimited;
+        }
+        if m.contains("no passphrase yet") {
+            return Self::NoPassphraseYet;
+        }
         if s.code() == Code::Unauthenticated {
             return Self::Unauthenticated;
         }
@@ -413,5 +432,36 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.game_gone(), "{err}");
+    }
+
+    #[test]
+    fn the_games_passphrase_messages_are_told_apart() {
+        use tonic::Status;
+        let e = |s: Status| ClientError::from(s);
+        assert!(matches!(
+            e(Status::unauthenticated(
+                "Missing or wrong telemetry passphrase. Send 'authorization: Bearer <passphrase>'."
+            )),
+            ClientError::Unauthenticated
+        ));
+        // The codes of these two are not known: the message decides, whatever the code.
+        for code in [
+            Code::Unauthenticated,
+            Code::ResourceExhausted,
+            Code::Unavailable,
+        ] {
+            let r = e(Status::new(
+                code,
+                "Too many wrong telemetry passphrases. Retry after one second.",
+            ));
+            assert!(matches!(r, ClientError::RateLimited), "{code:?}");
+            assert!(!r.game_gone());
+            let n = e(Status::new(
+                code,
+                "Game telemetry has no passphrase yet. Retry later.",
+            ));
+            assert!(matches!(n, ClientError::NoPassphraseYet), "{code:?}");
+            assert!(!n.game_gone(), "the game answered: it runs");
+        }
     }
 }

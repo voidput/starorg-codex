@@ -1550,6 +1550,7 @@ impl TelemetryHost {
             state: self.dial.clone(),
             view,
             conn,
+            game_since: Mutex::default(),
         });
         let fut = live::run_dial(schema, dialer, LiveOptions::default(), move |ev| {
             host.forward(session, ev)
@@ -1729,8 +1730,10 @@ impl TelemetryHost {
     }
 
     /// Stop the stream or replay (if any). The gate keeps its switch; its action list goes.
-    /// The history stays for the same channel; a replay's goes.
+    /// The history stays for the same channel; a replay's goes. A typed passphrase is
+    /// forgotten whenever the stream ends, whoever stops it.
     pub fn stop(&self) {
+        self.dial.clear_typed();
         let mut r = lock(&self.state);
         if let Some(t) = r.task.take() {
             t.stop();
@@ -1897,6 +1900,8 @@ impl TelemetryHost {
         if !record::valid_name(name) {
             return Err(format!("{name} is not a recording"));
         }
+        // A replay replaces the game stream: its typed passphrase goes with it.
+        self.dial.clear_typed();
         let (dir, mock) = {
             let mut rec = lock(&self.rec);
             // The file being written is closed first, so the replay reads all of it.
@@ -2774,6 +2779,18 @@ mod tests {
 
     fn quiet() -> Sink {
         Arc::new(|_| {})
+    }
+
+    #[test]
+    fn any_stop_forgets_a_typed_passphrase() {
+        // Not only the page's Stop: a host stop from elsewhere (the bridge sync) too.
+        let host = TelemetryHost::default();
+        host.start_mock(target("PTU"), quiet());
+        assert!(host.set_typed_passphrase(Some("typed-secret")).is_ok());
+        let k = TelemetryHost::channel_key(&target("PTU"));
+        assert!(host.dial().has_typed(&k));
+        host.stop();
+        assert!(!host.dial().has_typed(&k));
     }
 
     #[test]

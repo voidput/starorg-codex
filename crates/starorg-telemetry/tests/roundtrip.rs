@@ -37,6 +37,13 @@ struct MockServer {
     decoy: bool,
     /// Every `authorization` header this server saw.
     seen_auth: Arc<Mutex<Vec<String>>>,
+    /// After a wrong passphrase, every call within this time is refused as rate-limited (the
+    /// game: "Retry after one second").
+    rate_limit: Arc<Mutex<Option<Duration>>>,
+    last_wrong: Arc<Mutex<Option<Instant>>>,
+    /// The game has made no passphrase yet: every call says so (with UNAVAILABLE, the code
+    /// that would look like "game gone" if the message were not read).
+    no_pass_yet: Arc<Mutex<bool>>,
 }
 
 #[derive(Clone)]
@@ -172,11 +179,34 @@ impl Service<http::Request<Body>> for MockServer {
                 return Ok(Status::unimplemented(path).into_http());
             };
             let (name, m) = name;
+            if *srv.no_pass_yet.lock().unwrap() {
+                return Ok(Status::unavailable(
+                    "Game telemetry has no passphrase yet. Retry later.",
+                )
+                .into_http());
+            }
+            let limit = *srv.rate_limit.lock().unwrap();
+            if let Some(limit) = limit
+                && srv
+                    .last_wrong
+                    .lock()
+                    .unwrap()
+                    .is_some_and(|at| at.elapsed() < limit)
+            {
+                return Ok(Status::unauthenticated(
+                    "Too many wrong telemetry passphrases. Retry after one second.",
+                )
+                .into_http());
+            }
             let want = srv.need_auth.lock().unwrap().clone();
             if let Some(want) = want
                 && req.headers().get("authorization").map(|v| v.as_bytes()) != Some(want.as_bytes())
             {
-                return Ok(Status::unauthenticated("passphrase").into_http());
+                *srv.last_wrong.lock().unwrap() = Some(Instant::now());
+                return Ok(Status::unauthenticated(
+                    "Missing or wrong telemetry passphrase. Send 'authorization: Bearer <passphrase>'.",
+                )
+                .into_http());
             }
             let mut grpc = Grpc::new(DynamicCodec::new(m.input()));
             Ok(match name.as_str() {
@@ -214,6 +244,8 @@ async fn serve_with(
 struct Auth {
     need: Arc<Mutex<Option<String>>>,
     seen: Arc<Mutex<Vec<String>>>,
+    rate_limit: Arc<Mutex<Option<Duration>>>,
+    no_pass_yet: Arc<Mutex<bool>>,
 }
 
 async fn serve_full(
@@ -228,6 +260,8 @@ async fn serve_full(
     let auth = Auth {
         need: Arc::new(Mutex::new(need_auth.map(str::to_owned))),
         seen: Arc::new(Mutex::new(Vec::new())),
+        rate_limit: Arc::default(),
+        no_pass_yet: Arc::default(),
     };
     let svc = MockServer {
         schema: schema.clone(),
@@ -236,6 +270,9 @@ async fn serve_full(
         need_auth: auth.need.clone(),
         decoy,
         seen_auth: auth.seen.clone(),
+        rate_limit: auth.rate_limit.clone(),
+        last_wrong: Arc::default(),
+        no_pass_yet: auth.no_pass_yet.clone(),
     };
     tokio::spawn(async move {
         tonic::transport::Server::builder()
@@ -303,6 +340,7 @@ async fn live_loop_throttles_and_reconnects() {
         backoff_min: Duration::from_millis(50),
         backoff_max: Duration::from_millis(50),
         passphrase: None,
+        refusal_gap: Duration::ZERO,
     };
     let (handle, mut rx) = live::spawn(schema, addr, opts, 256);
     let mut statuses = Vec::new();
@@ -470,6 +508,7 @@ fn fast() -> LiveOptions {
         backoff_min: Duration::from_millis(30),
         backoff_max: Duration::from_millis(60),
         passphrase: None,
+        refusal_gap: Duration::from_millis(150),
     }
 }
 
@@ -549,16 +588,17 @@ async fn none_right_is_refused_then_a_typed_one_connects() {
     })
     .await;
     assert_eq!(
-        s[..3],
+        s[..2],
         [
             LinkStatus::Connecting,
             LinkStatus::PassphraseRefused {
                 tried: vec!["USER.cfg".into(), "game profile".into()]
             },
-            LinkStatus::Connecting,
         ]
     );
-    assert_eq!(s.last(), Some(&LinkStatus::Connected));
+    // While refused, the retries report no "connecting" in between (the page and its
+    // passphrase field stay put): straight from the refusal to connected.
+    assert_eq!(s[2..], [LinkStatus::Connected]);
     assert_eq!(
         d.worked.lock().unwrap().last(),
         Some(&(addr.port(), Some(PassSource::Typed)))
@@ -664,12 +704,26 @@ async fn end_to_end_the_port_from_a_synthetic_game_log_wins_over_50051() {
     )
     .unwrap();
     let startup = discover::read_startup(ch.path());
+    // The game's process is seen (the test stands for a running game): the line is proven.
     let order = discover::dial_order(&discover::inputs(
         startup.as_ref(),
         &discover::Detected::default(),
         None,
         50051,
+        true,
     ));
+    assert!(order[0].proven);
+    // Without a game process the same line is left over from a closed game: probed first.
+    assert!(
+        !discover::dial_order(&discover::inputs(
+            startup.as_ref(),
+            &discover::Detected::default(),
+            None,
+            50051,
+            false,
+        ))[0]
+            .proven
+    );
     let d = Arc::new(TestDialer::default());
     *d.targets.lock().unwrap() = order;
     *d.passes.lock().unwrap() = starorg_core::telemetry::passphrase_candidates(ch.path(), None)
@@ -684,4 +738,97 @@ async fn end_to_end_the_port_from_a_synthetic_game_log_wins_over_50051() {
         *d.worked.lock().unwrap(),
         [(game.port(), Some(PassSource::UserCfg))]
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_that_rate_limits_wrong_passphrases_still_takes_the_right_second_one() {
+    // The game refuses everything for a while after a wrong passphrase (mock: 120 ms, the
+    // loop's gap in these tests: 150 ms). A probed port: the passphrase-less proof counts as
+    // a wrong one too.
+    let (game, schema, _, auth) = serve_full(Duration::ZERO, Some("Bearer right"), false).await;
+    *auth.rate_limit.lock().unwrap() = Some(Duration::from_millis(120));
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![target(game.port(), false)];
+    *d.passes.lock().unwrap() = vec![
+        (PassSource::UserCfg, "wrong".into()),
+        (PassSource::Profile, "right".into()),
+    ];
+    let s = dial_until(schema.clone(), d.clone(), |s, _| connects(s) >= 1).await;
+    assert_eq!(s, [LinkStatus::Connecting, LinkStatus::Connected]);
+    assert_eq!(
+        *d.worked.lock().unwrap(),
+        [(game.port(), Some(PassSource::Profile))]
+    );
+
+    // Without the pause the game would refuse the right one as rate-limited: that refusal is
+    // never reported as a wrong passphrase from a source.
+    let mut no_gap = fast();
+    no_gap.refusal_gap = Duration::ZERO;
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s2 = seen.clone();
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![target(game.port(), true)];
+    *d.passes.lock().unwrap() = vec![
+        (PassSource::UserCfg, "wrong".into()),
+        (PassSource::Profile, "right".into()),
+    ];
+    let fut = live::run_dial(schema, d.clone(), no_gap, move |ev| {
+        if let LiveEvent::Status(s) = ev {
+            s2.lock().unwrap().push(s);
+        }
+        s2.lock().unwrap().len() < 2
+    });
+    tokio::time::timeout(Duration::from_secs(10), fut)
+        .await
+        .unwrap();
+    let s = seen.lock().unwrap().clone();
+    assert!(
+        matches!(&s[1], LinkStatus::Unreachable { reason } if reason.contains("limiting")),
+        "{s:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_without_a_passphrase_yet_is_running_not_gone() {
+    let (game, schema, _, auth) = serve_full(Duration::ZERO, Some("Bearer made"), false).await;
+    *auth.no_pass_yet.lock().unwrap() = true;
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![target(game.port(), false)];
+    *d.passes.lock().unwrap() = vec![(PassSource::Profile, "made".into())];
+    let flag = auth.no_pass_yet.clone();
+    let s = dial_until(schema, d.clone(), move |s, _| {
+        if s.last() == Some(&LinkStatus::NoPassphraseYet) {
+            // The game makes one (first start, or Options > Comms) and saves it.
+            *flag.lock().unwrap() = false;
+        }
+        connects(s) >= 1
+    })
+    .await;
+    assert_eq!(
+        s,
+        [
+            LinkStatus::Connecting,
+            LinkStatus::NoPassphraseYet,
+            LinkStatus::Connected
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refusal_on_a_probed_port_does_not_stop_the_next_port_from_being_tried() {
+    // 2942 is held by something else that also asks for a passphrase (another channel's game);
+    // this channel's game moved up to the next port.
+    let (other, _, _, other_auth) =
+        serve_full(Duration::ZERO, Some("Bearer not-yours"), false).await;
+    let (game, schema, _, _) = serve_full(Duration::ZERO, Some("Bearer mine"), false).await;
+    let d = Arc::new(TestDialer::default());
+    *d.targets.lock().unwrap() = vec![target(other.port(), false), target(game.port(), false)];
+    *d.passes.lock().unwrap() = vec![(PassSource::UserCfg, "mine".into())];
+    let s = dial_until(schema, d.clone(), |s, _| connects(s) >= 1).await;
+    assert_eq!(s, [LinkStatus::Connecting, LinkStatus::Connected]);
+    assert_eq!(
+        *d.worked.lock().unwrap(),
+        [(game.port(), Some(PassSource::UserCfg))]
+    );
+    assert!(!other_auth.seen.lock().unwrap().is_empty());
 }

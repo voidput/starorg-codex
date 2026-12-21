@@ -48,9 +48,11 @@ test('the dialling facts as plain lines', () => {
     refused_tried: null,
     unusable: ['USER.cfg: the passphrase may hold printable ASCII characters only'],
     typed: false,
+    worked_with: 'game profile',
   });
   assert.deepEqual(lines, [
     "Dialling 127.0.0.1:2942 (the game's default).",
+    'Passphrase that worked: game profile.',
     'Launcher port variable: not set (game default 2942).',
     'The game read the USER.cfg line but its log shows no telemetry service address.',
     'Passphrase in USER.cfg: the passphrase may hold printable ASCII characters only',
@@ -81,4 +83,31 @@ test('the TS mock holds a typed passphrase as a flag only, checks it and forgets
   assert.equal(stopped.discovery, null);
   const again = await h.telemetry_start({ req: ptu });
   assert.equal(again.discovery?.typed, false);
+});
+
+test('no passphrase yet: the game runs, its own words, never "game not running"', () => {
+  const link = { state: 'no_passphrase_yet' as const };
+  const phase = pagePhase({ link, running: true, starting: false, replay: false, hasFrame: false, inShip: false });
+  assert.equal(phase, 'no_passphrase');
+  const hero = statusHero(phase, 'set')!;
+  assert.equal(hero.title, 'The game has no passphrase yet');
+  assert.match(hero.detail, /Options > Comms/);
+  assert.deepEqual(hero.steps.find((s) => s.id === 'game')!.state, 'done');
+  assert.equal(linkView(link, true).label, 'No passphrase yet');
+});
+
+test('the game process runs but nothing answers: the game step is running, the hero says the service does not answer', () => {
+  for (const state of ['game_not_running', 'connecting'] as const) {
+    const phase = pagePhase({ link: { state }, running: true, starting: false, replay: false, hasFrame: false, inShip: false });
+    const silent = statusHero(phase, 'set', undefined, 'set', true)!;
+    assert.equal(silent.title, 'The game runs but its telemetry service does not answer');
+    assert.deepEqual(silent.steps.find((s) => s.id === 'game')!.text, 'running');
+    // Without the process the old words stay.
+    const plain = statusHero(phase, 'set', undefined, 'set', false)!;
+    assert.notEqual(plain.title, silent.title);
+    assert.equal(plain.steps.find((s) => s.id === 'game')!.text, 'not yet');
+  }
+  // A missing USER.cfg line still wins.
+  const p = pagePhase({ link: { state: 'game_not_running' }, running: true, starting: false, replay: false, hasFrame: false, inShip: false });
+  assert.equal(statusHero(p, 'missing', undefined, null, true)!.title, 'One line is missing in USER.cfg');
 });

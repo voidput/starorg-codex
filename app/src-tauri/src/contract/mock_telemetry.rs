@@ -293,6 +293,7 @@ impl MockBackend {
                         .dial()
                         .has_typed(&crate::telemetry::TelemetryHost::channel_key(&t))
                 }),
+                worked_with: None,
             }),
             link: self.telemetry.screen_link(),
             streaming: self.telemetry.screen_target(),

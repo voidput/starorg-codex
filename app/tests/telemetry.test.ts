@@ -693,6 +693,8 @@ const BY_LINK: Record<LinkStatus['state'], PagePhase> = {
   connecting: 'connecting',
   connected: 'no_frames',
   game_not_running: 'waiting',
+  passphrase_refused: 'refused',
+  no_passphrase_yet: 'no_passphrase',
   unreachable: 'unreachable',
   no_schema: 'no_schema',
 };

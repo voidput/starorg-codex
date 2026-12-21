@@ -6,7 +6,10 @@
 //!   line under `<GRPC Server> Services configured`), and echoes the launcher variables and
 //!   USER.cfg lines it received (`[Env Var  ] NAME=value`, `[User CFG ] name=value`). Only the
 //!   head of the *current* `Game.log` is read ([`HEAD_MAX`]), never `logbackups/`, and only
-//!   those lines are kept, parsed ([`Startup`]).
+//!   those lines are kept, parsed ([`Startup`]). The lines are matched anchored (the tag right
+//!   after the `<timestamp>`), and only the first address line after the `Services
+//!   configured` header counts; parsing stops there, so a later line that merely quotes the
+//!   shape cannot move the dial.
 //! - **Then the launcher variable** the running game got: the log echo, else (Linux only) the
 //!   game process's own environment (`/proc/<pid>/environ`, our own user's process). What a
 //!   *next* launch would get is a weaker hint: an `export GRPC_CLIENT_SERVER_PORT=` line in the
@@ -162,10 +165,18 @@ pub fn is_loopback_host(host: &str) -> bool {
             .is_ok_and(|ip| ip.to_canonical().is_loopback())
 }
 
-/// `[<tag>] rest` anywhere in the line (after the timestamp): `rest`, trimmed.
+/// A line without its leading `<timestamp>` and the whitespace around it.
+fn body(line: &str) -> &str {
+    let l = line.trim_start();
+    match l.strip_prefix('<').and_then(|r| r.split_once('>')) {
+        Some((_, rest)) => rest.trim_start(),
+        None => l,
+    }
+}
+
+/// `[<tag>] rest` right after the timestamp: `rest`, trimmed.
 fn bracketed<'a>(line: &'a str, tag: &str) -> Option<&'a str> {
-    let at = line.find(&format!("[{tag}"))?;
-    let rest = &line[at + 1 + tag.len()..];
+    let rest = body(line).strip_prefix(&format!("[{tag}"))?;
     // `[Env Var  ]`: padding spaces up to the bracket, nothing else.
     let close = rest.find(']')?;
     rest[..close]
@@ -178,12 +189,20 @@ fn bracketed<'a>(line: &'a str, tag: &str) -> Option<&'a str> {
 pub fn parse_startup(text: &str) -> Startup {
     let mut out = Startup::default();
     let mut env: Vec<(String, String)> = Vec::new();
+    let mut configured = false;
     for line in text.lines() {
-        if let Some(at) = line.find(SERVICE_TAG) {
-            let addr = line[at + SERVICE_TAG.len()..]
-                .split_whitespace()
-                .next()
-                .unwrap_or("");
+        let b = body(line);
+        if b.strip_prefix("[Notice]")
+            .unwrap_or(b)
+            .trim_start()
+            .starts_with("<GRPC Server> Services configured")
+        {
+            configured = true;
+        } else if let Some(rest) = b.strip_prefix(SERVICE_TAG) {
+            if !configured {
+                continue;
+            }
+            let addr = rest.split_whitespace().next().unwrap_or("");
             out.service = Some(match addr.rsplit_once(':') {
                 Some((host, port)) => {
                     if !is_loopback_host(host) {
@@ -202,6 +221,8 @@ pub fn parse_startup(text: &str) -> Startup {
                 }
                 None => ServiceAddr::BadPort,
             });
+            // The first address after the header ends the startup block.
+            break;
         } else if let Some(kv) = bracketed(line, "Env Var") {
             if let Some((k, v)) = kv.split_once('=')
                 && k.trim().starts_with("GRPC_CLIENT_SERVER_")
@@ -296,23 +317,25 @@ pub fn read_script_vars(path: &Path) -> Option<LaunchVars> {
     Some(script_vars(&String::from_utf8_lossy(&b)))
 }
 
-/// Linux: the launcher variables of the running game process of this channel, from its own
-/// environment (`/proc/<pid>/environ`, readable for our own user's processes). `None`
+/// This channel's running game process, if the OS lets us see it
+/// ([`crate::running::game_running`]).
+pub fn game_process(channel: &str, channel_dir: &Path) -> Option<crate::running::Seen> {
+    let prefix = crate::running::enclosing_prefix(channel_dir);
+    crate::running::game_running(prefix.as_deref(), channel, channel_dir)
+}
+
+/// Linux: the launcher variables of the running game process (from [`game_process`]), from
+/// its own environment (`/proc/<pid>/environ`, readable for our own user's processes). `None`
 /// elsewhere, or when no game runs or the block cannot be read.
-pub fn game_process_vars(channel: &str, channel_dir: &Path) -> Option<LaunchVars> {
+pub fn game_process_vars(seen: Option<&crate::running::Seen>) -> Option<LaunchVars> {
     #[cfg(target_os = "linux")]
     {
-        let prefix = crate::running::enclosing_prefix(channel_dir);
-        let seen = crate::running::scan().into_iter().find(|s| {
-            s.exe == crate::running::Exe::Game
-                && crate::running::blocks(s, prefix.as_deref(), channel, channel_dir)
-        })?;
-        let blob = std::fs::read(format!("/proc/{}/environ", seen.pid)).ok()?;
+        let blob = std::fs::read(format!("/proc/{}/environ", seen?.pid)).ok()?;
         Some(environ_vars(&blob))
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (channel, channel_dir);
+        let _ = seen;
         None
     }
 }
@@ -451,12 +474,20 @@ pub fn external_warning(d: &Detected) -> Option<String> {
     })
 }
 
+/// How long the game process must have been seen before a missing address line is worth a
+/// note: while the game loads, the USER.cfg echo is in the log but the address line is not
+/// yet.
+pub const NO_SERVICE_NOTE_AFTER_S: u64 = 60;
+
 /// What the Game.log head says about the service when the page has not connected: the cases
-/// a user needs to act on (none when the address line is there and usable).
-pub fn startup_notes(s: Option<&Startup>) -> Vec<String> {
+/// a user needs to act on (none when the address line is there and usable). `game_up_s`: how
+/// long this channel's game process has been seen running (`None`: not seen, so a missing
+/// line says nothing about a running game and gets no note).
+pub fn startup_notes(s: Option<&Startup>, game_up_s: Option<u64>) -> Vec<String> {
     let Some(s) = s else {
         return Vec::new();
     };
+    let settled = game_up_s.is_some_and(|t| t >= NO_SERVICE_NOTE_AFTER_S);
     match &s.service {
         Some(ServiceAddr::Loopback { .. }) => Vec::new(),
         Some(ServiceAddr::NotLoopback { host }) => vec![format!(
@@ -468,15 +499,17 @@ pub fn startup_notes(s: Option<&Startup>) -> Vec<String> {
              not used."
                 .into(),
         ],
+        None if !settled => Vec::new(),
         None if s.cfg_enabled == Some(true) => vec![
-            "The game read the USER.cfg line but its log shows no telemetry service address: \
-             the game did not start the service. Try the optional launcher variables \
-             (GRPC_CLIENT_SERVER_ENABLED=1), then restart the game."
+            "The game read the USER.cfg line but has not started its telemetry service (yet): \
+             its log shows no service address. If this stays after the main menu, another \
+             program may hold ports 2942 to 2945 (set the launcher port variable to a free \
+             port), or try the optional GRPC_CLIENT_SERVER_ENABLED=1; then restart the game."
                 .into(),
         ],
         None => vec![
-            "The current Game.log does not show the USER.cfg telemetry line: if the game is \
-             running, it has not read the line. Restart the game."
+            "The current Game.log does not show the USER.cfg telemetry line: the running game \
+             has not read it. Check the line in Settings, then restart the game."
                 .into(),
         ],
     }
@@ -514,6 +547,9 @@ fn fixed_ports() -> (Vec<u16>, u16) {
 pub struct DialInputs {
     /// The current Game.log's address line (loopback, valid).
     pub log_service: Option<(String, u16)>,
+    /// This channel's game process is seen running: only then does the log's address line
+    /// count as the game's own word (a closed game leaves its line behind).
+    pub game_seen: bool,
     /// The launcher port variable the running game received.
     pub running_var: Option<u16>,
     /// The port that worked last for this channel.
@@ -538,8 +574,10 @@ pub struct DialTarget {
 /// The ports to dial, best first.
 ///
 /// - With the game's own address line: that address only. The game is the truth about where it
-///   listens; a stale line (the game closed) just finds nothing, and a new game start writes a
-///   new Game.log.
+///   listens, and a new game start writes a new Game.log. It counts as proven (the passphrase
+///   may go there at once) only while this channel's game process is seen running: a closed
+///   game leaves its line behind, and another program (or another channel's game, which uses
+///   the same default port) may hold that port now, so then it is probed first like any other.
 /// - Without: the launcher variable the running game got, the port that worked last, a port
 ///   chosen in Settings, the game's ports 2942 to 2945, the variable set for a next launch,
 ///   and 50051 (this app's earlier default) last. A stored 2942 to 2945 or 50051 counts as
@@ -556,7 +594,7 @@ pub fn dial_order(i: &DialInputs) -> Vec<DialTarget> {
             host: host.clone(),
             port: *port,
             origin: AddrOrigin::GameLog,
-            proven: true,
+            proven: i.game_seen,
         }];
     }
     let mut out: Vec<DialTarget> = Vec::new();
@@ -588,6 +626,7 @@ pub fn inputs(
     detected: &Detected,
     last_worked: Option<u16>,
     settings_port: u16,
+    game_seen: bool,
 ) -> DialInputs {
     let log_service = match startup.and_then(|s| s.service.as_ref()) {
         Some(ServiceAddr::Loopback { host, port }) => Some((host.clone(), *port)),
@@ -595,6 +634,7 @@ pub fn inputs(
     };
     DialInputs {
         log_service,
+        game_seen,
         running_var: detected.running_port(),
         last_worked,
         settings_port,
@@ -609,8 +649,16 @@ mod tests {
     // Synthetic lines in the shape the game writes (fake values only).
     const ADDR: &str = "<2026-01-01T00:00:03.000Z>    [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:43123 [Insecure]";
 
+    const HEADER: &str =
+        "<2026-01-01T00:00:03.000Z> [Notice] <GRPC Server> Services configured: 1 [Team_X][gRPC]";
+
     fn log(lines: &[&str]) -> String {
         lines.join("\r\n") + "\r\n"
+    }
+
+    /// The address line under its header, as the game writes it.
+    fn served(addr: &str) -> String {
+        log(&[HEADER, addr])
     }
 
     #[test]
@@ -620,7 +668,7 @@ mod tests {
             "<2026-01-01T00:00:00.100Z> [Env Var  ] GRPC_CLIENT_SERVER_PORT=43123",
             "<2026-01-01T00:00:00.100Z> [Env Var  ] GRPC_CLIENT_SERVER_ENABLED=true",
             "<2026-01-01T00:00:00.200Z> [User CFG ] server.game.telemetry.enabled=true",
-            "<2026-01-01T00:00:03.000Z> [Notice] <GRPC Server> Services configured: 1 [Team_X][gRPC]",
+            HEADER,
             ADDR,
         ]);
         let s = parse_startup(&t);
@@ -641,14 +689,17 @@ mod tests {
             "Launcher port variable: set to 43123 (seen in the game's log)."
         );
         assert_eq!(external_warning(&d), None);
-        assert!(startup_notes(Some(&s)).is_empty());
+        assert!(startup_notes(Some(&s), Some(600)).is_empty());
         // The game's line wins over everything, alone.
-        let o = dial_order(&inputs(Some(&s), &d, Some(2943), 50051));
+        let o = dial_order(&inputs(Some(&s), &d, Some(2943), 50051, true));
         assert_eq!(o.len(), 1);
         assert_eq!(
             (o[0].port, o[0].origin, o[0].proven),
             (43123, AddrOrigin::GameLog, true)
         );
+        // A line left behind by a game that is not running is not proven: probed first.
+        let o = dial_order(&inputs(Some(&s), &d, Some(2943), 50051, false));
+        assert_eq!((o.len(), o[0].port, o[0].proven), (1, 43123, false));
     }
 
     #[test]
@@ -661,13 +712,20 @@ mod tests {
             launcher_line(&d, Some(2942)),
             "Launcher port variable: not set (game default 2942)."
         );
-        // The USER.cfg echo without an address: the service did not start.
-        let n = startup_notes(Some(&s));
-        assert!(n[0].contains("did not start the service"), "{n:?}");
+        // The USER.cfg echo without an address, a game up for a while: no service (yet).
+        let n = startup_notes(Some(&s), Some(NO_SERVICE_NOTE_AFTER_S));
+        assert!(
+            n[0].contains("has not started its telemetry service"),
+            "{n:?}"
+        );
+        assert!(n[0].contains("2942 to 2945"), "{n:?}");
+        // While the game loads, or when no game process is seen: no note.
+        assert!(startup_notes(Some(&s), Some(5)).is_empty());
+        assert!(startup_notes(Some(&s), None).is_empty());
         // No USER.cfg echo either: the game has not read the line.
-        let n = startup_notes(Some(&parse_startup("<t> Log started\n")));
-        assert!(n[0].contains("Restart the game"), "{n:?}");
-        assert!(startup_notes(None).is_empty());
+        let n = startup_notes(Some(&parse_startup("<t> Log started\n")), Some(600));
+        assert!(n[0].contains("restart the game"), "{n:?}");
+        assert!(startup_notes(None, Some(600)).is_empty());
 
         for bad in ["abc", "80", "70000", "", "-1"] {
             let s = parse_startup(&format!("<t> [Env Var  ] GRPC_CLIENT_SERVER_PORT={bad}\n"));
@@ -676,7 +734,7 @@ mod tests {
             assert_eq!(d.running_port(), None);
             assert!(launcher_line(&d, None).contains("ignored"), "{bad}");
             // An invalid value never becomes a dial candidate.
-            let o = dial_order(&inputs(Some(&s), &d, None, 2942));
+            let o = dial_order(&inputs(Some(&s), &d, None, 2942, true));
             assert_eq!(o[0].port, 2942);
         }
 
@@ -707,15 +765,15 @@ mod tests {
             (ADDR.replace("43123", "80"), ServiceAddr::BadPort),
             (ADDR.replace("43123", "99999"), ServiceAddr::BadPort),
         ] {
-            let s = parse_startup(&line);
+            let s = parse_startup(&served(&line));
             assert_eq!(s.service.as_ref(), Some(&want), "{line}");
-            assert_eq!(startup_notes(Some(&s)).len(), 1);
-            let o = dial_order(&inputs(Some(&s), &Detected::default(), None, 2942));
+            assert_eq!(startup_notes(Some(&s), None).len(), 1);
+            let o = dial_order(&inputs(Some(&s), &Detected::default(), None, 2942, true));
             assert!(o.iter().all(|t| t.host == "127.0.0.1" && !t.proven));
             assert_eq!(o[0].port, 2942);
         }
         // ::1 and localhost are loopback.
-        let s = parse_startup(&ADDR.replace("127.0.0.1", "[::1]"));
+        let s = parse_startup(&served(&ADDR.replace("127.0.0.1", "[::1]")));
         assert_eq!(
             s.service,
             Some(ServiceAddr::Loopback {
@@ -746,6 +804,7 @@ mod tests {
         // Everything: running variable, last worked, Settings, defaults, next launch, legacy.
         let o = dial_order(&DialInputs {
             log_service: None,
+            game_seen: false,
             running_var: Some(40001),
             last_worked: Some(2944),
             settings_port: 40002,
@@ -776,14 +835,18 @@ mod tests {
         std::fs::write(tmp.path().join("logbackups/Game Build(1).log"), ADDR).unwrap();
         std::fs::write(tmp.path().join("Game.log"), "<t> Log started\n").unwrap();
         assert_eq!(read_startup(tmp.path()).unwrap().service, None);
-        std::fs::write(tmp.path().join("Game.log"), log(&[ADDR])).unwrap();
+        std::fs::write(tmp.path().join("Game.log"), served(ADDR)).unwrap();
         let port = |s: Startup| match s.service {
             Some(ServiceAddr::Loopback { port, .. }) => port,
             _ => 0,
         };
         assert_eq!(port(read_startup(tmp.path()).unwrap()), 43123);
         // The game started again on another port: a new Game.log.
-        std::fs::write(tmp.path().join("Game.log"), ADDR.replace("43123", "43124")).unwrap();
+        std::fs::write(
+            tmp.path().join("Game.log"),
+            served(&ADDR.replace("43123", "43124")),
+        )
+        .unwrap();
         assert_eq!(port(read_startup(tmp.path()).unwrap()), 43124);
     }
 
@@ -857,5 +920,35 @@ mod tests {
             read_script_vars(&found[0]).unwrap().port,
             Some(PortValue::Port(40040))
         );
+    }
+
+    #[test]
+    fn only_the_anchored_first_address_after_the_header_counts() {
+        let port = |s: &Startup| match &s.service {
+            Some(ServiceAddr::Loopback { port, .. }) => Some(*port),
+            _ => None,
+        };
+        // Without the header the shape alone is not the game's word.
+        assert_eq!(port(&parse_startup(&log(&[ADDR]))), None);
+        // Quoted inside another line (not right after the timestamp): not a match.
+        let quoted = format!(
+            "<2026-01-01T00:00:09.000Z> [Notice] <Chat> someone said {}",
+            ADDR.split_once('>').unwrap().1.trim()
+        );
+        assert_eq!(port(&parse_startup(&log(&[HEADER, &quoted]))), None);
+        // The first one after the header wins; later lines that look the same are not read,
+        // and neither are later echo-shaped lines.
+        let later = ADDR.replace("43123", "43999");
+        let s = parse_startup(&log(&[
+            HEADER,
+            ADDR,
+            &later,
+            "<t> [Env Var  ] GRPC_CLIENT_SERVER_PORT=43999",
+        ]));
+        assert_eq!(port(&s), Some(43123));
+        assert_eq!(s.env.port, None);
+        // An echo quoted inside another line is not an echo.
+        let s = parse_startup("<t> [Notice] <Chat> [Env Var  ] GRPC_CLIENT_SERVER_PORT=43999\n");
+        assert_eq!(s.env.port, None);
     }
 }

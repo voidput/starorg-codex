@@ -17,7 +17,8 @@
 //!   only ever sees the source names.
 //! - **What the page shows** ([`DialView`]): the address dialled and where it came from, the
 //!   launcher variable line, a warning when `GRPC_CLIENT_SERVER_EXTERNAL` is on, the Game.log
-//!   notes, and the sources a refusal tried.
+//!   notes (only while the game process is seen and has run a while, cleared on a
+//!   connection), the sources a refusal tried, and the source whose passphrase worked.
 
 use starorg_core::telemetry::discover::{
     self, AddrOrigin, Detected, DialTarget, LaunchVars, VarWhere,
@@ -28,6 +29,7 @@ use starorg_telemetry::live::{Dialer, PassTry};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -55,6 +57,10 @@ pub struct DialView {
     pub refused_tried: Option<Vec<String>>,
     /// A source holds a value that cannot be sent, by name, with the reason.
     pub unusable: Vec<String>,
+    /// The source whose passphrase the game took on the last connection, by name ("game
+    /// profile"; "none needed" when the game asked for none). Answers which source the game
+    /// honours.
+    pub worked_with: Option<String>,
 }
 
 /// The typed passphrase and the per-channel memory, shared by the host.
@@ -158,6 +164,8 @@ pub struct GameDialer {
     pub state: DialState,
     pub view: Arc<Mutex<DialView>>,
     pub conn: Conn,
+    /// Since when this channel's game process has been seen without a break.
+    pub game_since: Mutex<Option<Instant>>,
 }
 
 impl GameDialer {
@@ -165,9 +173,19 @@ impl GameDialer {
     fn plan(&self) -> Vec<DialTarget> {
         let startup = discover::read_startup(&self.channel_dir);
         let log_vars = startup.as_ref().map(|s| s.env);
+        let game = discover::game_process(&self.channel_name, &self.channel_dir);
+        let game_up_s = {
+            let mut since = lock(&self.game_since);
+            if game.is_some() {
+                Some(since.get_or_insert_with(Instant::now).elapsed().as_secs())
+            } else {
+                *since = None;
+                None
+            }
+        };
         // The running game's own environment only when its log said nothing (Linux).
         let process = if log_vars.is_none_or(|v| v.is_empty()) {
-            discover::game_process_vars(&self.channel_name, &self.channel_dir)
+            discover::game_process_vars(game.as_ref())
         } else {
             None
         };
@@ -178,11 +196,12 @@ impl GameDialer {
             &detected,
             worked.port,
             self.settings_port,
+            game.is_some(),
         ));
         let mut v = lock(&self.view);
         v.launcher_var = discover::launcher_line(&detected, order.first().map(|t| t.port));
         v.external_warning = discover::external_warning(&detected);
-        v.notes = discover::startup_notes(startup.as_ref());
+        v.notes = discover::startup_notes(startup.as_ref(), game_up_s);
         order
     }
 }
@@ -246,12 +265,17 @@ impl Dialer for GameDialer {
         *lock(&self.conn) = Some((addr, pass.map(|p| p.pass.clone())));
         let mut v = lock(&self.view);
         v.refused_tried = None;
+        // It answers: whatever the log head said about a missing service no longer applies.
+        v.notes.clear();
+        v.worked_with = Some(pass.map_or("none needed", |p| p.source.label()).to_owned());
         v.dialling = Some((addr.to_string(), t.origin));
     }
 
     fn refused(&self, _t: &DialTarget, tried: &[PassSource]) {
         *lock(&self.conn) = None;
-        lock(&self.view).refused_tried = Some(tried.iter().map(|s| s.label().to_owned()).collect());
+        let mut v = lock(&self.view);
+        v.refused_tried = Some(tried.iter().map(|s| s.label().to_owned()).collect());
+        v.worked_with = None;
     }
 }
 
@@ -268,6 +292,7 @@ mod tests {
             state: DialState::default(),
             view: Arc::default(),
             conn: Arc::default(),
+            game_since: Mutex::default(),
         }
     }
 
@@ -321,7 +346,7 @@ mod tests {
         // The game's own line: that address only.
         std::fs::write(
             tmp.path().join("Game.log"),
-            "<t> [Env Var  ] GRPC_CLIENT_SERVER_PORT=40100\n<t>    [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:40100 [Insecure]\n",
+            "<t> [Env Var  ] GRPC_CLIENT_SERVER_PORT=40100\n<t> [Notice] <GRPC Server> Services configured: 1 [Team_X][gRPC]\n<t>    [sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:40100 [Insecure]\n",
         )
         .unwrap();
         let t = d.targets();
@@ -339,5 +364,16 @@ mod tests {
             Some(vec!["USER.cfg".to_owned(), "game profile".to_owned()])
         );
         assert!(lock(&d.conn).is_none());
+        // A connection names the source that worked (by name) and drops the log notes.
+        lock(&d.view).notes = vec!["no service yet".into()];
+        let pass = PassTry {
+            source: PassSource::Profile,
+            pass: Passphrase::new("profile-secret").unwrap(),
+        };
+        d.worked(&t[0], LoopbackAddr::localhost(40100).unwrap(), Some(&pass));
+        let v = lock(&d.view).clone();
+        assert_eq!(v.worked_with.as_deref(), Some("game profile"));
+        assert!(v.notes.is_empty() && v.refused_tried.is_none());
+        assert!(!format!("{v:?}").contains("secret"));
     }
 }

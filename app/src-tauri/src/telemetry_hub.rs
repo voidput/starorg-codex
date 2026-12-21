@@ -327,7 +327,9 @@ pub fn status_of(link: &LinkStatus) -> String {
         LinkStatus::Connected => status::WAITING.into(),
         LinkStatus::GameNotRunning => "disconnected (UNAVAILABLE) - retrying".into(),
         LinkStatus::Unreachable { .. } => "disconnected (UNKNOWN) - retrying".into(),
-        LinkStatus::PassphraseRefused { .. } => "disconnected (UNAUTHENTICATED) - retrying".into(),
+        LinkStatus::PassphraseRefused { .. } | LinkStatus::NoPassphraseYet => {
+            "disconnected (UNAUTHENTICATED) - retrying".into()
+        }
         // Not retried: the stream needs a schema first.
         LinkStatus::NoSchema { .. } => "error (no schema)".into(),
     }

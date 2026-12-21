@@ -411,8 +411,9 @@ impl PassSource {
     }
 }
 
-/// The longest passphrase taken (a bound, not the game's: its own setup notes give none).
-pub const PASSPHRASE_MAX: usize = 256;
+/// The longest passphrase taken: the game's own limit is 128 characters (reference API notes;
+/// not in the game's setup notes), so a longer one gets a clear message instead of a refusal.
+pub const PASSPHRASE_MAX: usize = 128;
 
 /// Why a passphrase cannot be sent. The value itself is never part of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, thiserror::Error)]
@@ -817,9 +818,10 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
                 builds with nothing).";
     let intro = format!(
         "Optional. The game needs only the USER.cfg line: it then serves on 127.0.0.1:{DEFAULT_PORT} \
-         by itself (or the next free port up to 2945), and this page finds it. Set a port \
-         only when another program holds {DEFAULT_PORT}, or to fix it. The game reads the \
-         port from the environment of the RSI Launcher that starts it."
+         by itself (or the next free port up to 2945), and this page finds it. Pin a port \
+         only when other programs hold 2942 to 2945 all: then put a free port (for example \
+         2950) in place of {port} below. The game reads the port from the environment of the \
+         RSI Launcher that starts it."
     );
     match os {
         HelpOs::Windows => format!(
