@@ -496,6 +496,15 @@ impl MockBackend {
         self
     }
 
+    /// A new LAN view host (memory store, never listening until synced) with LAN view
+    /// available or not, whatever the build (`crate::lan::LAN_AVAILABLE` is the default).
+    /// Tests: both kinds in any build.
+    pub fn with_lan_available(mut self, available: bool) -> Self {
+        self.telemetry
+            .set_lan(crate::lan::LanHost::with_availability(available));
+        self
+    }
+
     /// Test and demo switch: the game is running on a channel (M1's running guard).
     pub fn set_game_running(&self, r: &ChannelRef, running: bool) {
         let _ = self.with_channel(r, |c, _| {

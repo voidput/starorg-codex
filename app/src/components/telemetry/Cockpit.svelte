@@ -62,6 +62,7 @@
     away = null,
     arena = null,
     onstats,
+    dialNotes = true,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -74,6 +75,8 @@
     onstart: () => void;
     /** "Open Settings" in standby; without it (the telemetry display) the button is not shown. */
     onsettings?: () => void;
+    /** The dialling notes and passphrase field under the standby (not on a paired device). */
+    dialNotes?: boolean;
     /** `page`: the Live screen. `strip`: the telemetry display's wide, short window (four columns when wide). */
     layout?: 'page' | 'strip';
     /** The away body (closed, menu, loading) and its texts; null in the PU, a replay or with no Game.log and no stream. */
@@ -211,7 +214,7 @@
         {:else if hero.action === 'settings' && onsettings}
           <Button class="mt-1" onclick={onsettings}><Settings aria-hidden="true" />Open Settings</Button>
         {/if}
-        <DialNotes />
+        {#if dialNotes}<DialNotes />{/if}
       </div>
       {#if steps.length}
         <ol aria-label="Setup steps" class="grid gap-2">

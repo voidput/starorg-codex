@@ -23,6 +23,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
+  import LanDevSection from '@/components/settings/LanDevSection.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
@@ -140,5 +141,6 @@
     {/if}
     <TelemetrySection />
     <BridgeSection />
+    <LanDevSection />
   </Card.Content>
 </Card.Root>

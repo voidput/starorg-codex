@@ -293,6 +293,13 @@ interface Samples {
   relay_pending_link: T.RelayPendingLink | null;
   relay_pending_link_none: T.RelayPendingLink | null;
   relay_dismiss_link: null;
+  lan_event: string;
+  lan_status: T.LanStatus;
+  lan_status_unavailable: T.LanStatus;
+  lan_status_port_in_use: T.LanStatus;
+  lan_status_not_private: T.LanStatus;
+  lan_status_manual: T.LanStatus;
+  lan_event_request: T.LanEvent;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

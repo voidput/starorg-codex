@@ -5122,6 +5122,7 @@ dependencies = [
  "starorg-bridge",
  "starorg-core",
  "starorg-data",
+ "starorg-lan",
  "starorg-mcp",
  "starorg-net",
  "starorg-relay",
@@ -5196,6 +5197,16 @@ dependencies = [
  "serde_json",
  "starorg-data",
  "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "starorg-lan"
+version = "1.10.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "serde_json",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
 

@@ -312,6 +312,7 @@ fn samples() -> Value {
         .chain(super::tests_loot::loot_samples())
         .chain(super::tests_loot::wikelo_samples())
         .chain(super::tests_relay::relay_samples())
+        .chain(super::tests_lan::lan_samples())
     {
         v[k] = x;
     }
@@ -1608,7 +1609,8 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::dev::{name},"))
                 || src.contains(&format!("$crate::contract::assets::{name},"))
                 || src.contains(&format!("$crate::contract::telemetry::{name},"))
-                || src.contains(&format!("$crate::contract::relay::{name},")),
+                || src.contains(&format!("$crate::contract::relay::{name},"))
+                || src.contains(&format!("$crate::contract::lan::{name},")),
             "{name} missing from contract_handler!"
         );
     }

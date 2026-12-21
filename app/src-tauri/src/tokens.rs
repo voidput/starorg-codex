@@ -28,6 +28,9 @@ pub enum Slot {
     /// The game's telemetry passphrases the user chose to remember, per channel (opt-in;
     /// crate::telemetry_dial::remember).
     TelemetryPassphrase,
+    /// LAN view's master secret (32 random bytes, hex): every paired device's key is derived
+    /// from it (crate::lan::devices). "Remove all" replaces it.
+    LanMaster,
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -46,6 +49,7 @@ impl Slot {
             Self::RelayToken => "relay",
             Self::RelayDoor => "relay-room",
             Self::TelemetryPassphrase => "telemetry-passphrase",
+            Self::LanMaster => "lan-master",
         }
     }
 
@@ -56,6 +60,7 @@ impl Slot {
             Self::RelayToken => "relay-token".into(),
             Self::RelayDoor => "relay-room".into(),
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),
+            Self::LanMaster => "lan-master".into(),
         }
     }
 }
@@ -152,7 +157,7 @@ impl FileStore {
 }
 
 #[cfg(unix)]
-fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
     std::fs::DirBuilder::new()
@@ -174,7 +179,7 @@ fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     starorg_core::fsutil::write_atomic(path, bytes)
 }

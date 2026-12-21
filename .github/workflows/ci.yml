@@ -67,6 +67,15 @@ jobs:
         run: |
           cargo clippy --all-targets --locked --features relay -- -D warnings
           cargo test --locked --features relay --lib relay
+      # LAN view (app/src-tauri/src/lan.rs, docs/plans/specs/telemetry-lan-view.md): not in any
+      # shipped build yet (the `lan` feature is not in `default`). This keeps the build that turns
+      # it on clean and its tests green.
+      - name: LAN view feature
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        working-directory: app/src-tauri
+        run: |
+          cargo clippy --all-targets --locked --features lan -- -D warnings
+          cargo test --locked --features lan --lib lan
       # Microsoft Store flavour (docs/windows.md): never asks GitHub, no updater; with "Check for
       # updates" on it asks the Microsoft Store through Windows. On windows-latest this compiles
       # and lints the cfg(all(windows, feature = "store")) Store query (src/update/store_probe.rs).
@@ -98,10 +107,10 @@ jobs:
       # Without the `online` feature (`mcp --online`) the CLI holds no HTTP client and no GUI
       # library; with it (the default, release builds) the only client is ureq, the one
       # starorg-net uses for the app, and still no GUI library. The CLI and the MCP server (its
-      # HTTP transport included) never carry the app's telemetry, relay or bridge code.
+      # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-telemetry|tungstenite|tokio-tungstenite) '
           for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
             # shellcheck disable=SC2086 # the spec is a package plus its flags
             tree=$(cargo tree -p $spec --locked -e normal --prefix none)
@@ -137,11 +146,12 @@ jobs:
           cargo check --release --locked -p starorg-cli --target x86_64-unknown-linux-musl
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through
       # dev-dependencies; a release build of the CLI or the app must never carry them.
+      # The same for starorg-lan's `test-loopback` (a LAN view server on 127.0.0.1, tests only).
       - name: No test hooks in release builds
         run: |
           for p in starorg-cli starorg-codex-app; do
-            if cargo tree -p "$p" --locked -e normal,features --prefix none | grep -q 'test-hooks'; then
-              echo "::error::$p enables a test-hooks feature in its normal dependency tree"
+            if cargo tree -p "$p" --locked -e normal,features --prefix none | grep -qE 'test-hooks|test-loopback'; then
+              echo "::error::$p enables a test-hooks or test-loopback feature in its normal dependency tree"
               exit 1
             fi
           done

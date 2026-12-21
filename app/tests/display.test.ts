@@ -97,7 +97,8 @@ test('the display joins the main window\'s stream once per channel and never sta
 });
 
 test('the display root: touch rules, keys, no context menu, quiet alerts', () => {
-  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  // The root and the pages it shares with LAN view's paired page (DisplayShell.svelte).
+  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8') + readFileSync(new URL('../src/components/telemetry/display/DisplayShell.svelte', import.meta.url), 'utf8');
   assert.match(src, /oncontextmenu=\{noMenu\}/);
   assert.match(src, /document\.addEventListener\('contextmenu', noMenu\)/);
   assert.match(src, /min-height: 44px;\s*min-width: 44px;/);
@@ -123,7 +124,7 @@ test('the display root: touch rules, keys, no context menu, quiet alerts', () =>
 test('main.ts picks the root by the query; the display has no relay, sidebar or other screen', () => {
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   assert.match(main, /isDisplayWindow\(window\.location\.search\) \? import\('\.\/DisplayApp\.svelte'\) : import\('\.\/App\.svelte'\)/);
-  const files = ['../src/DisplayApp.svelte', '../src/components/telemetry/display/DisplayBar.svelte', '../src/components/telemetry/display/DisplayPages.svelte'];
+  const files = ['../src/DisplayApp.svelte', '../src/components/telemetry/display/DisplayBar.svelte', '../src/components/telemetry/display/DisplayPages.svelte', '../src/components/telemetry/display/DisplayShell.svelte'];
   for (const f of files) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /Relay|relay\.svelte|lib\/relay/, `${f} imports no relay code`);
@@ -163,7 +164,8 @@ test('only the display capability can drag, go fullscreen and close; the main wi
 });
 
 test('the display lays Missions and Session out wide; the main window keeps its layout', () => {
-  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  // The root and the pages it shares with LAN view's paired page (DisplayShell.svelte).
+  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8') + readFileSync(new URL('../src/components/telemetry/display/DisplayShell.svelte', import.meta.url), 'utf8');
   assert.match(src, /<MissionsPanel wide /);
   assert.match(src, /<SessionPanel wide /);
   const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
