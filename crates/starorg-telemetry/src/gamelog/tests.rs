@@ -982,3 +982,41 @@ fn a_held_open_log_that_grows_is_fresh_even_with_a_stale_write_time() {
     assert!(t.log_age_s(now()).unwrap() < 60.0);
     drop(w);
 }
+
+#[test]
+fn catching_up_on_an_old_big_log_is_not_a_fresh_write() {
+    // A log from a game that closed an hour ago, too big for one poll: the polls that only
+    // read what was already there keep the file's own time.
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("Game.log");
+    let line = format!("{}\n", at(T0, &nav("MOCK_Ship_000000000001")));
+    let n = (tail::READ_MAX_PER_POLL as usize / line.len()) * 2 + 100;
+    let mut w = std::fs::File::create(&p).unwrap();
+    w.write_all(line.repeat(n).as_bytes()).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    w.set_modified(old).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let mut t = tail::Tail::for_channel(tmp.path());
+    let mut polls = 0;
+    loop {
+        let r = t.read();
+        polls += 1;
+        assert!(!r.data.is_empty());
+        assert!(
+            t.log_age_s(now).unwrap() > 3000.0,
+            "poll {polls} counted as a write"
+        );
+        if !r.more {
+            break;
+        }
+    }
+    assert!(polls >= 3);
+    // Then the (held-open) writer adds a line with a stale time: that one is a write.
+    w.write_all(b"<t> more\n").unwrap();
+    w.set_modified(old).unwrap();
+    t.read();
+    assert!(t.log_age_s(now).unwrap() < 60.0);
+}
