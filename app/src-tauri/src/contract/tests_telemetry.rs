@@ -418,6 +418,18 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         .events
         .insert("qt_route".into(), TelemetrySoundChoice::tone("rise"));
     let alerts_on = b.telemetry_alerts_configure(chosen).unwrap();
+    // The quick Mute changes that switch only.
+    let muted = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: true })
+        .unwrap();
+    assert!(muted.settings.sounds.muted);
+    let mut back = muted.settings.clone();
+    back.sounds.muted = false;
+    assert_eq!(back, alerts_on.settings);
+    let unmuted = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: false })
+        .unwrap();
+    assert_eq!(unmuted.settings, alerts_on.settings);
     let mut tested_event = b
         .telemetry_alert_test(TelemetryAlertTestRequest {
             rule: "event:qt_route".into(),
@@ -521,6 +533,7 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_event_alert", json!(alert_ev)),
         ("telemetry_alerts", json!(alerts_off)),
         ("telemetry_alerts_configure", json!(alerts_on)),
+        ("telemetry_alerts_mute", json!(muted)),
         ("telemetry_alert_test", json!(tested)),
         ("telemetry_alert_test_event", json!(tested_event)),
         ("telemetry_sounds", json!(sounds_empty)),

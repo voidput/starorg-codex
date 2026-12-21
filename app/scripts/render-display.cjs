@@ -243,7 +243,7 @@ const smallestText = () => {
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: theme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       await page.goto(`${BASE}?backend=mock&state=ready&screen=telemetry&telemetry=missions&alerts=sound&theme=${theme}`);
-      await page.getByRole('button', { name: /Sound on/ }).waitFor();
+      await page.getByRole('button', { name: /Mute sounds/ }).waitFor();
       await page.waitForTimeout(500);
       await page.screenshot({ path: `${OUT}/main-live-sound-${theme}.png`, clip: { x: 0, y: 0, width: 1280, height: 200 } });
       await ctx.close();

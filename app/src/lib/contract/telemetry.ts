@@ -16,6 +16,13 @@ export const TELEMETRY_EVENT = 'telemetry';
  */
 export const TELEMETRY_STATUS_EVENT = 'telemetry-status';
 
+/**
+ * Event name of a change of the alert settings made by one window's command (configure, mute, a
+ * deleted sound): the other windows read them again, so who plays and Mute agree at once
+ * (`TELEMETRY_ALERTS_EVENT` in contract/telemetry.rs; payload `TelemetryStatusEvent`).
+ */
+export const TELEMETRY_ALERTS_EVENT = 'telemetry-alerts';
+
 /** `TELEMETRY_STATUS_EVENT`'s payload: the label of the window whose command changed it. */
 export interface TelemetryStatusEvent {
   from: string;
@@ -1100,6 +1107,11 @@ export interface TelemetrySoundRename {
   name: string;
 }
 
+/** `telemetry_alerts_mute`: the quick Mute's new state (nothing else changes). */
+export interface TelemetryAlertsMute {
+  muted: boolean;
+}
+
 export interface TelemetrySoundData {
   id: string;
   mime: string;
@@ -1279,6 +1291,7 @@ export interface TelemetryCommandMap {
   telemetry_replay_control: [{ req: TelemetryReplayControl }, TelemetryStatus];
   telemetry_alerts: [Record<string, never>, TelemetryAlerts];
   telemetry_alerts_configure: [{ req: TelemetryAlertSettings }, TelemetryAlerts];
+  telemetry_alerts_mute: [{ req: TelemetryAlertsMute }, TelemetryAlerts];
   telemetry_alert_test: [{ req: TelemetryAlertTestRequest }, TelemetryAlert];
   telemetry_sounds: [Record<string, never>, TelemetrySoundLibrary];
   telemetry_sound_import: [Record<string, never>, TelemetrySoundLibrary];
@@ -1320,6 +1333,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_replay_control',
   'telemetry_alerts',
   'telemetry_alerts_configure',
+  'telemetry_alerts_mute',
   'telemetry_alert_test',
   'telemetry_sounds',
   'telemetry_sound_import',
@@ -1375,6 +1389,8 @@ export const telemetryApi = {
   alerts: () => call('telemetry_alerts', none),
   /** Notifications, sounds and every rule override (a misfit refuses the whole request). */
   configureAlerts: (req: TelemetryAlertSettings) => call('telemetry_alerts_configure', { req }),
+  /** The quick Mute: only that switch, from what is saved now (never a window's older copy). */
+  muteAlerts: (muted: boolean) => call('telemetry_alerts_mute', { req: { muted } }),
   /** A rule id, or `event:<kind>` for a Game.log event's sound. */
   testAlert: (req: TelemetryAlertTestRequest) => call('telemetry_alert_test', { req }),
   /** The user's own alert sounds (copies in the app's data folder). */

@@ -11,15 +11,19 @@
  * (telemetryAlerts.ts), so two never talk at once. A Game.log event's sound (`sound_only`) is
  * a sound only: no toast, no Alerts panel entry.
  *
- * Who plays (soundPlan.ts `soundOwner`): the display window while it is open and "Play sounds in
- * the display window" is on, else the main window; never both. Mute, "critical only" and the
- * volumes act on the sound only: toasts and the panel stay.
+ * Who plays (soundPlan.ts `playsHere`): the display window while it is open and "Play sounds in
+ * the display window" is on, else the main window; never both. Both windows read the settings
+ * again the moment either changes them (`telemetry-alerts` event from configure, mute and a
+ * deleted sound), so the owner and Mute agree across windows at once: no polling. The quick Mute
+ * sends the switch alone (`muteAlerts`), so it never writes a window's older copy of the rest.
+ * Mute, "critical only" and the volumes act on the sound only: toasts and the panel stay.
  */
 import { api, toContractError } from '@/lib/contract/client';
+import { windowLabel } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
 import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
-import { playbackSteps, planOfAlert, prefsOf, soundOwner, type Silence } from '@/lib/soundPlan';
-import { forgetFile, playSteps, setFileLoader, stopAll, unlock } from '@/lib/alertSound';
+import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
+import { canPlay, forgetFile, onAudioState, playSteps, prepare, setFileLoader, stopAll, unlock } from '@/lib/alertSound';
 import { dismiss, toast } from './toast.svelte';
 
 const TOAST_MS = { info: 5000, warn: 8000, critical: 12_000 } as const;
@@ -45,16 +49,23 @@ class TelemetryAlertsState {
   testSilence = $state<{ rule: string; why: Silence } | null>(null);
   /** The display window is open (the main window's view of it). */
   displayOpen = $state(false);
+  /** This is the display window. */
+  inDisplay = $state(false);
+  /** This window's audio runs (browsers start it only after a tap). */
+  audioRunning = $state(false);
 
   settings = $derived(this.view?.settings ?? null);
   sounds = $derived(this.view?.settings.sounds ?? null);
   /** The quick Mute button's state: sound is on and muted. */
   muted = $derived(!!this.view && this.view.settings.notifications === 'in_app_sound' && this.view.settings.sounds.muted);
+  /** The display window plays the sounds but its audio waits for a tap (the bar says so). */
+  needsTap = $derived(this.inDisplay && !this.audioRunning && !!this.view && this.view.settings.notifications === 'in_app_sound' && !this.view.settings.sounds.muted && this.view.settings.sounds.display);
 
   private queue = new AlertAudioQueue();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private toastOf = new Map<string, number>();
   private watching = false;
+  private followingAlerts = false;
 
   constructor() {
     setFileLoader(async (id) => bytesOf((await telemetryApi.soundData(id)).data));
@@ -70,34 +81,45 @@ class TelemetryAlertsState {
     return v;
   }
 
-  /**
-   * The main window follows whether the display window is open (who plays) and reads the
-   * settings again when it gets the focus back (the display window may have muted). Once.
-   */
+  /** Read the settings again whenever another window's command changed them. Once. */
+  private followAlerts(): void {
+    if (this.followingAlerts || typeof window === 'undefined') return;
+    this.followingAlerts = true;
+    const me = windowLabel(window.location.search);
+    void api
+      .onTelemetryAlerts((e) => {
+        if (e.from !== me) void this.refresh();
+      })
+      .catch(() => {});
+  }
+
+  /** The main window follows whether the display window is open (who plays) and the settings. Once. */
   watch(): void {
     if (this.watching || typeof window === 'undefined') return;
     this.watching = true;
+    this.followAlerts();
+    if (this.inDisplay) return;
     telemetryApi
       .displayStatus()
       .then((d) => (this.displayOpen = d.open))
       .catch(() => {});
     void api.onTelemetryDisplay((d) => (this.displayOpen = d.open)).catch(() => {});
-    window.addEventListener('focus', () => {
-      if (this.view) void this.refresh();
-    });
   }
 
   /**
-   * The display window: read the settings now and every few seconds (the main window may change
-   * them), and let a tap anywhere start audio (browsers need a gesture). Returns the stop.
+   * The display window: read the settings now and on every change, follow whether its audio
+   * runs, and let a tap anywhere start it (browsers need a gesture). Returns the stop.
    */
   followInDisplay(): () => void {
+    this.inDisplay = true;
     void this.load();
-    const tick = setInterval(() => void this.refresh(), 5000);
+    prepare();
+    this.audioRunning = canPlay();
+    const offAudio = onAudioState((r) => (this.audioRunning = r));
     const tap = () => unlock();
     window.addEventListener('pointerdown', tap, { capture: true });
     return () => {
-      clearInterval(tick);
+      offAudio();
       window.removeEventListener('pointerdown', tap, { capture: true });
     };
   }
@@ -143,15 +165,21 @@ class TelemetryAlertsState {
     return this.save({ ...s, sounds: next });
   }
 
-  /** The quick Mute button (Live telemetry page, display window bar); toasts stay. */
+  /**
+   * The quick Mute button (Live telemetry page, display window bar); toasts stay. Sends the switch
+   * alone: the backend changes only that, from what is saved now.
+   */
   async toggleMute(): Promise<void> {
     const s = this.view?.settings;
     if (!s) return;
     unlock();
+    this.busy = true;
     try {
-      await this.save({ ...s, sounds: { ...s.sounds, muted: !s.sounds.muted } });
+      this.takeView(await telemetryApi.muteAlerts(!s.sounds.muted));
     } catch (e) {
       toast('error', 'Could not change Mute', toContractError(e).message);
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -185,12 +213,9 @@ class TelemetryAlertsState {
     this.deliver(fired, quiet, false);
   }
 
-  /** Whether this window plays (one owner; see the file doc). */
+  /** Whether this window plays (one owner; see the file doc). `quiet`: the display window. */
   private plays(quiet: boolean): boolean {
-    const s = this.view?.settings.sounds;
-    if (!s) return !quiet;
-    const owner = soundOwner(s.display, quiet ? true : this.displayOpen);
-    return owner === (quiet ? 'display' : 'main');
+    return playsHere(this.view?.settings.sounds.display ?? null, quiet, this.displayOpen);
   }
 
   private deliver(list: readonly TelemetryAlert[], quiet: boolean, test: boolean): void {
@@ -209,20 +234,29 @@ class TelemetryAlertsState {
   }
 
   private pump(): void {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
     const now = Date.now();
     const n = this.queue.next(now);
-    const sounds = this.view?.settings.sounds;
-    if (n && sounds) {
-      const { steps } = playbackSteps(planOfAlert(n.alert), n.alert.severity, prefsOf(sounds));
+    if (n) {
+      // Before the settings are read: full volume (the alert carries its plan).
+      const sounds = this.view?.settings.sounds;
+      const { steps } = playbackSteps(planOfAlert(n.alert), n.alert.severity, sounds ? prefsOf(sounds) : DEFAULT_PREFS);
       if (steps.length) {
         if (n.preempt) stopAll();
         void playSteps(steps, n.alert.severity).then((p) => {
           if (p.fileFailed) this.fileProblem = `An own sound could not play (${p.fileFailed}); its tone played instead.`;
+          // The real length (an own file's) holds the next alert back, not the guess.
+          this.queue.played(n.alert, now, p.ms);
+          this.schedule();
         });
       }
     }
+    this.schedule();
+  }
+
+  /** Wake `pump` when the queue may start something. */
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     const at = this.queue.wakeAt(Date.now());
     if (at !== null) this.timer = setTimeout(() => this.pump(), Math.max(50, at - Date.now()));
   }
@@ -273,7 +307,7 @@ class TelemetryAlertsState {
   async preview(id: string): Promise<void> {
     unlock();
     const s = this.view?.settings.sounds;
-    const base = s ? prefsOf(s) : { volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false };
+    const base = s ? prefsOf(s) : DEFAULT_PREFS;
     const { steps } = playbackSteps({ tone: null, speech: null, file: id, fallback_tone: 'info' }, 'critical', { ...base, muted: false, critical_only: false });
     stopAll();
     const p = await playSteps(steps);

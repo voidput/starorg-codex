@@ -1094,7 +1094,23 @@ fn an_imported_sound_is_copied_read_by_id_and_deleting_it_restores_the_default()
     let mut a = b.telemetry_alerts().unwrap().settings;
     a.notifications = TelemetryNotifications::InAppSound;
     a.sounds.critical = TelemetrySoundChoice::File { file: f.id.clone() };
-    b.telemetry_alerts_configure(a).unwrap();
+    let saved = b.telemetry_alerts_configure(a).unwrap().settings;
+    // The quick Mute writes that switch only, from what is saved (not a window's copy).
+    let m = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: true })
+        .unwrap()
+        .settings;
+    assert!(m.sounds.muted);
+    assert!(
+        std::fs::read_to_string(dirs.config_toml())
+            .unwrap()
+            .contains("muted")
+    );
+    let m = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: false })
+        .unwrap()
+        .settings;
+    assert_eq!(m, saved);
     let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
     assert!(
         toml.contains(&format!("telemetry_sound_critical = \"file:{}\"", f.id)),

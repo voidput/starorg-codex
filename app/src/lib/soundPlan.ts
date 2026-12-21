@@ -152,6 +152,9 @@ export interface PlaybackPrefs {
   critical_only: boolean;
 }
 
+/** Full volume, not muted: what plays before a device's own preferences are known. */
+export const DEFAULT_PREFS: Readonly<PlaybackPrefs> = { volume: 100, tone_volume: 100, speech_volume: 100, muted: false, critical_only: false };
+
 export function prefsOf(s: TelemetrySoundSettings): PlaybackPrefs {
   return { volume: s.volume, tone_volume: s.tone_volume, speech_volume: s.speech_volume, muted: s.muted, critical_only: s.critical_only };
 }
@@ -208,6 +211,17 @@ export function planOfAlert(a: Pick<TelemetryAlert, 'plan' | 'sound' | 'speech' 
  */
 export function soundOwner(displayPlays: boolean, displayOpen: boolean): 'main' | 'display' {
   return displayPlays && displayOpen ? 'display' : 'main';
+}
+
+/**
+ * Whether this window plays an alert (one owner, `soundOwner`). `inDisplay`: this is the display
+ * window; `displayOpen`: the main window's view of whether the display is open (the display is,
+ * by being this window). `displayPlays`: "Play sounds in the display window", null before the
+ * settings are read (then the main window plays, as before per-alert sounds).
+ */
+export function playsHere(displayPlays: boolean | null, inDisplay: boolean, displayOpen: boolean): boolean {
+  if (displayPlays === null) return !inDisplay;
+  return soundOwner(displayPlays, inDisplay || displayOpen) === (inDisplay ? 'display' : 'main');
 }
 
 /** "2.4 s", "980 ms". */

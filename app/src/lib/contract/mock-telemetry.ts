@@ -146,6 +146,7 @@ export interface TelemetryHandlers {
   telemetry_replay_control: H<{ req: L.TelemetryReplayControl }, L.TelemetryStatus>;
   telemetry_alerts: H<Record<string, never>, L.TelemetryAlerts>;
   telemetry_alerts_configure: H<{ req: L.TelemetryAlertSettings }, L.TelemetryAlerts>;
+  telemetry_alerts_mute: H<{ req: L.TelemetryAlertsMute }, L.TelemetryAlerts>;
   telemetry_alert_test: H<{ req: L.TelemetryAlertTestRequest }, L.TelemetryAlert>;
   telemetry_sounds: H<Record<string, never>, L.TelemetrySoundLibrary>;
   telemetry_sound_import: H<Record<string, never>, L.TelemetrySoundLibrary>;
@@ -953,6 +954,10 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (req.notifications !== alertSettings.notifications) ctx.log(`Live telemetry notifications: ${req.notifications}`, null);
       if (alertSettings.notifications === 'off' && req.notifications !== 'off') engine.reset();
       alertSettings = clone(req);
+      return alertView();
+    },
+    telemetry_alerts_mute: ({ req }) => {
+      alertSettings = { ...alertSettings, sounds: { ...alertSettings.sounds, muted: req.muted } };
       return alertView();
     },
     telemetry_alert_test: ({ req }) => {

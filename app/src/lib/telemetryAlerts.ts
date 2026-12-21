@@ -13,10 +13,18 @@ export { TONES, tonePattern, type TonePattern } from './alertTones.ts';
 
 const RANK: Record<AlertSeverity, number> = { info: 0, warn: 1, critical: 2 };
 
-/** Rough playback length of an alert (tone or own file, plus speech), ms. */
-export function estDuration(a: TelemetryAlert): number {
+/** Rough length of an alert's callout, ms. */
+function speechMs(a: TelemetryAlert): number {
   const speech = a.plan ? a.plan.speech : a.speech;
-  return (a.plan?.file ? 3000 : 600) + 75 * (speech?.length ?? 0);
+  return 75 * (speech?.length ?? 0);
+}
+
+/**
+ * Rough playback length of an alert (tone or own file, plus speech), ms, until it starts. An own
+ * file's real length is known once it is decoded: `AlertAudioQueue.played` replaces the guess.
+ */
+export function estDuration(a: TelemetryAlert): number {
+  return (a.plan?.file ? 3000 : 600) + speechMs(a);
 }
 
 export interface Queued {
@@ -34,7 +42,7 @@ export interface Queued {
 export class AlertAudioQueue {
   private queue: Queued[] = [];
   private lastStart = -Infinity;
-  private playing: { severity: AlertSeverity; until: number } | null = null;
+  private playing: { alert: TelemetryAlert; severity: AlertSeverity; until: number } | null = null;
 
   readonly gapMs: number;
   readonly max: number;
@@ -88,8 +96,18 @@ export class AlertAudioQueue {
     } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev)) return null;
     this.queue = this.queue.filter((q) => q !== top);
     this.lastStart = now;
-    this.playing = { severity: top.alert.severity, until: now + estDuration(top.alert) };
+    this.playing = { alert: top.alert, severity: top.alert.severity, until: now + estDuration(top.alert) };
     return { alert: top.alert, preempt };
+  }
+
+  /**
+   * How long `alert`, started at `startedAt`, really plays (`ms` of tone or file; its callout is
+   * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. Ignored
+   * when another alert has started since.
+   */
+  played(alert: TelemetryAlert, startedAt: number, ms: number): void {
+    if (this.playing?.alert !== alert) return;
+    this.playing.until = startedAt + ms + speechMs(alert);
   }
 
   /** When `next` may have something again (ms), or null when nothing waits. */

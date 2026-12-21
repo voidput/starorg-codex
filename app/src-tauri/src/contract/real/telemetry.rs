@@ -844,6 +844,18 @@ impl TelemetryBackend for RealBackend {
         Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
 
+    /// Only the switch, in `config.toml` as saved now (not through `alerts_normalize`: an
+    /// override that a newer rules file skips never blocks Mute).
+    fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let mut a = gate::alert_settings(&cfg);
+        a.sounds.muted = req.muted;
+        gate::set_alert_settings(&mut cfg, &a);
+        cfg.save(self.dirs()).map_err(io)?;
+        self.telemetry.set_alerts(&a);
+        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
+    }
+
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         crate::telemetry::alert_test(&self.telemetry_alert_settings(), &req.rule)
             .map_err(|(code, m)| err(code, m))
@@ -868,7 +880,11 @@ impl TelemetryBackend for RealBackend {
             LogLevel::Info,
             None,
             None,
-            &format!("Added alert sound \"{}\" ({} bytes)", f.name, f.bytes),
+            // No name: it comes from the picked file's name, which may carry a person's.
+            &format!(
+                "Added an alert sound ({} bytes, {} ms)",
+                f.bytes, f.duration_ms
+            ),
         );
         Ok(sound_view(&lib))
     }

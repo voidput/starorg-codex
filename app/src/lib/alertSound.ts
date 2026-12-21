@@ -12,6 +12,13 @@
  * - **Limiter.** Everything goes through one compressor before the speakers, so a loud own
  *   file or two sounds at once never clip. The queue (telemetryAlerts.ts) already plays one
  *   alert at a time and lets a critical one cut in (`stopAll`).
+ * - **`stopAll` stops everything**: every tone and file still sounding (not only the newest), a
+ *   file still loading or decoding (it never starts), and a callout waiting for its tone or file
+ *   to end (never spoken). Mute and a critical alert cutting in rely on that.
+ * - **Own files never run past the cap** (`MAX_FILE_MS`, the library's 10 s): a decoded sound
+ *   longer than that is refused (its tone plays instead, with a note), and every file is
+ *   stopped at the cap anyway. The library reads the length from the file's headers at import;
+ *   the decoded length here is the one that binds.
  * - Browsers start audio only after a user gesture: `unlock()` runs on the click that picks
  *   sound, on Test, and on any tap of the display window; later sounds play once the context
  *   runs.
@@ -21,9 +28,20 @@ import { FILE_GAIN, TONE_GAIN, type SoundStep } from './soundPlan.ts';
 
 export type { TonePattern };
 
+/** The longest own sound that plays, ms (the library's cap, `sound_library::MAX_DURATION_MS`). */
+export const MAX_FILE_MS = 10_000;
+/** What a decoder may add to a file's own length (padding, resampling), ms. */
+const DECODE_SLACK_MS = 500;
+
 let ctx: AudioContext | null = null;
 let bus: AudioNode | null = null;
-let current: { stop: () => void } | null = null;
+/** Every tone and file still sounding. */
+const live = new Set<{ stop: () => void }>();
+/** Callouts waiting for their tone or file to end. */
+const speechTimers = new Set<ReturnType<typeof setTimeout>>();
+/** Bumped by `stopAll`: a file that was loading when it changed never starts. */
+let generation = 0;
+const stateListeners = new Set<(running: boolean) => void>();
 
 function audio(): AudioContext | null {
   if (ctx) return ctx;
@@ -31,10 +49,30 @@ function audio(): AudioContext | null {
   if (!AC) return null;
   try {
     ctx = new AC();
+    const c = ctx;
+    c.addEventListener?.('statechange', () => {
+      for (const l of stateListeners) l(c.state === 'running');
+    });
   } catch {
     ctx = null;
   }
   return ctx;
+}
+
+/** Make the audio context now (it stays suspended until a gesture), so its state can be shown. */
+export function prepare(): void {
+  audio();
+}
+
+/** Follow whether sound can play (the context runs); returns the stop. */
+export function onAudioState(cb: (running: boolean) => void): () => void {
+  stateListeners.add(cb);
+  return () => stateListeners.delete(cb);
+}
+
+function track(h: { stop: () => void }, ended: Pick<AudioScheduledSourceNode, 'addEventListener'>): void {
+  live.add(h);
+  ended.addEventListener('ended', () => live.delete(h));
 }
 
 /** The limiter every sound goes through (created once). */
@@ -66,10 +104,13 @@ export function canPlay(): boolean {
   return ctx?.state === 'running';
 }
 
-/** Stop what is playing (a tone or file, and any speech). */
+/** Stop everything: tones and files sounding or loading, callouts waiting or speaking. */
 export function stopAll(): void {
-  current?.stop();
-  current = null;
+  generation++;
+  for (const h of [...live]) h.stop();
+  live.clear();
+  for (const t of speechTimers) clearTimeout(t);
+  speechTimers.clear();
   try {
     globalThis.speechSynthesis?.cancel();
   } catch {
@@ -104,7 +145,7 @@ export function playTone(p: TonePattern, gain = TONE_GAIN): number {
     o.stop(end);
     nodes.push(o);
   }
-  current = {
+  const h = {
     stop: () => {
       for (const o of nodes) {
         try {
@@ -114,8 +155,12 @@ export function playTone(p: TonePattern, gain = TONE_GAIN): number {
         }
       }
       g.disconnect();
+      live.delete(h);
     },
   };
+  // The last beep's end is the tone's.
+  const last = nodes[nodes.length - 1];
+  if (last) track(h, last);
   return toneMs(p);
 }
 
@@ -150,24 +195,34 @@ async function decode(c: AudioContext, id: string): Promise<AudioBuffer> {
   const bytes = await loader(id);
   // decodeAudioData detaches the buffer: give it a copy.
   const buf = await c.decodeAudioData(bytes.slice(0));
+  // The decoded length binds, whatever the file's headers said at import.
+  if (buf.duration * 1000 > MAX_FILE_MS + DECODE_SLACK_MS) throw new Error(`longer than ${MAX_FILE_MS / 1000} s`);
   decoded.set(id, buf);
   while (decoded.size > DECODED_MAX) decoded.delete(decoded.keys().next().value!);
   return buf;
 }
 
-/** Play library file `id` at `gain`; resolves to its length (ms), rejects when it cannot. */
+/**
+ * Play library file `id` at `gain`; resolves to how long it plays (ms, at most `MAX_FILE_MS`),
+ * 0 when `stopAll` ran while it loaded (it never starts); rejects when it cannot play.
+ */
 export async function playFile(id: string, gain: number): Promise<number> {
   const c = audio();
   if (!c || c.state !== 'running') return 0;
+  const gen = generation;
   const buf = await decode(c, id);
+  if (gen !== generation) return 0;
   const src = c.createBufferSource();
   src.buffer = buf;
   const g = c.createGain();
   g.gain.value = gain;
   src.connect(g);
   g.connect(out(c));
+  const ms = Math.min(MAX_FILE_MS, Math.round(buf.duration * 1000));
   src.start();
-  current = {
+  // Never past the cap, whatever was decoded.
+  src.stop(c.currentTime + ms / 1000);
+  const h = {
     stop: () => {
       try {
         src.stop();
@@ -175,9 +230,11 @@ export async function playFile(id: string, gain: number): Promise<number> {
         /* already stopped */
       }
       g.disconnect();
+      live.delete(h);
     },
   };
-  return Math.round(buf.duration * 1000);
+  track(h, src);
+  return ms;
 }
 
 // ---- Speech ---------------------------------------------------------------------------------
@@ -208,7 +265,12 @@ export function speak(text: string, delayMs = 0, volume = 1): boolean {
   u.voice = voice;
   u.rate = 1.05;
   u.volume = Math.min(1, Math.max(0, volume));
-  setTimeout(() => synth.speak(u), delayMs);
+  // Kept, so `stopAll` (Mute, a critical alert cutting in) also drops a callout still waiting.
+  const t = setTimeout(() => {
+    speechTimers.delete(t);
+    synth.speak(u);
+  }, delayMs);
+  speechTimers.add(t);
   return true;
 }
 
@@ -228,7 +290,10 @@ export interface Played {
 export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 'warn' | 'critical' = 'info'): Promise<Played> {
   let ms = 0;
   let fileFailed: string | null = null;
+  const gen = generation;
   for (const s of steps) {
+    // Stopped while a file loaded: nothing more of this alert.
+    if (gen !== generation) return { ms: 0, fileFailed };
     if (s.kind === 'tone') {
       const p = tonePattern(s.tone, severity);
       ms = p ? playTone(p, s.gain) : 0;
@@ -236,6 +301,7 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
       try {
         ms = await playFile(s.file, s.gain);
       } catch (e) {
+        if (gen !== generation) return { ms: 0, fileFailed };
         fileFailed = e instanceof Error ? e.message || e.name : String(e);
         const p = tonePattern(s.fallback, severity);
         ms = p ? playTone(p, TONE_GAIN * Math.min(1, s.gain / FILE_GAIN)) : 0;

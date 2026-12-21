@@ -1,0 +1,143 @@
+// Alert sound playback (alertSound.ts) against a fake WebAudio: stopAll stops everything, a file
+// still loading never starts after it, a waiting callout is dropped, and an own file never plays
+// past the cap (docs/plans/specs/alert-sounds.md).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+type Node = { onended: (() => void) | null; stopped: number; stopAt: number | null; started: boolean };
+const sources: Node[] = [];
+let decodedSeconds = 1;
+
+class FakeParam {
+  value = 0;
+  setValueAtTime() {}
+  linearRampToValueAtTime() {}
+}
+class FakeNode {
+  connect() {}
+  disconnect() {}
+}
+class FakeSource extends FakeNode implements Node {
+  onended: (() => void) | null = null;
+  stopped = 0;
+  stopAt: number | null = null;
+  started = false;
+  buffer: unknown = null;
+  type = 'sine';
+  frequency = new FakeParam();
+  constructor() {
+    super();
+    sources.push(this);
+  }
+  addEventListener(_t: string, f: () => void) {
+    this.onended = f;
+  }
+  start() {
+    this.started = true;
+  }
+  stop(at?: number) {
+    if (at !== undefined) this.stopAt = at;
+    else this.stopped++;
+  }
+}
+class FakeContext {
+  state = 'running';
+  currentTime = 0;
+  destination = new FakeNode();
+  addEventListener() {}
+  resume() {
+    return Promise.resolve();
+  }
+  createDynamicsCompressor() {
+    return Object.assign(new FakeNode(), { threshold: new FakeParam(), knee: new FakeParam(), ratio: new FakeParam(), attack: new FakeParam(), release: new FakeParam() });
+  }
+  createGain() {
+    return Object.assign(new FakeNode(), { gain: new FakeParam() });
+  }
+  createOscillator() {
+    return new FakeSource();
+  }
+  createBufferSource() {
+    return new FakeSource();
+  }
+  async decodeAudioData() {
+    return { duration: decodedSeconds };
+  }
+}
+const spoken: string[] = [];
+(globalThis as Record<string, unknown>).AudioContext = FakeContext;
+(globalThis as Record<string, unknown>).SpeechSynthesisUtterance = class {
+  text: string;
+  voice: unknown = null;
+  rate = 1;
+  volume = 1;
+  constructor(t: string) {
+    this.text = t;
+  }
+};
+(globalThis as Record<string, unknown>).speechSynthesis = {
+  getVoices: () => [{ localService: true, lang: 'en-US' }],
+  speak: (u: { text: string }) => spoken.push(u.text),
+  cancel: () => {},
+};
+
+const { MAX_FILE_MS, playFile, playSteps, playTone, setFileLoader, stopAll } = await import('../src/lib/alertSound.ts');
+const { tonePattern } = await import('../src/lib/alertTones.ts');
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+test('stopAll stops every sound still playing, not only the newest', async () => {
+  sources.length = 0;
+  setFileLoader(async () => new ArrayBuffer(8));
+  decodedSeconds = 8;
+  await playFile('aaaaaaaaaaaaaaaa', 0.5);
+  playTone(tonePattern('warn', 'warn')!, 0.1);
+  const before = sources.length;
+  assert.ok(before >= 2);
+  stopAll();
+  assert.ok(
+    sources.every((s) => s.stopped > 0),
+    'the 8 s file started first is stopped too',
+  );
+});
+
+test('a file still loading when stopAll runs never starts', async () => {
+  sources.length = 0;
+  let release!: () => void;
+  setFileLoader(() => new Promise((r) => (release = () => r(new ArrayBuffer(8)))));
+  decodedSeconds = 2;
+  const p = playFile('bbbbbbbbbbbbbbbb', 0.5);
+  await tick();
+  stopAll(); // a critical alert cuts in, or Mute
+  release();
+  assert.equal(await p, 0);
+  assert.equal(sources.length, 0, 'no source was made');
+});
+
+test('a callout waiting for its file is dropped by stopAll', async () => {
+  spoken.length = 0;
+  setFileLoader(async () => new ArrayBuffer(8));
+  decodedSeconds = 0.05;
+  await playSteps([
+    { kind: 'file', file: 'cccccccccccccccc', gain: 0.5, fallback: 'warn' },
+    { kind: 'speech', text: 'Hull low', volume: 1 },
+  ]);
+  stopAll();
+  await tick(250);
+  assert.deepEqual(spoken, [], 'never spoken after Mute');
+});
+
+test('an own file never plays past the cap', async () => {
+  sources.length = 0;
+  setFileLoader(async () => new ArrayBuffer(8));
+  decodedSeconds = 9.9;
+  assert.equal(await playFile('dddddddddddddddd', 0.5), 9900);
+  assert.equal(sources[0]!.stopAt, 9.9, 'stopped at its end, at most the cap');
+  // A file whose headers lied: decoded far longer than the cap, refused (its tone plays).
+  decodedSeconds = 240;
+  await assert.rejects(playFile('eeeeeeeeeeeeeeee', 0.5), /longer than 10 s/);
+  const played = await playSteps([{ kind: 'file', file: 'eeeeeeeeeeeeeeee', gain: 0.5, fallback: 'warn' }], 'warn');
+  assert.match(played.fileFailed ?? '', /longer than/);
+  assert.ok(played.ms > 0 && played.ms < MAX_FILE_MS, 'the fallback tone played');
+  stopAll();
+});

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { noteFreqs, TONE_IDS, TONE_LABELS, TONES, toneMs } from '../src/lib/alertTones.ts';
-import { choiceKey, choiceLabel, hasSound, migratedSounds, parseChoiceKey, planEvent, planOfAlert, planRule, playbackSteps, prefsOf, ruleChoice, soundOwner, withEventChoice, withRuleChoice, type SoundChoice, type SoundPlan } from '../src/lib/soundPlan.ts';
+import { choiceKey, choiceLabel, hasSound, migratedSounds, parseChoiceKey, planEvent, planOfAlert, planRule, playbackSteps, playsHere, prefsOf, ruleChoice, soundOwner, withEventChoice, withRuleChoice, type SoundChoice, type SoundPlan } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts } from '../src/lib/contract/telemetry.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
@@ -92,6 +92,30 @@ test('one window plays: the display while open and chosen, else the main window'
   assert.equal(soundOwner(true, false), 'main', 'display closed: the main window');
   assert.equal(soundOwner(true, true), 'display');
   assert.equal(soundOwner(false, false), 'main');
+});
+
+test('exactly one window plays: every case of the display setting and window', () => {
+  for (const display of [true, false]) {
+    // Display open: the main window's view says so, and the display window plays only as itself.
+    const main = playsHere(display, false, true);
+    const disp = playsHere(display, true, true);
+    assert.equal(Number(main) + Number(disp), 1, `display setting ${display}: one owner`);
+    assert.equal(disp, display);
+    // Display closed: the main window plays.
+    assert.equal(playsHere(display, false, false), true);
+  }
+  // Settings not read yet: the main window plays (as before per-alert sounds), the display never.
+  assert.equal(playsHere(null, false, true), true);
+  assert.equal(playsHere(null, true, true), false);
+});
+
+test('the store follows the owner rule, the settings event and the mute-only command', () => {
+  const store = readFileSync(new URL('../src/lib/stores/telemetryAlerts.svelte.ts', import.meta.url), 'utf8');
+  assert.match(store, /private plays\(quiet: boolean\): boolean \{\s*return playsHere\(this\.view\?\.settings\.sounds\.display \?\? null, quiet, this\.displayOpen\);/);
+  assert.match(store, /onTelemetryAlerts\(\(e\) => \{\s*if \(e\.from !== me\) void this\.refresh\(\);/);
+  assert.doesNotMatch(store, /setInterval/, 'no polling: the settings event updates both windows');
+  assert.match(store, /telemetryApi\.muteAlerts\(!s\.sounds\.muted\)/, 'Mute sends the switch alone');
+  assert.doesNotMatch(store, /sounds: \{ \.\.\.s\.sounds, muted/, 'never the whole cached settings for Mute');
 });
 
 test('the Rust samples carry plans: a rule, an event sound, the library', () => {

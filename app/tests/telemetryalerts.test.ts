@@ -62,6 +62,24 @@ test('one alert at a time, critical first and cutting in', () => {
   assert.ok(small.wakeAt(3)! >= 2003);
 });
 
+test("an own file's real length holds the next alert back", () => {
+  const file = (rule: string): TelemetryAlert => ({ ...alert(rule, 'warn', null), plan: { tone: null, speech: null, file: '0123456789abcdef', fallback_tone: 'warn' } });
+  const q = new AlertAudioQueue(2000, 6, 60_000);
+  q.submit(file('a'), 0);
+  const a = q.next(0)!;
+  assert.equal(a.alert.rule, 'a');
+  // Decoded: 8 s, not the 3 s guessed.
+  q.played(a.alert, 0, 8000);
+  q.submit(alert('b', 'warn'), 100);
+  assert.equal(q.next(5000), null, 'still playing at 5 s');
+  assert.ok(q.wakeAt(5000)! >= 8000);
+  assert.equal(q.next(8000)?.alert.rule, 'b');
+  // A late answer for an alert no longer playing changes nothing.
+  q.played(a.alert, 0, 60_000);
+  q.submit(alert('c', 'warn'), 8100);
+  assert.equal(q.next(10_700)?.alert.rule, 'c');
+});
+
 test('tones, the recent list and thresholds as typed', () => {
   assert.equal(tonePattern(null, 'critical'), null);
   assert.equal(tonePattern('critical', 'critical')?.beeps, 3);
@@ -158,6 +176,11 @@ test('the TS mock: notifications are their own choice, and a test alert matches 
     rust.rules.map((r) => [r.id, r.enabled, r.cooldown_s, r.threshold]),
   );
   assert.equal(v.evaluating, true);
+  // The quick Mute: that switch only, as the Rust sample.
+  const muted = await h.telemetry_alerts_mute({ req: { muted: true } });
+  assert.deepEqual(muted.settings, (samples.telemetry_alerts_mute as TelemetryAlerts).settings);
+  assert.deepEqual({ ...muted.settings, sounds: { ...muted.settings.sounds, muted: false } }, v.settings);
+  await h.telemetry_alerts_mute({ req: { muted: false } });
   const t = await h.telemetry_alert_test({ req: { rule: 'hull_half' } });
   const r = samples.telemetry_alert_test as TelemetryAlert;
   assert.deepEqual({ ...t, at_ms: 0, speech: null, plan: t.plan && { ...t.plan, speech: null } }, { ...r, at_ms: 0, speech: null, plan: r.plan && { ...r.plan, speech: null } }, 'the TS rules carry no callout text');

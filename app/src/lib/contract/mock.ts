@@ -2037,6 +2037,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onTelemetryStatus() {
       return () => {};
     },
+    async onTelemetryAlerts() {
+      return () => {};
+    },
     async onTelemetryDisplay(cb) {
       return telemetry.onDisplay(cb);
     },

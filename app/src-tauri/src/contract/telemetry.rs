@@ -31,7 +31,10 @@
 //!   its sound plan (docs/plans/specs/alert-sounds.md); a Game.log event's own sound comes as a
 //!   `sound_only` alert. `telemetry_sounds`, `telemetry_sound_import`, `telemetry_sound_rename`,
 //!   `telemetry_sound_delete` and `telemetry_sound_data` keep the user's own sound files: copies
-//!   in the data folder, read back by id only.
+//!   in the data folder, read back by id only. `telemetry_alerts_mute` is the quick Mute (that
+//!   one switch, nothing else). A change of the alert settings (configure, mute, a deleted
+//!   sound) tells every window ([`TELEMETRY_ALERTS_EVENT`]), so the main and display windows
+//!   agree on who plays and on Mute at once.
 //! - "Read Game.log events" (its own switch, off) follows the channel's `Game.log` while the
 //!   stream runs: the view goes out in the same event ([`TelemetryEvent::gamelog`]), at most
 //!   twice a second. "People" (another switch, off) adds the handles Game.log names, memory
@@ -693,6 +696,12 @@ pub struct TelemetrySoundRef {
     pub id: String,
 }
 
+/// `telemetry_alerts_mute`: the quick Mute's new state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryAlertsMute {
+    pub muted: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetrySoundRename {
     pub id: String,
@@ -870,6 +879,13 @@ pub trait TelemetryBackend {
     /// that does not fit its rule refuses the whole request). Works with telemetry off too.
     fn telemetry_alerts_configure(&self, req: TelemetryAlertSettings)
     -> CmdResult<TelemetryAlerts>;
+    /// The quick Mute: only `sounds.muted` changes, read from what is saved now (a window's
+    /// older copy of the other settings never goes back over a newer change).
+    fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
+        let mut s = self.telemetry_alerts()?.settings;
+        s.sounds.muted = req.muted;
+        self.telemetry_alerts_configure(s)
+    }
     /// A test alert of one rule, shaped as a real one would be. Refused while notifications
     /// are off.
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert>;
@@ -1245,12 +1261,10 @@ telemetry_commands! {
     telemetry_recordings() -> TelemetryRecordings;
     telemetry_recording_delete(req: TelemetryRecordingRef) -> TelemetryRecordings;
     telemetry_alerts() -> TelemetryAlerts;
-    telemetry_alerts_configure(req: TelemetryAlertSettings) -> TelemetryAlerts;
     telemetry_alert_test(req: TelemetryAlertTestRequest) -> TelemetryAlert;
     telemetry_sounds() -> TelemetrySoundLibrary;
     telemetry_sound_import() -> TelemetrySoundLibrary;
     telemetry_sound_rename(req: TelemetrySoundRename) -> TelemetrySoundLibrary;
-    telemetry_sound_delete(req: TelemetrySoundRef) -> TelemetrySoundLibrary;
     telemetry_sound_data(req: TelemetrySoundRef) -> TelemetrySoundData;
     telemetry_gamelog() -> Option<GameLogView>;
     telemetry_people_clear() -> Option<GameLogView>;
@@ -1389,6 +1403,65 @@ pub fn status_changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>, from: &str) 
             from: from.to_owned(),
         },
     );
+}
+
+/// Event name of [`TelemetryStatusEvent`] for the alert settings: one window's command changed
+/// them (configure, mute, a deleted sound); the other windows read them again.
+pub const TELEMETRY_ALERTS_EVENT: &str = "telemetry-alerts";
+
+/// A command that changes the alert settings: run it, then tell every window.
+async fn alerts_changing<R: tauri::Runtime, T: Send + 'static>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+    state: &BackendState,
+    f: impl FnOnce(&dyn super::Backend) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    let r = run(state, f).await;
+    if r.is_ok() {
+        let _ = app.emit(
+            TELEMETRY_ALERTS_EVENT,
+            TelemetryStatusEvent {
+                from: window.label().to_owned(),
+            },
+        );
+    }
+    r
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_alerts_configure<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryAlertSettings,
+) -> CmdResult<TelemetryAlerts> {
+    alerts_changing(&app, &window, &state, move |b| {
+        b.telemetry_alerts_configure(req)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_alerts_mute<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryAlertsMute,
+) -> CmdResult<TelemetryAlerts> {
+    alerts_changing(&app, &window, &state, move |b| b.telemetry_alerts_mute(req)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_sound_delete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetrySoundRef,
+) -> CmdResult<TelemetrySoundLibrary> {
+    alerts_changing(&app, &window, &state, move |b| {
+        b.telemetry_sound_delete(req)
+    })
+    .await
 }
 
 /// A command that changes the stream's state for every window: run it, then tell the others.
@@ -1552,6 +1625,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_replay_control",
     "telemetry_alerts",
     "telemetry_alerts_configure",
+    "telemetry_alerts_mute",
     "telemetry_alert_test",
     "telemetry_sounds",
     "telemetry_sound_import",

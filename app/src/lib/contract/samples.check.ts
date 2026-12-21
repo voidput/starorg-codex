@@ -245,6 +245,7 @@ interface Samples {
   telemetry_event_alert: T.TelemetryEvent;
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_alerts_configure: T.TelemetryAlerts;
+  telemetry_alerts_mute: T.TelemetryAlerts;
   telemetry_alert_test: T.TelemetryAlert;
   telemetry_alert_test_event: T.TelemetryAlert;
   telemetry_sounds: T.TelemetrySoundLibrary;
