@@ -62,6 +62,10 @@ Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-
 
 - [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
 
+Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-displayinfo]] ([plain](../specs/telemetry-displayinfo.md))
+
+- [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
+
 Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
 
 - [ ] Per-alert sounds, volumes and Mute, own sound files, Game.log event sounds, display window sounds ([#114](https://github.com/voidput/starorg-codex/issues/114)); owner: listen on Windows (WebView2) and Linux (WebKitGTK), incl. an own Ogg and MP3

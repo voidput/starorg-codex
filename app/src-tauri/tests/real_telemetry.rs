@@ -156,10 +156,23 @@ fn switching_on_writes_config_and_user_cfg_and_off_takes_them_out() {
         r.triggers_line.as_ref().unwrap().outcome,
         LineOutcome::NotOurs
     );
+    assert_eq!(
+        r.displayinfo_line.as_ref().unwrap().outcome,
+        LineOutcome::Written
+    );
     let cfg = f.cfg("PTU");
     assert!(cfg.starts_with(CFG), "other lines stay: {cfg:?}");
     assert!(cfg.contains("server.game.telemetry.enabled = 1"));
+    assert!(cfg.contains("server.game.telemetry.debug.displayinfo = 1\r\n"));
     assert!(!cfg.contains("trigger.actions"));
+    let ptu = |s: &TelemetryStatus| {
+        s.channels
+            .iter()
+            .find(|c| c.channel == "PTU")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(ptu(&r.status).displayinfo_line.state, CvarState::Set);
     let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
     assert!(
         toml.contains("[experimental]") && toml.contains("telemetry_port = 50123"),
@@ -177,8 +190,75 @@ fn switching_on_writes_config_and_user_cfg_and_off_takes_them_out() {
 
     let r = f.configure(None, off()).unwrap();
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
-    assert_eq!(f.cfg("PTU"), CFG, "both lines taken out again");
+    assert_eq!(f.cfg("PTU"), CFG, "all three lines taken out again");
     assert!(!f.backend.telemetry_status().unwrap().settings.enabled);
+}
+
+/// Telemetry already on from a build without the displayinfo line: the status shows it
+/// missing, and the next configure under the same switch (any save in Settings) adds it
+/// without a switch off and on. The user's own `= 0` is never replaced, not even with
+/// "Replace". A passphrase line in USER.cfg never shows in a status or result.
+#[test]
+fn the_displayinfo_line_is_added_to_an_existing_setup_and_never_over_the_users_value() {
+    let f = fake();
+    // The state an older build left: the two older lines and their ledgers, no displayinfo
+    // line and no ledger for it.
+    use starorg_core::usercfg::{self, TELEMETRY_DISPLAYINFO};
+    f.configure(Some("PTU"), on(50051, true)).unwrap();
+    let real = usercfg::locate(&f.lib.join("PTU")).unwrap().real;
+    usercfg::delete_ledger_for(&f.dirs, &real, &TELEMETRY_DISPLAYINFO).unwrap();
+    let older = f
+        .cfg("PTU")
+        .replace(&format!("{}\r\n", TELEMETRY_DISPLAYINFO.line), "");
+    std::fs::write(f.lib.join("PTU/USER.cfg"), &older).unwrap();
+    let ptu = |s: &TelemetryStatus| {
+        s.channels
+            .iter()
+            .find(|c| c.channel == "PTU")
+            .unwrap()
+            .clone()
+    };
+    let st = f.backend.telemetry_status().unwrap();
+    assert_eq!(ptu(&st).telemetry_line.state, CvarState::Set);
+    assert_eq!(ptu(&st).displayinfo_line.state, CvarState::Missing);
+    let r = f.configure(Some("PTU"), on(50051, true)).unwrap();
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    assert_eq!(r.telemetry_line.unwrap().outcome, LineOutcome::AlreadySet);
+    assert_eq!(r.triggers_line.unwrap().outcome, LineOutcome::AlreadySet);
+    assert_eq!(r.displayinfo_line.unwrap().outcome, LineOutcome::Written);
+    assert_eq!(ptu(&r.status).displayinfo_line.state, CvarState::Set);
+    // Game actions off: displayinfo stays.
+    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    assert!(f.cfg("PTU").contains("debug.displayinfo = 1"));
+    f.configure(None, off()).unwrap();
+    assert_eq!(f.cfg("PTU"), CFG);
+
+    // The user's own value, and a passphrase line (synthetic).
+    let theirs = format!(
+        "{CFG}server.game.telemetry.debug.displayinfo = 0\r\nserver.game.telemetry.passphrase = synthetic-not-a-secret\r\n"
+    );
+    std::fs::write(f.lib.join("PTU/USER.cfg"), &theirs).unwrap();
+    for replace in [false, true] {
+        let r = f
+            .backend
+            .telemetry_configure(TelemetryConfigureRequest {
+                target: Some(f.r("PTU")),
+                settings: on(50051, false),
+                replace_other: replace,
+            })
+            .unwrap();
+        let d = r.displayinfo_line.clone().unwrap();
+        assert_eq!(d.outcome, LineOutcome::NeedsDecision);
+        assert_eq!(d.value.as_deref(), Some("0"));
+        let l = ptu(&r.status).displayinfo_line;
+        assert_eq!((l.state, l.value.as_deref()), (CvarState::Other, Some("0")));
+        let json = serde_json::to_string(&r).unwrap();
+        assert!(!json.contains("synthetic-not-a-secret"), "{json}");
+    }
+    assert!(f.cfg("PTU").contains("debug.displayinfo = 0\r\n"));
+    assert!(!f.cfg("PTU").contains("debug.displayinfo = 1"));
+    f.configure(None, off()).unwrap();
+    assert_eq!(f.cfg("PTU"), theirs, "their lines stay as they were");
 }
 
 #[test]

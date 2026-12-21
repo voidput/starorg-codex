@@ -28,6 +28,7 @@ import {
   type TelemetryConfigureResult,
   type TelemetryContext,
   type TelemetryFrame,
+  type TelemetryPerf,
   type TelemetryHistory,
   type TelemetryRecordings,
   type TelemetrySessions,
@@ -52,6 +53,8 @@ class TelemetryState {
   status = $state<TelemetryStatus | null>(null);
   /** The latest frame of the running stream. */
   frame = $state.raw<TelemetryFrame | null>(null);
+  /** The last frame's `game.debug` values on this stream and when they came (the game may send them on some frames only). */
+  perf = $state.raw<{ v: TelemetryPerf; at: number } | null>(null);
   link = $state.raw<LinkStatus>({ state: 'disabled' });
   /** The Game.log reader's latest view ("Read Game.log events" on and the stream running). */
   gamelog = $state.raw<GameLogView | null>(null);
@@ -114,6 +117,7 @@ class TelemetryState {
       if (step === 'new') {
         // A new stream (another channel): the old one's frame is not shown under it.
         this.frame = null;
+        this.perf = null;
         this.gamelog = null;
         this.context = null;
         this.count = 0;
@@ -126,6 +130,7 @@ class TelemetryState {
       if (e.context) this.context = e.context;
       if (e.frame) {
         this.frame = e.frame;
+        if (e.frame.snapshot.perf) this.perf = { v: e.frame.snapshot.perf, at: e.frame.received_ms };
         this.count++;
       }
       // The display window takes them quiet: no toast or list, a sound only when it is the one that plays.
@@ -138,6 +143,7 @@ class TelemetryState {
     if (s.session > this.session) {
       this.session = s.session;
       this.frame = null;
+      this.perf = null;
       this.gamelog = null;
       this.context = null;
       this.count = 0;

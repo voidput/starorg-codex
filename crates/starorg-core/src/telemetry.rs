@@ -24,14 +24,19 @@
 //! - The game needs `server.game.telemetry.enabled = 1` in `USER.cfg`
 //!   ([`crate::usercfg::TELEMETRY`], written with the ledger rules of the language line by
 //!   [`configure_user_cfg`]) and two variables in the RSI Launcher's environment, which we
-//!   never set: [`env_help`] says how.
+//!   never set: [`env_help`] says how. `server.game.telemetry.debug.displayinfo = 1`
+//!   ([`crate::usercfg::TELEMETRY_DISPLAYINFO`]) rides along with the telemetry line: it adds
+//!   the game's debug values (client fps, frame and GPU time, shard) to each frame. No
+//!   passphrase line is ever written ([`passphrase`] only reads).
 
 use crate::appdirs::AppDirs;
 use crate::build::GameVersion;
 use crate::config::Config;
 use crate::discovery::Channel;
 use crate::paths::{ResolveError, find_existing_ci};
-use crate::usercfg::{self, AdoptOutcome, CfgError, TELEMETRY, TELEMETRY_TRIGGERS, UndoOutcome};
+use crate::usercfg::{
+    self, AdoptOutcome, CfgError, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS, UndoOutcome,
+};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -441,21 +446,62 @@ pub struct CfgChange {
     pub telemetry: LineChange,
     /// `server.game.telemetry.trigger.actions.enabled = 1`: adopted only with triggers on.
     pub triggers: LineChange,
+    /// `server.game.telemetry.debug.displayinfo = 1`: adopted whenever the telemetry line is
+    /// there, released with it. Optional: a failure here is [`LineChange::Failed`], never an
+    /// error of the whole change, and another value the user set is never replaced.
+    pub displayinfo: LineChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "change", rename_all = "kebab-case")]
 pub enum LineChange {
-    Adopted { outcome: AdoptOutcome },
-    Released { outcome: UndoOutcome },
+    Adopted {
+        outcome: AdoptOutcome,
+    },
+    Released {
+        outcome: UndoOutcome,
+    },
+    /// An optional line could not be written or taken out (the reason; the other lines went
+    /// on). Only [`CfgChange::displayinfo`] uses it.
+    Failed {
+        reason: String,
+    },
+}
+
+/// [`TELEMETRY_DISPLAYINFO`] adopted (never over another value) or released; an error becomes
+/// [`LineChange::Failed`].
+fn displayinfo_line(
+    dirs: &AppDirs,
+    channel_dir: &Path,
+    channel_ref: &str,
+    adopt: bool,
+) -> LineChange {
+    let r = if adopt {
+        usercfg::adopt(
+            dirs,
+            channel_dir,
+            channel_ref,
+            &TELEMETRY_DISPLAYINFO,
+            false,
+        )
+        .map(|outcome| LineChange::Adopted { outcome })
+    } else {
+        usercfg::drop_line(dirs, channel_dir, channel_ref, &TELEMETRY_DISPLAYINFO)
+            .map(|outcome| LineChange::Released { outcome })
+    };
+    r.unwrap_or_else(|e| LineChange::Failed {
+        reason: e.to_string(),
+    })
 }
 
 /// Bring the channel's `USER.cfg` in line with `s`: with telemetry on, rely on (and write
-/// when missing) the telemetry line, plus the triggers line only when triggers are on too;
-/// otherwise let go of the lines, which reverts each one when no other channel relies on it
-/// and it is still ours. `replace_other` lets an explicit other value (for example `= 0`) be
-/// replaced; the previous line comes back on undo. `channel_ref` is `<install-id>/<CHANNEL>`.
-/// Refused as root or elevated ([`crate::fsutil::refuse_elevated`]).
+/// when missing) the telemetry line and the displayinfo line, plus the triggers line only when
+/// triggers are on too; otherwise let go of the lines, which reverts each one when no other
+/// channel relies on it and it is still ours. `replace_other` lets an explicit other value
+/// (for example `= 0`) of the telemetry and triggers lines be replaced; the previous line
+/// comes back on undo. The displayinfo line never replaces one: the user's own value stays.
+/// `channel_ref` is `<install-id>/<CHANNEL>`. Refused as root or elevated
+/// ([`crate::fsutil::refuse_elevated`]).
 pub fn configure_user_cfg(
     dirs: &AppDirs,
     channel_dir: &Path,
@@ -465,18 +511,20 @@ pub fn configure_user_cfg(
 ) -> Result<CfgChange, CfgError> {
     crate::fsutil::refuse_elevated().map_err(CfgError::NotWritable)?;
     if !s.enabled {
-        // Off: the triggers line first, the reverse of the order the lines were adopted in.
+        // Off: the reverse of the order the lines were adopted in.
+        let displayinfo = displayinfo_line(dirs, channel_dir, channel_ref, false);
         let triggers = usercfg::drop_line(dirs, channel_dir, channel_ref, &TELEMETRY_TRIGGERS)?;
         let telemetry = usercfg::drop_line(dirs, channel_dir, channel_ref, &TELEMETRY)?;
         return Ok(CfgChange {
             telemetry: LineChange::Released { outcome: telemetry },
             triggers: LineChange::Released { outcome: triggers },
+            displayinfo,
         });
     }
     let telemetry = LineChange::Adopted {
         outcome: usercfg::adopt(dirs, channel_dir, channel_ref, &TELEMETRY, replace_other)?,
     };
-    // Triggers only on top of a telemetry line that is really there.
+    // Triggers and displayinfo only on top of a telemetry line that is really there.
     let telemetry_set = matches!(
         telemetry,
         LineChange::Adopted {
@@ -498,9 +546,11 @@ pub fn configure_user_cfg(
             outcome: usercfg::drop_line(dirs, channel_dir, channel_ref, &TELEMETRY_TRIGGERS)?,
         }
     };
+    let displayinfo = displayinfo_line(dirs, channel_dir, channel_ref, telemetry_set);
     Ok(CfgChange {
         telemetry,
         triggers,
+        displayinfo,
     })
 }
 

@@ -163,6 +163,7 @@ pub fn mock_host() -> TelemetryHost {
 pub struct MockLines {
     pub telemetry: bool,
     pub triggers: bool,
+    pub displayinfo: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -274,7 +275,7 @@ impl MockBackend {
     }
 
     fn tele_status(&self) -> TelemetryStatus {
-        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_TRIGGERS};
+        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
         let t = self.tele().clone();
         let channels = self
             .tele_channels()
@@ -286,6 +287,7 @@ impl MockBackend {
                     user_cfg: format!("{CFG_ROOT}/{}/USER.cfg", r.channel),
                     telemetry_line: cfg_line(lines.telemetry, &TELEMETRY),
                     triggers_line: cfg_line(lines.triggers, &TELEMETRY_TRIGGERS),
+                    displayinfo_line: cfg_line(lines.displayinfo, &TELEMETRY_DISPLAYINFO),
                     install: r.install,
                     channel: r.channel,
                     game_version: b.game_version,
@@ -376,7 +378,7 @@ impl TelemetryBackend for MockBackend {
         &self,
         req: TelemetryConfigureRequest,
     ) -> CmdResult<TelemetryConfigureResult> {
-        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_TRIGGERS};
+        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
         let s = req.settings;
         if s.port < starorg_core::telemetry::MIN_PORT {
             return Err(AppError::new(
@@ -403,7 +405,7 @@ impl TelemetryBackend for MockBackend {
             (false, true) => LineOutcome::Reverted,
             (false, false) => LineOutcome::NotOurs,
         };
-        let (tl, gl) = {
+        let (tl, gl, dl) = {
             let mut m = self.tele();
             // "Record sessions" has its own command: a configure keeps it.
             let s = TelemetrySettings {
@@ -425,6 +427,7 @@ impl TelemetryBackend for MockBackend {
                     let now = MockLines {
                         telemetry: s.enabled,
                         triggers: s.triggers_active(),
+                        displayinfo: s.enabled,
                     };
                     m.lines.insert(key(t), now);
                     let line = |l: &str, o| TelemetryLineChange {
@@ -438,9 +441,13 @@ impl TelemetryBackend for MockBackend {
                             TELEMETRY_TRIGGERS.line,
                             change(now.triggers, was.triggers),
                         )),
+                        Some(line(
+                            TELEMETRY_DISPLAYINFO.line,
+                            change(now.displayinfo, was.displayinfo),
+                        )),
                     )
                 }
-                None => (None, None),
+                None => (None, None, None),
             }
         };
         if s.enabled {
@@ -479,6 +486,7 @@ impl TelemetryBackend for MockBackend {
             status: self.tele_status(),
             telemetry_line: tl,
             triggers_line: gl,
+            displayinfo_line: dl,
             warnings: Vec::new(),
         })
     }

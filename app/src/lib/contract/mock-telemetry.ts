@@ -438,7 +438,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const base = data.status;
   let settings: L.TelemetrySettings = clone(base.settings);
   /** `install/CHANNEL` -> lines held. */
-  const lines = new Map<string, { telemetry: boolean; triggers: boolean }>();
+  const lines = new Map<string, { telemetry: boolean; triggers: boolean; displayinfo: boolean }>();
   let session = 0;
   let streaming: T.ChannelRef | null = null;
   let link: L.LinkStatus = { state: 'disabled' };
@@ -547,8 +547,13 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       endpoint: `127.0.0.1:${settings.port}`,
       env_help: base.env_help.split(String(base.settings.port)).join(String(settings.port)),
       channels: base.channels.map((c) => {
-        const l = lines.get(`${c.install}/${c.channel.toUpperCase()}`) ?? { telemetry: false, triggers: false };
-        return { ...clone(c), telemetry_line: cfgLine(l.telemetry, c.telemetry_line.line), triggers_line: cfgLine(l.triggers, c.triggers_line.line) };
+        const l = lines.get(`${c.install}/${c.channel.toUpperCase()}`) ?? { telemetry: false, triggers: false, displayinfo: false };
+        return {
+          ...clone(c),
+          telemetry_line: cfgLine(l.telemetry, c.telemetry_line.line),
+          triggers_line: cfgLine(l.triggers, c.triggers_line.line),
+          displayinfo_line: cfgLine(l.displayinfo, c.displayinfo_line.line),
+        };
       }),
       link: clone(link),
       streaming: streaming ? clone(streaming) : null,
@@ -776,7 +781,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
         if (!req.target) ctx.fail('invalid', 'Pick the channel whose USER.cfg gets the telemetry line.');
         offered(req.target);
       }
-      const was = req.target ? (lines.get(key(req.target)) ?? { telemetry: false, triggers: false }) : { telemetry: false, triggers: false };
+      const none = { telemetry: false, triggers: false, displayinfo: false };
+      const was = req.target ? (lines.get(key(req.target)) ?? none) : none;
       const was_record = settings.record;
       const readerChanged = s.gamelog !== settings.gamelog || s.people !== settings.people || s.sessions !== settings.sessions || s.missions !== settings.missions;
       settings = clone(s);
@@ -790,17 +796,19 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const outcome = (on: boolean, had: boolean): L.LineOutcome => (on ? (had ? 'already-set' : 'written') : had ? 'reverted' : 'not-ours');
       let tl: L.TelemetryLineChange | null = null;
       let gl: L.TelemetryLineChange | null = null;
+      let dl: L.TelemetryLineChange | null = null;
       if (req.target) {
-        const now = { telemetry: s.enabled, triggers: s.enabled && s.triggers };
+        const now = { telemetry: s.enabled, triggers: s.enabled && s.triggers, displayinfo: s.enabled };
         lines.set(key(req.target), now);
         const c = base.channels[0]!;
         tl = { line: c.telemetry_line.line, outcome: outcome(now.telemetry, was.telemetry), value: null };
         gl = { line: c.triggers_line.line, outcome: outcome(now.triggers, was.triggers), value: null };
+        dl = { line: c.displayinfo_line.line, outcome: outcome(now.displayinfo, was.displayinfo), value: null };
       }
       // "Record sessions" has its own command: a configure keeps it.
       settings.record = was_record;
       ctx.log(s.enabled ? `Live telemetry on (port ${s.port}, game actions ${s.triggers ? 'allowed' : 'off'})` : 'Live telemetry off; its USER.cfg lines were released', req.target?.channel ?? null);
-      return { status: status(), telemetry_line: tl, triggers_line: gl, warnings: [] };
+      return { status: status(), telemetry_line: tl, triggers_line: gl, displayinfo_line: dl, warnings: [] };
     },
     telemetry_start: ({ req }) => {
       if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Advanced -> Experimental first.');

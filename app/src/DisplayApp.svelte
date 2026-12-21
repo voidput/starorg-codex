@@ -183,7 +183,7 @@
   {#if v.missionsOn}
     <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
       <SessionPanel wide view={v.missionsView} loaded={v.missionsLoaded} />
-      <ServerPanel view={v.missionsView} log={telemetry.gamelog} stints={v.sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={v.missionsAt} />
+      <ServerPanel view={v.missionsView} log={telemetry.gamelog} stints={v.sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={v.missionsAt} perf={v.perfNow} perfNote={v.perfNote} />
     </div>
   {:else}
     {@render off(offLine)}
