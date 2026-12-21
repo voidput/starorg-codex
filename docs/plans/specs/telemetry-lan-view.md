@@ -52,8 +52,10 @@ quits (`TelemetryHost::shutdown`). A port in use is an error, never another port
   connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `Cross-Origin-Resource-Policy: same-origin`.
-- Limits: 32 connections, 8 per peer, 8 streams, 2 streams and 2 sessions per device, 8
+- Limits: 32 connections, 8 per peer, 8 streams, 2 streams and 3 sessions per device, 8
   devices, 16 KiB heads and command bodies, 1 KiB pairing bodies, 10 s read and write timeouts.
+  A connection over a cap gets its `503` on a short-lived thread (at most 16 at once, past that
+  it is closed without an answer), never on the accept thread.
 
 ## Routes
 
@@ -61,17 +63,22 @@ quits (`TelemetryHost::shutdown`). A port in use is an error, never another port
 |---|---|---|
 | `GET /` and the paired page's files | anyone on the LAN | `remote.html` and the exact files of its entry in Vite's `remote-manifest.json` (`lan/assets.rs`): no prefix route, no path joining, the window's own chunks are not served |
 | `POST /api/pair`, `/api/pair/wait` | a device during the pairing window | constant `403 {"error":"pairing_refused"}` for every refusal |
-| `POST /api/session` | a paired device | opens a session |
+| `POST /api/session/challenge` | anyone on the LAN | a one-time challenge for that address |
+| `POST /api/session` | a paired device | opens a session; `401` only for a wrong key or unknown device, `409 {"error":"challenge_stale"}` for a used, expired or foreign challenge |
 | `GET /api/events` | signed | the window's telemetry events through `remote_event`, at most 5 frames a second, a comment line every second |
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
 
 Anything else is `404`. Every refused signed request is `401 {"error":"unauthorized"}`; 10
-failures a minute from one address give `429` with `Retry-After: 60` for 60 s.
+failed proofs or MACs a minute from one address give `429` with `Retry-After: 60` for 60 s
+(a failure while blocked does not end the block early). What the guard or the body rules refuse
+(cross-site, wrong `Origin` or `Host`, wrong content type, no or too long a body) is not counted:
+any web page open on a paired phone can send those.
 
 ## Pairing protocol
 
 - A window opens only from the PC: 120 s, one device; closed after 5 bad proofs, or 3 from one
-  address. The PC shows `http://<ip>:<port>/#q=<S>` (`S` = 16 random bytes, base64url; the
+  address (while a device waits for the PC, bad proofs get the `403` but do not close it; only a
+  valid proof hears `409 pairing_busy`). The PC shows `http://<ip>:<port>/#q=<S>` (`S` = 16 random bytes, base64url; the
   fragment never leaves the device's browser and the page removes it from the address bar) and
   a code `C` of 8 symbols from `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, shown `XXXX-XXXX` (about 40
   bits). The typed code is stretched: `x1 = HMAC(C, "codex-lan/v1/code")`,
@@ -80,7 +87,9 @@ failures a minute from one address give `429` with `Retry-After: 60` for 60 s.
   1. device: `POST /api/pair {nonce, name, via, proof = HMAC(P, "pair|nonce|name")}`;
   2. PC: `{request, server_nonce}`; both sides show `check = u32be(HMAC(P, "check|nonce|server_nonce")[0..4]) % 10000`;
   3. the PC asks "<name> asks to pair, check number NNNN" with Accept / Decline;
-  4. device polls `POST /api/pair/wait {request}`; on Accept it gets `{device, wrap, tag}` once:
+  4. device polls `POST /api/pair/wait {request, proof = HMAC(P, "wait|request")}` (the request
+     id travels in plain HTTP; without `P` a poll gets the `403`); on Accept it gets
+     `{device, wrap, tag}` once:
      `wrap = K_d XOR HMAC(P, "wrap|nonce|server_nonce|device")`, `tag = HMAC(K_d, "tag|device")`.
 - Keys: one master secret `M` (32 bytes from the OS random source) in the keyring
   (`tokens::Slot::LanMaster`, an owner-only file without a keyring);
@@ -90,8 +99,16 @@ failures a minute from one address give `429` with `Retry-After: 60` for 60 s.
 
 ## Request signing
 
-- `POST /api/session {device, nonce, mac = HMAC(K_d, "open|" + nonce)}` -> `{sid,
-  server_nonce}`; `K_s = HMAC(K_d, "session|nonce|server_nonce")`. Memory only, 10 idle minutes.
+- `POST /api/session/challenge {}` -> `{challenge}` (16 random bytes, for that address only,
+  once, 30 s; 4 per address, 256 in all), then
+  `POST /api/session {device, nonce, challenge, mac = HMAC(K_d, "open|" + nonce + "|" + challenge)}`
+  -> `{sid, server_nonce}`; `K_s = HMAC(K_d, "session|nonce|server_nonce")`. The challenge is
+  taken before the MAC is checked, so a captured open is refused when sent again. Memory only,
+  10 idle minutes; 3 per device, and a new one replaces the oldest session without an open
+  event stream (a device holds at most 2 streams, so one always exists).
+- The page forgets its key only when `/api/session` itself answers `401` (the PC no longer
+  knows the device). A request refused twice with a fresh session is an error, not an
+  unpairing.
 - `Authorization: CodexLan sid=<sid>,n=<n>,mac=<hex>`,
   `mac = HMAC(K_s, "v1\n" + METHOD + "\n" + path + "\n" + sid + "\n" + n + "\n" + hex(sha256(body)))`,
   `n` strictly increasing per session (the page sends one request at a time). Constant-time
@@ -106,28 +123,35 @@ failures a minute from one address give `429` with `Retry-After: 60` for 60 s.
 Served (`lan/project.rs` `REMOTE_SERVED`): `telemetry_status`, `telemetry_missions`,
 `telemetry_mission_cooldowns`, `telemetry_sessions`, `telemetry_usage`, `telemetry_history`,
 `telemetry_control_states`, and the event stream. Each answer is built by allowlist
-(`remote_status`, `remote_event`) or scrubbed (`scrub`: every `path` emptied, every `error`
-text replaced).
+(`remote_status`, `remote_event`) or scrubbed (`scrub`: every `path` and every `giver`
+emptied, every `error` text replaced).
 
 Never served: the game telemetry passphrase; any file path (USER.cfg, recordings, history files,
 the schema's origin, install folders: installs get opaque ids); the wallet balance and the
-player's name (`bridge::MASKED`); People and every handle; recording names; the launcher's
+player's name (`bridge::MASKED`); People and the handles Game.log names; a contract's giver
+(for a player-made contract it is a player) and the frame's `actor.state.tracked_contract`
+(its details carry the giver; the pages read the tracked contract from the missions view);
+recording names; the launcher's
 variables; the loopback endpoint; settings, Activity, alerts settings; start, stop, record,
 replay control; game actions; every command not in the served list (`REMOTE_NEVER` names the
 dangerous ones). The page refuses unserved commands before sending (`lib/remote/transport.ts`).
 
 Served as the game sends them, like the bridge: the rest of `frame.raw` (ship name, seat,
-mission and shard keys), the Game.log view without People, the session's wallet changes and
-payouts in the missions view (no balance).
+shard keys), the Game.log view without People, the session's wallet changes and payouts in the
+missions view (no balance), and contract titles. A title is the game's text; the title of a
+contract another player made can carry that player's handle, as it does in the game. The
+canary test puts a made-up handle in the giver and the tracked contract and checks every served
+byte; it does not and cannot check titles.
 
 ## Threat table (home LAN)
 
 | Attacker | Wants | Answer |
 |---|---|---|
 | Unpaired device or guest on the LAN | view, press, pair | Sees only the pairing page; every data route needs a valid MAC; pairing is closed unless the player opened it and accepts on the PC |
-| Passive sniffer on the same Wi-Fi | steal a credential | Device keys never cross the network on the QR path; requests carry a counter, so a captured request cannot be sent again. The telemetry itself is readable (residual) |
+| Passive sniffer on the same Wi-Fi | steal a credential, end the device's session | Device keys never cross the network on the QR path; a session opens only with a one-time challenge for the sender's address, and requests carry a counter, so a captured open or request cannot be sent again; a pairing poll needs `P`, so the request id alone gets nothing. The telemetry itself is readable (residual) |
 | Active tamperer | inject script, change values | Not prevented by plain HTTP (residual) |
-| Web page in a browser on the paired device | ride the pairing | No cookie or ambient credential; the key is in the page origin's storage; Origin and JSON required; no CORS |
+| Web page in a browser on the paired device | ride the pairing, lock the device out | No cookie or ambient credential; the key is in the page origin's storage; Origin and JSON required; no CORS; what the guard refuses is not counted toward the address's block |
+| Peer holding connections open | stall the server | Over-cap connections are answered off the accept thread |
 | Web page in a browser on the PC | reach the server | Same checks; that browser holds no key; pairing closed by default and limited |
 | DNS rebinding | read through its own name | Host must be the exact address; the attacker's origin has no key |
 | Internet | reach it | Private-address bind and peers only; no port mapping, relay or cloud |
@@ -140,6 +164,13 @@ use the device's access just by watching. Someone who can change traffic on your
 change what the page shows or what it does. Use LAN view only on a home network you trust,
 never on public or shared Wi-Fi. With the typed code (not the QR), someone who recorded the
 pairing could try every code offline; scanning the QR is safer.
+
+The device keeps its key in the browser's storage for the address and port of the PC (for
+example `http://192.168.1.20:8767`). To the browser, any host with the same address and port is
+the same site, on any network: a host on another network (a hotel, a friend's home) that has the
+same private address and port and serves its own page could read that key if the page is opened
+there. The key only works back on the home network, so this needs two things to line up, but it
+is one more reason to open the page only at home.
 
 ## Terms check (facts for the owner; no legal conclusion)
 
@@ -192,6 +223,11 @@ interpretation for the owner to weigh.
    `DisplayShell` extraction; remote transport; second Vite entry; `render-remote.cjs`.
    Not done in stage 3: the background stream while only LAN view is on (`telemetry_lan_sync`
    follows the switches, but the stream still runs only while a window or the bridge wants it).
+   Review fixes (PR #115): one-time session challenges, the open never ends a streaming
+   session, the page forgets its key only on `/api/session` `401`, guard refusals not counted,
+   no early unblock, givers and the tracked contract out of every served byte, over-cap `503`s
+   off the accept thread, pairing polls with `HMAC(P, "wait|request")`, no "busy" without a
+   valid proof, device names without format and separator characters.
 4. Not started: interface picker, QR code, device list UI, Live-page chip, rail text, firewall
    texts, turning the `lan` feature on (needs the owner's yes and two small dependencies).
 5. Not started: actions opt-in.
