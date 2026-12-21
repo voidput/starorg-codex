@@ -29,7 +29,7 @@ pub mod notes;
 #[cfg(all(windows, feature = "store"))]
 mod store_probe;
 
-pub use host::{HostSlot, StoreAnswer, UpdateHost};
+pub use host::{HostSlot, StoreAnswer, UpdateHost, store_unknown_text};
 
 use crate::contract::types::{
     AppError, CmdResult, ErrorCode, ReleaseView, UpdateCheck, UpdateInstall, UpdatePrefs,
@@ -139,6 +139,9 @@ pub struct Updater {
     host: HostSlot,
     /// One check or write at a time.
     busy: Mutex<()>,
+    /// Store build: the Windows error code of the last "could not tell", for the Activity
+    /// line only (not saved, not in the contract).
+    store_code: Mutex<Option<i32>>,
 }
 
 impl Updater {
@@ -157,6 +160,7 @@ impl Updater {
             install,
             host: HostSlot::default(),
             busy: Mutex::new(()),
+            store_code: Mutex::new(None),
         }
     }
 
@@ -271,6 +275,12 @@ impl Updater {
         Ok(self.view(enabled, &s))
     }
 
+    /// Store build: the Windows error code (HRESULT) of the last Store question that could not
+    /// tell, if Windows gave one. For the Activity line, so a tester can report why.
+    pub fn store_error_code(&self) -> Option<i32> {
+        *self.store_code.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
     fn store_answer_current(&self, s: &Saved) -> bool {
         s.checked_version
             .as_deref()
@@ -297,13 +307,17 @@ impl Updater {
         let answer = self
             .host
             .get()
-            .map_or(StoreAnswer::Unknown, |h| h.store_update());
+            .map_or(StoreAnswer::UNKNOWN, |h| h.store_update());
+        *self.store_code.lock().unwrap_or_else(|p| p.into_inner()) = match answer {
+            StoreAnswer::Unknown(code) => code,
+            _ => None,
+        };
         s.last_checked = Some(now);
         s.checked_version = Some(self.current.to_string());
         s.check = Some(match answer {
             StoreAnswer::Waiting => UpdateCheck::StoreUpdate,
             StoreAnswer::NoUpdate => UpdateCheck::UpToDate,
-            StoreAnswer::Unknown => UpdateCheck::NotChecked,
+            StoreAnswer::Unknown(_) => UpdateCheck::NotChecked,
         });
         self.store.save(&s)?;
         Ok(self.view(enabled, &s))

@@ -4171,7 +4171,7 @@ impl Backend for RealBackend {
                 UpdateCheck::UpToDate => "up to date".into(),
                 UpdateCheck::Failed { message, .. } => message.clone(),
                 UpdateCheck::NotChecked if s.install == UpdateInstall::Store => {
-                    "the Microsoft Store could not tell".into()
+                    crate::update::store_unknown_text(self.update.store_error_code())
                 }
                 UpdateCheck::NotChecked => "not checked".into(),
                 UpdateCheck::StoreUpdate => "an update is waiting in the Microsoft Store".into(),

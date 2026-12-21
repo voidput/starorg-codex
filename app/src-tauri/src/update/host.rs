@@ -38,7 +38,28 @@ pub enum StoreAnswer {
     NoUpdate,
     /// Could not tell: not running from a Store package, offline, the Store is missing or
     /// broken, or the question timed out. Shown as the plain Store note, never as an error.
-    Unknown,
+    /// Carries the Windows error code (HRESULT) when Windows gave one, so the Activity line
+    /// can say why (0x80070578 = the query ran without a usable owner window or UI thread).
+    Unknown(Option<i32>),
+}
+
+impl StoreAnswer {
+    /// Could not tell, with no Windows error to report (no window yet, a timeout, not a
+    /// Windows Store build).
+    pub const UNKNOWN: Self = Self::Unknown(None);
+}
+
+/// The Activity text of a Store "could not tell", with the Windows error code when there
+/// was one, for example "the Microsoft Store could not tell (Windows error 0x80070578)".
+pub fn store_unknown_text(code: Option<i32>) -> String {
+    match code {
+        // HRESULTs read as unsigned hex everywhere in Microsoft's documentation.
+        Some(c) => format!(
+            "the Microsoft Store could not tell (Windows error 0x{:08X})",
+            c as u32
+        ),
+        None => "the Microsoft Store could not tell".into(),
+    }
 }
 
 pub trait UpdateHost: Send + Sync {
@@ -51,7 +72,7 @@ pub trait UpdateHost: Send + Sync {
     /// Downloads and installs nothing and shows no Windows dialog. Anything but a Windows
     /// `store` build answers [`StoreAnswer::Unknown`] without asking anyone.
     fn store_update(&self) -> StoreAnswer {
-        StoreAnswer::Unknown
+        StoreAnswer::UNKNOWN
     }
 }
 
@@ -170,7 +191,7 @@ impl<R: tauri::Runtime> UpdateHost for TauriUpdateHost<R> {
             .get_webview_window("main")
             .and_then(|w| w.hwnd().ok())
         else {
-            return StoreAnswer::Unknown;
+            return StoreAnswer::UNKNOWN;
         };
         super::store_probe::update_waiting(hwnd.0 as isize)
     }

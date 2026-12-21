@@ -117,7 +117,13 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
         say "An update is waiting in the Microsoft Store." with no version number. **Open
         Microsoft Store** opens the Store app on Downloads and updates, showing the update. No
         Windows dialog appeared, the app downloaded nothing; install it from the Store, reopen
-        the app: no banner, and the first start asks again.
+        the app: no banner, and the first start asks again. (Windows answers at most one real
+        check per 30 minutes with the last known status: if the banner is still there after a
+        quick reinstall, wait 30 minutes and press Check now before reporting a bug.)
+        If only "Updates come from the Microsoft Store." shows instead of the banner, copy the
+        Activity line "Update check: the Microsoft Store could not tell (Windows error ...)"
+        into the report: `0x80070578` means the Store query needs the UI thread or the owner
+        window (see [updates](updates.md#microsoft-store-build)).
   - [ ] Packaged, up to date: Check now says "Up to date (Microsoft Store)." and no banner.
   - [ ] Offline (Wi-Fi off / network unplugged), Check now: only "Updates come from the
         Microsoft Store.", no error toast, no banner.
@@ -125,7 +131,8 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
         "Update check" line.
   - [ ] Unpackaged (a `--features store` build started directly, not from the Store): turning the
         switch on shows "Updates come from the Microsoft Store." and nothing else; the app does
-        not crash; Activity says "Update check: the Microsoft Store could not tell".
+        not crash; Activity says "Update check: the Microsoft Store could not tell", followed by
+        a Windows error code such as "(Windows error 0x80073D54)" (no package identity).
 - [ ] Activity -> Diagnostics: export a report. Open it: your Windows user name does not appear.
 - [ ] Close and reopen the app: it does not ask to set up again; LIVE state is as you left it.
 - [ ] Uninstall from Settings -> Apps, after Remove: the game folder has no `global.ini` from us.
@@ -153,7 +160,7 @@ Other tools installed (Smart Citizen, ...):
 7 Restore:            pass / fail  notes:
 8 Smart Citizen:      pass / fail / skipped  notes:
 9 Odds and ends:      notes:
-  Store update check: pending / up to date / offline / unpackaged  notes:
+  Store update check: pending / up to date / offline / unpackaged  Activity error code:  notes:
 
 Anything else that looked wrong or confusing:
 ```

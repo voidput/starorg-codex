@@ -103,6 +103,17 @@ before Store certification ends, so it would announce an update the Store cannot
   tell (no package identity, i.e. a `--features store` binary run unpackaged; offline; Store
   missing or broken; no answer within 30 s) = the plain note "Updates come from the Microsoft
   Store.", never an error. The Store reports no version number and the app shows none.
+- **Why it could not tell:** only Activity says, once per check: "Update check: the Microsoft
+  Store could not tell (Windows error 0x........)" when Windows returned an error code (no code
+  for a timeout or when the window is not ready yet). `0x80073D54` = no package identity
+  (unpackaged run). `0x80070578` (`ERROR_INVALID_WINDOW_HANDLE`) = Microsoft's page for the
+  query names two causes: not called on the UI thread, or no owner window set. The app sets
+  the owner window but asks from a worker thread so the window never waits on the Store; if a
+  real packaged run reports this code, the query has to move to the UI thread.
+- **Right after a Store update:** the version change makes the app ask again at once, but
+  Windows answers at most one real check per 30 minutes with the last known status. Restarted
+  within 30 minutes of the previous question, the new version can still hear "waiting" (now
+  saved for the new version) until the next daily check or **Check now** after the 30 minutes.
 - State: the same `app-update.json`, plus the app version the Store answer was for.
 
 ## Signing setup (owner, once)

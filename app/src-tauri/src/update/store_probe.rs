@@ -7,10 +7,15 @@
 //!   window through `IInitializeWithWindow` before use, or its calls can fail with
 //!   `ERROR_INVALID_WINDOW_HANDLE` or return wrong data ("Using the StoreContext class with
 //!   the Desktop Bridge"; the method's own page names this error for the query too).
+//! - That page names `ERROR_INVALID_WINDOW_HANDLE` (0x80070578) first for "not called on the
+//!   UI thread". The query runs on a worker thread so the window never waits on the Store;
+//!   untested against a real Store package, so the error code is kept in the answer and
+//!   reaches Activity (docs/updates.md says what to do if a tester reports it).
 //! - Without package identity (a `--features store` binary run unpackaged) Windows cannot
 //!   name the app to the Store: `Package::Current` fails and the answer is "could not tell".
 //! - Windows limits this query (one real check per 30 minutes, ten per 24 h; above that it
-//!   returns the last known status). The app asks at most once a day plus "Check now".
+//!   returns the last known status). The app asks at most once a day, once more right after
+//!   its version changed, plus "Check now".
 //!
 //! Everything else (switch, cadence, wording) is platform-neutral in `super`.
 
@@ -27,7 +32,8 @@ use windows::core::Interface;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Asks on a worker thread (WinRT joins the MTA there); any error or a timeout is
-/// [`StoreAnswer::Unknown`]. `owner` is the main window's HWND.
+/// [`StoreAnswer::Unknown`], carrying Windows' error code (HRESULT) when there was one so the
+/// Activity line can say why. `owner` is the main window's HWND.
 pub fn update_waiting(owner: isize) -> StoreAnswer {
     let (tx, rx) = mpsc::channel();
     let spawned = std::thread::Builder::new()
@@ -36,12 +42,15 @@ pub fn update_waiting(owner: isize) -> StoreAnswer {
             let _ = tx.send(ask(owner));
         });
     if spawned.is_err() {
-        return StoreAnswer::Unknown;
+        return StoreAnswer::UNKNOWN;
     }
     match rx.recv_timeout(TIMEOUT) {
         Ok(Ok(0)) => StoreAnswer::NoUpdate,
         Ok(Ok(_)) => StoreAnswer::Waiting,
-        _ => StoreAnswer::Unknown,
+        // Kept, not dropped: Microsoft names 0x80070578 for "not called on the UI thread" and
+        // for a missing owner window, which only a real packaged run can show.
+        Ok(Err(e)) => StoreAnswer::Unknown(Some(e.code().0)),
+        Err(_) => StoreAnswer::UNKNOWN,
     }
 }
 

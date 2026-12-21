@@ -563,7 +563,8 @@ fn store_builds_never_ask_github_or_install() {
     for answer in [
         StoreAnswer::Waiting,
         StoreAnswer::NoUpdate,
-        StoreAnswer::Unknown,
+        StoreAnswer::UNKNOWN,
+        StoreAnswer::Unknown(Some(0x8007_0578_u32 as i32)),
     ] {
         let (u, fake, store, _, _) = store_checker("0.1.0", answer);
         let s = u.check(true, false).unwrap();
@@ -593,11 +594,41 @@ fn store_answers_map_to_waiting_up_to_date_and_quiet_unknown() {
     store.set(StoreAnswer::NoUpdate);
     assert_eq!(u.check(true, true).unwrap().check, UpdateCheck::UpToDate);
     // Could not tell: not an error, no failure message, just "not checked" (the note shows).
-    store.set(StoreAnswer::Unknown);
+    store.set(StoreAnswer::UNKNOWN);
     let s = u.check(true, true).unwrap();
     assert_eq!(s.check, UpdateCheck::NotChecked);
     assert!(s.last_checked.is_some());
     assert_eq!(store.asked(), 3);
+}
+
+#[test]
+fn store_could_not_tell_keeps_the_windows_error_code_for_activity() {
+    let hr = 0x8007_0578_u32 as i32;
+    let (u, _, store, _, _) = store_checker("0.1.0", StoreAnswer::Unknown(Some(hr)));
+    assert_eq!(u.store_error_code(), None, "nothing asked yet");
+    let s = u.check(true, true).unwrap();
+    // Still the quiet note in the UI: the code is for the Activity line only.
+    assert_eq!(s.check, UpdateCheck::NotChecked);
+    assert_eq!(u.store_error_code(), Some(hr));
+    assert_eq!(
+        store_unknown_text(u.store_error_code()),
+        "the Microsoft Store could not tell (Windows error 0x80070578)"
+    );
+    // A later answer clears it; a could-not-tell without a code reads as before.
+    store.set(StoreAnswer::NoUpdate);
+    u.check(true, true).unwrap();
+    assert_eq!(u.store_error_code(), None);
+    store.set(StoreAnswer::UNKNOWN);
+    u.check(true, true).unwrap();
+    assert_eq!(
+        store_unknown_text(u.store_error_code()),
+        "the Microsoft Store could not tell"
+    );
+    // No Windows package identity (APPMODEL_ERROR_NO_PACKAGE) prints the same way.
+    assert_eq!(
+        store_unknown_text(Some(0x8007_3D54_u32 as i32)),
+        "the Microsoft Store could not tell (Windows error 0x80073D54)"
+    );
 }
 
 #[test]
@@ -678,7 +709,7 @@ fn store_without_a_window_could_not_tell() {
 #[test]
 fn hosts_other_than_the_windows_store_build_never_ask_the_store() {
     // The trait default: test hosts, the mock and every non-Store build.
-    assert_eq!(HostRef(Arc::default()).store_update(), StoreAnswer::Unknown);
+    assert_eq!(HostRef(Arc::default()).store_update(), StoreAnswer::UNKNOWN);
 }
 
 #[test]
