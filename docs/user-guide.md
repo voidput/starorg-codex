@@ -368,7 +368,7 @@ each layer comes from.
   (Blueprint, Type, Owned by, Best way to get it, Missions, Maker, Size / grade, ...) and its
   direction (Owned by and Acquired start with the most and the newest); **More filters** for
   type, maker, size, source, character, missing for, channel (with All channels),
-  reputation and **New in** (below). **Clear filters** clears them (not the mode, the search or the Ownership pick).
+  reputation, **New in** and **Mission new in** (below). **Clear filters** clears them (not the mode, the search or the Ownership pick).
   Mode, search, filters, sort and the Plan's list are remembered per channel.
 - **Owned by one, missing for another:** **Owned** with a character picked lists what that
   character owns; add yourself under **Missing for** (More filters) and only what you lack
@@ -427,15 +427,22 @@ each layer comes from.
 - **Added in:** a blueprint or mission that a game version added carries a small chip,
   *Added in 5.0* (*· PTU* while it is on no LIVE build yet, *· removed* once a later build
   dropped it). What was already in the oldest build known gets no chip in the lists and a
-  muted *4.10 or earlier* in its detail, never "added in" that build. The detail spells it out:
-  the first build it was seen in, the first LIVE build, whether earlier builds were published
-  at all, and where it comes from. A mission's date is its oldest contract's, shown as
-  **Added** among its facts. **More filters -> New in** keeps what one game version added
-  (newest first), and the **Added in** sort lists the newest first (unknown ones last). The data
-  comes from a published index of the game builds (with Settings -> Game -> **Download prebuilt
-  game data** on, refreshed at most once a day in the background) and, for builds newer than the
-  index or with that switch off, from the builds this app has read on this computer. Something
-  neither knows shows no chip. Only these views show it: the game's own text is not changed.
+  muted *4.10 or earlier* in its detail, never "added in" that build. In lists and tiles the chip
+  is short: a dashed outline means PTU only, a struck-through label means removed. The detail
+  spells it out: the first build it was seen in, the first LIVE build (when the builds say so),
+  whether earlier builds were published at all, and where it comes from. A mission's date is
+  its oldest contract's (on LIVE when any of its contracts is, removed only when all are), shown
+  as **Added** among its facts with its first build. **More filters -> New in** keeps the
+  blueprints one game version added; **Mission new in** keeps the blueprints a mission that
+  version added awards, and in the Plan's **Missions** list only those missions (newest
+  versions first in both). The **Added in** sort lists the newest blueprints first (unknown ones
+  last). The data comes from a published index of the game builds (with Settings -> Game ->
+  **Download prebuilt game data** on, refreshed about once a day in the background; the first
+  download shows on the open page within seconds of landing) and, for builds newer than the
+  index or with that switch off, from the builds this app has read on this computer: the builds
+  of its first run (every channel) only count as "or earlier", and builds are compared by
+  version, so reading an older build later never makes something "new". Something neither
+  knows shows no chip. Only these views show it: the game's own text is not changed.
 - **Ownership sources** (the **…** menu; the section below the finder stays open or closed as
   you left it) holds the character for [Owned] tags, Fix owned blueprints, StarOrg Tools and
   Markers in game.
