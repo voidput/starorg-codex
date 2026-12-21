@@ -191,8 +191,9 @@ interpretation for the owner to weigh.
   package's firewall rule after an update are untested.
 - Safari and Chrome on phones: streaming `fetch` bodies, `localStorage` on a plain-HTTP origin,
   and the page's look at real sizes (renders are headless Chromium).
-- The remote page's closure includes the in-browser mock chunk (synthetic data only), because
-  the shared client lazy-loads it; the page never runs it (it sets its transport first).
+- Size on a phone: the served files are the remote entry's static imports only (no lazy
+  chunk: not the in-browser mock, not the window's IPC bridge), about 600 KB with the fonts,
+  sent uncompressed; load time on a slow Wi-Fi is not measured.
 
 ## Sentences that must change before stage 4 ships (not edited in this run)
 
@@ -227,7 +228,12 @@ interpretation for the owner to weigh.
    session, the page forgets its key only on `/api/session` `401`, guard refusals not counted,
    no early unblock, givers and the tracked contract out of every served byte, over-cap `503`s
    off the accept thread, pairing polls with `HMAC(P, "wait|request")`, no "busy" without a
-   valid proof, device names without format and separator characters.
+   valid proof, device names without format and separator characters. Second pass: replayed
+   frames and frames that fired alerts go through the 5-a-second cap (their alerts and link
+   changes still arrive whole); no event is built for LAN view without an open stream; the
+   paired page's standby has no Start and no setup steps; a reconnect banner (1, 2, 5, then
+   every 10 s) and a "Removed on the PC" screen; only static imports are served; tests drive a
+   frame through the telemetry host's own delivery and check the frame cap and a port in use.
 4. Not started: interface picker, QR code, device list UI, Live-page chip, rail text, firewall
    texts, turning the `lan` feature on (needs the owner's yes and two small dependencies).
 5. Not started: actions opt-in.
