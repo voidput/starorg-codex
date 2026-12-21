@@ -114,6 +114,7 @@ is a reasonable guess, not observed behaviour.
 | `you_down` | event `actor_downed` | critical | any | 30 s | on | no |
 | `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
 | `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
+| `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
 
 Notes on the table:
 
@@ -134,6 +135,16 @@ Notes on the table:
   older logs have been read in, after a new Game.log and after new cooldown timers (so a
   cooldown that ended long ago never fires); nothing fires while the farm is quiet. The
   name is game data's title or the contract's debug name, never the toast's title.
+- `refinery_done` is codex's own too: the HUD notice `A Refinery Work Order has been Completed
+  at <station>` (seen in a real log) becomes a `refinery_done` event with `count` and
+  `station`; the toast is the event's text ("Refinery work order ready at <station>"). The
+  counted plural (`<n> Refinery Work Orders have been Completed at ...`) is read too but is
+  UNVERIFIED: a guess from the wording, never seen in a log. The notice names the station,
+  never the order, and the game often writes it only at login; an old one read at start is
+  past the 30 s event age and fires nothing. Cooldown 0: orders ready at several stations
+  arrive in the same second at login and each gets its toast (the game writes one
+  `Added notification` line per notice; its repeats are other lines, not read). Spec:
+  [telemetry-refinery-atc](plans/specs/telemetry-refinery-atc.md).
 
 ## Kept different from sc-telemetry on purpose
 

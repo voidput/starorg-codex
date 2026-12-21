@@ -509,7 +509,16 @@ test('Game.log events: newest first, tones, labels, where and the people groups'
   assert.equal(eventLabel('respawned'), 'Respawn');
   assert.equal(clock(Date.UTC(2026, 10, 23, 14, 3, 27), 'UTC'), '14:03:27');
   assert.equal(clock(null), '—');
-  assert.match(whereText(gamelog), /^Stanton · Mock Planet One · /);
+  assert.match(whereText(gamelog), /^Stanton · Mock Planet One · near Mock Port \(ATC, from Game\.log\) · /);
+  // Without the ATC hint the line is as before; the hint is labelled as from the log.
+  const noAtc = structuredClone(gamelog);
+  noAtc.signals.atc = null;
+  assert.doesNotMatch(whereText(noAtc), /ATC/);
+  assert.equal(eventLabel('refinery_done'), 'Refinery');
+  assert.equal(eventTone('refinery_done'), 'success');
+  const refinery = gamelog.events.find((e) => e.kind === 'refinery_done');
+  assert.equal(refinery?.detail, 'Refinery work order ready at Mock Refinery Station');
+  assert.deepEqual(refinery?.data, { type: 'refinery_done', count: 1, station: 'Mock Refinery Station' });
   const g = groupPeople(gamelog.people!.people);
   assert.deepEqual(
     g.map((x) => x.relation),

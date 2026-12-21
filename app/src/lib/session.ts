@@ -22,6 +22,7 @@ export const TIMELINE_VIEW: Record<TimelineKind, { label: string; tone: StatusTo
   death: { label: 'Death', tone: 'warning' },
   ship: { label: 'Ship', tone: 'warning' },
   arena: { label: 'Arena', tone: 'info' },
+  refinery: { label: 'Refinery', tone: 'success' },
 };
 
 /** One labelled value of a card. `note`: a short word beside it ("partial", "estimate"); `sub`: a second line (the blueprint names). */

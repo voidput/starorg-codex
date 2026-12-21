@@ -53,3 +53,7 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 - [ ] Package C: session card, timeline and server values on the Session tab ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Package D: long-term totals, ships flown, the away view ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Owner: answer the spec's three open questions (tab rename, shard instance hash, `usage.json` switch) ([#103](https://github.com/voidput/starorg-codex/pull/103))
+
+Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
+
+- [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))

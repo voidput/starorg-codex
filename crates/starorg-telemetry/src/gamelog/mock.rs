@@ -152,6 +152,16 @@ fn script(people: bool) -> Vec<(i64, String)> {
         "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into(),
     ));
     v.push((30, nav("RSI_Constellation_Andromeda_000000000015")));
+    // A refinery notice and an ATC call (the real line shapes; a fake station, module and ids).
+    v.push((
+        90,
+        hud("A Refinery Work Order has been Completed at Mock Refinery Station"),
+    ));
+    v.push((
+        60,
+        "[Notice] <Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: Update bubble created for communication connection '000000000071' on channel '0' for TestPilot_Self [000000000072] to track their communication partner AImodule_ATC_MockPortATC01_000000000073 [000000000073] [Team_CoreGameplayFeatures][Comms]"
+            .into(),
+    ));
     if people {
         let note = "[Notice] <SHUDEvent_OnNotification> Added notification \"";
         v.extend([

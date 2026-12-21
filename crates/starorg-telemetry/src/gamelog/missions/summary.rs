@@ -12,7 +12,7 @@
 //! - **Last place**: the last location inventory opened on this shard
 //!   (`<RequestLocationInventory> ... Location[...]`); a shard change or a leave clears it.
 //! - **Timeline**: join, shard, accept, end, income, spend, disconnect (unexpected only),
-//!   blueprint, death, ship and arena entries, newest first, at most [`TIMELINE_CAP`]. Wallet
+//!   blueprint, death, ship, arena and refinery entries, newest first, at most [`TIMELINE_CAP`]. Wallet
 //!   changes of one kind and text within [`BURST_MS`] are one entry with the amounts summed.
 //!   Accept and end entries are kept only while on a Persistent Universe server.
 //! - **Arena** ([`ArenaInfo`]): the mode and map of an Arena Commander match, from its loading
@@ -51,6 +51,8 @@ pub enum TimelineKind {
     Death,
     Ship,
     Arena,
+    /// Refinery work ready to collect at a station (Game.log's HUD notice).
+    Refinery,
 }
 
 /// One timeline entry. `auec` only for income and spend (memory only, never the balance).
@@ -311,6 +313,16 @@ impl Summary {
                 None,
             );
         }
+    }
+
+    /// Refinery work ready at `station` (`count` orders).
+    pub fn refinery(&mut self, t: Option<i64>, count: u32, station: &str) {
+        let text = if count == 1 {
+            format!("Refinery order ready: {station}")
+        } else {
+            format!("{count} refinery orders ready: {station}")
+        };
+        self.push(t, TimelineKind::Refinery, &text, None);
     }
 
     /// The last location inventory opened on this shard.

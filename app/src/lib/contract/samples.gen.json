@@ -31636,6 +31636,28 @@
         "threshold": null,
         "unit": null,
         "verified": false
+      },
+      {
+        "cooldown_s": 0.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 0.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: refinery work is ready to collect (the HUD notice names the station, never the order)",
+        "enabled": true,
+        "id": "refinery_done",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": false
       }
     ],
     "settings": {
@@ -32675,6 +32697,28 @@
         "id": "contract_ready",
         "kind": "event",
         "message": "Contract {text}: {detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 0.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 0.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: refinery work is ready to collect (the HUD notice names the station, never the order)",
+        "enabled": true,
+        "id": "refinery_done",
+        "kind": "event",
+        "message": "{detail}",
         "op": null,
         "path": null,
         "rearm": null,
@@ -35248,6 +35292,17 @@
         },
         {
           "data": {
+            "count": 1,
+            "station": "Mock Refinery Station",
+            "type": "refinery_done"
+          },
+          "detail": "Refinery work order ready at Mock Refinery Station",
+          "kind": "refinery_done",
+          "seq": 16,
+          "t_ms": 1795123366789
+        },
+        {
+          "data": {
             "class": null,
             "classes": [
               "DRAK_Cutlass_Black",
@@ -35260,7 +35315,7 @@
           },
           "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
           "kind": "nearby_ship",
-          "seq": 16,
+          "seq": 17,
           "t_ms": 1795123426789
         }
       ],
@@ -35383,6 +35438,10 @@
       "sessions_rev": 0,
       "signals": {
         "armistice": false,
+        "atc": {
+          "name": "Mock Port",
+          "since_ms": 1795123396789
+        },
         "deaths": 1,
         "jurisdiction": null,
         "location": "Mock Planet One",
@@ -35629,6 +35688,17 @@
       },
       {
         "data": {
+          "count": 1,
+          "station": "Mock Refinery Station",
+          "type": "refinery_done"
+        },
+        "detail": "Refinery work order ready at Mock Refinery Station",
+        "kind": "refinery_done",
+        "seq": 16,
+        "t_ms": 1795123366789
+      },
+      {
+        "data": {
           "class": null,
           "classes": [
             "DRAK_Cutlass_Black",
@@ -35641,7 +35711,7 @@
         },
         "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
         "kind": "nearby_ship",
-        "seq": 16,
+        "seq": 17,
         "t_ms": 1795123426789
       }
     ],
@@ -35764,6 +35834,10 @@
     "sessions_rev": 0,
     "signals": {
       "armistice": false,
+      "atc": {
+        "name": "Mock Port",
+        "since_ms": 1795123396789
+      },
       "deaths": 1,
       "jurisdiction": null,
       "location": "Mock Planet One",
@@ -36257,6 +36331,12 @@
       "timeline": [
         {
           "auec": null,
+          "kind": "refinery",
+          "t_ms": 1795123366789,
+          "text": "Refinery order ready: Mock Refinery Station"
+        },
+        {
+          "auec": null,
           "kind": "death",
           "t_ms": 1795123346789,
           "text": "Died and respawned"
@@ -36429,7 +36509,7 @@
       "present": false,
       "title": null
     },
-    "version": 59,
+    "version": 60,
     "wallet": {
       "income": 50000,
       "mission_income": 50000,
@@ -36672,6 +36752,12 @@
       "timeline": [
         {
           "auec": null,
+          "kind": "refinery",
+          "t_ms": 1795123366789,
+          "text": "Refinery order ready: Mock Refinery Station"
+        },
+        {
+          "auec": null,
           "kind": "death",
           "t_ms": 1795123346789,
           "text": "Died and respawned"
@@ -36844,7 +36930,7 @@
       "present": true,
       "title": "Mock Salvage Job"
     },
-    "version": 59,
+    "version": 60,
     "wallet": {
       "income": 50000,
       "mission_income": 50000,
