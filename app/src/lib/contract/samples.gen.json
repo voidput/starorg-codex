@@ -16035,6 +16035,115 @@
     "step": 1,
     "steps": 5
   },
+  "lan_event": "lan",
+  "lan_event_request": {
+    "request": {
+      "check": "0427",
+      "from": "192.168.1.31",
+      "name": "Test phone",
+      "request": "00112233445566778899aabb"
+    }
+  },
+  "lan_status": {
+    "available": true,
+    "devices": [
+      {
+        "added_ms": 1700000000000,
+        "allow_actions": false,
+        "connected": true,
+        "id": "0011223344556677",
+        "last_seen_ms": 1700000060000,
+        "name": "Test tablet",
+        "paired_by": "qr"
+      }
+    ],
+    "error": null,
+    "max_devices": 8,
+    "never_served": [
+      "the game telemetry passphrase",
+      "file paths on this PC",
+      "your wallet balance and your player name",
+      "People and other players' handles",
+      "recordings, settings, Activity and USER.cfg",
+      "starting, stopping or recording the stream",
+      "game actions"
+    ],
+    "pairing": {
+      "code": "2345-6789",
+      "expires_ms": 1700000120000,
+      "plain_url": "http://192.168.1.20:8766/",
+      "url": "http://192.168.1.20:8766/#q=AAAAAAAAAAAAAAAAAAAAAA"
+    },
+    "request": {
+      "check": "0427",
+      "from": "192.168.1.31",
+      "name": "Test phone",
+      "request": "00112233445566778899aabb"
+    },
+    "settings": {
+      "bind": "192.168.1.20",
+      "enabled": true,
+      "port": 8766
+    },
+    "state": "listening",
+    "streams": 1,
+    "telemetry_on": true,
+    "url": "http://192.168.1.20:8766/"
+  },
+  "lan_status_port_in_use": {
+    "available": true,
+    "devices": [
+      {
+        "added_ms": 1700000000000,
+        "allow_actions": false,
+        "connected": true,
+        "id": "0011223344556677",
+        "last_seen_ms": 1700000060000,
+        "name": "Test tablet",
+        "paired_by": "qr"
+      }
+    ],
+    "error": "Port 8766 is in use by another program.",
+    "max_devices": 8,
+    "never_served": [
+      "the game telemetry passphrase",
+      "file paths on this PC",
+      "your wallet balance and your player name",
+      "People and other players' handles",
+      "recordings, settings, Activity and USER.cfg",
+      "starting, stopping or recording the stream",
+      "game actions"
+    ],
+    "pairing": null,
+    "request": null,
+    "settings": {
+      "bind": "192.168.1.20",
+      "enabled": true,
+      "port": 8766
+    },
+    "state": "port_in_use",
+    "streams": 0,
+    "telemetry_on": true,
+    "url": null
+  },
+  "lan_status_unavailable": {
+    "available": false,
+    "devices": [],
+    "error": null,
+    "max_devices": 0,
+    "never_served": [],
+    "pairing": null,
+    "request": null,
+    "settings": {
+      "bind": null,
+      "enabled": false,
+      "port": 8766
+    },
+    "state": "off",
+    "streams": 0,
+    "telemetry_on": false,
+    "url": null
+  },
   "list_backups": {
     "backups": [
       {

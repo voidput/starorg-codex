@@ -122,6 +122,23 @@ pub enum RelayFeed {
 /// preempted between its session check and its feed).
 pub type RelayTap = Arc<dyn Fn(u64, RelayFeed) + Send + Sync>;
 
+/// Hand an event to the window's sink (while one is attached) and to the LAN view's tap
+/// (crate::lan; while one is set). The one way an event leaves the host for a screen.
+fn deliver_event(lan: &Mutex<Option<crate::lan::LanTap>>, sink: Option<&Sink>, e: TelemetryEvent) {
+    let tap = lock(lan).clone();
+    if let Some(tap) = tap {
+        tap(&e);
+    }
+    if let Some(sink) = sink {
+        sink(e);
+    }
+}
+
+/// Whether an event would reach anyone but a window: the LAN view's tap is set.
+fn lan_on(lan: &Mutex<Option<crate::lan::LanTap>>) -> bool {
+    lock(lan).is_some()
+}
+
 /// What the stream reads from.
 #[derive(Clone)]
 enum Source {
@@ -637,6 +654,10 @@ pub struct TelemetryHost {
     hub: BridgeHub,
     /// The telemetry bridge's loopback server (crate::bridge), serving `hub`.
     bridge: crate::bridge::BridgeHost,
+    /// LAN view (crate::lan): its server, devices and sessions.
+    lan: crate::lan::LanHost,
+    /// LAN view's input: every event a window gets ([`deliver_event`]).
+    lan_tap: Arc<Mutex<Option<crate::lan::LanTap>>>,
     /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
     farm_inputs: Arc<Mutex<FarmInputs>>,
 }
@@ -859,6 +880,7 @@ impl TelemetryHost {
         missions: Option<PathBuf>,
     ) -> Self {
         let hub = BridgeHub::default();
+        let lan = crate::lan::LanHost::default();
         Self {
             state: Arc::default(),
             history: Arc::default(),
@@ -870,6 +892,8 @@ impl TelemetryHost {
             relay: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
             hub,
+            lan_tap: Arc::new(Mutex::new(Some(lan.tap()))),
+            lan,
             farm_inputs: Arc::default(),
         }
     }
@@ -918,6 +942,27 @@ impl TelemetryHost {
     /// The telemetry bridge's server (shared: a clone drives the same one).
     pub fn bridge(&self) -> &crate::bridge::BridgeHost {
         &self.bridge
+    }
+
+    /// LAN view's host (shared: a clone drives the same one).
+    pub fn lan(&self) -> &crate::lan::LanHost {
+        &self.lan
+    }
+
+    /// Swap LAN view's host (tests: an available one on loopback); its tap replaces the old.
+    pub fn set_lan(&mut self, lan: crate::lan::LanHost) {
+        *lock(&self.lan_tap) = Some(lan.tap());
+        self.lan = lan;
+    }
+
+    /// What a screen gets when it joins the running stream (the link, the context and the
+    /// Game.log view now); `None` with no live stream (a replay sends its own events).
+    pub fn current_event(&self) -> Option<TelemetryEvent> {
+        let mut r = lock(&self.state);
+        if r.closed || r.replay.is_some() || r.source.is_none() {
+            return None;
+        }
+        Some(self.now_event(&mut r))
     }
 
     /// Where a live game stream's link state, frames and Game.log values go for the
@@ -1178,11 +1223,11 @@ impl TelemetryHost {
                 self.record_frame(session, &channel, &key, f);
             }
         }
-        if let Some(sink) = sink {
+        if sink.is_some() || lan_on(&self.lan_tap) {
             let mut e = TelemetryEvent::of(session, ev);
             e.alerts = alerts;
             e.context = Some(context);
-            sink(e);
+            deliver_event(&self.lan_tap, sink.as_ref(), e);
         }
         true
     }
@@ -1537,6 +1582,7 @@ impl TelemetryHost {
     /// session.
     fn watch_stale(&self, session: u64) {
         let state = self.state.clone();
+        let lan = self.lan_tap.clone();
         // Without the thread, reads (`alerts_view`) still empty `active_now`.
         let _ = std::thread::Builder::new()
             .name("starorg-telemetry-stale".into())
@@ -1564,16 +1610,22 @@ impl TelemetryHost {
                     }
                     sent = Some(ctx.clone());
                     // No screen attached: nothing to send (it gets the context on attach).
-                    let Some(sink) = sink else { continue };
-                    sink(TelemetryEvent {
-                        session,
-                        status: None,
-                        frame: None,
-                        replay: None,
-                        alerts: Vec::new(),
-                        gamelog: None,
-                        context: Some(ctx),
-                    });
+                    if sink.is_none() && !lan_on(&lan) {
+                        continue;
+                    }
+                    deliver_event(
+                        &lan,
+                        sink.as_ref(),
+                        TelemetryEvent {
+                            session,
+                            status: None,
+                            frame: None,
+                            replay: None,
+                            alerts: Vec::new(),
+                            gamelog: None,
+                            context: Some(ctx),
+                        },
+                    );
                 }
             });
     }
@@ -1757,7 +1809,7 @@ impl TelemetryHost {
             r.sink = Some(sink.clone());
             self.now_event(&mut r)
         };
-        sink(ev);
+        deliver_event(&self.lan_tap, Some(&sink), ev);
         true
     }
 
@@ -1774,7 +1826,7 @@ impl TelemetryHost {
             };
             (self.now_event(&mut r), sink)
         };
-        sink(ev);
+        deliver_event(&self.lan_tap, Some(&sink), ev);
         true
     }
 
@@ -1804,6 +1856,7 @@ impl TelemetryHost {
             r.background = None;
         }
         self.bridge.shutdown();
+        self.lan.shutdown();
         self.stop();
     }
 
@@ -1954,15 +2007,19 @@ impl TelemetryHost {
         if let Some(f) = &frame {
             self.hub.push_frame(&f.raw);
         }
-        sink(TelemetryEvent {
-            session,
-            status: None,
-            frame: frame.map(Box::new),
-            replay: Some(state),
-            alerts: Vec::new(),
-            gamelog: None,
-            context: None,
-        });
+        deliver_event(
+            &self.lan_tap,
+            Some(sink),
+            TelemetryEvent {
+                session,
+                status: None,
+                frame: frame.map(Box::new),
+                replay: Some(state),
+                alerts: Vec::new(),
+                gamelog: None,
+                context: None,
+            },
+        );
         true
     }
 
@@ -2136,6 +2193,7 @@ impl TelemetryHost {
         let use_store = self.usage.clone();
         let runs = self.mission_runs.clone();
         let relay = self.relay.clone();
+        let lan = self.lan_tap.clone();
         let hub = self.hub.clone();
         let inputs = self.farm_inputs.clone();
         let (sh, st, src, fl) = (shared.clone(), stop.clone(), source.clone(), fold.clone());
@@ -2144,7 +2202,7 @@ impl TelemetryHost {
             .spawn(move || {
                 Self::run_gamelog(
                     &state, &sh, &st, session, src, people, sessions, fl, &store, &use_store,
-                    &runs, &relay, &hub, &inputs,
+                    &runs, &relay, &lan, &hub, &inputs,
                 )
             });
         if started.is_ok() {
@@ -2183,6 +2241,7 @@ impl TelemetryHost {
         usage: &Mutex<UsageStore>,
         runs: &Mutex<RunStore>,
         relay: &Mutex<Option<RelayTap>>,
+        lan: &Mutex<Option<crate::lan::LanTap>>,
         hub: &BridgeHub,
         inputs: &Mutex<FarmInputs>,
     ) {
@@ -2322,10 +2381,10 @@ impl TelemetryHost {
                     if !alerts.is_empty() {
                         hub.push_alerts(&alerts);
                         let sink = lock(state).sink.clone();
-                        if let Some(sink) = sink {
+                        if sink.is_some() || lan_on(lan) {
                             let mut e = TelemetryEvent::of_alerts(session);
                             e.alerts = alerts;
-                            sink(e);
+                            deliver_event(lan, sink.as_ref(), e);
                         }
                     }
                 }
@@ -2380,10 +2439,10 @@ impl TelemetryHost {
                 });
                 sent = Some(v);
                 last_emit = Some(Instant::now());
-                if let Some(sink) = sink {
+                if sink.is_some() || lan_on(lan) {
                     let mut e = TelemetryEvent::gamelog(session, view);
                     e.alerts = alerts;
-                    sink(e);
+                    deliver_event(lan, sink.as_ref(), e);
                 }
                 if let Some(feed) = feed {
                     let tap = lock(relay).clone();

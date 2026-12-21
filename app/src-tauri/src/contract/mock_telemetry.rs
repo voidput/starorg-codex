@@ -174,6 +174,8 @@ pub struct TelemetryMock {
     pub alerts: TelemetryAlertSettings,
     /// `[bridge]` (in memory; off by default).
     pub bridge: starorg_core::config::BridgePrefs,
+    /// `[lan]` (in memory; off by default).
+    pub lan: starorg_core::config::LanPrefs,
 }
 
 impl Default for TelemetryMock {
@@ -183,6 +185,7 @@ impl Default for TelemetryMock {
             lines: BTreeMap::new(),
             alerts: TelemetryAlertSettings::default(),
             bridge: starorg_core::config::BridgePrefs::default(),
+            lan: starorg_core::config::LanPrefs::default(),
         }
     }
 }
@@ -216,7 +219,7 @@ impl MockBackend {
         self.tele().settings.enabled
     }
 
-    fn tele(&self) -> MutexGuard<'_, TelemetryMock> {
+    pub(crate) fn tele(&self) -> MutexGuard<'_, TelemetryMock> {
         self.telemetry_cfg.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -497,6 +500,10 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs {
         self.tele().bridge.clone()
+    }
+
+    fn telemetry_lan_sync(&self) {
+        crate::contract::lan::LanBackend::lan_sync(self);
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {

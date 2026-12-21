@@ -636,6 +636,10 @@ impl TelemetryBackend for RealBackend {
         }
     }
 
+    fn telemetry_lan_sync(&self) {
+        crate::contract::lan::LanBackend::lan_sync(self);
+    }
+
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
         let level = if warn { LogLevel::Warn } else { LogLevel::Info };
         self.log(level, None, None, line);

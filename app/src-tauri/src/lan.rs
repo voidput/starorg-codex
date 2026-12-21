@@ -1,0 +1,1014 @@
+//! LAN view (docs/plans/specs/telemetry-lan-view.md): the Live telemetry display pages on the
+//! player's own phone or tablet, served by `starorg-lan` on a private address of this PC.
+//!
+//! **Not available in this version** ([`LAN_AVAILABLE`], the `lan` cargo feature, off in every
+//! shipped build): the host never opens a socket, `lan_status` says `available: false`, the
+//! window shows no LAN control. The code and its tests build and run either way (tests open a
+//! loopback server with the `test-loopback` feature of `starorg-lan`, which no shipped build
+//! has).
+//!
+//! When available, the server listens only while the `[lan]` switch and Live telemetry are on,
+//! an address is picked and still on this PC, and the port is one Settings accepts. It stops
+//! when any of those goes, and when the app quits.
+//!
+//! What a device gets, and only after it was paired ([`pairing`]) and opened a session with a
+//! signed request ([`auth`]):
+//! - `GET /` and the files of the paired page ([`assets`]: exact routes only);
+//! - `GET /api/events`: the window's telemetry events through [`project::remote_event`], at
+//!   most 5 frames a second, a comment line every second;
+//! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`]. Every other
+//!   command has no route (`404`); game actions are not served in this version.
+//!
+//! Pairing and sessions: `POST /api/pair`, `/api/pair/wait`, `/api/session` (constant `403`
+//! or `401` on any refusal; 10 failures a minute from one address give `429` for 60 s).
+//! Removing a device on the PC ends its sessions and streams at once.
+//!
+//! The event pump has no way to press anything: it holds no backend, only the encoded events.
+
+pub mod assets;
+pub mod auth;
+pub mod devices;
+pub mod pairing;
+pub mod project;
+
+#[cfg(test)]
+mod tests;
+
+use crate::contract::lan::{
+    LanDevice, LanEvent, LanPairRequest, LanPairing, LanSettings, LanState, LanStatus,
+};
+use crate::contract::telemetry::{TelemetryBackend, TelemetryEvent, TelemetryHistoryRequest};
+use crate::contract::types::{AppError, ErrorCode};
+use crate::tokens::TokenStore;
+use assets::RemoteAssets;
+use auth::{FailLimit, Sessions};
+use devices::Devices;
+use pairing::{Pairing, Refusal, Wait};
+use serde_json::{Value, json};
+use starorg_lan::crypto::{ct_eq, hmac_sha256, unhex};
+use starorg_lan::{Config, LanError, LanServer, Reply, Request, Router, SseEvent, SseSender};
+use std::collections::VecDeque;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// LAN view is part of this build. Off in every shipped build until the owner turns the
+/// feature on (stage 4 of the spec): add `lan` to `default` in this crate's Cargo.toml.
+pub const LAN_AVAILABLE: bool = cfg!(feature = "lan");
+
+/// What a LAN command answers in a build without LAN view.
+pub const NOT_AVAILABLE: &str = "LAN view is not available in this version.";
+
+pub fn not_available() -> AppError {
+    AppError::new(ErrorCode::NotImplemented, NOT_AVAILABLE)
+}
+
+/// The backend the served views read through. Weak: the server never keeps it alive.
+pub type BackendRef = crate::bridge::BackendRef;
+/// Where [`LanEvent`]s go (the app emits them to the window).
+pub type LanEmit = Arc<dyn Fn(LanEvent) + Send + Sync>;
+/// Where the telemetry host hands every event it gives a window ([`LanHost::tap`]).
+pub type LanTap = Arc<dyn Fn(&TelemetryEvent) + Send + Sync>;
+
+/// At most this often a frame goes to each stream (the windows get 10 a second).
+pub const FRAME_INTERVAL: Duration = Duration::from_millis(200);
+/// A comment line goes to each stream at least this often.
+pub const HEARTBEAT: Duration = Duration::from_secs(1);
+/// Event streams per device.
+pub const STREAMS_PER_DEVICE: usize = 2;
+/// Largest command body.
+pub const BODY_MAX: usize = 16 << 10;
+/// Largest pairing or session body.
+pub const PAIR_BODY_MAX: usize = 1 << 10;
+/// Non-frame events queued for the pump before the oldest is dropped.
+const OUTBOX_MAX: usize = 64;
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// A typed or saved address, checked: a private IPv4 address only.
+pub fn parse_bind(s: &str) -> Result<IpAddr, String> {
+    let ip: Ipv4Addr = s
+        .trim()
+        .parse()
+        .map_err(|_| format!("{} is not an IPv4 address", s.trim()))?;
+    let ip = IpAddr::V4(ip);
+    starorg_lan::bind_allowed(ip)?;
+    Ok(ip)
+}
+
+/// What the server should do for these settings: `Ok(None)` stop, `Ok(Some(addr))` listen,
+/// `Err(reason)` it should listen but cannot.
+pub fn want(
+    prefs: &starorg_core::config::LanPrefs,
+    telemetry_on: bool,
+    live_port: u16,
+    bridge_port: u16,
+) -> Result<Option<(IpAddr, u16)>, String> {
+    if !prefs.enabled || !telemetry_on {
+        return Ok(None);
+    }
+    if let Some(p) = crate::contract::lan::lan_port_problem(prefs.port, live_port, bridge_port) {
+        return Err(p);
+    }
+    let Some(bind) = prefs.bind.as_deref() else {
+        return Err(NO_ADDRESS.into());
+    };
+    Ok(Some((parse_bind(bind)?, prefs.port)))
+}
+
+const NO_ADDRESS: &str = "No network address is picked for LAN view.";
+
+/// A connected event stream.
+struct Client {
+    device: String,
+    sid: String,
+    tx: SseSender,
+}
+
+/// Encoded events waiting for the pump: frames latest-wins, the rest in order.
+#[derive(Default)]
+struct Outbox {
+    frame: Option<SseEvent>,
+    other: VecDeque<SseEvent>,
+}
+
+/// What the routes, the pump and the PC's commands share.
+struct Core {
+    available: bool,
+    #[cfg(test)]
+    loopback: bool,
+    backend: Mutex<Option<BackendRef>>,
+    emit: Mutex<Option<LanEmit>>,
+    assets: Mutex<Option<Arc<dyn RemoteAssets>>>,
+    devices: Mutex<Devices>,
+    pairing: Mutex<Pairing>,
+    sessions: Mutex<Sessions>,
+    fails: Mutex<FailLimit>,
+    clients: Mutex<Vec<Client>>,
+    /// Open streams, read without a lock by [`LanHost::tap`].
+    streams: AtomicUsize,
+    outbox: Mutex<Outbox>,
+    wake: Condvar,
+    /// The bound address while listening.
+    addr: Mutex<Option<SocketAddr>>,
+}
+
+impl Core {
+    fn backend(&self) -> Option<Arc<dyn TelemetryBackend + Send + Sync>> {
+        lock(&self.backend).as_ref().and_then(|w| w.upgrade())
+    }
+
+    fn emit(&self) {
+        let e = lock(&self.emit).clone();
+        if let Some(e) = e {
+            let request = self.pending();
+            e(LanEvent { request });
+        }
+    }
+
+    fn pending(&self) -> Option<LanPairRequest> {
+        lock(&self.pairing)
+            .pending(Instant::now())
+            .filter(|p| !p.decided)
+            .map(|p| LanPairRequest {
+                request: p.request,
+                name: p.name,
+                check: p.check,
+                from: p.from.to_string(),
+            })
+    }
+
+    /// Drop every stream of a device (its connections close) and its sessions.
+    fn end_device(&self, id: &str) {
+        lock(&self.sessions).end_device(id);
+        let mut c = lock(&self.clients);
+        c.retain(|x| x.device != id);
+        self.streams.store(c.len(), Ordering::SeqCst);
+    }
+
+    fn end_all(&self) {
+        lock(&self.sessions).clear();
+        lock(&self.clients).clear();
+        self.streams.store(0, Ordering::SeqCst);
+        lock(&self.pairing).cancel();
+        lock(&self.fails).clear();
+        *lock(&self.outbox) = Outbox::default();
+    }
+
+    fn blocked(&self, peer: IpAddr) -> Option<Reply> {
+        lock(&self.fails)
+            .blocked(Instant::now(), peer)
+            .then(|| Reply::error(429, "too_many_failures").header("Retry-After", "60"))
+    }
+
+    fn fail(&self, peer: IpAddr) {
+        lock(&self.fails).fail(Instant::now(), peer);
+    }
+
+    /// A signed request's device and session, or the constant refusal.
+    fn authed(&self, req: &Request) -> Result<(String, String), Reply> {
+        if let Some(r) = self.blocked(req.peer()) {
+            return Err(r);
+        }
+        let now = Instant::now();
+        let v = lock(&self.sessions).verify(
+            now,
+            req.header("authorization"),
+            req.method(),
+            req.path(),
+            req.body(),
+        );
+        let ok = v.ok().filter(|(d, _)| lock(&self.devices).get(d).is_some());
+        match ok {
+            Some((device, sid)) => {
+                lock(&self.devices).seen(&device, now_ms());
+                Ok((device, sid))
+            }
+            None => {
+                self.fail(req.peer());
+                Err(unauthorized())
+            }
+        }
+    }
+
+    /// Hand an event to the pump (only while a stream is open: nothing is encoded for no
+    /// one).
+    fn offer(&self, e: &TelemetryEvent) {
+        if self.streams.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        let text = project::remote_event(e).to_string();
+        let ev = SseEvent::named("telemetry", &text);
+        let only_frame = e.frame.is_some()
+            && e.status.is_none()
+            && e.gamelog.is_none()
+            && e.replay.is_none()
+            && e.alerts.is_empty();
+        let mut o = lock(&self.outbox);
+        if only_frame {
+            o.frame = Some(ev);
+        } else {
+            if o.other.len() >= OUTBOX_MAX {
+                o.other.pop_front();
+            }
+            o.other.push_back(ev);
+        }
+        drop(o);
+        self.wake.notify_one();
+    }
+}
+
+fn unauthorized() -> Reply {
+    Reply::error(401, "unauthorized")
+}
+
+/// The one answer to every refused pairing step (closed, wrong proof, unknown request).
+fn pairing_refused() -> Reply {
+    Reply::error(403, "pairing_refused")
+}
+
+fn body_json(req: &Request) -> Option<Value> {
+    if req.body().is_empty() {
+        return Some(json!({}));
+    }
+    serde_json::from_slice::<Value>(req.body())
+        .ok()
+        .filter(Value::is_object)
+}
+
+fn field<'a>(v: &'a Value, k: &str) -> &'a str {
+    v.get(k).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// `POST /api/pair`.
+fn pair(core: &Core, req: &Request) -> Reply {
+    if let Some(r) = core.blocked(req.peer()) {
+        return r;
+    }
+    let b = body_json(req).unwrap_or_default();
+    let r = lock(&core.pairing).submit(
+        Instant::now(),
+        req.peer(),
+        field(&b, "nonce"),
+        field(&b, "name"),
+        field(&b, "via"),
+        field(&b, "proof"),
+    );
+    match r {
+        Ok((request, server_nonce)) => {
+            core.emit();
+            Reply::json(
+                200,
+                &json!({"request": request, "server_nonce": server_nonce}),
+            )
+        }
+        Err(Refusal::Busy) => Reply::error(409, "pairing_busy"),
+        Err(_) => {
+            core.fail(req.peer());
+            pairing_refused()
+        }
+    }
+}
+
+/// `POST /api/pair/wait`.
+fn pair_wait(core: &Core, req: &Request) -> Reply {
+    if let Some(r) = core.blocked(req.peer()) {
+        return r;
+    }
+    let b = body_json(req).unwrap_or_default();
+    let r = lock(&core.pairing).wait(Instant::now(), field(&b, "request"));
+    match r {
+        Ok(Wait::Waiting) => Reply::json(200, &json!({"state": "waiting"})),
+        Ok(Wait::Declined) => {
+            core.emit();
+            Reply::json(200, &json!({"state": "declined"}))
+        }
+        Ok(Wait::Accepted { device, wrap, tag }) => {
+            core.emit();
+            Reply::json(
+                200,
+                &json!({"state": "accepted", "device": device, "wrap": wrap, "tag": tag}),
+            )
+        }
+        Err(_) => {
+            core.fail(req.peer());
+            pairing_refused()
+        }
+    }
+}
+
+/// `POST /api/session`.
+fn session(core: &Core, req: &Request) -> Reply {
+    if let Some(r) = core.blocked(req.peer()) {
+        return r;
+    }
+    let b = body_json(req).unwrap_or_default();
+    let (device, nonce, mac) = (field(&b, "device"), field(&b, "nonce"), field(&b, "mac"));
+    let kd = (devices::valid_id(device) && pairing::valid_nonce(nonce))
+        .then(|| lock(&core.devices).key_of(device))
+        .flatten();
+    let ok = kd.filter(|kd| {
+        let want = hmac_sha256(kd, format!("open|{nonce}").as_bytes());
+        unhex(mac).is_some_and(|m| ct_eq(&want, &m))
+    });
+    let Some(kd) = ok else {
+        core.fail(req.peer());
+        return unauthorized();
+    };
+    match lock(&core.sessions).open(Instant::now(), device, &kd, nonce) {
+        Ok((sid, server_nonce)) => {
+            Reply::json(200, &json!({"sid": sid, "server_nonce": server_nonce}))
+        }
+        Err(_) => Reply::error(503, "unavailable"),
+    }
+}
+
+/// `GET /api/events`: the window's events as a device gets them.
+fn events(core: &Core, req: &Request, tx: SseSender) -> Result<(), Reply> {
+    let (device, sid) = core.authed(req)?;
+    let mut clients = lock(&core.clients);
+    if clients.iter().filter(|c| c.device == device).count() >= STREAMS_PER_DEVICE {
+        return Err(Reply::error(429, "too_many_streams"));
+    }
+    // What a window gets when it joins: the link, the context and the Game.log view now.
+    if let Some(e) = core
+        .backend()
+        .and_then(|b| b.telemetry_host().current_event())
+    {
+        let _ = tx.send(&SseEvent::named(
+            "telemetry",
+            &project::remote_event(&e).to_string(),
+        ));
+    }
+    clients.push(Client { device, sid, tx });
+    core.streams.store(clients.len(), Ordering::SeqCst);
+    Ok(())
+}
+
+/// `POST /api/c/<name>`: a served read-only view.
+fn command(core: &Core, name: &str, req: &Request) -> Reply {
+    if let Err(r) = core.authed(req) {
+        return r;
+    }
+    let Some(args) = body_json(req) else {
+        return Reply::error(400, "bad_body");
+    };
+    let Some(b) = core.backend() else {
+        return Reply::error(503, "unavailable");
+    };
+    match serve(b.as_ref(), name, &args) {
+        Ok(v) => Reply::json(200, &v),
+        Err(code) => Reply::error(409, code),
+    }
+}
+
+/// One served command through its projection. Errors become a fixed code (a message can
+/// name a file on the PC).
+pub fn serve(
+    b: &(dyn TelemetryBackend + Send + Sync),
+    name: &str,
+    args: &Value,
+) -> Result<Value, &'static str> {
+    let fail = |_| "failed";
+    let to = |v: Result<Value, serde_json::Error>| v.map_err(|_| "failed");
+    Ok(match name {
+        "telemetry_status" => project::remote_status(&b.telemetry_status().map_err(fail)?),
+        "telemetry_missions" => project::scrub(to(serde_json::to_value(
+            b.telemetry_missions().map_err(fail)?,
+        ))?),
+        "telemetry_mission_cooldowns" => project::scrub(to(serde_json::to_value(
+            b.telemetry_mission_cooldowns().map_err(fail)?,
+        ))?),
+        "telemetry_sessions" => project::scrub(to(serde_json::to_value(
+            b.telemetry_sessions().map_err(fail)?,
+        ))?),
+        "telemetry_usage" => project::scrub(to(serde_json::to_value(
+            b.telemetry_usage().map_err(fail)?,
+        ))?),
+        "telemetry_history" => {
+            let req: TelemetryHistoryRequest = args
+                .get("req")
+                .filter(|v| !v.is_null())
+                .map(|v| serde_json::from_value(v.clone()))
+                .transpose()
+                .map_err(|_| "bad_body")?
+                .unwrap_or_default();
+            project::scrub(to(serde_json::to_value(
+                b.telemetry_history(req).map_err(fail)?,
+            ))?)
+        }
+        "telemetry_control_states" => project::scrub(to(serde_json::to_value(
+            b.telemetry_control_states().map_err(fail)?,
+        ))?),
+        _ => return Err("not_served"),
+    })
+}
+
+fn routes(core: &Arc<Core>) -> Router {
+    let mut r = Router::new();
+    let files = lock(&core.assets)
+        .clone()
+        .map(|a| assets::routes(a.as_ref()))
+        .unwrap_or_default();
+    for f in files {
+        let cache = if f.immutable {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-store"
+        };
+        let (bytes, ct) = (f.bytes.clone(), f.content_type.clone());
+        r = r.get(&f.route, move |_| {
+            Reply::bytes(200, &ct, bytes.as_ref().clone()).header("Cache-Control", cache)
+        });
+    }
+    let c = core.clone();
+    r = r.post_json("/api/pair", PAIR_BODY_MAX, move |req| pair(&c, req));
+    let c = core.clone();
+    r = r.post_json("/api/pair/wait", PAIR_BODY_MAX, move |req| {
+        pair_wait(&c, req)
+    });
+    let c = core.clone();
+    r = r.post_json("/api/session", PAIR_BODY_MAX, move |req| session(&c, req));
+    let c = core.clone();
+    r = r.sse("/api/events", move |req, tx| events(&c, req, tx));
+    for name in project::REMOTE_SERVED {
+        let c = core.clone();
+        r = r.post_json(&format!("/api/c/{name}"), BODY_MAX, move |req| {
+            command(&c, name, req)
+        });
+    }
+    let c = core.clone();
+    r.on_refused(move |x| c.fail(x.peer))
+}
+
+/// The event pump: sends what [`Core::offer`] queued, frames at most every
+/// [`FRAME_INTERVAL`], a comment line every [`HEARTBEAT`]; drops streams whose client went
+/// away or whose session ended. It holds no backend: it can only send encoded events.
+fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
+    let mut last_frame = Instant::now() - FRAME_INTERVAL;
+    let mut last_beat = Instant::now();
+    let beat = SseEvent::comment("keep-alive");
+    while !stop.load(Ordering::SeqCst) {
+        let (other, frame) = {
+            let g = lock(&core.outbox);
+            let (mut g, _) = core
+                .wake
+                .wait_timeout(g, FRAME_INTERVAL)
+                .unwrap_or_else(PoisonError::into_inner);
+            let other: Vec<SseEvent> = g.other.drain(..).collect();
+            let frame = (last_frame.elapsed() >= FRAME_INTERVAL)
+                .then(|| g.frame.take())
+                .flatten();
+            (other, frame)
+        };
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
+        let mut out = other;
+        if let Some(f) = frame {
+            out.push(f);
+            last_frame = Instant::now();
+        }
+        if last_beat.elapsed() >= HEARTBEAT {
+            out.push(beat.clone());
+            last_beat = Instant::now();
+        }
+        let now = Instant::now();
+        let mut sessions = lock(&core.sessions);
+        let mut clients = lock(&core.clients);
+        clients.retain(|c| {
+            if !sessions.alive(now, &c.sid) || c.tx.is_closed() {
+                return false;
+            }
+            sessions.touch(now, &c.sid);
+            out.iter().all(|e| c.tx.send(e).is_ok())
+        });
+        core.streams.store(clients.len(), Ordering::SeqCst);
+    }
+}
+
+/// A running server and its pump. Dropping it stops both, frees the port and ends every
+/// session, stream and pairing window.
+struct Live {
+    requested: (IpAddr, u16),
+    server: LanServer,
+    stop: Arc<AtomicBool>,
+    pump: Option<JoinHandle<()>>,
+    core: Arc<Core>,
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.core.wake.notify_all();
+        self.core.end_all();
+        self.server.stop();
+        if let Some(p) = self.pump.take() {
+            let _ = p.join();
+        }
+        *lock(&self.core.addr) = None;
+    }
+}
+
+fn start(core: &Arc<Core>, ip: IpAddr, port: u16) -> Result<Live, LanError> {
+    let config = Config::new(ip, port);
+    let router = routes(core);
+    #[cfg(test)]
+    let server = if core.loopback {
+        LanServer::start_loopback(config, router)
+    } else {
+        LanServer::start(config, router)
+    };
+    #[cfg(not(test))]
+    let server = LanServer::start(config, router);
+    let mut server = server?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (c, s) = (core.clone(), stop.clone());
+    match std::thread::Builder::new()
+        .name("lan-pump".into())
+        .spawn(move || pump(c, s))
+    {
+        Ok(h) => {
+            *lock(&core.addr) = Some(server.addr());
+            Ok(Live {
+                requested: (ip, port),
+                server,
+                stop,
+                pump: Some(h),
+                core: core.clone(),
+            })
+        }
+        Err(source) => {
+            server.stop();
+            Err(LanError::Listen { port, source })
+        }
+    }
+}
+
+/// What a [`LanHost::sync`] changed, for Activity (never a request).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LanChange {
+    Started { port: u16 },
+    Stopped { port: u16 },
+    Failed { error: String },
+}
+
+impl LanChange {
+    /// The Activity line: the port only, never an address.
+    pub fn activity_line(&self) -> String {
+        match self {
+            Self::Started { port } => format!("LAN view: listening (port {port})"),
+            Self::Stopped { port } => format!("LAN view: stopped (port {port})"),
+            Self::Failed { error } => format!("LAN view: not started: {error}"),
+        }
+    }
+
+    pub fn is_failure(&self) -> bool {
+        matches!(self, Self::Failed { .. })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ErrKind {
+    PortInUse,
+    AddressGone,
+    NoAddress,
+    Other,
+}
+
+struct StartError {
+    text: String,
+    kind: ErrKind,
+}
+
+#[derive(Default)]
+struct Inner {
+    live: Option<Live>,
+    error: Option<StartError>,
+    closed: bool,
+}
+
+impl Inner {
+    #[must_use]
+    fn stop(&mut self, out: &mut Vec<LanChange>) -> Option<Live> {
+        let l = self.live.take()?;
+        out.push(LanChange::Stopped {
+            port: l.server.port(),
+        });
+        Some(l)
+    }
+}
+
+/// Starts and stops the LAN server and owns pairing, devices and sessions. Cheap to clone
+/// (shared state).
+#[derive(Clone)]
+pub struct LanHost {
+    core: Arc<Core>,
+    inner: Arc<Mutex<Inner>>,
+    ops: Arc<Mutex<()>>,
+}
+
+impl Default for LanHost {
+    fn default() -> Self {
+        Self::with_availability(LAN_AVAILABLE)
+    }
+}
+
+impl LanHost {
+    /// Available or not whatever the build (tests); the app uses [`LanHost::default`].
+    pub fn with_availability(available: bool) -> Self {
+        let tokens: Arc<dyn TokenStore> = Arc::new(crate::tokens::MemoryStore::default());
+        Self {
+            core: Arc::new(Core {
+                available,
+                #[cfg(test)]
+                loopback: false,
+                backend: Mutex::default(),
+                emit: Mutex::default(),
+                assets: Mutex::default(),
+                devices: Mutex::new(Devices::new(None, tokens)),
+                pairing: Mutex::default(),
+                sessions: Mutex::default(),
+                fails: Mutex::default(),
+                clients: Mutex::default(),
+                streams: AtomicUsize::new(0),
+                outbox: Mutex::default(),
+                wake: Condvar::new(),
+                addr: Mutex::default(),
+            }),
+            inner: Arc::default(),
+            ops: Arc::default(),
+        }
+    }
+
+    /// Tests: an available host whose server binds 127.0.0.1 (feature `test-loopback`).
+    #[cfg(test)]
+    pub fn loopback_for_tests() -> Self {
+        let mut h = Self::with_availability(true);
+        Arc::get_mut(&mut h.core).expect("new").loopback = true;
+        h
+    }
+
+    pub fn available(&self) -> bool {
+        self.core.available
+    }
+
+    /// Where the device list and the master secret live (the real backend: `lan-devices.json`
+    /// in the config folder and the OS keyring). Default: memory.
+    pub fn set_store(&self, file: Option<PathBuf>, tokens: Arc<dyn TokenStore>) {
+        *lock(&self.core.devices) = Devices::new(file, tokens);
+    }
+
+    pub fn set_assets(&self, a: Arc<dyn RemoteAssets>) {
+        *lock(&self.core.assets) = Some(a);
+    }
+
+    pub fn set_emitter(&self, e: LanEmit) {
+        *lock(&self.core.emit) = Some(e);
+    }
+
+    pub fn attach_backend(&self, b: BackendRef) {
+        *lock(&self.core.backend) = Some(b);
+    }
+
+    /// The telemetry host's tap: every event a window gets, projected for the devices.
+    pub fn tap(&self) -> LanTap {
+        let core = Arc::downgrade(&self.core);
+        Arc::new(move |e| {
+            if let Some(c) = core.upgrade() {
+                c.offer(e);
+            }
+        })
+    }
+
+    /// `Some(addr)`: listen there (kept when already listening on it). `None`: stop. Never
+    /// listens in a build without LAN view.
+    pub fn sync(&self, want: Option<(IpAddr, u16)>) -> Vec<LanChange> {
+        let _ops = lock(&self.ops);
+        let mut out = Vec::new();
+        let mut g = lock(&self.inner);
+        let want = want.filter(|_| !g.closed && self.core.available);
+        let Some((ip, port)) = want else {
+            let old = g.stop(&mut out);
+            g.error = None;
+            drop(g);
+            drop(old);
+            return out;
+        };
+        if g.live.as_ref().is_some_and(|l| l.requested == (ip, port)) {
+            return out;
+        }
+        let old = g.stop(&mut out);
+        // The old server goes first: the same port may be asked for on another address.
+        drop(old);
+        match start(&self.core, ip, port) {
+            Ok(l) => {
+                out.push(LanChange::Started {
+                    port: l.server.port(),
+                });
+                g.live = Some(l);
+                g.error = None;
+            }
+            Err(e) => {
+                let kind = match e {
+                    LanError::PortInUse { .. } => ErrKind::PortInUse,
+                    LanError::AddressGone => ErrKind::AddressGone,
+                    _ => ErrKind::Other,
+                };
+                // Never an address in a line that reaches Activity.
+                let text = match e {
+                    LanError::BindNotAllowed { .. } => {
+                        "The picked address is not a private address of this PC.".to_owned()
+                    }
+                    e => e.to_string(),
+                };
+                if g.error.as_ref().is_none_or(|old| old.text != text) {
+                    out.push(LanChange::Failed {
+                        error: text.clone(),
+                    });
+                }
+                g.error = Some(StartError { text, kind });
+            }
+        }
+        drop(g);
+        self.core.emit();
+        out
+    }
+
+    /// It should listen but cannot (no address picked, a refused port or address): stopped,
+    /// shown with `reason`, noted once.
+    pub fn refuse(&self, reason: &str) -> Vec<LanChange> {
+        let _ops = lock(&self.ops);
+        let mut out = Vec::new();
+        let mut g = lock(&self.inner);
+        let old = g.stop(&mut out);
+        if !g.closed {
+            if g.error.as_ref().is_none_or(|e| e.text != reason) && reason != NO_ADDRESS {
+                out.push(LanChange::Failed {
+                    error: reason.to_owned(),
+                });
+            }
+            g.error = Some(StartError {
+                text: reason.to_owned(),
+                kind: if reason == NO_ADDRESS {
+                    ErrKind::NoAddress
+                } else {
+                    ErrKind::Other
+                },
+            });
+        }
+        drop(g);
+        drop(old);
+        out
+    }
+
+    /// The app quits: the server stops and never starts again.
+    pub fn shutdown(&self) {
+        let mut g = lock(&self.inner);
+        g.closed = true;
+        let old = g.live.take();
+        drop(g);
+        drop(old);
+    }
+
+    /// The bound address while listening.
+    pub fn addr(&self) -> Option<SocketAddr> {
+        *lock(&self.core.addr)
+    }
+
+    pub fn open_streams(&self) -> usize {
+        self.core.streams.load(Ordering::SeqCst)
+    }
+
+    pub fn status(&self, settings: LanSettings, telemetry_on: bool) -> LanStatus {
+        let (addr, err) = {
+            let g = lock(&self.inner);
+            (
+                g.live.as_ref().map(|l| l.server.addr()),
+                g.error.as_ref().map(|e| (e.text.clone(), e.kind)),
+            )
+        };
+        let state = match (&addr, &err) {
+            _ if !settings.enabled => LanState::Off,
+            (Some(_), _) => LanState::Listening,
+            (None, Some((_, ErrKind::PortInUse))) => LanState::PortInUse,
+            (None, Some((_, ErrKind::AddressGone))) => LanState::AddressGone,
+            _ if !telemetry_on => LanState::WaitingForTelemetry,
+            (None, Some((_, ErrKind::NoAddress))) => LanState::NoAddress,
+            (None, Some((_, ErrKind::Other))) => LanState::Failed,
+            (None, None) if settings.bind.is_none() => LanState::NoAddress,
+            (None, None) => LanState::Off,
+        };
+        let connected: Vec<String> = lock(&self.core.clients)
+            .iter()
+            .map(|c| c.device.clone())
+            .collect();
+        let devices = lock(&self.core.devices)
+            .list()
+            .into_iter()
+            .map(|d| LanDevice {
+                connected: connected.contains(&d.id),
+                id: d.id,
+                name: d.name,
+                added_ms: d.added_ms,
+                last_seen_ms: d.last_seen_ms,
+                allow_actions: d.allow_actions,
+                paired_by: d.paired_by,
+            })
+            .collect();
+        let pairing = addr.and_then(|a| {
+            let now = Instant::now();
+            let o = lock(&self.core.pairing).opened(now)?;
+            let left = o.expires.saturating_duration_since(now).as_millis() as u64;
+            Some(LanPairing {
+                url: format!("http://{a}/#q={}", o.secret),
+                plain_url: format!("http://{a}/"),
+                code: format!("{}-{}", &o.code[..4], &o.code[4..]),
+                expires_ms: now_ms() + left,
+            })
+        });
+        LanStatus {
+            available: true,
+            settings,
+            state,
+            url: addr.map(|a| format!("http://{a}/")),
+            error: err.map(|(t, _)| t),
+            telemetry_on,
+            devices,
+            max_devices: devices::MAX_DEVICES as u32,
+            pairing,
+            request: self.core.pending(),
+            streams: self.open_streams() as u32,
+            never_served: NEVER_SERVED.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    /// Open a pairing window (only while listening, with room for a device).
+    pub fn pair_begin(&self) -> Result<(), AppError> {
+        if !self.core.available {
+            return Err(not_available());
+        }
+        if self.addr().is_none() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "LAN view is not listening, so no device can pair now.",
+            ));
+        }
+        if lock(&self.core.devices).is_full() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                format!(
+                    "{} devices are paired already; remove one first.",
+                    devices::MAX_DEVICES
+                ),
+            ));
+        }
+        lock(&self.core.pairing)
+            .open(Instant::now())
+            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
+        self.core.emit();
+        Ok(())
+    }
+
+    pub fn pair_cancel(&self) {
+        lock(&self.core.pairing).cancel();
+        self.core.emit();
+    }
+
+    /// The PC's Accept or Decline. `Ok(Some(name))`: paired.
+    pub fn pair_decide(&self, request: &str, accept: bool) -> Result<Option<String>, AppError> {
+        if !self.core.available {
+            return Err(not_available());
+        }
+        let devices = &self.core.devices;
+        let r = lock(&self.core.pairing).decide(Instant::now(), request, accept, |name, via| {
+            let mut d = lock(devices);
+            let dev = d.add(name, via.as_str(), now_ms())?;
+            match d.key_for_new(&dev.id) {
+                Ok(k) => Ok((dev.id, k)),
+                Err(e) => {
+                    let _ = d.remove(&dev.id);
+                    Err(e)
+                }
+            }
+        });
+        self.core.emit();
+        r.map_err(|e| AppError::new(ErrorCode::Invalid, e))
+    }
+
+    pub fn device_update(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        allow_actions: Option<bool>,
+    ) -> Result<(), AppError> {
+        if !self.core.available {
+            return Err(not_available());
+        }
+        if allow_actions == Some(true) {
+            return Err(AppError::new(
+                ErrorCode::NotImplemented,
+                "Actions from a paired device are not available in this version.",
+            ));
+        }
+        let found = lock(&self.core.devices)
+            .update(id, name, allow_actions)
+            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
+        if !found {
+            return Err(AppError::new(ErrorCode::NotFound, "No such device."));
+        }
+        self.core.emit();
+        Ok(())
+    }
+
+    /// Remove a device: its sessions and streams end now. `Ok(Some(name))` when it was there.
+    pub fn device_remove(&self, id: &str) -> Result<Option<String>, AppError> {
+        if !self.core.available {
+            return Err(not_available());
+        }
+        let name = lock(&self.core.devices)
+            .remove(id)
+            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
+        self.core.end_device(id);
+        self.core.emit();
+        Ok(name)
+    }
+
+    /// Remove every device and replace the master secret. Returns how many there were.
+    pub fn devices_clear(&self) -> Result<usize, AppError> {
+        if !self.core.available {
+            return Err(not_available());
+        }
+        let n = lock(&self.core.devices)
+            .clear()
+            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
+        lock(&self.core.sessions).clear();
+        lock(&self.core.clients).clear();
+        self.core.streams.store(0, Ordering::SeqCst);
+        lock(&self.core.pairing).cancel();
+        self.core.emit();
+        Ok(n)
+    }
+}
+
+/// What a paired device never gets, for the PC's card.
+pub const NEVER_SERVED: &[&str] = &[
+    "the game telemetry passphrase",
+    "file paths on this PC",
+    "your wallet balance and your player name",
+    "People and other players' handles",
+    "recordings, settings, Activity and USER.cfg",
+    "starting, stopping or recording the stream",
+    "game actions",
+];

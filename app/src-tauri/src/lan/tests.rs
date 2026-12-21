@@ -1,0 +1,593 @@
+//! LAN view over a real loopback socket (`starorg-lan`'s `test-loopback`; a port the system
+//! picks), on the mock backend. Synthetic values only: the balance, the name, the device
+//! names and every handle below are made up.
+
+use super::*;
+use crate::contract::mock::MockBackend;
+use pairing::{Via, device};
+use starorg_lan::crypto::{b64url, hex, hmac_sha256};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+const FAKE_BALANCE: &str = "987650001";
+const FAKE_NAME: &str = "Fake_Pilot_Zq9";
+const NONCE: &str = "test-nonce-0123456789";
+
+fn secret_frame() -> Value {
+    json!({
+        "game": {"state": "GAME_STATE_IN_GAME"},
+        "actor": {
+            "state": {
+                "uec_balance": FAKE_BALANCE,
+                "player_name": FAKE_NAME,
+                "crew_role": "ACTOR_CREW_ROLE_PILOT",
+            },
+            "vitals": {"heart_rate": 71.5}
+        },
+    })
+}
+
+/// A frame event carrying the fake balance and name, and a Game.log view with People.
+fn secret_events() -> (Vec<TelemetryEvent>, Vec<String>) {
+    let frame = starorg_telemetry::frames::Frame {
+        seq: 1,
+        received_ms: 1_700_000_000_000,
+        snapshot: Default::default(),
+        raw: secret_frame(),
+    };
+    let ev = TelemetryEvent::of(
+        3,
+        starorg_telemetry::live::LiveEvent::Frame(Box::new(frame)),
+    );
+    let mut log = starorg_telemetry::gamelog::GameLog::new(true);
+    for l in starorg_telemetry::gamelog::mock::session_lines(1_000_000, true) {
+        log.fold_line(&l);
+    }
+    let view = log.view("mock", true, 0);
+    let people = view.people.as_ref().expect("the fixture lists people");
+    let mut handles: Vec<String> = people.people.iter().map(|p| p.name.clone()).collect();
+    handles.extend(people.self_name.clone());
+    assert!(!handles.is_empty());
+    (vec![ev, TelemetryEvent::gamelog(3, view)], handles)
+}
+
+struct Answer {
+    status: u16,
+    head: String,
+    body: String,
+}
+
+impl Answer {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.body).unwrap_or(Value::Null)
+    }
+    fn header(&self, name: &str) -> Option<String> {
+        self.head.lines().skip(1).find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim()
+                .eq_ignore_ascii_case(name)
+                .then(|| v.trim().to_owned())
+        })
+    }
+}
+
+fn connect(port: u16) -> TcpStream {
+    let c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    c
+}
+
+fn raw(port: u16, method: &str, path: &str, auth: Option<&str>, body: &[u8]) -> Answer {
+    let mut c = connect(port);
+    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n");
+    if method == "POST" {
+        head.push_str(&format!(
+            "Origin: http://127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
+            body.len()
+        ));
+    }
+    if let Some(a) = auth {
+        head.push_str(&format!("Authorization: {a}\r\n"));
+    }
+    head.push_str("\r\n");
+    c.write_all(head.as_bytes()).unwrap();
+    c.write_all(body).unwrap();
+    let mut out = Vec::new();
+    let _ = c.read_to_end(&mut out);
+    let text = String::from_utf8(out).unwrap();
+    let (h, b) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status = h
+        .split(' ')
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    Answer {
+        status,
+        head: h.to_owned(),
+        body: b.to_owned(),
+    }
+}
+
+fn post(port: u16, path: &str, body: &Value) -> Answer {
+    raw(port, "POST", path, None, body.to_string().as_bytes())
+}
+
+/// The mock backend with an available LAN host on loopback.
+struct Lan {
+    b: Arc<MockBackend>,
+    port: u16,
+}
+
+impl Lan {
+    fn new() -> Self {
+        let mut b = MockBackend::default();
+        b.telemetry.set_lan(LanHost::loopback_for_tests());
+        let b = Arc::new(b);
+        let weak: BackendRef = Arc::downgrade(&b) as _;
+        let lan = b.telemetry.lan().clone();
+        lan.attach_backend(weak);
+        let changes = lan.sync(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), 0)));
+        assert!(
+            matches!(changes[..], [LanChange::Started { .. }]),
+            "{changes:?}"
+        );
+        let port = lan.addr().expect("listening").port();
+        Self { b, port }
+    }
+
+    fn host(&self) -> LanHost {
+        self.b.telemetry.lan().clone()
+    }
+
+    fn status(&self) -> LanStatus {
+        self.host().status(
+            LanSettings {
+                enabled: true,
+                bind: Some("192.168.1.2".into()),
+                port: self.port,
+            },
+            true,
+        )
+    }
+
+    /// Pair a device by the QR route (the PC accepts) and open a session.
+    fn pair(&self, name: &str) -> Dev {
+        self.host().pair_begin().unwrap();
+        let p = self.status().pairing.expect("window open");
+        let secret = p.url.split("#q=").nth(1).unwrap().to_owned();
+        let key = device::key(Via::Qr, &secret);
+        let proof = hex(&pairing::proof(&key, NONCE, name));
+        let a = post(
+            self.port,
+            "/api/pair",
+            &json!({"nonce": NONCE, "name": name, "via": "qr", "proof": proof}),
+        );
+        assert_eq!(a.status, 200, "{}", a.body);
+        let v = a.json();
+        let request = v["request"].as_str().unwrap().to_owned();
+        let server_nonce = v["server_nonce"].as_str().unwrap().to_owned();
+        let pending = self.status().request.expect("the PC sees the request");
+        assert_eq!(pending.name, name);
+        assert_eq!(
+            pending.check,
+            pairing::check_number(&key, NONCE, &server_nonce),
+            "both sides show the same check number"
+        );
+        let wait = post(self.port, "/api/pair/wait", &json!({"request": request}));
+        assert_eq!(wait.json()["state"], json!("waiting"));
+        assert_eq!(
+            self.host().pair_decide(&request, true).unwrap().as_deref(),
+            Some(name)
+        );
+        let w = post(self.port, "/api/pair/wait", &json!({"request": request})).json();
+        assert_eq!(w["state"], json!("accepted"));
+        let id = w["device"].as_str().unwrap().to_owned();
+        let kd = device::unwrap(
+            &key,
+            NONCE,
+            &server_nonce,
+            &id,
+            w["wrap"].as_str().unwrap(),
+            w["tag"].as_str().unwrap(),
+        )
+        .expect("the tag checks out");
+        let mut d = Dev {
+            port: self.port,
+            id,
+            kd,
+            sid: String::new(),
+            ks: [0; 32],
+            n: 0,
+        };
+        d.open();
+        d
+    }
+}
+
+impl Drop for Lan {
+    fn drop(&mut self) {
+        self.b.telemetry.lan().sync(None);
+    }
+}
+
+/// A paired device's side.
+struct Dev {
+    port: u16,
+    id: String,
+    kd: [u8; 32],
+    sid: String,
+    ks: [u8; 32],
+    n: u64,
+}
+
+impl Dev {
+    fn open(&mut self) {
+        let nonce = b64url(&[5u8; 16]);
+        let mac = hex(&hmac_sha256(&self.kd, format!("open|{nonce}").as_bytes()));
+        let a = post(
+            self.port,
+            "/api/session",
+            &json!({"device": self.id, "nonce": nonce, "mac": mac}),
+        );
+        assert_eq!(a.status, 200, "{}", a.body);
+        let v = a.json();
+        self.sid = v["sid"].as_str().unwrap().to_owned();
+        self.ks = auth::session_key(&self.kd, &nonce, v["server_nonce"].as_str().unwrap());
+        self.n = 0;
+    }
+
+    fn auth(&mut self, method: &str, path: &str, body: &[u8]) -> String {
+        self.n += 1;
+        let c = auth::canonical(method, path, &self.sid, self.n, body);
+        format!(
+            "CodexLan sid={},n={},mac={}",
+            self.sid,
+            self.n,
+            hex(&hmac_sha256(&self.ks, c.as_bytes()))
+        )
+    }
+
+    fn call(&mut self, name: &str, body: &Value) -> Answer {
+        let path = format!("/api/c/{name}");
+        let b = body.to_string();
+        let a = self.auth("POST", &path, b.as_bytes());
+        raw(self.port, "POST", &path, Some(&a), b.as_bytes())
+    }
+
+    /// Opens the event stream: the connection and the head.
+    fn events(&mut self) -> (TcpStream, String) {
+        let a = self.auth("GET", "/api/events", b"");
+        let mut c = connect(self.port);
+        write!(
+            c,
+            "GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAccept: text/event-stream\r\nAuthorization: {a}\r\n\r\n",
+            self.port
+        )
+        .unwrap();
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            assert_eq!(c.read(&mut byte).unwrap(), 1, "stream head");
+            head.push(byte[0]);
+        }
+        (c, String::from_utf8(head).unwrap())
+    }
+}
+
+/// Reads from a stream until `f` holds for what came, the stream ends or 5 s pass.
+fn read_until(c: &mut TcpStream, f: impl Fn(&str) -> bool) -> (String, bool) {
+    let mut buf = String::new();
+    let mut chunk = [0u8; 65536];
+    let t0 = Instant::now();
+    while !f(&buf) && t0.elapsed() < Duration::from_secs(5) {
+        match c.read(&mut chunk) {
+            Ok(0) | Err(_) => return (buf, true),
+            Ok(k) => buf.push_str(&String::from_utf8_lossy(&chunk[..k])),
+        }
+    }
+    (buf, false)
+}
+
+fn until(what: &str, mut f: impl FnMut() -> bool) {
+    let t0 = Instant::now();
+    while !f() {
+        assert!(t0.elapsed() < Duration::from_secs(5), "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn pair_session_events_trigger_not_served_remove_and_stop() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    assert_eq!(lan.status().devices.len(), 1);
+    assert!(lan.status().pairing.is_none(), "the window closed");
+
+    // A served view.
+    let a = d.call("telemetry_status", &json!({}));
+    assert_eq!(a.status, 200, "{}", a.body);
+    assert_eq!(a.json()["endpoint"], json!(""));
+
+    // Game actions are not served in this version: no route at all.
+    let a = d.call("telemetry_trigger", &json!({"req": {"action": "x"}}));
+    assert_eq!(a.status, 404);
+    // Neither is anything else outside the served list.
+    for name in [
+        "telemetry_start",
+        "telemetry_configure",
+        "get_settings",
+        "lan_status",
+    ] {
+        assert_eq!(d.call(name, &json!({})).status, 404, "{name}");
+    }
+
+    // Events: the projected stream.
+    let (mut c, head) = d.events();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    until("the stream counted", || lan.host().open_streams() == 1);
+    let (evs, _) = secret_events();
+    let tap = lan.host().tap();
+    tap(&evs[0]);
+    let (got, _) = read_until(&mut c, |b| b.contains("heart_rate"));
+    assert!(got.contains("event: telemetry"), "{got}");
+    assert!(!got.contains(FAKE_BALANCE) && !got.contains(FAKE_NAME));
+
+    // Remove the device on the PC: its requests get 401 and its stream ends.
+    assert_eq!(
+        lan.host().device_remove(&d.id).unwrap().as_deref(),
+        Some("Test tablet")
+    );
+    let a = d.call("telemetry_status", &json!({}));
+    assert_eq!(a.status, 401);
+    assert_eq!(a.json(), json!({"error": "unauthorized"}));
+    let (_, ended) = read_until(&mut c, |_| false);
+    assert!(ended, "the stream closed");
+    assert_eq!(lan.host().open_streams(), 0);
+
+    // Stop frees the port.
+    let port = lan.port;
+    let changes = lan.host().sync(None);
+    assert!(matches!(changes[..], [LanChange::Stopped { .. }]));
+    assert!(lan.host().addr().is_none());
+    std::net::TcpListener::bind(("127.0.0.1", port)).expect("the port is free");
+}
+
+#[test]
+fn canary_no_secret_in_any_served_byte() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Canary phone");
+    let (evs, handles) = secret_events();
+    let mut forbidden: Vec<String> = vec![
+        FAKE_BALANCE.into(),
+        FAKE_NAME.into(),
+        "uec_balance".into(),
+        "player_name".into(),
+    ];
+    forbidden.extend(handles);
+    let check = |what: &str, text: &str| {
+        for f in &forbidden {
+            assert!(!text.contains(f.as_str()), "{what} carries {f:?}");
+        }
+    };
+
+    // The projections themselves.
+    for e in &evs {
+        check("remote_event", &project::remote_event(e).to_string());
+    }
+    let st = lan.b.telemetry_status().unwrap();
+    let s = project::remote_status(&st).to_string();
+    check("remote_status", &s);
+    for c in &st.channels {
+        if !c.user_cfg.is_empty() {
+            assert!(!s.contains(&c.user_cfg), "a USER.cfg path");
+        }
+    }
+    if !st.endpoint.is_empty() {
+        assert!(!s.contains(&st.endpoint), "the endpoint");
+    }
+
+    // Every served command over the socket.
+    for name in project::REMOTE_SERVED {
+        let a = d.call(name, &json!({}));
+        assert_eq!(a.status, 200, "{name}: {}", a.body);
+        check(name, &a.body);
+        assert!(!a.body.contains("\"path\":\""), "{name} names a path");
+    }
+
+    // The stream, with the frame and the Game.log view.
+    let (mut c, _) = d.events();
+    until("the stream counted", || lan.host().open_streams() == 1);
+    let tap = lan.host().tap();
+    for e in &evs {
+        tap(e);
+    }
+    let (got, _) = read_until(&mut c, |b| b.matches("event: telemetry").count() >= 2);
+    assert!(got.matches("event: telemetry").count() >= 2, "{got}");
+    check("/api/events", &got);
+    assert!(got.contains("\"people\":null"));
+}
+
+#[test]
+fn the_pump_cannot_press_and_trigger_is_never_served() {
+    assert!(project::REMOTE_NEVER.contains(&"telemetry_trigger"));
+    assert!(!project::REMOTE_SERVED.contains(&"telemetry_trigger"));
+    assert!(project::remote_not_served().contains(&"telemetry_trigger"));
+    // Structural: nothing in the LAN view's code calls a press. The pump holds only encoded
+    // events; `serve` matches the served names and has no press arm.
+    let pressing = [".trigger(", "telemetry_trigger(", "press("];
+    for (file, src) in [
+        ("lan.rs", include_str!("../lan.rs")),
+        ("lan/project.rs", include_str!("project.rs")),
+        ("lan/auth.rs", include_str!("auth.rs")),
+        ("lan/pairing.rs", include_str!("pairing.rs")),
+        ("lan/devices.rs", include_str!("devices.rs")),
+        ("lan/assets.rs", include_str!("assets.rs")),
+    ] {
+        for bad in pressing {
+            assert!(!src.contains(bad), "{file} calls {bad}");
+        }
+    }
+    let pump = include_str!("../lan.rs")
+        .split("\nfn pump(")
+        .nth(1)
+        .and_then(|s| s.split("\n}\n").next())
+        .expect("the pump");
+    assert!(!pump.contains("backend"), "the pump reaches the backend");
+}
+
+#[test]
+fn served_and_not_served_cover_every_command() {
+    let names = crate::contract::COMMAND_NAMES;
+    for s in project::REMOTE_SERVED {
+        assert!(names.contains(s), "{s} is not a command");
+    }
+    for n in project::REMOTE_NEVER {
+        assert!(names.contains(n), "{n} is not a command");
+        assert!(!project::REMOTE_SERVED.contains(n), "{n} is both");
+    }
+    let not = project::remote_not_served();
+    assert_eq!(not.len() + project::REMOTE_SERVED.len(), names.len());
+    // Every served name is answered by serve(); every other name is refused by it.
+    let b = MockBackend::default();
+    for s in project::REMOTE_SERVED {
+        assert!(serve(&b, s, &json!({})).is_ok(), "{s}");
+    }
+    for n in not {
+        assert_eq!(serve(&b, n, &json!({})), Err("not_served"), "{n}");
+    }
+}
+
+#[test]
+fn unsigned_replayed_and_forged_requests_are_401_and_failures_block() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test phone");
+    let body = b"{}";
+    let path = "/api/c/telemetry_status";
+    assert_eq!(raw(lan.port, "POST", path, None, body).status, 401);
+    let a = d.auth("POST", path, body);
+    assert_eq!(raw(lan.port, "POST", path, Some(&a), body).status, 200);
+    assert_eq!(
+        raw(lan.port, "POST", path, Some(&a), body).status,
+        401,
+        "the same request again"
+    );
+    let a = d.auth("POST", path, b"{\"x\":1}");
+    assert_eq!(
+        raw(lan.port, "POST", path, Some(&a), body).status,
+        401,
+        "signed for another body"
+    );
+    let bad = post(
+        lan.port,
+        "/api/session",
+        &json!({"device": d.id, "nonce": NONCE, "mac": "00".repeat(32)}),
+    );
+    assert_eq!(bad.status, 401);
+    let mut blocked = false;
+    for _ in 0..auth::FAIL_MAX {
+        let a = raw(lan.port, "POST", path, None, body);
+        if a.status == 429 {
+            blocked = true;
+            assert_eq!(a.header("Retry-After").as_deref(), Some("60"));
+            break;
+        }
+        assert_eq!(a.status, 401);
+    }
+    assert!(blocked, "10 failures in a minute block the address");
+    let a = d.auth("POST", path, body);
+    assert_eq!(raw(lan.port, "POST", path, Some(&a), body).status, 429);
+}
+
+#[test]
+fn pairing_closed_is_a_constant_403_and_bad_proofs_close_the_window() {
+    let lan = Lan::new();
+    let try_pair = |proof: &str| {
+        post(
+            lan.port,
+            "/api/pair",
+            &json!({"nonce": NONCE, "name": "x", "via": "code", "proof": proof}),
+        )
+    };
+    let refused = json!({"error": "pairing_refused"});
+    let closed = try_pair(&"00".repeat(32));
+    assert_eq!((closed.status, closed.json()), (403, refused.clone()));
+    let w = post(lan.port, "/api/pair/wait", &json!({"request": "abc"}));
+    assert_eq!((w.status, w.json()), (403, refused.clone()));
+
+    lan.host().pair_begin().unwrap();
+    for _ in 0..pairing::MAX_BAD_PER_PEER {
+        let a = try_pair(&"00".repeat(32));
+        assert_eq!((a.status, a.json()), (403, refused.clone()));
+    }
+    assert!(
+        lan.status().pairing.is_none(),
+        "closed after too many bad proofs"
+    );
+}
+
+#[test]
+fn every_answer_has_the_security_headers_and_no_cors() {
+    let lan = Lan::new();
+    for a in [
+        raw(lan.port, "GET", "/", None, b""),
+        raw(lan.port, "GET", "/nope", None, b""),
+        raw(lan.port, "POST", "/api/c/telemetry_status", None, b"{}"),
+        post(lan.port, "/api/pair", &json!({})),
+    ] {
+        for (k, v) in starorg_lan::SECURITY_HEADERS {
+            assert_eq!(a.header(k).as_deref(), Some(v), "{k} on {}", a.head);
+        }
+        assert!(a.header("Access-Control-Allow-Origin").is_none());
+    }
+}
+
+#[test]
+fn not_available_never_listens() {
+    let h = LanHost::with_availability(false);
+    let c = h.sync(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), 0)));
+    assert!(c.is_empty());
+    assert!(h.addr().is_none());
+    assert!(h.pair_begin().is_err());
+    assert!(h.device_remove("0011223344556677").is_err());
+}
+
+#[test]
+fn want_follows_the_switches_and_refuses_bad_addresses() {
+    let mut p = starorg_core::config::LanPrefs::default();
+    assert_eq!(want(&p, true, 8765, 8766), Ok(None), "off by default");
+    p.enabled = true;
+    assert_eq!(want(&p, false, 8765, 8766), Ok(None), "telemetry off");
+    p.port = 8767;
+    assert_eq!(want(&p, true, 8765, 8766), Err(NO_ADDRESS.into()));
+    for bad in [
+        "0.0.0.0",
+        "127.0.0.1",
+        "8.8.8.8",
+        "169.254.1.1",
+        "100.64.0.1",
+        "::1",
+        "x",
+    ] {
+        p.bind = Some(bad.into());
+        assert!(want(&p, true, 8765, 8766).is_err(), "{bad}");
+    }
+    p.bind = Some("192.168.1.20".into());
+    assert_eq!(
+        want(&p, true, 8765, 8766),
+        Ok(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), 8767)))
+    );
+    p.port = 8765;
+    assert!(want(&p, true, 8765, 8766).is_err(), "the game's port");
+}
+
+#[test]
+fn activity_lines_name_the_port_only() {
+    let lan = Lan::new();
+    for l in [
+        LanChange::Started { port: lan.port }.activity_line(),
+        LanChange::Stopped { port: lan.port }.activity_line(),
+    ] {
+        assert!(l.starts_with("LAN view: "));
+        assert!(!l.contains("127.0.0.1") && !l.contains("192.168."), "{l}");
+    }
+}

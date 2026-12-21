@@ -55,6 +55,7 @@ import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { AWAY_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type MissionsDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
+import { createLanMock } from './mock-lan';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -140,6 +141,8 @@ const SAMPLES = samples as unknown as {
   relay_status_sharing?: T.RelayStatus;
   /** Absent from samples written before the relay switch (a build without the relay). */
   relay_status_unavailable?: T.RelayStatus;
+  /** Absent from samples written before LAN view. */
+  lan_status_unavailable?: T.LanStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -957,11 +960,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
   );
 
+  // LAN view (mock-lan.ts): not available in this version, as in every shipped build.
+  const lan = createLanMock(SAMPLES.lan_status_unavailable, (c, m) => fail(c, m));
+
   const h: Handlers = {
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
     ...relay.handlers,
+    ...lan.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -2021,6 +2028,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onRelayLink(cb) {
       return relay.onRelayLink(cb);
+    },
+    // No LAN view in this version: no event ever.
+    async onLan() {
+      return () => {};
     },
   };
 }

@@ -48,6 +48,11 @@ starorg-relay.workspace = true
 # a std::net HTTP server on 127.0.0.1 only for local key-deck clients. Only this crate may
 # depend on it: the CLI and the MCP server never link it (ci.yml cli-deps).
 starorg-bridge.workspace = true
+# LAN view (docs/plans/specs/telemetry-lan-view.md, src/lan.rs): a std::net HTTP server on a
+# private address for the player's paired devices. Not available in shipped builds (feature
+# `lan` below). Only this crate may depend on it: the CLI and the MCP server never link it
+# (ci.yml cli-deps).
+starorg-lan.workspace = true
 # The `starorg-codex://relay/join` link (docs/plans/specs/telemetry-relay.md, src/deeplink.rs):
 # single-instance first, so a link opened while the app runs reaches the open window, and its
 # `deep-link` feature hands such a link to the deep-link plugin. Both are used from Rust only
@@ -105,9 +110,16 @@ store = []
 # Bring it back in a release by adding `relay` to `default` above and dropping the "Not in this
 # version" sentences from docs/user-guide.md, docs/privacy.md, docs/linux.md and docs/windows.md.
 relay = []
+# LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). Off in default and release
+# builds (crate::lan::LAN_AVAILABLE is false): no socket is opened, no device file or keyring
+# entry is read, and the window shows no LAN control. The code and its tests build and run
+# either way (tests use a loopback-only server through starorg-lan's `test-loopback`).
+lan = []
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
+# A loopback-only LAN server for the LAN view tests; never in a shipped build.
+starorg-lan = { workspace = true, features = ["test-loopback"] }
 # A local StarOrg Tools stand-in on 127.0.0.1 for the sync tests; never the real servers.
 starorg-net = { workspace = true, features = ["mock-server"] }
 # The apply-flow tests run on elevated Windows CI runners through this override

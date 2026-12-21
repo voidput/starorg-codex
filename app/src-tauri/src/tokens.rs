@@ -24,6 +24,9 @@ pub enum Slot {
     /// The way into the relay room: its password or an invite code, with the relay and room
     /// it belongs to (crate::relay).
     RelayDoor,
+    /// LAN view's master secret (32 random bytes, hex): every paired device's key is derived
+    /// from it (crate::lan::devices). "Remove all" replaces it.
+    LanMaster,
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -41,6 +44,7 @@ impl Slot {
             Self::Uex => "uex",
             Self::RelayToken => "relay",
             Self::RelayDoor => "relay-room",
+            Self::LanMaster => "lan-master",
         }
     }
 
@@ -50,6 +54,7 @@ impl Slot {
             Self::Uex => "uex".into(),
             Self::RelayToken => "relay-token".into(),
             Self::RelayDoor => "relay-room".into(),
+            Self::LanMaster => "lan-master".into(),
         }
     }
 }
@@ -146,7 +151,7 @@ impl FileStore {
 }
 
 #[cfg(unix)]
-fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
     std::fs::DirBuilder::new()
@@ -168,7 +173,7 @@ fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     starorg_core::fsutil::write_atomic(path, bytes)
 }

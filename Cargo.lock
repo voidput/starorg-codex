@@ -5122,6 +5122,7 @@ dependencies = [
  "starorg-bridge",
  "starorg-core",
  "starorg-data",
+ "starorg-lan",
  "starorg-mcp",
  "starorg-net",
  "starorg-relay",
