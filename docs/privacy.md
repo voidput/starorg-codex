@@ -335,8 +335,8 @@ are saved in `config.toml` (`[bridge]`) and it comes back at the next start.
 - What it serves: the frames the game sends, the stream's state, game events, the debounced
   context, ship capabilities from game data, the graphs' last 180 s, the alerts (only while
   Notifications is on), and, with Read Game.log events on, the public session (channel, build,
-  shard and region, star system, queue, hub link, disconnect causes) and the zone and nearby
-  ship classes. A program that reads it may store it or send it on; that is up to that
+  shard and region, star system, queue, hub link, disconnect causes), the zone, nearby
+  ship classes and the station named by a refinery-ready notice. A program that reads it may store it or send it on; that is up to that
   program, not the app.
 - **The frames are served as the game sends them, apart from two fields** (below). So they
   carry your vitals, ship, position, location, fuel, shields and CrimeStat, and also: the

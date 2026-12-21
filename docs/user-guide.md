@@ -960,9 +960,10 @@ environment variables set, no schema), as long as the screen is open:
 - where you are: star system, the start of your last quantum route (planet, moon, station),
   armistice, monitored space and jurisdiction notices, and the ATC you last called (for
   example *near <place> (ATC, from Game.log)*). The ATC name is read from the game's own
-  name for that ATC, so it can be rough; it is a hint only, shown when the live frame gives
-  no place, and it ends when you pick a quantum route or arrive, leave an armistice zone,
-  change shard, or 30 minutes after the call. An ATC with no name in the log, and the
+  name for that ATC, so it can be rough; it is a hint only: the cockpit shows it when the
+  live frame gives no place, the Events panel's **Where** always lists it, and it never
+  replaces the frame's place. It ends when you pick a quantum route or arrive, respawn,
+  leave an armistice zone, change shard, or 30 minutes after the call. An ATC with no name in the log, and the
   system-wide one, say nothing;
 - the shard and region, the build, the login queue, the backend link and disconnects;
 - quantum travel: the destination you picked, the fuel estimate, your arrival;

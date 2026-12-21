@@ -40,7 +40,7 @@ the new default rule `refinery_done`, naming the station.
 | `classify_refinery(text) -> (count, station)`: case ignored, trailing `:` and spaces cut, station 2 to 80 characters, count 1 to 3 digits and at least 1 | `crates/starorg-telemetry/src/gamelog/signals.rs`, beside `classify_zone` |
 | `EventKind::RefineryDone`, `EventData::RefineryDone { count, station }`; detail `Refinery work order ready at <station>` or `<n> refinery work orders ready at <station>` | `gamelog/mod.rs`, `signals.rs` `apply` (checked before the zone classifier, so it never touches zone or armistice state) |
 | Timeline entry `TimelineKind::Refinery` ("Refinery order ready: <station>") | `gamelog/missions/summary.rs`, fed from `signal_events` in `gamelog/missions.rs` |
-| Rule `refinery_done`: `kind: event`, info, any scope, cooldown 5 s, message `{detail}`, speech "Refinery order ready", sound `info`, on by default, `verified: false` | `crates/starorg-telemetry/data/alerts.default.json` |
+| Rule `refinery_done`: `kind: event`, info, any scope, cooldown 0 s (each notice toasts: orders ready at several stations arrive in the same second at login, and the game writes one `Added notification` line per notice), message `{detail}`, speech "Refinery order ready", sound `info`, on by default, `verified: false` | `crates/starorg-telemetry/data/alerts.default.json` |
 | Bridge event fields `count` and `text` (the station) | `app/src-tauri/src/telemetry_hub.rs` `log_event_parts` |
 | TS mirror: `refinery_done` event kind and data, `refinery` timeline kind, label "Refinery", tone success | `app/src/lib/contract/telemetry.ts`, `app/src/lib/telemetry.ts`, `app/src/lib/session.ts` |
 
@@ -57,7 +57,8 @@ the notice only at login.
 **What the player gets.** When the telemetry frame gives no place, the cockpit's *Where* line
 (and the Events card) add *near <name> (ATC, from Game.log)*: the ATC you last called.
 
-**Source.** Found in the owner's logs (about 3,850 lines):
+**Source.** Found in the owner's logs: 1,934 `DoEstablishCommunicationCommon` lines with an
+`AImodule_ATC_` partner (the shape below) and 1,919 matching stop lines, in 464 files:
 
 ```
 <ts> [Notice] <Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: Update bubble created for communication connection '<id>' on channel '0' for <handle> [<id>] to track their communication partner AImodule_ATC_<module> [<id>] [Team_CoreGameplayFeatures][Comms]
@@ -71,7 +72,8 @@ Module forms seen: `AImodule_ATC_<Name>_<id>` (a CamelCase place word),
 `AImodule_ATC_<id>` with no name (about a quarter of the lines).
 
 **Name mapping, mechanical only (no name table).** `atc_name` cuts the `AImodule_ATC_`
-prefix, the entity id, a trailing `ATC` with digits, and splits camel case into words (the
+prefix, the entity id, a trailing `ATC` with digits (`ATC<nn>` or `_ATC_<nn>`, as one unit: a name that only ends
+in digits keeps them), and splits camel case into words (the
 same splitter as the Arena map names). A bare id and the system-wide module give no hint. The
 result is a readable form of the game's internal name, so it can be rougher than the in-game
 display name; no resolution through game data is attempted (the app has no mapping from ATC
@@ -84,15 +86,18 @@ module to location record).
   place. A frame value is never overridden.
 - Labelled as from the log in the UI text.
 - Ends on: a newer named ATC call (replaces it), a quantum route you pick, your own quantum
-  arrival, a "Leaving armistice" notice, a new shard or log, and 30 minutes of log time after
+  arrival, a respawn (you regenerated elsewhere; the login spawn keeps it), a "Leaving
+  armistice" notice, a new shard or log, and 30 minutes of log time after
   the call (`ATC_HINT_MAX_MS`). The stop line does not end it (it follows the call within
   seconds, while you are still there).
 - The handle and ids in the line are never kept. No event is emitted.
 - Not sent over the bridge (`public_signals` is unchanged).
 
-**Unverified.** That the line is only ever written for the local player's own calls. The log
-is the client's and the partner is an AI module only the player hails, but this was not
-checked against the login handle line by line.
+**Measured, not enforced.** In the owner's logs every Establish line with an `AImodule_ATC_`
+partner names the login handle of that same log file (1,934 of 1,934 lines, 464 files, no
+mismatch), so the line is written for the local player's own calls. The code does not check
+the handle (a line naming another handle would still set the hint); given the data that is
+accepted, and the handle is never kept.
 
 ## 3. Checks
 
