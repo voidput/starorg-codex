@@ -42,6 +42,8 @@ updated: 2026-12-20
 - [[plans/specs/telemetry-xeon-port|Live telemetry page: more live info (ship, location, farm, session, long-term stats)]] ([plain](plans/specs/telemetry-xeon-port.md))
 - [[plans/specs/telemetry-display-window|Telemetry display: a second window for the Corsair Xeneon Edge]] ([plain](plans/specs/telemetry-display-window.md))
 - [[plans/specs/telemetry-refinery-atc|Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks]] ([plain](plans/specs/telemetry-refinery-atc.md))
+- [[plans/specs/first-seen-version|Added in: the game version that added a blueprint or mission]] ([plain](plans/specs/first-seen-version.md))
+- [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))
 - [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
 - [[plans/specs/mission-rep-toggles|Mission reputation: per-faction title tag and affinity]] ([plain](plans/specs/mission-rep-toggles.md))
 

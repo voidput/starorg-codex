@@ -1620,7 +1620,7 @@ fn update_user_cfg(
                     .cfg_dir()
                     .join(format!("{}.before.cfg", usercfg::path_hash(&cfg.real)));
                 if !p.exists() {
-                    fsutil::write_atomic(&p, before.as_bytes())?;
+                    fsutil::write_atomic(&p, usercfg::reference_text(before).as_bytes())?;
                 }
                 Some(p)
             } else {

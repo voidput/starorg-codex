@@ -25,6 +25,7 @@
   import BlueprintHead from './BlueprintHead.svelte';
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
+  import AddedChip from './AddedChip.svelte';
   import { earnFor, makerLabel, missionTitle, sourceText, type PlanList } from '@/lib/bpfinder';
   import { missionFacts, oddsText, rowMeta } from '@/lib/bpdetail';
   import { missionSummary, missionWhere, type MissionAward, type MissionEntry } from '@/lib/bpmissions';
@@ -245,7 +246,7 @@
               >
                 <span class={cn('min-w-0 truncate text-[13px] font-semibold', !m.mission.title && 'font-mono text-[12px]')} title={missionTitle(m.mission)}><Hl text={missionTitle(m.mission)} q={ctx.search} /></span>
                 <span class="text-right font-mono text-[10.5px] whitespace-nowrap">{#if m.missing}<span class="text-warning font-semibold">{m.missing} missing</span>{:else}<span class="text-success">all owned</span>{/if}</span>
-                <span class="text-muted-foreground min-w-0 truncate text-[11.5px]">{#if where}<Hl text={where} q={ctx.search} />{:else}System not known{/if}</span>
+                <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11.5px]"><span class="truncate">{#if where}<Hl text={where} q={ctx.search} />{:else}System not known{/if}</span><AddedChip added={m.mission.added} compact class="h-4 px-1.5 text-[10.5px]" /></span>
                 <span class="flex items-center justify-end gap-1.5">
                   {@render meter(m, 'w-8')}
                   <span class="text-muted-foreground font-mono text-[10.5px] whitespace-nowrap">{m.owned} of {m.total} owned</span>
@@ -284,7 +285,9 @@
                 <span class="flex items-center gap-1">{#if st === 'maybe'}<OwnMark state="maybe" />{/if}<AwardBadge tone={tag.tone} label={tag.label} hint={tag.hint} /></span>
                 <span class="text-muted-foreground font-mono text-[10.5px]">{n === null ? 'not known' : `${n} mission${n === 1 ? '' : 's'}`}</span>
               </span>
-              <span class="text-muted-foreground min-w-0 truncate text-[11.5px]">{#if s.via}via <span class="text-foreground/80"><Hl text={s.via} q={ctx.search} /></span>{:else}<Hl text={s.text} q={ctx.search} />{/if}</span>
+              <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11.5px]"
+                ><span class="truncate">{#if s.via}via <span class="text-foreground/80"><Hl text={s.via} q={ctx.search} /></span>{:else}<Hl text={s.text} q={ctx.search} />{/if}</span><AddedChip added={r.added} compact class="h-4 px-1.5 text-[10.5px]" /></span
+              >
             </button>
           {/snippet}
         </VirtualList>

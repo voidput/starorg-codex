@@ -17,6 +17,7 @@
   import BlueprintDetail from './BlueprintDetail.svelte';
   import BlueprintHead from './BlueprintHead.svelte';
   import Hl from './Hl.svelte';
+  import AddedChip from './AddedChip.svelte';
   import OwnerChips from './OwnerChips.svelte';
   import { makerLabel, type FinderPrefs } from '@/lib/bpfinder';
   import { COLUMNS, ariaSort, awardTag, gapReveal, gapTop, gapWindow, missionsOf, ownersOf, shownRoute, sortBy, sortLabel, type FinderCtx } from '@/lib/bpviews';
@@ -211,7 +212,9 @@
               <ChevronRight class={cn('text-muted-foreground size-3.5 shrink-0 transition-transform motion-reduce:transition-none', open && 'text-primary rotate-90')} aria-hidden="true" />
               <span class="grid min-w-0">
                 <span class="truncate font-semibold" title={r.name}><Hl text={r.name} q={ctx.search} /></span>
-                <span class="text-muted-foreground truncate text-[11.5px]">{#if r.manufacturer}<Hl text={makerLabel(r)} q={ctx.search} />{:else}{kindLabel(r.kind)}{/if}</span>
+                <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-[11.5px]"
+                  ><span class="truncate">{#if r.manufacturer}<Hl text={makerLabel(r)} q={ctx.search} />{:else}{kindLabel(r.kind)}{/if}</span><AddedChip added={r.added} compact class="h-4 px-1.5 text-[10.5px]" /></span
+                >
               </span>
             </button>
           </td>

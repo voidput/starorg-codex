@@ -58,6 +58,7 @@
   import SessionsPanel from '@/components/telemetry/SessionsPanel.svelte';
   import SessionPanel from '@/components/telemetry/SessionPanel.svelte';
   import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
+  import ThisPcLine from '@/components/telemetry/ThisPcLine.svelte';
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
@@ -68,6 +69,7 @@
   import { sharingNote } from '@/lib/relay';
   import { TELEMETRY_LOCAL, TELEMETRY_TAB_KEY, lastEventSeq, parseTab, rowsForTab, sectionPlan, tabBadges, type SectionId, type TelemetryTab } from '@/lib/telemetry';
   import { usageHeld as held } from '@/lib/usage';
+  import { perfLineShown } from '@/lib/session';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
   import { api, toContractError } from '@/lib/contract/client';
@@ -154,6 +156,9 @@
   const alertCount = $derived(Array.isArray(telemetryAlerts.recent) ? telemetryAlerts.recent.length : 0);
   const connected = $derived(v.connected);
   const gameContext = $derived(v.gameContext);
+  const perfNow = $derived(v.perfNow);
+  const perfNote = $derived(v.perfNote);
+  const pcItems = $derived(v.pcItems);
   const historySamples = $derived(telemetry.history?.t_ms.length ?? 0);
   const recordOn = $derived(enabled && !!st?.settings.record);
   const recordingCount = $derived(Array.isArray(telemetry.recordings?.items) ? telemetry.recordings.items.length : 0);
@@ -321,6 +326,7 @@
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
           <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} />
         </div>
+        {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}
       {:else if tab === 'actions'}
@@ -331,7 +337,7 @@
         {#if card('missions')}
           <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
             <SessionPanel view={missionsView} loaded={missionsLoaded} />
-            <ServerPanel view={missionsView} log={telemetry.gamelog} stints={sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={missionsAt} />
+            <ServerPanel view={missionsView} log={telemetry.gamelog} stints={sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={missionsAt} perf={perfNow} {perfNote} />
           </div>
         {/if}
         {#if card('gamelog')}

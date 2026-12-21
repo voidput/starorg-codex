@@ -1195,6 +1195,10 @@ fn ts_unions_list_every_variant() {
             ]),
         ),
         (
+            "AddedOrigin",
+            names(&[AddedOrigin::Index, AddedOrigin::Local]),
+        ),
+        (
             "CharacterMode",
             names(&[
                 CharacterMode::Auto,

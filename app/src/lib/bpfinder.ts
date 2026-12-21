@@ -19,18 +19,19 @@
  * has for you) is in `bpmissions.ts`.
  */
 import type { BlueprintEarn, BlueprintFinder, BlueprintKind, BlueprintMission, BlueprintOwner, BlueprintRow } from './contract/types';
+import { addedCmp, addedId, versionCmp } from './addedin.ts';
 
 export type OwnedFilter = 'all' | 'owned' | 'missing';
-export type SortKey = 'name' | 'kind' | 'manufacturer' | 'size' | 'acquired' | 'source' | 'owners' | 'best' | 'missions';
+export type SortKey = 'name' | 'kind' | 'manufacturer' | 'size' | 'acquired' | 'source' | 'owners' | 'best' | 'missions' | 'added';
 export type Scope = 'channel' | 'all';
 /** The Plan view's list: blueprints, or the missions that award them. */
 export type PlanList = 'blueprints' | 'missions';
-export type FacetId = 'kind' | 'type' | 'manufacturer' | 'size' | 'source' | 'character' | 'missing' | 'channel' | 'earn' | 'faction';
+export type FacetId = 'kind' | 'type' | 'manufacturer' | 'size' | 'source' | 'character' | 'missing' | 'channel' | 'earn' | 'faction' | 'added' | 'mission_added';
 
 /** Owner id of the unattributed set (core `finder::UNATTRIBUTED`; also in mock-finder.ts). */
 export const UNATTRIBUTED = 'unattributed';
 
-export const FACETS: FacetId[] = ['kind', 'type', 'manufacturer', 'size', 'source', 'character', 'missing', 'channel', 'earn', 'faction'];
+export const FACETS: FacetId[] = ['kind', 'type', 'manufacturer', 'size', 'source', 'character', 'missing', 'channel', 'earn', 'faction', 'added', 'mission_added'];
 
 export interface FinderPrefs {
   scope: Scope;
@@ -49,6 +50,10 @@ export interface FinderPrefs {
   earn: string[];
   /** Reputation factions of its missions (faction records; `none` = a mission paying none). */
   faction: string[];
+  /** "New in": the game versions the blueprint was added in (`5.0`; never an "or earlier" one). */
+  added: string[];
+  /** "Mission new in": game versions one of its missions was added in (the Plan's Missions list keeps only those missions). */
+  mission_added: string[];
   sort: SortKey;
   desc: boolean;
   /** The Plan view's list. */
@@ -69,6 +74,8 @@ export const DEFAULT_PREFS: FinderPrefs = {
   channel: [],
   earn: [],
   faction: [],
+  added: [],
+  mission_added: [],
   sort: 'name',
   desc: false,
   plan: 'blueprints',
@@ -89,10 +96,11 @@ export const SORTS: { id: SortKey; label: string }[] = [
   { id: 'size', label: 'Size / grade' },
   { id: 'acquired', label: 'Acquired' },
   { id: 'source', label: 'Source' },
+  { id: 'added', label: 'Added in' },
 ];
 
 /** Sorts whose first click lists the most first (most owners, newest acquired). */
-export const firstDesc = (k: SortKey) => k === 'owners' || k === 'acquired';
+export const firstDesc = (k: SortKey) => k === 'owners' || k === 'acquired' || k === 'added';
 
 export const KINDS: { id: BlueprintKind; label: string }[] = [
   { id: 'ship-component', label: 'Ship component' },
@@ -228,6 +236,8 @@ export function parsePrefs(raw: string | null): FinderPrefs {
     channel: strings(o.channel),
     earn: strings(o.earn).filter((x) => EARNS.some((e) => e.id === x)),
     faction: strings(o.faction),
+    added: strings(o.added),
+    mission_added: strings(o.mission_added),
     sort: oneOf(o.sort, SORTS.map((s) => s.id), d.sort),
     desc: o.desc === true,
     // An older stored `group` is ignored.
@@ -361,6 +371,8 @@ interface Eval {
   owners: Set<string>;
   earn: BlueprintEarn[] | null;
   factions: Set<string>;
+  /** "Mission new in" versions of its missions on the channels in view. */
+  missionNew: Set<string>;
   byChars: BlueprintOwner[];
   pass: Record<FacetId, boolean>;
   ownedOk: boolean;
@@ -387,6 +399,7 @@ function evaluate(data: BlueprintFinder, p: FinderPrefs, s: ReturnType<typeof sc
   const inChan = r.channels.some((c) => chans.has(c)) || own.length > 0;
   const owners = new Set(own.map((o) => o.character));
   const factions = new Set((earn ?? []).flatMap((e) => factionIds(missionOf(data, e))));
+  const missionNew = new Set((earn ?? []).map((e) => addedId(missionOf(data, e)?.added)).filter((v): v is string => v !== null));
   const pass: Record<FacetId, boolean> = {
     kind: !p.kind.length || p.kind.includes(r.kind),
     type: !p.type.length || (r.type_label !== null && p.type.includes(r.type_label)),
@@ -400,10 +413,12 @@ function evaluate(data: BlueprintFinder, p: FinderPrefs, s: ReturnType<typeof sc
     channel: !picked.size || inChan,
     earn: !p.earn.length || p.earn.includes(earnId(earn)),
     faction: !p.faction.length || [...factions].some((g) => p.faction.includes(g)),
+    added: !p.added.length || p.added.includes(addedId(r.added) ?? ''),
+    mission_added: !p.mission_added.length || p.mission_added.some((v) => missionNew.has(v)),
   };
   // Maybe owned counts as not owned.
   const ownedOk = p.owned === 'all' || (p.owned === 'owned' ? ownedAny : !ownedAny);
-  return { r, score, own, owners, earn, factions, byChars, pass, ownedOk, ownedAny };
+  return { r, score, own, owners, earn, factions, missionNew, byChars, pass, ownedOk, ownedAny };
 }
 
 const passAll = (e: Eval, except?: FacetId) => FACETS.every((f) => f === except || e.pass[f]);
@@ -480,6 +495,10 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
       else if (f === 'source') for (const s of new Set(e.byChars.flatMap((o) => o.sources.map(sourceId)))) bump(f, s);
       else if (f === 'earn') bump(f, earnId(e.earn));
       else if (f === 'faction') for (const g of e.factions) bump(f, g);
+      else if (f === 'added') {
+        const v = addedId(r.added);
+        if (v) bump(f, v);
+      } else if (f === 'mission_added') for (const v of e.missionNew) bump(f, v);
 
     }
   }
@@ -509,6 +528,8 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
       }
       return id;
     },
+    added: (id) => id,
+    mission_added: (id) => id,
   };
   const order: Record<FacetId, (a: FacetValue, b: FacetValue) => number> = {
     kind: (a, b) => (KIND_RANK.get(a.id as BlueprintKind) ?? 99) - (KIND_RANK.get(b.id as BlueprintKind) ?? 99),
@@ -521,6 +542,9 @@ export function query(data: BlueprintFinder, p: FinderPrefs, ctx: ViewCtx): Find
     channel: (a, b) => ctx.channels.indexOf(a.id) - ctx.channels.indexOf(b.id),
     earn: (a, b) => rank(EARNS.map((x) => x.id), a.id) - rank(EARNS.map((x) => x.id), b.id),
     faction: (a, b) => (a.id === 'none' ? 1 : 0) - (b.id === 'none' ? 1 : 0) || b.count - a.count || cmp(a.label, b.label),
+    // Newest first.
+    added: (a, b) => versionCmp(b.id, a.id),
+    mission_added: (a, b) => versionCmp(b.id, a.id),
   };
   const facets = {} as Record<FacetId, FacetValue[]>;
   for (const f of FACETS) {
@@ -586,6 +610,8 @@ function sortRows<E extends Sortable>(list: E[], p: FinderPrefs, searching: bool
     best: (a, b) => nulls(a.earn === null ? null : earnScore(a.earn), b.earn === null ? null : earnScore(b.earn), (x, y) => y - x) || name(a, b),
     // Most missions first.
     missions: (a, b) => nulls(missionCount(a.earn), missionCount(b.earn), (x, y) => y - x) || name(a, b),
+    // Oldest first (desc, its first click: newest first); not known last in both directions.
+    added: (a, b) => nulls(a.r.added ?? null, b.r.added ?? null, addedCmp) || name(a, b),
   };
   const f = by[p.sort];
   // While searching, the blueprint's own text first, then mission-title hits, then fuzzy ones.

@@ -2760,7 +2760,10 @@ impl Backend for MockBackend {
                 unreadable: 0,
             });
         }
-        Ok(super::finder::contract(finder::build(&inputs)))
+        Ok(super::finder::contract(
+            finder::build(&inputs),
+            &super::mock_finder::first_seen(),
+        ))
     }
 
     fn import_smart_citizen(&self, req: ImportRequest) -> CmdResult<ImportReport> {

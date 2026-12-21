@@ -19,6 +19,7 @@ Release and Windows
 
 Apply, hooks and blueprints
 
+- [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
 - [ ] Owner: replace the Smart Citizen block in the real `sc-prelaunch.sh` with `hook install` (agents never edit the real prefix) ([#11](https://github.com/voidput/starorg-codex/issues/11))
 
@@ -61,6 +62,10 @@ Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-wind
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
 - [ ] Owner: confirm in game the refinery toast, the plural notice (UNVERIFIED) and the ATC hint at a few landing zones ([#106](https://github.com/voidput/starorg-codex/pull/106))
+
+Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-displayinfo]] ([plain](../specs/telemetry-displayinfo.md))
+
+- [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
 
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 

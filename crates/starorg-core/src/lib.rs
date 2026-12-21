@@ -16,6 +16,7 @@ pub mod config;
 pub mod dev;
 pub mod discovery;
 pub mod enhance;
+pub mod first_seen;
 pub mod fleet;
 pub mod fsutil;
 pub mod groups;

@@ -107,6 +107,10 @@ pub struct Mission {
     /// order: gains (guilds first), then losses with rival factions; a faction's affinity
     /// right after its standing.
     pub rep_changes: Vec<RepChange>,
+    /// Their contract ids (for when they were added, spec first-seen-version). They never make
+    /// two missions different: the same mission on two channels joins its ids.
+    #[serde(skip)]
+    pub contract_ids: Ids,
 }
 
 /// One faction's reputation change on a mission's success, over its contracts.
@@ -120,6 +124,45 @@ pub struct RepChange {
     pub amount: String,
     /// The affinity scope (spec mission-rep-toggles); `false`: the faction's standing.
     pub affinity: bool,
+}
+
+/// Ids that ride along with a value without taking part in its comparisons, order or hash.
+#[derive(Debug, Clone, Default)]
+pub struct Ids(pub Vec<String>);
+
+impl PartialEq for Ids {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Ids {}
+
+impl PartialOrd for Ids {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ids {
+    fn cmp(&self, _: &Self) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+    }
+}
+
+impl std::hash::Hash for Ids {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
+impl Ids {
+    /// Add the ids `other` has and this one lacks.
+    fn join(&mut self, other: &Ids) {
+        for id in &other.0 {
+            if !self.0.contains(id) {
+                self.0.push(id.clone());
+            }
+        }
+    }
 }
 
 /// How sure one blueprint is from one mission.
@@ -706,6 +749,11 @@ pub fn earn_index(gd: &GameData, stock: &StockIni) -> Option<HashMap<String, Vec
             kinds,
             requires,
             contracts: group.len() as u32,
+            contract_ids: Ids(group
+                .iter()
+                .filter(|c| !c.id.is_empty())
+                .map(|c| c.id.to_ascii_lowercase())
+                .collect()),
             rep_changes,
         };
         for (bp, in_pools) in held {
@@ -882,6 +930,7 @@ struct MissionTable {
 impl MissionTable {
     fn intern(&mut self, m: &Mission) -> u32 {
         if let Some(&i) = self.index.get(m) {
+            self.list[i as usize].contract_ids.join(&m.contract_ids);
             return i;
         }
         let i = self.list.len() as u32;

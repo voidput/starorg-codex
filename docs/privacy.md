@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Privacy policy
@@ -26,6 +26,12 @@ no crash upload and no account of its own.**
   extraction folders, live telemetry schemas, recordings, session history and mission history
   (experimental, below) and `global.ini` backups
   (gzip-compressed; 5 per channel plus the newest of each of the last 3 game builds). The cache folder is capped (1 GB by default).
+- "Added in" on the Blueprints page: each time the app reads a game build's data it notes, in
+  `first-seen-local.json` in its data folder, the builds it read (build number, game version
+  and channel name such as LIVE or PTU) and the oldest of them in which this install saw each
+  blueprint and contract id (the builds of its first run count only as "that build or
+  earlier"). It holds game record ids, build numbers and channel names, nothing about you or
+  your characters, and is never sent anywhere. Delete it to start over.
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
 - The relay's join link (`starorg-codex://`): the installers register it, and this version
@@ -61,7 +67,7 @@ switch them on):
 
 | Setting | What is sent, to whom |
 |---|---|
-| Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build (Settings -> Game, **on** by default) | Only when the app reads game data it has not cached yet (**Read game data**, or a screen that needs a dataset), or, once per app start and in the background, game data it downloaded from there before (one request for the build's tag, `git/ref/tags/<build>`, to see whether that build was published again; only when it was do the requests below follow): `api.github.com` is asked whether the public repo `voidput/sc-gamedata-dumps` has a release for the exact game build you have installed (the request names the game build number, e.g. `4.10.201.48085`, and nothing else about you), then for that tag's commit, its revision tag (e.g. `4.10.201.48085-r3`) and file list, and `raw.githubusercontent.com` for the data files the app can use. These are public files; the requests send only the app name and version as the user agent: no account, token, install id, file path or anything about you or your game. The repository is first checked by its GitHub id (a renamed repository, or another one under its name, is refused) and no redirect is followed. Each file is checked by checksum and shape before it is used; no match, a failed check or no network and the data is read from `Data.p4k` on this computer as before. The game text (`global.ini`) is always read from `Data.p4k`. Turn the switch off (stored as `[data] prebuilt_dumps = false` in `config.toml`) to never make these requests; datasets downloaded before are then read from `Data.p4k` again. The command-line tool and the MCP server never make these requests. The app shows a one-time notice about this after the first Read game data. |
+| Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your game build (Settings -> Game, **on** by default) | Only when the app reads game data it has not cached yet (**Read game data**, or a screen that needs a dataset), or, once per app start and in the background, game data it downloaded from there before (one request for the build's tag, `git/ref/tags/<build>`, to see whether that build was published again; only when it was do the requests below follow): `api.github.com` is asked whether the public repo `voidput/sc-gamedata-dumps` has a release for the exact game build you have installed (the request names the game build number, e.g. `4.10.201.48085`, and nothing else about you), then for that tag's commit, its revision tag (e.g. `4.10.201.48085-r3`) and file list, and `raw.githubusercontent.com` for the data files the app can use. These are public files; the requests send only the app name and version as the user agent: no account, token, install id, file path or anything about you or your game. The repository is first checked by its GitHub id (a renamed repository, or another one under its name, is refused) and no redirect is followed. Each file is checked by checksum and shape before it is used; no match, a failed check or no network and the data is read from `Data.p4k` on this computer as before. The game text (`global.ini`) is always read from `Data.p4k`. The same switch also covers one more file, for "Added in" on the Blueprints page: `first-seen.json` (which game version added each blueprint and contract), asked of `raw.githubusercontent.com` from the same repository's `main` branch after the same id check, when the Blueprints page opens and the last try is more than a day old (an hour after a failed try; at once only if the stored copy was deleted), in the background; while it runs the page asks the app (not the network) again every few seconds so the new copy shows. That request names only the repository and the file, with the same user agent: nothing about you, your game build or your blueprints. The file is checked (its schema, size and shape) and the last good copy is kept for offline use. Turn the switch off (stored as `[data] prebuilt_dumps = false` in `config.toml`) to never make these requests; datasets downloaded before are then read from `Data.p4k` again, and "Added in" uses only the app's own record (above). The command-line tool and the MCP server never make these requests. The app shows a one-time notice about this after the first Read game data. |
 | Download text fixes from patch repositories (Settings -> Online and privacy, **on** by default) | Text fixes from public GitHub repositories of patch files. Per repository and check: `api.github.com` is asked for the repository's public record (its id and name) and its newest commit; only when that commit is new, for two folder listings (the root and `patches/`), and `raw.githubusercontent.com` for the patch files (`patch-repo.toml` and `patches/*.patch.toml`, nothing else in the repository). When: at app start (in the background; not on the first run, where the setup wizard names the switch), when you open Patches, on **Check now**, on **Fetch** in the Add repository dialog or **Review** of a repository added from the command line, and when you switch a repository on; the automatic checks at most every 6 hours per repository (30 minutes after a failed one); none at all, Check now included, while GitHub's request limit is used up. The requests name only the repository (and, for files, the commit and the file's path) and send only the app name and version as the user agent: no token, no account, no install id and nothing about you or your game. The host is always GitHub, also for a repository you add. Until you add one, the official repository (`voidput/starorg-codex-patches`) is the only one asked; the app shows a one-time notice before its first check after an update. Downloaded files are checked by hash and size and kept in `<data>/patch-repos/`; they hold text only (no code, no game data edits). No redirect is followed. Turn the switch off (stored as `[patch_repos] download = false` in `config.toml`) to never make these requests; patches already downloaded keep applying. A repository's own switch (Patches screen) stops requests for that one only. The command-line tool and the MCP server never make these requests. |
 | Check for updates (not in the Microsoft Store version) | One request to `api.github.com` for the list of releases, at most once a day plus when you press Check now. It sends only the app name and version as its user agent: no account, token or install id. Installing an update downloads the release files from `github.com`. |
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> Online and privacy -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
@@ -183,14 +189,24 @@ PC. Nothing leaves this PC."
   saves each live stream, 4 frames a second, as a JSONL file in the app's data folder
   (`telemetry/recordings/` under `%APPDATA%\StarOrg Tools\Codex\data\` or
   `~/.local/share/starorg-codex/`). A file holds what the game sent in those frames: your
-  in-game state (vitals, ship, position), the channel and the build's schema name; no account,
-  no address. At most 20 files and 256 MB in all (64 MB each); the oldest go first. Settings ->
+  in-game state (vitals, ship, position), the channel and the build's schema name, and, with
+  the displayinfo line active, the game's debug values (your fps, frame and GPU time and the
+  raw shard id); no account, no address. At most 20 files and 256 MB in all (64 MB each); the oldest go first. Settings ->
   Storage and help counts them, the Live telemetry screen lists, replays and deletes them, and turning
   the switch off ends a recording at once. They never leave the computer: share one only if you
   mean to.
-- Turning it on writes one line to the chosen channel's `USER.cfg`
-  (`server.game.telemetry.enabled = 1`; a second one only with "Metrics + actions" chosen) and
-  saves the switches in `config.toml`. Only that one channel carries the lines: picking another
+- Turning it on writes two lines to the chosen channel's `USER.cfg`
+  (`server.game.telemetry.enabled = 1` and `server.game.telemetry.debug.displayinfo = 1`, which
+  adds your own fps, frame and GPU time and shard to the frames; a third one,
+  `server.game.telemetry.trigger.actions.enabled = 1`, only with "Metrics + actions" chosen) and
+  saves the switches in `config.toml`. It writes them only when you change something in
+  Settings, never a passphrase line. The passphrase the game saved is read to talk to the game's
+  local service and goes nowhere else (never logged). The first time the app changes a
+  `USER.cfg` it keeps a reference copy of the file as it was (`data/cfg/<hash>.before.cfg`, it
+  stays after you turn this off); a passphrase line in it is replaced by a comment, so the copy
+  never holds the passphrase. The frame's shard id is shown, not stored by the app itself; it
+  is in a recording's frames when Record sessions is on, and the localhost bridge serves it.
+  Only that one channel carries the lines: picking another
   channel, or going back to "Metrics", takes them out of the others. Turning it off
   takes them out everywhere. The app never sets the launcher's environment variables; it shows
   you how.

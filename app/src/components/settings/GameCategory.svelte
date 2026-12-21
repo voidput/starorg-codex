@@ -124,6 +124,7 @@
         {#snippet details()}
           <p>On by default. When the exact build you have installed is published, the datasets the app can use are downloaded from github.com instead of being read from Data.p4k, each checked by checksum and shape.</p>
           <p>The request names your game build number; it sends nothing about you. No match, a failed check or no network: read from Data.p4k as before. Off: data downloaded before is read from Data.p4k again.</p>
+          <p>The same switch fetches the published first-seen index (which game version added each blueprint and mission, for "Added in" on Blueprints) about once a day (an hour after a failed try), in the background; that request names only the file. Off: "Added in" uses only the builds this app has read on this PC.</p>
           <p>Activity says per step what was downloaded and what was read on this PC.</p>
         {/snippet}
       </SwitchRow>

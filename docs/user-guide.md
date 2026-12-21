@@ -384,8 +384,8 @@ each layer comes from.
   (*Guaranteed*, *From a pool*, *By chance*, *No known mission*), each with its count; **Sort**
   (Blueprint, Type, Owned by, Best way to get it, Missions, Maker, Size / grade, ...) and its
   direction (Owned by and Acquired start with the most and the newest); **More filters** for
-  type, maker, size, source, character, missing for, channel (with All channels) and
-  reputation. **Clear filters** clears them (not the mode, the search or the Ownership pick).
+  type, maker, size, source, character, missing for, channel (with All channels),
+  reputation, **New in** and **Mission new in** (below). **Clear filters** clears them (not the mode, the search or the Ownership pick).
   Mode, search, filters, sort and the Plan's list are remembered per channel.
 - **Owned by one, missing for another:** **Owned** with a character picked lists what that
   character owns; add yourself under **Missing for** (More filters) and only what you lack
@@ -441,6 +441,25 @@ each layer comes from.
   until a build's contracts have been read (a local read of the game data) its missions are
   *not known*. **Who owns it** lists the characters (source and since when). In All channels
   every build's missions are listed, each with its channel when not every build has it.
+- **Added in:** a blueprint or mission that a game version added carries a small chip,
+  *Added in 5.0* (*· PTU* while it is on no LIVE build yet, *· removed* once a later build
+  dropped it). What was already in the oldest build known gets no chip in the lists and a
+  muted *4.10 or earlier* in its detail, never "added in" that build. In lists and tiles the chip
+  is short: a dashed outline means PTU only, a struck-through label means removed. The detail
+  spells it out: the first build it was seen in, the first LIVE build (when the builds say so),
+  whether earlier builds were published at all, and where it comes from. A mission's date is
+  its oldest contract's (on LIVE when any of its contracts is, removed only when all are), shown
+  as **Added** among its facts with its first build. **More filters -> New in** keeps the
+  blueprints one game version added; **Mission new in** keeps the blueprints a mission that
+  version added awards, and in the Plan's **Missions** list only those missions (newest
+  versions first in both). The **Added in** sort lists the newest blueprints first (unknown ones
+  last). The data comes from a published index of the game builds (with Settings -> Game ->
+  **Download prebuilt game data** on, refreshed about once a day in the background; the first
+  download shows on the open page within seconds of landing) and, for builds newer than the
+  index or with that switch off, from the builds this app has read on this computer: the builds
+  of its first run (every channel) only count as "or earlier", and builds are compared by
+  version, so reading an older build later never makes something "new". Something neither
+  knows shows no chip. Only these views show it: the game's own text is not changed.
 - **Ownership sources** (the **…** menu; the section below the finder stays open or closed as
   you left it) holds the character for [Owned] tags, Fix owned blueprints, StarOrg Tools and
   Markers in game.
@@ -839,12 +858,18 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
 
 **Turning it on** (Settings -> Advanced -> Experimental -> Live telemetry):
 
-1. Choose **Metrics** (or **Metrics + actions**) under **Live telemetry** for a 5.0 channel. The app adds one line to that channel's
-   `USER.cfg`, `server.game.telemetry.enabled = 1`, and keeps every other line as it is. If
-   the file already has another value there (`= 0`), it asks before replacing it; your line
-   comes back when you choose **Off**. Choosing Off takes the line out again (unless you changed
-   it since), the same way the language line works. Only one channel carries the lines: picking
-   another **Channel** moves them there and takes them out of the one before.
+1. Choose **Metrics** (or **Metrics + actions**) under **Live telemetry** for a 5.0 channel. The app adds two lines to that channel's
+   `USER.cfg`, `server.game.telemetry.enabled = 1` and
+   `server.game.telemetry.debug.displayinfo = 1` (the second adds your own fps, frame time,
+   GPU time and shard to the game's frames), and keeps every other line as it is. If the file
+   already has another value for the first line (`= 0`), it asks before replacing it; your line
+   comes back when you choose **Off**. Your own value for the displayinfo line is never
+   replaced. Choosing Off takes the lines out again (unless you changed them since), the same
+   way the language line works. Only one channel carries the lines: picking another
+   **Channel** moves them there and takes them out of the one before. USER.cfg is only changed
+   when you change something here; the game reads it at start, so restart the game after a
+   change. Turned on before the app wrote the displayinfo line? Settings shows it as
+   **Not there** with **Add it**. The app never writes a passphrase line.
 2. **Port**: the port the game should use (default 50051, 1024 to 65535).
 3. **Launcher setup**: the game also reads two environment variables from the RSI Launcher,
    `GRPC_CLIENT_SERVER_ENABLED=1` and `GRPC_CLIENT_SERVER_PORT=<port>`. The app never changes
@@ -881,7 +906,8 @@ In a seat that does not get the pilot's instruments it reads speed and quantum f
 Each tab lists its own **Not active** rows. What the panels show:
 
 - the **Cockpit**, always there. Before the first frame it says what it waits for, with
-  three steps: the **USER.cfg line** (with **Open Settings** when it is missing), **Game
+  three steps: the **USER.cfg line** (with **Open Settings** when it is missing, or while
+  waiting for the game when only the optional displayinfo line is), **Game
   running** and **Spawned**. On foot it shows a warning band, health and oxygen large, heart
   rate, body temperature and gravity, and where you are (with Game.log events on). Away from
   the PU (the game closed, the main menu or a loading screen) it says so, for how long, the
@@ -939,13 +965,20 @@ the layout of the game's service from that channel's `Bin64/StarCitizen.exe` (a 
 and keeps it in the cache folder (Settings -> Storage and help, *Live telemetry schemas*); nothing of
 the game is shipped with the app.
 
-**Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a second line,
+**This PC** (Session tab, Server card; with Game.log events or Missions off, one line on the
+Now tab instead): with the displayinfo line in `USER.cfg` and the game restarted, your own fps,
+frame time and GPU time, and the shard when Game.log events are off.
+These values are not yet confirmed against a real game frame; each shows only when the game
+sends it. When frames come without them, the card says whether the game still needs a restart
+or the line is missing.
+
+**Game actions**: the Live telemetry choice is **Off**, **Metrics** (read only) or **Metrics + actions**. Metrics + actions adds a third line,
 `server.game.telemetry.trigger.actions.enabled = 1`, and lets the Actions panel press inputs
 in the game for you: only the ones the game itself lists as triggerable (lights, landing
 gear, shield power, ping...), with **Hold** for the holdable ones. A press is sent at
 once; self destruct, eject, emergency exit and power off ask every time. The app
 also refuses a second press of the same action within a second. With **Metrics** only, the list is
-shown but every button is disabled, and the second line is taken out of every channel's
+shown but every button is disabled, and that line is taken out of every channel's
 `USER.cfg`.
 
 **Record sessions and replay**: a switch of its own under Settings -> Advanced -> Experimental -> Live

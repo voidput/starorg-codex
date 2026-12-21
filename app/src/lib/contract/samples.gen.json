@@ -959,6 +959,7 @@
     "size": null
   },
   "blueprint_finder": {
+    "added_refreshing": false,
     "channels": [
       {
         "catalog": 39,
@@ -1024,6 +1025,7 @@
     ],
     "missions": [
       {
+        "added": null,
         "contracts": 1,
         "factions": [],
         "generator": "SYN_MockGenerator",
@@ -1036,6 +1038,16 @@
         "title": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "4.10.100.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "contracts": 2,
         "factions": [
           "factionreputation_guild_synthetic_mercenary",
@@ -1082,6 +1094,16 @@
         "title": "Eliminate the Sample Warlord"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.1.120.4",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": true,
+          "removed": null,
+          "version": "5.1"
+        },
         "contracts": 1,
         "factions": [],
         "generator": "SYN_MockGenerator",
@@ -1094,6 +1116,16 @@
         "title": "Prototype Trial Run"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.111.3",
+          "earlier": "5.0.110.2",
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "contracts": 1,
         "factions": [
           "factionreputation_unlawful_test_cds"
@@ -1120,6 +1152,16 @@
         "title": "Recover the Cargo near [Location]"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "4.10.100.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "contracts": 2,
         "factions": [],
         "generator": "SYN_MockGenerator",
@@ -1134,6 +1176,16 @@
     ],
     "rows": [
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.1.120.4",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": true,
+          "removed": null,
+          "version": "5.1"
+        },
         "candidates": [],
         "channels": [
           "PTU"
@@ -1179,6 +1231,16 @@
         "type_label": "Shield"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1216,6 +1278,16 @@
         "type_label": "Arms"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1253,6 +1325,16 @@
         "type_label": "Legs"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1277,6 +1359,16 @@
         "type_label": "Backpack"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1301,6 +1393,16 @@
         "type_label": "Laser ammo"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "4.10.100.1",
+          "earlier": null,
+          "live": "4.10.100.1",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": "5.1.120.4",
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -1323,6 +1425,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1360,6 +1472,16 @@
         "type_label": "Ballistic gatling"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1405,6 +1527,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1442,6 +1574,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1466,6 +1608,16 @@
         "type_label": "Ballistic mass driver"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1490,6 +1642,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1514,6 +1676,16 @@
         "type_label": "Mining laser"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1538,6 +1710,16 @@
         "type_label": "Power plant"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1562,6 +1744,16 @@
         "type_label": "Power plant"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1610,6 +1802,16 @@
         "type_label": "Shield"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1634,6 +1836,16 @@
         "type_label": "Shield"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1658,6 +1870,16 @@
         "type_label": "Shotgun"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1682,6 +1904,16 @@
         "type_label": "SMG"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1717,6 +1949,16 @@
         "type_label": "Undersuit"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1752,6 +1994,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1787,6 +2039,7 @@
         "type_label": "Helmet"
       },
       {
+        "added": null,
         "candidates": [
           "00000000-0000-4000-8000-0000000000d6",
           "00000000-0000-4000-8000-0000000000d7"
@@ -1822,6 +2075,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1857,6 +2120,16 @@
         "type_label": "Torso"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.111.3",
+          "earlier": null,
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1905,6 +2178,16 @@
         "type_label": "Laser cannon"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1929,6 +2212,16 @@
         "type_label": "Cooler"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -1964,6 +2257,16 @@
         "type_label": "Cooler"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.110.2",
+          "earlier": null,
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2001,6 +2304,16 @@
         "type_label": "Cooler"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2036,6 +2349,16 @@
         "type_label": "Laser repeater"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.2.130.5",
+          "earlier": null,
+          "live": null,
+          "origin": "local",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.2"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2113,6 +2436,16 @@
         "type_label": "Rifle"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.110.2",
+          "earlier": null,
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2162,6 +2495,16 @@
         "type_label": "Rifle"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2186,6 +2529,16 @@
         "type_label": "Arms"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2210,6 +2563,16 @@
         "type_label": "Torso"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2247,6 +2610,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2271,6 +2644,16 @@
         "type_label": "Legs"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2295,6 +2678,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2330,6 +2723,16 @@
         "type_label": "Pistol"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2354,6 +2757,16 @@
         "type_label": "Quantum drive"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2378,6 +2791,16 @@
         "type_label": "Radar"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2402,6 +2825,16 @@
         "type_label": "Ballistic ammo"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2437,6 +2870,16 @@
         "type_label": "Laser scattergun"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE",
@@ -2476,6 +2919,7 @@
     ]
   },
   "blueprint_finder_live": {
+    "added_refreshing": false,
     "channels": [
       {
         "catalog": 39,
@@ -2521,6 +2965,7 @@
     ],
     "missions": [
       {
+        "added": null,
         "contracts": 1,
         "factions": [],
         "generator": "SYN_MockGenerator",
@@ -2533,6 +2978,16 @@
         "title": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "4.10.100.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "contracts": 2,
         "factions": [
           "factionreputation_guild_synthetic_mercenary",
@@ -2579,6 +3034,16 @@
         "title": "Eliminate the Sample Warlord"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.111.3",
+          "earlier": "5.0.110.2",
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "contracts": 1,
         "factions": [
           "factionreputation_unlawful_test_cds"
@@ -2605,6 +3070,16 @@
         "title": "Recover the Cargo near [Location]"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "4.10.100.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "contracts": 2,
         "factions": [],
         "generator": "SYN_MockGenerator",
@@ -2619,6 +3094,16 @@
     ],
     "rows": [
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2653,6 +3138,16 @@
         "type_label": "Arms"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2687,6 +3182,16 @@
         "type_label": "Legs"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2709,6 +3214,16 @@
         "type_label": "Backpack"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2731,6 +3246,16 @@
         "type_label": "Laser ammo"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "4.10.100.1",
+          "earlier": null,
+          "live": "4.10.100.1",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": "5.1.120.4",
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2753,6 +3278,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2787,6 +3322,16 @@
         "type_label": "Ballistic gatling"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2820,6 +3365,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2854,6 +3409,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2876,6 +3441,16 @@
         "type_label": "Ballistic mass driver"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2898,6 +3473,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2920,6 +3505,16 @@
         "type_label": "Mining laser"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2942,6 +3537,16 @@
         "type_label": "Power plant"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -2964,6 +3569,16 @@
         "type_label": "Power plant"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3009,6 +3624,16 @@
         "type_label": "Shield"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3031,6 +3656,16 @@
         "type_label": "Shield"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3053,6 +3688,16 @@
         "type_label": "Shotgun"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3075,6 +3720,16 @@
         "type_label": "SMG"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3108,6 +3763,16 @@
         "type_label": "Undersuit"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3141,6 +3806,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3174,6 +3849,7 @@
         "type_label": "Helmet"
       },
       {
+        "added": null,
         "candidates": [
           "00000000-0000-4000-8000-0000000000d6",
           "00000000-0000-4000-8000-0000000000d7"
@@ -3208,6 +3884,16 @@
         "type_label": "Helmet"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3241,6 +3927,16 @@
         "type_label": "Torso"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.111.3",
+          "earlier": null,
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3286,6 +3982,16 @@
         "type_label": "Laser cannon"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3308,6 +4014,16 @@
         "type_label": "Cooler"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3341,6 +4057,16 @@
         "type_label": "Cooler"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.110.2",
+          "earlier": null,
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3375,6 +4101,16 @@
         "type_label": "Cooler"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3397,6 +4133,16 @@
         "type_label": "Laser repeater"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.2.130.5",
+          "earlier": null,
+          "live": null,
+          "origin": "local",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.2"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3440,6 +4186,16 @@
         "type_label": "Rifle"
       },
       {
+        "added": {
+          "at_or_before": false,
+          "build": "5.0.110.2",
+          "earlier": null,
+          "live": "5.0.111.3",
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "5.0"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3485,6 +4241,16 @@
         "type_label": "Rifle"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3507,6 +4273,16 @@
         "type_label": "Arms"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3529,6 +4305,16 @@
         "type_label": "Torso"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3563,6 +4349,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3585,6 +4381,16 @@
         "type_label": "Legs"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3607,6 +4413,16 @@
         "type_label": null
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3640,6 +4456,16 @@
         "type_label": "Pistol"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3662,6 +4488,16 @@
         "type_label": "Quantum drive"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3684,6 +4520,16 @@
         "type_label": "Radar"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3706,6 +4552,16 @@
         "type_label": "Ballistic ammo"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -3739,6 +4595,16 @@
         "type_label": "Laser scattergun"
       },
       {
+        "added": {
+          "at_or_before": true,
+          "build": "1.0.10.1",
+          "earlier": null,
+          "live": null,
+          "origin": "index",
+          "ptu_only": false,
+          "removed": null,
+          "version": "4.10"
+        },
         "candidates": [],
         "channels": [
           "LIVE"
@@ -32907,10 +33773,20 @@
     }
   },
   "telemetry_configure": {
+    "displayinfo_line": {
+      "line": "server.game.telemetry.debug.displayinfo = 1",
+      "outcome": "written",
+      "value": null
+    },
     "status": {
       "channels": [
         {
           "channel": "LIVE",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "missing",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "4.10.0",
           "install": "inst-7f3a",
@@ -32930,6 +33806,11 @@
         },
         {
           "channel": "HOTFIX",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "missing",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "4.10.0",
           "install": "inst-7f3a",
@@ -32949,6 +33830,11 @@
         },
         {
           "channel": "PTU",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "set",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "5.0.0",
           "install": "inst-7f3a",
@@ -32968,6 +33854,11 @@
         },
         {
           "channel": "LIVE",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "missing",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "4.9.1",
           "install": "inst-c21e",
@@ -34572,13 +35463,17 @@
         },
         "game": {
           "debug": {
+            "fps": 61.129284,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.25,
             "network": {
               "packet_loss_percent": 0.2,
               "ping_ms": 48.0
             },
             "server": {
               "fps": 28.5
-            }
+            },
+            "shard_id": "mock_use1b_0_001"
           }
         },
         "vehicle": {
@@ -34743,6 +35638,13 @@
           "locomotion": "seated",
           "operator_mode": "flight",
           "seat": "Pilot"
+        },
+        "perf": {
+          "fps": 61.1,
+          "frame_time_ms": 16.5,
+          "gpu_ms": 11.3,
+          "shard_id": "mock_use1b_0_001",
+          "shard_short": "USE1B · 001"
         },
         "place": {
           "armistice": false,
@@ -34937,13 +35839,17 @@
         },
         "game": {
           "debug": {
+            "fps": 61.129284,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.25,
             "network": {
               "packet_loss_percent": 0.2,
               "ping_ms": 48.0
             },
             "server": {
               "fps": 28.5
-            }
+            },
+            "shard_id": "mock_use1b_0_001"
           }
         },
         "vehicle": {
@@ -35108,6 +36014,13 @@
           "locomotion": "seated",
           "operator_mode": "flight",
           "seat": "Pilot"
+        },
+        "perf": {
+          "fps": 61.1,
+          "frame_time_ms": 16.5,
+          "gpu_ms": 11.3,
+          "shard_id": "mock_use1b_0_001",
+          "shard_short": "USE1B · 001"
         },
         "place": {
           "armistice": false,
@@ -37056,6 +37969,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37075,6 +37993,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37094,6 +38017,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37113,6 +38041,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37217,6 +38150,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37236,6 +38174,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37255,6 +38198,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37274,6 +38222,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37340,6 +38293,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37359,6 +38317,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37378,6 +38341,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37397,6 +38365,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37556,6 +38529,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37575,6 +38553,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37594,6 +38577,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37613,6 +38601,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37678,6 +38671,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37697,6 +38695,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37716,6 +38719,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37735,6 +38743,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37793,6 +38806,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37812,6 +38830,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37831,6 +38854,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37850,6 +38878,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",

@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * A blueprint's heading in the Plan pane and the Collection slide-over: name, whether it is
-   * owned (the one Owned / Maybe / Not owned badge), what it is and its record. The Table's
+   * owned (the one Owned / Maybe / Not owned badge), when it was added to the game (with the
+   * details as text, so they need no tooltip), what it is and its record. The Table's
    * expanded row shows the same badge and text on one line (`inline`). `actions` sit on the right.
    */
   import type { Snippet } from 'svelte';
@@ -9,6 +10,8 @@
   import ChannelBadge from '@/components/common/ChannelBadge.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import Hl from './Hl.svelte';
+  import AddedChip from './AddedChip.svelte';
+  import { addedLines } from '@/lib/addedin';
   import OwnMark from './OwnMark.svelte';
   import { rowMeta } from '@/lib/bpdetail';
   import { ownState, ownersOf, type FinderCtx } from '@/lib/bpviews';
@@ -31,6 +34,7 @@
   {#if r.record === null && r.candidates.length}<ToneBadge tone="warning" label="Ambiguous" hint={`This name could be ${r.candidates.length} blueprints; none is marked owned`} />{/if}
   {#if r.record === null && !r.candidates.length}<ToneBadge tone="muted" label="Not in build" hint="No blueprint of the read builds has this name" />{/if}
   {#each onlyIn as c (c)}<ChannelBadge channel={c} variant="badge" title={`Only in ${c}'s build`} />{/each}
+  <AddedChip added={r.added} baseline />
 {/snippet}
 
 {#if inline}
@@ -39,6 +43,7 @@
     {@render badges()}
     <span class="text-muted-foreground min-w-0"><Hl text={rowMeta(r)} q={ctx.search} /></span>
     {#if r.record}<span class="text-muted-foreground/70 min-w-0 truncate font-mono text-[10.5px]" title={r.record}>{r.record}</span>{/if}
+    {#if r.added}<span class="text-muted-foreground min-w-0 text-[11.5px]">{addedLines(r.added).join(' ')}</span>{/if}
     {#if actions}<span class="ml-auto flex shrink-0 items-center gap-1.5">{@render actions()}</span>{/if}
   </div>
 {:else}
@@ -51,6 +56,7 @@
       </div>
       <p class="text-muted-foreground text-[12.5px]"><Hl text={rowMeta(r)} q={ctx.search} /></p>
       {#if r.record}<p class="text-muted-foreground/70 truncate font-mono text-[10.5px]" title={r.record}>{r.record}</p>{/if}
+      {#if r.added}<p class="text-muted-foreground text-[11.5px]">{addedLines(r.added).join(' ')}</p>{/if}
     </div>
     {#if actions}<div class="flex shrink-0 items-center gap-1.5">{@render actions()}</div>{/if}
   </header>
