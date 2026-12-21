@@ -1288,6 +1288,45 @@ mod variants {
     }
 
     #[test]
+    fn title_rep_factions_three_paying_factions_read_as_the_largest() {
+        // Counted by factions, not by distinct amounts: three paying factions with two
+        // amounts (equal ones next to each other or not after sorting) show the largest.
+        let third = |company: f64, guild: f64, third: f64| {
+            let mut c = board("Var_Board_Easy", company, guild);
+            c.reputation
+                .push(rep("factionreputation_lawful_var_third", None, third, true));
+            c
+        };
+        for (company, guild, t, want) in [
+            (100.0, 100.0, 300.0, " <EM4>[300 Rep]</EM4>"),
+            (100.0, 300.0, 100.0, " <EM4>[300 Rep]</EM4>"),
+            (300.0, 100.0, 100.0, " <EM4>[300 Rep]</EM4>"),
+            (100.0, 100.0, 100.0, " <EM4>[100 Rep]</EM4>"),
+        ] {
+            let (g, stock) = run_with(vec![third(company, guild, t)]);
+            assert_eq!(
+                added(&g, &stock, "var_title"),
+                want,
+                "{company} {guild} {t}"
+            );
+        }
+    }
+
+    #[test]
+    fn title_rep_factions_range_leaves_a_loss_out() {
+        // The company gains on one variant and loses on the other: its part is the gain
+        // alone, never a range down to the loss.
+        let (g, stock) = run_with(vec![
+            board("Var_Board_Easy", 100.0, 200.0),
+            board("Var_Board_Hard", -50.0, 300.0),
+        ]);
+        assert_eq!(
+            added(&g, &stock, "var_title"),
+            " <EM4>[200–300 / 100 Rep]</EM4>"
+        );
+    }
+
+    #[test]
     fn title_rep_factions_keeps_a_long_title_short() {
         use starorg_core::enhance::missions::TITLE_SPLIT_MAX_CHARS;
         let long = |c: Contract| Contract {
@@ -1380,6 +1419,38 @@ mod variants {
         );
         assert!(!b.contains("Reputation (Filler Holdings)"), "{b}");
         assert_eq!(added(&g, &stock, "var_title"), " <EM4>[150 Rep]</EM4>");
+        // A contract that gains no standing at all keeps its tag from the affinity (a
+        // mission-giver contract), the same tag as with the setting off; a contract with a
+        // standing gain next to it still counts only that.
+        let aff_only = |name: &str, aff: f64| {
+            let mut c = contract(name, "var_shared", 0.0);
+            c.reputation = vec![scoped(
+                "f_var",
+                Some("@var_faction"),
+                aff,
+                "reputationscope_affinity",
+            )];
+            c
+        };
+        let (g, stock) = run_with(vec![aff_only("Var_Hunt_Easy", 500.0)]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[500 Rep]</EM4>");
+        let (g2, stock2) = run_full(vec![aff_only("Var_Hunt_Easy", 500.0)], &legacy(), |_| {});
+        assert_eq!(
+            added(&g, &stock, "var_title"),
+            added(&g2, &stock2, "var_title")
+        );
+        let mut both = contract("Var_Hunt_Hard", "var_shared", 0.0);
+        both.reputation = vec![
+            scoped(
+                "f_var",
+                Some("@var_faction"),
+                900.0,
+                "reputationscope_affinity",
+            ),
+            scoped("f_var", Some("@var_faction"), 200.0, "reputationscope_test"),
+        ];
+        let (g, stock) = run_with(vec![aff_only("Var_Hunt_Easy", 500.0), both]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[200–500 Rep]</EM4>");
         let mut u = contract("Var_Hunt_Easy", "var_shared", 0.0);
         u.reputation = vec![
             scoped("f_anon", None, 200.0, "reputationscope_test"),

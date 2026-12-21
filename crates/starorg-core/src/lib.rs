@@ -89,5 +89,6 @@ pub mod validate;
 /// tag shows each faction's gain when they differ (`[250 / 425 Rep]`, guild first;
 /// `title_rep_factions`), and MISSION DETAILS gets an `Affinity (Faction):` line for the
 /// affinity scope, the reputation line and title tag counting the standing scope only
-/// (`rep_affinity`). Both off: the text of 18.
+/// (`rep_affinity`; a contract that gains no standing keeps its tag from the affinity). Both
+/// off: the text of 18.
 pub const OUTPUT_VERSION: u32 = 19;

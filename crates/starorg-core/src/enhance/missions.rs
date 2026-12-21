@@ -484,40 +484,59 @@ pub fn title_tags_for(
 /// mission-rep-toggles): the largest faction gain (a range over the contracts), or, with
 /// `title_rep_factions`, each paying faction's gain (its own range) in [`rep_order`] joined
 /// with ` / ` (`250 / 425`) when they differ. Equal amounts read as one; more than
-/// [`TITLE_REP_FACTIONS_MAX`] factions read as the largest. Losses never count.
+/// more than [`TITLE_REP_FACTIONS_MAX`] paying factions read as the largest, whatever their
+/// amounts. Losses never count. With `rep_affinity` each contract counts its standing; a
+/// contract that gains no standing counts its affinity ([`title_track`]).
 fn rep_tag(group: &[&Contract], m: &Mission) -> Option<String> {
-    let track = success_track(m);
-    let largest = || range(group.iter().filter_map(|c| c.reputation_gain_in(track)));
+    let gains = |c: &Contract| {
+        let track = title_track(c, m);
+        c.reputation_factions_in(true, track)
+            .into_iter()
+            .filter_map(move |k| {
+                c.reputation_in(&k, true, track)
+                    .filter(|a| *a > 0.0)
+                    .map(|a| (k, a))
+            })
+            .collect::<Vec<_>>()
+    };
+    let largest = || {
+        range(
+            group
+                .iter()
+                .filter_map(|c| gains(c).into_iter().map(|(_, a)| a).reduce(f64::max)),
+        )
+    };
     if !m.title_rep_factions {
         return largest();
     }
-    let mut keys: Vec<String> = Vec::new();
+    let mut by_faction: BTreeMap<(bool, bool, String), Vec<f64>> = BTreeMap::new();
     for c in group {
-        for k in c.reputation_factions_in(true, track) {
-            if !keys.contains(&k) && c.reputation_in(&k, true, track).is_some_and(|a| a > 0.0) {
-                keys.push(k);
-            }
+        for (k, a) in gains(c) {
+            by_faction.entry(rep_order(&k, false)).or_default().push(a);
         }
     }
-    keys.sort_by_key(|k| rep_order(k, false));
-    let mut parts: Vec<String> = keys
-        .iter()
-        .filter_map(|k| {
-            range(
-                group
-                    .iter()
-                    .filter_map(|c| c.reputation_in(k, true, track))
-                    .filter(|a| *a > 0.0),
-            )
-        })
-        .collect();
-    parts.dedup();
+    if by_faction.len() > TITLE_REP_FACTIONS_MAX {
+        return largest();
+    }
+    let parts: Vec<String> = by_faction.into_values().filter_map(range).collect();
     let distinct: BTreeSet<&String> = parts.iter().collect();
     match distinct.len() {
         0 => None,
         1 => parts.into_iter().next(),
-        n if n <= TITLE_REP_FACTIONS_MAX => Some(parts.join(" / ")),
-        _ => largest(),
+        _ => Some(parts.join(" / ")),
+    }
+}
+
+/// The track one contract's amount in the title is read from: everything with
+/// `rep_affinity` off (as before); with it on the standing, or the affinity when the
+/// contract gains no standing at all (mission-giver contracts that pay affinity only keep
+/// their tag; spec mission-rep-toggles).
+fn title_track(c: &Contract, m: &Mission) -> RepTrack {
+    match success_track(m) {
+        RepTrack::Standing if c.reputation_gain_in(RepTrack::Standing).is_none() => {
+            RepTrack::Affinity
+        }
+        t => t,
     }
 }
 
