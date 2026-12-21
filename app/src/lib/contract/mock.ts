@@ -31,6 +31,7 @@
  * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
  * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
  * state); the stream is the synthetic generator (mock-telemetry.ts).
+ * LAN view: `&lan=on` (a build with LAN view: the Settings > Live telemetry > LAN view card).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
@@ -55,6 +56,7 @@ import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { AWAY_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type MissionsDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
+import { createLanMock } from './mock-lan';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -140,6 +142,9 @@ const SAMPLES = samples as unknown as {
   relay_status_sharing?: T.RelayStatus;
   /** Absent from samples written before the relay switch (a build without the relay). */
   relay_status_unavailable?: T.RelayStatus;
+  /** Absent from samples written before LAN view. */
+  lan_status_unavailable?: T.LanStatus;
+  lan_status?: T.LanStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -944,8 +949,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
     if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 2942, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
     // The telemetry display page (`&window=display`) joins the stream the main window runs: in
-    // the preview its mock streams already, as if the main window had started it.
-    if (ptu && params.get('window') === 'display') void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
+    // the preview its mock streams already, as if the main window had started it. LAN view's
+    // paired page (remote.html) only shows what the PC streams: the same. `&stream=stopped`:
+    // switched on but not started (the cockpit's standby).
+    const shownElsewhere = params.get('stream') !== 'stopped' && (params.get('window') === 'display' || (typeof location !== 'undefined' && location.pathname.endsWith('/remote.html')));
+    if (ptu && shownElsewhere) void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
   }
   // `&alerts=sound` (or `muted`): "In app + sound" with one own sound for critical alerts, a rule
   // and a Game.log event with their own sound (docs/plans/specs/alert-sounds.md).
@@ -985,11 +993,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
   );
 
+  // LAN view (mock-lan.ts): not available in this version, as in every shipped build;
+  // `&lan=on` answers the sample of a build with LAN view (the Settings card, for renders).
+  const lan = createLanMock(params.get('lan') === 'on' ? SAMPLES.lan_status : SAMPLES.lan_status_unavailable, (c, m) => fail(c, m));
+
   const h: Handlers = {
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
     ...relay.handlers,
+    ...lan.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -2052,6 +2065,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onRelayLink(cb) {
       return relay.onRelayLink(cb);
+    },
+    // No LAN view in this version: no event ever.
+    async onLan() {
+      return () => {};
     },
   };
 }

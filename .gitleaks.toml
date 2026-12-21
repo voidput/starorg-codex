@@ -40,3 +40,8 @@ regexes = [
   '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIyMDAwMDAwMDAwMDAwMDAwMDIiLCJuYW1lIjoiT3RoZXIgUGlsb3Qi''',
 ]
 paths = ['''app/src-tauri/src/relay\.rs''', '''app/src-tauri/src/relay/tests\.rs''', '''app/tests/relay\.test\.ts''']
+
+[[allowlists]]
+description = "LAN view's published HMAC/SHA-256 test vectors (synthetic keys and MACs shared by the Rust and TypeScript tests); not credentials"
+targetRules = ["generic-api-key"]
+paths = ['''fixtures/lan-crypto-vectors\.json''']

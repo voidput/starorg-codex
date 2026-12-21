@@ -20,6 +20,8 @@ export interface SettingsChild {
   fallback?: string;
   /** Only in a build with the relay (`RelayStatus.available`). */
   relay?: boolean;
+  /** Only in a build with LAN view (`LanStatus.available`). */
+  lan?: boolean;
 }
 
 export interface SettingsCategory {
@@ -54,7 +56,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { id: 'relay', label: 'Relay', anchor: 'tele-relay', fallback: 'telemetry', relay: true },
       { id: 'alerts', label: 'Alerts and sounds', anchor: 'telemetry-alerts', fallback: 'telemetry' },
       { id: 'bridge', label: 'Bridge', anchor: 'telemetry-bridge' },
-      // SLOT (PR #115): { id: 'lan', label: 'LAN view', anchor: 'lan-view' }, shown only when LAN view is available.
+      { id: 'lan', label: 'LAN view', anchor: 'lan-view', lan: true },
     ],
   },
   {
@@ -96,10 +98,10 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   },
 ];
 
-/** The children shown in the rail (the relay one only in a build with the relay). */
-export function visibleChildren(cat: SettingsCat, relay: boolean): readonly SettingsChild[] {
+/** The children shown in the rail (the relay one only in a build with the relay, LAN view's only in one with LAN view). */
+export function visibleChildren(cat: SettingsCat, relay: boolean, lan = false): readonly SettingsChild[] {
   const c = SETTINGS_CATEGORIES.find((x) => x.id === cat);
-  return (c?.children ?? []).filter((ch) => relay || !ch.relay);
+  return (c?.children ?? []).filter((ch) => (relay || !ch.relay) && (lan || !ch.lan));
 }
 
 export function isSettingsCat(v: unknown): v is SettingsCat {
@@ -121,6 +123,8 @@ export interface SettingEntry {
   dev?: boolean;
   /** Shown only in a build with the relay (`RelayStatus.available`; off in release builds for now). */
   relay?: boolean;
+  /** Shown only in a build with LAN view (`LanStatus.available`; never a shipped build). */
+  lan?: boolean;
   anchor: string;
   fallback?: string;
 }
@@ -151,7 +155,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'tele-volume', cat: 'telemetry', sec: 'Alerts and sounds', label: 'Alert volume', one: 'How loud alert sounds play on this PC.', words: 'volume loud quiet sound speech tones', anchor: 'tele-vol-volume', fallback: 'telemetry-alerts' },
   { id: 'bridge', cat: 'telemetry', sec: 'Bridge', label: 'Telemetry bridge', one: 'Serves telemetry to programs on this PC, such as Stream Deck keys.', words: 'stream deck dashboard port 8765 programs', anchor: 'telemetry-bridge' },
   { id: 'bridge-keys', cat: 'telemetry', sec: 'Bridge', label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry screen offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
-  // SLOT (PR #115): { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', ..., dev: true, anchor: 'lan-view' },
+  { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port developer', lan: true, anchor: 'lan-view' },
+  { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code accept decline remove devices', lan: true, anchor: 'lan-view' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -238,13 +243,15 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g
 
 /**
  * Every word of the query must appear in the entry's label, sentence, section or extra words. Label
- * hits rank first. Relay entries only with `relay` (the relay is in this build; off by default).
+ * hits rank first. Relay entries only with `relay` (the relay is in this build; off by default),
+ * LAN view entries only with `lan` (LAN view is in this build; never a shipped one).
  */
-export function searchSettings(query: string, devMode: boolean, relay = false): { hits: SettingEntry[]; hiddenDev: number } {
+export function searchSettings(query: string, devMode: boolean, relay = false, lan = false): { hits: SettingEntry[]; hiddenDev: number } {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return { hits: [], hiddenDev: 0 };
   const matches = SETTINGS_INDEX.filter((e) => {
     if (e.relay && !relay) return false;
+    if (e.lan && !lan) return false;
     const hay = fold(`${e.label} ${e.one} ${e.sec} ${e.words ?? ''}`);
     return words.every((w) => hay.includes(w));
   });
@@ -404,12 +411,12 @@ export function parseTreeState(raw: string | null | undefined, fallback: Setting
 }
 
 /** The nodes the rail shows, top to bottom: each category, then its children when it is expanded. */
-export function visibleNodes(expanded: ReadonlySet<SettingsCat> | readonly SettingsCat[], relay: boolean): TreeKey[] {
+export function visibleNodes(expanded: ReadonlySet<SettingsCat> | readonly SettingsCat[], relay: boolean, lan = false): TreeKey[] {
   const open = new Set(expanded);
   const out: TreeKey[] = [];
   for (const c of SETTINGS_CATEGORIES) {
     out.push(c.id);
-    if (open.has(c.id)) for (const ch of visibleChildren(c.id, relay)) out.push(treeKey(c.id, ch.id));
+    if (open.has(c.id)) for (const ch of visibleChildren(c.id, relay, lan)) out.push(treeKey(c.id, ch.id));
   }
   return out;
 }

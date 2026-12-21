@@ -110,7 +110,7 @@ test('tree: child ids unique per category, anchors unique overall', () => {
   }
   assert.deepEqual(
     SETTINGS_CATEGORIES.find((c) => c.id === 'telemetry')!.children.map((ch) => ch.label),
-    ['Connection', 'Data and recording', 'Relay', 'Alerts and sounds', 'Bridge'],
+    ['Connection', 'Data and recording', 'Relay', 'Alerts and sounds', 'Bridge', 'LAN view'],
   );
 });
 
@@ -131,6 +131,20 @@ test('tree: the relay section only in a build with the relay', () => {
   assert.ok(visibleChildren('telemetry', true).some((ch) => ch.id === 'relay'));
   assert.ok(!searchSettings('relay', false, false).hits.some((e) => e.id === 'relay'));
   assert.ok(searchSettings('relay', false, true).hits.some((e) => e.id === 'relay'));
+});
+
+test('tree: the LAN view section and its entries only in a build with LAN view', () => {
+  assert.ok(!visibleChildren('telemetry', true).some((ch) => ch.id === 'lan'));
+  assert.equal(visibleChildren('telemetry', false, true).find((ch) => ch.id === 'lan')?.anchor, 'lan-view');
+  assert.ok(!visibleNodes(['telemetry'], true).includes('telemetry/lan'));
+  assert.ok(visibleNodes(['telemetry'], false, true).includes('telemetry/lan'));
+  assert.equal(categoryOfSection('lan-view'), 'telemetry');
+  for (const q of ['lan view', 'pair a device', 'phone']) {
+    assert.ok(!searchSettings(q, true, true, false).hits.some((e) => e.sec === 'LAN view'), q);
+    assert.ok(searchSettings(q, false, false, true).hits.some((e) => e.sec === 'LAN view'), q);
+  }
+  // Not a Developer mode setting: a build without LAN view never counts it as hidden.
+  assert.equal(hiddenDevCount('telemetry', false), 0);
 });
 
 test('reveal: a search result lands on its own control first, then its fallbacks', () => {

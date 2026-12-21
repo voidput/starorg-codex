@@ -44,6 +44,7 @@ updated: 2026-12-20
 - [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
 - [Live telemetry page: more live info (ship, location, farm, session, long-term stats)](plans/specs/telemetry-xeon-port.md)
 - [Telemetry display: a second window for the Corsair Xeneon Edge](plans/specs/telemetry-display-window.md)
+- [LAN view: Live telemetry on your own phone or tablet](plans/specs/telemetry-lan-view.md)
 - [Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks](plans/specs/telemetry-refinery-atc.md)
 - [Added in: the game version that added a blueprint or mission](plans/specs/first-seen-version.md)
 - [Live telemetry: the displayinfo line and this PC's fps](plans/specs/telemetry-displayinfo.md)

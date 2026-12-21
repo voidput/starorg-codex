@@ -98,7 +98,7 @@
 
   /** A section in the rail: its page, then the section scrolled to and flashed. */
   function pickSection(c: SettingsCat, child: string) {
-    const ch = visibleChildren(c, true).find((x) => x.id === child);
+    const ch = visibleChildren(c, true, true).find((x) => x.id === child);
     if (!ch) return;
     settingsNav.open(c);
     settingsNav.section = child;
@@ -112,7 +112,7 @@
     if (searching) return;
     const main = document.getElementById('main');
     if (!main) return;
-    const kids = visibleChildren(cat, true);
+    const kids = visibleChildren(cat, true, true);
     let raf = 0;
     const spy = () => {
       raf = 0;

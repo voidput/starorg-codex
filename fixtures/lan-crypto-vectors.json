@@ -1,0 +1,119 @@
+{
+  "comment": "Synthetic vectors shared by crates/starorg-lan (Rust) and app/tests/lanhmac.test.ts (TypeScript). Generated with an independent HMAC implementation; values are not secrets.",
+  "sha256": [
+    {
+      "msg": "",
+      "hash_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "msg": "abc",
+      "hash_hex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "msg": "codex-lan",
+      "hash_hex": "581570191762af6f1e30f835d3cf41630dc8ebeb330056e58b1ae7beb91ddd0b"
+    },
+    {
+      "msg": "ä ünïcode ✓ä ünïcode ✓ä ünïcode ✓ä ünïcode ✓ä ünïcode ✓ä ünïcode ✓ä ünïcode ✓ä ünïcode ✓ä ünïcode ✓",
+      "hash_hex": "2065fe45fe8dc30f680dd312f272d3c0ce0d04ef938470dc518e285fd8125063"
+    }
+  ],
+  "hmac": [
+    {
+      "key_hex": "6b6579",
+      "msg": "",
+      "mac_hex": "5d5d139563c95b5967b9bd9a8c9b233a9dedb45072794cd232dc1b74832607d0"
+    },
+    {
+      "key_hex": "6b6579",
+      "msg": "The quick brown fox jumps over the lazy dog",
+      "mac_hex": "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
+    },
+    {
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445",
+      "msg": "long key long key long key long key long key long key long key long key long key long key long key long key long key long key long key long key long key long key long key long key ",
+      "mac_hex": "34ff6bf96ae2da78399e112ac63c359575f37d988350ff221aa5a52dcf8692ce"
+    },
+    {
+      "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "msg": "codex-lan/v1/device|0011223344556677",
+      "mac_hex": "c8df49e72f5c17182921e4b0a6e020d6f2412278231887045f751f7d4d3d6c32"
+    },
+    {
+      "key_hex": "c8df49e72f5c17182921e4b0a6e020d6f2412278231887045f751f7d4d3d6c32",
+      "msg": "open|nonce-a|challenge-c",
+      "mac_hex": "7445834844fee01254b3d3b9961017139da0c4964ce4da87ad672df3826d9d04"
+    },
+    {
+      "key_hex": "c8df49e72f5c17182921e4b0a6e020d6f2412278231887045f751f7d4d3d6c32",
+      "msg": "session|nonce-a|nonce-b",
+      "mac_hex": "c0a58bff99babfa544ca981b363ca8c64b36d1a85e1f1889a52b8222d09c3616"
+    },
+    {
+      "key_hex": "c0a58bff99babfa544ca981b363ca8c64b36d1a85e1f1889a52b8222d09c3616",
+      "msg": "v1\nPOST\n/api/c/telemetry_status\nsid-1\n7\nee9420d27cacc9602a301d2440c9c090f9ff53f53914a10909242f1748c39df4",
+      "mac_hex": "0aacc54bc11584edb215b220718793faa0ba76e9f4f9999a27ef17ff032ee7ed"
+    }
+  ],
+  "stretch": [
+    {
+      "code": "ABCDEFGH",
+      "key_hex": "f73ad119d0223fb22fb85893f64c156cb949619b3cd34eeec88aebe0031ae4d5"
+    },
+    {
+      "code": "2345-6789",
+      "key_hex": "92217c280b1e4c8603608c6574b107ad69cb4a1adce3c593a050fbdf9ab38379"
+    }
+  ],
+  "b64url": [
+    {
+      "hex": "",
+      "text": ""
+    },
+    {
+      "hex": "ff",
+      "text": "_w"
+    },
+    {
+      "hex": "fbff",
+      "text": "-_8"
+    },
+    {
+      "hex": "000102",
+      "text": "AAEC"
+    },
+    {
+      "hex": "00112233445566778899aabbccddeeff",
+      "text": "ABEiM0RVZneImaq7zN3u_w"
+    }
+  ],
+  "protocol": {
+    "master_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "device": "0011223344556677",
+    "device_key_hex": "c8df49e72f5c17182921e4b0a6e020d6f2412278231887045f751f7d4d3d6c32",
+    "session_key_hex": "c0a58bff99babfa544ca981b363ca8c64b36d1a85e1f1889a52b8222d09c3616",
+    "session": {
+      "nonce": "nonce-a",
+      "server_nonce": "nonce-b"
+    },
+    "request": {
+      "method": "POST",
+      "path": "/api/c/telemetry_status",
+      "sid": "sid-1",
+      "n": 7,
+      "body": "{\"req\":null}",
+      "canonical": "v1\nPOST\n/api/c/telemetry_status\nsid-1\n7\nee9420d27cacc9602a301d2440c9c090f9ff53f53914a10909242f1748c39df4",
+      "mac_hex": "0aacc54bc11584edb215b220718793faa0ba76e9f4f9999a27ef17ff032ee7ed"
+    },
+    "open": {
+      "nonce": "nonce-a",
+      "challenge": "challenge-c",
+      "mac_hex": "7445834844fee01254b3d3b9961017139da0c4964ce4da87ad672df3826d9d04"
+    },
+    "wait": {
+      "key_hex": "f73ad119d0223fb22fb85893f64c156cb949619b3cd34eeec88aebe0031ae4d5",
+      "request": "00112233445566778899aabb",
+      "proof_hex": "781cdc2ee37721af00d105a7a6e1442d4876a1b197ef57c2c88bb69a050b6f79"
+    }
+  }
+}

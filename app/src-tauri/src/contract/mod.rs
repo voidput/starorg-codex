@@ -15,6 +15,7 @@ pub mod assets;
 pub mod dev;
 pub mod finder;
 pub mod fleet;
+pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -25,6 +26,8 @@ pub mod mock_commodities;
 pub mod mock_dev;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_finder;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_lan;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -53,12 +56,14 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// threads; long jobs report through `progress`.
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
-/// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half.
+/// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
+/// LAN view the [`lan::LanBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
     + telemetry::TelemetryBackend
     + relay::RelayBackend
+    + lan::LanBackend
     + Send
     + Sync
     + 'static
@@ -686,6 +691,14 @@ macro_rules! contract_handler {
             $crate::contract::relay::relay_accept_join,
             $crate::contract::relay::relay_pending_link,
             $crate::contract::relay::relay_dismiss_link,
+            $crate::contract::lan::lan_status,
+            $crate::contract::lan::lan_configure,
+            $crate::contract::lan::lan_pair_begin,
+            $crate::contract::lan::lan_pair_cancel,
+            $crate::contract::lan::lan_pair_decide,
+            $crate::contract::lan::lan_device_update,
+            $crate::contract::lan::lan_device_remove,
+            $crate::contract::lan::lan_devices_clear,
         ]
     };
 }
@@ -902,6 +915,14 @@ pub const COMMAND_NAMES: &[&str] = &[
     "relay_accept_join",
     "relay_pending_link",
     "relay_dismiss_link",
+    "lan_status",
+    "lan_configure",
+    "lan_pair_begin",
+    "lan_pair_cancel",
+    "lan_pair_decide",
+    "lan_device_update",
+    "lan_device_remove",
+    "lan_devices_clear",
 ];
 
 #[cfg(test)]
@@ -910,6 +931,8 @@ mod tests;
 mod tests_assets;
 #[cfg(test)]
 mod tests_dev;
+#[cfg(test)]
+mod tests_lan;
 #[cfg(test)]
 mod tests_loot;
 #[cfg(test)]

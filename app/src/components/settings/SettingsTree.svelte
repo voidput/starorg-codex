@@ -24,6 +24,7 @@
   import { SETTINGS_CATEGORIES, parseTreeKey, stepCategory, stepTree, treeKey, visibleChildren, type SettingsCat, type TreeKey } from '@/lib/settings';
   import { settingsNav } from '@/lib/settingsNav.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { lan } from '@/lib/stores/lan.svelte';
   import { cn } from '@/lib/utils';
 
   let {
@@ -38,7 +39,8 @@
   let listEl = $state<HTMLElement | null>(null);
   const relayOn = $derived(relay.available);
   const current = $derived(SETTINGS_CATEGORIES.find((c) => c.id === settingsNav.cat) ?? SETTINGS_CATEGORIES[0]!);
-  const currentChildren = $derived(visibleChildren(current.id, relayOn));
+  const currentChildren = $derived(visibleChildren(current.id, relayOn, lan.available));
+  lan.ensure();
 
   function nodeEl(k: TreeKey): HTMLElement | null {
     return listEl?.querySelector<HTMLElement>(`[data-tree-node="${k}"]`) ?? null;
@@ -79,7 +81,7 @@
       {@const Icon = ICONS[c.id]}
       {@const on = !searching && settingsNav.cat === c.id}
       {@const open = settingsNav.isExpanded(c.id)}
-      {@const kids = visibleChildren(c.id, relayOn)}
+      {@const kids = visibleChildren(c.id, relayOn, lan.available)}
       <li class="relative shrink-0">
         <button
           type="button"

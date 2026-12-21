@@ -145,20 +145,23 @@ no longer in `NOT_SERVED`; `/favicon.ico`, `/missions` and `/stats` still answer
   `settings-telemetry-remember` must open `[data-cat="telemetry"]` instead of the Advanced
   button. Follow-up once both are in: move the remember row and the "Fix the port" block up
   beside channel and port.
-- **PR #115** (`feat/telemetry-lan-view`): `LanDevSection` leaves McpCard and goes into
-  `TelemetryCategory.svelte` at the marked SLOT (a headerless card), with the rail child
-  `lan` -> `lan-view` shown only when LAN view is available, and an index entry with
-  `sec: 'LAN view'`, `dev: true`.
-- `DisplayApp.svelte`: its three "turn it on" strings now say "Settings > Live telemetry"
-  (Missions: "Settings > Live telemetry > Data and recording"). PR #115 rewrites the same
-  lines; when it merges second, keep the new location in its wording.
+- **PR #115** (`feat/telemetry-lan-view`, merged in): `LanDevSection` left McpCard and sits at
+  the end of `TelemetryCategory.svelte` in a headerless card (section `#lan-view`), with the rail
+  child `lan` -> `lan-view` and two index entries (`sec: 'LAN view'`). All three show only in a
+  build with LAN view (`lan_status` available; `lib/stores/lan.svelte.ts`, read once), never a
+  shipped one, so they carry `lan: true` rather than `dev: true` (a shipped build would count
+  them as hidden developer settings). The mock's `&lan=on` answers the available sample; render
+  shot `settings-tree-lan`.
+- The display's "turn it on" strings (now in `DisplayShell.svelte`, shared by the display window
+  and LAN view's paired page) say "Settings > Live telemetry" (Missions: "Settings > Live
+  telemetry > Data and recording").
 
 ## Checks
 
 - Node: `tests/settings.test.ts` (categories, sections, index sections, `categoryOfSection`,
   `revealChain` (a search result lands on its own control, not a card with the same id), every
   id of the old flat section map, `stepTree`, `parseTreeState`, `telemetrySummary`, telemetry search hits,
-  relay section), `tests/telemetryalerts.test.ts` (`NOTIFICATION_MODES`).
+  relay section, LAN view section), `tests/telemetryalerts.test.ts` (`NOTIFICATION_MODES`).
 - Rust: `starorg-bridge` (`Reply::html` headers, `/` behind the guard, `Router::routes`),
   `bridge::tests::root_page_is_static_and_lists_routes`.
 - Renders: `app/scripts/render-screens.cjs` shots `settings-tree*` and `telemetry-quick*`, light

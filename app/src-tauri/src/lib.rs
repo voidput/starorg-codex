@@ -6,6 +6,7 @@ pub mod contract;
 pub mod deeplink;
 pub mod display;
 pub mod gpu;
+pub mod lan;
 pub mod mcp;
 pub mod relay;
 pub mod telemetry;
@@ -230,7 +231,22 @@ pub fn run() {
             // The bridge's routes read through the backend (game data, alert settings); a
             // weak link, so the server never keeps the backend alive.
             let weak: crate::bridge::BackendRef = std::sync::Arc::downgrade(&b) as _;
-            b.telemetry_host().bridge().attach_backend(weak);
+            b.telemetry_host().bridge().attach_backend(weak.clone());
+            // LAN view (crate::lan; nothing happens in a build without it): its served views
+            // read through the backend, its pages come from the app's own built files, its
+            // pairing requests reach the window.
+            {
+                use tauri::Emitter;
+                let lan = b.telemetry_host().lan();
+                lan.attach_backend(weak);
+                lan.set_assets(std::sync::Arc::new(crate::lan::assets::TauriAssets(
+                    app.handle().clone(),
+                )));
+                let handle = app.handle().clone();
+                lan.set_emitter(std::sync::Arc::new(move |e: contract::lan::LanEvent| {
+                    let _ = handle.emit(contract::lan::LAN_EVENT, e);
+                }));
+            }
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())
                 .spawn(move || {

@@ -1127,6 +1127,8 @@ pub trait TelemetryBackend {
         if host.closed() {
             return Ok(());
         }
+        // LAN view follows the same switches (crate::lan; nothing in a build without it).
+        self.telemetry_lan_sync();
         let st = self.telemetry_status()?;
         let prefs = self.telemetry_bridge_prefs();
         // A port Settings would refuse (only a hand-edited `config.toml` has one): the
@@ -1168,6 +1170,8 @@ pub trait TelemetryBackend {
         }
         Ok(())
     }
+    /// LAN view's server follows the switches (`crate::contract::lan::LanBackend::lan_sync`).
+    fn telemetry_lan_sync(&self) {}
     /// The bridge server started, stopped or failed to start (the real backend notes it in
     /// Activity; nothing per request or stream tick).
     fn telemetry_bridge_changed(&self, _changes: &[crate::bridge::BridgeChange]) {}

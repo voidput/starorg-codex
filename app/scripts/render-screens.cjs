@@ -251,6 +251,13 @@ const shots = [
     await p.getByRole('searchbox', { name: 'Find a setting' }).fill('volume');
     await p.getByText(/Live telemetry › Alerts and sounds/).first().waitFor();
   }, '&telemetry=on&alerts=sound'],
+  // A build with LAN view (`&lan=on`): its rail child and its card at the end of the branch.
+  ['settings-tree-lan', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    await p.locator('#lan-view').waitFor();
+    await p.locator('[data-node="telemetry/lan"]:visible').first().click();
+    await p.waitForTimeout(400);
+  }, '&telemetry=on&lan=on'],
   // Live telemetry page: the quick settings drawer, and only one drawer at a time.
   ['telemetry-quick', 'telemetry', async (p) => {
     await p.getByRole('button', { name: 'Telemetry settings' }).click();

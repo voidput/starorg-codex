@@ -7,9 +7,11 @@
   import { revealSetting } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { lan } from '@/lib/stores/lan.svelte';
 
   let { query, onclear }: { query: string; onclear: () => void } = $props();
-  const r = $derived(searchSettings(query, app.settings?.advanced.developer_mode ?? false, relay.available));
+  const r = $derived(searchSettings(query, app.settings?.advanced.developer_mode ?? false, relay.available, lan.available));
+  lan.ensure();
   const catName = (id: string) => SETTINGS_CATEGORIES.find((c) => c.id === id)?.name ?? id;
 </script>
 

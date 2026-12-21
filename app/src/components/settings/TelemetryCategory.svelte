@@ -9,13 +9,19 @@
    * - Alerts and sounds (card `telemetry-alerts`): TelemetryAlertsSection, while a channel is
    *   offered.
    * - Bridge: BridgeSection (its own heading, section `telemetry-bridge`).
+   * - LAN view: LanDevSection (its own heading, section `lan-view`), only in a build with LAN
+   *   view (`lan_status` available; never a shipped one).
    * The sections keep their own insides; this file only places them.
    */
   import * as Card from '@/components/ui/card';
   import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
   import TelemetryAlertsSection from '@/components/settings/TelemetryAlertsSection.svelte';
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
+  import LanDevSection from '@/components/settings/LanDevSection.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { lan } from '@/lib/stores/lan.svelte';
+
+  lan.ensure();
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
   const offered = $derived(telemetry.status?.channels.some((c) => c.offered) ?? false);
@@ -50,6 +56,10 @@
   </Card.Content>
 </Card.Root>
 
-<!-- SLOT (PR #115): the LAN view section goes here, in a headerless card like the bridge:
-     <Card.Root><Card.Content class="grid gap-3"><LanDevSection /></Card.Content></Card.Root>
-     (rail child `lan` -> `lan-view`, shown only when LAN view is available). -->
+{#if lan.available}
+  <Card.Root>
+    <Card.Content class="grid gap-3">
+      <LanDevSection />
+    </Card.Content>
+  </Card.Root>
+{/if}
