@@ -64,6 +64,14 @@ mod tests {
         (size, grid)
     }
 
+    /// A fresh pairing secret from the OS random source (22 base64url characters): the tests
+    /// only need "some secret", never a fixed one.
+    fn random_secret() -> String {
+        starorg_lan::crypto::b64url(
+            &starorg_lan::crypto::random_bytes::<16>().expect("the OS random source"),
+        )
+    }
+
     const URL: &str = "http://192.168.1.20:8766/#q=AAAAAAAAAAAAAAAAAAAAAA";
 
     /// The SVG holds exactly the code of the URL at ECC M, inside a white quiet zone of 4.
@@ -225,9 +233,10 @@ mod tests {
     /// What the window shows reads back as the URL, at ECC M.
     #[test]
     fn the_svg_reads_back_as_the_url() {
+        let random = format!("http://10.2.43.225:8766/#q={}", random_secret());
         for url in [
             URL,
-            "http://10.2.43.225:8766/#q=x7Kq2LmN9pRsTuVwYz0AbC",
+            random.as_str(),
             "http://192.168.100.200:65535/#q=_-_-_-_-_-_-_-_-_-_-_-",
         ] {
             let code = QrCode::with_error_correction_level(url, EcLevel::M).unwrap();
@@ -249,10 +258,10 @@ mod tests {
     /// text.
     #[test]
     fn no_secret_as_text_in_the_svg() {
-        let secret = "x7Kq2LmN9pRsTuVwYz0AbC";
+        let secret = random_secret();
         let url = format!("http://10.0.0.7:8766/#q={secret}");
         let svg = svg(&url).unwrap();
-        assert!(!svg.contains(secret) && !svg.contains("#q=") && !svg.contains("10.0.0.7"));
+        assert!(!svg.contains(&secret) && !svg.contains("#q=") && !svg.contains("10.0.0.7"));
         assert_ne!(svg, super::svg(URL).unwrap(), "another URL, another code");
     }
 }
