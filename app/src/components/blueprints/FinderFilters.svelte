@@ -59,6 +59,7 @@
     channel: 'Channel',
     earn: 'Where from',
     faction: 'Reputation',
+    added: 'New in',
   };
   const FACET_MAX = 8;
   const chips = (f: FacetId) => (v?.facets[f] ?? []).filter((x) => x.count > 0 || x.on);
@@ -117,7 +118,7 @@
   {#if showMore && v}
     <div id="bp-facets" class="bg-muted/30 grid gap-2 rounded-md border p-2.5">
       <p class="text-muted-foreground text-[11.5px]">
-        A number is what the list gives with that value added. Character picks whose ownership counts (none picked: any of them). Missing for keeps only what none of its characters owns (any source): pick Owned, a character (an alt, or a guild list pulled into one) and yourself under Missing for to see what they have and you lack. Reputation comes from the builds' contracts.
+        A number is what the list gives with that value added. Character picks whose ownership counts (none picked: any of them). Missing for keeps only what none of its characters owns (any source): pick Owned, a character (an alt, or a guild list pulled into one) and yourself under Missing for to see what they have and you lack. Reputation comes from the builds' contracts. New in keeps what a game version added (from the published first-seen index, or from the builds this app has read).
       </p>
       {#each MORE.filter(shown) as f (f)}
         {@const list = chips(f)}

@@ -1,7 +1,8 @@
 // Headless renders of the Blueprints screen's finder (addendum §7.19): one channel, All channels
 // with channel badges, Missing for one character, grouped by category, a search, and the Home
 // cards and channel picker with the shared channel colours; collapsed groups and cards, the
-// Markers in game card, and Enhancements → Blueprints (reached from that card). Mock backend (?state=ready), dark and
+// Markers in game card, Enhancements → Blueprints (reached from that card), and "Added in" (sorted
+// newest first, the "New in 5.0" filter, a row's details). Mock backend (?state=ready), dark and
 // light, SIZES=WxH,... (default 1024x700,1280x800). Never opens a window.
 // Output: $RENDER_DIR/blueprints (default ../../.tmp/renders/blueprints).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -10,7 +11,7 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4317/';
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 require('fs').mkdirSync(OUT, { recursive: true });
 
-const ready = async (p) => p.getByRole('search', { name: 'Find blueprints' }).waitFor();
+const ready = async (p) => p.getByRole('searchbox', { name: /^Search blueprints/ }).waitFor();
 const chip = (p, facet, name) => p.locator(`[aria-labelledby="bp-f-${facet}"]`).getByRole('button', { name: new RegExp(`^${name}`) });
 // [name, screen, prep, query]
 const shots = [
@@ -78,6 +79,27 @@ const shots = [
     await p.getByRole('button', { name: 'Collapse all' }).click();
     await p.getByRole('searchbox', { name: 'Search blueprints' }).fill('armor');
     await p.getByText(/in collapsed groups/).waitFor();
+  }, ''],
+  // "Added in" (spec first-seen-version): newest first, the "New in" filter, a row's details.
+  ['bp-added-sort', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.getByRole('combobox', { name: 'Sort by' }).click();
+    await p.getByRole('option', { name: 'Added in' }).click();
+  }, ''],
+  ['bp-new-in', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.getByRole('button', { name: /^More filters/ }).click();
+    await chip(p, 'added', 'New in 5.0').click();
+  }, ''],
+  ['bp-added-detail', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.keyboard.press('/');
+    await p.keyboard.type('cooler s3');
+    await p.locator('#main table button[data-name]').first().click();
+    await p.getByText(/First seen in build/).first().waitFor();
   }, ''],
   ['enh-blueprints', 'blueprints', async (p) => {
     await ready(p);

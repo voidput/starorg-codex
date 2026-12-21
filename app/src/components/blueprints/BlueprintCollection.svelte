@@ -19,6 +19,7 @@
   import BlueprintHead from './BlueprintHead.svelte';
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
+  import AddedChip from './AddedChip.svelte';
   import { kindLabel, makerLabel, type FinderPrefs, type Group } from '@/lib/bpfinder';
   import { awardTag, missionsOf, ownState, pct, shownRoute, tallyText, type BpView, type FinderCtx, type Progress } from '@/lib/bpviews';
   import { readCollapsed, withCollapsed, writeCollapsed } from '@/lib/collapse';
@@ -206,6 +207,7 @@
                 {:else if n !== null && n > 0}
                   <span class="text-muted-foreground shrink-0 font-mono text-[11px]">{n} mission{n === 1 ? '' : 's'}</span>
                 {/if}
+                <AddedChip added={r.added} class="ml-auto h-4 px-1.5 text-[10.5px]" />
               </span>
             </button>
           {/each}
