@@ -11,10 +11,17 @@
 //!   Ogg (Vorbis or Opus) and MP3 (MPEG audio layer III, with or without an ID3v2 tag).
 //! - **Caps**: [`MAX_BYTES`] (2 MiB) and [`MAX_DURATION_MS`] (10 s) per file, [`MAX_FILES`]
 //!   (32) files, names of [`NAME_MAX`] characters. The length is read from the file's own
-//!   headers (WAV data size, the last Ogg page's position, MP3 frames counted); a file whose
-//!   length cannot be read is refused.
+//!   headers the way a decoder reads them (WAV: data size over sample rate and block size,
+//!   the byte rate must agree; Ogg: the last page's position, positions never going back;
+//!   MP3: every frame counted, back to back to the end of the file); a file whose length
+//!   cannot be read, or is 0, is refused.
+//! - That is a first check, not the binding one: the app also refuses a decoded sound
+//!   longer than the cap and stops every own sound at the cap (`app/src/lib/alertSound.ts`),
+//!   so a made-up header (an Ogg stream's positions can say anything) never plays longer.
 //! - Whether the webview can decode it is only known when it plays: a decode failure plays
 //!   the severity's tone instead and says so (the app's side).
+//! - Imports, renames and deletes take one lock, so two at once never lose an entry of
+//!   `library.json`.
 
 use crate::fsutil;
 use serde::{Deserialize, Serialize};
@@ -35,6 +42,15 @@ pub const NAME_MAX: usize = 60;
 pub const INDEX: &str = "library.json";
 /// Largest index file read, bytes.
 const INDEX_MAX: u64 = 256 * 1024;
+
+/// Held while `library.json` is read and written again (Tauri runs commands at once).
+static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn write_lock() -> std::sync::MutexGuard<'static, ()> {
+    WRITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// A sound file's format, from its first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +160,15 @@ impl Library {
     /// name's stem when empty). Refused: too big, too long, not a known format, a full
     /// library, or the same sound already there.
     pub fn import(&self, src: &Path, name: &str) -> Result<SoundFile, LibraryError> {
+        // A regular file only: opening a pipe or a device would wait or read forever.
+        match std::fs::metadata(src) {
+            Ok(m) if m.is_file() => {}
+            Ok(_) => return refuse("Not a sound file (a folder, pipe or device)."),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(LibraryError::NotFound(src.display().to_string()));
+            }
+            Err(e) => return Err(e.into()),
+        }
         let bytes = match fsutil::read_limited(src, MAX_BYTES) {
             Ok(Some(b)) => b,
             Ok(None) => return Err(LibraryError::NotFound(src.display().to_string())),
@@ -172,6 +197,7 @@ impl Library {
     /// [`Library::import`] of bytes already read.
     pub fn add(&self, bytes: &[u8], name: &str) -> Result<SoundFile, LibraryError> {
         let f = check(bytes, name)?;
+        let _w = write_lock();
         let mut i = self.index();
         room_for(&i.files, &f)?;
         std::fs::create_dir_all(&self.dir)?;
@@ -201,6 +227,7 @@ impl Library {
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<SoundFile, LibraryError> {
+        let _w = write_lock();
         let mut i = self.index();
         let f = i
             .files
@@ -219,6 +246,7 @@ impl Library {
 
     /// Remove `id` and its file; `false` when there was no such sound.
     pub fn delete(&self, id: &str) -> Result<bool, LibraryError> {
+        let _w = write_lock();
         let mut i = self.index();
         let Some(pos) = i.files.iter().position(|f| f.id == id) else {
             return Ok(false);
@@ -246,7 +274,7 @@ pub fn check(bytes: &[u8], name: &str) -> Result<SoundFile, LibraryError> {
     let Some(format) = sniff(bytes) else {
         return refuse("Not a WAV, Ogg or MP3 sound (checked by its content, not its name).");
     };
-    let Some(duration_ms) = duration_ms(format, bytes) else {
+    let Some(duration_ms) = duration_ms(format, bytes).filter(|&ms| ms > 0) else {
         return refuse("The sound's length could not be read from the file.");
     };
     if duration_ms > MAX_DURATION_MS {
@@ -335,23 +363,36 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
 
 fn wav_ms(b: &[u8]) -> Option<u64> {
     let mut at = 12;
-    let mut byte_rate = None;
+    // (sample rate, bytes per sample frame): what a decoder plays the data by.
+    let mut fmt = None;
     while at + 8 <= b.len() {
         let id = &b[at..at + 4];
         let size = le32(b, at + 4)? as usize;
         let body = at + 8;
         if id == b"fmt " {
+            let tag = le16(b, body)?;
             let channels = le16(b, body + 2)?;
             let rate = le32(b, body + 4)?;
-            let br = le32(b, body + 8)?;
-            if channels == 0 || rate == 0 || br == 0 {
+            let byte_rate = le32(b, body + 8)?;
+            let align = le16(b, body + 12)?;
+            let bits = le16(b, body + 14)?;
+            // PCM, float or extensible only: their length follows from rate and block size.
+            if !matches!(tag, 1 | 3 | 0xFFFE) || channels == 0 || rate == 0 || bits == 0 {
                 return None;
             }
-            byte_rate = Some(u64::from(br));
+            // The header's byte rate must agree with what the samples make (a decoder reads
+            // rate and block size, not the byte rate).
+            if align != channels * bits.div_ceil(8)
+                || u64::from(byte_rate) != u64::from(rate) * u64::from(align)
+            {
+                return None;
+            }
+            fmt = Some((u64::from(rate), u64::from(align)));
         } else if id == b"data" {
+            let (rate, align) = fmt?;
             // A streamed WAV may write 0 or 0xFFFFFFFF: take what is there.
             let len = size.min(b.len().saturating_sub(body)) as u64;
-            return Some(len * 1000 / byte_rate?);
+            return Some(len / align * 1000 / rate);
         }
         at = body.checked_add(size)?.checked_add(size & 1)?;
     }
@@ -373,20 +414,26 @@ fn ogg_ms(b: &[u8]) -> Option<u64> {
     if rate == 0 {
         return None;
     }
-    // The last page's granule position is the stream's length in samples.
-    let mut last = None;
+    // The last page's granule position is the stream's length in samples. Positions only grow
+    // along a stream: one that goes back is a broken (or made-up) file, refused.
+    let mut last: Option<u64> = None;
     let mut at = 0;
     while let Some(pos) = find(&b[at..], b"OggS") {
         let p = at + pos;
         if let Some(g) = b.get(p + 6..p + 14) {
             let g = u64::from_le_bytes(g.try_into().ok()?);
             if g != u64::MAX {
+                if last.is_some_and(|l| g < l) {
+                    return None;
+                }
                 last = Some(g);
             }
         }
         at = p + 4;
     }
-    Some(last?.saturating_sub(skip) * 1000 / rate)
+    // u128: a made-up granule near u64::MAX neither overflows nor wraps to a short length.
+    let ms = u128::from(last?.checked_sub(skip)?) * 1000 / u128::from(rate);
+    u64::try_from(ms).ok()
 }
 
 fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -441,15 +488,25 @@ fn mp3_start(b: &[u8]) -> Option<usize> {
     })
 }
 
+/// Frames back to back from the first to the end of the file (an ID3v1 tag may close it). A
+/// gap or anything else between frames is refused: a decoder skips it and finds more frames,
+/// which would play past the length counted here.
 fn mp3_ms(b: &[u8]) -> Option<u64> {
     let mut at = mp3_start(b)?;
     let (mut samples, mut rate) = (0u64, 0u64);
-    while let Some((len, n, r)) = mp3_frame(&b[at..]) {
-        samples += n;
-        rate = r;
-        at += len;
-        if at >= b.len() {
-            break;
+    while at < b.len() {
+        let rest = &b[at..];
+        match mp3_frame(rest) {
+            Some((len, n, r)) => {
+                if rate != 0 && r != rate {
+                    return None;
+                }
+                samples += n;
+                rate = r;
+                at += len;
+            }
+            None if rest.len() == 128 && rest.starts_with(b"TAG") => break,
+            None => return None,
         }
     }
     (rate > 0).then(|| samples * 1000 / rate)
@@ -621,6 +678,69 @@ mod tests {
             1,
             "only the index"
         );
+    }
+
+    /// A WAV of `data` bytes of 8-bit mono at `rate` whose header says `byte_rate`.
+    fn wav8(rate: u32, byte_rate: u32, data: usize) -> Vec<u8> {
+        let mut v = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        v.extend_from_slice(&16u32.to_le_bytes());
+        v.extend_from_slice(&1u16.to_le_bytes());
+        v.extend_from_slice(&1u16.to_le_bytes());
+        v.extend_from_slice(&rate.to_le_bytes());
+        v.extend_from_slice(&byte_rate.to_le_bytes());
+        v.extend_from_slice(&1u16.to_le_bytes());
+        v.extend_from_slice(&8u16.to_le_bytes());
+        v.extend_from_slice(b"data");
+        v.extend_from_slice(&(data as u32).to_le_bytes());
+        v.resize(v.len() + data, 0x80);
+        v
+    }
+
+    #[test]
+    fn a_made_up_header_never_passes_a_long_sound_as_short() {
+        // WAV: the length is what the samples make (rate x block size), not the byte rate.
+        assert_eq!(
+            duration_ms(SoundFormat::Wav, &wav8(8000, 8000, 4000)),
+            Some(500)
+        );
+        let long = wav8(8000, 0xFFFF_FFF0, 1_900_000);
+        assert_eq!(duration_ms(SoundFormat::Wav, &long), None);
+        assert!(check(&long, "x").is_err());
+        assert!(
+            check(&wav8(8000, 8000, 1_900_000), "x")
+                .unwrap_err()
+                .to_string()
+                .contains("237.5 s")
+        );
+        // MP3: a byte between frames would let a decoder find thousands more: refused.
+        let mut m = synth_mp3(3, false);
+        m.push(0);
+        m.extend(synth_mp3(4500, false));
+        assert_eq!(duration_ms(SoundFormat::Mp3, &m), None);
+        assert!(check(&m, "x").is_err());
+        // An ID3v1 tag at the end is fine.
+        let mut m = synth_mp3(38, false);
+        m.extend_from_slice(b"TAG");
+        m.resize(m.len() + 125, b' ');
+        assert_eq!(duration_ms(SoundFormat::Mp3, &m), Some(992));
+        // Ogg: a granule near u64::MAX neither panics nor wraps to a short length.
+        let o = synth_ogg(u64::MAX - 1, false);
+        assert!(duration_ms(SoundFormat::Ogg, &o).unwrap() > MAX_DURATION_MS);
+        assert!(check(&o, "x").is_err());
+        // Positions that go back, or a length of 0: refused.
+        let mut o = synth_ogg(441_000, false);
+        o.extend_from_slice(&synth_ogg(100, false)[..]);
+        assert_eq!(duration_ms(SoundFormat::Ogg, &o), None);
+        assert!(check(&synth_ogg(0, false), "x").is_err());
+        assert!(check(&synth_wav(0, 8000), "x").is_err());
+    }
+
+    #[test]
+    fn imports_only_a_regular_file() {
+        let t = tempfile::tempdir().unwrap();
+        let lib = Library::new(t.path().join("sounds"));
+        let e = lib.import(t.path(), "").unwrap_err().to_string();
+        assert!(e.contains("Not a sound file"), "{e}");
     }
 
     #[test]
