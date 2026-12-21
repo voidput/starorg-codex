@@ -823,8 +823,8 @@ impl MissionsState {
         }
     }
 
-    /// The events of one signal line (respawns, vehicles destroyed): the summary's deaths and
-    /// ships.
+    /// The events of one signal line (respawns, vehicles destroyed, refinery notices): the
+    /// summary's deaths, ships and refinery entries.
     pub fn signal_events(&mut self, events: &[LogEvent]) -> bool {
         let mut changed = false;
         for e in events {
@@ -839,6 +839,10 @@ impl MissionsState {
                     soft,
                 }) => {
                     self.summary.ship(e.t_ms, class, *soft);
+                    changed = true;
+                }
+                Some(EventData::RefineryDone { count, station }) => {
+                    self.summary.refinery(e.t_ms, *count, station);
                     changed = true;
                 }
                 _ => {}

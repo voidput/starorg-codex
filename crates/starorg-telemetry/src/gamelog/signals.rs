@@ -21,6 +21,14 @@
 //!   60 s by your own `Spawned!`, it is counted as your death.
 //! - **Spawns**: `[CSessionManager::OnClientSpawned] Spawned!`: the first after a join is the
 //!   login, later ones are respawns.
+//! - **Refinery done**: the HUD notice `A Refinery Work Order has been Completed at <station>`
+//!   ([`classify_refinery`]): one `refinery_done` event naming the station. The game names the
+//!   station, never the order. The counted plural is UNVERIFIED (read, never seen in a log).
+//! - **ATC hint**: `<Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: ...
+//!   communication partner AImodule_ATC_<Name>_<id>`: the ATC you hailed, a hint at the landing
+//!   zone or station near you ([`atc_name`]). Only a hint: the UI shows it only when the
+//!   telemetry frame gives no place. It ends with a new hint, a quantum route or arrival of
+//!   yours, leaving an armistice zone, a new shard, or [`ATC_HINT_MAX_MS`] after the call.
 //!
 //! Entity ids are used inside this state only (de-duplication, own-ship exclusion).
 
@@ -41,6 +49,10 @@ pub const DEATH_WINDOW_MS: i64 = 60_000;
 /// A quantum route with no arrival is dropped after this long (there is no abort line).
 pub const ROUTE_TIMEOUT_MS: i64 = 10 * 60_000;
 const TEXT_MAX: usize = 120;
+/// An ATC hint this old (log time) is no longer shown: you have likely moved on.
+pub const ATC_HINT_MAX_MS: i64 = 30 * 60_000;
+/// Longest station name read from a refinery notice (characters).
+pub const STATION_MAX: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ZoneView {
@@ -80,6 +92,15 @@ pub struct QtView {
     pub last_arrival: Option<String>,
 }
 
+/// The ATC you last hailed: a hint at the place near you, from Game.log (not the frame).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AtcHint {
+    /// Read from the ATC module's name (`MockHaven` -> `Mock Haven`); no table of names.
+    pub name: String,
+    /// Log time of the call, Unix ms.
+    pub since_ms: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SignalsView {
     pub zone: Option<ZoneView>,
@@ -96,6 +117,8 @@ pub struct SignalsView {
     pub deaths: u32,
     pub respawns: u32,
     pub vehicles_destroyed: u32,
+    /// The ATC you last hailed ([`AtcHint`]); `None` when there is none or it ended.
+    pub atc: Option<AtcHint>,
 }
 
 #[derive(Debug, Clone)]
@@ -161,6 +184,7 @@ pub struct SignalsState {
     deaths: u32,
     respawns: u32,
     destroyed: u32,
+    atc: Option<AtcHint>,
 }
 
 /// HUD notice text -> (kind, text, armistice on/off, jurisdiction) or `None` when it is not
@@ -209,6 +233,58 @@ pub fn classify_zone(text: &str) -> Option<(&'static str, String, Option<bool>, 
         return Some(("other", text, None, None));
     }
     None
+}
+
+/// HUD notice text -> (orders, station) when it says refinery work is done, else `None`.
+///
+/// Seen in a real log (LIVE 4.x): `A Refinery Work Order has been Completed at <station>`.
+/// UNVERIFIED: the counted plural (`3 Refinery Work Orders have been Completed at <station>`)
+/// is a guess from the wording, never seen in a log. Case is ignored; trailing colons and
+/// spaces are cut; the station is 2 to [`STATION_MAX`] characters, the count 1 to 3 digits.
+pub fn classify_refinery(text: &str) -> Option<(u32, String)> {
+    let t = text
+        .trim_end_matches(|c: char| c.is_whitespace() || c == ':')
+        .trim();
+    let low = t.to_ascii_lowercase();
+    let (count, rest) = if let Some(r) = low.strip_prefix("a refinery work order has been ") {
+        (1, r)
+    } else {
+        let (n, r) = low.split_once(' ')?;
+        if n.is_empty() || n.len() > 3 || !n.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let r = r
+            .strip_prefix("refinery work orders have been ")
+            .or_else(|| r.strip_prefix("refinery work order has been "))?;
+        (n.parse::<u32>().ok().filter(|n| *n >= 1)?, r)
+    };
+    let rest = rest.strip_prefix("completed at ")?;
+    // Same byte length in lower case (ASCII only changes): cut the original text there.
+    let station = t.get(t.len() - rest.len()..)?.trim();
+    let n = station.chars().count();
+    ((2..=STATION_MAX).contains(&n)).then(|| (count, station.to_owned()))
+}
+
+/// `AImodule_ATC_MockHavenATC01_000000000001` -> `Mock Haven`: the module name without its prefix, its
+/// entity id and a trailing `ATC` (with digits), camel case split into words. `None` for a
+/// module without a name (`AImodule_ATC_<id>`) or the system-wide one (`SystemATC01`): those
+/// say nothing about a place.
+pub fn atc_name(module: &str) -> Option<String> {
+    let rest = module.strip_prefix("AImodule_ATC_")?;
+    let rest = match rest.rsplit_once('_') {
+        Some((h, id)) if id.len() >= 6 && id.bytes().all(|c| c.is_ascii_digit()) => h,
+        _ if rest.len() >= 6 && rest.bytes().all(|c| c.is_ascii_digit()) => "",
+        _ => rest,
+    };
+    let base = rest.trim_end_matches(|c: char| c.is_ascii_digit());
+    let base = base.strip_suffix("ATC").unwrap_or(base);
+    if base.is_empty()
+        || base.eq_ignore_ascii_case("system")
+        || !base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return None;
+    }
+    super::missions::summary::pretty_ea(base).filter(|n| n.chars().count() >= 2)
 }
 
 /// The entity of an ItemNavigation line: `... | NOT AUTH | <CLASS>_<id>[<n>]|<Fn>|...`.
@@ -409,6 +485,7 @@ impl SignalsState {
                 own,
             };
             if own {
+                self.atc = None;
                 let dest = self.route.take().map(|r| r.dest);
                 self.last_arrival = dest.clone().or(self.last_arrival.take());
                 let d = match dest {
@@ -439,6 +516,7 @@ impl SignalsState {
             self.route_line(cls, eid);
             let dest = between(body, "Player has selected point ", " ").and_then(word)?;
             if self.route.as_ref().map(|r| r.dest.as_str()) != Some(dest) {
+                self.atc = None;
                 self.route = Some(Route {
                     dest: dest.to_owned(),
                     fuel: None,
@@ -482,10 +560,36 @@ impl SignalsState {
             }
             return None;
         }
+        if body.contains("<Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon:") {
+            let module = body
+                .split_once("communication partner ")?
+                .1
+                .split_whitespace()
+                .next()?;
+            let name = atc_name(module)?;
+            self.atc = Some(AtcHint { name, since_ms: t });
+            return Some(out);
+        }
         if let Some(i) = body.find("<SHUDEvent_OnNotification> Added notification \"") {
             let rest = &body[i + "<SHUDEvent_OnNotification> Added notification \"".len()..];
             let text = &rest[..rest.find('"')?];
+            if let Some((count, station)) = classify_refinery(text) {
+                let d = if count == 1 {
+                    format!("Refinery work order ready at {station}")
+                } else {
+                    format!("{count} refinery work orders ready at {station}")
+                };
+                out.push(
+                    ev(EventKind::RefineryDone, t, d)
+                        .with(EventData::RefineryDone { count, station }),
+                );
+                return Some(out);
+            }
             let (kind, text, armistice, jurisdiction) = classify_zone(text)?;
+            if armistice == Some(false) {
+                // Leaving the station's zone: its ATC is behind you.
+                self.atc = None;
+            }
             if let Some(a) = armistice {
                 self.armistice = a;
             }
@@ -698,6 +802,14 @@ impl SignalsState {
             deaths: self.deaths,
             respawns: self.respawns,
             vehicles_destroyed: self.destroyed,
+            atc: self
+                .atc
+                .as_ref()
+                .filter(|a| match (a.since_ms, last_t) {
+                    (Some(s), Some(now)) => now - s <= ATC_HINT_MAX_MS,
+                    _ => true,
+                })
+                .cloned(),
         }
     }
 }

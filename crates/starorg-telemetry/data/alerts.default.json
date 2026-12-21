@@ -1012,6 +1012,21 @@
       "speech": null,
       "sound": "info",
       "verified": false
+    },
+    {
+      "id": "refinery_done",
+      "description": "Game.log: refinery work is ready to collect (the HUD notice names the station, never the order)",
+      "kind": "event",
+      "event": [
+        "refinery_done"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 5,
+      "message": "{detail}",
+      "speech": "Refinery order ready",
+      "sound": "info",
+      "verified": false
     }
   ]
 }
