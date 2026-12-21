@@ -11,7 +11,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import { lanApi, type LanStatus } from '@/lib/contract/lan';
-  import { lanAddressText } from '@/lib/lanAddress';
+  import { lanAddressLabel, lanAddressText } from '@/lib/lanAddress';
 
   let st = $state<LanStatus | null>(null);
   let error = $state<string | null>(null);
@@ -75,7 +75,7 @@
       {#if s.settings.bind}<button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => useAutomatic(s.settings.enabled)}>Use automatic</button>{/if}
       {#if s.state === 'listening'}<button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={() => void run(lanApi.pairBegin())}>Pair a device</button>{/if}
     </div>
-    <p class="text-muted-foreground text-[12px]">Address in use: <span class="mono">{lanAddressText(s)}</span></p>
+    <p class="text-muted-foreground text-[12px]">{lanAddressLabel(s)}: <span class="mono">{lanAddressText(s)}</span></p>
     {#if s.error}<p class="text-warning text-[12px]">{s.error}</p>{/if}
     {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
     {#if s.pairing}

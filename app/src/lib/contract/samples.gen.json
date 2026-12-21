@@ -17098,7 +17098,7 @@
       {
         "added_ms": 1700000000000,
         "allow_actions": false,
-        "connected": true,
+        "connected": false,
         "id": "0011223344556677",
         "last_seen_ms": 1700000060000,
         "name": "Test tablet",
@@ -17136,7 +17136,7 @@
       {
         "added_ms": 1700000000000,
         "allow_actions": false,
-        "connected": true,
+        "connected": false,
         "id": "0011223344556677",
         "last_seen_ms": 1700000060000,
         "name": "Test tablet",

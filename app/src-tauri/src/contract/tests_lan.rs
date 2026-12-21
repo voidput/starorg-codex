@@ -58,6 +58,15 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
     // Unavailable whatever the build (the `lan` feature makes the default host available).
     let b = MockBackend::default().with_lan_available(false);
     let l = listening();
+    // Nothing listening: no device is connected.
+    let idle: Vec<LanDevice> = l
+        .devices
+        .iter()
+        .map(|d| LanDevice {
+            connected: false,
+            ..d.clone()
+        })
+        .collect();
     vec![
         ("lan_event", json!(LAN_EVENT)),
         ("lan_status_unavailable", json!(b.lan_status().unwrap())),
@@ -71,6 +80,7 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
                 pairing: None,
                 request: None,
                 streams: 0,
+                devices: idle.clone(),
                 ..l.clone()
             }),
         ),
@@ -84,6 +94,7 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
                 pairing: None,
                 request: None,
                 streams: 0,
+                devices: idle.clone(),
                 ..l.clone()
             }),
         ),
@@ -241,6 +252,61 @@ fn the_address_is_automatic_unless_typed() {
     let s = b.lan_status().unwrap();
     assert_eq!(s.state, LanState::NoAddress);
     assert_eq!(s.error.as_deref(), Some(crate::lan::NO_NETWORK));
+    assert!(b.lan_host().addr().is_none());
+}
+
+/// An automatic address that is gone at bind time (a new lease): looked up once more and the
+/// new one is used. A typed address that is gone is never replaced (no second lookup).
+#[test]
+fn a_gone_automatic_address_is_looked_up_again() {
+    use std::net::{IpAddr, Ipv4Addr};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut b = MockBackend::default();
+    b.telemetry
+        .set_lan(crate::lan::LanHost::loopback_for_tests());
+    b.tele().settings.enabled = true;
+    let old = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7));
+    let new = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 8));
+    let typed = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let c = calls.clone();
+    // The first lookup finds the old lease, every later one the new.
+    b.lan_host().set_finder(Arc::new(move || {
+        Some(if c.fetch_add(1, Ordering::SeqCst) == 0 {
+            old
+        } else {
+            new
+        })
+    }));
+    b.lan_host().gone_for_tests(old);
+    b.lan_host().gone_for_tests(typed);
+    let set = |bind: Option<&str>| {
+        b.lan_configure(LanConfigureRequest {
+            settings: LanSettings {
+                enabled: true,
+                bind: bind.map(str::to_owned),
+                // Its own port: the other loopback tests run alongside.
+                port: 8771,
+            },
+        })
+        .unwrap()
+    };
+
+    let s = set(None);
+    assert_eq!(s.state, LanState::Listening, "{s:?}");
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "looked up once more");
+    assert_eq!(b.lan_host().tried_for_tests(), vec![old, new]);
+
+    let s = set(Some("192.168.1.20"));
+    assert_eq!(s.state, LanState::AddressGone, "{s:?}");
+    assert_eq!(s.address_source, LanAddressSource::Manual);
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        2,
+        "a typed address is not looked up"
+    );
+    assert_eq!(b.lan_host().tried_for_tests(), vec![old, new, typed]);
     assert!(b.lan_host().addr().is_none());
 }
 

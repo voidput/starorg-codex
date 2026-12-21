@@ -79,7 +79,8 @@ pub enum LanState {
     Off,
     /// On, but Live telemetry is off.
     WaitingForTelemetry,
-    /// On, but no automatic address can be used (no network, or not a private one: a VPN).
+    /// On, but no automatic address can be used (no network, or not a private one: a public
+    /// or CGNAT address, as some VPNs give).
     NoAddress,
     /// Listening on `url`.
     Listening,

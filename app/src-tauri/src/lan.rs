@@ -157,8 +157,10 @@ pub fn want(
 }
 
 /// The automatic address: the one this PC uses on its default route, accepted only when it is
-/// a private IPv4 address ([`starorg_lan::bind_allowed`]). A VPN or a public address is never
-/// listened on: the user types the home network's address instead.
+/// a private IPv4 address ([`starorg_lan::bind_allowed`]). A public, CGNAT or link-local address
+/// (some VPNs) is never listened on. A VPN that gives this PC a private address (often 10.x)
+/// and holds the default route is not told apart: that address is used, and the user types
+/// the home network's address instead.
 pub fn automatic_address(found: Option<IpAddr>) -> Result<IpAddr, String> {
     match found {
         None => Err(NO_NETWORK.into()),
@@ -208,6 +210,12 @@ struct Core {
     available: bool,
     #[cfg(test)]
     loopback: bool,
+    /// Tests: every address a start asked for, in order.
+    #[cfg(test)]
+    tried: Mutex<Vec<IpAddr>>,
+    /// Tests: addresses whose bind fails as gone (not on this PC any more).
+    #[cfg(test)]
+    gone: Mutex<Vec<IpAddr>>,
     backend: Mutex<Option<BackendRef>>,
     emit: Mutex<Option<LanEmit>>,
     assets: Mutex<Option<Arc<dyn RemoteAssets>>>,
@@ -682,6 +690,13 @@ impl Drop for Live {
 }
 
 fn start(core: &Arc<Core>, ip: IpAddr, port: u16) -> Result<Live, LanError> {
+    #[cfg(test)]
+    {
+        lock(&core.tried).push(ip);
+        if lock(&core.gone).contains(&ip) {
+            return Err(LanError::AddressGone);
+        }
+    }
     let config = Config::new(ip, port);
     let router = routes(core);
     #[cfg(test)]
@@ -797,6 +812,10 @@ impl LanHost {
                 available,
                 #[cfg(test)]
                 loopback: false,
+                #[cfg(test)]
+                tried: Mutex::default(),
+                #[cfg(test)]
+                gone: Mutex::default(),
                 backend: Mutex::default(),
                 emit: Mutex::default(),
                 assets: Mutex::default(),
@@ -843,6 +862,18 @@ impl LanHost {
         let mut h = Self::with_availability(true);
         Arc::get_mut(&mut h.core).expect("new").loopback = true;
         h
+    }
+
+    /// Tests: a bind on `ip` fails as if the address had left this PC.
+    #[cfg(test)]
+    pub fn gone_for_tests(&self, ip: IpAddr) {
+        lock(&self.core.gone).push(ip);
+    }
+
+    /// Tests: every address a start asked for, in order.
+    #[cfg(test)]
+    pub fn tried_for_tests(&self) -> Vec<IpAddr> {
+        lock(&self.core.tried).clone()
     }
 
     pub fn available(&self) -> bool {
@@ -988,7 +1019,8 @@ impl LanHost {
         } else {
             LanAddressSource::Automatic
         };
-        // The address in use: the bound one, else the one last asked for, else a typed one.
+        // The bound address, else the one last asked for (nothing listens: the card says
+        // "Address", not "in use"), else a typed one (even one `want` refused).
         let address = addr
             .map(|a| a.ip())
             .or(picked)

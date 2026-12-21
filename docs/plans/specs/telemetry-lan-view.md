@@ -45,15 +45,22 @@ quits (`TelemetryHost::shutdown`). A port in use is an error, never another port
   its default route (`crate::lan::default_route_ipv4`: a UDP socket bound to `0.0.0.0:0` and
   "connected" to `192.0.2.1:9`, a documentation address; UDP connect sends no packet, std only)
   and `crate::lan::automatic_address` decides: a private address (`bind_allowed`) is used; no
-  route, loopback or `0.0.0.0` is "This PC has no network connection now, ..."; anything else (a
-  VPN, CGNAT, public, link-local) is "This PC's network address is not a private one (VPN?):
-  type the address of your home network." and nothing listens (state `no_address`). A bind that
-  fails because the address is gone looks once more (`LanBackend::lan_sync`).
+  route, loopback or `0.0.0.0` is "This PC has no network connection now, ..."; anything else
+  (CGNAT, public, link-local: what some VPNs give) is "This PC's network address is not a
+  private one (VPN?): type the address of your home network." and nothing listens (state
+  `no_address`). A bind that fails because the address is gone looks once more
+  (`LanBackend::lan_sync`; tested with a bind seam, `a_gone_automatic_address_is_looked_up_again`).
+- **Known limit:** a VPN that gives this PC a private address (most consumer WireGuard/OpenVPN
+  tunnels: 10.x) and holds the default route is not detected. That address passes
+  `bind_allowed`, LAN view listens on the tunnel, and the card shows "10.x.x.x, automatic",
+  which phones on the home network cannot reach. The user types the home address instead. The
+  later interface list (stage 4) is where this gets fixed.
 - **Typed** (optional): the same validation (`parse_bind`), stored as `[lan] bind`; a typed
   address that is gone is never replaced by another one. "Use automatic" clears it (no key).
 - `lan_status` carries `address` (the bound one, else the last one tried, else the typed one)
-  and `address_source` (`automatic` / `manual`); the card shows "10.0.0.7, automatic". The
-  pairing URL is the bound address.
+  and `address_source` (`automatic` / `manual`); the card shows "Address in use: 10.0.0.7,
+  automatic" while listening and "Address: ..." otherwise (a failed bind or a refused typed
+  address: nothing listens there). The pairing URL is the bound address.
 
 ## Bind rules (implemented and unit-tested now; no shipped build can reach them)
 
