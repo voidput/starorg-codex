@@ -205,7 +205,7 @@ export function keptNote(kept: string[]): string | null {
  * repositories, which is on as in Settings (spec patch-repos).
  */
 export interface Prefs {
-  /** settings.network.check_updates. Not asked in the Microsoft Store build. */
+  /** settings.network.check_updates. Asked in every build: the Microsoft Store build asks the Store (through Windows), never GitHub. */
   check_updates: boolean;
   theme: Theme;
   reduce_effects: boolean;
