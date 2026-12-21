@@ -140,6 +140,7 @@ export interface TelemetryHandlers {
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
   telemetry_history: H<{ req: L.TelemetryHistoryRequest }, L.TelemetryHistory>;
   telemetry_record: H<{ req: { on: boolean } }, L.TelemetryStatus>;
+  telemetry_passphrase: H<{ req: { value: string | null } }, L.TelemetryStatus>;
   telemetry_recordings: H<Record<string, never>, L.TelemetryRecordings>;
   telemetry_recording_delete: H<{ req: L.TelemetryRecordingRef }, L.TelemetryRecordings>;
   telemetry_replay_start: H<{ req: L.TelemetryRecordingRef }, L.TelemetryStatus>;
@@ -535,6 +536,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     stop: () => void;
   }
   let replay: Replay | null = null;
+  /** A typed passphrase is held (the mock keeps no value at all). */
+  let typedPass = false;
   const key = (r: T.ChannelRef) => `${r.install}/${r.channel.toUpperCase()}`;
   const emit = (e: L.TelemetryEvent) => {
     for (const l of listeners) l(e);
@@ -545,8 +548,21 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     return {
       ...clone(base),
       settings: clone(settings),
-      endpoint: `127.0.0.1:${settings.port}`,
-      env_help: base.env_help.split(String(base.settings.port)).join(String(settings.port)),
+      endpoint: '127.0.0.1:2942',
+      env_help: base.env_help,
+      discovery: streaming
+        ? {
+            dialling: '127.0.0.1:2942',
+            dialling_from: "the game's default",
+            launcher_var: 'Launcher port variable: not set (game default 2942).',
+            external_warning: null,
+            notes: [],
+            refused_tried: null,
+            unusable: [],
+            typed: typedPass,
+            worked_with: null,
+          }
+        : null,
       channels: base.channels.map((c) => {
         const l = lines.get(`${c.install}/${c.channel.toUpperCase()}`) ?? { telemetry: false, triggers: false, displayinfo: false };
         return {
@@ -854,6 +870,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return status();
     },
     telemetry_stop: () => {
+      typedPass = false;
       stop();
       return status();
     },
@@ -908,6 +925,17 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       settings.record = req.on;
       if (!req.on) recording = null;
       ctx.log(`Live telemetry: Record sessions ${req.on ? 'on' : 'off'}`, null);
+      return status();
+    },
+    telemetry_passphrase: ({ req }) => {
+      if (!streaming) ctx.fail('invalid', 'Start Live telemetry for a channel first, then type the passphrase.');
+      if (req.value !== null) {
+        const v = req.value.trim();
+        if (!v) ctx.fail('invalid', 'Not used: the passphrase is empty.');
+        if (!/^[\x20-\x7e]+$/.test(v)) ctx.fail('invalid', 'Not used: the passphrase may hold printable ASCII characters only (letters, digits, spaces and symbols on a US keyboard).');
+        if (v.length > 128) ctx.fail('invalid', 'Not used: the passphrase is longer than 128 characters.');
+      }
+      typedPass = req.value !== null;
       return status();
     },
     telemetry_recordings: () => recordingsView(),

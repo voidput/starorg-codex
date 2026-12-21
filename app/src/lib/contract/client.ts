@@ -310,6 +310,7 @@ export const COMMANDS = [
   'telemetry_trigger',
   'telemetry_history',
   'telemetry_record',
+  'telemetry_passphrase',
   'telemetry_recordings',
   'telemetry_recording_delete',
   'telemetry_replay_start',

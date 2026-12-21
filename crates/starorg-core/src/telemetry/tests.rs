@@ -150,21 +150,21 @@ fn game_exe_is_found_case_insensitively() {
 
 #[test]
 fn endpoint_is_loopback() {
-    assert_eq!(endpoint(50051).to_string(), "127.0.0.1:50051");
-    assert!(endpoint(50051).ip().is_loopback());
+    assert_eq!(endpoint(2942).to_string(), "127.0.0.1:2942");
+    assert!(endpoint(2942).ip().is_loopback());
+    assert_eq!(DEFAULT_PORT, 2942);
 }
 
 #[test]
 fn env_help_per_os() {
     let w = env_help(HelpOs::Windows, 50123);
-    assert!(w.contains("    setx GRPC_CLIENT_SERVER_ENABLED 1\n"), "{w}");
+    assert!(w.starts_with("Optional."), "{w}");
+    assert!(w.contains("setx GRPC_CLIENT_SERVER_ENABLED 1"), "{w}");
     assert!(w.contains("    setx GRPC_CLIENT_SERVER_PORT 50123\n"));
     assert!(w.contains("system tray") && w.contains("Quit"));
     let l = env_help(HelpOs::Linux, 50123);
-    assert!(
-        l.contains("    export GRPC_CLIENT_SERVER_ENABLED=1\n"),
-        "{l}"
-    );
+    assert!(l.starts_with("Optional."), "{l}");
+    assert!(l.contains("GRPC_CLIENT_SERVER_ENABLED=1"), "{l}");
     assert!(l.contains("    export GRPC_CLIENT_SERVER_PORT=50123\n"));
     assert!(l.contains("Lutris") && l.contains("%command%"));
     assert!(l.contains("sc-launch.sh") && l.contains("ENVIRONMENT VARIABLES"));
@@ -174,6 +174,7 @@ fn env_help_per_os() {
     );
     for h in [&w, &l] {
         assert!(h.contains("Never set GRPC_CLIENT_SERVER_EXTERNAL"));
+        assert!(h.contains("127.0.0.1:2942") && !h.contains("no password"));
     }
 }
 
@@ -764,7 +765,7 @@ fn configure_user_cfg_read_only_file_reports_displayinfo() {
 }
 
 #[test]
-fn passphrase_from_profile_then_user_cfg() {
+fn passphrase_readings_of_the_profile() {
     let xml = r#"<Attributes Version="2">
  <Attr name="GameTelemetryEnabled" value="1"/>
  <Attr name="GameTelemetryPassphrase" value=" a&amp;b c "/>
@@ -778,19 +779,59 @@ fn passphrase_from_profile_then_user_cfg() {
         passphrase_attr(r#"<Attr name="PassTime" value="x"/>"#),
         None
     );
+    // Attribute order, single quotes, numeric and named entities.
+    assert_eq!(
+        passphrase_attr(
+            "<Attr value='x&#39;y&#x21;&lt;&gt;&quot;' name='GameTelemetryPassphrase' />"
+        )
+        .as_deref(),
+        Some("x'y!<>\"")
+    );
+    assert_eq!(
+        passphrase_attr("<Attr\n\tname=\"GameTelemetryPassphrase\"\n\tvalue=\"tab sep\"/>")
+            .as_deref(),
+        Some("tab sep")
+    );
+    // A broken entity stays as written.
+    assert_eq!(
+        passphrase_attr(r#"<Attr name="GameTelemetryPassphrase" value="a&b"/>"#).as_deref(),
+        Some("a&b")
+    );
+}
 
+#[test]
+fn passphrase_readings_of_user_cfg() {
     let cfg = "r_x = 1\n  Server.Game.Telemetry.Passphrase =  open sesame \n";
-    assert_eq!(passphrase_cfg(cfg).as_deref(), Some("open sesame"));
-    assert_eq!(passphrase_cfg("server.game.telemetry.passphrase =\n"), None);
+    assert_eq!(passphrase_cfg(cfg), ["open sesame"]);
+    assert!(passphrase_cfg("server.game.telemetry.passphrase =\n").is_empty());
+    assert!(passphrase_cfg("server.game.telemetry.passphrase.x = 1\n").is_empty());
+    assert!(passphrase_cfg(";server.game.telemetry.passphrase = 1").is_empty());
+    assert!(passphrase_cfg("-- server.game.telemetry.passphrase = 1").is_empty());
+    // A UTF-8 BOM on line 1 and CRLF.
     assert_eq!(
-        passphrase_cfg("server.game.telemetry.passphrase.x = 1\n"),
-        None
+        passphrase_cfg("\u{feff}server.game.telemetry.passphrase = bom1\r\nr_x = 1\r\n"),
+        ["bom1"]
+    );
+    // The last line wins (the game runs the file top to bottom).
+    assert_eq!(
+        passphrase_cfg(
+            "server.game.telemetry.passphrase = one\nserver.game.telemetry.passphrase = two\n"
+        ),
+        ["two"]
+    );
+    // Quotes and a trailing comment: UNVERIFIED, so every reading, unquoted first.
+    assert_eq!(
+        passphrase_cfg("server.game.telemetry.passphrase = \"q v\"\n"),
+        ["q v", "\"q v\""]
     );
     assert_eq!(
-        passphrase_cfg(";server.game.telemetry.passphrase = 1"),
-        None
+        passphrase_cfg("server.game.telemetry.passphrase = word ; note\n"),
+        ["word ; note", "word"]
     );
+}
 
+#[test]
+fn passphrase_candidates_in_order() {
     let tmp = tempfile::tempdir().unwrap();
     let ch = Channel {
         name: "PTU".into(),
@@ -800,6 +841,7 @@ fn passphrase_from_profile_then_user_cfg() {
         build_error: None,
     };
     assert_eq!(passphrase(&ch), None);
+    assert_eq!(passphrase_candidates(tmp.path(), None), PassRead::default());
     std::fs::write(
         tmp.path().join("USER.cfg"),
         "server.game.telemetry.passphrase = fromcfg\n",
@@ -813,5 +855,65 @@ fn passphrase_from_profile_then_user_cfg() {
         r#"<Attr name="GameTelemetryPassphrase" value="fromprofile"/>"#,
     )
     .unwrap();
-    assert_eq!(passphrase(&ch).as_deref(), Some("fromprofile"));
+    // Both, different: USER.cfg first (UNVERIFIED which the game honours), then the profile.
+    let r = passphrase_candidates(tmp.path(), None);
+    let got: Vec<(PassSource, &str)> = r
+        .candidates
+        .iter()
+        .map(|c| (c.source, c.value.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (PassSource::UserCfg, "fromcfg"),
+            (PassSource::Profile, "fromprofile")
+        ]
+    );
+    // The source that worked last goes first.
+    let r = passphrase_candidates(tmp.path(), Some(PassSource::Profile));
+    assert_eq!(r.candidates[0].source, PassSource::Profile);
+    // Never a value in Debug.
+    assert!(!format!("{r:?}").contains("fromcfg"));
+    // The same value twice is one candidate.
+    std::fs::write(
+        prof.join("attributes.xml"),
+        r#"<Attr name="GameTelemetryPassphrase" value="fromcfg"/>"#,
+    )
+    .unwrap();
+    assert_eq!(passphrase_candidates(tmp.path(), None).candidates.len(), 1);
+    // A value that cannot be sent is reported by source, not dropped silently.
+    std::fs::write(
+        tmp.path().join("USER.cfg"),
+        "server.game.telemetry.passphrase = caf\u{e9}\n",
+    )
+    .unwrap();
+    let r = passphrase_candidates(tmp.path(), None);
+    assert_eq!(
+        r.unusable,
+        [(PassSource::UserCfg, PassProblem::NotPrintableAscii)]
+    );
+    assert_eq!(r.candidates.len(), 1);
+    assert_eq!(r.candidates[0].source, PassSource::Profile);
+}
+
+#[test]
+fn passphrase_checks() {
+    assert_eq!(check_passphrase("  ok pass  "), Ok("ok pass"));
+    assert_eq!(check_passphrase("   "), Err(PassProblem::Empty));
+    assert_eq!(
+        check_passphrase("caf\u{e9}"),
+        Err(PassProblem::NotPrintableAscii)
+    );
+    assert_eq!(
+        check_passphrase("a\tb"),
+        Err(PassProblem::NotPrintableAscii)
+    );
+    assert_eq!(
+        check_passphrase(&"x".repeat(PASSPHRASE_MAX)).map(str::len),
+        Ok(PASSPHRASE_MAX)
+    );
+    assert_eq!(
+        check_passphrase(&"x".repeat(PASSPHRASE_MAX + 1)),
+        Err(PassProblem::TooLong)
+    );
 }

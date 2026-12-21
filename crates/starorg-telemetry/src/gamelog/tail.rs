@@ -11,6 +11,11 @@
 //! - The path is the channel folder's `Game.log` in its on-disk spelling
 //!   (`starorg_core::paths::resolve_ci`, as the blueprint import finds it), looked up again
 //!   while it is missing.
+//! - "Is the game still writing?" ([`Tail::log_age_s`]) uses the time an opened handle reports
+//!   and, when the file grew past the size seen at the last poll, the time of that poll: a
+//!   last-write time that stays stale while the writer holds the file open (Windows) does not
+//!   make a running game look closed. Catching up on bytes that were already there (a big old
+//!   log read over several polls) is not a write.
 
 use super::GameLog;
 use starorg_core::paths::resolve_ci;
@@ -47,6 +52,8 @@ pub struct Tail {
     head: Vec<u8>,
     #[cfg(unix)]
     ino: Option<(u64, u64)>,
+    /// The file's size at the last poll: growth past it is a write.
+    size: Option<u64>,
     /// Read at least once (rotation is judged against that read).
     seen: bool,
     pub found: bool,
@@ -74,6 +81,7 @@ impl Tail {
             head: Vec::new(),
             #[cfg(unix)]
             ino: None,
+            size: None,
             seen: false,
             found: false,
             rotations: 0,
@@ -106,6 +114,7 @@ impl Tail {
         self.found = false;
         self.seen = false;
         self.mtime_ms = None;
+        self.size = None;
         self.restart();
         #[cfg(unix)]
         {
@@ -140,11 +149,14 @@ impl Tail {
     fn read_open(&mut self, f: &mut File) -> std::io::Result<Read1> {
         let meta = f.metadata()?;
         let size = meta.len();
-        self.mtime_ms = meta
+        let reported = meta
             .modified()
             .ok()
             .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
             .and_then(|d| i64::try_from(d.as_millis()).ok());
+        // Never backwards for the same file: a write seen by growth stays seen.
+        let prev = self.mtime_ms.filter(|_| self.seen);
+        self.mtime_ms = grown_mtime(reported, prev);
         let mut head = Vec::with_capacity(HEAD_BYTES);
         f.by_ref().take(HEAD_BYTES as u64).read_to_end(&mut head)?;
         #[cfg(unix)]
@@ -163,7 +175,12 @@ impl Tail {
             out.reset = true;
             self.rotations += 1;
             self.restart();
+            self.mtime_ms = reported;
+            self.size = None;
         }
+        // Grown past the size seen at the last poll of this same file.
+        let grew = self.seen && self.size.is_some_and(|s| size > s);
+        self.size = Some(size);
         #[cfg(unix)]
         {
             self.ino = ino;
@@ -175,6 +192,12 @@ impl Tail {
         let mut data = Vec::new();
         f.by_ref().take(READ_MAX_PER_POLL).read_to_end(&mut data)?;
         self.pos += data.len() as u64;
+        // Bytes added since the last poll prove a write now, whatever time the file reports:
+        // on Windows the last-write time can stay stale while the game holds Game.log open.
+        // Reading a backlog that was already there proves nothing.
+        if grew {
+            self.mtime_ms = grown_mtime(self.mtime_ms, now_unix_ms());
+        }
         out.more = data.len() as u64 >= READ_MAX_PER_POLL && self.pos < size;
         out.data = data;
         out.mtime_ms = self.mtime_ms;
@@ -194,6 +217,21 @@ impl Tail {
         let r = self.read();
         apply(&r, log, now_ms);
         r.reset || !r.data.is_empty()
+    }
+}
+
+fn now_unix_ms() -> Option<i64> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+}
+
+/// The later of two times (either may be unknown).
+fn grown_mtime(reported: Option<i64>, now: Option<i64>) -> Option<i64> {
+    match (reported, now) {
+        (Some(r), Some(n)) => Some(r.max(n)),
+        (r, n) => r.or(n),
     }
 }
 

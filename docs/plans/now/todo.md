@@ -77,6 +77,10 @@ Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([pla
 
 - [ ] Owner: check a guild-hall contract and a rival-loss contract in game with an applied LIVE file ([#107](https://github.com/voidput/starorg-codex/pull/107))
 
+Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-discovery]] ([plain](../specs/telemetry-port-discovery.md))
+
+- [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions
+
 Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
 
 - [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and confirm the 16 affinity-only (mission-giver) titles keep their tag from the affinity ([#117](https://github.com/voidput/starorg-codex/pull/117))

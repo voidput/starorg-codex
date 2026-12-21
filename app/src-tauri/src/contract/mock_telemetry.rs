@@ -303,8 +303,24 @@ impl MockBackend {
             settings: t.settings,
             channels,
             help_os: os,
-            env_help: starorg_core::telemetry::env_help(os, t.settings.port),
-            endpoint: starorg_core::telemetry::endpoint(t.settings.port).to_string(),
+            env_help: starorg_core::telemetry::env_help(os, starorg_core::telemetry::DEFAULT_PORT),
+            endpoint: starorg_core::telemetry::endpoint(starorg_core::telemetry::DEFAULT_PORT)
+                .to_string(),
+            discovery: self.telemetry.screen_target().map(|_| TelemetryDiscovery {
+                dialling: Some("127.0.0.1:2942".into()),
+                dialling_from: Some("the game's default".into()),
+                launcher_var: "Launcher port variable: not set (game default 2942).".into(),
+                external_warning: None,
+                notes: Vec::new(),
+                refused_tried: None,
+                unusable: Vec::new(),
+                typed: self.telemetry.target().is_some_and(|t| {
+                    self.telemetry
+                        .dial()
+                        .has_typed(&crate::telemetry::TelemetryHost::channel_key(&t))
+                }),
+                worked_with: None,
+            }),
             link: self.telemetry.screen_link(),
             streaming: self.telemetry.screen_target(),
             session: self.telemetry.session(),
@@ -521,6 +537,7 @@ impl TelemetryBackend for MockBackend {
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
+        self.telemetry.dial().clear_typed();
         // With the telemetry bridge on, its channel's stream goes on without the screen.
         if !self.telemetry.detach() {
             self.telemetry.stop();
@@ -570,6 +587,13 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_history(&self, req: TelemetryHistoryRequest) -> CmdResult<TelemetryHistory> {
         Ok(self.telemetry.history(req.epoch, req.since_ms))
+    }
+
+    fn telemetry_passphrase(&self, req: TelemetryPassphraseRequest) -> CmdResult<TelemetryStatus> {
+        self.telemetry
+            .set_typed_passphrase(req.value.as_deref())
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        Ok(self.tele_status())
     }
 
     fn telemetry_record(&self, req: TelemetryRecordRequest) -> CmdResult<TelemetryStatus> {

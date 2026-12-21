@@ -1,7 +1,8 @@
 //! Live telemetry (experimental): the opt-in gate, settings and setup help.
 //!
 //! Star Citizen 5.0 can host a local gRPC service, `sc.game.telemetry.v1.GameTelemetryService`,
-//! on `127.0.0.1:<port>` (plaintext, no authentication). The app may read its stream and,
+//! on `127.0.0.1:<port>` (plaintext; builds 5.0.203 and newer ask for the player's own
+//! passphrase on every call, [`passphrase_candidates`]). The app may read its stream and,
 //! only when the user turned triggers on as well, press allowlisted game inputs
 //! (`TriggerGameAction`). This module holds what decides whether that is offered and how the
 //! game is switched on; the client lives elsewhere.
@@ -23,8 +24,11 @@
 //!   `Bin64/StarCitizen.exe` ([`game_exe`]); no CIG file is shipped.
 //! - The game needs `server.game.telemetry.enabled = 1` in `USER.cfg`
 //!   ([`crate::usercfg::TELEMETRY`], written with the ledger rules of the language line by
-//!   [`configure_user_cfg`]) and two variables in the RSI Launcher's environment, which we
-//!   never set: [`env_help`] says how. `server.game.telemetry.debug.displayinfo = 1`
+//!   [`configure_user_cfg`]), as its own setup notes say; it then serves on its default port
+//!   [`DEFAULT_PORT`] (moving up to 2945 when that is taken). The launcher variables
+//!   (`GRPC_CLIENT_SERVER_PORT`...) are optional, only to fix the port ([`env_help`]); we never
+//!   set them. Where the game really listens is found by [`discover`].
+//!   `server.game.telemetry.debug.displayinfo = 1`
 //!   ([`crate::usercfg::TELEMETRY_DISPLAYINFO`]) rides along with the telemetry line: it adds
 //!   the game's debug values (client fps, frame and GPU time, shard) to each frame. No
 //!   passphrase line is ever written ([`passphrase`] only reads).
@@ -34,6 +38,8 @@ use crate::build::GameVersion;
 use crate::config::Config;
 use crate::discovery::Channel;
 use crate::paths::{ResolveError, find_existing_ci};
+
+pub mod discover;
 use crate::usercfg::{
     self, AdoptOutcome, CfgError, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS, UndoOutcome,
 };
@@ -51,8 +57,14 @@ const KEY_PEOPLE: &str = "telemetry_people";
 const KEY_SESSIONS: &str = "telemetry_sessions";
 const KEY_MISSIONS: &str = "telemetry_missions";
 
-/// The port the game is told to use when the user sets none (`GRPC_CLIENT_SERVER_PORT`).
-pub const DEFAULT_PORT: u16 = 50051;
+/// The game's own default port for its telemetry service: no launcher variable needed.
+pub const DEFAULT_PORT: u16 = 2942;
+/// The ports the game moves up to when the one before is taken (the game's own tooling looks
+/// at these four).
+pub const GAME_PORTS: [u16; 4] = [2942, 2943, 2944, 2945];
+/// The port this app's earlier setup help told people to set (`GRPC_CLIENT_SERVER_PORT`):
+/// still tried, last, for setups made from that help.
+pub const LEGACY_PORT: u16 = 50051;
 /// The game accepts ports 1024 to 65535.
 pub const MIN_PORT: u16 = 1024;
 /// The first game version with the service.
@@ -67,7 +79,9 @@ pub const MIN_VERSION: GameVersion = GameVersion {
 pub struct Settings {
     /// `telemetry`: read the live stream.
     pub enabled: bool,
-    /// `telemetry_port`: [`DEFAULT_PORT`] when absent or outside 1024 to 65535.
+    /// `telemetry_port`: [`DEFAULT_PORT`] when absent or outside 1024 to 65535. The app has
+    /// always written it on every save, so a stored value does not prove the user chose it:
+    /// it is one dial candidate ([`discover::dial_order`]), never the only one.
     pub port: u16,
     /// `telemetry_triggers`: allow pressing allowlisted game inputs. Has no effect while
     /// `enabled` is off.
@@ -376,62 +390,283 @@ pub fn game_exe(channel: &Channel) -> Result<Option<PathBuf>, ResolveError> {
     find_existing_ci(&channel.dir, &["Bin64", "StarCitizen.exe"])
 }
 
-/// The game's telemetry passphrase for this channel (builds 5.0.203 and newer ask for it on
-/// every call), or `None`. The saved game profile wins (`GameTelemetryPassphrase` in
-/// `user/client/0/Profiles/default/attributes.xml`: what the game itself wrote), then
-/// `server.game.telemetry.passphrase` in `USER.cfg`. A secret: the caller sends it to the
-/// game's loopback service and nowhere else, and never logs or stores it.
-pub fn passphrase(channel: &Channel) -> Option<String> {
+/// Where a passphrase candidate came from. Only these names are ever shown, never a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PassSource {
+    /// Typed on the Live telemetry page (memory only, this app session).
+    Typed,
+    /// `server.game.telemetry.passphrase` in the channel's `USER.cfg`.
+    UserCfg,
+    /// `GameTelemetryPassphrase` in the saved game profile (`attributes.xml`).
+    Profile,
+}
+
+impl PassSource {
+    /// The name shown to the user.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Typed => "typed",
+            Self::UserCfg => "USER.cfg",
+            Self::Profile => "game profile",
+        }
+    }
+}
+
+/// The longest passphrase taken: the game's own limit is 128 characters (reference API notes;
+/// not in the game's setup notes), so a longer one gets a clear message instead of a refusal.
+pub const PASSPHRASE_MAX: usize = 128;
+
+/// Why a passphrase cannot be sent. The value itself is never part of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, thiserror::Error)]
+#[serde(rename_all = "kebab-case")]
+pub enum PassProblem {
+    #[error("the passphrase is empty")]
+    Empty,
+    #[error("the passphrase is longer than {PASSPHRASE_MAX} characters")]
+    TooLong,
+    #[error(
+        "the passphrase may hold printable ASCII characters only (letters, digits, spaces and symbols on a US keyboard)"
+    )]
+    NotPrintableAscii,
+}
+
+/// Check a passphrase the way it has to travel (an HTTP header): surrounding whitespace is
+/// dropped, the rest must be 1 to [`PASSPHRASE_MAX`] printable ASCII characters. Returns the
+/// trimmed value.
+pub fn check_passphrase(v: &str) -> Result<&str, PassProblem> {
+    let v = v.trim();
+    if v.is_empty() {
+        return Err(PassProblem::Empty);
+    }
+    if !v.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+        return Err(PassProblem::NotPrintableAscii);
+    }
+    if v.len() > PASSPHRASE_MAX {
+        return Err(PassProblem::TooLong);
+    }
+    Ok(v)
+}
+
+/// One passphrase to try. A secret: `Debug` shows the source only.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PassCandidate {
+    pub source: PassSource,
+    pub value: String,
+}
+
+impl std::fmt::Debug for PassCandidate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PassCandidate({}, ..)", self.source.label())
+    }
+}
+
+/// The passphrases found in the channel's files, in the order to try them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PassRead {
+    pub candidates: Vec<PassCandidate>,
+    /// A file holds a value that cannot be sent, by source (never the value).
+    pub unusable: Vec<(PassSource, PassProblem)>,
+}
+
+/// The channel's passphrase candidates (builds 5.0.203 and newer ask for one on every call):
+/// every reading of `server.game.telemetry.passphrase` in `USER.cfg`, then
+/// `GameTelemetryPassphrase` in `user/client/0/Profiles/default/attributes.xml`; distinct,
+/// non-empty values only. `prefer` (the source that worked last) goes first when it has one.
+///
+/// UNVERIFIED which one the game honours when both exist and differ. The game's own setup
+/// notes describe a fixed passphrase in USER.cfg and, without one, a generated one saved in the
+/// profile, which suggests USER.cfg wins; so USER.cfg is tried first and the caller tries the
+/// next one when the game refuses (`docs/plans/specs/telemetry-port-discovery.md`).
+///
+/// A secret: the caller sends it to the game's loopback service and nowhere else, and never
+/// logs or stores it. Read again on every connection attempt (cheap: two small files).
+pub fn passphrase_candidates(channel_dir: &Path, prefer: Option<PassSource>) -> PassRead {
     let read = |parts: &[&str]| {
-        let p = find_existing_ci(&channel.dir, parts).ok().flatten()?;
-        Some(String::from_utf8_lossy(&std::fs::read(p).ok()?).into_owned())
+        let p = find_existing_ci(channel_dir, parts).ok().flatten()?;
+        let b = crate::fsutil::read_limited(&p, 1 << 20).ok().flatten()?;
+        Some(String::from_utf8_lossy(&b).into_owned())
     };
-    read(&[
+    let mut raw: Vec<(PassSource, String)> = Vec::new();
+    if let Some(t) = read(&["USER.cfg"]) {
+        raw.extend(
+            passphrase_cfg(&t)
+                .into_iter()
+                .map(|v| (PassSource::UserCfg, v)),
+        );
+    }
+    if let Some(t) = read(&[
         "user",
         "client",
         "0",
         "Profiles",
         "default",
         "attributes.xml",
-    ])
-    .and_then(|t| passphrase_attr(&t))
-    .or_else(|| read(&["USER.cfg"]).and_then(|t| passphrase_cfg(&t)))
+    ]) {
+        raw.extend(passphrase_attr(&t).map(|v| (PassSource::Profile, v)));
+    }
+    if let Some(p) = prefer {
+        // Stable: the preferred source's readings first, the rest in their order.
+        raw.sort_by_key(|(s, _)| *s != p);
+    }
+    let mut out = PassRead::default();
+    for (source, v) in raw {
+        match check_passphrase(&v) {
+            Ok(v) => {
+                if !out.candidates.iter().any(|c| c.value == v) {
+                    out.candidates.push(PassCandidate {
+                        source,
+                        value: v.to_owned(),
+                    });
+                }
+            }
+            Err(PassProblem::Empty) => {}
+            Err(p) => {
+                if !out.unusable.iter().any(|(s, _)| *s == source) {
+                    out.unusable.push((source, p));
+                }
+            }
+        }
+    }
+    out
 }
 
-/// `value` of the first `<Attr name="...Telemetry...Pass..." value="...">` that has one.
+/// The first candidate of [`passphrase_candidates`], or `None`.
+pub fn passphrase(channel: &Channel) -> Option<String> {
+    passphrase_candidates(&channel.dir, None)
+        .candidates
+        .into_iter()
+        .next()
+        .map(|c| c.value)
+}
+
+/// `value` of the first `<Attr name="...Telemetry...Pass..." value="...">` that has one:
+/// attributes in any order, double or single quotes, XML entities decoded (named and numeric).
 fn passphrase_attr(xml: &str) -> Option<String> {
-    let attr = |tag: &str, key: &str| -> Option<String> {
-        let at = tag.find(&format!("{key}=\""))? + key.len() + 2;
-        let v = &tag[at..at + tag[at..].find('"')?];
-        Some(
-            v.replace("&quot;", "\"")
-                .replace("&apos;", "'")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&"),
-        )
-    };
     xml.split("<Attr").skip(1).find_map(|rest| {
+        // `<Attributes ...>` is not an `<Attr ...>` element.
+        if !rest.starts_with(|c: char| c.is_whitespace() || c == '/' || c == '>') {
+            return None;
+        }
         let tag = &rest[..rest.find('>')?];
-        let name = attr(tag, " name")?.to_ascii_lowercase();
+        let attrs = xml_attrs(tag);
+        let get = |k: &str| {
+            attrs
+                .iter()
+                .find(|(n, _)| n.eq_ignore_ascii_case(k))
+                .map(|(_, v)| v.as_str())
+        };
+        let name = get("name")?.to_ascii_lowercase();
         let at = name.find("telemetry")?;
         name[at..].contains("pass").then_some(())?;
-        let v = attr(tag, " value")?;
-        let v = v.trim();
+        let v = get("value")?.trim();
         (!v.is_empty()).then(|| v.to_owned())
     })
 }
 
-/// The value of the first `server.game.telemetry.passphrase = ...` line that has one.
-fn passphrase_cfg(cfg: &str) -> Option<String> {
+/// `key="value"` / `key='value'` pairs of one start tag, values entity-decoded.
+fn xml_attrs(tag: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut s = tag;
+    loop {
+        s = s.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
+        let Some(eq) = s.find('=') else { break };
+        let key = s[..eq].trim();
+        let rest = s[eq + 1..].trim_start();
+        let Some(q) = rest.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+            break;
+        };
+        let Some(end) = rest[1..].find(q) else { break };
+        out.push((key.to_owned(), xml_unescape(&rest[1..1 + end])));
+        s = &rest[1 + end + 1..];
+    }
+    out
+}
+
+fn xml_unescape(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    let mut rest = v;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let decoded = tail.find(';').and_then(|end| {
+            let ent = &tail[1..end];
+            let c = match ent {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => ent
+                    .strip_prefix("#x")
+                    .or_else(|| ent.strip_prefix("#X"))
+                    .and_then(|h| u32::from_str_radix(h, 16).ok())
+                    .or_else(|| ent.strip_prefix('#').and_then(|d| d.parse().ok()))
+                    .and_then(char::from_u32),
+            }?;
+            Some((c, end + 1))
+        });
+        match decoded {
+            Some((c, n)) => {
+                out.push(c);
+                rest = &tail[n..];
+            }
+            None => {
+                out.push('&');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Every reading of the last `server.game.telemetry.passphrase = ...` line that has a value
+/// (a later line sets the cvar again, as the game runs the file top to bottom), read the way
+/// the game would: a UTF-8 BOM on line 1, CRLF and surrounding whitespace are ignored; a
+/// commented-out line or a longer key is no match. UNVERIFIED whether the game strips quotes
+/// or a trailing `; comment`: then the value as written and each cleaned reading are all
+/// candidates, unquoted first, the quoted form second, the comment-cut one last.
+fn passphrase_cfg(cfg: &str) -> Vec<String> {
     const KEY: &str = "server.game.telemetry.passphrase";
-    cfg.lines().find_map(|l| {
-        let l = l.trim_start();
-        let head = l.get(..KEY.len())?;
-        head.eq_ignore_ascii_case(KEY).then_some(())?;
-        let v = l[KEY.len()..].trim_start().strip_prefix('=')?.trim();
-        (!v.is_empty()).then(|| v.to_owned())
-    })
+    let cfg = cfg.strip_prefix('\u{feff}').unwrap_or(cfg);
+    let Some(v) = cfg
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim_start();
+            let head = l.get(..KEY.len())?;
+            head.eq_ignore_ascii_case(KEY).then_some(())?;
+            let v = l[KEY.len()..].trim_start().strip_prefix('=')?.trim();
+            (!v.is_empty()).then_some(v)
+        })
+        .next_back()
+    else {
+        return Vec::new();
+    };
+    let unquote = |s: &str| -> Option<String> {
+        let s = s.trim();
+        let q = s.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+        let inner = s.strip_prefix(q)?.strip_suffix(q)?;
+        Some(inner.trim().to_owned())
+    };
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |s: String| {
+        if !s.is_empty() && !out.contains(&s) {
+            out.push(s);
+        }
+    };
+    if let Some(u) = unquote(v) {
+        push(u);
+    }
+    push(v.to_owned());
+    if let Some(i) = v.find(';') {
+        let cut = v[..i].trim();
+        if let Some(u) = unquote(cut) {
+            push(u);
+        }
+        push(cut.to_owned());
+    }
+    out
 }
 
 /// Where the game's service listens: always `127.0.0.1`.
@@ -574,22 +809,32 @@ impl HelpOs {
     }
 }
 
-/// How to give the RSI Launcher the two variables the game needs (`GRPC_CLIENT_SERVER_ENABLED`
-/// and `GRPC_CLIENT_SERVER_PORT`). The game inherits them from the launcher, so a launcher
-/// already running must be quit fully. We never change the user's environment or registry.
+/// The optional "fix the port" note: how to give the RSI Launcher `GRPC_CLIENT_SERVER_PORT`
+/// (and, if the game shows no service, `GRPC_CLIENT_SERVER_ENABLED`). Not needed for live
+/// telemetry: the USER.cfg line is the requirement and the game serves on [`DEFAULT_PORT`] by
+/// itself. The game inherits the variables from the launcher, so a launcher already running
+/// must be quit fully. We never change the user's environment or registry.
 pub fn env_help(os: HelpOs, port: u16) -> String {
-    let warn = "Never set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service, \
-                which has no password, to your whole network.";
+    let warn = "Never set GRPC_CLIENT_SERVER_EXTERNAL: it would open the game's service to \
+                your whole network (5.0.203 and newer guard it with a passphrase only; older \
+                builds with nothing).";
+    let intro = format!(
+        "Optional. The game needs only the USER.cfg line: it then serves on 127.0.0.1:{DEFAULT_PORT} \
+         by itself (or the next free port up to 2945), and this page finds it. Pin a port \
+         only when other programs hold 2942 to 2945 all: then put a free port (for example \
+         2950) in place of {port} below. The game reads the port from the environment of the \
+         RSI Launcher that starts it."
+    );
     match os {
         HelpOs::Windows => format!(
-            "The game reads two environment variables from the RSI Launcher that starts it.\n\
+            "{intro}\n\
              \n\
              1. Open PowerShell or Command Prompt (no administrator needed) and run:\n\
              \n\
-             \x20   setx GRPC_CLIENT_SERVER_ENABLED 1\n\
              \x20   setx GRPC_CLIENT_SERVER_PORT {port}\n\
              \n\
-             \x20  Each line prints \"SUCCESS: Specified value was saved.\"\n\
+             \x20  It prints \"SUCCESS: Specified value was saved.\" If the game's log then shows \
+             no telemetry service address, also run setx GRPC_CLIENT_SERVER_ENABLED 1.\n\
              \n\
              2. Quit the RSI Launcher fully: close its window, then right-click its icon in the \
              system tray (near the clock) and choose Quit. Start it again. If in doubt, sign out \
@@ -601,40 +846,40 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
              \n\
              It prints {port}.\n\
              \n\
-             To undo: reg delete HKCU\\Environment /F /V GRPC_CLIENT_SERVER_ENABLED and \
-             reg delete HKCU\\Environment /F /V GRPC_CLIENT_SERVER_PORT, then restart the \
-             launcher the same way.\n\
+             To undo: reg delete HKCU\\Environment /F /V GRPC_CLIENT_SERVER_PORT (and the same \
+             for GRPC_CLIENT_SERVER_ENABLED if you set it), then restart the launcher the same \
+             way.\n\
              \n\
              {warn}\n"
         ),
         HelpOs::Linux => format!(
-            "The game reads two environment variables from the RSI Launcher that starts it. \
-             Wine passes the Linux environment through, so add them to whatever starts the \
-             launcher. They count for every channel started that way.\n\
+            "{intro} Wine passes the Linux environment through, so add it to whatever starts \
+             the launcher. It counts for every channel started that way.\n\
              \n\
              - LUG Helper: open sc-launch.sh in your Wine prefix folder (the folder you chose \
-             at install, next to drive_c) and add two lines in its ENVIRONMENT VARIABLES \
+             at install, next to drive_c) and add a line in its ENVIRONMENT VARIABLES \
              section near the top, below the other export lines:\n\
              \n\
-             \x20   export GRPC_CLIENT_SERVER_ENABLED=1\n\
              \x20   export GRPC_CLIENT_SERVER_PORT={port}\n\
              \n\
-             \x20  A Helper update that replaces sc-launch.sh takes them out again: check after \
+             \x20  A Helper update that replaces sc-launch.sh takes it out again: check after \
              updating.\n\
              \n\
-             - Another Wine launch script: the same two lines, anywhere before the line that \
-             runs wine.\n\
+             - Another Wine launch script: the same line, anywhere before the line that runs \
+             wine.\n\
              \n\
              - Lutris: right-click Star Citizen > Configure > System options > Environment \
-             variables, add GRPC_CLIENT_SERVER_ENABLED = 1 and GRPC_CLIENT_SERVER_PORT = {port}, \
-             Save.\n\
+             variables, add GRPC_CLIENT_SERVER_PORT = {port}, Save.\n\
              \n\
              - Steam (Proton): Properties > Launch options:\n\
              \n\
-             \x20   GRPC_CLIENT_SERVER_ENABLED=1 GRPC_CLIENT_SERVER_PORT={port} %command%\n\
+             \x20   GRPC_CLIENT_SERVER_PORT={port} %command%\n\
              \n\
-             - Anything else: put the two variables in front of the command that starts the \
+             - Anything else: put the variable in front of the command that starts the \
              launcher.\n\
+             \n\
+             If the game's log then shows no telemetry service address, also add \
+             GRPC_CLIENT_SERVER_ENABLED=1 the same way.\n\
              \n\
              Then quit the launcher completely (no RSI Launcher or wineserver process left) and \
              start it again the way you just changed.\n\
@@ -642,10 +887,9 @@ pub fn env_help(os: HelpOs, port: u16) -> String {
              To check, start the game and look near the top of Game.log in the channel folder: \
              its startup settings list\n\
              \n\
-             \x20   [Env Var] GRPC_CLIENT_SERVER_ENABLED=true\n\
              \x20   [Env Var] GRPC_CLIENT_SERVER_PORT={port}\n\
              \n\
-             If they are missing, the launcher was started another way or was not restarted.\n\
+             If it is missing, the launcher was started another way or was not restarted.\n\
              \n\
              To undo, remove what you added.\n\
              \n\

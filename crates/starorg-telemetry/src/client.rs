@@ -1,7 +1,8 @@
 //! gRPC client for [`SERVICE`](crate::SERVICE) over plaintext HTTP/2 on loopback.
 //!
-//! The game's service has no TLS, and before 5.0.203 no authentication either (api-spec §1,
-//! §6); later builds ask for the player's own [`Passphrase`] in an `authorization` header.
+//! The game's service has no TLS. Before 5.0.203 it had no authentication either (api-spec
+//! §1, §6); 5.0.203 and later ask for the player's own [`Passphrase`] in an `authorization`
+//! header on every call.
 //! The client only ever connects to a loopback address: [`LoopbackAddr`] refuses anything else, `localhost`
 //! included only as the literal name (it maps to `127.0.0.1` without a DNS lookup).
 //! Messages are [`DynamicMessage`]s of the run-time [`Schema`]; request types come from the
@@ -34,13 +35,19 @@ pub const UNARY_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Passphrase(String);
 
 impl Passphrase {
-    /// `None` for an empty or blank value.
+    /// `None` for a value [`Self::parse`] refuses (blank, too long, not printable ASCII).
     pub fn new(value: &str) -> Option<Self> {
-        let v = value.trim();
-        (!v.is_empty()).then(|| Self(v.to_owned()))
+        Self::parse(value).ok()
     }
 
-    /// The header value, `None` when the passphrase cannot go into a header (non-ASCII).
+    /// Surrounding whitespace dropped; the rest must be printable ASCII of bounded length
+    /// ([`starorg_core::telemetry::check_passphrase`]), so it always fits the header: a value
+    /// that cannot is refused here with its reason, never dropped silently on the way out.
+    pub fn parse(value: &str) -> Result<Self, starorg_core::telemetry::PassProblem> {
+        starorg_core::telemetry::check_passphrase(value).map(|v| Self(v.to_owned()))
+    }
+
+    /// The header value (`None` only for a value [`Self::parse`] would refuse).
     fn header(&self) -> Option<MetadataValue<Ascii>> {
         let mut v: MetadataValue<Ascii> = format!("Bearer {}", self.0).parse().ok()?;
         v.set_sensitive(true);
@@ -123,12 +130,23 @@ pub enum ClientError {
     NotListening(LoopbackAddr),
     #[error("cannot connect to {addr}: {reason}")]
     Connect { addr: LoopbackAddr, reason: String },
-    /// The game asks for a passphrase and got none, or not its own.
+    /// The game asks for a passphrase and got none, or not its own. It answered, so it runs.
     #[error(
-        "the game refused the telemetry passphrase (it reads the one saved in this channel's \
-         game profile, or `server.game.telemetry.passphrase` in USER.cfg)"
+        "the game refused the telemetry passphrase (wrong or missing; the game shows it under \
+         Options > Comms)"
     )]
     Unauthenticated,
+    /// The game limits wrong passphrases ("Too many wrong telemetry passphrases. Retry after
+    /// one second."): says nothing about the passphrase just sent.
+    #[error("the game is limiting passphrase attempts after a wrong one; retrying")]
+    RateLimited,
+    /// The game has not made its passphrase yet ("Game telemetry has no passphrase yet"). It
+    /// answered, so it runs.
+    #[error(
+        "the game has not made its telemetry passphrase yet (open Options > Comms in the game, \
+         or wait)"
+    )]
+    NoPassphraseYet,
     #[error("the game answered {code:?}: {message}")]
     Rpc { code: Code, message: String },
     #[error("this build's schema lacks {0}")]
@@ -147,6 +165,14 @@ impl ClientError {
 
 impl From<tonic::Status> for ClientError {
     fn from(s: tonic::Status) -> Self {
+        // The game's own messages, whatever code carries them (not verified on a game).
+        let m = s.message().to_ascii_lowercase();
+        if m.contains("too many wrong") {
+            return Self::RateLimited;
+        }
+        if m.contains("no passphrase yet") {
+            return Self::NoPassphraseYet;
+        }
         if s.code() == Code::Unauthenticated {
             return Self::Unauthenticated;
         }
@@ -348,7 +374,7 @@ mod tests {
             "[::1]",
             "::ffff:127.0.0.1",
         ] {
-            let a = LoopbackAddr::new(ok, 50051).unwrap_or_else(|e| panic!("{ok}: {e}"));
+            let a = LoopbackAddr::new(ok, 2942).unwrap_or_else(|e| panic!("{ok}: {e}"));
             assert!(a.addr().ip().to_canonical().is_loopback());
         }
         for bad in [
@@ -362,10 +388,7 @@ mod tests {
             "",
         ] {
             assert!(
-                matches!(
-                    LoopbackAddr::new(bad, 50051),
-                    Err(AddrError::NotLoopback(_))
-                ),
+                matches!(LoopbackAddr::new(bad, 2942), Err(AddrError::NotLoopback(_))),
                 "{bad} must be refused"
             );
         }
@@ -409,5 +432,36 @@ mod tests {
             .await
             .unwrap_err();
         assert!(err.game_gone(), "{err}");
+    }
+
+    #[test]
+    fn the_games_passphrase_messages_are_told_apart() {
+        use tonic::Status;
+        let e = |s: Status| ClientError::from(s);
+        assert!(matches!(
+            e(Status::unauthenticated(
+                "Missing or wrong telemetry passphrase. Send 'authorization: Bearer <passphrase>'."
+            )),
+            ClientError::Unauthenticated
+        ));
+        // The codes of these two are not known: the message decides, whatever the code.
+        for code in [
+            Code::Unauthenticated,
+            Code::ResourceExhausted,
+            Code::Unavailable,
+        ] {
+            let r = e(Status::new(
+                code,
+                "Too many wrong telemetry passphrases. Retry after one second.",
+            ));
+            assert!(matches!(r, ClientError::RateLimited), "{code:?}");
+            assert!(!r.game_gone());
+            let n = e(Status::new(
+                code,
+                "Game telemetry has no passphrase yet. Retry later.",
+            ));
+            assert!(matches!(n, ClientError::NoPassphraseYet), "{code:?}");
+            assert!(!n.game_gone(), "the game answered: it runs");
+        }
     }
 }

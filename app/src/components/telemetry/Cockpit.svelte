@@ -37,6 +37,7 @@
   import Settings from '@lucide/svelte/icons/settings';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
+  import DialNotes from '@/components/telemetry/DialNotes.svelte';
   import AwayCard from '@/components/telemetry/AwayCard.svelte';
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
   import LampStrip from '@/components/telemetry/LampStrip.svelte';
@@ -210,6 +211,7 @@
         {:else if hero.action === 'settings' && onsettings}
           <Button class="mt-1" onclick={onsettings}><Settings aria-hidden="true" />Open Settings</Button>
         {/if}
+        <DialNotes />
       </div>
       {#if steps.length}
         <ol aria-label="Setup steps" class="grid gap-2">

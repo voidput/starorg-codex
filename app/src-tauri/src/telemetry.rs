@@ -11,7 +11,7 @@
 //!
 //! The mock backend runs the same host on the synthetic generator ([`starorg_telemetry::mock`])
 //! instead of a game, so the screen works without one. Nothing here talks to anything but
-//! loopback ([`LoopbackAddr`]).
+//! loopback ([`starorg_telemetry::client::LoopbackAddr`]).
 //!
 //! Pressing a game input goes through a [`TriggerGate`]: off unless the user's
 //! "Allow game actions" switch is on, only actions the game lists as triggerable, a
@@ -69,12 +69,15 @@ use crate::contract::telemetry::{
     TelemetryTriggerResult,
 };
 use crate::contract::types::ChannelRef;
+use crate::telemetry_dial::{Conn, DialState, DialView, GameDialer};
 use crate::telemetry_hub::{self, BridgeHub};
 use starorg_telemetry::alerts::EventInput;
 use starorg_telemetry::alerts::{
     self, Alert, AlertEngine, AlertSettings, Notifications, SoundSettings, Trigger,
 };
-use starorg_telemetry::client::{LoopbackAddr, Passphrase, TelemetryClient};
+#[cfg(test)]
+use starorg_telemetry::client::LoopbackAddr;
+use starorg_telemetry::client::TelemetryClient;
 use starorg_telemetry::context::{ContextTracker, FrameEvents};
 use starorg_telemetry::frames::{Frame, Snapshot, UI_INTERVAL};
 use starorg_telemetry::gamelog::missions::backfill::{self as mission_backfill, MissionBackfill};
@@ -130,9 +133,9 @@ pub type RelayTap = Arc<dyn Fn(u64, RelayFeed) + Send + Sync>;
 enum Source {
     Game {
         schema: Arc<Schema>,
-        addr: LoopbackAddr,
-        /// The game's passphrase (5.0.203+), read when the stream was started.
-        pass: Option<Passphrase>,
+        /// The address and passphrase the live loop last connected with (`None` until then):
+        /// they can change while the stream runs (`crate::telemetry_dial`).
+        conn: Conn,
     },
     /// The synthetic generator; trigger presses flip its state.
     Mock {
@@ -344,6 +347,8 @@ struct Running {
     background: Option<ChannelRef>,
     /// The app is quitting: nothing starts or stays for the bridge any more.
     closed: bool,
+    /// What the running game stream's dialer shows (`None`: no game stream).
+    dial_view: Option<Arc<Mutex<DialView>>>,
 }
 
 /// The live stream's game context ([`starorg_telemetry::context`]) and the frames' own game
@@ -632,6 +637,7 @@ impl Default for Running {
             context: LiveContext::default(),
             background: None,
             closed: false,
+            dial_view: None,
         }
     }
 }
@@ -730,6 +736,8 @@ pub struct TelemetryHost {
     bridge: crate::bridge::BridgeHost,
     /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
     farm_inputs: Arc<Mutex<FarmInputs>>,
+    /// The typed passphrase and what worked per channel (memory only).
+    dial: DialState,
 }
 
 impl Default for TelemetryHost {
@@ -1006,6 +1014,7 @@ impl TelemetryHost {
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
             hub,
             farm_inputs: Arc::default(),
+            dial: DialState::default(),
         }
     }
 
@@ -1188,6 +1197,7 @@ impl TelemetryHost {
         self.hub.begin(hub_source, telemetry_hub::status::STARTING);
         r.target = target;
         r.source = None;
+        r.dial_view = None;
         r.replay = None;
         r.actions_error = None;
         // The allowlist belongs to the old stream's build: a new one starts empty, as on stop.
@@ -1637,33 +1647,99 @@ impl TelemetryHost {
         self.forward(session, ev);
     }
 
-    /// Stream the game's service at `addr` (Tauri's runtime).
+    /// Stream the game's service of `target` (Tauri's runtime). Where to dial and with which
+    /// passphrase is asked again on every attempt ([`GameDialer`]).
     pub fn start_game(
         &self,
         target: ChannelRef,
         schema: Arc<Schema>,
-        addr: LoopbackAddr,
-        pass: Option<Passphrase>,
+        channel_dir: PathBuf,
+        settings_port: u16,
         sink: Sink,
     ) {
         let mut r = lock(&self.state);
         let key = Self::live_key(&target);
-        let session = self.begin(&mut r, Some(target), key, &sink, &format!("grpc {addr}"));
+        // A typed passphrase belongs to its channel only.
+        self.dial.keep_typed_for(&key);
+        let session = self.begin(
+            &mut r,
+            Some(target.clone()),
+            key.clone(),
+            &sink,
+            "grpc 127.0.0.1",
+        );
+        let conn: Conn = Arc::default();
+        let view: Arc<Mutex<DialView>> = Arc::default();
         r.source = Some(Source::Game {
             schema: schema.clone(),
-            addr,
-            pass: pass.clone(),
+            conn: conn.clone(),
         });
+        r.dial_view = Some(view.clone());
         r.link = LinkStatus::Connecting;
         let host = self.clone();
-        let opts = LiveOptions {
-            passphrase: pass,
-            ..LiveOptions::default()
-        };
-        let fut = live::run(schema, addr, opts, move |ev| host.forward(session, ev));
+        let dialer = Arc::new(GameDialer {
+            channel_key: key,
+            channel_name: target.channel.clone(),
+            channel_dir,
+            settings_port,
+            state: self.dial.clone(),
+            view,
+            conn,
+            game_since: Mutex::default(),
+        });
+        let fut = live::run_dial(schema, dialer, LiveOptions::default(), move |ev| {
+            host.forward(session, ev)
+        });
         r.task = Some(Task::Live(tauri::async_runtime::spawn(fut)));
         drop(r);
         self.watch_stale(session);
+    }
+
+    /// The typed passphrase and the per-channel memory of what worked.
+    pub fn dial(&self) -> &DialState {
+        &self.dial
+    }
+
+    /// The running game stream's dialling, for the page (`None`: no game stream).
+    pub fn dial_view(&self) -> Option<DialView> {
+        let v = lock(&self.state).dial_view.clone()?;
+        let out = lock(&v).clone();
+        Some(out)
+    }
+
+    /// Hold a typed passphrase for the streamed channel (memory only, this app session), or
+    /// forget it (`None`). The live loop uses it from its next attempt. Refused without a
+    /// stream target, or for a value the game's service cannot take (the reason names no part
+    /// of the value).
+    pub fn set_typed_passphrase(&self, value: Option<&str>) -> Result<(), String> {
+        let Some(t) = self.target() else {
+            return Err(
+                "Start Live telemetry for a channel first, then type the passphrase.".into(),
+            );
+        };
+        match value {
+            None => self.dial.clear_typed(),
+            Some(v) => {
+                let p = starorg_telemetry::client::Passphrase::parse(v)
+                    .map_err(|e| format!("Not used: {e}."))?;
+                self.dial.set_typed(&Self::live_key(&t), Some(p));
+            }
+        }
+        Ok(())
+    }
+
+    /// The page's view of the running game stream's dialling (`None`: no game stream).
+    pub fn discovery(&self) -> Option<crate::contract::telemetry::TelemetryDiscovery> {
+        let typed = self
+            .target()
+            .is_some_and(|t| self.dial.has_typed(&Self::live_key(&t)));
+        self.dial_view()
+            .map(|v| crate::contract::telemetry::TelemetryDiscovery::of(v, typed))
+    }
+
+    /// The channel key of a target, as the dial memory keys it.
+    pub fn channel_key(target: &ChannelRef) -> String {
+        Self::live_key(target)
     }
 
     /// While stream `session` runs: every [`STALE_CHECK`], a stream with no recent frame
@@ -1770,11 +1846,13 @@ impl TelemetryHost {
     pub(crate) fn test_live_game(&self, target: ChannelRef, sink: &Sink) -> u64 {
         let mut r = lock(&self.state);
         let key = Self::live_key(&target);
-        let session = self.begin(&mut r, Some(target), key, sink, "grpc 127.0.0.1:50051");
+        let session = self.begin(&mut r, Some(target), key, sink, "grpc 127.0.0.1:2942");
         r.source = Some(Source::Game {
             schema: Arc::new(mock::schema()),
-            addr: LoopbackAddr::new("127.0.0.1", 50051).expect("loopback"),
-            pass: None,
+            conn: Arc::new(Mutex::new(Some((
+                LoopbackAddr::new("127.0.0.1", 2942).expect("loopback"),
+                None,
+            )))),
         });
         r.link = LinkStatus::Connecting;
         session
@@ -1787,8 +1865,10 @@ impl TelemetryHost {
     }
 
     /// Stop the stream or replay (if any). The gate keeps its switch; its action list goes.
-    /// The history stays for the same channel; a replay's goes.
+    /// The history stays for the same channel; a replay's goes. A typed passphrase is
+    /// forgotten whenever the stream ends, whoever stops it.
     pub fn stop(&self) {
+        self.dial.clear_typed();
         let mut r = lock(&self.state);
         if let Some(t) = r.task.take() {
             t.stop();
@@ -1809,6 +1889,7 @@ impl TelemetryHost {
         }
         r.target = None;
         r.source = None;
+        r.dial_view = None;
         r.link = LinkStatus::Disabled;
         r.actions_error = None;
         r.gate.clear_actions();
@@ -1954,6 +2035,8 @@ impl TelemetryHost {
         if !record::valid_name(name) {
             return Err(format!("{name} is not a recording"));
         }
+        // A replay replaces the game stream: its typed passphrase goes with it.
+        self.dial.clear_typed();
         let (dir, mock) = {
             let mut rec = lock(&self.rec);
             // The file being written is closed first, so the replay reads all of it.
@@ -2690,10 +2773,12 @@ impl TelemetryHost {
     /// Run `f` against the game with a fresh client (blocking; called on the blocking pool).
     fn with_client<T>(
         schema: Arc<Schema>,
-        addr: LoopbackAddr,
-        pass: Option<Passphrase>,
+        conn: &Conn,
         f: impl AsyncFnOnce(&mut TelemetryClient) -> Result<T, starorg_telemetry::client::ClientError>,
     ) -> Result<T, String> {
+        let Some((addr, pass)) = conn.lock().unwrap_or_else(PoisonError::into_inner).clone() else {
+            return Err("not connected to the game yet".into());
+        };
         tauri::async_runtime::block_on(async move {
             let mut c = TelemetryClient::connect(schema, addr)
                 .await
@@ -2710,10 +2795,8 @@ impl TelemetryHost {
         let (fresh, error, from) = match &source {
             None => (Vec::new(), None, "none"),
             Some(Source::Mock { game, .. }) => (lock(game).actions().to_vec(), None, "mock"),
-            Some(Source::Game { schema, addr, pass }) => {
-                match Self::with_client(schema.clone(), *addr, pass.clone(), async |c| {
-                    c.list_actions().await
-                }) {
+            Some(Source::Game { schema, conn }) => {
+                match Self::with_client(schema.clone(), conn, async |c| c.list_actions().await) {
                     Ok(a) => (a, None, "game"),
                     Err(e) => (Vec::new(), Some(e), "game"),
                 }
@@ -2798,9 +2881,9 @@ impl TelemetryHost {
             Some(Source::Mock { game, .. }) => {
                 Ok(lock(&game).trigger(action, hold_ms, Instant::now()))
             }
-            Some(Source::Game { schema, addr, pass }) => {
+            Some(Source::Game { schema, conn }) => {
                 let name = action.to_owned();
-                Self::with_client(schema, addr, pass, async move |c| {
+                Self::with_client(schema, &conn, async move |c| {
                     c.trigger(&name, hold_ms).await
                 })
             }
@@ -2831,6 +2914,18 @@ mod tests {
 
     fn quiet() -> Sink {
         Arc::new(|_| {})
+    }
+
+    #[test]
+    fn any_stop_forgets_a_typed_passphrase() {
+        // Not only the page's Stop: a host stop from elsewhere (the bridge sync) too.
+        let host = TelemetryHost::default();
+        host.start_mock(target("PTU"), quiet());
+        assert!(host.set_typed_passphrase(Some("typed-secret")).is_ok());
+        let k = TelemetryHost::channel_key(&target("PTU"));
+        assert!(host.dial().has_typed(&k));
+        host.stop();
+        assert!(!host.dial().has_typed(&k));
     }
 
     #[test]
@@ -3439,8 +3534,10 @@ mod tests {
         // A game source on a closed loopback port: any request would come back as an error.
         lock(&host.state).source = Some(Source::Game {
             schema: Arc::new(mock::schema()),
-            addr: LoopbackAddr::localhost(1).unwrap(),
-            pass: None,
+            conn: Arc::new(Mutex::new(Some((
+                LoopbackAddr::localhost(1).unwrap(),
+                None,
+            )))),
         });
         let r = host.trigger("v_toggle_lights", None, true, false);
         assert!(r.refused.is_some(), "{:?}", r.error);

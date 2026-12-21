@@ -10,7 +10,7 @@
  */
 import { untrack } from 'svelte';
 import { telemetryApi, type MissionsView, type TelemetryChannel } from '@/lib/contract/telemetry';
-import { contextWord, linkView, pagePhase, statusHero, telemetryTarget, whereText, annunciators } from '@/lib/telemetry';
+import { contextWord, linkView, NO_PASSPHRASE_YET, pagePhase, passphraseHelp, statusHero, telemetryTarget, whereText, annunciators } from '@/lib/telemetry';
 import { awayBlock, awayShown, awayView, historyCounts, historyReadKey } from '@/lib/usage';
 import { PERF_HOLD_MS, perfItems, perfMissingNote } from '@/lib/session';
 import { telemetry } from './telemetry.svelte';
@@ -62,10 +62,22 @@ export function createTelemetryView(opts: TelemetryViewOptions) {
   const hasFrame = $derived(!!frame);
   const inShip = $derived(!!frame?.snapshot.ship);
   const inReplay = $derived(!!replay);
-  const linkReason = $derived(telemetry.link.state === 'unreachable' || telemetry.link.state === 'no_schema' ? telemetry.link.reason : undefined);
+  const linkReason = $derived(
+    telemetry.link.state === 'unreachable' || telemetry.link.state === 'no_schema'
+      ? telemetry.link.reason
+      : telemetry.link.state === 'passphrase_refused'
+        ? passphraseHelp(telemetry.link.tried)
+        : telemetry.link.state === 'no_passphrase_yet'
+          ? NO_PASSPHRASE_YET
+          : undefined,
+  );
+  /** The app sees this channel's game process (the header's "Game running"), whatever the telemetry link says. */
+  const gameProcess = $derived(
+    !!target && !!app.overview?.installs.some((i) => i.id === target.install && Array.isArray(i.channels) && i.channels.some((c) => c.channel === target.channel && c.game_running)),
+  );
   const lineState = $derived(target?.telemetry_line.state ?? null);
   const phase = $derived(pagePhase({ link: telemetry.link, running, starting: telemetry.starting, replay: inReplay, hasFrame, inShip }));
-  const hero = $derived(statusHero(phase, lineState, linkReason, target?.displayinfo_line.state ?? null));
+  const hero = $derived(statusHero(phase, lineState, linkReason, target?.displayinfo_line.state ?? null, gameProcess));
   const where = $derived(gamelogOn && telemetry.gamelog ? whereText(telemetry.gamelog) : null);
   const connected = $derived(!inReplay && telemetry.link.state === 'connected');
   const gameContext = $derived(contextWord(telemetry.context, connected));

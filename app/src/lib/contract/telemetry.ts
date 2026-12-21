@@ -49,7 +49,7 @@ export interface DisplayStatus {
 
 export interface TelemetrySettings {
   enabled: boolean;
-  /** GRPC_CLIENT_SERVER_PORT, 1024-65535. */
+  /** telemetry_port: a dial candidate (the game's own Game.log line wins), 1024-65535. */
   port: number;
   /** The "Metrics + actions" choice; counts only with `enabled` on. */
   triggers: boolean;
@@ -97,7 +97,7 @@ export interface TelemetrySchemaInfo {
 
 export type HelpOs = 'windows' | 'linux';
 
-export type LinkState = 'disabled' | 'no_schema' | 'connecting' | 'connected' | 'game_not_running' | 'unreachable';
+export type LinkState = 'disabled' | 'no_schema' | 'connecting' | 'connected' | 'game_not_running' | 'passphrase_refused' | 'no_passphrase_yet' | 'unreachable';
 
 export type LinkStatus =
   | { state: 'disabled' }
@@ -105,15 +105,22 @@ export type LinkStatus =
   | { state: 'connecting' }
   | { state: 'connected' }
   | { state: 'game_not_running' }
+  /** The game answered and refused every passphrase tried (so it runs). `tried`: source names only ("typed", "USER.cfg", "game profile"). */
+  | { state: 'passphrase_refused'; tried: string[] }
+  /** The game answered that it has not made its passphrase yet (so it runs). */
+  | { state: 'no_passphrase_yet' }
   | { state: 'unreachable'; reason: string };
 
 export interface TelemetryStatus {
   settings: TelemetrySettings;
   channels: TelemetryChannel[];
   help_os: HelpOs;
+  /** The optional "fix the port" note (launcher variables); not a requirement. */
   env_help: string;
-  /** Always 127.0.0.1:<port>. */
+  /** The address being dialled, else 127.0.0.1:2942. Always loopback. */
   endpoint: string;
+  /** How the running game stream finds the game (null: no game stream). */
+  discovery: TelemetryDiscovery | null;
   link: LinkStatus;
   streaming: ChannelRef | null;
   session: number;
@@ -128,6 +135,28 @@ export interface TelemetryStatus {
   recording: string | null;
   /** Why the last recording could not start or stopped early. */
   record_error: string | null;
+}
+
+/** How the running game stream finds the game. Never a passphrase value. */
+export interface TelemetryDiscovery {
+  /** 127.0.0.1:<port> being dialled (null before the first attempt). */
+  dialling: string | null;
+  /** Where it came from in plain words ("from the game's log", "the game's default"...). */
+  dialling_from: string | null;
+  /** One plain line about GRPC_CLIENT_SERVER_PORT. */
+  launcher_var: string;
+  /** GRPC_CLIENT_SERVER_EXTERNAL is on somewhere. */
+  external_warning: string | null;
+  /** What the current Game.log says that needs acting on. */
+  notes: string[];
+  /** The passphrase sources the last refusal tried, by name (null: none since the last connection). */
+  refused_tried: string[] | null;
+  /** Sources holding a passphrase that cannot be sent ("USER.cfg: <reason>"). */
+  unusable: string[];
+  /** A typed passphrase is held for this channel (memory only). */
+  typed: boolean;
+  /** The source whose passphrase the game took on the last connection, by name ("game profile", "USER.cfg", "typed", "none needed"); null: not connected since a refusal. */
+  worked_with: string | null;
 }
 
 export interface TelemetryReplayState {
@@ -1285,6 +1314,7 @@ export interface TelemetryCommandMap {
   telemetry_trigger: [{ req: TelemetryTriggerRequest }, TelemetryTriggerResult];
   telemetry_history: [{ req: TelemetryHistoryRequest }, TelemetryHistory];
   telemetry_record: [{ req: { on: boolean } }, TelemetryStatus];
+  telemetry_passphrase: [{ req: { value: string | null } }, TelemetryStatus];
   telemetry_recordings: [Record<string, never>, TelemetryRecordings];
   telemetry_recording_delete: [{ req: TelemetryRecordingRef }, TelemetryRecordings];
   telemetry_replay_start: [{ req: TelemetryRecordingRef }, TelemetryStatus];
@@ -1327,6 +1357,7 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_trigger',
   'telemetry_history',
   'telemetry_record',
+  'telemetry_passphrase',
   'telemetry_recordings',
   'telemetry_recording_delete',
   'telemetry_replay_start',
@@ -1381,6 +1412,8 @@ export const telemetryApi = {
   history: (req: TelemetryHistoryRequest) => call('telemetry_history', { req }),
   /** "Record sessions" on or off (saved; off ends a recording in progress). */
   record: (on: boolean) => call('telemetry_record', { req: { on } }),
+  /** Hold a typed passphrase for the streamed channel (memory only, this app session); null forgets it. */
+  passphrase: (value: string | null) => call('telemetry_passphrase', { req: { value } }),
   recordings: () => call('telemetry_recordings', none),
   deleteRecording: (name: string) => call('telemetry_recording_delete', { req: { name } }),
   /** Plays a recording into the screen in place of the stream; events arrive through `onTelemetry`. */
