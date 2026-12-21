@@ -59,7 +59,7 @@ test('seeds from the saved Settings, so a second setup keeps them', () => {
 
 test('withPrefs changes only the asked fields', () => {
   const p = { check_updates: true, theme: 'dark' as const, reduce_effects: true, starorg: true, patch_repos: false };
-  const next = withPrefs(settings, p, false);
+  const next = withPrefs(settings, p);
   assert.equal(next.patch_repos.download, false);
   assert.equal(next.network.check_updates, true);
   assert.equal(next.network.starorg, true);
@@ -72,10 +72,13 @@ test('withPrefs changes only the asked fields', () => {
   assert.equal(settings.network.check_updates, false, 'input not mutated');
 });
 
-test('the Store build keeps its update switch and does not show the question in Review', () => {
+test('the Store build asks the update question too, worded for the Microsoft Store', () => {
   const p = { ...defaultPrefs(false), check_updates: true };
-  assert.equal(withPrefs(settings, p, true).network.check_updates, settings.network.check_updates);
-  assert.ok(!prefsSummary(p, true).some((r) => r.label === 'Updates'));
+  assert.equal(withPrefs(settings, p).network.check_updates, true);
+  const v = prefsSummary(p, true).find((r) => r.label === 'Updates')!.value;
+  assert.match(v, /Microsoft Store through Windows, at most once a day/);
+  assert.doesNotMatch(v, /github/);
+  assert.equal(prefsSummary(defaultPrefs(false), true).find((r) => r.label === 'Updates')!.value, 'Do not check (no request)');
 });
 
 test('Review says what the update check sends', () => {

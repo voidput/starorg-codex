@@ -4051,8 +4051,14 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             let tag = if m.title_owned { "[BP Owned]" } else { "[BP]" };
             tt.push_str(&wrap(m.title_bp_em, tag));
         }
+        // A guild paying 100 and the company 150: each with `title_rep_factions`.
         if m.title_reputation {
-            tt.push_str(&wrap(m.title_rep_em, "[150 Rep]"));
+            let tag = if m.title_rep_factions {
+                "[100 / 150 Rep]"
+            } else {
+                "[150 Rep]"
+            };
+            tt.push_str(&wrap(m.title_rep_em, tag));
         }
     }
     out.push(PreviewItem {
@@ -4097,12 +4103,22 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             em(m.label_em, "Salvage target:")
         ));
     }
+    // The guild and the company of the title tag, guild first; the company's affinity under
+    // its line with `rep_affinity`.
     if p.missions && m.details {
-        body.push(format!(
-            "{}\\n{} 150",
+        let mut d = format!(
+            "{}\\n{} 100\\n{} 150",
             em(m.header_em, "MISSION DETAILS"),
-            em(m.label_em, "Reputation:")
-        ));
+            em(m.label_em, "Reputation (Sample Guild):"),
+            em(m.label_em, "Reputation (Sample Company):")
+        );
+        if m.rep_affinity {
+            d.push_str(&format!(
+                "\\n{} 50",
+                em(m.label_em, "Affinity (Sample Company):")
+            ));
+        }
+        body.push(d);
     }
     out.push(PreviewItem {
         key: "mission_DescSYN_Recovery".into(),

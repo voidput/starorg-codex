@@ -126,8 +126,8 @@ test('downloads: every switch that reaches the internet, with its host', () => {
     ['net-updates', 'net-patch-repos', 'net-uex', 'net-starorg', 'data-prebuilt'],
   );
   assert.equal(downloadsSummary(rows), '2 of 5 downloads on');
-  // Store builds have no update switch; dev mode adds published builds; dev environment changes the host.
-  assert.ok(!downloadRows(base, { storeManaged: true }).some((r) => r.id === 'net-updates'));
+  // Store builds ask the Microsoft Store with the same switch; dev mode adds published builds; dev environment changes the host.
+  assert.equal(downloadRows(base, { storeManaged: true }).find((r) => r.id === 'net-updates')?.host, 'Microsoft Store (through Windows)');
   const dev = downloadRows({ ...base, advanced: { developer_mode: true }, starorg: { environment: 'dev' } });
   assert.ok(dev.some((r) => r.id === 'net-dumps'));
   assert.equal(dev.find((r) => r.id === 'net-starorg')?.host, 'dev.starorg.tools');

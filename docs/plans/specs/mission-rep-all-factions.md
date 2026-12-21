@@ -28,7 +28,9 @@ and every loss were dropped.
   as 200/50, 100/50, 25/50, 25/100, 50/200, 75/100, 150/100, 100/400). The two entries differ
   by `contractResultReputationAmounts.reputationScope`: one is the faction's standing scope
   (`factionreputationscope`, `reputationscope_hauling`), the other `reputationscope_affinity`.
-  The extraction does not read that field yet (see Open questions).
+  The extraction reads it since `GAMEDATA_SCHEMA` 11 ([[mission-rep-toggles]]
+  ([plain](mission-rep-toggles.md))): of the 472, 384 are standing plus affinity, 86 list the
+  same standing scope twice and 2 list affinity twice.
 
 ## Rules
 
@@ -54,12 +56,11 @@ and every loss were dropped.
     label. A single faction without a game name keeps the plain `Reputation:` label.
   - A variant that does not pay a faction reads `none` in that faction's per-variant list.
 - **Title tag**: one tag, `[N Rep]`, with N the largest of the factions' gains (each as above;
-  a range over the
-  title's contracts as before). The game cuts a title to one line, so the tag never grows: it
-  has the same form and length class as before. When a contract pays one faction, or several
-  the same amount, the tag is exactly what it was. Losses never go in the title. The existing
-  switches (`title_reputation`, `title_em`, `title_rep_em`, the presets) apply unchanged; no new
-  profile option.
+  a range over the title's contracts as before). When a contract pays one faction, or several
+  the same amount, the tag is exactly what it was. Losses never go in the title. Since
+  2026-12-20 the `title_rep_factions` setting (on by default) shows each faction's amount when
+  they differ (`[250 / 425 Rep]`), and `rep_affinity` (on by default) splits off the affinity
+  scope: see [[mission-rep-toggles]] ([plain](mission-rep-toggles.md)).
 - **Blueprint finder** (`finder::Mission`, app contract `BlueprintMission`): `factions` and
   `reputation` list the factions it pays in the order above (they are the Reputation facet);
   the new `rep_changes` lists every faction with a signed amount text (`+150`, `+100–300`,
@@ -78,11 +79,9 @@ and every loss were dropped.
   every contract: the full LIVE build drops nothing.
 - `OUTPUT_VERSION` 18.
 
-## Open questions
+## Open questions (answered 2026-12-20)
 
-- The same faction twice on one contract: read `reputationScope` in the extraction (a
-  `GAMEDATA_SCHEMA` bump), then show the standing scope, or the affinity track on its own line.
-  Until then the first entry, as before (one contract lists affinity first: 100 affinity before
-  400 standing).
-- Should the title tag show both amounts when they differ (`[150 / 175 Rep]`)? Kept to one value
-  for the one-line header.
+- The same faction twice on one contract, and both amounts in the title tag: the owner chose
+  both, each behind its own setting, on in Recommended: [[mission-rep-toggles]]
+  ([plain](mission-rep-toggles.md)). With both settings off the text is the one described here.
+- Guild before company: kept.

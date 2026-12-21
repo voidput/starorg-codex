@@ -59,8 +59,8 @@ test('where to get it: plain wording and the mission facts', () => {
   assert.equal(oddsText(e.earn, e.mission!.contracts), 'Blueprint reward: Guaranteed · pool of 5, 17% of the draws');
   const facts = missionFacts(e.mission!);
   assert.ok(facts.some((f) => f.label === 'System'));
-  // Every faction with its change, guild first, a rival's loss last.
-  assert.equal(facts.find((f) => f.label === 'Reputation')?.value, 'Guild Synthetic Mercenary +300, Synthetic Security Bureau +250, Synthetic Rival −900');
+  // Every faction with its change, guild first, a faction's affinity after its standing, a rival's loss last.
+  assert.equal(facts.find((f) => f.label === 'Reputation')?.value, 'Guild Synthetic Mercenary +300, Synthetic Security Bureau +250, Synthetic Security Bureau affinity +50, Synthetic Rival −900');
   assert.ok(facts.every((f) => f.value.length > 0));
   assert.equal(routes(sample, row('Synthetic Rifle Mk1'), new Set(['PTU']))![0]!.earn.award, 'guaranteed');
 });

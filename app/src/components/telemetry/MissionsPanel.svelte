@@ -194,7 +194,7 @@
                           {#if d.once_only}<span>Once only</span>{/if}
                           {#if d.crime_stat}<span>Crime stat {d.crime_stat.min} to {d.crime_stat.max}</span>{/if}
                           {#if d.min_standing}<span>Needs {d.min_standing.label ?? d.min_standing.name}</span>{/if}
-                          {#each d.reputation as r, i (i)}<span>{signed(r.amount)} {r.label}</span>{/each}
+                          {#each d.reputation as r, i (i)}<span>{signed(r.amount)} {r.label}{r.affinity ? ' affinity' : ''}</span>{/each}
                         </div>
                       {/if}
                       {#if m.rewards}

@@ -1,5 +1,6 @@
 /**
- * Support and donation links (Discord, Buy me a coffee, Patreon) (Footer, About). The webview has no opener permission: it names
+ * Support and donation links (Discord, Buy me a coffee, Patreon) (Footer, About), and the Microsoft
+ * Store's Downloads and updates page (Store build). The webview has no opener permission: it names
  * an allowlisted link and Rust opens the fixed URL (`open_link`, contract/types.rs). The URLs
  * here are for display only.
  */
@@ -12,6 +13,7 @@ export const LINKS: Record<T.ExternalLink, { label: string; short: string; url: 
   donate: { label: 'Buy me a coffee', short: 'Coffee', url: 'https://buymeacoffee.com/zedwil', title: 'Buy me a coffee (opens your browser)' },
   patreon: { label: 'Patreon', short: 'Patreon', url: 'https://www.patreon.com/cw/StarOrgTools', title: 'StarOrg Tools on Patreon (opens your browser)' },
   uex: { label: 'UEX Corp', short: 'UEX', url: 'https://uexcorp.space', title: 'UEX Corp: sign in, then My Apps for a token (opens your browser)' },
+  'store-updates': { label: 'Microsoft Store', short: 'Store', url: 'ms-windows-store://downloadsandupdates', title: 'Downloads and updates in the Microsoft Store app' },
 };
 
 export async function openLink(link: T.ExternalLink): Promise<void> {

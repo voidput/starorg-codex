@@ -1058,16 +1058,25 @@
         "record": "SYN_Bounty_Easy (+1 more)",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+300",
             "faction": "factionreputation_guild_synthetic_mercenary",
             "name": "Guild Synthetic Mercenary"
           },
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_lawful_synthetic_security",
             "name": "Synthetic Security Bureau"
           },
           {
+            "affinity": true,
+            "amount": "+50",
+            "faction": "factionreputation_lawful_synthetic_security",
+            "name": "Synthetic Security Bureau"
+          },
+          {
+            "affinity": false,
             "amount": "−900",
             "faction": "factionreputation_unlawful_synthetic_rival",
             "name": "Synthetic Rival"
@@ -1129,6 +1138,7 @@
         "record": "SYN_Salvage",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_unlawful_test_cds",
             "name": "Test CDS"
@@ -2988,16 +2998,25 @@
         "record": "SYN_Bounty_Easy (+1 more)",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+300",
             "faction": "factionreputation_guild_synthetic_mercenary",
             "name": "Guild Synthetic Mercenary"
           },
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_lawful_synthetic_security",
             "name": "Synthetic Security Bureau"
           },
           {
+            "affinity": true,
+            "amount": "+50",
+            "faction": "factionreputation_lawful_synthetic_security",
+            "name": "Synthetic Security Bureau"
+          },
+          {
+            "affinity": false,
             "amount": "−900",
             "faction": "factionreputation_unlawful_synthetic_rival",
             "name": "Synthetic Rival"
@@ -3037,6 +3056,7 @@
         "record": "SYN_Salvage",
         "rep_changes": [
           {
+            "affinity": false,
             "amount": "+250",
             "faction": "factionreputation_unlawful_test_cds",
             "name": "Test CDS"
@@ -4668,14 +4688,14 @@
       "key": "mission_TitleSYN_Recovery",
       "label": "Mission title",
       "original": "Synthetic Recovery Contract",
-      "result": "Synthetic Recovery Contract <EM4>[BP]</EM4> <EM4>[150 Rep]</EM4>"
+      "result": "Synthetic Recovery Contract <EM4>[BP]</EM4> <EM4>[100 / 150 Rep]</EM4>"
     },
     {
       "category": "missions",
       "key": "mission_DescSYN_Recovery",
       "label": "Contract description",
       "original": "Recover the synthetic cargo.",
-      "result": "Recover the synthetic cargo.\\n\\n<EM3>BLUEPRINTS</EM3>\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n\\n<EM3>ITEM REWARDS</EM3>\\n- Sample Scrip ×3\\n\\n<EM3>SPAWNS</EM3>\\n<EM4>Salvage target:</EM4> Sample Wreck (small, light damage)\\n\\n<EM3>MISSION DETAILS</EM3>\\n<EM4>Reputation:</EM4> 150"
+      "result": "Recover the synthetic cargo.\\n\\n<EM3>BLUEPRINTS</EM3>\\n- Sample Rifle <EM4>[Owned]</EM4>\\n- Sample Pistol\\n\\n<EM3>ITEM REWARDS</EM3>\\n- Sample Scrip ×3\\n\\n<EM3>SPAWNS</EM3>\\n<EM4>Salvage target:</EM4> Sample Wreck (small, light damage)\\n\\n<EM3>MISSION DETAILS</EM3>\\n<EM4>Reputation (Sample Guild):</EM4> 100\\n<EM4>Reputation (Sample Company):</EM4> 150\\n<EM4>Affinity (Sample Company):</EM4> 50"
     },
     {
       "category": "quest-hints",
@@ -4809,6 +4829,21 @@
     "prefs": {
       "include_prereleases": false,
       "repo": "someone/private-fork"
+    },
+    "skipped_version": null
+  },
+  "check_for_updates_store": {
+    "check": {
+      "state": "store-update"
+    },
+    "current_version": "0.1.0",
+    "enabled": true,
+    "install": "store",
+    "install_note": "Updates come from the Microsoft Store.",
+    "last_checked": "2026-11-14T21:30:05Z",
+    "prefs": {
+      "include_prereleases": false,
+      "repo": "voidput/starorg-codex"
     },
     "skipped_version": null
   },
@@ -16795,6 +16830,7 @@
       "owned_em": 4,
       "owned_line": false,
       "owned_marker": true,
+      "rep_affinity": true,
       "reward_em": 0,
       "spawns": true,
       "title_blueprint": true,
@@ -16802,6 +16838,7 @@
       "title_em": true,
       "title_owned": false,
       "title_rep_em": 4,
+      "title_rep_factions": true,
       "title_reputation": true,
       "variant_em": 4
     },
@@ -38909,6 +38946,7 @@
           "once_only": false,
           "reputation": [
             {
+              "affinity": false,
               "amount": 150.0,
               "faction": "factionreputation_mock_salvage",
               "label": "Mock Salvage"

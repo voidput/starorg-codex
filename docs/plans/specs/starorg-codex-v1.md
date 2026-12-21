@@ -1229,7 +1229,9 @@ Marker scheme (short, ASCII only: the game font has no check mark in stock text)
 
 - Title: `[BP]` every variant awards a pool at 100 %; `[BP?]` only some variants or a chance;
   `[BP Owned]` (opt-in `title_owned`) the character owns every blueprint the title's contracts
-  can award, so there is nothing left to get. `[N Rep]` as before.
+  can award, so there is nothing left to get. `[N Rep]` as before; `[250 / 425 Rep]` (each
+  faction, guild first) with `title_rep_factions`, and the affinity scope apart with
+  `rep_affinity`, both on by default ([mission-rep-toggles](mission-rep-toggles.md)).
 - Bullets: `- [tag] Name [Owned]` (`owned_marker`, default on); `- [tag] Name [Missing]`
   (opt-in `missing_marker`, only when an owned set is known, so an empty set never marks
   every line). With `owned_line` and an `owned_em`, the whole owned bullet after `- ` is in

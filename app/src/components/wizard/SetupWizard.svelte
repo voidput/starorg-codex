@@ -28,7 +28,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { applyAppearance, isLinux } from '@/lib/theme';
-  import { applyUpdateSwitch, storeManaged } from '@/lib/update';
+  import { applyUpdateSwitch } from '@/lib/update';
   import { toast } from '@/lib/stores/toast.svelte';
   import { cn } from '@/lib/utils';
 
@@ -97,9 +97,8 @@
       toast('error', 'Preferences not saved', toContractError(e).message);
       return;
     }
-    const store = storeManaged(updates.status);
-    const next = withPrefs(current, p, store);
-    const turnedOn = !store && next.network.check_updates && !current.network.check_updates;
+    const next = withPrefs(current, p);
+    const turnedOn = next.network.check_updates && !current.network.check_updates;
     await applyUpdateSwitch(next.network.check_updates, {
       save: () => app.saveSettings(next),
       check: () => (turnedOn ? updates.enabled() : updates.refresh()),

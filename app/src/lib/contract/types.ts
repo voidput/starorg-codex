@@ -345,11 +345,15 @@ export interface MissionSettings {
   /** [BP], or [BP?] when only some variants can reward one. */
   title_blueprint: boolean;
   title_reputation: boolean;
+  /** [250 / 425 Rep]: each faction's amount when a title's factions pay different amounts (guild first); off: the largest. */
+  title_rep_factions: boolean;
   title_em: boolean;
   blueprints: boolean;
   item_rewards: boolean;
   spawns: boolean;
   details: boolean;
+  /** MISSION DETAILS: an `Affinity (Faction):` line for the affinity scope; the reputation line and title tag count the standing scope only. */
+  rep_affinity: boolean;
   bullet_tags: boolean;
   owned_marker: boolean;
   max_list: number;
@@ -1812,7 +1816,7 @@ export interface BlueprintMission {
   contracts: number;
   /** When the first of its contracts was added; null = not known. */
   added: AddedIn | null;
-  /** Every reputation change on success, one per faction in the MISSION DETAILS order: gains (guilds first), then losses with rival factions. */
+  /** Every reputation change on success, one per faction and track in the MISSION DETAILS order: gains (guilds first), then losses with rival factions; a faction's affinity right after its standing. */
   rep_changes: BlueprintRepChange[];
 }
 
@@ -1824,6 +1828,8 @@ export interface BlueprintRepChange {
   name: string;
   /** Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`. */
   amount: string;
+  /** The faction's affinity scope; `false`: its standing. */
+  affinity: boolean;
 }
 
 /** How sure one blueprint is from one mission: a sure pool of just it, a sure pool of several, or by chance (some variants only included). */
@@ -2236,7 +2242,8 @@ export interface UpdatePrefs {
   include_prereleases: boolean;
 }
 
-/** `store`: the Microsoft Store build; the Store updates it, the app never checks or installs. */
+/** `store`: the Microsoft Store build; the Store installs updates. It never asks GitHub: with the
+ *  switch on it asks the Microsoft Store, through Windows, whether an update is waiting. */
 export type UpdateInstall = 'in-app' | 'download-only' | 'store';
 
 export type UpdateProblem = 'not-visible' | 'rate-limited' | 'offline' | 'bad-response';
@@ -2264,9 +2271,11 @@ export type UpdateCheck =
   | { state: 'not-checked' }
   | { state: 'up-to-date' }
   | { state: 'available'; release: ReleaseView }
-  | { state: 'failed'; problem: UpdateProblem; message: string };
+  | { state: 'failed'; problem: UpdateProblem; message: string }
+  /** Store build only: the Store says an update is waiting. It gives no version number. */
+  | { state: 'store-update' };
 
-export type UpdateCheckState = 'not-checked' | 'up-to-date' | 'available' | 'failed';
+export type UpdateCheckState = 'not-checked' | 'up-to-date' | 'available' | 'failed' | 'store-update';
 
 export interface UpdateStatus {
   enabled: boolean;
@@ -2283,8 +2292,9 @@ export interface UpdateCheckRequest {
   force: boolean;
 }
 
-/** Footer / About links; the URL for each lives in Rust (`ExternalLink::url`). */
-export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex';
+/** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
+ *  each lives in Rust (`ExternalLink::url`). */
+export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates';
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
