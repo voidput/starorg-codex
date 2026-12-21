@@ -35,13 +35,14 @@ pub mod auth;
 pub mod devices;
 pub mod pairing;
 pub mod project;
+pub mod qr;
 
 #[cfg(test)]
 mod tests;
 
 use crate::contract::lan::{
-    LanAddressSource, LanDevice, LanEvent, LanPairRequest, LanPairing, LanSettings, LanState,
-    LanStatus,
+    LanAddressSource, LanDevice, LanEvent, LanPairQr, LanPairRequest, LanPairing, LanSettings,
+    LanState, LanStatus,
 };
 use crate::contract::telemetry::{TelemetryBackend, TelemetryEvent, TelemetryHistoryRequest};
 use crate::contract::types::{AppError, ErrorCode};
@@ -1053,17 +1054,7 @@ impl LanHost {
                 paired_by: d.paired_by,
             })
             .collect();
-        let pairing = addr.and_then(|a| {
-            let now = Instant::now();
-            let o = lock(&self.core.pairing).opened(now)?;
-            let left = o.expires.saturating_duration_since(now).as_millis() as u64;
-            Some(LanPairing {
-                url: format!("http://{a}/#q={}", o.secret),
-                plain_url: format!("http://{a}/"),
-                code: format!("{}-{}", &o.code[..4], &o.code[4..]),
-                expires_ms: now_ms() + left,
-            })
-        });
+        let pairing = addr.and_then(|a| self.pairing_at(a));
         LanStatus {
             available: true,
             settings,
@@ -1080,6 +1071,30 @@ impl LanHost {
             streams: self.open_streams() as u32,
             never_served: NEVER_SERVED.iter().map(|s| (*s).to_owned()).collect(),
         }
+    }
+
+    /// The open pairing window as the PC's card shows it, served at `a`.
+    fn pairing_at(&self, a: SocketAddr) -> Option<LanPairing> {
+        let now = Instant::now();
+        let o = lock(&self.core.pairing).opened(now)?;
+        let left = o.expires.saturating_duration_since(now).as_millis() as u64;
+        Some(LanPairing {
+            url: format!("http://{a}/#q={}", o.secret),
+            plain_url: format!("http://{a}/"),
+            code: format!("{}-{}", &o.code[..4], &o.code[4..]),
+            expires_ms: now_ms() + left,
+        })
+    }
+
+    /// The QR code of the open pairing window's URL (`LanPairing::url`), drawn for the window
+    /// open now; `None` while not listening or no window is open (closed, expired, cancelled,
+    /// used). A new window gets a new secret and so a new code.
+    pub fn pair_qr(&self) -> Option<LanPairQr> {
+        let p = self.pairing_at(self.addr()?)?;
+        Some(LanPairQr {
+            svg: qr::svg(&p.url)?,
+            expires_ms: p.expires_ms,
+        })
     }
 
     /// Open a pairing window (only while listening, with room for a device).

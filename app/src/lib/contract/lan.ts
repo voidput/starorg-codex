@@ -44,6 +44,17 @@ export interface LanPairing {
   expires_ms: number;
 }
 
+/**
+ * The open pairing window's URL as a QR code (`lan_pair_qr`): an SVG drawn in Rust, black on
+ * white. Show it only as an `<img>` data URL (`lanQrSrc`, lib/lanQr.ts), never as markup; it carries the
+ * pairing secret: never log it.
+ */
+export interface LanPairQr {
+  svg: string;
+  /** The window's `expires_ms`. */
+  expires_ms: number;
+}
+
 /** A device waiting for Accept or Decline. */
 export interface LanPairRequest {
   request: string;
@@ -98,6 +109,7 @@ export interface LanCommandMap {
   lan_status: [Record<string, never>, LanStatus];
   lan_configure: [{ req: LanConfigureRequest }, LanStatus];
   lan_pair_begin: [Record<string, never>, LanStatus];
+  lan_pair_qr: [Record<string, never>, LanPairQr | null];
   lan_pair_cancel: [Record<string, never>, LanStatus];
   lan_pair_decide: [{ req: LanDecideRequest }, LanStatus];
   lan_device_update: [{ req: LanDeviceUpdate }, LanStatus];
@@ -110,6 +122,7 @@ export const LAN_COMMANDS = [
   'lan_status',
   'lan_configure',
   'lan_pair_begin',
+  'lan_pair_qr',
   'lan_pair_cancel',
   'lan_pair_decide',
   'lan_device_update',
@@ -123,6 +136,7 @@ export const lanApi = {
   status: () => call('lan_status', none),
   configure: (settings: LanSettings) => call('lan_configure', { req: { settings } }),
   pairBegin: () => call('lan_pair_begin', none),
+  pairQr: () => call('lan_pair_qr', none),
   pairCancel: () => call('lan_pair_cancel', none),
   decide: (request: string, accept: boolean) => call('lan_pair_decide', { req: { request, accept } }),
   rename: (id: string, name: string) => call('lan_device_update', { req: { id, name, allow_actions: null } }),

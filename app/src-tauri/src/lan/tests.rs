@@ -1087,3 +1087,65 @@ fn passphrase_link_states_reach_a_device_with_source_names_only() {
         json!({"state": "no_passphrase_yet"})
     );
 }
+
+/// The pairing QR code (stage 4): only while a window is open, the code of that window's URL,
+/// a new one for each new window, gone once the window closes, is used or the server stops;
+/// its secret is never in Activity or a debug dump.
+#[test]
+fn the_pairing_qr_follows_the_window() {
+    use crate::contract::Backend;
+    use crate::contract::lan::LanBackend;
+    let lan = Lan::new();
+    assert!(lan.host().pair_qr().is_none(), "no window, no code");
+    assert!(lan.b.lan_pair_qr().unwrap().is_none());
+
+    lan.b.lan_pair_begin().unwrap();
+    let p = lan.status().pairing.expect("window open");
+    let q = lan
+        .b
+        .lan_pair_qr()
+        .unwrap()
+        .expect("a code for the open window");
+    assert_eq!(
+        q.svg,
+        qr::svg(&p.url).unwrap(),
+        "the window's URL, nothing else"
+    );
+    assert!(q.expires_ms.abs_diff(p.expires_ms) < 1_000);
+    let secret = p.url.split("#q=").nth(1).unwrap().to_owned();
+    assert!(!q.svg.contains(&secret) && !q.svg.contains("#q="));
+    let dump = format!("{q:?}");
+    assert!(!dump.contains("svg") && !dump.contains(&secret), "{dump}");
+
+    // Cancelled: gone. A new window: a new secret, a new code.
+    lan.b.lan_pair_cancel().unwrap();
+    assert!(lan.b.lan_pair_qr().unwrap().is_none());
+    lan.b.lan_pair_begin().unwrap();
+    let p2 = lan.status().pairing.expect("window open");
+    let q2 = lan.b.lan_pair_qr().unwrap().unwrap();
+    assert_ne!(p2.url, p.url);
+    assert_ne!(q2.svg, q.svg);
+    assert_eq!(q2.svg, qr::svg(&p2.url).unwrap());
+    let secret2 = p2.url.split("#q=").nth(1).unwrap().to_owned();
+
+    // The server stops: no window, no code.
+    lan.host().sync(None);
+    assert!(lan.host().pair_qr().is_none());
+
+    // Neither window's secret reached Activity.
+    for e in lan.b.activity(1_000).unwrap() {
+        for s in [&secret, &secret2] {
+            assert!(!e.message.contains(s.as_str()), "{}", e.message);
+        }
+        assert!(!e.message.contains("#q="), "{}", e.message);
+    }
+}
+
+/// A window used by a device closes, and its code with it.
+#[test]
+fn a_used_window_has_no_qr() {
+    let lan = Lan::new();
+    let _d = lan.pair("QR phone");
+    assert!(lan.status().pairing.is_none());
+    assert!(lan.host().pair_qr().is_none());
+}

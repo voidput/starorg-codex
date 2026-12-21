@@ -144,6 +144,9 @@ const SAMPLES = samples as unknown as {
   relay_status_unavailable?: T.RelayStatus;
   /** Absent from samples written before LAN view. */
   lan_status_unavailable?: T.LanStatus;
+  lan_status?: T.LanStatus;
+  /** Absent from samples written before the pairing QR code. */
+  lan_pair_qr?: T.LanPairQr;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -992,8 +995,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
   );
 
-  // LAN view (mock-lan.ts): not available in this version, as in every shipped build.
-  const lan = createLanMock(SAMPLES.lan_status_unavailable, (c, m) => fail(c, m));
+  // LAN view (mock-lan.ts): not available in this version, as in every shipped build;
+  // `?lan=pairing` shows the developer card with a pairing window open (renders).
+  const lanDemo = params.get('lan') === 'pairing' && SAMPLES.lan_status ? { status: SAMPLES.lan_status, qr: SAMPLES.lan_pair_qr ?? null } : null;
+  const lan = createLanMock(SAMPLES.lan_status_unavailable, (c, m) => fail(c, m), lanDemo);
 
   const h: Handlers = {
     ...dev.handlers,
