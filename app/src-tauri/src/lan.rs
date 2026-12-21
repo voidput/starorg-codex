@@ -73,8 +73,27 @@ pub fn not_available() -> AppError {
 pub type BackendRef = crate::bridge::BackendRef;
 /// Where [`LanEvent`]s go (the app emits them to the window).
 pub type LanEmit = Arc<dyn Fn(LanEvent) + Send + Sync>;
-/// Where the telemetry host hands every event it gives a window ([`LanHost::tap`]).
-pub type LanTap = Arc<dyn Fn(&TelemetryEvent) + Send + Sync>;
+/// Where the telemetry host hands every event it gives a window ([`LanHost::tap`]). Holds the
+/// host weakly: it never keeps a stopped host alive.
+#[derive(Clone)]
+pub struct LanTap(std::sync::Weak<Core>);
+
+impl LanTap {
+    /// Whether an event would go anywhere: a device has a stream open. The telemetry host
+    /// builds no event for LAN view without one (every shipped build: never).
+    pub fn wants(&self) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|c| c.streams.load(Ordering::SeqCst) > 0)
+    }
+
+    /// Project and queue an event for the open streams (nothing while none is open).
+    pub fn offer(&self, e: &TelemetryEvent) {
+        if let Some(c) = self.0.upgrade() {
+            c.offer(e);
+        }
+    }
+}
 
 /// At most this often a frame goes to each stream (the windows get 10 a second).
 pub const FRAME_INTERVAL: Duration = Duration::from_millis(200);
@@ -253,25 +272,45 @@ impl Core {
         if self.streams.load(Ordering::SeqCst) == 0 {
             return;
         }
-        let text = project::remote_event(e).to_string();
-        let ev = SseEvent::named("telemetry", &text);
-        let only_frame = e.frame.is_some()
-            && e.status.is_none()
-            && e.gamelog.is_none()
-            && e.replay.is_none()
-            && e.alerts.is_empty();
+        let (frame, other) = split_frame(project::remote_event(e));
+        let named = |v: Value| SseEvent::named("telemetry", &v.to_string());
         let mut o = lock(&self.outbox);
-        if only_frame {
-            o.frame = Some(ev);
-        } else {
+        if let Some(v) = other {
             if o.other.len() >= OUTBOX_MAX {
                 o.other.pop_front();
             }
-            o.other.push_back(ev);
+            o.other.push_back(named(v));
+        }
+        if let Some(v) = frame {
+            o.frame = Some(named(v));
         }
         drop(o);
         self.wake.notify_one();
     }
+}
+
+/// A projected event in two parts: its frame (with the replay position and the context: the
+/// latest wins, at most every [`FRAME_INTERVAL`]) and the rest that must all arrive in order
+/// (link, Game.log view, alerts). A live frame that fired alerts and every replay frame go
+/// through the frame cap too; an event without a frame is all "rest".
+fn split_frame(mut v: Value) -> (Option<Value>, Option<Value>) {
+    if v["frame"].is_null() {
+        return (None, Some(v));
+    }
+    let alerts = v["alerts"].as_array().is_some_and(|a| !a.is_empty());
+    if v["status"].is_null() && v["gamelog"].is_null() && !alerts {
+        return (Some(v), None);
+    }
+    let rest = json!({
+        "session": v["session"].clone(),
+        "status": v["status"].take(),
+        "frame": null,
+        "replay": null,
+        "alerts": std::mem::replace(&mut v["alerts"], json!([])),
+        "gamelog": v["gamelog"].take(),
+        "context": v["context"].clone(),
+    });
+    (Some(v), Some(rest))
 }
 
 fn unauthorized() -> Reply {
@@ -768,12 +807,7 @@ impl LanHost {
 
     /// The telemetry host's tap: every event a window gets, projected for the devices.
     pub fn tap(&self) -> LanTap {
-        let core = Arc::downgrade(&self.core);
-        Arc::new(move |e| {
-            if let Some(c) = core.upgrade() {
-                c.offer(e);
-            }
-        })
+        LanTap(Arc::downgrade(&self.core))
     }
 
     /// `Some(addr)`: listen there (kept when already listening on it). `None`: stop. Never

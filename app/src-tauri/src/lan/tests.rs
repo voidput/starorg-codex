@@ -349,7 +349,7 @@ fn pair_session_events_trigger_not_served_remove_and_stop() {
     until("the stream counted", || lan.host().open_streams() == 1);
     let (evs, _) = secret_events();
     let tap = lan.host().tap();
-    tap(&evs[0]);
+    tap.offer(&evs[0]);
     let (got, _) = read_until(&mut c, |b| b.contains("heart_rate"));
     assert!(got.contains("event: telemetry"), "{got}");
     assert!(!got.contains(FAKE_BALANCE) && !got.contains(FAKE_NAME));
@@ -424,7 +424,7 @@ fn canary_no_secret_in_any_served_byte() {
     until("the stream counted", || lan.host().open_streams() == 1);
     let tap = lan.host().tap();
     for e in &evs {
-        tap(e);
+        tap.offer(e);
     }
     let (got, _) = read_until(&mut c, |b| b.matches("event: telemetry").count() >= 2);
     assert!(got.matches("event: telemetry").count() >= 2, "{got}");
@@ -760,7 +760,7 @@ fn a_captured_session_open_cannot_be_sent_again_nor_end_the_device_s_session() {
     (d.sid, d.ks, d.n) = streaming;
     assert_eq!(d.call("telemetry_status", &json!({})).status, 200);
     let tap = lan.host().tap();
-    tap(&secret_events().0[0]);
+    tap.offer(&secret_events().0[0]);
     let (got, ended) = read_until(&mut c, |b| b.contains("heart_rate"));
     assert!(!ended && got.contains("heart_rate"), "the stream lives on");
     // A challenge is 16 random bytes, base64url (its other rules: `auth.rs` unit tests).
@@ -840,4 +840,146 @@ fn pair_wait_needs_the_pairing_key_and_a_busy_window_answers_the_constant_403() 
         &json!({"request": request, "proof": wp}),
     );
     assert_eq!(w.json()["state"], json!("accepted"));
+}
+
+/// Everything a stream sends in `d` (or until it ends).
+fn read_for(c: &mut TcpStream, d: Duration) -> String {
+    let mut buf = String::new();
+    let mut chunk = [0u8; 65536];
+    let t0 = Instant::now();
+    while let Some(left) = d.checked_sub(t0.elapsed()) {
+        c.set_read_timeout(Some(left.max(Duration::from_millis(1))))
+            .unwrap();
+        match c.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(k) => buf.push_str(&String::from_utf8_lossy(&chunk[..k])),
+            Err(_) => {}
+        }
+    }
+    buf
+}
+
+/// A frame event with a heart rate (no secret).
+fn plain_frame(seq: u64) -> TelemetryEvent {
+    let raw = json!({"actor": {"vitals": {"heart_rate": 70 + seq}}});
+    TelemetryEvent::of(
+        3,
+        starorg_telemetry::live::LiveEvent::Frame(Box::new(starorg_telemetry::frames::Frame {
+            seq,
+            received_ms: 1_700_000_000_000 + seq,
+            snapshot: Default::default(),
+            raw,
+        })),
+    )
+}
+
+#[test]
+fn events_reach_a_device_through_the_telemetry_host_and_nothing_is_built_without_a_stream() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Host phone");
+    let host = &lan.b.telemetry;
+    let sink: crate::telemetry::Sink = Arc::new(|_| {});
+    let target = crate::contract::types::ChannelRef {
+        install: "inst".into(),
+        channel: "LIVE".into(),
+    };
+    let s = host.test_live_game(target, &sink);
+    // No stream open: the tap wants nothing.
+    assert!(!lan.host().tap().wants());
+    let (mut c, _) = d.events();
+    until("the stream counted", || lan.host().open_streams() == 1);
+    assert!(lan.host().tap().wants());
+    // A frame through the host's own delivery (the stream task's path), not the tap.
+    let f = plain_frame(7).frame.unwrap();
+    assert!(host.test_forward(&sink, s, starorg_telemetry::live::LiveEvent::Frame(f)));
+    let (got, _) = read_until(&mut c, |b| b.contains("heart_rate"));
+    assert!(got.contains("\"heart_rate\":77"), "{got}");
+}
+
+#[test]
+fn frames_reach_a_device_at_most_five_a_second_replayed_ones_too() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Rate phone");
+    let (mut c, _) = d.events();
+    until("the stream counted", || lan.host().open_streams() == 1);
+    let tap = lan.host().tap();
+    let replay = |seq: u64| {
+        let mut e = plain_frame(seq);
+        e.replay = Some(crate::contract::telemetry::TelemetryReplayState {
+            name: "synthetic.jsonl".into(),
+            start_ms: 0,
+            position_ms: seq * 25,
+            duration_ms: 60_000,
+            playing: true,
+            speed: 4.0,
+            ended: false,
+        });
+        e
+    };
+    for (what, make) in [
+        ("live", &plain_frame as &dyn Fn(u64) -> TelemetryEvent),
+        ("replayed", &replay),
+    ] {
+        let _ = read_for(&mut c, Duration::from_millis(300));
+        let t0 = Instant::now();
+        for seq in 1..=50 {
+            tap.offer(&make(seq));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let got = read_for(&mut c, Duration::from_millis(300));
+        let secs = t0.elapsed().as_secs_f64();
+        let n = got.matches("event: telemetry").count();
+        // One every 200 ms, and one more for the edges.
+        let most = (secs / FRAME_INTERVAL.as_secs_f64()).ceil() as usize + 1;
+        assert!(n >= 1 && n <= most, "{what}: {n} frames in {secs:.2} s");
+        assert!(got.contains("\"heart_rate\":120"), "{what}: the last one wins");
+    }
+}
+
+#[test]
+fn a_frame_s_alerts_and_link_arrive_whole_and_its_frame_goes_through_the_cap() {
+    let ev = json!({
+        "session": 3, "status": {"state": "connected"},
+        "frame": {"seq": 1}, "replay": {"position_ms": 5},
+        "alerts": [{"rule": "g_load"}], "gamelog": null, "context": {"mode": "pilot"},
+    });
+    let (frame, rest) = split_frame(ev);
+    let (frame, rest) = (frame.unwrap(), rest.unwrap());
+    assert_eq!(frame["frame"], json!({"seq": 1}));
+    assert_eq!(frame["replay"], json!({"position_ms": 5}));
+    assert_eq!(
+        (&frame["status"], &frame["alerts"]),
+        (&Value::Null, &json!([]))
+    );
+    assert_eq!(rest["alerts"], json!([{"rule": "g_load"}]));
+    assert_eq!(rest["status"], json!({"state": "connected"}));
+    assert!(rest["frame"].is_null() && rest["replay"].is_null());
+    // A frame alone, or with a replay position only: one part, the capped one.
+    let (f, r) = split_frame(json!({"frame": {"seq": 2}, "replay": {"position_ms": 9}, "alerts": [], "status": null, "gamelog": null}));
+    assert!(f.is_some() && r.is_none());
+    // No frame: everything in order.
+    let (f, r) = split_frame(json!({"frame": null, "status": {"state": "connecting"}}));
+    assert!(f.is_none() && r.is_some());
+}
+
+#[test]
+fn a_port_in_use_is_shown_as_such() {
+    let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let h = LanHost::loopback_for_tests();
+    let changes = h.sync(Some((IpAddr::V4(Ipv4Addr::new(192, 168, 1, 2)), port)));
+    assert!(
+        matches!(changes[..], [LanChange::Failed { .. }]),
+        "{changes:?}"
+    );
+    let s = h.status(
+        LanSettings {
+            enabled: true,
+            bind: Some("192.168.1.2".into()),
+            port,
+        },
+        true,
+    );
+    assert_eq!(s.state, LanState::PortInUse, "{s:?}");
+    drop(held);
 }

@@ -130,16 +130,17 @@ pub type RelayTap = Arc<dyn Fn(u64, RelayFeed) + Send + Sync>;
 fn deliver_event(lan: &Mutex<Option<crate::lan::LanTap>>, sink: Option<&Sink>, e: TelemetryEvent) {
     let tap = lock(lan).clone();
     if let Some(tap) = tap {
-        tap(&e);
+        tap.offer(&e);
     }
     if let Some(sink) = sink {
         sink(e);
     }
 }
 
-/// Whether an event would reach anyone but a window: the LAN view's tap is set.
+/// Whether an event would reach anyone but a window: a LAN view device has a stream open
+/// (never in a shipped build, whose host does not listen).
 fn lan_on(lan: &Mutex<Option<crate::lan::LanTap>>) -> bool {
-    lock(lan).is_some()
+    lock(lan).as_ref().is_some_and(crate::lan::LanTap::wants)
 }
 
 /// What the stream reads from.
@@ -2890,6 +2891,17 @@ mod tests {
 
     fn quiet() -> Sink {
         Arc::new(|_| {})
+    }
+
+    #[test]
+    fn no_event_is_built_for_lan_view_without_a_device_stream() {
+        // Every shipped build: a host that never listens.
+        let host = TelemetryHost::default();
+        assert!(!lan_on(&host.lan_tap));
+        // One that could listen, with no stream open.
+        let mut host = TelemetryHost::default();
+        host.set_lan(crate::lan::LanHost::loopback_for_tests());
+        assert!(!lan_on(&host.lan_tap));
     }
 
     #[test]
