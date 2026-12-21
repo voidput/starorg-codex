@@ -41,7 +41,23 @@ fn fake() -> Fake {
     fake_with(&[LIVE_4_10, PTU_5_0])
 }
 
+/// Never dial a real game that may be listening on this PC (2942 to 2945, 50051): the fixed
+/// candidates become closed ports of our own.
+fn hermetic_ports() {
+    let closed: Vec<u16> = (0..5)
+        .map(|_| {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .port()
+        })
+        .collect();
+    starorg_core::telemetry::discover::test_set_fixed_ports(Some(closed));
+}
+
 fn fake_with(channels: &[FakeChannel]) -> Fake {
+    hermetic_ports();
     let t = tempfile::tempdir().unwrap();
     let base = std::fs::canonicalize(t.path()).unwrap();
     let lib = base.join("games/StarCitizen");
@@ -118,7 +134,7 @@ fn on(port: u16, triggers: bool) -> TelemetrySettings {
 fn off() -> TelemetrySettings {
     TelemetrySettings {
         enabled: false,
-        ..on(50051, false)
+        ..on(2942, false)
     }
 }
 
@@ -127,7 +143,7 @@ fn offered_for_the_5_0_channel_only_and_off_by_default() {
     let f = fake();
     let s = f.backend.telemetry_status().unwrap();
     assert!(!s.settings.enabled);
-    assert_eq!(s.settings.port, 50051);
+    assert_eq!(s.settings.port, 2942);
     assert!(!s.mock);
     let ch = |n: &str| s.channels.iter().find(|c| c.channel == n).unwrap().clone();
     assert!(ch("PTU").offered);
@@ -142,7 +158,7 @@ fn offered_for_the_5_0_channel_only_and_off_by_default() {
 #[test]
 fn switching_on_writes_config_and_user_cfg_and_off_takes_them_out() {
     let f = fake();
-    let e = f.configure(Some("LIVE"), on(50051, false)).unwrap_err();
+    let e = f.configure(Some("LIVE"), on(2942, false)).unwrap_err();
     assert_eq!(e.code, ErrorCode::Invalid);
     assert!(!f.dirs.config_toml().exists(), "nothing saved for LIVE");
     assert_eq!(f.cfg("LIVE"), CFG);
@@ -178,8 +194,12 @@ fn switching_on_writes_config_and_user_cfg_and_off_takes_them_out() {
         toml.contains("[experimental]") && toml.contains("telemetry_port = 50123"),
         "{toml}"
     );
-    assert_eq!(r.status.endpoint, "127.0.0.1:50123");
-    assert!(r.status.env_help.contains("50123"));
+    // Not streaming: the game's default address; the stored port is one dial candidate.
+    assert_eq!(r.status.endpoint, "127.0.0.1:2942");
+    assert!(
+        r.status.env_help.contains("GRPC_CLIENT_SERVER_PORT 2942")
+            || r.status.env_help.contains("GRPC_CLIENT_SERVER_PORT=2942")
+    );
 
     let r = f.configure(Some("PTU"), on(50123, true)).unwrap();
     assert_eq!(r.triggers_line.unwrap().outcome, LineOutcome::Written);
@@ -269,7 +289,7 @@ fn an_explicit_other_value_is_replaced_only_after_asking() {
         format!("{CFG}server.game.telemetry.enabled = 0\r\n"),
     )
     .unwrap();
-    let r = f.configure(Some("PTU"), on(50051, false)).unwrap();
+    let r = f.configure(Some("PTU"), on(2942, false)).unwrap();
     let l = r.telemetry_line.unwrap();
     assert_eq!(l.outcome, LineOutcome::NeedsDecision);
     assert_eq!(l.value.as_deref(), Some("0"));
@@ -278,7 +298,7 @@ fn an_explicit_other_value_is_replaced_only_after_asking() {
         .backend
         .telemetry_configure(TelemetryConfigureRequest {
             target: Some(f.r("PTU")),
-            settings: on(50051, false),
+            settings: on(2942, false),
             replace_other: true,
         })
         .unwrap();
@@ -295,11 +315,11 @@ fn an_explicit_other_value_is_replaced_only_after_asking() {
 fn the_lines_follow_the_target_channel_and_triggers_off_takes_them_out_everywhere() {
     // LIVE and PTU both on 5.0: the lines are only ever in the target's USER.cfg.
     let f = fake_with(&[("LIVE", "sc-alpha-5.0.0", 13165946, "5.0.0.2"), PTU_5_0]);
-    f.configure(Some("PTU"), on(50051, true)).unwrap();
+    f.configure(Some("PTU"), on(2942, true)).unwrap();
     assert!(f.cfg("PTU").contains("trigger.actions.enabled = 1"));
 
     // Another channel, game actions off: PTU keeps neither line.
-    let r = f.configure(Some("LIVE"), on(50051, false)).unwrap();
+    let r = f.configure(Some("LIVE"), on(2942, false)).unwrap();
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
     assert_eq!(f.cfg("PTU"), CFG, "both lines left PTU");
     let live = f.cfg("LIVE");
@@ -307,8 +327,8 @@ fn the_lines_follow_the_target_channel_and_triggers_off_takes_them_out_everywher
     assert!(!live.contains("trigger.actions"), "{live:?}");
 
     // Game actions on for LIVE, then back to PTU with them still on: LIVE is clean.
-    f.configure(Some("LIVE"), on(50051, true)).unwrap();
-    f.configure(Some("PTU"), on(50051, true)).unwrap();
+    f.configure(Some("LIVE"), on(2942, true)).unwrap();
+    f.configure(Some("PTU"), on(2942, true)).unwrap();
     assert_eq!(f.cfg("LIVE"), CFG);
     assert!(f.cfg("PTU").contains("trigger.actions.enabled = 1"));
 
@@ -325,7 +345,7 @@ fn a_user_cfg_that_cannot_be_changed_leaves_the_switches_as_they_were() {
     let pad = "; padding\r\n".repeat(120_000);
     let big = format!("{CFG}{pad}");
     std::fs::write(f.lib.join("PTU/USER.cfg"), &big).unwrap();
-    let e = f.configure(Some("PTU"), on(50051, true)).unwrap_err();
+    let e = f.configure(Some("PTU"), on(2942, true)).unwrap_err();
     assert_eq!(e.code, ErrorCode::Busy);
     assert!(e.message.contains("USER.cfg not changed"), "{}", e.message);
     assert!(
@@ -336,10 +356,10 @@ fn a_user_cfg_that_cannot_be_changed_leaves_the_switches_as_they_were() {
 
     // On already, then game actions refused: telemetry stays on, game actions stay off.
     std::fs::write(f.lib.join("PTU/USER.cfg"), CFG).unwrap();
-    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    f.configure(Some("PTU"), on(2942, false)).unwrap();
     let grown = format!("{}{pad}", f.cfg("PTU"));
     std::fs::write(f.lib.join("PTU/USER.cfg"), &grown).unwrap();
-    assert!(f.configure(Some("PTU"), on(50051, true)).is_err());
+    assert!(f.configure(Some("PTU"), on(2942, true)).is_err());
     let s = f.backend.telemetry_status().unwrap().settings;
     assert!(s.enabled && !s.triggers, "{s:?}");
     assert_eq!(f.cfg("PTU"), grown);
@@ -375,7 +395,7 @@ fn without_an_exe_or_a_cached_schema_the_stream_says_no_schema() {
         ErrorCode::Invalid,
         "off by default"
     );
-    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    f.configure(Some("PTU"), on(2942, false)).unwrap();
     let st = f.backend.telemetry_start(f.r("PTU"), s).unwrap();
     assert_eq!(
         serde_json::to_value(&st.link).unwrap()["state"],
@@ -446,7 +466,7 @@ fn a_cached_schema_streams_loopback_and_reports_the_game_not_running() {
 #[test]
 fn recordings_are_listed_replayed_deleted_and_counted_by_storage() {
     let f = fake();
-    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    f.configure(Some("PTU"), on(2942, false)).unwrap();
     // "Record sessions": its own switch, saved in config.toml, off by default.
     assert!(!f.backend.telemetry_status().unwrap().settings.record);
     let st = f
@@ -561,7 +581,7 @@ fn game_log_events_follow_the_channel_log_and_handles_stay_out_of_activity_and_d
         ),
     )
     .unwrap();
-    let mut s = on(50051, false);
+    let mut s = on(2942, false);
     s.gamelog = true;
     s.people = true;
     f.configure(Some("PTU"), s).unwrap();
@@ -670,7 +690,7 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     .unwrap();
     let dir = starorg_core::storage::telemetry_sessions_dir(&f.dirs);
     // Game.log events alone: the Events panel, but no history written and no backup read.
-    let mut s = on(50051, false);
+    let mut s = on(2942, false);
     s.gamelog = true;
     f.configure(Some("PTU"), s).unwrap();
     let (s0, rx0) = sink();
@@ -827,7 +847,7 @@ fn mission_runs_from_game_log_and_its_backups_go_to_the_run_history_once_and_a_c
     .unwrap();
     let dir = starorg_core::storage::telemetry_missions_dir(&f.dirs);
     // Game.log events alone: no mission history written, no backup read for it.
-    let mut s = on(50051, false);
+    let mut s = on(2942, false);
     s.gamelog = true;
     f.configure(Some("PTU"), s).unwrap();
     let (s0, rx0) = sink();
@@ -925,7 +945,7 @@ fn the_bridge_switch_and_port_are_saved_in_config_and_off_by_default() {
         .backend
         .telemetry_bridge_configure(TelemetryBridgeSettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Invalid, "Live telemetry's own port");

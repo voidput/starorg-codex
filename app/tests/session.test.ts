@@ -158,7 +158,7 @@ async function demo(extra: Partial<TelemetryMockData>) {
     every: () => () => {},
   });
   const h = m.handlers;
-  await h.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 50051, triggers: false, record: false, gamelog: true, people: false, sessions: false, missions: true }, replace_other: false } });
+  await h.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 2942, triggers: false, record: false, gamelog: true, people: false, sessions: false, missions: true }, replace_other: false } });
   await h.telemetry_start({ req: ptu });
   return (await h.telemetry_missions({})) as MissionsView;
 }

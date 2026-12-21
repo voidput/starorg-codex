@@ -86,6 +86,12 @@ pub fn remote_link(l: &LinkStatus) -> Value {
         LinkStatus::Connecting => json!({"state": "connecting"}),
         LinkStatus::Connected => json!({"state": "connected"}),
         LinkStatus::GameNotRunning => json!({"state": "game_not_running"}),
+        // The sources tried by name only ("USER.cfg", "game profile", "typed"), never a value;
+        // the passphrase is typed on the PC.
+        LinkStatus::PassphraseRefused { tried } => {
+            json!({"state": "passphrase_refused", "tried": tried})
+        }
+        LinkStatus::NoPassphraseYet => json!({"state": "no_passphrase_yet"}),
         LinkStatus::Unreachable { .. } => json!({
             "state": "unreachable",
             "reason": "The game's telemetry does not answer on the PC.",
@@ -182,7 +188,7 @@ pub fn remote_event(e: &TelemetryEvent) -> Value {
 
 /// `telemetry_status` as a paired device gets it: the switches the pages read, the channels
 /// by name with an opaque install id, the link, the replay without its name. No path, no
-/// endpoint, no launcher text, no recording.
+/// endpoint, no dialling facts, no launcher text, no recording.
 pub fn remote_status(s: &TelemetryStatus) -> Value {
     let full = serde_json::to_value(s).unwrap_or(Value::Null);
     // Install ids can be folder paths: each install gets a stable opaque id instead.
@@ -237,6 +243,8 @@ pub fn remote_status(s: &TelemetryStatus) -> Value {
         "help_os": full["help_os"],
         "env_help": "",
         "endpoint": "",
+        // How the PC finds the game (addresses, ports, Game.log notes): the PC's only.
+        "discovery": null,
         "link": remote_link(&s.link),
         "streaming": streaming,
         "session": s.session,

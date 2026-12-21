@@ -4,9 +4,10 @@
    * default. Offered only for a channel whose build is 5.0 or newer (each channel says why
    * not). One choice: Off, Metrics (read only) or Metrics + actions. Metrics writes two lines to
    * that channel's USER.cfg (telemetry and displayinfo, the second never over the user's own
-   * value; "Add it" adds a missing one under the same switch), actions a third; the launcher
-   * needs two environment variables, which the app never
-   * sets: the steps are shown with a copy button. The app reads the game's own service on
+   * value; "Add it" adds a missing one under the same switch), actions a third; the telemetry line
+   * is all the game needs (its own setup notes say so). The launcher port variable is optional
+   * ("Fix the port", steps with a copy button; the app never sets it), and the page finds the
+   * port from the game's own Game.log line. The app reads the game's own service on
    * 127.0.0.1 only. "Record sessions" is a switch of its own (off): it saves streams to the
    * app's data folder for replay, and turning Metrics on never turns it on. Notifications
    * (alerts) are a separate choice below (TelemetryAlertsSection).
@@ -116,7 +117,7 @@
       const ask = [r.telemetry_line, r.triggers_line].find((l) => l?.outcome === 'needs-decision');
       decision = ask ? { line: ask.line, value: ask.value ?? '' } : null;
       for (const w of r.warnings) toast('warning', 'USER.cfg not changed', w);
-      if (next.enabled === true && !st.settings.enabled && !ask) toast('success', 'Live telemetry on', `Reads 127.0.0.1:${settings.port} only. Open it from the sidebar under Game.`);
+      if (next.enabled === true && !st.settings.enabled && !ask) toast('success', 'Live telemetry on', 'Reads the game on this PC (127.0.0.1) only. Open it from the sidebar under Game.');
       if (next.enabled === false) toast('success', 'Live telemetry off', 'Its USER.cfg lines were taken out again.');
     } catch (e) {
       error = toContractError(e).message;
@@ -218,8 +219,10 @@
             onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && savePort()}
             disabled={telemetry.busy}
           />
-          <span class="text-muted-foreground">The game listens on 127.0.0.1:{st.settings.port}</span>
+          <span class="text-muted-foreground">Tried after the address the game names in its Game.log; the game's default is 127.0.0.1:2942.</span>
         </div>
+        <p class="text-muted-foreground text-[12px]">{st.discovery?.launcher_var ?? 'Launcher port variable: shown once Live telemetry is reading the game.'}</p>
+        {#if st.discovery?.external_warning}<p class="text-warning text-[12px]" role="alert">{st.discovery.external_warning}</p>{/if}
         <div class="grid gap-1 rounded-md border px-3 py-2 text-[12px]" aria-label="USER.cfg change">
           <div class="text-muted-foreground">What it changes in <PathText path={target.user_cfg} /></div>
           {#each [target.telemetry_line, target.displayinfo_line, target.triggers_line] as l, i (l.line)}
@@ -327,8 +330,8 @@
         {/if}
         <div class="grid gap-1.5">
           <div class="flex flex-wrap items-center gap-2 text-[12px]">
-            <span class="font-medium">Launcher setup ({st.help_os === 'windows' ? 'Windows' : 'Linux'})</span>
-            <span class="text-muted-foreground">The game also needs two settings from the RSI Launcher, which the app does not change for you.</span>
+            <span class="font-medium">Fix the port (optional, {st.help_os === 'windows' ? 'Windows' : 'Linux'})</span>
+            <span class="text-muted-foreground">Rarely needed: only when other programs hold 2942 to 2945 all; then use a free port (for example 2950) in place of 2942. The app does not change the launcher for you.</span>
             <DetailsToggle controls="tele-steps" label="Show steps" bind:open={stepsOpen} />
             <Button variant="ghost" size="xs" onclick={() => copy(st.env_help)}><Copy aria-hidden="true" /> Copy steps</Button>
           </div>

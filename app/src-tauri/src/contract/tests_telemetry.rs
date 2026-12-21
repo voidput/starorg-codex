@@ -28,7 +28,7 @@ fn live() -> ChannelRef {
 fn on(triggers: bool) -> TelemetrySettings {
     TelemetrySettings {
         enabled: true,
-        port: 50051,
+        port: 2942,
         triggers,
         record: false,
         gamelog: false,
@@ -280,6 +280,23 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
     started.link = starorg_telemetry::live::LinkStatus::Connecting;
     let _ = next_frame(&rx);
     let actions = b.telemetry_actions().unwrap();
+    let mut typed = b
+        .telemetry_passphrase(TelemetryPassphraseRequest {
+            value: Some("fake typed pass".into()),
+        })
+        .unwrap();
+    // As the page sees a refusal: the sources by name, never a value.
+    typed.link = starorg_telemetry::live::LinkStatus::PassphraseRefused {
+        tried: vec!["typed".into(), "USER.cfg".into()],
+    };
+    assert!(
+        !serde_json::to_string(&typed)
+            .unwrap()
+            .contains("fake typed")
+    );
+    // The game has made no passphrase yet (it answered, so it runs).
+    let mut no_pass_yet = typed.clone();
+    no_pass_yet.link = starorg_telemetry::live::LinkStatus::NoPassphraseYet;
     let pressed = b
         .telemetry_trigger(TelemetryTriggerRequest {
             action: "v_lights".into(),
@@ -527,6 +544,8 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_event_replay", json!(replay_ev)),
         ("telemetry_history", json!(history)),
         ("telemetry_record", json!(record_on)),
+        ("telemetry_passphrase", json!(typed)),
+        ("telemetry_no_passphrase_yet", json!(no_pass_yet)),
         ("telemetry_recordings", json!(recordings)),
         ("telemetry_recording_delete", json!(deleted)),
         ("telemetry_replay_start", json!(replaying)),
@@ -645,7 +664,8 @@ fn off_by_default_and_offered_for_5_0_only() {
     let b = MockBackend::default();
     let s = b.telemetry_status().unwrap();
     assert_eq!(s.settings, off());
-    assert_eq!(s.endpoint, "127.0.0.1:50051");
+    assert_eq!(s.endpoint, "127.0.0.1:2942");
+    assert_eq!(s.discovery, None);
     assert_eq!(
         serde_json::to_value(&s.link).unwrap(),
         json!({"state": "disabled"})
@@ -1005,6 +1025,8 @@ fn ts_mirror_lists_every_variant_and_command() {
         S::Connecting,
         S::Connected,
         S::GameNotRunning,
+        S::PassphraseRefused { tried: Vec::new() },
+        S::NoPassphraseYet,
         S::Unreachable {
             reason: String::new(),
         },
@@ -1206,7 +1228,7 @@ fn telemetry_over_ipc_takes_a_req() {
     assert_eq!(v["settings"]["enabled"], json!(false));
     let e = ipc(
         "telemetry_configure",
-        json!({"req": {"target": {"install": "inst-7f3a", "channel": "LIVE"}, "settings": {"enabled": true, "port": 50051, "triggers": false}, "replace_other": false}}),
+        json!({"req": {"target": {"install": "inst-7f3a", "channel": "LIVE"}, "settings": {"enabled": true, "port": 2942, "triggers": false}, "replace_other": false}}),
     )
     .unwrap_err();
     assert_eq!(e["code"], json!("invalid"));
@@ -2028,6 +2050,49 @@ fn mission_cooldowns_come_from_your_own_last_run_only_with_missions_on() {
     }
     b.telemetry_stop().unwrap();
     assert_eq!(b.telemetry_mission_cooldowns().unwrap(), None);
+}
+
+#[test]
+fn a_typed_passphrase_is_memory_only_checked_and_forgotten_on_stop() {
+    let b = MockBackend::default();
+    // No stream: nothing to use it for.
+    let e = b
+        .telemetry_passphrase(TelemetryPassphraseRequest {
+            value: Some("x".into()),
+        })
+        .unwrap_err();
+    assert!(e.message.contains("Start Live telemetry"), "{}", e.message);
+    configure(&b, ptu(), on(false));
+    let (s, _rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    // Not printable ASCII: refused with the reason, never echoing the value.
+    let e = b
+        .telemetry_passphrase(TelemetryPassphraseRequest {
+            value: Some("caf\u{e9}-secret".into()),
+        })
+        .unwrap_err();
+    assert!(e.message.contains("printable ASCII") && !e.message.contains("secret"));
+    let st = b
+        .telemetry_passphrase(TelemetryPassphraseRequest {
+            value: Some("ok-secret".into()),
+        })
+        .unwrap();
+    assert!(st.discovery.as_ref().unwrap().typed);
+    assert!(!serde_json::to_string(&st).unwrap().contains("ok-secret"));
+    assert!(
+        !format!(
+            "{:?}",
+            TelemetryPassphraseRequest {
+                value: Some("ok-secret".into())
+            }
+        )
+        .contains("secret")
+    );
+    // Stop forgets it.
+    b.telemetry_stop().unwrap();
+    let (s, _rx) = sink();
+    let st = b.telemetry_start(ptu(), s).unwrap();
+    assert!(!st.discovery.unwrap().typed);
 }
 
 // ---------------------------------------------------------------------------------------

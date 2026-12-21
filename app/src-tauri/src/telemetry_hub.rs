@@ -327,6 +327,9 @@ pub fn status_of(link: &LinkStatus) -> String {
         LinkStatus::Connected => status::WAITING.into(),
         LinkStatus::GameNotRunning => "disconnected (UNAVAILABLE) - retrying".into(),
         LinkStatus::Unreachable { .. } => "disconnected (UNKNOWN) - retrying".into(),
+        LinkStatus::PassphraseRefused { .. } | LinkStatus::NoPassphraseYet => {
+            "disconnected (UNAUTHENTICATED) - retrying".into()
+        }
         // Not retried: the stream needs a schema first.
         LinkStatus::NoSchema { .. } => "error (no schema)".into(),
     }
@@ -720,8 +723,8 @@ mod tests {
     #[test]
     fn statuses_follow_the_link_and_the_first_frame() {
         let h = BridgeHub::default();
-        h.begin("grpc 127.0.0.1:50051", status::CONNECTING);
-        assert_eq!(h.snapshot(|_| None).source, "grpc 127.0.0.1:50051");
+        h.begin("grpc 127.0.0.1:2942", status::CONNECTING);
+        assert_eq!(h.snapshot(|_| None).source, "grpc 127.0.0.1:2942");
         h.set_link(&LinkStatus::Connected);
         assert_eq!(h.snapshot(|_| None).status, "connected, waiting for frames");
         h.push_frame(&frame(10.0, &[]));

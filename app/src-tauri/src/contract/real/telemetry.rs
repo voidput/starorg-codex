@@ -31,7 +31,7 @@ use starorg_core::discovery::Channel;
 use starorg_core::telemetry::sound_library::{self, Library, LibraryError};
 use starorg_core::telemetry::{self as gate, Settings};
 use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
-use starorg_telemetry::client::{LoopbackAddr, Passphrase};
+use starorg_telemetry::client::LoopbackAddr;
 use starorg_telemetry::schema::{self, CacheKey};
 use std::sync::Arc;
 
@@ -151,12 +151,17 @@ impl RealBackend {
             })
             .collect();
         let os = gate::HelpOs::current();
+        let discovery = self.telemetry.discovery();
         TelemetryStatus {
             settings: s,
             channels,
             help_os: os,
-            env_help: gate::env_help(os, s.port),
-            endpoint: gate::endpoint(s.port).to_string(),
+            env_help: gate::env_help(os, gate::DEFAULT_PORT),
+            endpoint: discovery
+                .as_ref()
+                .and_then(|d| d.dialling.clone())
+                .unwrap_or_else(|| gate::endpoint(gate::DEFAULT_PORT).to_string()),
+            discovery,
             link: self.telemetry.screen_link(),
             streaming: self.telemetry.screen_target(),
             session: self.telemetry.session(),
@@ -579,7 +584,8 @@ impl TelemetryBackend for RealBackend {
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
-        let addr = LoopbackAddr::from_socket_addr(gate::endpoint(s.port))
+        // Loopback only, always (the dialer refuses any other host too).
+        LoopbackAddr::from_socket_addr(gate::endpoint(s.port))
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
         self.telemetry.set_record(s.record_active());
         for w in self.telemetry.set_alerts(&self.telemetry_alert_settings()) {
@@ -603,16 +609,15 @@ impl TelemetryBackend for RealBackend {
                     None,
                     Some(&ch.name),
                     &format!(
-                        "Live telemetry: reading 127.0.0.1:{} (schema {})",
-                        s.port,
+                        "Live telemetry: looking for the game on this PC (schema {})",
                         schema.key()
                     ),
                 );
-                // The game's own passphrase (5.0.203+): read now, sent only to the loopback
-                // service, never logged.
-                let pass = gate::passphrase(&ch).and_then(|p| Passphrase::new(&p));
+                // Where the game listens and its passphrase (5.0.203+) are found on every
+                // attempt (crate::telemetry_dial); the passphrase goes only to the game's
+                // loopback service and is never logged.
                 self.telemetry
-                    .start_game(req, Arc::new(schema), addr, pass, sink);
+                    .start_game(req, Arc::new(schema), ch.dir.clone(), s.port, sink);
             }
             Err(reason) => {
                 self.log(
@@ -645,7 +650,16 @@ impl TelemetryBackend for RealBackend {
         Ok(self.telemetry_view())
     }
 
+    fn telemetry_passphrase(&self, req: TelemetryPassphraseRequest) -> CmdResult<TelemetryStatus> {
+        self.telemetry
+            .set_typed_passphrase(req.value.as_deref())
+            .map_err(|m| err(ErrorCode::Invalid, m))?;
+        Ok(self.telemetry_view())
+    }
+
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
+        // A typed passphrase is forgotten on Stop.
+        self.telemetry.dial().clear_typed();
         // With the telemetry bridge on, its channel's stream goes on without the screen.
         if self.telemetry.detach() {
             self.sizes_changed();

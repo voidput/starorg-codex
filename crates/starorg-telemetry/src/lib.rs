@@ -3,14 +3,16 @@
 //!
 //! A Rust port of the read path and the guarded trigger path of sc-telemetry (same owner,
 //! MIT): `sctelemetry/schema.py`, `server.py` and `mock.py`. The game hosts the service only
-//! when the player turns it on (`GRPC_CLIENT_SERVER_ENABLED`, `GRPC_CLIENT_SERVER_PORT`, and
-//! `server.game.telemetry.enabled` in `user.cfg`; sc-telemetry `docs/install.md`).
+//! when the player turns it on (`server.game.telemetry.enabled` in `user.cfg`, as the game's
+//! own setup notes say), on its default port 2942 unless the launcher variable
+//! `GRPC_CLIENT_SERVER_PORT` says otherwise; the app finds the port the game names in its
+//! Game.log (`starorg_core::telemetry::discover`).
 //!
 //! - Opt-in only, off by default, and offered only for a channel whose build is 5.0 or newer
 //!   ([`offered`]): PTU 5.0 today, LIVE on its own once LIVE reaches 5.0. An unknown version
 //!   is not offered.
-//! - Nothing leaves the computer. The service is plaintext and unauthenticated, so the
-//!   client connects to loopback only and refuses any other host ([`client::LoopbackAddr`]).
+//! - Nothing leaves the computer. The service is plaintext and guarded only by the player's
+//!   passphrase (5.0.203 and newer; nothing before), so the client connects to loopback only and refuses any other host ([`client::LoopbackAddr`]).
 //! - No CIG-derived file is in the repo: no `.proto`, no extracted descriptor, no
 //!   recording. The schema is read at run time from the user's own `StarCitizen.exe`
 //!   ([`schema`]) and cached in the app's cache folder; tests and the UI preview use the
@@ -51,9 +53,7 @@ pub const SERVICE: &str = "sc.game.telemetry.v1.GameTelemetryService";
 /// The file that defines [`SERVICE`] (sc-telemetry `schema.py` `MARKER`).
 pub const MARKER: &str = "sc/game/telemetry/v1/api.proto";
 
-/// Port sc-telemetry's docs use for `GRPC_CLIENT_SERVER_PORT`. The game's own default is
-/// unknown, so the player sets the port and the app asks for it. One value with the gate in
-/// `starorg_core::telemetry`.
+/// The game's own default port (2942). One value with the gate in `starorg_core::telemetry`.
 pub use starorg_core::telemetry::DEFAULT_PORT;
 
 /// First game version with the telemetry service this crate supports (`TriggerGameAction`

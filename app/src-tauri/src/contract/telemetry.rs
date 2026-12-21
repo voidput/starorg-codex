@@ -252,12 +252,16 @@ pub struct TelemetryStatus {
     /// Every channel of every install, offered or not.
     pub channels: Vec<TelemetryChannel>,
     pub help_os: HelpOs,
-    /// How to give the RSI Launcher the two variables (`starorg_core::telemetry::env_help`).
+    /// The optional "fix the port" note: how to give the RSI Launcher
+    /// `GRPC_CLIENT_SERVER_PORT` (`starorg_core::telemetry::env_help`). Not a requirement.
     pub env_help: String,
-    /// Where the game's service is read: always `127.0.0.1:<port>`.
+    /// Where the game's service is read: the address being dialled, else
+    /// `127.0.0.1:<the game's default port>`. Always loopback.
     pub endpoint: String,
+    /// How the running game stream finds the game (`None`: no game stream).
+    pub discovery: Option<TelemetryDiscovery>,
     /// `{"state": "disabled" | "no_schema" | "connecting" | "connected" | "game_not_running" |
-    /// "unreachable", "reason"?}`.
+    /// "passphrase_refused" | "unreachable", "reason"?, "tried"?}`.
     pub link: LinkStatus,
     /// The channel the stream runs for.
     pub streaming: Option<ChannelRef>,
@@ -276,6 +280,65 @@ pub struct TelemetryStatus {
     pub recording: Option<String>,
     /// Why the last recording could not be started or stopped early, if it did.
     pub record_error: Option<String>,
+}
+
+/// How the running game stream finds the game: the address dialled and where it came from,
+/// the launcher port variable, what Game.log says, and the passphrase sources a refusal tried
+/// (`docs/plans/specs/telemetry-port-discovery.md`). Never a passphrase value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryDiscovery {
+    /// The address being dialled, `127.0.0.1:<port>` (`None` before the first attempt).
+    pub dialling: Option<String>,
+    /// Where it came from, in plain words ("from the game's log", "the game's default"...).
+    pub dialling_from: Option<String>,
+    /// One plain line about `GRPC_CLIENT_SERVER_PORT` ("Launcher port variable: ...").
+    pub launcher_var: String,
+    /// `GRPC_CLIENT_SERVER_EXTERNAL` is on somewhere: the warning.
+    pub external_warning: Option<String>,
+    /// What the head of the current Game.log says that needs acting on.
+    pub notes: Vec<String>,
+    /// The passphrase sources the last refusal tried, by name ("typed", "USER.cfg", "game
+    /// profile"); `None`: no refusal since the last connection.
+    pub refused_tried: Option<Vec<String>>,
+    /// Sources that hold a passphrase that cannot be sent ("USER.cfg: <reason>").
+    pub unusable: Vec<String>,
+    /// A typed passphrase is held for this channel (memory only; never its value).
+    pub typed: bool,
+    /// The source whose passphrase the game took on the last connection, by name ("game
+    /// profile", "USER.cfg", "typed", "none needed"); `None`: not connected since a refusal.
+    pub worked_with: Option<String>,
+}
+
+impl TelemetryDiscovery {
+    pub fn of(v: crate::telemetry_dial::DialView, typed: bool) -> Self {
+        let (dialling, from) = v
+            .dialling
+            .map_or((None, None), |(a, o)| (Some(a), Some(o.label().to_owned())));
+        Self {
+            dialling,
+            dialling_from: from,
+            launcher_var: v.launcher_var,
+            external_warning: v.external_warning,
+            notes: v.notes,
+            refused_tried: v.refused_tried,
+            unusable: v.unusable,
+            typed,
+            worked_with: v.worked_with,
+        }
+    }
+}
+
+/// `telemetry_passphrase`: a passphrase typed on the page, for the streamed channel, held in
+/// memory for this app session only (`None`: forget it). Never stored, logged or echoed.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+pub struct TelemetryPassphraseRequest {
+    pub value: Option<String>,
+}
+
+impl std::fmt::Debug for TelemetryPassphraseRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TelemetryPassphraseRequest(..)")
+    }
 }
 
 /// A replay as the screen shows it (in status and on every replayed event).
@@ -860,6 +923,9 @@ pub trait TelemetryBackend {
     fn telemetry_history(&self, req: TelemetryHistoryRequest) -> CmdResult<TelemetryHistory>;
     /// "Record sessions" on or off (saved; a recording in progress ends when off).
     fn telemetry_record(&self, req: TelemetryRecordRequest) -> CmdResult<TelemetryStatus>;
+    /// Hold a typed passphrase for the streamed channel (memory only), or forget it. Refused
+    /// (`invalid`) without a game stream, or for a value the game's service cannot take.
+    fn telemetry_passphrase(&self, req: TelemetryPassphraseRequest) -> CmdResult<TelemetryStatus>;
     fn telemetry_recordings(&self) -> CmdResult<TelemetryRecordings>;
     /// Refused (`busy`) for the recording being written or played.
     fn telemetry_recording_delete(
@@ -1549,6 +1615,17 @@ pub async fn telemetry_record<R: tauri::Runtime>(
     changing(&app, &window, &state, move |b| b.telemetry_record(req)).await
 }
 
+/// A typed passphrase changes the status every window shows (`discovery.typed`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_passphrase<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryPassphraseRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| b.telemetry_passphrase(req)).await
+}
+
 /// A replay's events go to every window as [`TELEMETRY_EVENT`], like a stream's; the caller
 /// holds it.
 #[tauri::command(rename_all = "snake_case")]
@@ -1623,6 +1700,7 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_trigger",
     "telemetry_history",
     "telemetry_record",
+    "telemetry_passphrase",
     "telemetry_recordings",
     "telemetry_recording_delete",
     "telemetry_replay_start",

@@ -57,14 +57,14 @@ test('the TS mock: off by default, waits for telemetry, listens with it, refuses
   assert.deepEqual(await h.telemetry_bridge_status({}), samples.telemetry_bridge_status);
   const waiting = await h.telemetry_bridge_configure({ req: { enabled: true, port: 8765 } });
   assert.deepEqual(waiting, samples.telemetry_bridge_configure, 'same answer as the Rust mock');
-  await h.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 50051, triggers: false }, replace_other: false } });
+  await h.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 2942, triggers: false }, replace_other: false } });
   const on = await h.telemetry_bridge_status({});
   assert.equal(on.state, 'listening');
   assert.equal(on.listening_port, 8765);
   assert.deepEqual(logs.filter((l) => l.startsWith('Telemetry bridge')), ['Telemetry bridge: listening on 127.0.0.1:8765']);
   const moved = await h.telemetry_bridge_configure({ req: { enabled: true, port: 8766 } });
   assert.equal(moved.listening_port, 8766);
-  for (const port of [80, 1023, 50051, 70000]) {
+  for (const port of [80, 1023, 2942, 70000]) {
     await assert.rejects(async () => h.telemetry_bridge_configure({ req: { enabled: true, port } }), (e: { code: string }) => e.code === 'invalid', String(port));
   }
   assert.equal((await h.telemetry_bridge_status({})).settings.port, 8766, 'a refused port is not saved');
@@ -97,10 +97,10 @@ test('the status row says listening, port in use, waiting or off in plain words'
 });
 
 test('the port field takes 1024 to 65535 and never Live telemetry\'s own port', () => {
-  assert.deepEqual(parsePort(' 8766 ', 50051), { port: 8766 });
+  assert.deepEqual(parsePort(' 8766 ', 2942), { port: 8766 });
   assert.deepEqual(parsePort('65535', null), { port: 65535 });
-  for (const bad of ['', 'abc', '80', '1023', '65536', '8765.5', '-1', '1e4']) assert.ok('error' in parsePort(bad, 50051), bad);
-  const same = parsePort('50051', 50051);
+  for (const bad of ['', 'abc', '80', '1023', '65536', '8765.5', '-1', '1e4']) assert.ok('error' in parsePort(bad, 2942), bad);
+  const same = parsePort('2942', 2942);
   assert.ok('error' in same && /Live telemetry/.test(same.error));
 });
 

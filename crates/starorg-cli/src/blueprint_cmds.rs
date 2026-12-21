@@ -287,6 +287,21 @@ pub(crate) fn print_scan(g: &GlobalOpts, ch: &str, store: &Store, r: &ScanReport
             r.claimed
         ));
     }
+    if r.reparsed {
+        line.push_str(&format!(
+            "; every log read again once for names with quotes ({} added)",
+            r.backfilled
+        ));
+    }
+    if !r.dropped_cut.is_empty() {
+        line.push_str(&format!(
+            "; {} names an older version cut at a quote removed",
+            r.dropped_cut.len()
+        ));
+    }
+    if !store.scan.cut.is_empty() {
+        line.push_str("; names cut at a quote are removed on the next blueprint import");
+    }
     println!("{line}");
     for (who, name) in &r.new_blueprints {
         println!(
@@ -853,6 +868,9 @@ fn import_cmd(
         Store::default()
     };
     let on = starorg_core::starorg::SyncPrefs::load(&c.dirs).import_game_log;
+    if store.wants_known_names() {
+        store.known_names = Some(blueprints::catalog::names(catalog.as_ref()));
+    }
     let scan = logscan::scan_if(on, &ch.dir, &data, &mut store, None);
     let geid = match store.characters.resolve(who) {
         Ok(gid) => gid,

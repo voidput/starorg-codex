@@ -251,7 +251,7 @@ async function mock(extra: Partial<TelemetryMockData>) {
     every: () => () => {},
   });
   const ptu = samples.telemetry_status.channels.find((c: { offered: boolean }) => c.offered);
-  await m.handlers.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 50051, triggers: false, record: false, gamelog: true, people: false, sessions: true, missions: true }, replace_other: false } });
+  await m.handlers.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 2942, triggers: false, record: false, gamelog: true, people: false, sessions: true, missions: true }, replace_other: false } });
   await m.handlers.telemetry_start({ req: ptu });
   return m.handlers;
 }
@@ -290,7 +290,7 @@ test('the mock: the menu and loading demos stream frames with that context and n
     const seen: TelemetryEvent[] = [];
     m.onTelemetry((e) => seen.push(e));
     const ptu = samples.telemetry_status.channels.find((c: { offered: boolean }) => c.offered);
-    await m.handlers.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 50051, triggers: false, record: false, gamelog: true, people: false, sessions: true, missions: false }, replace_other: false } });
+    await m.handlers.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 2942, triggers: false, record: false, gamelog: true, people: false, sessions: true, missions: false }, replace_other: false } });
     await m.handlers.telemetry_start({ req: ptu });
     for (const f of ticks) f();
     for (const f of ticks) f();

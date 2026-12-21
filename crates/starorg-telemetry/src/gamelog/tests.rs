@@ -344,6 +344,34 @@ fn refinery_notices() {
     assert!(json.contains("\"type\":\"refinery_done\""), "{json}");
 }
 
+/// A notice text holding quotes is read up to the quote before the toast id, not the first.
+#[test]
+fn notice_texts_with_quotes_are_read_whole() {
+    let mut log = GameLog::new(false);
+    log.fold_line(&at(
+        T0,
+        &hud("A Refinery Work Order has been Completed at Mock \"Q\" Station"),
+    ));
+    log.fold_line(&at(
+        T0 + 1,
+        &hud("Entering Mock \"Quiet\" Armistice Zone - Combat Prohibited"),
+    ));
+    let v = log.view("game_log", true, 0);
+    assert_eq!(
+        v.events[0].data,
+        Some(EventData::RefineryDone {
+            count: 1,
+            station: "Mock \"Q\" Station".into()
+        })
+    );
+    let zone = v.signals.zone.unwrap();
+    assert_eq!(
+        zone.text,
+        "Entering Mock \"Quiet\" Armistice Zone - Combat Prohibited"
+    );
+    assert!(v.signals.armistice);
+}
+
 fn atc(module: &str) -> String {
     format!(
         "[Notice] <Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: Update bubble created for communication connection '000000000091' on channel '0' for TestPilot_Self [000000000092] to track their communication partner {module} [000000000093] [Team_CoreGameplayFeatures][Comms]"
@@ -946,4 +974,77 @@ fn a_directory_named_game_log_is_not_opened() {
     let mut log = GameLog::new(false);
     assert!(!tail.step(&mut log, T0));
     assert!(!tail.found);
+}
+
+#[test]
+fn a_held_open_log_that_grows_is_fresh_even_with_a_stale_write_time() {
+    // The game holds Game.log open; on Windows its last-write time can lag behind. Growth
+    // since the last poll counts as a write now.
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("Game.log");
+    let mut w = std::fs::File::create(&p).unwrap();
+    w.write_all(b"<t> Log started\n").unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    w.set_modified(old).unwrap();
+    let mut t = tail::Tail::for_channel(tmp.path());
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as i64
+    };
+    t.read();
+    // First read: only the time the file reports (an hour old).
+    assert!(t.log_age_s(now()).unwrap() > 3000.0);
+    // The writer (still open) adds a line but the reported time stays old.
+    w.write_all(b"<t> more\n").unwrap();
+    w.set_modified(old).unwrap();
+    let r = t.read();
+    assert!(!r.data.is_empty());
+    assert!(
+        t.log_age_s(now()).unwrap() < 60.0,
+        "growth counts as a write"
+    );
+    // A quiet poll keeps the write seen (never backwards for the same file).
+    t.read();
+    assert!(t.log_age_s(now()).unwrap() < 60.0);
+    drop(w);
+}
+
+#[test]
+fn catching_up_on_an_old_big_log_is_not_a_fresh_write() {
+    // A log from a game that closed an hour ago, too big for one poll: the polls that only
+    // read what was already there keep the file's own time.
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("Game.log");
+    let line = format!("{}\n", at(T0, &nav("MOCK_Ship_000000000001")));
+    let n = (tail::READ_MAX_PER_POLL as usize / line.len()) * 2 + 100;
+    let mut w = std::fs::File::create(&p).unwrap();
+    w.write_all(line.repeat(n).as_bytes()).unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    w.set_modified(old).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let mut t = tail::Tail::for_channel(tmp.path());
+    let mut polls = 0;
+    loop {
+        let r = t.read();
+        polls += 1;
+        assert!(!r.data.is_empty());
+        assert!(
+            t.log_age_s(now).unwrap() > 3000.0,
+            "poll {polls} counted as a write"
+        );
+        if !r.more {
+            break;
+        }
+    }
+    assert!(polls >= 3);
+    // Then the (held-open) writer adds a line with a stale time: that one is a write.
+    w.write_all(b"<t> more\n").unwrap();
+    w.set_modified(old).unwrap();
+    t.read();
+    assert!(t.log_age_s(now).unwrap() < 60.0);
 }

@@ -200,6 +200,21 @@ PC. Nothing leaves this PC."
   Storage and help counts them, the Live telemetry screen lists, replays and deletes them, and turning
   the switch off ends a recording at once. They never leave the computer: share one only if you
   mean to.
+- **Finding the game** (while Live telemetry is on, whatever "Read Game.log events" says):
+  the app reads the head of the channel's current `Game.log` (at most 1 MiB, never
+  `logbackups/`) for the startup block where the game names its local telemetry address
+  (`127.0.0.1:<port>`) and echoes the launcher variables `GRPC_CLIENT_SERVER_*` and its
+  telemetry `USER.cfg` line. Only those are parsed, kept in memory and shown as plain lines on
+  the page; nothing about you, no game server address, nothing stored. It also reads, read
+  only and locally, the launcher port variable from the running game's environment (Linux,
+  your own process), the launch scripts in the channel's Wine prefix, the Windows
+  user environment (`HKCU\Environment`) and its own environment. It never writes any of them.
+- **The game's passphrase** (5.0.203 and newer protect the service with one): read from the
+  channel's `USER.cfg` and the game profile on each connection attempt, or typed on the page.
+  It is sent only to the game's loopback service, in the request header, and only to a port
+  that first answered as the game's service without it (or that the game named in its log).
+  A typed one stays in memory until Stop or a channel change; none is ever written, logged,
+  shown, sent to the relay or put in a recording.
 - Turning it on writes two lines to the chosen channel's `USER.cfg`
   (`server.game.telemetry.enabled = 1` and `server.game.telemetry.debug.displayinfo = 1`, which
   adds your own fps, frame and GPU time and shard to the frames; a third one,
@@ -213,8 +228,8 @@ PC. Nothing leaves this PC."
   is in a recording's frames when Record sessions is on, and the localhost bridge serves it.
   Only that one channel carries the lines: picking another
   channel, or going back to "Metrics", takes them out of the others. Turning it off
-  takes them out everywhere. The app never sets the launcher's environment variables; it shows
-  you how.
+  takes them out everywhere. That line is all the game needs; the launcher's port variable is
+  optional and the app never sets it (it shows you how).
 - To read the stream it reads the layout of the game's service from that channel's own
   `Bin64/StarCitizen.exe` and keeps it in the app's cache folder (Settings -> Storage and help, the last
   3 builds). No game file is shipped with the app.
@@ -244,7 +259,7 @@ PC. Nothing leaves this PC."
   bridge on, while its stream runs; see above): read only, the bytes the game added since the
   last read, twice a second. What it shows (session, shard and region, star system, quantum
   route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
-  the stream stops; nothing of it is written or sent. The server address, port and session ids in the log are never read into the
+  the stream stops; nothing of it is written or sent. The game server's address, port and session ids in the log are never read into the
   app at all, and a disconnect line (which also names addresses, a session and your handle) is
   only classified, never kept. This is separate from "Import blueprints from Game.log", which
   reads only the blueprint lines.

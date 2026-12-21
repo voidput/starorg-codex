@@ -241,7 +241,7 @@ function mock(extra: Partial<TelemetryMockData> = {}) {
 
 const ptu = { install: 'inst-7f3a', channel: 'PTU' };
 const live = { install: 'inst-7f3a', channel: 'LIVE' };
-const on = (triggers: boolean, gamelog = false, people = false, sessions = false, missions = false) => ({ enabled: true, port: 50051, triggers, record: false, gamelog, people, sessions, missions });
+const on = (triggers: boolean, gamelog = false, people = false, sessions = false, missions = false) => ({ enabled: true, port: 2942, triggers, record: false, gamelog, people, sessions, missions });
 
 test('the TS mock starts off, offers PTU only and answers like the Rust mock', async () => {
   const { h } = mock();
@@ -284,7 +284,7 @@ test('the TS mock streams synthetic frames, and presses flip the lights', async 
   tick();
   assert.equal(events.at(-1)!.frame!.snapshot.ship!.lights, false);
   // Off stops the stream and releases the lines.
-  const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 50051, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false }, replace_other: false } });
+  const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 2942, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false }, replace_other: false } });
   assert.equal(off.status.streaming, null);
   assert.equal(ticks.length, 0);
 });
@@ -693,6 +693,8 @@ const BY_LINK: Record<LinkStatus['state'], PagePhase> = {
   connecting: 'connecting',
   connected: 'no_frames',
   game_not_running: 'waiting',
+  passphrase_refused: 'refused',
+  no_passphrase_yet: 'no_passphrase',
   unreachable: 'unreachable',
   no_schema: 'no_schema',
 };

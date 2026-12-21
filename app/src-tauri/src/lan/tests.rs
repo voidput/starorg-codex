@@ -988,3 +988,24 @@ fn a_port_in_use_is_shown_as_such() {
     assert_eq!(s.state, LanState::PortInUse, "{s:?}");
     drop(held);
 }
+
+#[test]
+fn passphrase_link_states_reach_a_device_with_source_names_only() {
+    use starorg_telemetry::live::LinkStatus;
+    let refused = LinkStatus::PassphraseRefused {
+        tried: vec!["USER.cfg".into(), "typed".into()],
+    };
+    assert_eq!(
+        project::remote_link(&refused),
+        json!({"state": "passphrase_refused", "tried": ["USER.cfg", "typed"]})
+    );
+    // The same shape as the window gets.
+    assert_eq!(
+        project::remote_link(&refused),
+        serde_json::to_value(&refused).unwrap()
+    );
+    assert_eq!(
+        project::remote_link(&LinkStatus::NoPassphraseYet),
+        json!({"state": "no_passphrase_yet"})
+    );
+}
