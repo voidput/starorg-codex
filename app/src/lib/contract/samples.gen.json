@@ -31638,9 +31638,9 @@
         "verified": false
       },
       {
-        "cooldown_s": 5.0,
+        "cooldown_s": 0.0,
         "debounce_s": 0.0,
-        "default_cooldown_s": 5.0,
+        "default_cooldown_s": 0.0,
         "default_enabled": true,
         "default_rearm": null,
         "default_threshold": null,
@@ -32708,9 +32708,9 @@
         "verified": false
       },
       {
-        "cooldown_s": 5.0,
+        "cooldown_s": 0.0,
         "debounce_s": 0.0,
-        "default_cooldown_s": 5.0,
+        "default_cooldown_s": 0.0,
         "default_enabled": true,
         "default_rearm": null,
         "default_threshold": null,

@@ -1150,11 +1150,23 @@ fn refinery_done_toasts_the_station_from_a_game_log_notice() {
         (a.severity, a.sound.as_deref()),
         (Severity::Info, Some("info"))
     );
+    // Cooldown 0: orders ready at several stations arrive together at login, each toasts.
+    let mut other = input.clone();
+    other.fields.insert(
+        "detail".into(),
+        json!("Refinery work order ready at Mock Station Three"),
+    );
+    other
+        .fields
+        .insert("station".into(), json!("Mock Station Three"));
+    let b = e.evaluate_event(&other, now, 7);
+    let [b] = b.as_slice() else { panic!("{b:?}") };
+    assert_eq!(b.text, "Refinery work order ready at Mock Station Three");
     // On by default; a notice read from an old log fires nothing.
     assert!(
         defaults()
             .iter()
-            .any(|r| r.id == "refinery_done" && r.enabled)
+            .any(|r| r.id == "refinery_done" && r.enabled && r.cooldown_s == 0.0)
     );
     let mut e = only(&["refinery_done"]);
     assert!(e.evaluate_event(&input, now + 60.0, 7).is_empty());

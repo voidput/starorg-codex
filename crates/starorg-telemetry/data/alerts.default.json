@@ -1022,7 +1022,7 @@
       ],
       "severity": "info",
       "scope": "any",
-      "cooldown_s": 5,
+      "cooldown_s": 0,
       "message": "{detail}",
       "speech": "Refinery order ready",
       "sound": "info",

@@ -114,7 +114,7 @@ is a reasonable guess, not observed behaviour.
 | `you_down` | event `actor_downed` | critical | any | 30 s | on | no |
 | `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
 | `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
-| `refinery_done` | event `refinery_done` | info | any | 5 s | on | no |
+| `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
 
 Notes on the table:
 
@@ -141,7 +141,9 @@ Notes on the table:
   counted plural (`<n> Refinery Work Orders have been Completed at ...`) is read too but is
   UNVERIFIED: a guess from the wording, never seen in a log. The notice names the station,
   never the order, and the game often writes it only at login; an old one read at start is
-  past the 30 s event age and fires nothing. Spec:
+  past the 30 s event age and fires nothing. Cooldown 0: orders ready at several stations
+  arrive in the same second at login and each gets its toast (the game writes one
+  `Added notification` line per notice; its repeats are other lines, not read). Spec:
   [telemetry-refinery-atc](plans/specs/telemetry-refinery-atc.md).
 
 ## Kept different from sc-telemetry on purpose
