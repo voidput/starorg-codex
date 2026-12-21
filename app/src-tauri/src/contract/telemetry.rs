@@ -217,6 +217,9 @@ pub struct TelemetryChannel {
     pub user_cfg: String,
     pub telemetry_line: TelemetryCfgLine,
     pub triggers_line: TelemetryCfgLine,
+    /// `server.game.telemetry.debug.displayinfo = 1`: written with the telemetry line (never
+    /// over the user's own value); the game reads it at start.
+    pub displayinfo_line: TelemetryCfgLine,
     /// `Bin64/StarCitizen.exe` is there to read the schema from.
     pub exe_found: bool,
 }
@@ -395,6 +398,9 @@ pub enum LineOutcome {
     Reverted,
     /// Changed by someone since we wrote it; left alone.
     ChangedSince,
+    /// An optional line (displayinfo) could not be written or taken out; the reason is in
+    /// `warnings`, the other lines went on.
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -431,6 +437,7 @@ impl TelemetryLineChange {
             L::Released {
                 outcome: U::ChangedSince,
             } => (LineOutcome::ChangedSince, None),
+            L::Failed { .. } => (LineOutcome::Failed, None),
         };
         Self {
             line: line.into(),
@@ -446,6 +453,7 @@ pub struct TelemetryConfigureResult {
     /// The target channel's lines (none without a target).
     pub telemetry_line: Option<TelemetryLineChange>,
     pub triggers_line: Option<TelemetryLineChange>,
+    pub displayinfo_line: Option<TelemetryLineChange>,
     /// Channels whose `USER.cfg` could not be changed while switching off, with the reason.
     pub warnings: Vec<String>,
 }

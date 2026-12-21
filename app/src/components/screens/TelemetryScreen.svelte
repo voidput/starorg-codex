@@ -82,6 +82,7 @@
     type TelemetryTab,
   } from '@/lib/telemetry';
   import { awayBlock, awayShown, awayView, historyCounts, historyReadKey, usageHeld as held } from '@/lib/usage';
+  import { PERF_HOLD_MS, perfMissingNote } from '@/lib/session';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -173,12 +174,15 @@
   const linkReason = $derived(telemetry.link.state === 'unreachable' || telemetry.link.state === 'no_schema' ? telemetry.link.reason : undefined);
   const lineState = $derived(target?.telemetry_line.state ?? null);
   const phase = $derived(pagePhase({ link: telemetry.link, running, starting: telemetry.starting, replay: inReplay, hasFrame, inShip }));
-  const hero = $derived(statusHero(phase, lineState, linkReason));
+  const hero = $derived(statusHero(phase, lineState, linkReason, target?.displayinfo_line.state ?? null));
   const where = $derived(gamelogOn && telemetry.gamelog ? whereText(telemetry.gamelog) : null);
 
   const alertsOn = $derived((telemetryAlerts.settings?.notifications ?? 'off') !== 'off');
   const alertCount = $derived(Array.isArray(telemetryAlerts.recent) ? telemetryAlerts.recent.length : 0);
   const connected = $derived(!inReplay && telemetry.link.state === 'connected');
+  /** This PC's game.debug values (the displayinfo line), held a while after the last frame that had them; the frame's arrival is the clock. */
+  const perfNow = $derived(telemetry.perf && frame && frame.received_ms - telemetry.perf.at < PERF_HOLD_MS ? telemetry.perf.v : null);
+  const perfNote = $derived(perfMissingNote(!!perfNow, connected && hasFrame, target?.displayinfo_line.state));
   const gameContext = $derived(contextWord(telemetry.context, connected));
   const historySamples = $derived(telemetry.history?.t_ms.length ?? 0);
   const recordOn = $derived(enabled && !!st?.settings.record);
@@ -421,7 +425,7 @@
         {#if card('missions')}
           <div class="grid items-start gap-3 @min-[860px]/tele:grid-cols-2">
             <SessionPanel view={missionsView} loaded={missionsLoaded} />
-            <ServerPanel view={missionsView} log={telemetry.gamelog} stints={sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={missionsAt} />
+            <ServerPanel view={missionsView} log={telemetry.gamelog} stints={sessionsOn ? (telemetry.sessions?.items ?? null) : null} framePlace={!!frame?.snapshot.place?.name} now={missionsAt} perf={perfNow} {perfNote} />
           </div>
         {/if}
         {#if card('gamelog')}

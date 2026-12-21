@@ -32828,10 +32828,20 @@
     }
   },
   "telemetry_configure": {
+    "displayinfo_line": {
+      "line": "server.game.telemetry.debug.displayinfo = 1",
+      "outcome": "written",
+      "value": null
+    },
     "status": {
       "channels": [
         {
           "channel": "LIVE",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "missing",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "4.10.0",
           "install": "inst-7f3a",
@@ -32851,6 +32861,11 @@
         },
         {
           "channel": "HOTFIX",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "missing",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "4.10.0",
           "install": "inst-7f3a",
@@ -32870,6 +32885,11 @@
         },
         {
           "channel": "PTU",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "set",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "5.0.0",
           "install": "inst-7f3a",
@@ -32889,6 +32909,11 @@
         },
         {
           "channel": "LIVE",
+          "displayinfo_line": {
+            "line": "server.game.telemetry.debug.displayinfo = 1",
+            "state": "missing",
+            "value": null
+          },
           "exe_found": true,
           "game_version": "4.9.1",
           "install": "inst-c21e",
@@ -34493,13 +34518,17 @@
         },
         "game": {
           "debug": {
+            "fps": 61.129284,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.25,
             "network": {
               "packet_loss_percent": 0.2,
               "ping_ms": 48.0
             },
             "server": {
               "fps": 28.5
-            }
+            },
+            "shard_id": "mock_use1b_0_001"
           }
         },
         "vehicle": {
@@ -34664,6 +34693,13 @@
           "locomotion": "seated",
           "operator_mode": "flight",
           "seat": "Pilot"
+        },
+        "perf": {
+          "fps": 61.1,
+          "frame_time_ms": 16.5,
+          "gpu_ms": 11.3,
+          "shard_id": "mock_use1b_0_001",
+          "shard_short": "USE1B · 001"
         },
         "place": {
           "armistice": false,
@@ -34858,13 +34894,17 @@
         },
         "game": {
           "debug": {
+            "fps": 61.129284,
+            "frame_time_ms": 16.5,
+            "gpu_ms": 11.25,
             "network": {
               "packet_loss_percent": 0.2,
               "ping_ms": 48.0
             },
             "server": {
               "fps": 28.5
-            }
+            },
+            "shard_id": "mock_use1b_0_001"
           }
         },
         "vehicle": {
@@ -35029,6 +35069,13 @@
           "locomotion": "seated",
           "operator_mode": "flight",
           "seat": "Pilot"
+        },
+        "perf": {
+          "fps": 61.1,
+          "frame_time_ms": 16.5,
+          "gpu_ms": 11.3,
+          "shard_id": "mock_use1b_0_001",
+          "shard_short": "USE1B · 001"
         },
         "place": {
           "armistice": false,
@@ -36976,6 +37023,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -36995,6 +37047,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37014,6 +37071,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37033,6 +37095,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37137,6 +37204,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37156,6 +37228,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37175,6 +37252,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37194,6 +37276,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37260,6 +37347,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37279,6 +37371,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37298,6 +37395,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37317,6 +37419,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37476,6 +37583,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37495,6 +37607,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37514,6 +37631,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37533,6 +37655,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37598,6 +37725,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37617,6 +37749,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37636,6 +37773,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37655,6 +37797,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",
@@ -37713,6 +37860,11 @@
     "channels": [
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37732,6 +37884,11 @@
       },
       {
         "channel": "HOTFIX",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.10.0",
         "install": "inst-7f3a",
@@ -37751,6 +37908,11 @@
       },
       {
         "channel": "PTU",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "set",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "5.0.0",
         "install": "inst-7f3a",
@@ -37770,6 +37932,11 @@
       },
       {
         "channel": "LIVE",
+        "displayinfo_line": {
+          "line": "server.game.telemetry.debug.displayinfo = 1",
+          "state": "missing",
+          "value": null
+        },
         "exe_found": true,
         "game_version": "4.9.1",
         "install": "inst-c21e",

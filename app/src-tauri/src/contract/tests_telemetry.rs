@@ -654,6 +654,7 @@ fn switching_on_needs_an_offered_channel_and_writes_the_lines() {
     let r = configure(&b, ptu(), on(false));
     assert_eq!(r.telemetry_line.unwrap().outcome, LineOutcome::Written);
     assert_eq!(r.triggers_line.unwrap().outcome, LineOutcome::NotOurs);
+    assert_eq!(r.displayinfo_line.unwrap().outcome, LineOutcome::Written);
     let c = |s: &TelemetryStatus| {
         s.channels
             .iter()
@@ -677,8 +678,10 @@ fn switching_on_needs_an_offered_channel_and_writes_the_lines() {
         })
         .unwrap();
     assert_eq!(r.telemetry_line.unwrap().outcome, LineOutcome::Reverted);
+    assert_eq!(r.displayinfo_line.unwrap().outcome, LineOutcome::Reverted);
     assert_eq!(c(&r.status).telemetry_line.state, CvarState::Missing);
     assert_eq!(c(&r.status).triggers_line.state, CvarState::Missing);
+    assert_eq!(c(&r.status).displayinfo_line.state, CvarState::Missing);
 }
 
 #[test]
@@ -934,6 +937,7 @@ fn ts_mirror_lists_every_variant_and_command() {
             L::StillUsed,
             L::Reverted,
             L::ChangedSince,
+            L::Failed,
         ])
     );
     assert_eq!(

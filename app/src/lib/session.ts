@@ -1,7 +1,7 @@
 // Live telemetry -> Session (docs/plans/specs/telemetry-xeon-port.md, package C): the session
 // card's texts, the server card's values (the frame's debug values, this shard's visits) and
 // the timeline's two views. Pure: no clock, no store; missing values read "unknown", never 0.
-import type { GameLogEvent, GameLogSession, GameLogView, MissionsView, ServerNet, SessionSummary, TelemetryStint, TimelineEntry, TimelineKind } from './contract/telemetry';
+import type { CvarState, GameLogEvent, GameLogSession, GameLogView, MissionsView, ServerNet, SessionSummary, TelemetryPerf, TelemetryStint, TimelineEntry, TimelineKind } from './contract/telemetry';
 import type { StatusTone } from './format';
 import { auec } from './missions.ts';
 import { durationText, eventLabel, eventTone, recentEvents } from './telemetry.ts';
@@ -77,6 +77,34 @@ export function netItems(net: ServerNet | null | undefined): CardItem[] {
   if (net.packet_loss_pct !== null) out.push({ id: 'loss', label: 'Packet loss', text: `${n1(net.packet_loss_pct)}%`, note: null });
   if (net.server_fps !== null) out.push({ id: 'fps', label: 'Server', text: `${n1(net.server_fps)} fps`, note: null });
   return out;
+}
+
+/** How long the last frame's `game.debug` values stay shown after it (the game may send the block on some frames only). */
+export const PERF_HOLD_MS = 30_000;
+
+/**
+ * This PC's game from the frame's `game.debug` (the displayinfo line): fps, frame time, GPU
+ * time, each only when present (never 0), and the shard only when Game.log names none (its
+ * shard wins: `logShard`). `fps` is the player's own frame rate, never the server's.
+ */
+export function perfItems(perf: TelemetryPerf | null | undefined, logShard: string | null | undefined): CardItem[] {
+  if (!perf) return [];
+  const n1 = (x: number) => (Math.round(x * 10) / 10).toString();
+  const out: CardItem[] = [];
+  if (perf.fps !== null) out.push({ id: 'fps', label: 'Your fps', text: `${Math.round(perf.fps)} fps`, note: null });
+  if (perf.frame_time_ms !== null) out.push({ id: 'frame', label: 'Frame time', text: `${n1(perf.frame_time_ms)} ms`, note: null });
+  if (perf.gpu_ms !== null) out.push({ id: 'gpu', label: 'GPU time', text: `${n1(perf.gpu_ms)} ms`, note: null });
+  if (!logShard && perf.shard_short !== null) out.push({ id: 'shard', label: 'Shard', text: perf.shard_short, note: null });
+  return out;
+}
+
+/**
+ * The note in place of the values when frames come but carry no `game.debug`: null when there
+ * are values, no frames, or the user set the line to another value on purpose.
+ */
+export function perfMissingNote(hasPerf: boolean, framesComing: boolean, line: CvarState | null | undefined): string | null {
+  if (hasPerf || !framesComing || line === 'other' || line === null || line === undefined) return null;
+  return line === 'set' ? 'Your fps and frame time show after the next game start (the game reads the displayinfo line in USER.cfg at start).' : 'Your fps and frame time need the displayinfo line in USER.cfg: add it in Settings, then restart the game.';
 }
 
 /** The heading over the debug values: they are not confirmed against a real frame yet. */

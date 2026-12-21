@@ -2,8 +2,10 @@
   /**
    * Settings -> Advanced -> Experimental -> Live telemetry (docs/user-guide.md#live-telemetry): off by
    * default. Offered only for a channel whose build is 5.0 or newer (each channel says why
-   * not). One choice: Off, Metrics (read only) or Metrics + actions. Metrics writes one line to
-   * that channel's USER.cfg, actions a second; the launcher needs two environment variables, which the app never
+   * not). One choice: Off, Metrics (read only) or Metrics + actions. Metrics writes two lines to
+   * that channel's USER.cfg (telemetry and displayinfo, the second never over the user's own
+   * value; "Add it" adds a missing one under the same switch), actions a third; the launcher
+   * needs two environment variables, which the app never
    * sets: the steps are shown with a copy button. The app reads the game's own service on
    * 127.0.0.1 only. "Record sessions" is a switch of its own (off): it saves streams to the
    * app's data folder for replay, and turning Metrics on never turns it on. Notifications
@@ -105,9 +107,12 @@
   async function save(next: Partial<TelemetrySettings>, replaceOther = false) {
     if (!st) return;
     const settings: TelemetrySettings = { ...st.settings, ...next };
+    const wasOn = st.settings.enabled;
     error = null;
     try {
       const r: TelemetryConfigureResult = await telemetry.configure({ target: target ? ref(target) : null, settings, replace_other: replaceOther });
+      // Already on: a displayinfo line added now counts from the next game start.
+      if (wasOn && settings.enabled && r.displayinfo_line?.outcome === 'written') toast('success', 'USER.cfg line added', 'Restart the game: it reads the displayinfo line at start.');
       const ask = [r.telemetry_line, r.triggers_line].find((l) => l?.outcome === 'needs-decision');
       decision = ask ? { line: ask.line, value: ask.value ?? '' } : null;
       for (const w of r.warnings) toast('warning', 'USER.cfg not changed', w);
@@ -153,6 +158,9 @@
     'no-file': { tone: 'muted', label: 'No USER.cfg yet' },
     other: { tone: 'warning', label: 'Another value' },
   };
+  const LINE_HINTS = ['while Live telemetry is on', 'with it: your fps and frame time (your own value stays)', 'only with Metrics + actions'];
+  /** On, the telemetry line there, the displayinfo line missing (set up before the app wrote it): one click adds it. */
+  const addDisplayinfo = $derived(!!st?.settings.enabled && target?.telemetry_line.state === 'set' && (target.displayinfo_line.state === 'missing' || target.displayinfo_line.state === 'no-file'));
   const lineBadge = (l: TelemetryCfgLine) => (l.state === 'other' ? { ...lineState.other, label: `Set to ${l.value ?? '?'}` } : lineState[l.state]);
 </script>
 
@@ -214,15 +222,16 @@
         </div>
         <div class="grid gap-1 rounded-md border px-3 py-2 text-[12px]" aria-label="USER.cfg change">
           <div class="text-muted-foreground">What it changes in <PathText path={target.user_cfg} /></div>
-          {#each [target.telemetry_line, target.triggers_line] as l, i (l.line)}
+          {#each [target.telemetry_line, target.displayinfo_line, target.triggers_line] as l, i (l.line)}
             {@const b = lineBadge(l)}
             <div class="flex flex-wrap items-center gap-2">
               <span class="mono">{l.line}</span>
               <ToneBadge tone={b.tone} label={b.label} />
-              <span class="text-muted-foreground">{i === 0 ? 'while Live telemetry is on' : 'only with Metrics + actions'}</span>
+              <span class="text-muted-foreground">{LINE_HINTS[i]}</span>
+              {#if i === 1 && addDisplayinfo}<Button size="xs" variant="outline" disabled={telemetry.busy} onclick={() => void save({})}>Add it</Button>{/if}
             </div>
           {/each}
-          <p class="text-muted-foreground">Taken out again when you switch off (unless you changed it since). Other lines stay as they are.</p>
+          <p class="text-muted-foreground">Taken out again when you switch off (unless you changed it since). Other lines stay as they are. The game reads USER.cfg at start: restart it after a change.</p>
         </div>
       {/if}
       {#if decision}
