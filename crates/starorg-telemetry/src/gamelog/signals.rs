@@ -266,7 +266,8 @@ pub fn classify_refinery(text: &str) -> Option<(u32, String)> {
 }
 
 /// `AImodule_ATC_MockHavenATC01_000000000001` -> `Mock Haven`: the module name without its prefix, its
-/// entity id and a trailing `ATC` (with digits), camel case split into words. `None` for a
+/// entity id and a trailing `ATC` (with digits), camel case split into words; a name that
+/// ends in digits without the `ATC` keeps them. `None` for a
 /// module without a name (`AImodule_ATC_<id>`) or the system-wide one (`SystemATC01`): those
 /// say nothing about a place.
 pub fn atc_name(module: &str) -> Option<String> {
@@ -276,8 +277,13 @@ pub fn atc_name(module: &str) -> Option<String> {
         _ if rest.len() >= 6 && rest.bytes().all(|c| c.is_ascii_digit()) => "",
         _ => rest,
     };
-    let base = rest.trim_end_matches(|c: char| c.is_ascii_digit());
-    let base = base.strip_suffix("ATC").unwrap_or(base);
+    // Digits are cut only as part of a trailing `ATC<nn>` (`_ATC_<nn>` too): a name that
+    // merely ends in digits keeps them.
+    let base = rest
+        .trim_end_matches(|c: char| c.is_ascii_digit())
+        .trim_end_matches('_')
+        .strip_suffix("ATC")
+        .map_or(rest, |b| b.trim_end_matches('_'));
     if base.is_empty()
         || base.eq_ignore_ascii_case("system")
         || !base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -683,6 +689,8 @@ impl SignalsState {
                 return Some(out);
             }
             self.respawns += 1;
+            // You regenerated somewhere else: the ATC you last talked to says nothing now.
+            self.atc = None;
             let died = self.last_corpse.take().filter(|(end, _)| match (end, t) {
                 (Some(e), Some(now)) => now >= *e && now - e <= DEATH_WINDOW_MS,
                 _ => true,

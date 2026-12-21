@@ -364,6 +364,20 @@ fn atc_names_are_read_from_the_module_name() {
         atc_name("AImodule_ATC_NewMockATC02_000000000001").as_deref(),
         Some("New Mock")
     );
+    // Digits go only with the `ATC` suffix: a name ending in digits keeps them.
+    assert_eq!(
+        atc_name("AImodule_ATC_Mock18_000000000001").as_deref(),
+        atc_name("AImodule_ATC_Mock18ATC01_000000000001").as_deref(),
+    );
+    assert!(
+        atc_name("AImodule_ATC_Mock18_000000000001").is_some_and(|n| n.contains("18")),
+        "{:?}",
+        atc_name("AImodule_ATC_Mock18_000000000001")
+    );
+    assert_eq!(
+        atc_name("AImodule_ATC_Mock_Port_ATC_01_000000000001").as_deref(),
+        Some("Mock Port")
+    );
     for none in [
         "AImodule_ATC_000000000001",
         "AImodule_ATC_SystemATC01_000000000001",
@@ -418,9 +432,22 @@ fn the_atc_hint_and_when_it_ends() {
     let pipe = "[ItemNavigation][CL][1] | NOT AUTH | AEGS_Gladius_000000000001[000000000001]";
     log.fold_line(&at(T0 + 7000, &format!("[Notice] <Player Selected Quantum Target - Local> {pipe}|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point Mock_Dest_1 as their destination, routing locally")));
     assert_eq!(hint(&log), None);
+    // Another ship's arrival keeps a new hint; your own arrival ends it.
+    log.set_telemetry_vehicle(Some("Mock Gladius"), Some("AEGS_Gladius"));
+    log.fold_line(&at(T0 + 7100, &atc("AImodule_ATC_MockHaven_000000000001")));
+    log.fold_line(&at(T0 + 7200, "[Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation][CL][1] | NOT AUTH | MISC_Freelancer_000000000014[000000000014]|CSCItemNavigation::OnQuantumDriveArrived|arrived"));
+    assert!(hint(&log).is_some());
+    log.fold_line(&at(T0 + 7300, &format!("[Notice] <Quantum Drive Arrived - Arrived at Final Destination> {pipe}|CSCItemNavigation::OnQuantumDriveArrived|arrived")));
+    assert_eq!(hint(&log), None);
     // So does a new shard.
     log.fold_line(&at(T0 + 8000, &atc("AImodule_ATC_MockHaven_000000000001")));
     log.fold_line(&at(T0 + 9000, "[Notice] <Join PU> address[203.0.113.10] port[64000] shard[mock_use1b_0_002] locationId[0] [Team_GameServices][Login]"));
+    assert_eq!(hint(&log), None);
+    // The login spawn keeps it; a respawn (you regenerated elsewhere) ends it.
+    log.fold_line(&at(T0 + 9100, &atc("AImodule_ATC_MockHaven_000000000001")));
+    log.fold_line(&at(T0 + 9200, SPAWNED));
+    assert!(hint(&log).is_some());
+    log.fold_line(&at(T0 + 9300, SPAWNED));
     assert_eq!(hint(&log), None);
     // And time: past the limit (log time) it is no longer shown.
     log.fold_line(&at(
