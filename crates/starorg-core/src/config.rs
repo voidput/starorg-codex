@@ -697,9 +697,117 @@ pub fn set_bridge_prefs(cfg: &mut Config, p: &BridgePrefs) {
     }
 }
 
+/// The LAN view's default port (`[lan] port`); the bridge's is [`BRIDGE_PORT`].
+pub const LAN_PORT: u16 = 8766;
+
+/// `config.toml` `[lan]`: the LAN view (docs/plans/specs/telemetry-lan-view.md). Read by the
+/// desktop app only. An absent section is LAN view off on [`LAN_PORT`] with no address. No
+/// secret and no paired device is ever in this file (the devices are `lan-devices.json`, the
+/// one secret is in the OS keyring).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LanPrefs {
+    /// `enabled`: the user's own switch (off unless set to true).
+    pub enabled: bool,
+    /// `bind`: the private IPv4 address picked to listen on, as text (`None` until picked).
+    /// Checked again before every start; an address that is gone is never replaced by
+    /// another one.
+    pub bind: Option<String>,
+    /// `port`: 1-65535 (a missing, zero or mistyped value is [`LAN_PORT`]).
+    pub port: u16,
+}
+
+impl Default for LanPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            bind: None,
+            port: LAN_PORT,
+        }
+    }
+}
+
+/// The `[lan]` settings (a missing or mistyped key is its default).
+pub fn lan_prefs(cfg: &Config) -> LanPrefs {
+    let t = cfg.extra.get("lan").and_then(|t| t.as_table());
+    let get = |k: &str| t.and_then(|t| t.get(k));
+    LanPrefs {
+        enabled: get("enabled")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        bind: get("bind")
+            .and_then(toml::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 45)
+            .map(str::to_owned),
+        port: get("port")
+            .and_then(toml::Value::as_integer)
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|p| *p != 0)
+            .unwrap_or(LAN_PORT),
+    }
+}
+
+/// Set the `[lan]` settings. Defaults are stored as no key; keys the app does not know stay;
+/// a section left empty is removed.
+pub fn set_lan_prefs(cfg: &mut Config, p: &LanPrefs) {
+    let t = cfg
+        .extra
+        .entry("lan")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    if p.enabled {
+        t.insert("enabled".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("enabled");
+    }
+    match p.bind.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(b) => {
+            t.insert("bind".into(), toml::Value::String(b.to_owned()));
+        }
+        None => {
+            t.remove("bind");
+        }
+    }
+    if p.port == LAN_PORT || p.port == 0 {
+        t.remove("port");
+    } else {
+        t.insert("port".into(), toml::Value::Integer(i64::from(p.port)));
+    }
+    if t.is_empty() {
+        cfg.extra.remove("lan");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lan_prefs_are_off_on_8766_without_an_address_unless_set() {
+        let mut c = Config::default();
+        assert_eq!(lan_prefs(&c), LanPrefs::default());
+        let p = LanPrefs {
+            enabled: true,
+            bind: Some("192.168.1.20".into()),
+            port: 8800,
+        };
+        set_lan_prefs(&mut c, &p);
+        assert_eq!(lan_prefs(&c), p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("[lan]") && text.contains("bind = \"192.168.1.20\""),
+            "{text}"
+        );
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(lan_prefs(&back), p);
+        set_lan_prefs(&mut c, &LanPrefs::default());
+        assert!(!c.extra.contains_key("lan"), "defaults leave no section");
+        let odd: Config = toml::from_str("[lan]\nenabled = \"yes\"\nport = 0\nbind = 7\n").unwrap();
+        assert_eq!(lan_prefs(&odd), LanPrefs::default());
+    }
 
     #[test]
     fn bridge_prefs_are_off_on_8765_unless_set() {
