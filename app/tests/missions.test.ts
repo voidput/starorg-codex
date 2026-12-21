@@ -161,7 +161,7 @@ test('the missions section is a card only with Game.log events and Missions on',
 });
 
 const ptu = { install: 'inst-7f3a', channel: 'PTU' };
-const settings = (missions: boolean) => ({ enabled: true, port: 50051, triggers: false, record: false, gamelog: true, people: false, sessions: false, missions });
+const settings = (missions: boolean) => ({ enabled: true, port: 2942, triggers: false, record: false, gamelog: true, people: false, sessions: false, missions });
 
 async function demo(extra: Partial<TelemetryMockData>) {
   const frameEv = samples.telemetry_event_frame as TelemetryEvent;

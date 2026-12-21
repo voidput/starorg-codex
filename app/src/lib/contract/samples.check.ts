@@ -238,6 +238,7 @@ interface Samples {
   telemetry_event_replay: T.TelemetryEvent;
   telemetry_history: T.TelemetryHistory;
   telemetry_record: T.TelemetryStatus;
+  telemetry_passphrase: T.TelemetryStatus;
   telemetry_recordings: T.TelemetryRecordings;
   telemetry_recording_delete: T.TelemetryRecordings;
   telemetry_replay_start: T.TelemetryStatus;

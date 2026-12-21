@@ -140,7 +140,7 @@ const ptu = { install: 'inst-7f3a', channel: 'PTU' };
 
 test('the TS mock: notifications are their own choice, and a test alert matches the Rust one', async () => {
   const { h, events, tick } = mock();
-  await h.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 50051, triggers: true }, replace_other: false } });
+  await h.telemetry_configure({ req: { target: ptu, settings: { enabled: true, port: 2942, triggers: true }, replace_other: false } });
   assert.equal((await h.telemetry_alerts({})).settings.notifications, 'off', 'Metrics + actions leave notifications off');
   await assert.rejects(async () => h.telemetry_alert_test({ req: { rule: 'hull_half' } }), (e: { code: string }) => e.code === 'invalid');
   await h.telemetry_start({ req: ptu });

@@ -927,7 +927,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
-    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
+    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 2942, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
   }
 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the

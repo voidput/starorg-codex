@@ -297,7 +297,7 @@ fn missions_serves_only_the_server_health_and_only_with_missions_on() {
             target: Some(target.clone()),
             settings: crate::contract::telemetry::TelemetrySettings {
                 enabled: true,
-                port: 50051,
+                port: 2942,
                 triggers: false,
                 record: false,
                 gamelog: true,
@@ -733,7 +733,7 @@ fn the_server_follows_the_switches_and_stops_for_good_at_quit() {
         }),
         settings: crate::contract::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: false,
             record: false,
             gamelog: false,
@@ -904,7 +904,7 @@ fn a_hand_edited_port_settings_would_refuse_shows_as_failed() {
         }),
         settings: crate::contract::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: false,
             record: false,
             gamelog: false,
@@ -915,7 +915,7 @@ fn a_hand_edited_port_settings_would_refuse_shows_as_failed() {
         replace_other: false,
     })
     .unwrap();
-    for (port, says) in [(80, "1024"), (50051, "Live telemetry gives the game")] {
+    for (port, says) in [(80, "1024"), (2942, "Live telemetry gives the game")] {
         b.tele_set_bridge(starorg_core::config::BridgePrefs {
             enabled: true,
             port,
@@ -938,7 +938,7 @@ fn a_hand_edited_port_settings_would_refuse_shows_as_failed() {
     b.tele_set_bridge(starorg_core::config::BridgePrefs::default());
     assert_eq!(bridge.status().error, None);
     assert_eq!(
-        crate::contract::telemetry::bridge_port_problem(8765, 50051),
+        crate::contract::telemetry::bridge_port_problem(8765, 2942),
         None
     );
 }
@@ -1036,7 +1036,7 @@ fn keys(s: &Served, game_actions: bool, allow: bool, approved: &[&str]) -> u16 {
         }),
         settings: crate::contract::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: game_actions,
             record: false,
             gamelog: false,

@@ -8,6 +8,7 @@ pub mod gpu;
 pub mod mcp;
 pub mod relay;
 pub mod telemetry;
+pub mod telemetry_dial;
 pub mod telemetry_hub;
 pub mod tokens;
 pub mod tray;
