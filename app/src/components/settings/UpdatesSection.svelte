@@ -3,15 +3,19 @@
    * Settings -> Online and privacy -> Check for updates (docs/updates.md). The switch is the consent
    * (spec 11); with it on: pre-releases, the repo (a public mirror works), the last result and
    * "Check now". Requests and the 24 h throttle are decided in Rust. The Microsoft Store build
-   * shows only a line saying the Store updates it: no switch, no check, nothing to install.
+   * has the same switch but asks the Microsoft Store (through Windows), never GitHub: no
+   * pre-releases, repository or skip, nothing to install; "Open Microsoft Store" when the
+   * Store says an update is waiting.
    */
+  import ExternalLink from '@lucide/svelte/icons/external-link';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { updates } from '@/lib/stores/update.svelte';
-  import { applyUpdateSwitch, checkLine, requestHint, storeManaged } from '@/lib/update';
+  import { applyUpdateSwitch, checkLine, requestHint, STORE_REQUEST_HINT, storeManaged } from '@/lib/update';
+  import { openLink } from '@/lib/links';
   import { fmtDateTime } from '@/lib/format';
   import { cn } from '@/lib/utils';
 
@@ -37,10 +41,27 @@
 </script>
 
 {#if storeManaged(st)}
-  <div class="flex items-start gap-2 py-1.5">
-    <ToneBadge tone="muted" label="Microsoft Store" />
+<SwitchRow id="net-updates" label="Check for updates" hint="Asks the Microsoft Store, through Windows, once a day whether an update is waiting." {checked} onchange={toggle}>
+  {#snippet details()}<p>{STORE_REQUEST_HINT}</p>{/snippet}
+</SwitchRow>
+<div class="mb-1 ml-[42px] grid gap-2.5 border-l pl-3">
+  {#if checked && st && line}
+    <div class="flex flex-wrap items-center gap-2">
+      <p class={cn('text-[13px]', tone[line.tone])} role="status">{line.text}</p>
+      {#if st.check.state === 'store-update'}
+        <Button size="sm" onclick={() => openLink('store-updates')}><ExternalLink aria-hidden="true" /> Open Microsoft Store</Button>
+      {/if}
+      <Button variant="outline" size="sm" disabled={updates.checking} onclick={() => updates.check(true)}><RefreshCw class={cn(updates.checking && 'animate-spin')} aria-hidden="true" /> {updates.checking ? 'Checking…' : 'Check now'}</Button>
+    </div>
+    <p class="text-muted-foreground text-[12px]">Last asked {st.last_checked ? fmtDateTime(st.last_checked) : 'never'}</p>
+  {:else}
     <p class="text-[13px]" role="status">{st?.install_note || 'Updates come from the Microsoft Store.'}</p>
+  {/if}
+  <div class="flex items-start gap-2">
+    <ToneBadge tone="muted" label="Microsoft Store" />
+    <p class="text-muted-foreground text-[12px]">The Store downloads and installs updates; the app never does.</p>
   </div>
+</div>
 {:else}
 <SwitchRow id="net-updates" label="Check for updates" hint="Asks GitHub once a day whether a new version is out." {checked} onchange={toggle}>
   {#snippet details()}<p>{requestHint(st?.prefs.repo ?? 'voidput/starorg-codex')}</p>{/snippet}

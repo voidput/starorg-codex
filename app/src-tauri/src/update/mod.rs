@@ -11,8 +11,13 @@
 //!   built here from the checked repo and tag, never taken from the response.
 //! - Installing (AppImage, NSIS, MSI with a real key) goes through `tauri-plugin-updater`,
 //!   which verifies the minisign signature before anything runs ([`host`]).
-//! - The Microsoft Store flavour (feature `store`, [`UpdateInstall::Store`]) makes no request
-//!   and installs nothing: the Store updates it.
+//! - The Microsoft Store flavour (feature `store`, [`UpdateInstall::Store`]) never asks GitHub
+//!   and installs nothing: the Store installs its updates. With the same switch and cadence
+//!   it asks the Microsoft Store, through Windows, whether an update is waiting
+//!   ([`UpdateHost::store_update`], `store_probe`): waiting = [`UpdateCheck::StoreUpdate`],
+//!   none = up to date, could not tell = not checked (no error). GitHub's release is usually
+//!   ahead of Store certification, so asking GitHub would announce updates the Store cannot
+//!   deliver yet.
 //!
 //! Everything that decides (selection, throttle, skip, error mapping) is plain code over a
 //! [`ReleaseFetch`] and a [`Clock`], so tests run without a network.
@@ -21,8 +26,10 @@ pub mod host;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock;
 pub mod notes;
+#[cfg(all(windows, feature = "store"))]
+mod store_probe;
 
-pub use host::{HostSlot, UpdateHost};
+pub use host::{HostSlot, StoreAnswer, UpdateHost};
 
 use crate::contract::types::{
     AppError, CmdResult, ErrorCode, ReleaseView, UpdateCheck, UpdateInstall, UpdatePrefs,
@@ -87,6 +94,10 @@ pub struct Saved {
     pub check: Option<UpdateCheck>,
     #[serde(default)]
     pub skipped_version: Option<String>,
+    /// Store build: the app version the last Store answer was for. After the Store updated
+    /// the app, an old "waiting" no longer counts and the next start asks again.
+    #[serde(default)]
+    pub checked_version: Option<String>,
 }
 
 pub enum Store {
@@ -205,6 +216,12 @@ impl Updater {
         {
             check = UpdateCheck::UpToDate;
         }
+        // A Store answer only counts in the Store build and for the version it was given for.
+        if check == UpdateCheck::StoreUpdate
+            && (self.install.0 != UpdateInstall::Store || !self.store_answer_current(s))
+        {
+            check = UpdateCheck::NotChecked;
+        }
         UpdateStatus {
             enabled,
             current_version: self.current.to_string(),
@@ -225,16 +242,13 @@ impl Updater {
     /// `force = false`: the start-up check; nothing is requested when the switch is off or
     /// the last check is less than 24 h old. `force = true` ("Check now") needs the switch.
     ///
-    /// The Store flavour never requests anything: "Check now" is refused with the Store note
-    /// and the start-up check returns the saved view unchanged.
+    /// The Store flavour never asks GitHub: it asks the Microsoft Store instead, under the
+    /// same switch and cadence ([`Self::check_store`]).
     pub fn check(&self, enabled: bool, force: bool) -> CmdResult<UpdateStatus> {
         let _g = self.lock();
         let mut s = self.store.load();
         if self.install.0 == UpdateInstall::Store {
-            if force {
-                return Err(store_managed(&self.install.1));
-            }
-            return Ok(self.view(enabled, &s));
+            return self.check_store(enabled, force, s);
         }
         if !enabled {
             if force {
@@ -253,6 +267,44 @@ impl Updater {
         };
         s.last_checked = Some(now);
         s.check = Some(result);
+        self.store.save(&s)?;
+        Ok(self.view(enabled, &s))
+    }
+
+    fn store_answer_current(&self, s: &Saved) -> bool {
+        s.checked_version
+            .as_deref()
+            .and_then(parse_version)
+            .is_some_and(|v| v == self.current)
+    }
+
+    /// Store build: ask the Microsoft Store (through the host, i.e. Windows) whether an
+    /// update is waiting. Switch off: nothing is asked ("Check now" is refused as in the
+    /// GitHub build). Start-up: at most once per 24 h, and again after the app version
+    /// changed. Could not tell (no window yet, no Store package, offline) is saved as not
+    /// checked: the note shows, never an error.
+    fn check_store(&self, enabled: bool, force: bool, mut s: Saved) -> CmdResult<UpdateStatus> {
+        if !enabled {
+            if force {
+                return Err(network_off());
+            }
+            return Ok(self.view(enabled, &s));
+        }
+        let now = self.clock.now();
+        if !force && self.store_answer_current(&s) && !due(s.last_checked, now) {
+            return Ok(self.view(enabled, &s));
+        }
+        let answer = self
+            .host
+            .get()
+            .map_or(StoreAnswer::Unknown, |h| h.store_update());
+        s.last_checked = Some(now);
+        s.checked_version = Some(self.current.to_string());
+        s.check = Some(match answer {
+            StoreAnswer::Waiting => UpdateCheck::StoreUpdate,
+            StoreAnswer::NoUpdate => UpdateCheck::UpToDate,
+            StoreAnswer::Unknown => UpdateCheck::NotChecked,
+        });
         self.store.save(&s)?;
         Ok(self.view(enabled, &s))
     }

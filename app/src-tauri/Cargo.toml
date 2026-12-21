@@ -86,6 +86,16 @@ dbus = "0.9"
 # plugin uses to register it.
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
+# The Store build's update check (src/update/store_probe.rs, only with the `store` feature):
+# asks the Microsoft Store whether an update is waiting. The same windows 0.62 Tauri already
+# links; only the bindings that call needs.
+windows = { version = "0.62", optional = true, features = [
+  "ApplicationModel",
+  "Foundation_Collections",
+  "Services_Store",
+  "Win32_Foundation",
+  "Win32_UI_Shell",
+] }
 
 [features]
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
@@ -94,9 +104,11 @@ windows-registry = "0.6"
 default = []
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
-# this flavour never checks GitHub for releases and never installs an update itself; Settings
-# says "Updates come from the Microsoft Store". release.yml builds it for the .msix.
-store = []
+# this flavour never checks GitHub for releases and never installs an update itself. With
+# "Check for updates" on it asks the Microsoft Store, through Windows, whether an update is
+# waiting (src/update/store_probe.rs) and offers "Open Microsoft Store". release.yml builds it
+# for the .msix.
+store = ["dep:windows"]
 # Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). Off in default and
 # release builds (crate::relay::RELAY_AVAILABLE is false): the host spawns no publisher, makes
 # no relay or sign-in request, never reads the relay keyring entries and refuses the
@@ -117,9 +129,11 @@ starorg-core = { workspace = true, features = ["test-hooks"] }
 starorg-data = { workspace = true, features = ["synthetic-dcb"] }
 tempfile.workspace = true
 
-# Not `[lints] workspace = true`: the workspace forbids unsafe code, and this crate needs one
-# `unsafe` block, `std::env::set_var` for the WebKitGTK workaround before any thread starts
-# (spec 10.4). Same lints otherwise, with unsafe denied and allowed on that one function.
+# Not `[lints] workspace = true`: the workspace forbids unsafe code, and this crate needs two
+# `unsafe` blocks: `std::env::set_var` for the WebKitGTK workaround before any thread starts
+# (spec 10.4), and the Store build's `IInitializeWithWindow` call (src/update/store_probe.rs,
+# Windows + `store` only). Same lints otherwise, with unsafe denied and allowed on those two
+# functions.
 [lints.rust]
 unsafe_code = "deny"
 

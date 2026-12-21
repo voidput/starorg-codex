@@ -1,5 +1,6 @@
 //! The mock backends' update checker: scripted releases, a fixed clock and version, no
 //! network. `app/src/lib/contract/mock.ts` uses the same fixture (`MOCK_RELEASES`).
+//! [`store_updater`] is the Microsoft Store build with a scripted Store answer.
 
 use super::*;
 
@@ -71,5 +72,34 @@ pub fn updater() -> Updater {
         ),
     );
     u.host().set(MockHost);
+    u
+}
+
+/// The Store build's host: a fixed Store answer, opening is a no-op, nothing installs.
+struct MockStoreHost(StoreAnswer);
+
+impl UpdateHost for MockStoreHost {
+    fn open_url(&self, _url: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn install(&self, _manifest_url: &str, _version: &str) -> Result<(), String> {
+        Err("The Microsoft Store installs updates for this build.".into())
+    }
+    fn store_update(&self) -> StoreAnswer {
+        self.0
+    }
+}
+
+/// The Microsoft Store build over a Store that answers `answer` (waiting, none, could not
+/// tell). Its GitHub layer is the scripted one, so a test can see that it is never used.
+pub fn store_updater(answer: StoreAnswer) -> Updater {
+    let u = Updater::new(
+        Store::Memory(Box::default()),
+        Box::new(Scripted),
+        Box::new(Fixed),
+        Version::parse(MOCK_VERSION).expect("semver"),
+        (UpdateInstall::Store, host::STORE_NOTE.into()),
+    );
+    u.host().set(MockStoreHost(answer));
     u
 }

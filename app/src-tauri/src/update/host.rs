@@ -29,12 +29,30 @@ pub fn pubkey_is_real(key: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='))
 }
 
+/// What the Microsoft Store said when asked whether an update for this app is waiting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreAnswer {
+    /// At least one package update is waiting in the Store.
+    Waiting,
+    /// The Store knows of no update.
+    NoUpdate,
+    /// Could not tell: not running from a Store package, offline, the Store is missing or
+    /// broken, or the question timed out. Shown as the plain Store note, never as an error.
+    Unknown,
+}
+
 pub trait UpdateHost: Send + Sync {
     /// Open an already checked https://github.com URL in the system browser.
     fn open_url(&self, url: &str) -> Result<(), String>;
     /// Fetch `manifest_url` (`latest.json`), verify the signature against [`UPDATER_PUBKEY`],
     /// install `version` and restart. Blocking; on success it normally does not return.
     fn install(&self, manifest_url: &str, version: &str) -> Result<(), String>;
+    /// Store build: ask the Microsoft Store, through Windows, whether an update is waiting.
+    /// Downloads and installs nothing and shows no Windows dialog. Anything but a Windows
+    /// `store` build answers [`StoreAnswer::Unknown`] without asking anyone.
+    fn store_update(&self) -> StoreAnswer {
+        StoreAnswer::Unknown
+    }
 }
 
 #[derive(Default, Clone)]
@@ -50,14 +68,15 @@ impl HostSlot {
     }
 }
 
-/// What a Store build says in Settings, in place of the update controls.
+/// What a Store build says in Settings when the Store has not told (switch off, not asked
+/// yet, or it could not tell).
 pub const STORE_NOTE: &str = "Updates come from the Microsoft Store.";
 
 /// Is this the Microsoft Store flavour (the `store` feature)?
 pub const STORE_BUILD: bool = cfg!(feature = "store");
 
 /// What this copy can do, from the bundle type Tauri stamps into the binary at bundling. The
-/// Store flavour is always [`UpdateInstall::Store`]: the Store, not the app, updates it.
+/// Store flavour is always [`UpdateInstall::Store`]: the Store, not the app, installs updates.
 pub fn install_support() -> (UpdateInstall, String) {
     if STORE_BUILD {
         return (UpdateInstall::Store, STORE_NOTE.into());
@@ -139,6 +158,21 @@ impl<R: tauri::Runtime> UpdateHost for TauriUpdateHost<R> {
                 .map_err(|e| e.to_string())
         })?;
         self.0.restart()
+    }
+
+    /// The main window owns any dialog the Store might show (Microsoft's rule for packaged
+    /// desktop apps, see [`super::store_probe`]); no window yet = could not tell.
+    #[cfg(all(windows, feature = "store"))]
+    fn store_update(&self) -> StoreAnswer {
+        use tauri::Manager;
+        let Some(hwnd) = self
+            .0
+            .get_webview_window("main")
+            .and_then(|w| w.hwnd().ok())
+        else {
+            return StoreAnswer::Unknown;
+        };
+        super::store_probe::update_waiting(hwnd.0 as isize)
     }
 }
 

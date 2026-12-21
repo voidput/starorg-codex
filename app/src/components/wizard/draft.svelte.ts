@@ -225,12 +225,13 @@ export function prefsFrom(s: Settings): Prefs {
   return { check_updates: s.network.check_updates, theme: s.appearance.theme, reduce_effects: s.appearance.reduce_effects, starorg: s.network.starorg, patch_repos: s.patch_repos?.download ?? true };
 }
 
-/** Settings with the step's choices; everything else as saved. The Store build keeps its update switch. */
-export function withPrefs(s: Settings, p: Prefs, store: boolean): Settings {
+/** Settings with the step's choices; everything else as saved. The Store build has the same update
+ *  switch (it asks the Microsoft Store instead of GitHub). */
+export function withPrefs(s: Settings, p: Prefs): Settings {
   return {
     ...s,
     appearance: { ...s.appearance, theme: p.theme, reduce_effects: p.reduce_effects },
-    network: { ...s.network, check_updates: store ? s.network.check_updates : p.check_updates, starorg: p.starorg },
+    network: { ...s.network, check_updates: p.check_updates, starorg: p.starorg },
     // A draft saved by an older version has no patch_repos: keep the default (on).
     patch_repos: { ...s.patch_repos, download: p.patch_repos ?? true },
   };
@@ -241,12 +242,8 @@ const THEME_NAME: Record<Theme, string> = { system: 'Same as the system', dark: 
 /** Review rows for the Preferences step. */
 export function prefsSummary(p: Prefs, store: boolean): { label: string; value: string }[] {
   const rows: { label: string; value: string }[] = [];
-  if (!store) {
-    rows.push({
-      label: 'Updates',
-      value: p.check_updates ? 'Check automatically (api.github.com, at most once a day)' : 'Do not check (no request)',
-    });
-  }
+  const on = store ? 'Check automatically (asks the Microsoft Store through Windows, at most once a day)' : 'Check automatically (api.github.com, at most once a day)';
+  rows.push({ label: 'Updates', value: p.check_updates ? on : 'Do not check (no request)' });
   rows.push({ label: 'Appearance', value: `${THEME_NAME[p.theme]}${p.reduce_effects ? ', reduced effects' : ''}` });
   rows.push({ label: 'StarOrg Tools', value: p.starorg ? 'Sign-in offered (nothing sent until you sign in)' : 'Off' });
   rows.push({ label: 'Patch repositories', value: (p.patch_repos ?? true) ? 'Download text fixes (github.com; the request names only the repository)' : 'Off (no request)' });

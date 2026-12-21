@@ -4170,7 +4170,11 @@ impl Backend for RealBackend {
                 UpdateCheck::Available { release } => format!("{} is available", release.version),
                 UpdateCheck::UpToDate => "up to date".into(),
                 UpdateCheck::Failed { message, .. } => message.clone(),
+                UpdateCheck::NotChecked if s.install == UpdateInstall::Store => {
+                    "the Microsoft Store could not tell".into()
+                }
                 UpdateCheck::NotChecked => "not checked".into(),
+                UpdateCheck::StoreUpdate => "an update is waiting in the Microsoft Store".into(),
             };
             self.log(LogLevel::Info, None, None, &format!("Update check: {what}"));
         }

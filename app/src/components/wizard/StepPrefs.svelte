@@ -3,7 +3,8 @@
    * Preferences: a few app settings worth deciding at setup, all existing Settings fields
    * (Network, Appearance). Network switches stay off unless turned on here (docs/privacy.md),
    * except "Download text fixes from patch repositories", which is on by default as in Settings.
-   * The update question is not asked in the Microsoft Store build (the Store updates it).
+   * The Microsoft Store build asks the same update question, worded for the Store (it asks the
+   * Microsoft Store through Windows, never GitHub).
    * The theme is previewed at once; nothing is saved until Apply. One short line per switch; the
    * full account of what each request sends is in the Privacy dialog, linked below.
    */
@@ -40,7 +41,7 @@
   <section aria-labelledby="prefs-net" class="grid gap-1">
     <h3 id="prefs-net" class="eyebrow text-muted-foreground">Network</h3>
     {#if store}
-      <p class="text-[13px]" role="status">{updates.status?.install_note || 'Updates come from the Microsoft Store.'}</p>
+      <SwitchRow id="prefs-updates" label="Check for updates automatically" hint="Asks the Microsoft Store, through Windows, at most once a day whether an update is waiting. The Store installs it." checked={prefs.check_updates} onchange={(v) => (prefs.check_updates = v)} />
     {:else}
       <SwitchRow id="prefs-updates" label="Check for updates automatically" hint="Asks github.com at most once a day whether a new version is out." checked={prefs.check_updates} onchange={(v) => (prefs.check_updates = v)} />
     {/if}

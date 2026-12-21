@@ -186,6 +186,12 @@ const shots = [
     await p.getByText('Updates come from the Microsoft Store.').waitFor();
     await p.evaluate(toNetwork);
   }, '&update=store'],
+  // Store build, the Store said an update is waiting: banner and Settings line, no version.
+  ['home-update-store', 'home', async (p) => p.getByText('An update is waiting in the Microsoft Store.').first().waitFor(), '&update=store-waiting'],
+  ['settings-updates-store-waiting', 'settings', async (p) => {
+    await p.getByRole('button', { name: 'Open Microsoft Store' }).first().waitFor();
+    await p.evaluate(toNetwork);
+  }, '&update=store-waiting'],
   ['settings-updates-failed', 'settings', async (p) => {
     await p.getByText(/^Can't see releases for someone\/private-fork/).waitFor();
     await p.evaluate(toNetwork);

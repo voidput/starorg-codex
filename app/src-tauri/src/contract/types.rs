@@ -2584,7 +2584,9 @@ pub enum UpdateInstall {
     InApp,
     /// deb, rpm, portable or a build without a key: the app only links to the release.
     DownloadOnly,
-    /// The Microsoft Store build: the Store updates it. No release check, no install.
+    /// The Microsoft Store build: the Store installs its updates. It never asks GitHub; with
+    /// "Check for updates" on it asks the Microsoft Store, through Windows, whether an update
+    /// is waiting ([`UpdateCheck::StoreUpdate`]). The app installs nothing itself.
     Store,
 }
 
@@ -2648,6 +2650,10 @@ pub enum UpdateCheck {
         problem: UpdateProblem,
         message: String,
     },
+    /// Microsoft Store build only: the Store says an update for this app is waiting. The
+    /// Store gives no version number, so none is shown. "Could not tell" (no Store package,
+    /// offline, Store unavailable) is [`UpdateCheck::NotChecked`]: no error is shown.
+    StoreUpdate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2684,6 +2690,8 @@ pub enum ExternalLink {
     Patreon,
     /// UEX Corp, where a UEX API token is made (My Apps).
     Uex,
+    /// The Microsoft Store's Downloads and updates page (Store build, an update is waiting).
+    StoreUpdates,
 }
 
 impl ExternalLink {
@@ -2693,6 +2701,7 @@ impl ExternalLink {
             Self::Donate => "https://buymeacoffee.com/zedwil",
             Self::Patreon => "https://www.patreon.com/cw/StarOrgTools",
             Self::Uex => "https://uexcorp.space",
+            Self::StoreUpdates => STORE_UPDATES_URL,
         }
     }
 
@@ -2702,9 +2711,15 @@ impl ExternalLink {
             Self::Donate => "Buy me a coffee",
             Self::Patreon => "Patreon",
             Self::Uex => "UEX Corp",
+            Self::StoreUpdates => "Microsoft Store",
         }
     }
 }
+
+/// The Microsoft Store app's "Downloads and updates" page (the documented
+/// `ms-windows-store:` launch scheme). Needs no product id, so it works for any Store
+/// listing; Windows opens it in the Store app, not in a browser.
+pub const STORE_UPDATES_URL: &str = "ms-windows-store://downloadsandupdates";
 
 // ---------------------------------------------------------------------------------------
 // Experimental: local MCP server (docs/mcp.md)

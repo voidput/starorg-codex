@@ -3889,6 +3889,21 @@
     },
     "skipped_version": null
   },
+  "check_for_updates_store": {
+    "check": {
+      "state": "store-update"
+    },
+    "current_version": "0.1.0",
+    "enabled": true,
+    "install": "store",
+    "install_note": "Updates come from the Microsoft Store.",
+    "last_checked": "2026-11-14T21:30:05Z",
+    "prefs": {
+      "include_prereleases": false,
+      "repo": "voidput/starorg-codex"
+    },
+    "skipped_version": null
+  },
   "commodity_detail": {
     "commodity": {
       "cargo": [
