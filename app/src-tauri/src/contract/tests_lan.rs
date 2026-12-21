@@ -53,7 +53,8 @@ fn listening() -> LanStatus {
 
 /// LAN view's samples, merged into samples.gen.json by `tests::samples`.
 pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
-    let b = MockBackend::default();
+    // Unavailable whatever the build (the `lan` feature makes the default host available).
+    let b = MockBackend::default().with_lan_available(false);
     let l = listening();
     vec![
         ("lan_event", json!(LAN_EVENT)),
@@ -80,12 +81,18 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// A build without the `lan` feature, as every shipped one.
+/// Every shipped build is one without the `lan` feature.
 #[test]
 #[cfg(not(feature = "lan"))]
-fn not_available_in_this_build_on_the_mock() {
+fn not_available_in_this_build() {
     const { assert!(!crate::lan::LAN_AVAILABLE, "no shipped build has LAN view") };
-    let b = MockBackend::default();
+    assert!(!MockBackend::default().lan_host().available());
+}
+
+/// A host without LAN view (every shipped build), in any build.
+#[test]
+fn not_available_on_the_mock() {
+    let b = MockBackend::default().with_lan_available(false);
     let s = b.lan_status().unwrap();
     assert_eq!(s, LanStatus::unavailable());
     let e = b
@@ -146,16 +153,16 @@ fn configure_checks_the_port_and_address_and_waits_for_telemetry() {
     assert_eq!(s.state, LanState::Off);
 }
 
-/// [`super::tests::ipc_on`] on the default mock (no LAN view in this build).
+/// [`super::tests::ipc_on`] on a mock without LAN view (every shipped build), in any build.
 #[test]
-#[cfg(not(feature = "lan"))]
 fn lan_over_ipc_without_lan_view() {
-    let v = super::tests::ipc_on(MockBackend::default(), "lan_status", json!({})).unwrap();
+    let off = || MockBackend::default().with_lan_available(false);
+    let v = super::tests::ipc_on(off(), "lan_status", json!({})).unwrap();
     assert_eq!(v["available"], json!(false));
-    let e = super::tests::ipc_on(MockBackend::default(), "lan_pair_begin", json!({})).unwrap_err();
+    let e = super::tests::ipc_on(off(), "lan_pair_begin", json!({})).unwrap_err();
     assert_eq!(e["code"], json!("not-implemented"));
     let e = super::tests::ipc_on(
-        MockBackend::default(),
+        off(),
         "lan_configure",
         json!({"req": {"settings": {"enabled": true, "bind": "192.168.1.20", "port": 8767}}}),
     )
