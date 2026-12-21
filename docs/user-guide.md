@@ -133,8 +133,23 @@ data** button. A dataset that could not be read is named there and in Activity.
     contract shows the guild and the company (`Reputation (<guild>): 150` then
     `Reputation (<company>): 175`), guilds first. Reputation a contract takes from a
     rival faction when you complete it reads `Reputation loss (Faction): 190,500`, after the
-    gains. The `[N Rep]` title tag stays one short tag and shows the largest gain of any
-    faction. A contract that pays one faction keeps exactly the tag and line it had.
+    gains. A contract that pays one faction keeps exactly the tag and line it had.
+  - **Each faction's amount** (switch under Enhancements › Mission titles, on by default;
+    `title_rep_factions` under `[enhance.mission]` in `profile.toml`): when a title's contracts
+    pay two factions different amounts, the `[N Rep]` tag shows both, guild first:
+    `[250 / 425 Rep]`, each with its own range over the variants (`[100–250 / 100–425 Rep]`).
+    Equal amounts read as one (`[50 Rep]`), losses never go in the title, and with more than two
+    factions, or when the title would get longer than 80 characters (the game shows the title
+    on one line), the tag shows the largest gain. Off: always the largest gain.
+  - **Affinity** (switch under Enhancements › Mission descriptions, on by default;
+    `rep_affinity`): many contracts pay a faction in two reputation tracks, its standing and
+    its *affinity* (the game data's `Affinity` reputation scope). On, the affinity gets its own
+    line under the faction's reputation line, with the same per-variant handling:
+    `Reputation (<company>): 400` then `Affinity (<company>): 100`; the reputation line and the
+    title tag then count the standing only, so a contract that pays a faction only affinity
+    shows only the `Affinity` line and no `[N Rep]` tag for it. Off: one line per faction with
+    its first entry in the game data, whatever the track, as before. What affinity does in play
+    is not verified.
   - `Systems: Stanton, Pyro, Nyx` lists the systems when the contracts with this description are
     offered in more than one (a single contract offered in two systems gets it too). A shared
     description also gets `Shared text: shown on 9 contracts (Very Easy, Easy, Medium)`, so you
@@ -408,7 +423,7 @@ each layer comes from.
   completion awards it), **From a pool** (every completion awards one blueprint of a pool it is
   in; *1 of N*) and **By chance** (only some completions, or some variants of the mission),
   with the chance per run when the game data gives it. Each mission shows its in-game title
-  (or its contract record when it has none), every faction it changes reputation with and by how much (guild first, a rival's loss last), the star
+  (or its contract record when it has none), every faction it changes reputation with and by how much (guild first, a rival's loss last; a faction's affinity, `Company affinity +50`, after its standing), the star
   system when the game data names one, the type (Chain, Once only), the standing it requires,
   and the in-game MISSION DETAILS odds with the pool size. A pool mission also says how many of
   the blueprints the mission awards are still new to you (*3 of the 5 blueprints this mission
@@ -1071,7 +1086,7 @@ The open contracts also carry two things worked out on each look, never saved:
 - **Details and rewards.** From the channel's game data (once Apply or Preview changes has read it):
   the personal cooldown and respawn time, the CrimeStat range that may take it, the standing it
   asks for, the reputation it changes with each faction (guild first, a rival's loss last, as in
-  the mission text), once-only, systems, and the blueprints it can award with
+  the mission text; a faction's affinity, `+50 Company affinity`, after its standing), once-only, systems, and the blueprints it can award with
   how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
   contract time limits yet, so only the tracked contract has an end time.
 
