@@ -24,8 +24,11 @@ and every loss were dropped.
   rival).
 - No contract has a reputation entry on failure in this build. The failure lines are kept and
   get one line per faction when several factions lose.
-- 472 contracts list the same faction twice on success (a tiered amount plus a flat 50, or
-  50 + 50). The extraction does not read what tells the two apart (see Open questions).
+- 472 contracts list the same faction twice on success, with different amounts (pairs such
+  as 200/50, 100/50, 25/50, 25/100, 50/200, 75/100, 150/100, 100/400). The two entries differ
+  by `contractResultReputationAmounts.reputationScope`: one is the faction's standing scope
+  (`factionreputationscope`, `reputationscope_hauling`), the other `reputationscope_affinity`.
+  The extraction does not read that field yet (see Open questions).
 
 ## Rules
 
@@ -34,9 +37,11 @@ and every loss were dropped.
   the faction record name. The order does not depend on the record order, which can change
   between builds. Guild first: it is the career track the board contract belongs to, and it is
   the same rule on every board contract.
-- **One value per faction and contract** (`Contract::reputation_with`): on success the largest
-  gain, else the largest loss; on failure the largest loss. Two entries for one faction are not
-  added up.
+- **One value per faction and contract** (`Contract::reputation_with`): on success the
+  faction's first gain in the record, else its first loss; on failure the largest loss. This is
+  the rule the single line always had, so a contract with one faction keeps exactly its old
+  text. Two entries for one faction (two scopes) are neither added up nor maxed: they are
+  separate tracks, and the `Requires: <rank>, N rep` line counts the standing scope.
 - **MISSION DETAILS**: one line per faction, with the per-variant and range handling the single
   line had (`max_list` caps the variant labels):
   - `Reputation (Faction): 150 (Medium) · 200 (Hard)` for a gain.
@@ -48,7 +53,8 @@ and every loss were dropped.
     record in words (`factionreputation_unlawful_x_y` reads `X Y`), so lines never share a
     label. A single faction without a game name keeps the plain `Reputation:` label.
   - A variant that does not pay a faction reads `none` in that faction's per-variant list.
-- **Title tag**: one tag, `[N Rep]`, with N the largest gain of any faction (a range over the
+- **Title tag**: one tag, `[N Rep]`, with N the largest of the factions' gains (each as above;
+  a range over the
   title's contracts as before). The game cuts a title to one line, so the tag never grows: it
   has the same form and length class as before. When a contract pays one faction, or several
   the same amount, the tag is exactly what it was. Losses never go in the title. The existing
@@ -59,8 +65,10 @@ and every loss were dropped.
   the new `rep_changes` lists every faction with a signed amount text (`+150`, `+100–300`,
   `−190,500`) and the detail shows `Reputation: Guild +150, Company +175, Rival −900`. The
   mission list row names every faction it pays.
-- **Telemetry mission details** already list every on-success change per contract, signed,
-  largest first (three at most); not changed here.
+- **Telemetry mission details** (`ContractDetails::reputation`): one row per faction, with
+  the amount and order above (three at most; no contract has more than two today). Before, it
+  listed one row per entry, largest first, so a faction with two scopes showed twice and a
+  rival's loss came first.
 - **MCP `mission` tool**: prints the published missions dump as it is; contract reputation is
   not part of it. Not changed here.
 
@@ -72,7 +80,9 @@ and every loss were dropped.
 
 ## Open questions
 
-- The same faction twice on one contract: if the game grants both, the right number is their
-  sum (`250 + 50`). Showing the larger until the scope of each entry is known.
+- The same faction twice on one contract: read `reputationScope` in the extraction (a
+  `GAMEDATA_SCHEMA` bump), then show the standing scope, or the affinity track on its own line.
+  Until then the first entry, as before (one contract lists affinity first: 100 affinity before
+  400 standing).
 - Should the title tag show both amounts when they differ (`[150 / 175 Rep]`)? Kept to one value
   for the one-line header.

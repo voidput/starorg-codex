@@ -134,7 +134,7 @@ data** button. A dataset that could not be read is named there and in Activity.
     `Reputation (<company>): 175`), guilds first. Reputation a contract takes from a
     rival faction when you complete it reads `Reputation loss (Faction): 190,500`, after the
     gains. The `[N Rep]` title tag stays one short tag and shows the largest gain of any
-    faction.
+    faction. A contract that pays one faction keeps exactly the tag and line it had.
   - `Systems: Stanton, Pyro, Nyx` lists the systems when the contracts with this description are
     offered in more than one (a single contract offered in two systems gets it too). A shared
     description also gets `Shared text: shown on 9 contracts (Very Easy, Easy, Medium)`, so you
@@ -1060,7 +1060,8 @@ The open contracts also carry two things worked out on each look, never saved:
   not named is shown on its own row.
 - **Details and rewards.** From the channel's game data (once Apply or Preview changes has read it):
   the personal cooldown and respawn time, the CrimeStat range that may take it, the standing it
-  asks for, the reputation it pays, once-only, systems, and the blueprints it can award with
+  asks for, the reputation it changes with each faction (guild first, a rival's loss last, as in
+  the mission text), once-only, systems, and the blueprints it can award with
   how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
   contract time limits yet, so only the tracked contract has an end time.
 
