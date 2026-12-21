@@ -130,6 +130,10 @@ pub struct Mission {
     pub title_blueprint: bool,
     /// `[N Rep]` title tags.
     pub title_reputation: bool,
+    /// `[250 / 425 Rep]`: when a title's contracts pay two factions different amounts, the
+    /// tag shows each (guild first, then company) instead of the largest (spec
+    /// mission-rep-toggles). Off: the largest, as before.
+    pub title_rep_factions: bool,
     /// Wrap title tags in `<EM4>` (the M2 in-game check decides the default).
     pub title_em: bool,
     pub blueprints: bool,
@@ -137,6 +141,11 @@ pub struct Mission {
     /// SPAWNS: the ships a contract spawns (targets, hostiles, ships to protect).
     pub spawns: bool,
     pub details: bool,
+    /// MISSION DETAILS: an `Affinity (Faction): N` line under a faction's reputation line when
+    /// its contracts also pay the affinity scope, and the reputation line (and the title tag)
+    /// counts the standing scope only (spec mission-rep-toggles). Off: one line with the
+    /// faction's first entry, whatever its scope, as before.
+    pub rep_affinity: bool,
     /// Name tags on blueprint bullets.
     pub bullet_tags: bool,
     /// `[Owned]` on bullets of blueprints the active character owns.
@@ -219,11 +228,13 @@ impl Default for Mission {
         Self {
             title_blueprint: true,
             title_reputation: true,
+            title_rep_factions: true,
             title_em: true,
             blueprints: true,
             item_rewards: true,
             spawns: true,
             details: true,
+            rep_affinity: true,
             bullet_tags: true,
             owned_marker: true,
             max_list: 25,
@@ -908,6 +919,36 @@ mod tests {
                 .keys()
                 .collect::<Vec<_>>(),
             ["obtain_mode"]
+        );
+    }
+
+    #[test]
+    fn reputation_settings_on_in_every_preset_and_saved_profiles_follow() {
+        // Spec mission-rep-toggles: on in Recommended and Everything; Minimal keeps the
+        // shared mission settings (its contracts are off).
+        for name in PRESETS {
+            let m = Profile::preset(name).unwrap().mission;
+            assert!(m.title_rep_factions && m.rep_affinity, "{name}");
+        }
+        // A profile saved before them has neither key: it follows the preset, and the
+        // Recommended hash stays the hash of no differences.
+        let saved = Profile::from_toml("schema = 3\n[enhance.mission]\nowned_em = 0\n").unwrap();
+        assert!(saved.mission.title_rep_factions && saved.mission.rep_affinity);
+        assert_eq!(Profile::default().hash(), crate::fsutil::sha256_hex(b"{}"));
+        let p = Profile::from_toml(
+            "[enhance.mission]\ntitle_rep_factions = false\nrep_affinity = false\n",
+        )
+        .unwrap();
+        assert!(!p.mission.title_rep_factions && !p.mission.rep_affinity);
+        assert_ne!(p.hash(), Profile::default().hash());
+        let over = p.sparse_over(&Profile::default()).unwrap();
+        assert_eq!(
+            over["mission"]
+                .as_table()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            ["rep_affinity", "title_rep_factions"]
         );
     }
 

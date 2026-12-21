@@ -489,42 +489,227 @@ fn user_agent_is_name_and_version_only() {
     );
 }
 
-#[test]
-fn store_builds_never_request_or_install() {
+/// A fake Store: a scripted answer and a count of questions.
+#[derive(Clone)]
+struct FakeStore {
+    answer: Arc<Mutex<StoreAnswer>>,
+    asked: Arc<AtomicUsize>,
+    rec: Arc<RecordingHost>,
+}
+
+impl FakeStore {
+    fn new(answer: StoreAnswer) -> Self {
+        Self {
+            answer: Arc::new(Mutex::new(answer)),
+            asked: Arc::default(),
+            rec: Arc::default(),
+        }
+    }
+    fn set(&self, a: StoreAnswer) {
+        *self.answer.lock().unwrap() = a;
+    }
+    fn asked(&self) -> usize {
+        self.asked.load(Ordering::SeqCst)
+    }
+}
+
+impl UpdateHost for FakeStore {
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        HostRef(self.rec.clone()).open_url(url)
+    }
+    fn install(&self, manifest_url: &str, version: &str) -> Result<(), String> {
+        HostRef(self.rec.clone()).install(manifest_url, version)
+    }
+    fn store_update(&self) -> StoreAnswer {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        *self.answer.lock().unwrap()
+    }
+}
+
+/// A Store build over a fake GitHub layer (which must never be used) and a fake Store.
+fn store_checker(
+    current: &str,
+    answer: StoreAnswer,
+) -> (Updater, Fake, FakeStore, TestClock, Arc<Mutex<Saved>>) {
     let fake = Fake::default();
     fake.set(ok(LIST));
-    let rec = Arc::new(RecordingHost::default());
-    let u = Updater::new(
-        Store::Memory(Box::default()),
+    let clock = TestClock(Arc::new(AtomicU64::new(T0)));
+    let saved = Arc::new(Mutex::new(Saved::default()));
+    let u = store_updater_over(current, &fake, &clock, &saved);
+    let store = FakeStore::new(answer);
+    u.host().set(store.clone());
+    (u, fake, store, clock, saved)
+}
+
+/// A Store build starting from a copy of `saved`, as a restart (possibly after an update)
+/// would see it.
+fn store_updater_over(
+    current: &str,
+    fake: &Fake,
+    clock: &TestClock,
+    saved: &Arc<Mutex<Saved>>,
+) -> Updater {
+    Updater::new(
+        Store::Memory(Box::new(Mutex::new(saved.lock().unwrap().clone()))),
         Box::new(fake.clone()),
-        Box::new(SystemClock),
-        Version::parse("0.1.0").unwrap(),
+        Box::new(clock.clone()),
+        Version::parse(current).unwrap(),
         (UpdateInstall::Store, host::STORE_NOTE.into()),
-    );
-    u.host().set(HostRef(rec.clone()));
-    // Start-up check with the switch on: nothing requested, nothing to offer.
+    )
+}
+
+#[test]
+fn store_builds_never_ask_github_or_install() {
+    for answer in [
+        StoreAnswer::Waiting,
+        StoreAnswer::NoUpdate,
+        StoreAnswer::UNKNOWN,
+        StoreAnswer::Unknown(Some(0x8007_0578_u32 as i32)),
+    ] {
+        let (u, fake, store, _, _) = store_checker("0.1.0", answer);
+        let s = u.check(true, false).unwrap();
+        assert_eq!(s.install, UpdateInstall::Store);
+        assert_eq!(s.install_note, "Updates come from the Microsoft Store.");
+        u.check(true, true).unwrap();
+        let e = u.install(true).unwrap_err();
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            (ErrorCode::Invalid, host::STORE_NOTE)
+        );
+        assert_eq!(u.install(false).unwrap_err().message, host::STORE_NOTE);
+        // No release is ever known, so there is no release page to open.
+        assert_eq!(u.open_release_page().unwrap_err().code, ErrorCode::NotFound);
+        assert_eq!(fake.calls(), 0, "a Store build made a GitHub request");
+        assert!(store.rec.installs.lock().unwrap().is_empty());
+        assert!(store.rec.opened.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn store_answers_map_to_waiting_up_to_date_and_quiet_unknown() {
+    let (u, _, store, _, _) = store_checker("0.1.0", StoreAnswer::Waiting);
     let s = u.check(true, false).unwrap();
-    assert_eq!(s.install, UpdateInstall::Store);
-    assert_eq!(s.install_note, "Updates come from the Microsoft Store.");
+    assert_eq!(s.check, UpdateCheck::StoreUpdate);
+    assert!(s.last_checked.is_some());
+    store.set(StoreAnswer::NoUpdate);
+    assert_eq!(u.check(true, true).unwrap().check, UpdateCheck::UpToDate);
+    // Could not tell: not an error, no failure message, just "not checked" (the note shows).
+    store.set(StoreAnswer::UNKNOWN);
+    let s = u.check(true, true).unwrap();
     assert_eq!(s.check, UpdateCheck::NotChecked);
-    // "Check now" and "Install" are refused with the Store note.
-    let e = u.check(true, true).unwrap_err();
+    assert!(s.last_checked.is_some());
+    assert_eq!(store.asked(), 3);
+}
+
+#[test]
+fn store_could_not_tell_keeps_the_windows_error_code_for_activity() {
+    let hr = 0x8007_0578_u32 as i32;
+    let (u, _, store, _, _) = store_checker("0.1.0", StoreAnswer::Unknown(Some(hr)));
+    assert_eq!(u.store_error_code(), None, "nothing asked yet");
+    let s = u.check(true, true).unwrap();
+    // Still the quiet note in the UI: the code is for the Activity line only.
+    assert_eq!(s.check, UpdateCheck::NotChecked);
+    assert_eq!(u.store_error_code(), Some(hr));
     assert_eq!(
-        (e.code, e.message.as_str()),
-        (ErrorCode::Invalid, host::STORE_NOTE)
+        store_unknown_text(u.store_error_code()),
+        "the Microsoft Store could not tell (Windows error 0x80070578)"
     );
-    let e = u.install(true).unwrap_err();
+    // A later answer clears it; a could-not-tell without a code reads as before.
+    store.set(StoreAnswer::NoUpdate);
+    u.check(true, true).unwrap();
+    assert_eq!(u.store_error_code(), None);
+    store.set(StoreAnswer::UNKNOWN);
+    u.check(true, true).unwrap();
     assert_eq!(
-        (e.code, e.message.as_str()),
-        (ErrorCode::Invalid, host::STORE_NOTE)
+        store_unknown_text(u.store_error_code()),
+        "the Microsoft Store could not tell"
     );
-    assert_eq!(u.install(false).unwrap_err().message, host::STORE_NOTE);
-    assert_eq!(fake.calls(), 0, "a Store build made a release request");
-    assert!(
-        rec.installs.lock().unwrap().is_empty(),
-        "a Store build ran the updater"
+    // No Windows package identity (APPMODEL_ERROR_NO_PACKAGE) prints the same way.
+    assert_eq!(
+        store_unknown_text(Some(0x8007_3D54_u32 as i32)),
+        "the Microsoft Store could not tell (Windows error 0x80073D54)"
     );
-    assert!(rec.opened.lock().unwrap().is_empty());
+}
+
+#[test]
+fn store_check_follows_the_switch_and_the_daily_cadence() {
+    let (u, _, store, clock, _) = store_checker("0.1.0", StoreAnswer::Waiting);
+    // Off: nothing asked; Check now refused like the GitHub build.
+    let s = u.check(false, false).unwrap();
+    assert_eq!(s.check, UpdateCheck::NotChecked);
+    assert_eq!(
+        u.check(false, true).unwrap_err().code,
+        ErrorCode::NetworkOff
+    );
+    assert_eq!(store.asked(), 0);
+    // A waiting answer is not shown while the switch is off (the view keeps it, the UI hides).
+    u.check(true, false).unwrap();
+    u.check(true, false).unwrap();
+    assert_eq!(store.asked(), 1, "start-up check twice within 24 h");
+    clock.0.store(T0 + CHECK_EVERY_SECS - 1, Ordering::SeqCst);
+    u.check(true, false).unwrap();
+    assert_eq!(store.asked(), 1);
+    clock.0.store(T0 + CHECK_EVERY_SECS, Ordering::SeqCst);
+    u.check(true, false).unwrap();
+    assert_eq!(store.asked(), 2);
+    u.check(true, true).unwrap();
+    assert_eq!(store.asked(), 3, "Check now always asks");
+}
+
+#[test]
+fn store_waiting_is_forgotten_once_the_app_version_changes() {
+    let fake = Fake::default();
+    let clock = TestClock(Arc::new(AtomicU64::new(T0)));
+    let saved = Arc::new(Mutex::new(Saved::default()));
+    let u = store_updater_over("0.1.0", &fake, &clock, &saved);
+    let store = FakeStore::new(StoreAnswer::Waiting);
+    u.host().set(store.clone());
+    assert_eq!(
+        u.check(true, false).unwrap().check,
+        UpdateCheck::StoreUpdate
+    );
+    *saved.lock().unwrap() = u.store.load();
+
+    // The Store installed 0.2.0 and the app restarted, within 24 h of the last answer.
+    let after = store_updater_over("0.2.0", &fake, &clock, &saved);
+    let next = FakeStore::new(StoreAnswer::NoUpdate);
+    after.host().set(next.clone());
+    assert_eq!(
+        after.status(true).unwrap().check,
+        UpdateCheck::NotChecked,
+        "an old waiting answer is not shown for the new version"
+    );
+    assert_eq!(
+        after.check(true, false).unwrap().check,
+        UpdateCheck::UpToDate
+    );
+    assert_eq!(next.asked(), 1, "the new version asks again at once");
+
+    // A Store answer saved by a Store build never shows in a GitHub build.
+    let gh = Updater::new(
+        Store::Memory(Box::new(Mutex::new(u.store.load()))),
+        Box::new(fake.clone()),
+        Box::new(clock.clone()),
+        Version::parse("0.1.0").unwrap(),
+        (UpdateInstall::InApp, "x".into()),
+    );
+    assert_eq!(gh.status(true).unwrap().check, UpdateCheck::NotChecked);
+}
+
+#[test]
+fn store_without_a_window_could_not_tell() {
+    let fake = Fake::default();
+    let clock = TestClock(Arc::new(AtomicU64::new(T0)));
+    let saved = Arc::new(Mutex::new(Saved::default()));
+    let u = store_updater_over("0.1.0", &fake, &clock, &saved);
+    assert_eq!(u.check(true, true).unwrap().check, UpdateCheck::NotChecked);
+    assert_eq!(fake.calls(), 0);
+}
+
+#[test]
+fn hosts_other_than_the_windows_store_build_never_ask_the_store() {
+    // The trait default: test hosts, the mock and every non-Store build.
+    assert_eq!(HostRef(Arc::default()).store_update(), StoreAnswer::UNKNOWN);
 }
 
 #[test]

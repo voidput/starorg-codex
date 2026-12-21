@@ -35,7 +35,12 @@
   type Row = { name: string; on: boolean; state: string; what: string; sub?: { name: string; on: boolean; what: string }[] };
   const rows = $derived<Row[]>([
     store
-      ? { name: 'Updates', on: false, state: 'Microsoft Store', what: 'The Store installs updates. The app never contacts GitHub.' }
+      ? {
+          name: 'Check for updates (Microsoft Store)',
+          on: !!net?.check_updates,
+          state: net?.check_updates ? 'On' : 'Off',
+          what: 'Never contacts GitHub. Asks Windows whether the Microsoft Store has an update waiting for this app (at most once a day, once more right after the app was updated, or when you press Check now). What Windows and the Store send for that is up to them; the app adds nothing of its own. The Store downloads and installs updates; the app never does. Off: nothing is asked.',
+        }
       : {
           name: 'Check for updates',
           on: !!net?.check_updates,

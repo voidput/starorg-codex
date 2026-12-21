@@ -279,6 +279,7 @@ fn samples() -> Value {
     v["update_status"] = json!(off);
     v["check_for_updates"] = json!(available);
     v["check_for_updates_failed"] = json!(failed);
+    v["check_for_updates_store"] = json!(store_update_sample());
     for (k, x) in super::tests_dev::dev_samples() {
         v[k] = x;
     }
@@ -810,6 +811,17 @@ fn update_samples() -> (UpdateStatus, UpdateStatus, UpdateStatus) {
     (off, available, failed)
 }
 
+/// The Microsoft Store build after the Store said an update is waiting (the other Store
+/// states are the plain `update_status` with `install: "store"`).
+fn store_update_sample() -> UpdateStatus {
+    use crate::update::{StoreAnswer, mock::store_updater};
+    let s = store_updater(StoreAnswer::Waiting)
+        .check(true, false)
+        .unwrap();
+    assert_eq!(s.check, UpdateCheck::StoreUpdate);
+    s
+}
+
 /// `samples.gen.json` is what the TS types are checked against (`samples.check.ts`).
 /// Regenerate with `UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app`.
 /// Objects with sorted keys, whatever serde_json's `preserve_order` feature says (starorg-data
@@ -1334,6 +1346,7 @@ fn ts_unions_list_every_variant() {
             message: String::new(),
         })
         .unwrap(),
+        serde_json::to_value(UpdateCheck::StoreUpdate).unwrap(),
     ]);
     assert_eq!(ts_union(&ts, "UpdateCheckState"), update_states);
 }
@@ -2733,6 +2746,43 @@ fn preview_title_shows_bp_owned_when_it_is_on() {
     assert!(t.contains("[BP Owned]") && !t.contains("[BP]"), "{t}");
 }
 
+/// The preview's per-faction title tag and its MISSION DETAILS name the same two factions,
+/// guild first, and the affinity line sits under the company that is paid it.
+#[test]
+fn preview_rep_title_and_details_agree() {
+    let b = MockBackend::default();
+    let mut p = b.preset_profile(Preset::Recommended).unwrap();
+    let item = |p: &Profile, key: &str| {
+        b.build_preview(PreviewRequest {
+            target: live(),
+            profile: Some(p.clone()),
+            preset: None,
+            component_tag_placement: TagPlacement::Prefix,
+        })
+        .unwrap()
+        .into_iter()
+        .find(|i| i.key == key)
+        .unwrap()
+        .result
+    };
+    p.mission.title_reputation = true;
+    p.mission.title_rep_factions = true;
+    p.mission.rep_affinity = true;
+    assert!(item(&p, "mission_TitleSYN_Recovery").contains("[100 / 150 Rep]"));
+    let d = item(&p, "mission_DescSYN_Recovery");
+    assert!(
+        d.contains(
+            "Reputation (Sample Guild):</EM4> 100\\n<EM4>Reputation (Sample Company):</EM4> 150\\n\
+             <EM4>Affinity (Sample Company):</EM4> 50"
+        ),
+        "{d}"
+    );
+    p.mission.title_rep_factions = false;
+    p.mission.rep_affinity = false;
+    assert!(item(&p, "mission_TitleSYN_Recovery").contains("[150 Rep]"));
+    assert!(!item(&p, "mission_DescSYN_Recovery").contains("Affinity"));
+}
+
 #[test]
 fn starorg_pull_and_push_need_a_connection_and_respect_q22() {
     let b = MockBackend::default();
@@ -3266,13 +3316,31 @@ fn open_link_takes_only_allowlisted_links() {
         "https://www.patreon.com/cw/StarOrgTools"
     );
     assert_eq!(ExternalLink::Uex.url(), "https://uexcorp.space");
+    // The one non-web link: the Store app's fixed Downloads and updates page.
+    assert_eq!(
+        ExternalLink::StoreUpdates.url(),
+        "ms-windows-store://downloadsandupdates"
+    );
+    // Activity says where it opened: the Store app is not a browser.
+    assert_eq!(
+        ExternalLink::StoreUpdates.opened_text(),
+        "Opened the Microsoft Store app"
+    );
+    assert_eq!(
+        ExternalLink::Support.opened_text(),
+        "Opened the Support link in the browser"
+    );
     for l in [
         ExternalLink::Support,
         ExternalLink::Donate,
         ExternalLink::Patreon,
         ExternalLink::Uex,
+        ExternalLink::StoreUpdates,
     ] {
-        assert!(l.url().starts_with("https://"));
+        assert!(
+            l.url().starts_with("https://") || l == ExternalLink::StoreUpdates,
+            "{l:?}"
+        );
         assert!(
             ts.contains(&format!("url: '{}'", l.url())),
             "{l:?} not in links.ts"
@@ -3292,6 +3360,10 @@ fn open_link_takes_only_allowlisted_links() {
     );
     assert_eq!(
         ipc("open_link", json!({ "link": "uex" })).unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        ipc("open_link", json!({ "link": "store-updates" })).unwrap(),
         Value::Null
     );
     // Never a URL, never an unknown name.
@@ -3442,17 +3514,18 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         bounty.reputation,
         vec!["Guild Synthetic Mercenary", "Synthetic Security Bureau"]
     );
-    let changes: Vec<(&str, &str)> = bounty
+    let changes: Vec<(&str, &str, bool)> = bounty
         .rep_changes
         .iter()
-        .map(|r| (r.name.as_str(), r.amount.as_str()))
+        .map(|r| (r.name.as_str(), r.amount.as_str(), r.affinity))
         .collect();
     assert_eq!(
         changes,
         vec![
-            ("Guild Synthetic Mercenary", "+300"),
-            ("Synthetic Security Bureau", "+250"),
-            ("Synthetic Rival", "−900"),
+            ("Guild Synthetic Mercenary", "+300", false),
+            ("Synthetic Security Bureau", "+250", false),
+            ("Synthetic Security Bureau", "+50", true),
+            ("Synthetic Rival", "−900", false),
         ]
     );
     // LIVE's missions do not award the Mk1; PTU's trial does (a pool of one).

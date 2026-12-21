@@ -640,6 +640,9 @@ pub struct MissionSettings {
     /// `[BP]`, or `[BP?]` when only some variants can reward one: one switch in core.
     pub title_blueprint: bool,
     pub title_reputation: bool,
+    /// `[250 / 425 Rep]`: each faction's amount when a title's factions pay different
+    /// amounts (guild first); off: the largest.
+    pub title_rep_factions: bool,
     /// Wrap title tags in `<EM4>`.
     pub title_em: bool,
     pub blueprints: bool,
@@ -647,6 +650,9 @@ pub struct MissionSettings {
     /// SPAWNS section: ships the contract spawns.
     pub spawns: bool,
     pub details: bool,
+    /// MISSION DETAILS: an `Affinity (Faction):` line for the affinity scope, and the
+    /// reputation line and title tag count the standing scope only.
+    pub rep_affinity: bool,
     /// Name tags on blueprint bullets.
     pub bullet_tags: bool,
     /// `[Owned]` on bullets of blueprints the active character owns.
@@ -2010,8 +2016,9 @@ pub struct BlueprintMission {
     pub contracts: u32,
     /// When the first of its contracts was added; `None` = not known.
     pub added: Option<AddedIn>,
-    /// Every reputation change on success, one per faction in the MISSION DETAILS order:
-    /// gains (guilds first), then losses with rival factions.
+    /// Every reputation change on success, one per faction and track in the MISSION DETAILS
+    /// order: gains (guilds first), then losses with rival factions; a faction's affinity
+    /// right after its standing.
     pub rep_changes: Vec<BlueprintRepChange>,
 }
 
@@ -2024,6 +2031,8 @@ pub struct BlueprintRepChange {
     pub name: String,
     /// Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`.
     pub amount: String,
+    /// The faction's affinity scope; `false`: its standing.
+    pub affinity: bool,
 }
 
 /// How sure one blueprint is from one mission.
@@ -2640,7 +2649,9 @@ pub enum UpdateInstall {
     InApp,
     /// deb, rpm, portable or a build without a key: the app only links to the release.
     DownloadOnly,
-    /// The Microsoft Store build: the Store updates it. No release check, no install.
+    /// The Microsoft Store build: the Store installs its updates. It never asks GitHub; with
+    /// "Check for updates" on it asks the Microsoft Store, through Windows, whether an update
+    /// is waiting ([`UpdateCheck::StoreUpdate`]). The app installs nothing itself.
     Store,
 }
 
@@ -2704,6 +2715,10 @@ pub enum UpdateCheck {
         problem: UpdateProblem,
         message: String,
     },
+    /// Microsoft Store build only: the Store says an update for this app is waiting. The
+    /// Store gives no version number, so none is shown. "Could not tell" (no Store package,
+    /// offline, Store unavailable) is [`UpdateCheck::NotChecked`]: no error is shown.
+    StoreUpdate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2740,6 +2755,8 @@ pub enum ExternalLink {
     Patreon,
     /// UEX Corp, where a UEX API token is made (My Apps).
     Uex,
+    /// The Microsoft Store's Downloads and updates page (Store build, an update is waiting).
+    StoreUpdates,
 }
 
 impl ExternalLink {
@@ -2749,6 +2766,7 @@ impl ExternalLink {
             Self::Donate => "https://buymeacoffee.com/zedwil",
             Self::Patreon => "https://www.patreon.com/cw/StarOrgTools",
             Self::Uex => "https://uexcorp.space",
+            Self::StoreUpdates => STORE_UPDATES_URL,
         }
     }
 
@@ -2758,9 +2776,24 @@ impl ExternalLink {
             Self::Donate => "Buy me a coffee",
             Self::Patreon => "Patreon",
             Self::Uex => "UEX Corp",
+            Self::StoreUpdates => "Microsoft Store",
+        }
+    }
+
+    /// The Activity line after opening it: web links open in the browser, the Store link in
+    /// the Microsoft Store app.
+    pub fn opened_text(self) -> String {
+        match self {
+            Self::StoreUpdates => "Opened the Microsoft Store app".into(),
+            _ => format!("Opened the {} link in the browser", self.label()),
         }
     }
 }
+
+/// The Microsoft Store app's "Downloads and updates" page (the documented
+/// `ms-windows-store:` launch scheme). Needs no product id, so it works for any Store
+/// listing; Windows opens it in the Store app, not in a browser.
+pub const STORE_UPDATES_URL: &str = "ms-windows-store://downloadsandupdates";
 
 // ---------------------------------------------------------------------------------------
 // Experimental: local MCP server (docs/mcp.md)

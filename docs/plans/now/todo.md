@@ -14,6 +14,7 @@ Release and Windows
 
 - [ ] Windows tester (Q19) ([#9](https://github.com/voidput/starorg-codex/issues/9)); the release location (Q1) is settled: the repo is public and the update check's default works ([updates](../../updates.md#release-location-spec-q1))
 - [ ] Windows tester runs [windows-test-checklist](../../windows-test-checklist.md) on a real install and files the report ([#9](https://github.com/voidput/starorg-codex/issues/9))
+- [ ] Store build asks the Microsoft Store whether an update is waiting and offers Open Microsoft Store, never GitHub ([#110](https://github.com/voidput/starorg-codex/issues/110)); compile-checked in CI only: run the Store checks of [windows-test-checklist](../../windows-test-checklist.md) on a real Store install ([updates](../../updates.md#microsoft-store-build))
 - [ ] Owner: delete the duplicate Partner Center app "StarOrgCodex" (identity `StarOrgLabs.StarOrgCodex`, never submitted). Keep "StarOrg Codex" (Store ID 9NWHZD6MLMLD, identity `StarOrgLabs.293108C0BE3BF`), which the repo variables MSIX_* / MS_STORE_* point at
 - [ ] Project board: check that closed issues (#1–#8, #10–#15) are Done and #9, #18 match their state (#16, #17 closed 2026-11-17)
 
@@ -74,9 +75,12 @@ Alert sounds (app side; the paired LAN device is a later stage) — [[specs/aler
 
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
-- [ ] Owner: answer the spec's open questions (same faction twice: read the reputation scope; title tag form; guild or company first) ([#107](https://github.com/voidput/starorg-codex/pull/107))
 - [ ] Owner: check a guild-hall contract and a rival-loss contract in game with an applied LIVE file ([#107](https://github.com/voidput/starorg-codex/pull/107))
 
 Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-discovery]] ([plain](../specs/telemetry-port-discovery.md))
 
 - [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions
+
+Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
+
+- [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and confirm the 16 affinity-only (mission-giver) titles keep their tag from the affinity ([#117](https://github.com/voidput/starorg-codex/pull/117))

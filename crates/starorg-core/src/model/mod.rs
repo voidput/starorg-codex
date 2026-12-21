@@ -24,9 +24,9 @@ pub use items::{
     Missile, SignatureDetection, Weapon, WeaponAmmo, WeaponClass,
 };
 pub use missions::{
-    Blueprint, BlueprintPool, BlueprintPoolEntry, BlueprintReward, BlueprintTier, Contract,
-    CrimeStat, ItemReward, KeySource, ReputationReward, ReputationStanding, SpawnGroup,
-    SpawnOption, SpawnRole, SpawnSlot, Wait, faction_key, is_guild_faction, rep_order,
+    AFFINITY_SCOPE, Blueprint, BlueprintPool, BlueprintPoolEntry, BlueprintReward, BlueprintTier,
+    Contract, CrimeStat, ItemReward, KeySource, RepTrack, ReputationReward, ReputationStanding,
+    SpawnGroup, SpawnOption, SpawnRole, SpawnSlot, Wait, faction_key, is_guild_faction, rep_order,
 };
 pub use obtain::{
     ItemObtain, LootHint, MinedHint, ObtainHints, QualityHint, QualityOverride, SellHint, ShopHint,
@@ -57,7 +57,9 @@ use std::collections::BTreeMap;
 ///   until its offer is generated again (`Contract::respawn`).
 /// - 10: self-repair of every component in its `stats` (`selfRepairTime` in seconds,
 ///   `selfRepairCount`, `selfRepairHealthRatio`), from `ItemResourceComponentParams.selfRepair`.
-pub const GAMEDATA_SCHEMA: u32 = 10;
+/// - 11: the scope of every contract reputation entry (`ReputationReward::scope`, from
+///   `contractResultReputationAmounts.reputationScope`): the standing and affinity tracks.
+pub const GAMEDATA_SCHEMA: u32 = 11;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

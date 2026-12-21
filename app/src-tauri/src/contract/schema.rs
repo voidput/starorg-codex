@@ -61,11 +61,13 @@ pub fn preset_profile(p: Preset) -> Profile {
         mission: MissionSettings {
             title_blueprint: true,
             title_reputation: true,
+            title_rep_factions: true,
             title_em: true,
             blueprints: true,
             item_rewards: true,
             spawns: true,
             details: true,
+            rep_affinity: true,
             bullet_tags: true,
             owned_marker: true,
             max_list: 25,

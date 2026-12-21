@@ -200,6 +200,7 @@ fn missions_joined_sample() -> MissionsView {
                 amount: 150.0,
                 on_success: true,
                 on_failure: false,
+                scope: None,
             }],
             systems: vec!["Stanton".into()],
             blueprint_rewards: vec![BlueprintReward {
