@@ -1,7 +1,7 @@
 ---
 title: Microsoft Store listing (draft)
 tags: [docs]
-updated: 2026-11-15
+updated: 2026-12-20
 ---
 
 # Microsoft Store listing (draft)
@@ -98,7 +98,9 @@ In order:
 5. `strings-detail-rejected` - a line kept as stock, with the reason
 6. `backups-foreign-restore` - another tool's file backed up and restorable
 7. `home-running` - the "game is running" guard
-8. `settings-updates-store` - Store build: "Updates come from the Microsoft Store."
+8. `settings-updates-store` - Store build, update check off: "Updates come from the Microsoft
+   Store." (`settings-updates-store-waiting` / `home-update-store`: with it on, "An update is
+   waiting in the Microsoft Store." and Open Microsoft Store)
 9. `bp-live-owned` (`app/scripts/render-blueprints.cjs`, output `.tmp/renders/blueprints/`) -
    the blueprint finder with owners
 10. `enhancements-colours` (`render-screens.cjs`) - [Owned] / [Missing] markers and their colours

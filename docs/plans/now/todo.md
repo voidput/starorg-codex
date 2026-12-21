@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-11-29
+updated: 2026-12-20
 ---
 
 # Now
@@ -14,6 +14,7 @@ Release and Windows
 
 - [ ] Windows tester (Q19) ([#9](https://github.com/voidput/starorg-codex/issues/9)); the release location (Q1) is settled: the repo is public and the update check's default works ([updates](../../updates.md#release-location-spec-q1))
 - [ ] Windows tester runs [windows-test-checklist](../../windows-test-checklist.md) on a real install and files the report ([#9](https://github.com/voidput/starorg-codex/issues/9))
+- [ ] Store build asks the Microsoft Store whether an update is waiting and offers Open Microsoft Store, never GitHub ([#110](https://github.com/voidput/starorg-codex/issues/110)); compile-checked in CI only: run the Store checks of [windows-test-checklist](../../windows-test-checklist.md) on a real Store install ([updates](../../updates.md#microsoft-store-build))
 - [ ] Owner: delete the duplicate Partner Center app "StarOrgCodex" (identity `StarOrgLabs.StarOrgCodex`, never submitted). Keep "StarOrg Codex" (Store ID 9NWHZD6MLMLD, identity `StarOrgLabs.293108C0BE3BF`), which the repo variables MSIX_* / MS_STORE_* point at
 - [ ] Project board: check that closed issues (#1–#8, #10–#15) are Done and #9, #18 match their state (#16, #17 closed 2026-11-17)
 

@@ -1,7 +1,7 @@
 ---
 title: "Updates: check, install, signing"
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Updates: check, install, signing
@@ -71,13 +71,39 @@ and 12 (release, updater); this note is the as-built reference and the owner's c
 | deb, rpm | Download only: "update it with your package manager or from the release page" ([linux](linux.md)) |
 | Windows portable zip, built from source, CLI | Download only |
 | Any build whose `updater-public-key.txt` is still the placeholder | Download only |
-| Microsoft Store build (feature `store`) | Store only: no check, no banner, no install; Settings says "Updates come from the Microsoft Store." ([windows](windows.md)) |
+| Microsoft Store build (feature `store`) | Store only: never asks GitHub, never installs; asks the Microsoft Store whether an update is waiting ([below](#microsoft-store-build), [windows](windows.md)) |
 
 The bundle type is the one Tauri stamps into the binary at bundling. The manifest used is the
 checked release's own `https://github.com/<repo>/releases/download/<tag>/latest.json`, and the
 install is refused if it names another version, or if the package's signature does not name that
 same version (`requireSignedVersion` in `tauri.conf.json`), so an older signed package cannot be
 passed off as a newer one.
+
+## Microsoft Store build
+
+The Store build (Cargo feature `store`) never asks GitHub and never installs anything: the
+Store downloads and installs its updates. Why not GitHub: a GitHub release is usually out
+before Store certification ends, so it would announce an update the Store cannot deliver yet.
+
+- **Same switch and cadence** as the direct download: Settings -> Online and privacy -> Check
+  for updates (off by default, also asked in the setup wizard), at most once per 24 h at start,
+  plus **Check now**, plus once right after the app version changed (an old "waiting" is not
+  carried over an update). No pre-releases, repository or skip.
+- **What it asks:** Windows' Store API for packaged apps, `StoreContext.
+  GetAppAndOptionalStorePackageUpdatesAsync` (`app/src-tauri/src/update/store_probe.rs`,
+  `cfg(all(windows, feature = "store"))`). It only lists waiting package updates; the app never
+  calls the download or install methods and requests no Windows dialog. As Microsoft requires
+  for packaged desktop apps, the `StoreContext` is given the main window
+  (`IInitializeWithWindow`) first. What Windows and the Store send for the question is up to
+  them; the app adds nothing. Windows itself limits real checks to one per 30 minutes and ten
+  per day (beyond that it returns the last known answer).
+- **Answers:** waiting = banner and Settings line "An update is waiting in the Microsoft
+  Store." with **Open Microsoft Store** (`ms-windows-store://downloadsandupdates`, an allowlisted
+  `open_link` target like the footer links); none = "Up to date (Microsoft Store)."; could not
+  tell (no package identity, i.e. a `--features store` binary run unpackaged; offline; Store
+  missing or broken; no answer within 30 s) = the plain note "Updates come from the Microsoft
+  Store.", never an error. The Store reports no version number and the app shows none.
+- State: the same `app-update.json`, plus the app version the Store answer was for.
 
 ## Signing setup (owner, once)
 
@@ -118,8 +144,14 @@ checked repo. A fork or mirror works by setting **Release repository** to its `o
   allowlist, file state. `--test real_backend update_check` runs the real backend against a
   scripted GitHub. No test touches the network; `cargo test -p starorg-net -- --ignored` has one
   real request against a public repo.
-- Contract samples include `update_status`, `check_for_updates` and `check_for_updates_failed`
-  (Rust mock, fixed version 0.1.0 and clock). `npm test` checks the banner rules over them.
-- Renders: browser mock with `?update=available|failed|skipped|store` (`&notes=1` opens What's new).
-- Store flavour: `cargo test -p starorg-codex-app --features store --lib update` (CI runs it):
-  `store_builds_never_request_or_install` checks no request and no updater call.
+- Contract samples include `update_status`, `check_for_updates`, `check_for_updates_failed`
+  and `check_for_updates_store` (Rust mock, fixed version 0.1.0 and clock). `npm test` checks
+  the banner and Store wording over them.
+- Renders: browser mock with `?update=available|failed|skipped|store|store-waiting|store-current|store-unknown`
+  (`&notes=1` opens What's new).
+- Store build: the `store_*` tests in `update::tests` run everywhere over a fake Store (the
+  three answers, the switch and 24 h cadence, never a GitHub request or an install, a stale
+  "waiting" dropped after an update, no window = could not tell). CI's "Store flavour" step on
+  windows-latest compiles and lints the real Windows call (`--features store`) and runs
+  `cargo test --features store --lib update`. The real Store answer can only be checked by hand
+  on a Store install ([windows-test-checklist](windows-test-checklist.md)).
