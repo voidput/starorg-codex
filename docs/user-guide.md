@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # User guide
@@ -1300,8 +1300,8 @@ ended. Arena Commander matches and seat time are not counted yet.
 
 ### Telemetry display (second screen)
 
-**Open telemetry display** (on the Live telemetry page, beside Start and Stop) opens a second,
-borderless window made for a touch strip such as the Corsair Xeneon Edge (2560x720, or 720x2560
+**Open telemetry display** (on the Live telemetry page, beside Start and Stop) opens a second
+window made for a touch strip such as the Corsair Xeneon Edge (2560x720, or 720x2560
 upright); it works on any screen. **Close telemetry display** on the same page, or **Close** in
 the window, closes it. It is never opened on its own at app start.
 
@@ -1321,16 +1321,22 @@ the window, closes it. It is never opened on its own at app start.
   window.
 - **Touch.** Every button is at least 44 px with 8 px between them; nothing needs a mouse
   hover; a long press selects nothing and opens no menu; pages scroll with a finger.
-- **Moving it.** Drag the handle at the left of its bar (mouse or touch), then tap
-  **Fullscreen**; **Exit fullscreen**, Esc or F11 leave it again (F11 also enters it). On
-  Wayland see [Linux](linux.md#troubleshooting).
+- **Windowed, Borderless or Fullscreen.** Pick one in its bar, or in Settings > Advanced >
+  Experimental > Live telemetry > **Telemetry display window**. **Windowed** has the usual
+  title bar and edges: move and resize it like any window. **Borderless** has no frame, for a
+  touch panel: drag the handle at the left of its bar (mouse or touch) to move it, and drag
+  its outer edges or corners with the mouse to resize it (a touch there does nothing).
+  **Fullscreen** covers the screen; Esc or F11 go back to the frame you had (F11 also enters
+  it). The first time it opens windowed, so you can size it first; if you used the display
+  before, it stays borderless. On Wayland, switching between Windowed and Borderless opens
+  the window again at its size (a blink). See [Linux](linux.md#troubleshooting).
 - **Size.** Text scales with the window's short side (1.5 times at 720 px tall), so a 2560x720
   panel reads like a desktop window at arm's length. Settings > Interface size does not apply
   to it. It follows the app's theme, accent and reduced motion.
-- **Remembered.** Its size, place, fullscreen and last page are kept for next time. Fullscreen
+- **Remembered.** Its size, place, mode and last page are kept for next time. Fullscreen
   comes back only on the same screen it was on, and only when the app can tell that screen
   apart (not on Wayland, and on Linux not when two screens are the same model); otherwise it
-  opens windowed, centred. The first time it opens at 1920x540 (smaller on a small screen).
+  opens in its frame, centred. The first time it opens at 1920x540 (smaller on a small screen).
 
 ### Share with a relay
 

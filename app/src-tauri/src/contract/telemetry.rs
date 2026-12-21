@@ -1690,6 +1690,16 @@ pub async fn telemetry_display_status<R: tauri::Runtime>(
     Ok(crate::display::status(&app))
 }
 
+/// Windowed, borderless or fullscreen, for the open display (its bar, or Settings in the main
+/// window); closed, nothing (`crate::display::set_mode`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_mode<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    req: crate::display::DisplayModeRequest,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::set_mode(&app, req.mode, &req.saved))
+}
+
 /// Command names, in handler order (the TS client's `TELEMETRY_COMMANDS` matches).
 pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_status",
@@ -1731,4 +1741,5 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_display_open",
     "telemetry_display_close",
     "telemetry_display_status",
+    "telemetry_display_mode",
 ];

@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Now
@@ -61,6 +61,7 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md))
 
 - [ ] Second window for the Corsair Xeneon Edge, opened from the Live telemetry page ([#104](https://github.com/voidput/starorg-codex/issues/104)); owner: check it on the real panel (touch, fullscreen, Wayland placement)
+- [ ] Windowed / Borderless / Fullscreen modes and borderless resize edges (owner ask 2026-12-21); owner: switch modes on KDE Wayland (reopen) and Windows (live), resize a borderless window from its edges with the mouse
 
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 

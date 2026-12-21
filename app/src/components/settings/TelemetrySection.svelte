@@ -44,6 +44,7 @@
   import { cn } from '@/lib/utils';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
+  import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
 
   let introMore = $state(false);
   let stepsOpen = $state(false);
@@ -315,6 +316,7 @@
             {/snippet}
           </SwitchRow>
         </div>
+        <DisplayModeSetting />
         {#if relay.available}
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="tele-relay" data-setting-row>
             <div class="grid min-w-48 flex-1 gap-0.5">

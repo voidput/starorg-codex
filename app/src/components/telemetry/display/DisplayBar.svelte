@@ -2,21 +2,24 @@
   /**
    * The telemetry display's bar (docs/plans/specs/telemetry-display-window.md): one row on a wide
    * window, two when upright. Left to right:
-   * - the drag handle (the borderless window has no title bar): grip, title, link state, channel,
-   *   the "Now" word and the short place. A press moves the window (`startDragging`, also for a
-   *   touch); while fullscreen it does nothing and says so;
+   * - the title, link state, channel, the "Now" word and the short place. Borderless (no title
+   *   bar) it is the drag handle: a press moves the window (`startDragging`, also for a touch).
+   *   Windowed the OS title bar moves it; fullscreen nothing does, and it says so;
    * - the page tabs (WAI-ARIA tabs: Left, Right, Home, End move and select);
-   * - Mute for alert sounds (only with "In app + sound"), Fullscreen / Exit fullscreen, and Close.
+   * - Mute for alert sounds (only with "In app + sound"), the mode (Windowed, Borderless,
+   *   Fullscreen: a radio group, Left and Right move and pick), and Close (not windowed: the
+   *   title bar has one).
    * Every control has an icon and a text label; nothing depends on hover.
    */
+  import AppWindow from '@lucide/svelte/icons/app-window';
+  import Frame from '@lucide/svelte/icons/frame';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import Maximize from '@lucide/svelte/icons/maximize';
-  import Minimize from '@lucide/svelte/icons/minimize';
   import X from '@lucide/svelte/icons/x';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
   import type { StatusTone } from '@/lib/format';
-  import { DISPLAY_PAGES, DISPLAY_PAGE_LABELS, stepPage, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_MODES, DISPLAY_MODE_LABELS, DISPLAY_PAGES, DISPLAY_PAGE_LABELS, barFor, stepPage, type DisplayMode, type DisplayPage } from '@/lib/display';
   import { cn } from '@/lib/utils';
 
   let {
@@ -25,9 +28,9 @@
     channel,
     now,
     place,
-    fullscreen,
+    mode,
     onpage,
-    onfullscreen,
+    onmode,
     onclose,
     ondrag,
   }: {
@@ -39,14 +42,31 @@
     now: string | null;
     /** The short place (the last two parts of the frame's place, or Game.log's). */
     place: string | null;
-    fullscreen: boolean;
+    mode: DisplayMode;
     onpage: (p: DisplayPage) => void;
-    onfullscreen: () => void;
+    onmode: (m: DisplayMode) => void;
     onclose: () => void;
     ondrag: () => void;
   } = $props();
 
   let list = $state<HTMLDivElement | null>(null);
+  let modes = $state<HTMLDivElement | null>(null);
+  const shows = $derived(barFor(mode));
+  const MODE_ICONS = { windowed: AppWindow, borderless: Frame, fullscreen: Maximize } as const;
+
+  function pickMode(m: DisplayMode) {
+    if (m !== mode) onmode(m);
+    modes?.querySelector<HTMLButtonElement>(`#td-mode-${m}`)?.focus();
+  }
+
+  /** Left and Right move through the modes and pick (WAI-ARIA radio group). */
+  function onModeKey(e: KeyboardEvent) {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = DISPLAY_MODES.indexOf(mode);
+    pickMode(DISPLAY_MODES[(i + step + DISPLAY_MODES.length) % DISPLAY_MODES.length]!);
+  }
 
   function go(p: DisplayPage) {
     onpage(p);
@@ -60,28 +80,37 @@
     go(next);
   }
 
-  /** A press on the handle moves the window (mouse, pen or touch); not while fullscreen. */
+  /** A press on the handle moves the borderless window (mouse, pen or touch); windowed the title bar does, fullscreen nothing. */
   function onDown(e: PointerEvent) {
-    if (fullscreen || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!shows.drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
     ondrag();
   }
+
+  const handleLabel = $derived(
+    mode === 'fullscreen'
+      ? 'Telemetry display (fullscreen: pick Windowed or Borderless to move the window)'
+      : mode === 'windowed'
+        ? 'Telemetry display (move the window by its title bar)'
+        : 'Telemetry display: press and drag here to move the window',
+  );
 </script>
 
 <header class="td-bar @container/bar bg-card/80 flex flex-wrap items-center gap-2 border-b px-2 py-1.5">
   <div
-    class={cn('td-handle flex min-h-11 min-w-0 flex-1 basis-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 @min-[1100px]/bar:basis-0 @min-[1100px]/bar:flex-nowrap', fullscreen ? 'cursor-default' : 'cursor-grab active:cursor-grabbing')}
-    data-tauri-drag-region={fullscreen ? undefined : ''}
+    class={cn('td-handle flex min-h-11 min-w-0 flex-1 basis-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg px-2 @min-[1100px]/bar:basis-0 @min-[1100px]/bar:flex-nowrap', shows.drag ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')}
+    data-tauri-drag-region={shows.drag ? '' : undefined}
+    data-mode={mode}
     onpointerdown={onDown}
     role="group"
-    aria-label={fullscreen ? 'Telemetry display (fullscreen: exit fullscreen to move the window)' : 'Telemetry display: press and drag here to move the window'}
+    aria-label={handleLabel}
   >
-    <GripVertical class={cn('size-5 shrink-0', fullscreen ? 'text-muted-foreground/40' : 'text-muted-foreground')} aria-hidden="true" />
+    {#if mode !== 'windowed'}<GripVertical class={cn('size-5 shrink-0', shows.drag ? 'text-muted-foreground' : 'text-muted-foreground/40')} aria-hidden="true" />{/if}
     <span class="font-display shrink-0 text-[14px] font-semibold tracking-wide">Telemetry</span>
     {#if link}<ToneBadge tone={link.tone} label={link.label} />{/if}
     {#if channel}<span class="shrink-0 text-[13px]"><span class="text-muted-foreground">Channel</span> <span class="font-medium">{channel}</span></span>{/if}
     {#if now}<span class="shrink-0 text-[13px]"><span class="text-muted-foreground">Now:</span> <span class="font-medium">{now}</span></span>{/if}
     {#if place}<span class="text-muted-foreground min-w-0 truncate text-[13px]">{place}</span>{/if}
-    {#if !fullscreen}<span class="text-muted-foreground ml-auto hidden shrink-0 text-[12px] @min-[1100px]/bar:inline">Drag here to move</span>{/if}
+    {#if shows.drag}<span class="text-muted-foreground ml-auto hidden shrink-0 text-[12px] @min-[1100px]/bar:inline">Drag here to move</span>{/if}
   </div>
 
   <div bind:this={list} role="tablist" aria-label="Pages" tabindex="-1" class="flex flex-1 items-center gap-2 @min-[1100px]/bar:flex-none" onkeydown={onKey}>
@@ -102,13 +131,29 @@
     {/each}
   </div>
 
-  <div class="ml-auto flex items-center gap-2">
+  <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
     <SoundMuteButton touch />
-    <button type="button" class="focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2" onclick={onfullscreen}>
-      {#if fullscreen}<Minimize class="size-5" aria-hidden="true" /> Exit fullscreen{:else}<Maximize class="size-5" aria-hidden="true" /> Fullscreen{/if}
-    </button>
-    <button type="button" class="focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2" onclick={onclose}>
-      <X class="size-5" aria-hidden="true" /> Close
-    </button>
+    <div bind:this={modes} role="radiogroup" aria-label="Window mode" tabindex="-1" class="td-modes flex items-center gap-2" onkeydown={onModeKey}>
+      {#each DISPLAY_MODES as m (m)}
+        {@const Icon = MODE_ICONS[m]}
+        <button
+          id="td-mode-{m}"
+          type="button"
+          role="radio"
+          aria-checked={mode === m}
+          tabindex={mode === m ? 0 : -1}
+          class={cn(
+            'focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2 @max-[560px]/bar:gap-1.5 @max-[560px]/bar:px-2 @max-[560px]/bar:text-[13px]',
+            mode === m ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-muted-foreground bg-transparent',
+          )}
+          onclick={() => pickMode(m)}><Icon class="size-5" aria-hidden="true" /> {DISPLAY_MODE_LABELS[m]}</button
+        >
+      {/each}
+    </div>
+    {#if shows.close}
+      <button type="button" class="focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2 @max-[560px]/bar:gap-1.5 @max-[560px]/bar:px-2 @max-[560px]/bar:text-[13px]" onclick={onclose}>
+        <X class="size-5" aria-hidden="true" /> Close
+      </button>
+    {/if}
   </div>
 </header>
