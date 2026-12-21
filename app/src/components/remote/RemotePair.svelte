@@ -129,8 +129,9 @@
         </button>
       </form>
       <p class="text-muted-foreground text-[13px]">
-        The connection to your PC is not encrypted. Every request is signed, so nobody else on the network can use it, but they could see the values on the way.
+        Scanning the QR code on the PC is safer than typing the code. The connection to your PC is not encrypted. Every request is signed, so nobody else on the network can use it, but they could see the values on the way.
       </p>
     {/if}
+    <p class="text-muted-foreground text-[12px]">StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies.</p>
   </div>
 </main>
