@@ -117,7 +117,18 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
                 request: l.request.clone(),
             }),
         ),
+        ("lan_pair_qr", json!(fake_qr(&l))),
+        ("lan_pair_qr_closed", json!(b.lan_pair_qr().unwrap())),
     ]
+}
+
+/// The QR code of the hand-built status's window (its fixed fake URL, never a real secret).
+fn fake_qr(l: &LanStatus) -> LanPairQr {
+    let p = l.pairing.as_ref().expect("the sample has a window open");
+    LanPairQr {
+        svg: crate::lan::qr::svg(&p.url).expect("the fake URL encodes"),
+        expires_ms: p.expires_ms,
+    }
 }
 
 /// Every shipped build is one without the `lan` feature.
@@ -146,6 +157,7 @@ fn not_available_on_the_mock() {
     assert_eq!(e.code, super::types::ErrorCode::NotImplemented);
     assert_eq!(e.message, crate::lan::NOT_AVAILABLE);
     assert!(b.lan_pair_begin().is_err());
+    assert_eq!(b.lan_pair_qr().unwrap(), None, "no window, no code");
     assert!(b.lan_devices_clear().is_err());
     assert!(
         b.lan_device_remove(LanDeviceRef {
@@ -318,6 +330,8 @@ fn lan_over_ipc_without_lan_view() {
     assert_eq!(v["available"], json!(false));
     let e = super::tests::ipc_on(off(), "lan_pair_begin", json!({})).unwrap_err();
     assert_eq!(e["code"], json!("not-implemented"));
+    let v = super::tests::ipc_on(off(), "lan_pair_qr", json!({})).unwrap();
+    assert_eq!(v, Value::Null);
     let e = super::tests::ipc_on(
         off(),
         "lan_configure",
@@ -333,6 +347,30 @@ fn no_pairing_secret_in_a_debug_dump() {
     let dump = format!("{l:?}");
     assert!(!dump.contains("#q="), "{dump}");
     assert!(!dump.contains("2345-6789"), "{dump}");
+    let dump = format!("{:?}", fake_qr(&l));
+    assert!(!dump.contains("svg") && !dump.contains("path"), "{dump}");
+}
+
+/// The window shows the QR code as an `<img>` data URL: the main window's CSP allows `data:`
+/// images and nothing more than before; the card never inserts it as markup.
+#[test]
+fn the_main_window_csp_allows_data_images_only() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let conf: Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join("tauri.conf.json")).unwrap())
+            .unwrap();
+    let csp = &conf["app"]["security"]["csp"];
+    assert_eq!(csp["img-src"], json!("'self' data:"));
+    assert_eq!(csp["default-src"], json!("'self'"));
+    assert_eq!(csp["script-src"], json!("'self'"));
+    let card =
+        std::fs::read_to_string(root.join("../src/components/settings/LanDevSection.svelte"))
+            .unwrap();
+    assert!(
+        !card.contains("{@html"),
+        "the QR code is an <img>, not markup"
+    );
+    assert!(card.contains("lanQrSrc("));
 }
 
 #[test]

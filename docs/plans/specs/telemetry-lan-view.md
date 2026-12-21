@@ -260,7 +260,20 @@ interpretation for the owner to weigh.
    every 10 s) and a "Removed on the PC" screen; only static imports are served; tests drive a
    frame through the telemetry host's own delivery and check the frame cap and a port in use.
 4. Partly started: the address is automatic (the default route's private address, above),
-   typed only on request. Not started: a list of every interface to pick from, QR code, device list UI, Live-page chip, rail text, firewall
-   texts, turning the `lan` feature on (needs the owner's yes and two small dependencies).
+   typed only on request.
+   **QR code: done.** `lan_pair_qr` answers the open window's `#q=` URL as an SVG drawn in Rust
+   (`src/lan/qr.rs`, the `qrcode` crate, MIT OR Apache-2.0, default features off, SVG only, an
+   optional dependency of the app crate behind the `lan` feature; a dev-dependency for tests),
+   error correction M, a quiet zone of 4 modules, black on white in both themes; `null` while
+   no window is open. The developer card shows it at 200 px in a white padded box as an
+   `<img>` data URL (never markup; the main window's CSP gained `img-src data:` for it), the
+   URL text below it, and asks again for each new window; it goes when the window closes,
+   expires, is cancelled or used. The secret is never logged, never in Activity, and `Debug`
+   leaves it out; the samples use the fixed fake URL. Tests read the SVG back to the URL with a
+   small reader (format bits, mask, zigzag, blocks, segments), and check a new window gives a
+   new code and none without a window.
+   Not started: a list of every interface to pick from, device list UI, Live-page chip, rail
+   text, firewall texts, turning the `lan` feature on (needs the owner's yes; of the two small
+   dependencies it needed, `qrcode` is now in, behind the feature).
 5. Not started: actions opt-in.
 6. Not started: user docs and real-device checks.

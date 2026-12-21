@@ -4,13 +4,15 @@
    * `lan_status` says `available`, which no shipped build does (the app's `lan` cargo feature):
    * users never see it. For a build with the feature: the switch, the address (automatic: the
    * app finds this PC's; or a typed one, cleared by "Use automatic") and port, a pairing
-   * window shown as text (the address with its secret and the typed code; the QR code is
-   * stage 4), the Accept / Decline of a device asking to pair, and the paired devices.
+   * window (its QR code, drawn in Rust and shown as an `<img>` data URL, black on white in
+   * either theme; the address with its secret and the typed code as text), the Accept /
+   * Decline of a device asking to pair, and the paired devices.
    */
   import { Input } from '@/components/ui/input';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import { lanApi, type LanStatus } from '@/lib/contract/lan';
+  import { lanQrSrc } from '@/lib/lanQr';
   import { lanAddressLabel, lanAddressText } from '@/lib/lanAddress';
 
   let st = $state<LanStatus | null>(null);
@@ -53,6 +55,27 @@
     };
   });
 
+  // The open window's QR code, asked for once per window (a new window: a new secret, a new
+  // code). Kept with the URL it was drawn for, so a closed or replaced window never shows an
+  // old one.
+  const pairUrl = $derived(st?.pairing?.url ?? null);
+  let qr = $state<{ url: string; src: string } | null>(null);
+  $effect(() => {
+    const url = pairUrl;
+    qr = null;
+    if (!url) return;
+    let stale = false;
+    lanApi
+      .pairQr()
+      .then((q) => {
+        if (!stale && q) qr = { url, src: lanQrSrc(q) };
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
+
   const save = (enabled: boolean) => run(lanApi.configure({ enabled, bind: bind.trim() || null, port: Number(port) }));
   function useAutomatic(enabled: boolean) {
     bind = '';
@@ -80,7 +103,14 @@
     {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
     {#if s.pairing}
       <div class="bg-muted/40 grid gap-1 rounded-md p-2 text-[13px]">
-        <p>Open on the device: <span class="mono break-all select-all">{s.pairing.url}</span></p>
+        {#if qr && qr.url === s.pairing.url}
+          <div class="w-fit rounded-md bg-white p-2">
+            <img src={qr.src} width="200" height="200" class="block size-[200px]" alt="QR code for pairing; scan with the device camera" aria-label="QR code for pairing; scan with the device camera" />
+          </div>
+          <p>Scan it with the device's camera, or open on the device: <span class="mono break-all select-all">{s.pairing.url}</span></p>
+        {:else}
+          <p>Open on the device: <span class="mono break-all select-all">{s.pairing.url}</span></p>
+        {/if}
         <p>Or open <span class="mono">{s.pairing.plain_url}</span> and type <span class="mono font-semibold">{s.pairing.code}</span></p>
         <button type="button" class="h-8 w-fit rounded-md border px-3" onclick={() => void run(lanApi.pairCancel())}>Cancel</button>
       </div>

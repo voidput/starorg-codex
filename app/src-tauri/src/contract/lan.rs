@@ -136,6 +136,27 @@ impl std::fmt::Debug for LanPairing {
     }
 }
 
+/// `lan_pair_qr`: the open pairing window's URL ([`LanPairing::url`]) as a QR code, for the
+/// PC's card. Drawn in Rust from our own data (`crate::lan::qr`): an SVG document, error
+/// correction M, a quiet zone of 4 modules, black on white. The window shows it as an
+/// `<img>` data URL, never as markup. It carries the pairing secret (as modules): never
+/// logged, gone with the window.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LanPairQr {
+    /// `<svg ...>...</svg>`.
+    pub svg: String,
+    /// The window's `expires_ms` (which window this code is for).
+    pub expires_ms: u64,
+}
+
+impl std::fmt::Debug for LanPairQr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LanPairQr")
+            .field("expires_ms", &self.expires_ms)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A device asks to pair: the PC's Accept / Decline dialog.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LanPairRequest {
@@ -341,6 +362,13 @@ pub trait LanBackend {
         self.lan_status()
     }
 
+    /// The QR code of the pairing window open now; `null` when none is open (or this build has
+    /// no LAN view). A new window has a new secret, so a new code: the card asks again for
+    /// each window.
+    fn lan_pair_qr(&self) -> CmdResult<Option<LanPairQr>> {
+        Ok(self.lan_host().pair_qr())
+    }
+
     fn lan_pair_cancel(&self) -> CmdResult<LanStatus> {
         self.lan_host().pair_cancel();
         self.lan_status()
@@ -397,6 +425,7 @@ lan_commands! {
     lan_status() -> LanStatus;
     lan_configure(req: LanConfigureRequest) -> LanStatus;
     lan_pair_begin() -> LanStatus;
+    lan_pair_qr() -> Option<LanPairQr>;
     lan_pair_cancel() -> LanStatus;
     lan_pair_decide(req: LanDecideRequest) -> LanStatus;
     lan_device_update(req: LanDeviceUpdate) -> LanStatus;
@@ -409,6 +438,7 @@ pub const LAN_COMMAND_NAMES: &[&str] = &[
     "lan_status",
     "lan_configure",
     "lan_pair_begin",
+    "lan_pair_qr",
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",

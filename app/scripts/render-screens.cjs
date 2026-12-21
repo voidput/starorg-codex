@@ -231,6 +231,17 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
     });
   }, '&telemetry=gamelog&alerts=sound'],
+  // LAN view's developer card (docs/plans/specs/telemetry-lan-view.md) with a pairing window
+  // open: the QR code (black on white in both themes) above the URL text. `?lan=pairing` only.
+  ['settings-lan-pairing', 'settings', async (p) => {
+    await p.locator('[data-cat="advanced"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await card.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&lan=pairing'],
   ['settings-diagnostics', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
     await p.getByRole('button', { name: 'Run doctor' }).click();
