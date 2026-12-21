@@ -138,18 +138,20 @@ data** button. A dataset that could not be read is named there and in Activity.
     `title_rep_factions` under `[enhance.mission]` in `profile.toml`): when a title's contracts
     pay two factions different amounts, the `[N Rep]` tag shows both, guild first:
     `[250 / 425 Rep]`, each with its own range over the variants (`[100–250 / 100–425 Rep]`).
-    Equal amounts read as one (`[50 Rep]`), losses never go in the title, and with more than two
-    factions, or when the title would get longer than 80 characters (the game shows the title
-    on one line), the tag shows the largest gain. Off: always the largest gain.
+    Equal amounts read as one (`[50 Rep]`), losses never go in the title, and with three or more
+    paying factions (whatever their amounts), or when the title would get longer than 80
+    characters (the game shows the title on one line), the tag shows the largest gain. Off:
+    always the largest gain.
   - **Affinity** (switch under Enhancements › Mission descriptions, on by default;
     `rep_affinity`): many contracts pay a faction in two reputation tracks, its standing and
     its *affinity* (the game data's `Affinity` reputation scope). On, the affinity gets its own
     line under the faction's reputation line, with the same per-variant handling:
     `Reputation (<company>): 400` then `Affinity (<company>): 100`; the reputation line and the
-    title tag then count the standing only, so a contract that pays a faction only affinity
-    shows only the `Affinity` line and no `[N Rep]` tag for it. Off: one line per faction with
-    its first entry in the game data, whatever the track, as before. What affinity does in play
-    is not verified.
+    title tag then count the standing only, and a faction paid only affinity gets only the
+    `Affinity` line. A contract that gains no standing at all (some mission-giver contracts)
+    keeps its `[N Rep]` tag from its affinity, the same tag as with the switch off. Off: one
+    line per faction with its first entry in the game data, whatever the track, as before. What
+    affinity does in play is not verified.
   - `Systems: Stanton, Pyro, Nyx` lists the systems when the contracts with this description are
     offered in more than one (a single contract offered in two systems gets it too). A shared
     description also gets `Shared text: shown on 9 contracts (Very Easy, Easy, Medium)`, so you

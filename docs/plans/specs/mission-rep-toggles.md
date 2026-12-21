@@ -17,7 +17,9 @@ second reputation entry many contracts have for the same faction. Both became se
   Recommended preset (and in Everything; Minimal keeps the shared mission settings, with
   contracts off).
 - The title tag counts the faction's standing scope only, never affinity (the recommended
-  answer, taken with the setting below on).
+  answer, taken with the setting below on). That question was about contracts that pay a
+  faction in both scopes; for a contract with no standing gain at all see Setting B (review
+  of #117, 2026-12-20: it keeps its tag from the affinity, open for the owner to overrule).
 - Guild before company stays (the order of [[mission-rep-all-factions]]).
 
 ## What the data shows (LIVE 5.0.205, cached local extraction, read only)
@@ -56,8 +58,9 @@ its scope.
   (`[100–250 / 100–425 Rep]`), counting only the contracts that pay it.
 - Equal amounts (or ranges) collapse to one (`[50 Rep]`). One paying faction: the tag of
   before, byte for byte. Losses never go in the title.
-- 3 or more paying factions (`TITLE_REP_FACTIONS_MAX` = 2): the largest gain, the form of
-  before. None on LIVE today; listing two of three would hide one.
+- 3 or more paying factions (`TITLE_REP_FACTIONS_MAX` = 2), counted by faction whatever their
+  amounts: the largest gain, the form of before. None on LIVE today; listing two of three
+  would hide one, and listing amounts without names would not say whose they are.
 - Length: the game cuts the title header to one line. A title the per-faction tag would make
   longer than `TITLE_SPLIT_MAX_CHARS` = 80 visible characters (EM tags not counted, a
   `~mission(...)` token as written) keeps the largest. On LIVE this applies to 5 of 126 titles
@@ -76,10 +79,14 @@ its scope.
   paid only in affinity gets only the `Affinity` line. A loss reads `Affinity loss (Faction):`.
   A single faction without a game name keeps the plain labels (`Reputation:`, `Affinity:`).
 - The word is the stock name of the scope ("Affinity").
-- The title tag (with A on or off) counts the standing scope only. Consequence: 16 titles on
-  LIVE whose contracts pay only affinity lose their `[N Rep]` tag (one was `[3,200 Rep]`), and
-  8 change value (`[25–100 Rep]` becomes `[25 Rep]` where the
-  range mixed both tracks).
+- The title tag (with A on or off) counts each contract's standing scope only. A contract
+  that gains no standing at all counts its affinity instead (`title_track`): 16 LIVE titles
+  are mission-giver contracts paid only in affinity (the scope's `displayName` key is
+  `RepScope_MissionGiver_Default_Name`), up to `[3,200 Rep]`, and counting standing only
+  would leave them without a tag in the default preset. Their tag is the one of before.
+  Consequence on LIVE: 3 titles change value, where a contract paid both tracks and the
+  range had mixed them (`[25–100 Rep]` becomes `[25 Rep]`, `[100–400 Rep]` becomes
+  `[400 Rep]`; one `[50 Rep]` becomes `[25–50 Rep]`); no title loses its tag.
 - Failure lines count every entry either way (no affinity entry on failure in LIVE).
 - Off: one line per faction with its first entry, whatever the scope, as before.
 
@@ -104,9 +111,9 @@ its scope.
 
 | Preset, A / B | strings changed | titles | descriptions | dropped |
 | --- | --- | --- | --- | --- |
-| Recommended on / on (default) | 267 | 142 | 125 | 0 |
+| Recommended on / on (default) | 246 | 121 | 125 | 0 |
 | Recommended on / off | 121 | 121 | 0 | 0 |
-| Recommended off / on | 149 | 24 | 125 | 0 |
+| Recommended off / on | 128 | 3 | 125 | 0 |
 | Recommended off / off | 0 (byte-identical) | | | 0 |
 | Everything | same as Recommended | | | 0 |
 | Minimal (contracts off) | 0 in every combination | | | 0 |
@@ -114,6 +121,7 @@ its scope.
 - Every changed title differs only in its `[... Rep]` tag; every changed description only in
   its `Reputation` / `Affinity` lines (125 gain one `Affinity` line; 20 of them have it in place
   of the `Reputation` line). EM tags balanced and `~mission()` tokens unchanged in every
-  changed string. Mission title edits 800 → 784 with B on (the 16 above), descriptions 988.
+  changed string. Mission title edits 800 and descriptions 988 in every combination: no title
+  loses its tag (re-measured after the #117 review fixes).
 - Longest changed title 71 visible characters (88 without the cap); longest changed
   description 1,954 characters, longest mission description overall 3,123 (unchanged).
