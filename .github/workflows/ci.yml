@@ -76,8 +76,10 @@ jobs:
         run: |
           cargo clippy --all-targets --locked --features lan -- -D warnings
           cargo test --locked --features lan --lib lan
-      # Microsoft Store flavour (docs/windows.md): no release check, no updater, "Updates come
-      # from the Microsoft Store". Built by release.yml's store job for the .msix.
+      # Microsoft Store flavour (docs/windows.md): never asks GitHub, no updater; with "Check for
+      # updates" on it asks the Microsoft Store through Windows. On windows-latest this compiles
+      # and lints the cfg(all(windows, feature = "store")) Store query (src/update/store_probe.rs).
+      # Built by release.yml's store job for the .msix.
       - name: Store flavour
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri

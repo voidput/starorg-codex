@@ -105,6 +105,7 @@ interface Samples {
   update_status: T.UpdateStatus;
   check_for_updates: T.UpdateStatus;
   check_for_updates_failed: T.UpdateStatus;
+  check_for_updates_store: T.UpdateStatus;
   dev_status: T.DevStatus;
   dev_open: T.DevStatus;
   dev_types: T.TypeCount[];

@@ -1524,7 +1524,10 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   report minimizing, and then *Minimize to tray* leaves the window in the taskbar.
 - **Online and privacy:** every switch is off by default: *Check for updates* ([updates](updates.md)),
   *Connect StarOrg Tools*, *Download UEX market prices*. With them and *Game -> Download
-  prebuilt game data* off the app makes no network request.
+  prebuilt game data* off the app makes no network request. In the Microsoft Store version
+  *Check for updates* never asks GitHub: it asks the Microsoft Store, through Windows, whether an
+  update is waiting, and then shows "An update is waiting in the Microsoft Store." with **Open
+  Microsoft Store**; the Store installs it ([updates](updates.md#microsoft-store-build)).
 - **Game -> Download prebuilt game data from voidput/sc-gamedata-dumps when it matches your
   game build** (on by default): see [Reading game data](#reading-game-data).
 - **Download UEX market prices:** **Fetch now** downloads where items are sold and what
