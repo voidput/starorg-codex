@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shardShort, snapshotFromRaw, statusHero } from '../src/lib/telemetry.ts';
-import { perfItems, perfMissingNote } from '../src/lib/session.ts';
+import { perfItems, perfLineShown, perfMissingNote } from '../src/lib/session.ts';
+import { awayShown } from '../src/lib/usage.ts';
 
 test('the snapshot reads game.debug: none without the block, 0 is no value, never the server fps', () => {
   assert.equal(snapshotFromRaw({ actor: { state: {} } }).perf, null);
@@ -13,6 +14,9 @@ test('the snapshot reads game.debug: none without the block, 0 is no value, neve
   assert.deepEqual(p, { fps: 59.9, frame_time_ms: 16.7, gpu_ms: 12, shard_id: 'test_euw1a_1_007', shard_short: 'EUW1A · 007' });
   const zero = snapshotFromRaw({ game: { debug: { fps: 0, frame_time_ms: -1, gpu_ms: 1e31, shard_id: '', server: { fps: 30 } } } }).perf!;
   assert.deepEqual(zero, { fps: null, frame_time_ms: null, gpu_ms: null, shard_id: null, shard_short: null });
+  // A value that rounds to 0 is no value either; one below 1 fps keeps its decimal.
+  assert.equal(snapshotFromRaw({ game: { debug: { fps: 0.04 } } }).perf!.fps, null);
+  assert.equal(perfItems({ fps: 0.3, frame_time_ms: null, gpu_ms: null, shard_id: null, shard_short: null }, null)[0].text, '0.3 fps');
 });
 
 test('shardShort matches the Rust short form', () => {
@@ -65,4 +69,24 @@ test('statusHero: a missing displayinfo line is named while waiting, with the Se
   assert.equal(statusHero('waiting', 'missing', undefined, 'missing')!.title, 'One line is missing in USER.cfg');
   // Other phases do not change.
   assert.equal(statusHero('no_frames', 'set', undefined, 'missing')!.action, null);
+});
+
+test('perfLineShown: the Now tab line only without the Server card, and only with something to say', () => {
+  assert.equal(perfLineShown(true, 3, null), false, 'the Server card carries them');
+  assert.equal(perfLineShown(true, 0, 'note'), false);
+  assert.equal(perfLineShown(false, 2, null), true, 'Metrics only: values still shown');
+  assert.equal(perfLineShown(false, 0, 'Your fps and frame time need the displayinfo line'), true);
+  assert.equal(perfLineShown(false, 0, null), false);
+});
+
+test('the displayinfo hint never hides the "game closed" away card', () => {
+  for (const d of ['set', 'missing', 'no-file', 'other'] as const) {
+    const hero = statusHero('waiting', 'set', undefined, d);
+    assert.equal(awayShown('closed', { phase: 'waiting', hero, inShip: false }), true, d);
+  }
+  // The telemetry line missing still wins over the away card.
+  const hero = statusHero('waiting', 'missing', undefined, 'missing');
+  assert.equal(awayShown('closed', { phase: 'waiting', hero, inShip: false }), false);
+  // Stopped (muted, with Start) still wins too.
+  assert.equal(awayShown('closed', { phase: 'stopped', hero: statusHero('stopped', 'set', undefined, 'missing'), inShip: false }), false);
 });

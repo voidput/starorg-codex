@@ -8,8 +8,8 @@
    * jurisdiction when the frame gives no place, inventory totals and ships destroyed nearby.
    * Moved here from the Missions panel's "Server and session" block. "This PC": the player's
    * own fps, frame and GPU time (and the shard when Game.log names none) from the frame's
-   * game.debug, which the displayinfo line in USER.cfg turns on (unconfirmed; shown whether or
-   * not Missions is on).
+   * game.debug, which the displayinfo line in USER.cfg turns on (unconfirmed). This card shows
+   * only with Game.log events and Missions on; otherwise the Now tab's ThisPcLine carries them.
    */
   import Server from '@lucide/svelte/icons/server';
   import * as Card from '@/components/ui/card';

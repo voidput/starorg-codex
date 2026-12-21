@@ -54,6 +54,7 @@
   import SessionsPanel from '@/components/telemetry/SessionsPanel.svelte';
   import SessionPanel from '@/components/telemetry/SessionPanel.svelte';
   import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
+  import ThisPcLine from '@/components/telemetry/ThisPcLine.svelte';
   import RawFramePanel from '@/components/telemetry/RawFramePanel.svelte';
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
@@ -82,7 +83,7 @@
     type TelemetryTab,
   } from '@/lib/telemetry';
   import { awayBlock, awayShown, awayView, historyCounts, historyReadKey, usageHeld as held } from '@/lib/usage';
-  import { PERF_HOLD_MS, perfMissingNote } from '@/lib/session';
+  import { PERF_HOLD_MS, perfItems, perfLineShown, perfMissingNote } from '@/lib/session';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -183,6 +184,8 @@
   /** This PC's game.debug values (the displayinfo line), held a while after the last frame that had them; the frame's arrival is the clock. */
   const perfNow = $derived(telemetry.perf && frame && frame.received_ms - telemetry.perf.at < PERF_HOLD_MS ? telemetry.perf.v : null);
   const perfNote = $derived(perfMissingNote(!!perfNow, connected && hasFrame, target?.displayinfo_line.state));
+  /** The same values for the Now tab's line when the Server card is not shown (Game.log's shard wins, as on the card). */
+  const pcItems = $derived(perfItems(perfNow, gamelogOn ? telemetry.gamelog?.session.shard : null));
   const gameContext = $derived(contextWord(telemetry.context, connected));
   const historySamples = $derived(telemetry.history?.t_ms.length ?? 0);
   const recordOn = $derived(enabled && !!st?.settings.record);
@@ -415,6 +418,7 @@
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
           <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} />
         </div>
+        {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}
       {:else if tab === 'actions'}

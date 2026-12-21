@@ -191,7 +191,7 @@ function perfOf(raw: Obj): TelemetryPerf | null {
   if (!isObj(d)) return null;
   const pos = (k: string) => {
     const v = numAt(d, k);
-    return v === null || v <= 0 ? null : roundTo(v, 1);
+    return v === null || roundTo(v, 1) <= 0 ? null : roundTo(v, 1);
   };
   const shard = foldedAt(d, 'shard_id', 64);
   return { fps: pos('fps'), frame_time_ms: pos('frame_time_ms'), gpu_ms: pos('gpu_ms'), shard_id: shard, shard_short: shard === null ? null : shardShort(shard) };

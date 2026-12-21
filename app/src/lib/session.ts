@@ -91,7 +91,7 @@ export function perfItems(perf: TelemetryPerf | null | undefined, logShard: stri
   if (!perf) return [];
   const n1 = (x: number) => (Math.round(x * 10) / 10).toString();
   const out: CardItem[] = [];
-  if (perf.fps !== null) out.push({ id: 'fps', label: 'Your fps', text: `${Math.round(perf.fps)} fps`, note: null });
+  if (perf.fps !== null) out.push({ id: 'fps', label: 'Your fps', text: `${perf.fps < 1 ? n1(perf.fps) : Math.round(perf.fps)} fps`, note: null });
   if (perf.frame_time_ms !== null) out.push({ id: 'frame', label: 'Frame time', text: `${n1(perf.frame_time_ms)} ms`, note: null });
   if (perf.gpu_ms !== null) out.push({ id: 'gpu', label: 'GPU time', text: `${n1(perf.gpu_ms)} ms`, note: null });
   if (!logShard && perf.shard_short !== null) out.push({ id: 'shard', label: 'Shard', text: perf.shard_short, note: null });
@@ -105,6 +105,15 @@ export function perfItems(perf: TelemetryPerf | null | undefined, logShard: stri
 export function perfMissingNote(hasPerf: boolean, framesComing: boolean, line: CvarState | null | undefined): string | null {
   if (hasPerf || !framesComing || line === 'other' || line === null || line === undefined) return null;
   return line === 'set' ? 'Your fps and frame time show after the next game start (the game reads the displayinfo line in USER.cfg at start).' : 'Your fps and frame time need the displayinfo line in USER.cfg: add it in Settings, then restart the game.';
+}
+
+/**
+ * Whether the Now tab shows the compact "This PC" line: only when the Server card (which
+ * carries the same values) is not on the page (Game.log events or Missions off), and only
+ * with something to say (values or the missing note).
+ */
+export function perfLineShown(serverCard: boolean, items: number, note: string | null | undefined): boolean {
+  return !serverCard && (items > 0 || !!note);
 }
 
 /** The heading over the debug values: they are not confirmed against a real frame yet. */
