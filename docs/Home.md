@@ -40,6 +40,7 @@ updated: 2026-11-29
 - [[plans/specs/sc-telemetry-port|Port sc-telemetry and its local bridge into the app]] ([plain](plans/specs/sc-telemetry-port.md))
 - [[plans/specs/telemetry-relay|Telemetry relay: share chosen live data with a team's own relay]] ([plain](plans/specs/telemetry-relay.md))
 - [[plans/specs/telemetry-xeon-port|Live telemetry page: more live info (ship, location, farm, session, long-term stats)]] ([plain](plans/specs/telemetry-xeon-port.md))
+- [[plans/specs/telemetry-refinery-atc|Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks]] ([plain](plans/specs/telemetry-refinery-atc.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)
