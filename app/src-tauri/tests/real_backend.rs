@@ -902,6 +902,16 @@ fn smart_citizen_import_dry_run_reports_and_writes_nothing() {
         .find(|r| r.name == "Fake Rifle Kestrel")
         .unwrap();
     assert_eq!(rifle.record.as_deref(), Some("bp_fake_rifle"));
+    // The first build this install reads is only a baseline in its own record: "or earlier",
+    // never "added in" (no index here: a test source downloads nothing).
+    let added = rifle.added.as_ref().expect("recorded locally");
+    assert!(added.at_or_before);
+    assert_eq!(
+        (added.version.as_str(), added.origin),
+        ("4.10", AddedOrigin::Local)
+    );
+    assert!(f.dirs.data.join("first-seen-local.json").is_file());
+    assert!(!f.dirs.cache.join("first-seen").exists(), "nothing fetched");
     // Reading creates nothing for channels without blueprint data.
     for c in all.channels.iter().filter(|c| c.channel != "LIVE") {
         let d = f

@@ -19,6 +19,7 @@ pub(crate) mod convert;
 mod dev;
 mod diag;
 pub mod dialogs;
+mod first_seen;
 pub mod jobfeed;
 mod loot;
 mod memory;
@@ -140,6 +141,14 @@ pub trait SourceFactory: Send + Sync {
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         None
     }
+    /// How the first-seen index ("Added in", spec first-seen-version) is downloaded while
+    /// the prebuilt game data switch is on: GitHub for the real worker, nothing for a test
+    /// source.
+    fn first_seen_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::first_seen::IndexTransport + Send>> {
+        None
+    }
 }
 
 /// The extraction worker: this binary, `extract-worker` subcommand.
@@ -174,6 +183,12 @@ impl SourceFactory for WorkerSource {
         &self,
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         Some(Arc::new(starorg_net::patch_repos::GitHubPatchRepos::new()))
+    }
+
+    fn first_seen_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::first_seen::IndexTransport + Send>> {
+        Some(Box::new(starorg_net::GitHubTransport::new()))
     }
 }
 
@@ -471,6 +486,8 @@ pub struct RealBackend {
     tray: crate::tray::TraySlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
+    /// "Added in": the index refresh and the local record (real/first_seen.rs).
+    first_seen: first_seen::FirstSeenHost,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -661,6 +678,7 @@ impl RealBackend {
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
             tray: crate::tray::TraySlot::default(),
             relay,
+            first_seen: first_seen::FirstSeenHost::default(),
         }
     }
 
@@ -1216,6 +1234,7 @@ impl RealBackend {
             }
         };
         let d = Arc::new(LoadedData::new(key, l));
+        self.note_seen(ch, &d.game_data);
         // One build per channel in memory.
         self.mem().data.insert(slot, d.clone());
         Ok(d)
@@ -1761,7 +1780,9 @@ impl RealBackend {
                     self.ctx().min_stock_keys,
                 )
                 .ok()?;
-                Arc::new(LoadedData::new(key.clone(), l))
+                let d = Arc::new(LoadedData::new(key.clone(), l));
+                self.note_seen(ch, &d.game_data);
+                d
             }
             None => return None,
         };
@@ -3572,7 +3593,10 @@ impl Backend for RealBackend {
                     .map(|ch| self.finder_input(&f, ch, single || self.is_listed(&f, ch)))
             })
             .collect::<CmdResult<Vec<_>>>()?;
-        Ok(crate::contract::finder::contract(bp_finder::build(&inputs)))
+        Ok(crate::contract::finder::contract(
+            bp_finder::build(&inputs),
+            &self.first_seen(),
+        ))
     }
 
     fn import_smart_citizen(&self, req: ImportRequest) -> CmdResult<ImportReport> {

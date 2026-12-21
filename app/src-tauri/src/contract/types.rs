@@ -1947,6 +1947,40 @@ pub struct BlueprintRow {
     /// Channels whose build's contracts were read for it: elsewhere its missions are not
     /// known (name rows: none).
     pub earn_read: Vec<String>,
+    /// When it was added to the game; `None` = not known (name rows: always).
+    pub added: Option<AddedIn>,
+}
+
+/// Where an [`AddedIn`] comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AddedOrigin {
+    /// The published first-seen index (with Settings -> Game -> prebuilt game data on).
+    Index,
+    /// This install's own record of the builds it read.
+    Local,
+}
+
+/// When a blueprint or a mission was added to the game (spec first-seen-version). Shown in
+/// the app only, never in the game's text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddedIn {
+    /// Short game version for the headline (`5.0`); with `at_or_before`, the version it was
+    /// there in or before.
+    pub version: String,
+    /// First build it was seen in (`5.0.203.55743`).
+    pub build: String,
+    /// Already in the oldest build known: only "`version` or earlier".
+    pub at_or_before: bool,
+    /// First LIVE build with it, when known.
+    pub live: Option<String>,
+    /// Not on a LIVE build yet (PTU and other test channels only so far).
+    pub ptu_only: bool,
+    /// Gone since: the first build without it.
+    pub removed: Option<String>,
+    /// Earlier builds were not published for it: it may date from this build on.
+    pub earlier: Option<String>,
+    pub origin: AddedOrigin,
 }
 
 /// A mission (the contracts sharing one title) that can award blueprints.
@@ -1971,6 +2005,8 @@ pub struct BlueprintMission {
     pub requires: Option<String>,
     /// Contracts with this title.
     pub contracts: u32,
+    /// When the first of its contracts was added; `None` = not known.
+    pub added: Option<AddedIn>,
 }
 
 /// How sure one blueprint is from one mission.

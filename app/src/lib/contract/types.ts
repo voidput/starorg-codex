@@ -1764,6 +1764,30 @@ export interface BlueprintRow {
   earn: BlueprintEarn[];
   /** Channels whose build's contracts were read for it: elsewhere its missions are not known (name rows: none). */
   earn_read: string[];
+  /** When it was added to the game; null = not known (name rows: always). */
+  added: AddedIn | null;
+}
+
+/** Where an `AddedIn` comes from: the published first-seen index, or this install's own record. */
+export type AddedOrigin = 'index' | 'local';
+
+/** When a blueprint or a mission was added to the game (spec first-seen-version). App views only. */
+export interface AddedIn {
+  /** Short game version for the headline (`5.0`); with `at_or_before`, the version it was there in or before. */
+  version: string;
+  /** First build it was seen in (`5.0.203.55743`). */
+  build: string;
+  /** Already in the oldest build known: only "`version` or earlier". */
+  at_or_before: boolean;
+  /** First LIVE build with it, when known. */
+  live: string | null;
+  /** Not on a LIVE build yet (PTU and other test channels only so far). */
+  ptu_only: boolean;
+  /** Gone since: the first build without it. */
+  removed: string | null;
+  /** Earlier builds were not published for it: it may date from this build on. */
+  earlier: string | null;
+  origin: AddedOrigin;
 }
 
 /** A mission (the contracts sharing one title) that can award blueprints. */
@@ -1786,6 +1810,8 @@ export interface BlueprintMission {
   requires: string | null;
   /** Contracts with this title. */
   contracts: number;
+  /** When the first of its contracts was added; null = not known. */
+  added: AddedIn | null;
 }
 
 /** How sure one blueprint is from one mission: a sure pool of just it, a sure pool of several, or by chance (some variants only included). */
