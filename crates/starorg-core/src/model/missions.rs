@@ -257,13 +257,14 @@ pub fn rep_order(key: &str, loss: bool) -> (bool, bool, String) {
 }
 
 impl Contract {
-    /// Largest reputation gain granted on success, over every faction (spec 6.1, spec
-    /// mission-rep-all-factions): what the `[N Rep]` title tag shows.
+    /// Largest reputation gain granted on success over the factions, each faction's gain as
+    /// [`Self::reputation_with`] gives it (spec 6.1, spec mission-rep-all-factions): what the
+    /// `[N Rep]` title tag shows. One faction: its first gain, as before.
     pub fn reputation_gain(&self) -> Option<f64> {
-        self.reputation
+        self.reputation_factions(true)
             .iter()
-            .filter(|r| r.on_success && r.amount > 0.0)
-            .map(|r| r.amount)
+            .filter_map(|k| self.reputation_with(k, true))
+            .filter(|a| *a > 0.0)
             .reduce(f64::max)
     }
 
@@ -283,19 +284,27 @@ impl Contract {
     }
 
     /// The reputation change with one faction ([`faction_key`]) for one outcome. On success:
-    /// the largest gain, else the largest loss (negative). On failure: the largest loss. Several
-    /// entries for one faction are not added up (the data holds pairs such as a tiered amount
-    /// plus a flat 50 whose meaning the extraction does not read).
+    /// the faction's first gain in the record, else its first loss (negative), the rule the
+    /// single line always had. On failure: the largest loss, as [`Self::failure_penalty`].
+    ///
+    /// Several on-success entries for one faction are neither added up nor maxed: they are
+    /// different reputation scopes (`reputationScope`: the faction's standing scope and
+    /// `reputationscope_affinity`), two tracks the extraction does not read yet.
     pub fn reputation_with(&self, key: &str, on_success: bool) -> Option<f64> {
-        let mine = || {
-            self.reputation
-                .iter()
-                .filter(|r| self.counts(r, on_success) && faction_key(r) == key)
-                .map(|r| r.amount)
-        };
-        let gain = mine().filter(|a| *a > 0.0).reduce(f64::max);
-        let loss = mine().filter(|a| *a < 0.0).reduce(f64::min);
-        if on_success { gain.or(loss) } else { loss }
+        let mine = self
+            .reputation
+            .iter()
+            .filter(|r| self.counts(r, on_success) && faction_key(r) == key)
+            .map(|r| r.amount);
+        if on_success {
+            let all: Vec<f64> = mine.collect();
+            all.iter()
+                .copied()
+                .find(|a| *a > 0.0)
+                .or_else(|| all.first().copied())
+        } else {
+            mine.reduce(f64::min)
+        }
     }
 
     /// An entry that counts for an outcome: success changes of either sign, failure losses.
@@ -430,28 +439,31 @@ mod tests {
 
     #[test]
     fn every_faction_counts_and_the_title_gain_is_the_largest() {
-        // A board contract: company first in the record, guild second, with a rival's loss
-        // and a second (smaller) entry for the company.
+        // A board contract: guild first in the record with the smaller gain, then the company
+        // (two entries: different scopes, the first counts), a rival's loss whose key sorts
+        // before the company's, and failure losses.
         let c = Contract {
             reputation: vec![
-                rr("FactionReputation_Lawful_SynCo", 175.0, true),
                 rr("factionreputation_guild_synthetic", 150.0, true),
-                rr("factionreputation_unlawful_synrival", -900.0, true),
-                rr("FactionReputation_Lawful_SynCo", 50.0, true),
+                rr("FactionReputation_Lawful_SynCo", 175.0, true),
+                rr("factionreputation_hostile_synrival", -900.0, true),
+                rr("FactionReputation_Lawful_SynCo", 400.0, true),
                 rr("factionreputation_guild_synthetic", -300.0, false),
                 rr("FactionReputation_Lawful_SynCo", -200.0, false),
             ],
             ..Contract::default()
         };
+        // The largest faction gain, not the first entry nor the largest entry.
         assert_eq!(c.reputation_gain(), Some(175.0));
         let mut f = c.reputation_factions(true);
         f.sort_by_key(|k| rep_order(k, c.reputation_with(k, true).unwrap() < 0.0));
+        // Gains before losses even when the loss's key sorts first.
         assert_eq!(
             f,
             [
                 "factionreputation_guild_synthetic",
                 "factionreputation_lawful_synco",
-                "factionreputation_unlawful_synrival"
+                "factionreputation_hostile_synrival"
             ]
         );
         assert_eq!(
@@ -459,7 +471,7 @@ mod tests {
             Some(175.0)
         );
         assert_eq!(
-            c.reputation_with("factionreputation_unlawful_synrival", true),
+            c.reputation_with("factionreputation_hostile_synrival", true),
             Some(-900.0)
         );
         assert_eq!(c.reputation_factions(false).len(), 2);
@@ -472,8 +484,27 @@ mod tests {
             "FactionReputation.factionreputation_guild_x"
         ));
         assert!(!is_guild_faction(
-            "factionreputation_lawful_bountyhuntersguild"
+            "factionreputation_lawful_synhuntersguild"
         ));
+    }
+
+    #[test]
+    fn one_faction_keeps_its_first_gain() {
+        // Two scopes of one faction (standing, then a larger affinity entry): the tag and the
+        // line show the first, as before this spec.
+        let c = Contract {
+            reputation: vec![
+                rr("factionreputation_lawful_synco", -10.0, false),
+                rr("factionreputation_lawful_synco", 25.0, true),
+                rr("factionreputation_lawful_synco", 50.0, true),
+            ],
+            ..Contract::default()
+        };
+        assert_eq!(c.reputation_gain(), Some(25.0));
+        assert_eq!(
+            c.reputation_with("factionreputation_lawful_synco", true),
+            Some(25.0)
+        );
     }
 
     #[test]

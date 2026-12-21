@@ -1189,6 +1189,60 @@ mod variants {
     }
 
     #[test]
+    fn the_title_shows_the_larger_gain_listed_second() {
+        // The guild's gain is the larger and comes second in the record.
+        let (g, stock) = run_with(vec![board("Var_Board_Easy", 200.0, 400.0)]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[400 Rep]</EM4>");
+    }
+
+    #[test]
+    fn one_faction_with_two_entries_keeps_the_first() {
+        // Two scopes of one faction: the first entry, as before (no change for one faction).
+        let mut a = contract("Var_Hunt_Easy", "var_shared", 25.0);
+        a.reputation
+            .push(rep("f_var", Some("@var_faction"), 50.0, true));
+        let (g, stock) = run_with(vec![a]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[25 Rep]</EM4>");
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.ends_with("<EM4>Reputation (Filler Holdings):</EM4> 25"),
+            "{b}"
+        );
+    }
+
+    #[test]
+    fn a_loss_comes_after_the_gains_whatever_its_name() {
+        // `f_a_rival` sorts before `f_var` by name; the loss still comes last.
+        let mut a = contract("Var_Hunt_Easy", "var_shared", 400.0);
+        a.reputation
+            .insert(0, rep("f_a_rival", Some("@var_faction2"), -500.0, true));
+        let (g, stock) = run_with(vec![a]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains(
+                "<EM4>Reputation (Filler Holdings):</EM4> 400\\n\
+                 <EM4>Reputation loss (Filler Union):</EM4> 500"
+            ),
+            "{b}"
+        );
+    }
+
+    #[test]
+    fn a_faction_that_some_variants_pay_is_not_a_loss() {
+        // Easy pays the faction, Hard takes from it: a signed line, not `Reputation loss`.
+        let (g, stock) = run_with(vec![
+            contract("Var_Hunt_Easy", "var_shared", 100.0),
+            contract("Var_Hunt_Hard", "var_shared", -50.0),
+        ]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(!b.contains("Reputation loss"), "{b}");
+        assert!(
+            b.contains("<EM4>Reputation (Filler Holdings):</EM4> 100 (Easy) · -50 (Hard)"),
+            "{b}"
+        );
+    }
+
+    #[test]
     fn failure_losses_with_several_factions_get_a_line_each() {
         let mut a = board("Var_Board_Easy", 100.0, 100.0);
         a.reputation
