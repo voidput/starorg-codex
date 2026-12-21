@@ -62,7 +62,7 @@ test('the protocol fixture: device key, session key and a signed request', () =>
   const p = v.protocol;
   const kd = hmacSha256(bytes(p.master_hex), utf8(`codex-lan/v1/device|${p.device}`));
   assert.equal(hex(kd), p.device_key_hex);
-  const ks = sessionKey(kd, 'nonce-a', 'nonce-b');
+  const ks = sessionKey(kd, p.session.nonce, p.session.server_nonce);
   assert.equal(hex(ks), p.session_key_hex);
   const r = p.request;
   assert.equal(canonical(r.method, r.path, r.sid, r.n, utf8(r.body)), r.canonical);

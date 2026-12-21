@@ -419,15 +419,14 @@ mod tests {
 
     const PEER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30));
     const OTHER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 31));
-    const NONCE: &str = "nonce-0123456789abcdef";
-    const KD: [u8; 32] = [7; 32];
+    use crate::lan::tests::{key, nonce};
 
     fn sign(o: &Opened, via: Via, name: &str) -> String {
         let k = match via {
             Via::Qr => device::key(via, &o.secret),
             Via::Code => device::key(via, &o.code),
         };
-        hex(&proof(&k, NONCE, name))
+        hex(&proof(&k, nonce(), name))
     }
 
     #[test]
@@ -435,7 +434,7 @@ mod tests {
         let mut p = Pairing::default();
         let now = Instant::now();
         assert_eq!(
-            p.submit(now, PEER, NONCE, "Phone", "qr", &"00".repeat(32)),
+            p.submit(now, PEER, nonce(), "Phone", "qr", &"00".repeat(32)),
             Err(Refusal::Closed)
         );
         assert_eq!(p.wait(now, "abc", ""), Err(Refusal::Closed));
@@ -451,7 +450,7 @@ mod tests {
                 .submit(
                     now,
                     PEER,
-                    NONCE,
+                    nonce(),
                     "Phone",
                     via.as_str(),
                     &sign(&o, via, "Phone"),
@@ -462,14 +461,18 @@ mod tests {
                 Via::Code => device::key(via, &format!("{}-{}", &o.code[..4], &o.code[4..])),
             };
             let pend = p.pending(now).unwrap();
-            assert_eq!(pend.check, check_number(&k, NONCE, &sn), "both sides agree");
+            assert_eq!(
+                pend.check,
+                check_number(&k, nonce(), &sn),
+                "both sides agree"
+            );
             assert_eq!(pend.name, "Phone");
             let wp = hex(&wait_proof(&k, &req));
             assert_eq!(p.wait(now, &req, &wp), Ok(Wait::Waiting));
             let name = p
                 .decide(now, &req, true, |_, v| {
                     assert_eq!(v, via);
-                    Ok(("0011223344556677".into(), KD))
+                    Ok(("0011223344556677".into(), *key()))
                 })
                 .unwrap();
             assert_eq!(name.as_deref(), Some("Phone"));
@@ -477,8 +480,8 @@ mod tests {
                 panic!("accepted")
             };
             assert_eq!(
-                device::unwrap(&k, NONCE, &sn, &device, &wrap, &tag),
-                Some(KD)
+                device::unwrap(&k, nonce(), &sn, &device, &wrap, &tag),
+                Some(*key())
             );
             assert_eq!(p.wait(now, &req, &wp), Err(Refusal::Closed), "served once");
             assert!(!p.is_open(now));
@@ -493,19 +496,19 @@ mod tests {
         let bad = "11".repeat(32);
         for _ in 0..2 {
             assert_eq!(
-                p.submit(now, PEER, NONCE, "Phone", "qr", &bad),
+                p.submit(now, PEER, nonce(), "Phone", "qr", &bad),
                 Err(Refusal::Bad)
             );
         }
         assert!(p.is_open(now));
         assert_eq!(
-            p.submit(now, PEER, NONCE, "Phone", "qr", &bad),
+            p.submit(now, PEER, nonce(), "Phone", "qr", &bad),
             Err(Refusal::Bad)
         );
         assert!(!p.is_open(now), "three from one address close it");
         let good = sign(&o, Via::Qr, "Phone");
         assert_eq!(
-            p.submit(now, OTHER, NONCE, "Phone", "qr", &good),
+            p.submit(now, OTHER, nonce(), "Phone", "qr", &good),
             Err(Refusal::Closed)
         );
 
@@ -513,7 +516,7 @@ mod tests {
         p.open(now).unwrap();
         for i in 0..MAX_BAD {
             let peer = IpAddr::V4(Ipv4Addr::new(192, 168, 2, i as u8 + 1));
-            let _ = p.submit(now, peer, NONCE, "Phone", "code", &bad);
+            let _ = p.submit(now, peer, nonce(), "Phone", "code", &bad);
         }
         assert!(!p.is_open(now), "five in all close it");
     }
@@ -525,16 +528,16 @@ mod tests {
         let o = p.open(now).unwrap();
         let good = sign(&o, Via::Qr, "Phone");
         assert_eq!(
-            p.submit(now, PEER, "short", "Phone", "qr", &good),
+            p.submit(now, PEER, &nonce()[..5], "Phone", "qr", &good),
             Err(Refusal::Bad)
         );
         assert_eq!(
-            p.submit(now, PEER, NONCE, "Phone", "sms", &good),
+            p.submit(now, PEER, nonce(), "Phone", "sms", &good),
             Err(Refusal::Bad)
         );
         // The proof binds the name.
         assert_eq!(
-            p.submit(now, OTHER, NONCE, "Tablet", "qr", &good),
+            p.submit(now, OTHER, nonce(), "Tablet", "qr", &good),
             Err(Refusal::Bad)
         );
     }
@@ -545,9 +548,9 @@ mod tests {
         let now = Instant::now();
         let o = p.open(now).unwrap();
         let good = sign(&o, Via::Qr, "Phone");
-        let (req, _) = p.submit(now, PEER, NONCE, "Phone", "qr", &good).unwrap();
+        let (req, _) = p.submit(now, PEER, nonce(), "Phone", "qr", &good).unwrap();
         assert_eq!(
-            p.submit(now, OTHER, NONCE, "Phone", "qr", &good),
+            p.submit(now, OTHER, nonce(), "Phone", "qr", &good),
             Err(Refusal::Busy)
         );
         p.decide(now, &req, false, |_, _| unreachable!()).unwrap();
@@ -561,7 +564,7 @@ mod tests {
             p.submit(
                 later,
                 PEER,
-                NONCE,
+                nonce(),
                 "Phone",
                 "qr",
                 &sign(&o, Via::Qr, "Phone")
@@ -578,13 +581,25 @@ mod tests {
         let o = p.open(now).unwrap();
         let k = device::key(Via::Qr, &o.secret);
         let (req, _) = p
-            .submit(now, PEER, NONCE, "Phone", "qr", &sign(&o, Via::Qr, "Phone"))
+            .submit(
+                now,
+                PEER,
+                nonce(),
+                "Phone",
+                "qr",
+                &sign(&o, Via::Qr, "Phone"),
+            )
             .unwrap();
         // An empty body or a wrong proof: the constant refusal, not Busy; the window stays.
         for _ in 0..MAX_BAD + 1 {
-            assert_eq!(p.submit(now, OTHER, "", "", "", ""), Err(Refusal::Bad));
+            // An empty nonce and an empty proof (an empty slice of the random test nonce).
+            let empty = &nonce()[..0];
             assert_eq!(
-                p.submit(now, OTHER, NONCE, "Phone", "qr", &"11".repeat(32)),
+                p.submit(now, OTHER, empty, "", "", empty),
+                Err(Refusal::Bad)
+            );
+            assert_eq!(
+                p.submit(now, OTHER, nonce(), "Phone", "qr", &"11".repeat(32)),
                 Err(Refusal::Bad)
             );
         }
@@ -596,15 +611,17 @@ mod tests {
             p.submit(
                 now,
                 OTHER,
-                NONCE,
+                nonce(),
                 "Phone",
                 "qr",
                 &sign(&o, Via::Qr, "Phone")
             ),
             Err(Refusal::Busy)
         );
-        p.decide(now, &req, true, |_, _| Ok(("0011223344556677".into(), KD)))
-            .unwrap();
+        p.decide(now, &req, true, |_, _| {
+            Ok(("0011223344556677".into(), *key()))
+        })
+        .unwrap();
         // The request id alone (seen on the wire) does not get the answer, and the device
         // still does afterwards.
         assert_eq!(p.wait(now, &req, ""), Err(Refusal::Bad));

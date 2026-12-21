@@ -13,7 +13,29 @@ const FAKE_BALANCE: &str = "987650001";
 const FAKE_NAME: &str = "Fake_Pilot_Zq9";
 /// Another (made-up) player, the giver of a contract they made.
 const OTHER_HANDLE: &str = "Other_Handle_Qx7";
-const NONCE: &str = "test-nonce-0123456789";
+
+/// A fresh device nonce from the OS random source (22 base64url characters): the tests only
+/// need "some nonce", never a fixed one.
+pub(super) fn random_nonce() -> String {
+    b64url(&starorg_lan::crypto::random_bytes::<16>().expect("the OS random source"))
+}
+
+/// A fresh 32-byte key from the OS random source.
+pub(super) fn random_key() -> [u8; 32] {
+    starorg_lan::crypto::random_bytes::<32>().expect("the OS random source")
+}
+
+/// One random nonce for the whole test run, for tests that send the same nonce twice.
+pub(super) fn nonce() -> &'static str {
+    static N: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    N.get_or_init(random_nonce)
+}
+
+/// One random device key for the whole test run.
+pub(super) fn key() -> &'static [u8; 32] {
+    static K: std::sync::OnceLock<[u8; 32]> = std::sync::OnceLock::new();
+    K.get_or_init(random_key)
+}
 
 fn secret_frame() -> Value {
     json!({
@@ -162,11 +184,11 @@ impl Lan {
         let p = self.status().pairing.expect("window open");
         let secret = p.url.split("#q=").nth(1).unwrap().to_owned();
         let key = device::key(Via::Qr, &secret);
-        let proof = hex(&pairing::proof(&key, NONCE, name));
+        let proof = hex(&pairing::proof(&key, nonce(), name));
         let a = post(
             self.port,
             "/api/pair",
-            &json!({"nonce": NONCE, "name": name, "via": "qr", "proof": proof}),
+            &json!({"nonce": nonce(), "name": name, "via": "qr", "proof": proof}),
         );
         assert_eq!(a.status, 200, "{}", a.body);
         let v = a.json();
@@ -176,7 +198,7 @@ impl Lan {
         assert_eq!(pending.name, name);
         assert_eq!(
             pending.check,
-            pairing::check_number(&key, NONCE, &server_nonce),
+            pairing::check_number(&key, nonce(), &server_nonce),
             "both sides show the same check number"
         );
         let wp = hex(&pairing::wait_proof(&key, &request));
@@ -200,7 +222,7 @@ impl Lan {
         let id = w["device"].as_str().unwrap().to_owned();
         let kd = device::unwrap(
             &key,
-            NONCE,
+            nonce(),
             &server_nonce,
             &id,
             w["wrap"].as_str().unwrap(),
@@ -242,7 +264,7 @@ impl Dev {
         let c = post(self.port, "/api/session/challenge", &json!({}));
         assert_eq!(c.status, 200, "{}", c.body);
         let challenge = c.json()["challenge"].as_str().unwrap().to_owned();
-        let nonce = b64url(&[5u8; 16]);
+        let nonce = random_nonce();
         let mac = hex(&auth::open_mac(&self.kd, &nonce, &challenge));
         json!({"device": self.id, "nonce": nonce, "challenge": challenge, "mac": mac})
     }
@@ -530,7 +552,7 @@ fn pairing_closed_is_a_constant_403_and_bad_proofs_close_the_window() {
         post(
             lan.port,
             "/api/pair",
-            &json!({"nonce": NONCE, "name": "x", "via": "code", "proof": proof}),
+            &json!({"nonce": nonce(), "name": "x", "via": "code", "proof": proof}),
         )
     };
     let refused = json!({"error": "pairing_refused"});
@@ -803,11 +825,11 @@ fn pair_wait_needs_the_pairing_key_and_a_busy_window_answers_the_constant_403() 
     let p = lan.status().pairing.expect("window open");
     let secret = p.url.split("#q=").nth(1).unwrap().to_owned();
     let key = device::key(Via::Qr, &secret);
-    let proof = hex(&pairing::proof(&key, NONCE, "Phone"));
+    let proof = hex(&pairing::proof(&key, nonce(), "Phone"));
     let a = post(
         lan.port,
         "/api/pair",
-        &json!({"nonce": NONCE, "name": "Phone", "via": "qr", "proof": proof}),
+        &json!({"nonce": nonce(), "name": "Phone", "via": "qr", "proof": proof}),
     );
     assert_eq!(a.status, 200, "{}", a.body);
     let request = a.json()["request"].as_str().unwrap().to_owned();
@@ -815,7 +837,7 @@ fn pair_wait_needs_the_pairing_key_and_a_busy_window_answers_the_constant_403() 
     // A peer without the pairing key: the constant 403, never "busy".
     for body in [
         json!({}),
-        json!({"nonce": NONCE, "name": "Phone", "via": "qr", "proof": "00".repeat(32)}),
+        json!({"nonce": nonce(), "name": "Phone", "via": "qr", "proof": "00".repeat(32)}),
     ] {
         let r = post(lan.port, "/api/pair", &body);
         assert_eq!((r.status, r.json()), (403, refused.clone()));

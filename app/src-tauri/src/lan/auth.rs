@@ -318,8 +318,7 @@ mod tests {
     use super::*;
     use std::net::Ipv4Addr;
 
-    const KD: [u8; 32] = [9; 32];
-    const NONCE: &str = "device-nonce-0123456789";
+    use crate::lan::tests::{key, nonce};
 
     fn header(key: &[u8; 32], sid: &str, n: u64, method: &str, path: &str, body: &[u8]) -> String {
         let mac = hmac_sha256(key, canonical(method, path, sid, n, body).as_bytes());
@@ -352,8 +351,8 @@ mod tests {
     fn counter_replay_wrong_session_and_revoked_device() {
         let now = Instant::now();
         let mut s = Sessions::default();
-        let (sid, sn) = s.open(now, "dev-a", &KD, NONCE, &[]).unwrap();
-        let ks = session_key(&KD, NONCE, &sn);
+        let (sid, sn) = s.open(now, "dev-a", key(), nonce(), &[]).unwrap();
+        let ks = session_key(key(), nonce(), &sn);
         let h1 = header(&ks, &sid, 1, "POST", "/api/c/telemetry_status", b"{}");
         assert_eq!(
             s.verify(now, Some(&h1), "POST", "/api/c/telemetry_status", b"{}"),
@@ -401,23 +400,23 @@ mod tests {
         let mut s = Sessions::default();
         let mut sids = Vec::new();
         for i in 0..PER_DEVICE as u64 {
-            sids.push(s.open(at(i), "d", &KD, NONCE, &[]).unwrap().0);
+            sids.push(s.open(at(i), "d", key(), nonce(), &[]).unwrap().0);
         }
         // Every session but the newest has a stream: the newest goes, not the oldest.
         let streaming: Vec<String> = sids[..PER_DEVICE - 1].to_vec();
         let k = PER_DEVICE as u64;
-        let (next, _) = s.open(at(k), "d", &KD, NONCE, &streaming).unwrap();
+        let (next, _) = s.open(at(k), "d", key(), nonce(), &streaming).unwrap();
         for sid in &streaming {
             assert!(s.alive(at(k), sid), "a streaming session stays");
         }
         assert!(!s.alive(at(k), &sids[PER_DEVICE - 1]));
         // No stream anywhere: the oldest goes.
-        let (_, _) = s.open(at(k + 1), "d", &KD, NONCE, &[]).unwrap();
+        let (_, _) = s.open(at(k + 1), "d", key(), nonce(), &[]).unwrap();
         assert!(!s.alive(at(k + 1), &sids[0]), "the oldest went");
         assert!(s.alive(at(k + 1), &next));
         // Every session streaming (not reachable with the stream cap): refused, nothing ends.
         let all: Vec<String> = s.map.keys().cloned().collect();
-        assert!(s.open(at(k + 2), "d", &KD, NONCE, &all).is_err());
+        assert!(s.open(at(k + 2), "d", key(), nonce(), &all).is_err());
         assert_eq!(s.map.len(), PER_DEVICE);
         assert!(!s.alive(at(k + 1) + IDLE, &next));
         const { assert!(PER_DEVICE > super::super::STREAMS_PER_DEVICE) };
@@ -448,10 +447,13 @@ mod tests {
 
     #[test]
     fn the_open_mac_binds_the_challenge() {
-        assert_ne!(open_mac(&KD, NONCE, "c1"), open_mac(&KD, NONCE, "c2"));
+        assert_ne!(
+            open_mac(key(), nonce(), "c1"),
+            open_mac(key(), nonce(), "c2")
+        );
         assert_eq!(
-            open_mac(&KD, NONCE, "c1"),
-            hmac_sha256(&KD, format!("open|{NONCE}|c1").as_bytes())
+            open_mac(key(), nonce(), "c1"),
+            hmac_sha256(key(), format!("open|{}|c1", nonce()).as_bytes())
         );
     }
 
@@ -498,7 +500,12 @@ mod tests {
             .unwrap()
             .try_into()
             .unwrap();
-        let ks = session_key(&kd, "nonce-a", "nonce-b");
+        let sn = &p["session"];
+        let ks = session_key(
+            &kd,
+            sn["nonce"].as_str().unwrap(),
+            sn["server_nonce"].as_str().unwrap(),
+        );
         assert_eq!(hex(&ks), p["session_key_hex"].as_str().unwrap());
         let r = &p["request"];
         let c = canonical(

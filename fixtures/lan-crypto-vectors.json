@@ -92,6 +92,10 @@
     "device": "0011223344556677",
     "device_key_hex": "c8df49e72f5c17182921e4b0a6e020d6f2412278231887045f751f7d4d3d6c32",
     "session_key_hex": "c0a58bff99babfa544ca981b363ca8c64b36d1a85e1f1889a52b8222d09c3616",
+    "session": {
+      "nonce": "nonce-a",
+      "server_nonce": "nonce-b"
+    },
     "request": {
       "method": "POST",
       "path": "/api/c/telemetry_status",
