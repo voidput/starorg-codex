@@ -287,6 +287,13 @@ pub(crate) fn print_scan(g: &GlobalOpts, ch: &str, store: &Store, r: &ScanReport
             r.claimed
         ));
     }
+    if r.reparsed {
+        line.push_str(&format!(
+            "; every log read again once for names with quotes ({} added, {} cut names removed)",
+            r.backfilled,
+            r.dropped_cut.len()
+        ));
+    }
     println!("{line}");
     for (who, name) in &r.new_blueprints {
         println!(

@@ -451,7 +451,10 @@ each layer comes from.
     notification line counts, not the same words inside another line (such as a channel name
     another player chose). It goes to the character the log's login line names; when a log
     only names one character without marking it current (seen on game build 5.0), that
-    character gets it, and when it names several none does (shown as unattributed). The app reads new lines when you open Blueprints; on Linux the
+    character gets it, and when it names several none does (shown as unattributed). Names
+    with quotes in them (such as `Model-K2 "Dire Camo" Rifle`) are read whole; versions before
+    this fix cut them at the first quote, so the first scan after updating reads your logs
+    again once and adds just those (a copy of the store goes to `blueprints/backups/` first). The app reads new lines when you open Blueprints; on Linux the
     post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
     On Windows, a scheduled task can scan and re-apply for you
     ([windows](windows.md#after-playing-blueprints-and-re-apply)).

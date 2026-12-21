@@ -753,6 +753,35 @@ fn the_mock_lines_farm_the_courier_run_and_the_delivery_run() {
 
 // ---- review fixes ---------------------------------------------------------------------------
 
+/// Contract titles and objectives can hold quotes: read up to the quote before the toast id.
+#[test]
+fn titles_with_quotes_are_read_whole() {
+    let line = |prefix: &str, title: &str| {
+        format!(
+            "{}[Notice] <SHUDEvent_OnNotification> Added notification \"{prefix} {title}: \" [3] to queue. New queue size: 1, MissionId: [{M1}], ObjectiveId: [] [Team_X][Missions]",
+            ts(0)
+        )
+    };
+    assert_eq!(
+        parse(body(&line(
+            "Contract Accepted:",
+            "Escort \"Mock Star\" Convoy"
+        ))),
+        Some(Line::Accept {
+            mid: M1.to_owned(),
+            title: "Escort \"Mock Star\" Convoy".into(),
+            blueprint: false
+        })
+    );
+    assert_eq!(
+        parse(body(&line("New Objective:", "Reach \"Mock Point\""))),
+        Some(Line::Objective {
+            mid: M1.to_owned(),
+            title: "Reach \"Mock Point\"".into(),
+        })
+    );
+}
+
 #[test]
 fn a_huge_markup_title_is_read_in_linear_time_and_tags_still_go() {
     // 1 MiB of `<` (the reader's longest line): no `>` within 13 characters of any of them, so

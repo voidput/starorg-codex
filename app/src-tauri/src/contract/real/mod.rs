@@ -1740,6 +1740,21 @@ impl RealBackend {
                 ),
             );
         }
+        if r.backfilled > 0 || !r.dropped_cut.is_empty() {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &format!(
+                    "Read {} blueprint name{} with quotes whole (logs read again once; {} cut name{} removed)",
+                    r.backfilled,
+                    if r.backfilled == 1 { "" } else { "s" },
+                    r.dropped_cut.len(),
+                    if r.dropped_cut.len() == 1 { "" } else { "s" }
+                ),
+            );
+            self.forget_tables(f, ch);
+        }
         if !r.new_blueprints.is_empty() {
             self.log(
                 LogLevel::Info,

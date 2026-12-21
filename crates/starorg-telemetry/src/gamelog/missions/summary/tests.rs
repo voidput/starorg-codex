@@ -143,6 +143,27 @@ fn a_blueprint_toast_gives_its_folded_name() {
     assert_eq!(name.chars().count(), NAME_MAX);
 }
 
+/// The game writes some names with quotes inside: read whole, also with extra spaces before
+/// the colon.
+#[test]
+fn a_blueprint_name_with_quotes_is_read_whole() {
+    for (raw, want) in [
+        ("Mock-K9 \"Test Camo\" Rifle", "Mock-K9 \"Test Camo\" Rifle"),
+        ("Mock Rifle \"Red\"", "Mock Rifle \"Red\""),
+        ("Mock Compensator1  ", "Mock Compensator1"),
+        (
+            "Mock: Edition \"A\" [x] Rifle",
+            "Mock: Edition \"A\" [x] Rifle",
+        ),
+    ] {
+        assert_eq!(
+            parse(body(&blueprint(0, raw))),
+            Some(Line::Blueprint { name: want.into() }),
+            "{raw}"
+        );
+    }
+}
+
 #[test]
 fn a_location_inventory_gives_its_place_up_to_60_characters() {
     assert_eq!(
