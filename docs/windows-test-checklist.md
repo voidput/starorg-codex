@@ -106,17 +106,41 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 
 ## 8b. Live telemetry (5.0 channel; skip if not offered)
 
+- [ ] Note which build is under test: Microsoft Store or the installer.
+- [ ] With the game closed, open Live telemetry: within a few seconds it says "Game not
+      running" (not a long "Connecting").
 - [ ] Settings -> Advanced -> Experimental -> Live telemetry: choose Metrics for the 5.0
       channel. Set no launcher variables. Start the game.
 - [ ] In the channel's `Game.log`, near the top: `[User CFG ] server.game.telemetry.enabled=true`
       and a line `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`.
-      Note the port and any `[Env Var  ] GRPC_CLIENT_SERVER_` lines.
+      Note the port, the line number of that line (the app reads the first 1 MiB) and any
+      `[Env Var  ] GRPC_CLIENT_SERVER_` lines.
 - [ ] Open Live telemetry: it says "Dialling 127.0.0.1:<port> (from the game's log)" and
-      "Launcher port variable: ..." matching what Game.log showed, then connects.
+      "Launcher port variable: ..." matching what Game.log showed, then connects. Note the line
+      "Passphrase that worked: ..." (USER.cfg, game profile, typed or none needed).
 - [ ] If it says "The game refused the passphrase": the "Game running" step shows running.
-      Type the passphrase from the game's Options > Comms into the field, press Use: it
-      connects within about 10 s. Press Stop then Start: the typed one is gone.
-- [ ] Make `USER.cfg` read-only (Properties), then choose Off: the error names the Read-only
+      Type the passphrase from the game's Options > Comms into the field (the field stays put
+      while the page retries), press Use: it connects within about 10 s. Press Stop then
+      Start: the typed one is gone.
+- [ ] Which passphrase the game honours: put a deliberately different
+      `server.game.telemetry.passphrase = something-else` line in `USER.cfg`, restart the game,
+      and note which source the page says worked. Take the line out again.
+- [ ] Fresh profile (or a channel never started with telemetry on): before the game has saved
+      a passphrase, the page names no source it found and says where to find the passphrase
+      (Options > Comms), or "The game has no passphrase yet". After the first game exit,
+      `user\client\0\Profiles\default\attributes.xml` holds a `GameTelemetryPassphrase`
+      attribute (do not copy its value into the report).
+- [ ] Stay at the main menu for more than 5 minutes with the page open: it never calls the game
+      closed.
+- [ ] Launcher variable detection: in PowerShell run `setx GRPC_CLIENT_SERVER_PORT 2943`.
+      Open Live telemetry (game running, launcher not restarted): it says "Launcher port
+      variable: set to 2943 (in your Windows user environment, takes effect once the RSI
+      Launcher is restarted)" and "This page is dialling 2942, not 2943". Quit the launcher from
+      the tray, start it and the game again: it says "set to 2943 (seen in the game's log)" and
+      dials 2943. Undo: `reg delete HKCU\Environment /F /V GRPC_CLIENT_SERVER_PORT`, restart the
+      launcher.
+- [ ] **Close the game first** (the app refuses USER.cfg changes while it runs). Make
+      `USER.cfg` read-only (Properties), then choose Off: the error names the Read-only
       attribute and the file is unchanged. Clear it again.
 
 ## 9. Odds and ends

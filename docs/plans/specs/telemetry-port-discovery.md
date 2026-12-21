@@ -59,24 +59,42 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
   that worked last (memory, per channel) goes first next time.
 - **USER.cfg before the profile** when both exist and differ: the game's setup notes describe a
   fixed passphrase in USER.cfg and, without one, a generated one saved in the profile, which
-  suggests USER.cfg wins. **UNVERIFIED.** The order does not matter much: both are tried.
+  suggests USER.cfg wins. **UNVERIFIED**, and there is counter-evidence (UNVERIFIED item 1).
+  The order decides only which one is sent first: both are tried in every attempt, paced so the
+  game's limit on wrong passphrases cannot refuse the right second one (next point).
 - **Trying them**: one cheap unary call (`ListTriggerableActions`) per candidate with the
-  `authorization` header; the first the game takes is used for the stream. All refused:
-  link state `passphrase_refused { tried: [source names] }` (the game is running); the next
-  attempt reads the sources again.
+  `authorization` header; the first the game takes is used for the stream. The game refuses
+  every passphrase for about a second after a wrong one ("Too many wrong telemetry passphrases.
+  Retry after one second.", per the reference API notes; its gRPC code is unknown), so after
+  any refusal in an attempt, the passphrase-less probe included, the next call waits 1.1 s; a
+  rate-limit answer is recognised by its message, waited out and asked once more, and never
+  counted as a refused source. All refused: link state
+  `passphrase_refused { tried: [source names] }` (the game is running); the next attempt reads
+  the sources again. While refused, the retries do not report "connecting" in between, so the
+  page and its passphrase field stay put.
+- **No passphrase yet**: the game's "Game telemetry has no passphrase yet. Retry later." (first
+  start; gRPC code unknown) is recognised by its message, whatever the code, and becomes its own
+  state `no_passphrase_yet`: the game counts as running, the page says to open Options > Comms
+  in the game or wait. Never "Game not running".
+- **A choice the game could not check** (a schema without `ListTriggerableActions`): the stream
+  decides; when it refuses, that source goes last in the next attempt, so the next candidate
+  gets its turn.
+- **Which source worked** is shown by name on the page ("Passphrase that worked: game
+  profile.") so a Windows check can answer UNVERIFIED item 1.
 - **Parsing USER.cfg** like the game would: a UTF-8 BOM on line 1, CRLF and surrounding
   whitespace are ignored; a commented-out line or a longer key is no match; the **last** line
   counts (a cfg runs top to bottom). Whether the game strips quotes or a trailing `; comment` is
   **UNVERIFIED**, so each reading is a candidate: unquoted first, the quoted form second, the
   comment-cut one last. **The profile**: any attribute order, single or double quotes, named
   and numeric XML entities.
-- **Check** like the game's own tool: printable ASCII only, 1 to 256 characters (the bound is
-  ours). A file value that fails is reported by source name ("USER.cfg: the passphrase may hold
+- **Check** like the game's own tool: printable ASCII only, 1 to 128 characters (the game's
+  limit per the reference API notes). A file value that fails is reported by source name ("USER.cfg: the passphrase may hold
   printable ASCII characters only"), not dropped silently as before.
 - **Typed passphrase** (Live telemetry page, password field shown on a refusal): sent to the
   app once (`telemetry_passphrase`), the field empties; the app holds it in **memory for this
-  app session only**, for that channel only, and forgets it on **Stop** and on a **channel
-  change**. Never in settings files, logs, events, status text (only `typed: true`), crash
+  app session only**, for that channel only, and forgets it whenever the stream ends (the
+  page's **Stop**, a host stop from elsewhere such as the bridge, a replay start) and on a
+  **channel change**. Never in settings files, logs, events, status text (only `typed: true`), crash
   output, the relay, recordings or the contract samples; `Debug` of every type that carries it
   shows no value.
 - **Never shown**: no value, length, hash or fragment anywhere; refusals list the sources by
@@ -88,25 +106,40 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
 - `DEFAULT_PORT` is **2942**. Dial order (`starorg_core::telemetry::discover::dial_order`):
   1. the address line of the **current** channel's `Game.log` (read from its head, at most
      1 MiB; `logbackups/` never): **that address only** (the game is the truth about where it
-     listens; a stale line just finds nothing, and a new game start writes a new log);
+     listens, and a new game start writes a new log). The line counts only when it is the
+     first `[sc.game.telemetry.v1.GameTelemetryService]:` line right after the `<timestamp>`
+     and after the `<GRPC Server> Services configured` header; parsing stops there. A line left
+     behind by a closed game does **not** just find nothing: LIVE and PTU share the default
+     port, so another channel's game (or another program) may hold it now. So the log address
+     is proven only while this channel's game process is seen running (`running.rs`, Linux and
+     Windows); otherwise it is probed without a passphrase first like any other port;
   2. otherwise: the launcher port variable the running game received (log echo, else the game
      process's environment on Linux), the port that worked last for this channel (memory),
      `telemetry_port` from Settings when it is not 2942 to 2945 or 50051, 2942, 2943, 2944,
      2945, the launcher variable of a next launch (launch scripts, Windows user environment,
      this app's environment), and **50051** last (setups made from our old help text).
-- **Passphrase only to a proven service**: a port the game named in its log qualifies; any
-  other port must first answer `ListTriggerableActions` **without** a passphrase, either with
-  an answer or `UNAUTHENTICATED` (so it speaks gRPC for that service); anything else
-  (`UNIMPLEMENTED`, not gRPC) is skipped. Loopback only, always: a log address that is not
-  loopback (`0.0.0.0`, a LAN address) or has a port outside 1024 to 65535 is refused, reported,
-  and the other candidates are used.
+- **Passphrase only to a proven service**: a port the game named in its log while its process
+  runs qualifies; any other port must first answer `ListTriggerableActions` **without** a
+  passphrase, either with an answer or `UNAUTHENTICATED` (so it speaks gRPC for that service);
+  anything else (`UNIMPLEMENTED`, not gRPC) is skipped. A refusal at a probed port does not end
+  the attempt: the next candidates (the game moves up from 2942 when it is taken) are tried
+  first, and the refusal is reported only when none takes a passphrase. Loopback only, always:
+  a log address that is not loopback (`0.0.0.0`, a LAN address) or has a port outside 1024 to
+  65535 is refused, reported, and the other candidates are used.
+- **Accepted risk** (local redirect): a program on this PC that can write the channel's
+  `Game.log` before the game's own address line, *and* listen on a loopback port while the
+  game runs, could get the passphrase sent to it. Narrowed by the anchored, first-line-only
+  match above; accepted because such a program can read `USER.cfg` and the game profile
+  directly anyway. Nothing leaves the PC (loopback only, enforced in code and tests).
 - **Settings migration**: `set_settings` has always written `telemetry_port` on every save,
   so a stored 50051 cannot be told apart from a chosen one. Stored values are left alone; a
   stored 2942 to 2945 or 50051 counts as that slot in the list (50051 last), any other value as
   "from Settings" after the game's own word. **Rule: the game's log address wins over Settings
   when it exists**, and the page says which address it dials and why. Owner question below.
 - Redial: every attempt re-reads the log head, so a game restarted on another port is followed
-  from the next attempt; no new timer, no busy loop.
+  from the next attempt; no new timer, no busy loop. The reads (log head, launch scripts, the
+  Windows registry, the process scan) run off the async workers (`spawn_blocking`), and the
+  other candidates' connections are dropped as soon as one is chosen.
 
 ### Game.log switch (goal 2)
 
@@ -143,13 +176,22 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
 
 - The `USER.cfg` line is the requirement; the variables are an optional "Fix the port" note
   (2942 as the example, still with "never set `GRPC_CLIENT_SERVER_EXTERNAL`").
+- The "Fix the port" note says to pin a port only when other programs hold 2942 to 2945 all,
+  and then to put a free port (for example 2950) in place of the 2942 shown.
 - Waiting state: the address dialled and where it came from ("from the game's log", "the
   game's default", "from Settings", "the port that worked last", "from the launcher port
   variable", "from your launch setup", "this app's earlier default"); and from the current
-  `Game.log`: the `USER.cfg` echo present but no service address -> "the game did not start the
-  service, try the optional variables (`GRPC_CLIENT_SERVER_ENABLED=1`), restart the game";
-  echo missing too -> "the game has not read the line, restart the game".
-- The "Game running" step shows running on a refusal.
+  `Game.log`, only while this channel's game process has been seen for 60 s or more (while
+  it loads, the USER.cfg echo is already there but the address line is not): the `USER.cfg`
+  echo present but no service address -> "has not started its telemetry service (yet); if this
+  stays after the main menu, another program may hold 2942 to 2945 (set the port variable), or
+  try `GRPC_CLIENT_SERVER_ENABLED=1`; restart the game"; echo missing too -> "the running game
+  has not read the line; check it in Settings, restart the game". The notes are cleared once a
+  connection works, and the page reads them again every 15 s while nothing answers.
+- The "Game running" step shows running on a refusal and on "no passphrase yet", and also when
+  the app sees the game's process (the header's "Game running") while nothing answers on the
+  telemetry port: the hero then says "The game runs but its telemetry service does not answer".
+- Once connected, the page names the passphrase source that worked.
 
 ### Windows robustness (goal 6)
 
@@ -159,14 +201,29 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
   Windows-gated test). The "game is closed" rule: Game.log growth since the last poll counts as
   a write now, and the time never goes backwards for the same file, so a last-write time that
   stays stale while the game holds the log open does not make a running game look closed
-  (test with a held-open writer); Linux behaves as before (its mtime moves with every write).
+  (test with a held-open writer). Only growth past the size seen at the previous poll counts:
+  catching up on an old log over several polls (4 MiB each) keeps the file's own time, so a
+  log from a game closed an hour ago still says so (test). Linux behaves as before (its mtime
+  moves with every write).
 - Not done (listed for later): a Windows end-to-end run of the passphrase and port paths; a
   check of how the Store build's sandbox sees `HKCU\Environment` (the read is plain registry
-  API, read only).
+  API, read only); a UTF-16 `USER.cfg` **without** a BOM (only the BOM is detected; Notepad
+  always writes one); the log line `Endpoint '127.0.0.1:2942' Secured: False` noted in the
+  reference API notes is not parsed (only the `GameTelemetryService]:` shape; a build writing
+  only the other form falls back to probing 2942 to 2945); the 3 s connect timeout: on Windows
+  a refused loopback connect is retried by the OS for about 1 to 2 s, so a slower PC could show
+  "Unreachable: ... timed out" instead of "Game not running" at a log-proven address (not
+  measured); and whether the game's process is seen for the Store build (`running.rs` matches
+  the image path inside the channel folder; if it is not seen, the log address is probed first
+  and the "service did not start" notes do not show).
 
 ## UNVERIFIED
 
-1. Which passphrase the game honours when USER.cfg and the profile differ (we try both).
+1. Which passphrase the game honours when USER.cfg and the profile differ (we try both, paced).
+   Counter-evidence to "USER.cfg wins": the reference API notes record a 5.0.205 `Game.log`
+   that did not list `server.game.telemetry.passphrase` under its startup settings although
+   USER.cfg set it, "so the profile value may be the one that counts". The page now names the
+   source that worked, so one Windows check settles it (How to check, step 3).
 2. Whether the game strips quotes or a trailing `; comment` from the USER.cfg passphrase.
 3. Whether 5.0 LIVE starts the service **without** `GRPC_CLIENT_SERVER_ENABLED` (the owner's own
    log always had it set). The page's Game.log notes help a user find out.
@@ -174,14 +231,20 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
 5. That a game that moved off 2942 writes the moved port in its address line (assumed; the
    probe list covers 2943 to 2945 either way).
 6. The Windows fixes above on a real Windows PC (nobody here runs Windows).
+7. The gRPC codes of the game's "Too many wrong telemetry passphrases" and "has no passphrase
+   yet" answers (both recognised by message text, whatever the code).
+8. That the game cannot read a UTF-16 `USER.cfg` (the app says so; not tested on a game).
+9. The 1 MiB head limit: where the address line sits in a real Windows `Game.log` (How to
+   check, step 1).
 
 ## How to check on a Windows PC (owner)
 
 1. Start the game with only the `USER.cfg` line (no launcher variables). Open the channel's
    `Game.log` (for example `...\StarCitizen\LIVE\Game.log`) and look near the top for
    `[User CFG ] server.game.telemetry.enabled=true`, then for
-   `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`, and note any
-   `[Env Var  ] GRPC_CLIENT_SERVER_` lines.
+   `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]` (note its line
+   number: the app reads the first 1 MiB), and note any `[Env Var  ] GRPC_CLIENT_SERVER_` lines.
+   Note which build this is (Store or installer).
 2. Open Live telemetry. Under the waiting hero the page should say
    "Dialling 127.0.0.1:<port> (from the game's log)." and
    "Launcher port variable: not set (game default 2942)." (or what step 1 showed).
@@ -189,7 +252,10 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
    "Game running" step shows running, and it lists the sources tried. Open the game's
    Options > Comms, type the passphrase into the page's field, press Use: it should connect
    within about 10 seconds. Press Stop, Start: the field is empty again and the typed one is
-   gone (it connects again only if a file holds the right one).
+   gone (it connects again only if a file holds the right one). Once connected, note the line
+   "Passphrase that worked: ..." (UNVERIFIED item 1). To settle it: put a deliberately
+   different `server.game.telemetry.passphrase` in USER.cfg, restart the game, and note which
+   source the page says worked.
 4. If the `USER.cfg` echo is there but no address line: the page says the game did not start
    the service. Try `setx GRPC_CLIENT_SERVER_ENABLED 1`, quit the launcher from the tray,
    start again, and report whether the address line appears (UNVERIFIED item 3).
