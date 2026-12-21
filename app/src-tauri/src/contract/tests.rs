@@ -525,6 +525,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::TelemetryRecordings,
             StorageAreaId::TelemetrySessions,
             StorageAreaId::TelemetryMissions,
+            StorageAreaId::TelemetrySounds,
             StorageAreaId::Backups,
         ]
     );

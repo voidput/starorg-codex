@@ -275,6 +275,7 @@ export const AREA_ONE: Record<string, string> = {
   'telemetry-recordings': 'Replays you recorded; delete them on the Live telemetry screen.',
   'telemetry-sessions': 'Shards you joined; never a server address or player name.',
   'telemetry-missions': 'Contracts you finished; no mission id, title, giver or money.',
+  'telemetry-sounds': 'Alert sounds you added; copies that never leave this PC.',
   backups: 'Never removed by the cap.',
 };
 

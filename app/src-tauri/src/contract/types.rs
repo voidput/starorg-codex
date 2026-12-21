@@ -3016,6 +3016,9 @@ pub enum StorageAreaId {
     /// Live telemetry (experimental): the finished contracts from Game.log
     /// (`<data>/telemetry/missions/`; not in the cache, bounded by its writer).
     TelemetryMissions,
+    /// Live telemetry (experimental): the user's own alert sounds, copied in when picked
+    /// (`<data>/telemetry/sounds/`; not in the cache, bounded by its writer).
+    TelemetrySounds,
     /// `global.ini` backups (app data folder; not in the cache, not under its cap).
     Backups,
 }
@@ -3045,7 +3048,7 @@ pub struct StorageStatus {
     pub total_bytes: u64,
     /// In a fixed order: game data, WHERE TO GET, UEX, asset exports, temporary, live
     /// telemetry schemas, live telemetry recordings, live telemetry session history, live
-    /// telemetry mission history, backups.
+    /// telemetry mission history, live telemetry alert sounds, backups.
     pub areas: Vec<StorageArea>,
     /// The asset cache's own cap.
     pub asset_cap_bytes: u64,
@@ -3090,6 +3093,10 @@ impl StorageStatus {
                         StorageAreaId::TelemetryMissions,
                         "Live telemetry mission history",
                     ),
+                    Area::TelemetrySounds => (
+                        StorageAreaId::TelemetrySounds,
+                        "Live telemetry alert sounds",
+                    ),
                     Area::Backups => (StorageAreaId::Backups, "global.ini backups"),
                 };
                 StorageArea {
@@ -3102,7 +3109,8 @@ impl StorageStatus {
                         Area::Backups
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
-                        | Area::TelemetryMissions => false,
+                        | Area::TelemetryMissions
+                        | Area::TelemetrySounds => false,
                         Area::AssetExports => assets_inside_cache,
                         _ => true,
                     },

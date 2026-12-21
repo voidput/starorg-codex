@@ -67,6 +67,11 @@ Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-dis
 
 - [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
 
+Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
+
+- [ ] Per-alert sounds, volumes and Mute, own sound files, Game.log event sounds, display window sounds ([#114](https://github.com/voidput/starorg-codex/issues/114)); owner: listen on Windows (WebView2) and Linux (WebKitGTK), incl. an own Ogg and MP3
+- [ ] Remote stage: authenticated file route by id, per-device prefs, tap to enable ([#114](https://github.com/voidput/starorg-codex/issues/114))
+
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
 - [ ] Owner: check a guild-hall contract and a rival-loss contract in game with an applied LIVE file ([#107](https://github.com/voidput/starorg-codex/pull/107))

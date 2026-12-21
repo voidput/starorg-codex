@@ -34,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
+pub use starorg_core::telemetry::sounds::{SoundChoice, SoundPlan, SoundSettings};
 pub use starorg_core::telemetry::{AlertSettings, Notifications, RuleOverride};
 
 /// The default rules (`{"version": 1, "rules": [...]}`).
@@ -250,6 +251,14 @@ pub struct Alert {
     pub at_ms: u64,
     /// From the Test button, not from a frame.
     pub test: bool,
+    /// What to play, resolved by the app from the user's sound choices (none: silent, or
+    /// sound is off). The engine leaves it empty.
+    #[serde(default)]
+    pub plan: Option<SoundPlan>,
+    /// A Game.log event's sound, not an alert: no toast, no Alerts panel entry, never served
+    /// as an alert by the bridge. The engine never sets it.
+    #[serde(default)]
+    pub sound_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -260,6 +269,46 @@ struct RulesFile {
 /// An event older than this (seconds, by its own time stamp) never fires: a Game.log read from
 /// its start, a backlog.
 pub const EVENT_MAX_AGE_S: f64 = 30.0;
+
+/// Game.log event kinds ([`crate::gamelog::EventKind`], serde names) the user can give a sound
+/// of its own (docs/plans/specs/alert-sounds.md): what the reader detects today, minus every
+/// kind an alert rule already watches (those sound through their rule; one event never plays
+/// twice). Silent unless chosen.
+pub const EVENT_SOUND_KINDS: [&str; 10] = [
+    "log_started",
+    "session_leave",
+    "session_system",
+    "session_disconnect",
+    "nearby_ship",
+    "qt_route",
+    "vehicle_released",
+    "vehicle_destroyed",
+    "spawned",
+    "respawned",
+];
+
+/// The rule id of an event sound ([`Alert::sound_only`]): `event:<kind>`.
+pub fn event_sound_id(kind: &str) -> String {
+    format!("event:{kind}")
+}
+
+/// A Game.log event's sound as an alert record ([`Alert::sound_only`], severity info, no
+/// plan yet: the app resolves it). `text` is the event's line (cut to [`TEXT_MAX`]).
+pub fn event_sound(kind: &str, text: &str, at_ms: u64, test: bool) -> Alert {
+    let text: String = text.chars().take(TEXT_MAX).collect();
+    Alert {
+        rule: event_sound_id(kind),
+        severity: Severity::Info,
+        text: if test { format!("TEST: {text}") } else { text },
+        speech: None,
+        sound: None,
+        value: None,
+        at_ms,
+        test,
+        plan: None,
+        sound_only: true,
+    }
+}
 
 /// Fields a test alert of an event rule fills its text with.
 const TEST_FIELDS: [(&str, &str); 5] = [
@@ -627,6 +676,8 @@ fn alert(
         value: value.map(|v| (v * 10_000.0).round() / 10_000.0),
         at_ms,
         test,
+        plan: None,
+        sound_only: false,
     }
 }
 

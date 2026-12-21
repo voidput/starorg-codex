@@ -194,6 +194,29 @@ const shots = [
     await p.getByText('Check for updates').waitFor();
     await p.evaluate(toNetwork);
   }],
+  // Alert sounds (docs/plans/specs/alert-sounds.md): the Sounds part, its lists open.
+  ['settings-telemetry-sounds', 'settings', async (p) => {
+    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-telemetry-sounds]').waitFor();
+    await p.locator('[data-event-sounds] summary').click();
+    await p.locator('[data-sound-library] summary').click();
+    await p.getByText(/WAV · 300 ms/).first().waitFor();
+    await p.evaluate(() => {
+      const m = document.getElementById('main');
+      m.scrollTop += document.querySelector('[data-telemetry-sounds]').getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=gamelog&alerts=sound'],
+  ['settings-telemetry-sounds-rules', 'settings', async (p) => {
+    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-telemetry-sounds]').waitFor();
+    await p.getByText(/^Rules \(/).click();
+    await p.locator('#snd-g_load').waitFor();
+    await p.evaluate(() => {
+      const m = document.getElementById('main');
+      const el = document.getElementById('snd-g_load') || document.querySelector('[data-telemetry-sounds]');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
+    });
+  }, '&telemetry=gamelog&alerts=sound'],
   ['settings-diagnostics', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
     await p.getByRole('button', { name: 'Run doctor' }).click();

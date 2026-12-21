@@ -49,6 +49,7 @@ updated: 2026-12-20
 - [Live telemetry: the displayinfo line and this PC's fps](plans/specs/telemetry-displayinfo.md)
 - [Mission reputation: every faction a contract changes](plans/specs/mission-rep-all-factions.md)
 - [Mission reputation: per-faction title tag and affinity](plans/specs/mission-rep-toggles.md)
+- [Alert sounds: per-alert choice, volumes, own files and Game.log event sounds](plans/specs/alert-sounds.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

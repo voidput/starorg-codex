@@ -400,7 +400,49 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
             ..TelemetryRuleOverride::default()
         },
     );
+    let sounds_empty = b.telemetry_sounds().unwrap();
+    let sound_added = b.telemetry_sound_import().unwrap();
+    let fid = sound_added.files[0].id.clone();
+    let sound_data = b
+        .telemetry_sound_data(TelemetrySoundRef { id: fid.clone() })
+        .unwrap();
+    chosen.sounds.critical = TelemetrySoundChoice::File { file: fid.clone() };
+    chosen.sounds.volume = 80;
+    chosen.sounds.rules.insert(
+        "g_load".into(),
+        TelemetrySoundChoice::ToneSpeech {
+            tone: "siren".into(),
+        },
+    );
+    chosen
+        .sounds
+        .events
+        .insert("qt_route".into(), TelemetrySoundChoice::tone("rise"));
     let alerts_on = b.telemetry_alerts_configure(chosen).unwrap();
+    // The quick Mute changes that switch only.
+    let muted = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: true })
+        .unwrap();
+    assert!(muted.settings.sounds.muted);
+    let mut back = muted.settings.clone();
+    back.sounds.muted = false;
+    assert_eq!(back, alerts_on.settings);
+    let unmuted = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: false })
+        .unwrap();
+    assert_eq!(unmuted.settings, alerts_on.settings);
+    let mut tested_event = b
+        .telemetry_alert_test(TelemetryAlertTestRequest {
+            rule: "event:qt_route".into(),
+        })
+        .unwrap();
+    tested_event.at_ms = 1_795_123_456_789;
+    let sound_renamed = b
+        .telemetry_sound_rename(TelemetrySoundRename {
+            id: fid.clone(),
+            name: "Klaxon".into(),
+        })
+        .unwrap();
     let mut tested = b
         .telemetry_alert_test(TelemetryAlertTestRequest {
             rule: "hull_half".into(),
@@ -492,7 +534,13 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
         ("telemetry_event_alert", json!(alert_ev)),
         ("telemetry_alerts", json!(alerts_off)),
         ("telemetry_alerts_configure", json!(alerts_on)),
+        ("telemetry_alerts_mute", json!(muted)),
         ("telemetry_alert_test", json!(tested)),
+        ("telemetry_alert_test_event", json!(tested_event)),
+        ("telemetry_sounds", json!(sounds_empty)),
+        ("telemetry_sound_import", json!(sound_added)),
+        ("telemetry_sound_rename", json!(sound_renamed)),
+        ("telemetry_sound_data", json!(sound_data)),
     ]
 }
 
@@ -501,7 +549,10 @@ fn notifications_are_off_by_default_and_their_own_choice() {
     let b = MockBackend::default();
     let a = b.telemetry_alerts().unwrap();
     assert_eq!(a.settings.notifications, TelemetryNotifications::Off);
-    assert!(!a.settings.speech && a.settings.overrides.is_empty());
+    assert!(a.settings.overrides.is_empty());
+    assert_eq!(a.settings.sounds, TelemetrySoundSettings::default());
+    assert_eq!(a.tones.len(), 10);
+    assert!(a.event_sounds.iter().any(|e| e.kind == "qt_route"));
     // Every rule on by default except sc-telemetry's own off one (a corpse nearby).
     assert!(a.rules.len() >= 15 && a.rules.iter().all(|r| r.enabled == (r.id != "corpse")));
     assert!(a.active.is_empty());
@@ -2278,4 +2329,74 @@ fn the_display_window_destroyed_releases_its_hold() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// The sound library: imports are checked copies, read back by id only; deleting one makes
+/// every choice naming it fall back, so no alert waits for a gone file.
+#[test]
+fn sound_library_round_trip_and_delete_falls_back() {
+    let b = MockBackend::default();
+    assert!(b.telemetry_sounds().unwrap().files.is_empty());
+    let lib = b.telemetry_sound_import().unwrap();
+    let f = lib.files[0].clone();
+    assert_eq!((lib.max_files, lib.max_duration_ms), (32, 10_000));
+    assert_eq!(f.format, TelemetrySoundFormat::Wav);
+    let d = b
+        .telemetry_sound_data(TelemetrySoundRef { id: f.id.clone() })
+        .unwrap();
+    assert_eq!(d.mime, "audio/wav");
+    assert!(d.data.starts_with("UklGR"), "RIFF in base64");
+    let e = b
+        .telemetry_sound_data(TelemetrySoundRef {
+            id: "../../etc/passwd".into(),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::NotFound);
+    // A choice may name only a sound in the library.
+    let mut a = TelemetryAlertSettings {
+        notifications: TelemetryNotifications::InAppSound,
+        ..TelemetryAlertSettings::default()
+    };
+    a.sounds.rules.insert(
+        "hull_half".into(),
+        TelemetrySoundChoice::File {
+            file: "00000000000000aa".into(),
+        },
+    );
+    let e = b.telemetry_alerts_configure(a.clone()).unwrap_err();
+    assert!(e.message.contains("not in the library"), "{}", e.message);
+    a.sounds.rules.insert(
+        "hull_half".into(),
+        TelemetrySoundChoice::File { file: f.id.clone() },
+    );
+    a.sounds.warn = TelemetrySoundChoice::File { file: f.id.clone() };
+    b.telemetry_alerts_configure(a).unwrap();
+    let t = b
+        .telemetry_alert_test(TelemetryAlertTestRequest {
+            rule: "hull_half".into(),
+        })
+        .unwrap();
+    let p = t.plan.unwrap();
+    assert_eq!(
+        (p.file.as_deref(), p.fallback_tone.as_str()),
+        (Some(f.id.as_str()), "warn")
+    );
+    // Bad choices are refused whole.
+    let mut bad = b.telemetry_alerts().unwrap().settings;
+    bad.sounds
+        .events
+        .insert("zone".into(), TelemetrySoundChoice::Speech);
+    assert!(
+        b.telemetry_alerts_configure(bad).is_err(),
+        "a rule watches zone"
+    );
+    b.telemetry_sound_delete(TelemetrySoundRef { id: f.id.clone() })
+        .unwrap();
+    let s = b.telemetry_alerts().unwrap().settings.sounds;
+    assert_eq!(s.warn, TelemetrySoundChoice::tone("warn"));
+    assert!(s.rules.is_empty());
+    assert!(
+        b.telemetry_sound_delete(TelemetrySoundRef { id: f.id })
+            .is_err()
+    );
 }

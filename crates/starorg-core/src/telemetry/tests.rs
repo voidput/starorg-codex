@@ -381,7 +381,8 @@ fn alert_settings_default_off_and_round_trip() {
     let a = alert_settings(&cfg);
     assert_eq!(a, AlertSettings::default());
     assert_eq!(a.notifications, Notifications::Off);
-    assert!(!a.speech && a.overrides.is_empty());
+    assert!(a.overrides.is_empty());
+    assert_eq!(a.sounds, sounds::SoundSettings::default());
 
     // The telemetry switches and the alert settings share the table without clobbering.
     set_settings(
@@ -394,9 +395,17 @@ fn alert_settings_default_off_and_round_trip() {
     .unwrap();
     let mut a = AlertSettings {
         notifications: Notifications::InAppSound,
-        speech: true,
         overrides: Default::default(),
+        sounds: sounds::SoundSettings::migrated(true),
     };
+    a.sounds.volume = 40;
+    a.sounds.muted = true;
+    a.sounds
+        .rules
+        .insert("g_load".into(), sounds::SoundChoice::tone("siren"));
+    a.sounds
+        .events
+        .insert("qt_route".into(), sounds::SoundChoice::Speech);
     a.overrides.insert(
         "boost_low".into(),
         RuleOverride {
@@ -441,7 +450,11 @@ fn bad_alert_values_read_as_defaults() {
     .unwrap();
     let a = alert_settings(&cfg);
     assert_eq!(a.notifications, Notifications::Off);
-    assert!(!a.speech);
+    assert_eq!(
+        a.sounds,
+        sounds::SoundSettings::default(),
+        "speech = 1 is not true"
+    );
     assert_eq!(a.overrides.len(), 1);
     assert_eq!(
         a.overrides["hull_half"],
@@ -451,6 +464,64 @@ fn bad_alert_values_read_as_defaults() {
         }
     );
     assert!(valid_rule_id("g_load") && !valid_rule_id("") && !valid_rule_id("A"));
+}
+
+/// Existing users hear what they heard before: "In app + sound" with "Spoken callouts" on
+/// plays each rule's tone and its callout, off plays the tone alone, and rules without a tone
+/// stay silent. Saving once writes the severity keys and drops the old switch, same result.
+#[test]
+fn the_old_sound_choice_migrates_to_equivalent_defaults() {
+    use sounds::{SoundChoice, SoundPlan};
+    for speech in [false, true] {
+        let cfg: Config = toml::from_str(&format!(
+            "[experimental]\ntelemetry_notifications = \"in_app_sound\"\ntelemetry_speech = {speech}\n"
+        ))
+        .unwrap();
+        let a = alert_settings(&cfg);
+        assert_eq!(a.notifications, Notifications::InAppSound);
+        // Before: the rule's own tone id, plus its speech text when the switch was on.
+        let before = |tone: Option<&str>, callout: Option<&str>| {
+            tone.map(|t| SoundPlan {
+                tone: Some(t.into()),
+                speech: callout.filter(|_| speech).map(str::to_string),
+                file: None,
+                fallback_tone: t.into(),
+            })
+        };
+        for (id, sev, tone, callout) in [
+            ("hull_half", "warn", Some("warn"), Some("Hull half")),
+            (
+                "hull_critical",
+                "critical",
+                Some("critical"),
+                Some("Hull critical"),
+            ),
+            ("qt_arrived", "info", Some("info"), Some("Arrived")),
+            ("session_dropped", "warn", Some("warn"), None),
+            ("session_join", "info", None, None),
+        ] {
+            let now = a
+                .sounds
+                .plan_rule(id, sev, tone.is_some(), callout, "toast text");
+            assert_eq!(now, before(tone, callout), "{id} speech={speech}");
+        }
+        assert!(a.sounds.events.is_empty(), "Game.log events stay silent");
+        // Saved once: the old key goes, the severity keys say the same.
+        let mut cfg = cfg;
+        set_alert_settings(&mut cfg, &a);
+        let text = toml::to_string(&cfg).unwrap();
+        assert!(!text.contains("telemetry_speech"), "{text}");
+        assert_eq!(text.contains("tone_speech:warn"), speech, "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(alert_settings(&back), a);
+        if !speech {
+            assert!(
+                !text.contains("telemetry_sound"),
+                "defaults are no keys: {text}"
+            );
+            assert_eq!(a.sounds.warn, SoundChoice::tone("warn"));
+        }
+    }
 }
 
 /// Root or elevated, the switch never touches `USER.cfg`, even without the CLI's or app's
