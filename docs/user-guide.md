@@ -843,7 +843,7 @@ The last six sit under **More from Live telemetry** and **Notifications** once M
 4. **Fix the port (optional)**: only when another program holds 2942, or to pin the port.
    Settings shows the steps for your system under **Fix the port** with **Copy steps**
    (`GRPC_CLIENT_SERVER_PORT=2942` in the RSI Launcher's environment: Windows `setx`, then quit
-   the launcher from the tray and start it again; Linux the LUG Helper's `sc-launch.sh` or
+   the launcher from the tray and start it again; Linux your `sc-launch.sh` or
    another Wine script, Lutris, or Steam launch options). The app never changes your
    environment or registry. It does show, on the Live telemetry page and in Settings, whether
    the variable is set: "Launcher port variable: not set (game default 2942)", "set to <n>

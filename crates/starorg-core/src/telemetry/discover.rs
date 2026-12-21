@@ -10,7 +10,7 @@
 //! - **Then the launcher variable** the running game got: the log echo, else (Linux only) the
 //!   game process's own environment (`/proc/<pid>/environ`, our own user's process). What a
 //!   *next* launch would get is a weaker hint: an `export GRPC_CLIENT_SERVER_PORT=` line in the
-//!   LUG Helper launch scripts, the Windows user environment, or this app's own environment.
+//!   Linux launch scripts, the Windows user environment, or this app's own environment.
 //! - **Loopback only.** An address that is not this PC's (`0.0.0.0`, a LAN address) is refused
 //!   and reported; the dial order never contains it.
 //!
@@ -275,7 +275,7 @@ pub fn script_vars(text: &str) -> LaunchVars {
     LaunchVars::from_pairs(pairs)
 }
 
-/// The launch scripts the app knows of for a channel (Linux, LUG Helper layout): `sc-launch.sh`
+/// The launch scripts the app knows of for a channel (Linux): `sc-launch.sh`
 /// and the pre-launch hook in the channel's Wine prefix. Only those that exist.
 pub fn launch_scripts(channel_dir: &Path) -> Vec<PathBuf> {
     let Some(prefix) = crate::running::enclosing_prefix(channel_dir) else {

@@ -126,7 +126,7 @@ how to check it on a Windows PC. Parent spec: [live-telemetry](live-telemetry.md
 - Sources, most trustworthy first: (1) the running game's own `[Env Var  ]` echo in the current
   `Game.log`; (2) Linux: the running game process's environment (`/proc/<pid>/environ` of the
   game process `running.rs` finds; our own user's process; Windows never reads another
-  process); (3) a next launch: `export GRPC_CLIENT_SERVER_PORT=` in the LUG Helper scripts of
+  process); (3) a next launch: `export GRPC_CLIENT_SERVER_PORT=` in the launch scripts of
   the channel's Wine prefix (`sc-launch.sh`, `sc-prelaunch.sh`), the Windows user environment
   (`HKCU\Environment`, read only), this app's own environment (said as such: it is not
   necessarily the launcher's). Never written. A value that is not a port of 1024 to 65535 is

@@ -195,7 +195,7 @@ PC. Nothing leaves this PC."
   telemetry `USER.cfg` line. Only those are parsed, kept in memory and shown as plain lines on
   the page; nothing about you, no game server address, nothing stored. It also reads, read
   only and locally, the launcher port variable from the running game's environment (Linux,
-  your own process), the LUG Helper launch scripts in the channel's Wine prefix, the Windows
+  your own process), the launch scripts in the channel's Wine prefix, the Windows
   user environment (`HKCU\Environment`) and its own environment. It never writes any of them.
 - **The game's passphrase** (5.0.203 and newer protect the service with one): read from the
   channel's `USER.cfg` and the game profile on each connection attempt, or typed on the page.
