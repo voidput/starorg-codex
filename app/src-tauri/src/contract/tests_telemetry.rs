@@ -2172,6 +2172,31 @@ fn a_typed_passphrase_is_memory_only_checked_and_forgotten_on_stop() {
 }
 
 #[test]
+fn a_typed_passphrase_stays_with_a_stream_kept_for_the_bridge_and_goes_when_it_stops() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    let k = crate::telemetry::TelemetryHost::channel_key(&ptu());
+    configure(&b, ptu(), on(false));
+    b.tele_set_bridge(bridge(true));
+    let (s, _rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    b.telemetry_passphrase(TelemetryPassphraseRequest {
+        value: Some("ok-secret".into()),
+    })
+    .unwrap();
+    // The screen closes; the stream goes on for the bridge and still needs the passphrase for
+    // its next reconnect.
+    b.telemetry_stop().unwrap();
+    assert_eq!(host.target(), Some(ptu()));
+    assert!(!host.attached());
+    assert!(host.dial().has_typed(&k), "kept with the stream");
+    // The bridge off: the stream stops, and the passphrase goes with it.
+    b.tele_set_bridge(bridge(false));
+    assert!(host.target().is_none());
+    assert!(!host.dial().has_typed(&k));
+}
+
+#[test]
 fn remember_passphrase_is_opt_in_kept_in_the_store_and_forgotten_with_the_switch() {
     let b = MockBackend::default();
     configure(&b, ptu(), on(false));

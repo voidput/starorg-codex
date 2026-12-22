@@ -27,6 +27,10 @@
 //!   sees when the client went away ([`SseSender::is_closed`]), and ends the stream by dropping
 //!   the sender. [`BridgeServer::open_streams`] counts the clients.
 //! - Every answer closes its connection (`Connection: close`).
+//! - Per server: [`Config::default_headers`] on every answer (the event-stream head and the
+//!   server's own refusals included), the stream head's `Cache-Control`
+//!   ([`Config::stream_cache_control`]) and the body of the server's own refusals
+//!   ([`ErrorBody`]); the bridge keeps the defaults, the stream overlay sets all three.
 
 mod etag;
 mod guard;
@@ -40,7 +44,9 @@ pub use etag::{canonical_json, etag_matches, etag_of};
 pub use reply::{HTML_CSP, Reply};
 pub use request::Request;
 pub use router::{MAX_POST_BODY, Refused, Router};
-pub use server::{BridgeError, BridgeServer, Config, OpenStreams};
+pub use server::{
+    BridgeError, BridgeServer, Config, EMPTY_HTML, ErrorBody, OpenStreams, peer_allowed,
+};
 pub use sse::{SseClosed, SseEvent, SseSender};
 
 /// The port both bridge clients (the OpenDeck plugin and Edge Dash) look for by default.

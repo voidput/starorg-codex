@@ -548,6 +548,11 @@ impl BridgeHub {
         });
     }
 
+    /// The running stream's source (`grpc ...`, `mock`, `replay <name>`).
+    pub fn source(&self) -> String {
+        self.lock().source.clone()
+    }
+
     /// The change counter: moves on every frame, link change and Game.log update.
     pub fn seq(&self) -> u64 {
         self.lock().seq

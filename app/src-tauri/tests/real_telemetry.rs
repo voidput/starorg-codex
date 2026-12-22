@@ -1379,3 +1379,77 @@ fn remember_passphrase_is_saved_in_app_json_without_a_value_and_a_refused_forget
     assert!(!app_json().contains(SECRET) && !toml.contains(SECRET));
     assert!(log.iter().all(|l| !l.message.contains(SECRET)));
 }
+
+/// The Live page's stream of a channel whose telemetry line the app does not read as set goes
+/// on for the stream overlay when the page closes (it was stopped before: the overlay's wish
+/// was only ever "the channel with the line", so the page's stream did not match it), and no
+/// stream starts for a channel that was never set up. Real backend, with the overlay built in.
+#[cfg(feature = "overlay")]
+#[test]
+fn the_overlay_keeps_the_pages_stream_when_the_screen_lets_go() {
+    use starorg_codex_app::contract::overlay::{
+        OverlayBackend, OverlayConfigureRequest, OverlayState,
+    };
+    let f = fake_with(&[PTU_5_0]);
+    // A closed port on 127.0.0.1: nothing listens there (no game is dialled).
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    f.configure(Some("PTU"), on(port, false)).unwrap();
+    let dir = starorg_core::storage::telemetry_dir(&f.dirs);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(format!("sc-alpha-5.0.0-ptu-{PTU_CHANGE}.fds")),
+        starorg_telemetry::mock::schema().to_set_bytes(),
+    )
+    .unwrap();
+    // The telemetry line taken out of USER.cfg by hand: no channel is set up.
+    std::fs::write(f.lib.join("PTU").join("USER.cfg"), CFG).unwrap();
+    // The overlay on a free port of our own (never the default one a running app may hold).
+    let overlay_port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let s = f
+        .backend
+        .overlay_configure(OverlayConfigureRequest {
+            enabled: true,
+            port: overlay_port,
+        })
+        .unwrap();
+    assert_eq!(s.state, OverlayState::Listening, "{s:?}");
+    let host = f.backend.telemetry_host();
+    // Nothing starts for the overlay alone, and its card says why.
+    assert!(
+        host.target().is_none(),
+        "never a channel that is not set up"
+    );
+    assert!(f.backend.overlay_status().unwrap().no_channel);
+    // The Live page streams PTU anyway, then closes: the stream goes on for the overlay.
+    let (s, _rx) = sink();
+    let st = f.backend.telemetry_start(f.r("PTU"), s).unwrap();
+    assert_eq!(st.streaming, Some(f.r("PTU")));
+    let st = f.backend.telemetry_stop().unwrap();
+    assert!(st.streaming.is_none(), "no screen any more");
+    assert_eq!(host.target(), Some(f.r("PTU")), "kept for the overlay");
+    assert!(!host.attached());
+    assert!(!f.backend.overlay_status().unwrap().no_channel);
+    let activity = f.backend.activity(500).unwrap();
+    assert!(
+        activity
+            .iter()
+            .all(|e| e.message != "Live telemetry: stopped"),
+        "{activity:?}"
+    );
+    // The overlay off: the stream run for it alone stops.
+    f.backend
+        .overlay_configure(OverlayConfigureRequest {
+            enabled: false,
+            port: overlay_port,
+        })
+        .unwrap();
+    assert!(host.target().is_none());
+}

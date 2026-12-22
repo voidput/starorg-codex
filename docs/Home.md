@@ -43,6 +43,7 @@ updated: 2026-12-21
 - [[plans/specs/telemetry-display-window|Telemetry display: a second window for the Corsair Xeneon Edge]] ([plain](plans/specs/telemetry-display-window.md))
 - [[plans/specs/telemetry-lan-view|LAN view: Live telemetry on your own phone or tablet (opt-in actions per device)]] ([plain](plans/specs/telemetry-lan-view.md))
 - [[plans/specs/telemetry-interactive-cockpit|Interactive cockpit: stateful controls, panels, layouts, windows and sharing]] ([plain](plans/specs/telemetry-interactive-cockpit.md))
+- [[plans/specs/obs-overlay|Stream overlay: a local-only OBS view of Live telemetry]] ([plain](plans/specs/obs-overlay.md))
 - [[plans/specs/telemetry-refinery-atc|Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks]] ([plain](plans/specs/telemetry-refinery-atc.md))
 - [[plans/specs/first-seen-version|Added in: the game version that added a blueprint or mission]] ([plain](plans/specs/first-seen-version.md))
 - [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))

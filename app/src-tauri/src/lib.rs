@@ -8,7 +8,9 @@ pub mod display;
 pub mod gpu;
 pub mod lan;
 pub mod mcp;
+pub mod overlay;
 pub mod relay;
+pub mod served_assets;
 pub mod telemetry;
 pub mod telemetry_dial;
 pub mod telemetry_hub;
@@ -262,6 +264,22 @@ pub fn run() {
                 lan.set_emitter(std::sync::Arc::new(move |e: contract::lan::LanEvent| {
                     let _ = handle.emit(contract::lan::LAN_EVENT, e);
                 }));
+            }
+            // The stream overlay (crate::overlay; nothing happens in a build without it): its
+            // pump reads through the backend, its pages come from the app's own built files.
+            {
+                use tauri::Emitter;
+                let o = b.telemetry_host().overlay();
+                o.attach_backend(std::sync::Arc::downgrade(&b) as _);
+                o.set_assets(std::sync::Arc::new(crate::lan::assets::TauriAssets(
+                    app.handle().clone(),
+                )));
+                let handle = app.handle().clone();
+                o.set_emitter(std::sync::Arc::new(
+                    move |e: contract::overlay::OverlayEvent| {
+                        let _ = handle.emit(contract::overlay::OVERLAY_EVENT, e);
+                    },
+                ));
             }
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())

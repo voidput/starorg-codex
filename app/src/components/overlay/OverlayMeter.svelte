@@ -1,0 +1,32 @@
+<script lang="ts">
+  /**
+   * A segmented gauge (graphic look): hull as a bar with damage ticks (quarters under the bar,
+   * and a red notch at the low mark only while the hull is near it), hydrogen and quantum fuel
+   * as tanks of ten cells. The fill moves by `transform` only; under the low mark it turns red
+   * and says LOW (a solid tag), and the fill pulses a few times (opacity, finite; off with
+   * anim=off and reduced motion). Off the pilot seat fuel reads "unknown" with an empty tank.
+   */
+  import { clamp01, levelTone, pctText, showLowMark } from '@/lib/overlay/graphic';
+  import { isLow } from '@/lib/telemetry';
+
+  let { label, value, low, kind, known = true }: { label: string; value: number | null; low: number; kind: 'hull' | 'tank'; known?: boolean } = $props();
+
+  const isLowNow = $derived(known && isLow(value, low));
+  const tone = $derived(known ? levelTone(value, low) : 'off');
+</script>
+
+<div class="ovg-meter" data-kind={kind} data-tone={tone} data-low={isLowNow ? '' : undefined}>
+  <div class="ovg-mhead">
+    <span class="ov-label">{label}</span>
+    <span class="ovg-mval">{pctText(value, known)}{#if isLowNow}<b class="ovg-lowtag">LOW</b>{/if}</span>
+  </div>
+  <div class="ovg-mwrap">
+    <div class="ovg-mbar">
+      <div class="ovg-mfill" style:transform="scaleX({known ? clamp01(value) : 0})"></div>
+    </div>
+    {#if kind === 'hull'}
+      {#each [0.25, 0.5, 0.75] as t (t)}<span class="ovg-tick" style:left="{t * 100}%"></span>{/each}
+      {#if showLowMark(value, low)}<span class="ovg-tick ovg-tick-low" style:left="{low * 100}%"></span>{/if}
+    {/if}
+  </div>
+</div>

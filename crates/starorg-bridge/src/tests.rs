@@ -762,3 +762,142 @@ fn routes_lists_every_route_with_its_method() {
     assert!(routes.contains(&("GET", "/events".to_string())));
     assert!(routes.contains(&("GET", "/".to_string())));
 }
+
+// Per-server headers, the stream head's cache policy, empty-HTML refusals, `retry:` and the
+// peer check (the stream overlay's server; docs/plans/specs/obs-overlay.md, crate changes).
+
+const DEFAULT_STREAM_HEAD: &[u8] = b"HTTP/1.1 200 OK\r\n\
+Content-Type: text/event-stream\r\n\
+Cache-Control: no-cache\r\n\
+Connection: close\r\n\
+X-Accel-Buffering: no\r\n\
+X-Content-Type-Options: nosniff\r\n\r\n";
+
+fn overlay_like() -> Config {
+    let mut c = config();
+    c.default_headers = vec![
+        ("Content-Security-Policy", "default-src 'none'".to_owned()),
+        ("Referrer-Policy", "no-referrer".to_owned()),
+        ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+    ];
+    c.stream_cache_control = "no-store";
+    c.error_body = ErrorBody::EmptyHtml;
+    c
+}
+
+fn raw_get(port: u16, path: &str) -> Vec<u8> {
+    let mut c = connect(port);
+    write!(c, "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").unwrap();
+    let mut out = Vec::new();
+    let mut buf = [0u8; 1024];
+    while !out.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = c.read(&mut buf).unwrap();
+        assert!(n > 0);
+        out.extend_from_slice(&buf[..n]);
+    }
+    out
+}
+
+#[test]
+fn empty_default_headers_keep_the_bridge_bytes() {
+    let d = Config::new(0);
+    assert!(d.default_headers.is_empty());
+    assert_eq!(d.stream_cache_control, "no-cache");
+    assert_eq!(d.error_body, ErrorBody::Default);
+    let (s, _senders) = start(config());
+    let got = raw_get(s.port(), "/events");
+    assert!(
+        got.starts_with(DEFAULT_STREAM_HEAD),
+        "{}",
+        String::from_utf8_lossy(&got)
+    );
+    let a = get(s.port(), "/nope");
+    assert_eq!(a.json(), json!({"detail": "Not Found"}));
+    assert_eq!(a.header("content-security-policy"), None);
+    let a = get_with(s.port(), "/api/snapshot", "Origin: http://evil.example\r\n");
+    assert_eq!(a.json()["status"], "FORBIDDEN");
+}
+
+#[test]
+fn default_headers_reach_every_answer() {
+    let mut c = overlay_like();
+    c.max_streams = 1;
+    let (s, senders) = start(c);
+    let port = s.port();
+    let check = |a: &Answer, what: &str| {
+        for h in [
+            "content-security-policy",
+            "referrer-policy",
+            "cross-origin-resource-policy",
+            "x-content-type-options",
+        ] {
+            assert!(a.header(h).is_some(), "{what}: no {h}\n{}", a.head);
+        }
+    };
+    check(&get(port, "/api/snapshot"), "route");
+    check(&get(port, "/nope"), "404");
+    check(&post(port, "/api/snapshot", b"{}"), "405");
+    check(
+        &get_with(port, "/api/snapshot", "Origin: http://evil.example\r\n"),
+        "403",
+    );
+    let (mut first, head, mut got) = open_stream(port, "/events");
+    check(&head, "stream");
+    assert_eq!(head.header("cache-control").as_deref(), Some("no-store"));
+    read_until(&mut first, &mut got, b"\n\n");
+    check(&get(port, "/events"), "503");
+    drop(first);
+    drop(senders.lock().unwrap().drain(..));
+    // A header a route sets itself is not doubled.
+    let a = get(port, "/");
+    assert_eq!(
+        a.head.matches("Content-Security-Policy").count(),
+        1,
+        "{}",
+        a.head
+    );
+}
+
+#[test]
+fn empty_html_error_body_hides_refusal_text() {
+    let (s, _senders) = start(overlay_like());
+    let port = s.port();
+    for a in [
+        get(port, "/nope"),
+        post(port, "/api/snapshot", b"{}"),
+        get_with(port, "/api/snapshot", "Origin: http://evil.example\r\n"),
+        get_with(port, "/api/snapshot", "Sec-Fetch-Site: cross-site\r\n"),
+        get(port, "/api/boom"),
+    ] {
+        assert_eq!(a.body, EMPTY_HTML.as_bytes(), "{}", a.head);
+        assert_eq!(
+            a.header("content-type").as_deref(),
+            Some("text/html; charset=utf-8")
+        );
+        assert_eq!(a.header("access-control-allow-origin"), None);
+    }
+    assert_eq!(
+        post(port, "/api/snapshot", b"{}")
+            .header("allow")
+            .as_deref(),
+        Some("GET")
+    );
+    // A route's own answer is left as it is.
+    assert_eq!(get(port, "/api/snapshot").json()["hz"], 10);
+}
+
+#[test]
+fn sse_retry_line() {
+    assert_eq!(SseEvent::retry(2000).as_bytes(), b"retry: 2000\n\n");
+}
+
+#[test]
+fn peer_check_serves_loopback_only() {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    assert!(peer_allowed(IpAddr::V4(Ipv4Addr::LOCALHOST)));
+    assert!(peer_allowed(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2))));
+    assert!(peer_allowed(IpAddr::V6(Ipv6Addr::LOCALHOST)));
+    assert!(!peer_allowed(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20))));
+    assert!(!peer_allowed(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))));
+    assert!(!peer_allowed(IpAddr::V6("fe80::1".parse().unwrap())));
+}

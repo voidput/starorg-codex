@@ -307,6 +307,11 @@ interface Samples {
   lan_event_request: T.LanEvent;
   lan_pair_qr: T.LanPairQr;
   lan_pair_qr_closed: T.LanPairQr | null;
+  overlay_event: T.OverlayEvent;
+  overlay_status_unavailable: T.OverlayStatus;
+  overlay_status_waiting: T.OverlayStatus;
+  overlay_status: T.OverlayStatus;
+  overlay_status_port_in_use: T.OverlayStatus;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

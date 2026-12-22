@@ -1800,6 +1800,81 @@ the routes programs use; it shows no data and runs no script. The routes
 it serves, and the sc-telemetry ones it does not, are listed in [Telemetry
 bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-default))
 
+### Stream overlay (OBS) (coming in a later release)
+
+**Coming in a later release.** The card under COCKPIT → Sharing says so today. This section
+describes how it will work once it ships; it is **off by default** even then.
+
+The stream overlay shows your ship status, alerts, the tracked contract and session stats as a
+transparent **Browser Source** in OBS on the same PC. It is served only on `127.0.0.1` (this
+PC); other computers cannot reach it, and it can never press a key or change anything in the
+game.
+
+1. Under COCKPIT → Sharing → **Stream overlay (OBS)**, turn on **Stream overlay**. It listens
+   while Live telemetry is on: **Listening on 127.0.0.1:8768**, **Waiting for Live telemetry**,
+   **Port in use** (another program holds the port: close it or pick another; the app never
+   picks one by itself) or **Off**. The port is 8768 unless you change it. Changing the port
+   changes every OBS URL: paste the new URL into each Browser Source.
+2. Pick an overlay: **Ship status bar**, **Ship card**, **Shields**, **Hull and fuel**,
+   **Speed**, **Alert pop-ups**, **Mission tracker**, **Session stats** or **Everything**. Each
+   one has its own URL and size, so each is its own Browser Source you can place, resize and
+   hide per scene; **Everything** puts the ship bar, alerts, mission and session on one
+   full-screen source instead. **Duplicate as custom** makes your own copy (up to four).
+3. Check **What this overlay may show**. On every overlay, earnings and mission rewards are on;
+   location, ship name, CrimeStat, your handle, other players' names and the shard are off. Your
+   wallet balance is never shown.
+4. Press **Copy OBS URL**, and **Copy size** for the width and height. **Copy URL with options**
+   writes the size, corner, theme, background and scale into the URL, for one source shown at
+   different sizes in different scenes.
+5. In OBS: **+** then **Browser**. Leave **Local file** unticked, paste the URL into **URL**, enter
+   the **Width** and **Height**, leave **Custom CSS** as OBS sets it. Recommended: tick
+   **Shutdown source when not visible** and **Refresh browser when scene becomes active**, set
+   **Page permissions** to **No access to OBS Studio**, leave **Control audio via OBS** off.
+
+- **Look** sets how the overlay is drawn:
+  - **Style**: **Graphic** (the default) draws a shield diagram with one arc per shield face,
+    a segmented hull bar, H2 and quantum fuel tanks, a speed dial with a G meter, a quantum
+    ring and icon chips for your ship systems, on framed plates. **Text** is the plain labels
+    and numbers look. Shield faces read F1, F2, ... clockwise from the top; each fills from its
+    middle and turns red along its whole arc when it is nearly down. Which side each face covers
+    is not confirmed for every ship, so F1 is not always the front.
+  - **Frame colours**: **Overlay colours** or **Ship maker** (overlays with ship widgets only).
+    With Ship maker, the frames take the colour and border shape of the maker of the ship you
+    fly, so viewers can tell who built it. The gauges keep their own colours (green-blue, yellow,
+    red), whatever the maker's colour. Maker colours pulled from the game by AdobeWan AVS.
+  - **Motion**: on by default. Off stops the LOW pulse, the flash when a shield face takes a
+    hit and the slide of new alerts. It is also off when your system asks for less motion.
+  - The speed dial has no fixed top speed (the game does not say it): it fills up to the
+    highest speed seen in this ship since the source opened, at least 300 m/s, and prints that
+    value at the end of the arc. The small dial in the ship bar shows the number only.
+- **Sample data** fills every overlay with made-up values so you can place the sources without
+  playing. It turns itself off after 5 minutes.
+- **Test alert** shows one sample card on an overlay with alerts that is open in OBS (the button
+  waits until a page is connected).
+- **Alerts in this overlay** picks the lowest severity shown (default: Warning and up) and the
+  kinds: Ship, Combat, Missions and Session (Session is off by default; Leaving armistice shows
+  only with Location on).
+- Alerts follow your **Notifications** setting: with Notifications Off, only Test alert shows.
+- With Location off, a contract's title reads "Contract" when the app cannot tell place names
+  apart. With **Other players' names** off, contracts made by other players read "Player
+  contract" and their objective is not shown.
+- **Listening on 127.0.0.1:8768, no game channel**: no game channel is set up for Live telemetry
+  yet, so the overlay has nothing to show. Set one up under Settings → Live telemetry, or open
+  the Live telemetry page once: the stream it starts goes on for the overlay after you leave the
+  page. The app never starts a stream for a channel you have not set up.
+- **Blank source**: the app is not running, the overlay is off, or Live telemetry is off. While
+  the app runs, a source that was showing goes blank and picks up again by itself when the
+  overlay comes back. If OBS loaded the source before the app was running, OBS may show its own
+  page instead: right-click the source and choose **Refresh** once the app is up (or tick
+  **Refresh browser when scene becomes active**). How OBS behaves here has not been checked yet.
+- **N of 8 connections**: each OBS source uses one; at most 4 per overlay. A browser keeps at
+  most 6 connections to one address, so keep at most 6 overlay sources open at once (tick
+  **Shutdown source when not visible**, or use **Everything**); a 7th may stay blank.
+
+OBS draws the overlay into your stream or recording: anything you switch on is visible to
+everyone watching. The URL holds no password and no private settings, so showing it on stream
+is safe.
+
 ## Backups and restore
 
 Before the first write into a channel, and whenever the game file was replaced by someone else,

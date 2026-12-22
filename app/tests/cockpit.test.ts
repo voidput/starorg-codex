@@ -96,7 +96,7 @@ test('a monitor pick centres the saved size on it, never larger than it', () => 
 
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
-test('Sharing embeds the same sections as Settings, and the OBS line is only a line', () => {
+test('Sharing embeds the same sections as Settings, and the stream overlay card', () => {
   const sharing = src('components/screens/SharingScreen.svelte');
   const settings = src('components/settings/TelemetryCategory.svelte');
   for (const c of ['BridgeSection', 'LanDevSection']) {
@@ -106,7 +106,8 @@ test('Sharing embeds the same sections as Settings, and the OBS line is only a l
   }
   assert.ok(sharing.includes('<RelaySection />'));
   assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelaySection />'), 'the drawer keeps it too');
-  assert.ok(sharing.includes('OBS overlay: planned for a later release'));
+  assert.ok(sharing.includes('<OverlaySection />'));
+  assert.ok(src('components/settings/OverlaySection.svelte').includes('Coming in a later release.'), 'a build without the overlay says so');
   assert.ok(sharing.includes('{#if relay.available}') && sharing.includes('{#if lan.available}'));
 });
 

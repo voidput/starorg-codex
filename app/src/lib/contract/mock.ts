@@ -35,6 +35,8 @@
  * LAN view: `&lan=on` or `&lan=pairing` (a build with LAN view, a pairing window open with its
  * QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (the same build with
  * LAN view turned off: the "Pair a device" drawer's "Turn on LAN view").
+ * Stream overlay: `&overlay=on` (a build with it, switched on and listening: the COCKPIT >
+ * Sharing card and Settings > Advanced > Experimental).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
  * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
@@ -62,6 +64,7 @@ import lootData from './mock-loot.gen.json';
 import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
+import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -157,6 +160,9 @@ const SAMPLES = samples as unknown as {
   lan_status?: T.LanStatus;
   /** Absent from samples written before the pairing QR code. */
   lan_pair_qr?: T.LanPairQr;
+  /** Absent from samples written before the stream overlay. */
+  overlay_status_unavailable?: T.OverlayStatus;
+  overlay_status?: T.OverlayStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -1071,6 +1077,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // QR code included (the Settings card, for renders).
   const lanArgs = lanMockFor(params.get('lan'), SAMPLES);
   const lan = createLanMock(lanArgs.sample, (c, m) => fail(c, m), lanArgs.demo);
+  // Stream overlay (mock-overlay.ts): not available, as in every shipped build; `&overlay=on`
+  // answers a build with it, switched on and listening (the Settings card, for renders).
+  const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
+  const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
 
   const h: Handlers = {
     ...dev.handlers,
@@ -1078,6 +1088,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...telemetry.handlers,
     ...relay.handlers,
     ...lan.handlers,
+    ...overlayMock.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;

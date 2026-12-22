@@ -22441,6 +22441,1633 @@
     "uex_folder": "/home/pilot/.cache/starorg-codex/mcp/uex"
   },
   "open_link": null,
+  "overlay_event": {
+    "sample": false,
+    "streams": 2
+  },
+  "overlay_status": {
+    "available": true,
+    "enabled": true,
+    "error": null,
+    "max_streams": 8,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "listening",
+    "streams": 2,
+    "streams_per_id": 4,
+    "telemetry_on": true,
+    "views": [
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 2
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bottom",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 64,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1280
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-bar",
+        "name": "Ship status bar",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "1280 x 64",
+        "url": "http://127.0.0.1:8768/o/ship-bar",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 200,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 320
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-card",
+        "name": "Ship card",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "320 x 200",
+        "url": "http://127.0.0.1:8768/o/ship-card",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 220,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 220
+        },
+        "custom": false,
+        "from": null,
+        "id": "shields",
+        "name": "Shields",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "shields"
+        ],
+        "size": "220 x 220",
+        "url": "http://127.0.0.1:8768/o/shields",
+        "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": true,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 140,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "hull-fuel",
+        "name": "Hull and fuel",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "hull, fuel"
+        ],
+        "size": "360 x 140",
+        "url": "http://127.0.0.1:8768/o/hull-fuel",
+        "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": true,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 210,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 280
+        },
+        "custom": false,
+        "from": null,
+        "id": "speed",
+        "name": "Speed",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "speed, G, quantum travel"
+        ],
+        "size": "280 x 210",
+        "url": "http://127.0.0.1:8768/o/speed",
+        "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": true
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tr",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 240,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 480
+        },
+        "custom": false,
+        "from": null,
+        "id": "alerts",
+        "name": "Alert pop-ups",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "alerts"
+        ],
+        "size": "480 x 240",
+        "url": "http://127.0.0.1:8768/o/alerts",
+        "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": true,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 160,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 440
+        },
+        "custom": false,
+        "from": null,
+        "id": "mission",
+        "name": "Mission tracker",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "tracked contract and progress",
+          "mission rewards"
+        ],
+        "size": "440 x 160",
+        "url": "http://127.0.0.1:8768/o/mission",
+        "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": true,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 180,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "session",
+        "name": "Session stats",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "360 x 180",
+        "url": "http://127.0.0.1:8768/o/session",
+        "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "center",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 1080,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1920
+        },
+        "custom": false,
+        "from": null,
+        "id": "full",
+        "name": "Everything",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems",
+          "alerts",
+          "tracked contract and progress",
+          "mission rewards",
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "1920 x 1080",
+        "url": "http://127.0.0.1:8768/o/full",
+        "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
+        "widgets": {
+          "alerts": true,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": true,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      }
+    ]
+  },
+  "overlay_status_port_in_use": {
+    "available": true,
+    "enabled": true,
+    "error": "Port 8768 is in use by another program.",
+    "max_streams": 8,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "port_in_use",
+    "streams": 0,
+    "streams_per_id": 4,
+    "telemetry_on": true,
+    "views": [
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bottom",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 64,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1280
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-bar",
+        "name": "Ship status bar",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "1280 x 64",
+        "url": "http://127.0.0.1:8768/o/ship-bar",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 200,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 320
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-card",
+        "name": "Ship card",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "320 x 200",
+        "url": "http://127.0.0.1:8768/o/ship-card",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 220,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 220
+        },
+        "custom": false,
+        "from": null,
+        "id": "shields",
+        "name": "Shields",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "shields"
+        ],
+        "size": "220 x 220",
+        "url": "http://127.0.0.1:8768/o/shields",
+        "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": true,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 140,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "hull-fuel",
+        "name": "Hull and fuel",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "hull, fuel"
+        ],
+        "size": "360 x 140",
+        "url": "http://127.0.0.1:8768/o/hull-fuel",
+        "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": true,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 210,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 280
+        },
+        "custom": false,
+        "from": null,
+        "id": "speed",
+        "name": "Speed",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "speed, G, quantum travel"
+        ],
+        "size": "280 x 210",
+        "url": "http://127.0.0.1:8768/o/speed",
+        "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": true
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tr",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 240,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 480
+        },
+        "custom": false,
+        "from": null,
+        "id": "alerts",
+        "name": "Alert pop-ups",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "alerts"
+        ],
+        "size": "480 x 240",
+        "url": "http://127.0.0.1:8768/o/alerts",
+        "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": true,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 160,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 440
+        },
+        "custom": false,
+        "from": null,
+        "id": "mission",
+        "name": "Mission tracker",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "tracked contract and progress",
+          "mission rewards"
+        ],
+        "size": "440 x 160",
+        "url": "http://127.0.0.1:8768/o/mission",
+        "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": true,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 180,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "session",
+        "name": "Session stats",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "360 x 180",
+        "url": "http://127.0.0.1:8768/o/session",
+        "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "center",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 1080,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1920
+        },
+        "custom": false,
+        "from": null,
+        "id": "full",
+        "name": "Everything",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems",
+          "alerts",
+          "tracked contract and progress",
+          "mission rewards",
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "1920 x 1080",
+        "url": "http://127.0.0.1:8768/o/full",
+        "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
+        "widgets": {
+          "alerts": true,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": true,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      }
+    ]
+  },
+  "overlay_status_unavailable": {
+    "available": false,
+    "enabled": false,
+    "error": null,
+    "max_streams": 0,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "off",
+    "streams": 0,
+    "streams_per_id": 0,
+    "telemetry_on": false,
+    "views": []
+  },
+  "overlay_status_waiting": {
+    "available": true,
+    "enabled": true,
+    "error": null,
+    "max_streams": 8,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "waiting_for_telemetry",
+    "streams": 0,
+    "streams_per_id": 4,
+    "telemetry_on": false,
+    "views": [
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bottom",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 64,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1280
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-bar",
+        "name": "Ship status bar",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "1280 x 64",
+        "url": "http://127.0.0.1:8768/o/ship-bar",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 200,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 320
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-card",
+        "name": "Ship card",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "320 x 200",
+        "url": "http://127.0.0.1:8768/o/ship-card",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 220,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 220
+        },
+        "custom": false,
+        "from": null,
+        "id": "shields",
+        "name": "Shields",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "shields"
+        ],
+        "size": "220 x 220",
+        "url": "http://127.0.0.1:8768/o/shields",
+        "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": true,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 140,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "hull-fuel",
+        "name": "Hull and fuel",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "hull, fuel"
+        ],
+        "size": "360 x 140",
+        "url": "http://127.0.0.1:8768/o/hull-fuel",
+        "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": true,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 210,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 280
+        },
+        "custom": false,
+        "from": null,
+        "id": "speed",
+        "name": "Speed",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "speed, G, quantum travel"
+        ],
+        "size": "280 x 210",
+        "url": "http://127.0.0.1:8768/o/speed",
+        "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": true
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tr",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 240,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 480
+        },
+        "custom": false,
+        "from": null,
+        "id": "alerts",
+        "name": "Alert pop-ups",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "alerts"
+        ],
+        "size": "480 x 240",
+        "url": "http://127.0.0.1:8768/o/alerts",
+        "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": true,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 160,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 440
+        },
+        "custom": false,
+        "from": null,
+        "id": "mission",
+        "name": "Mission tracker",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "tracked contract and progress",
+          "mission rewards"
+        ],
+        "size": "440 x 160",
+        "url": "http://127.0.0.1:8768/o/mission",
+        "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": true,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 180,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "session",
+        "name": "Session stats",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "360 x 180",
+        "url": "http://127.0.0.1:8768/o/session",
+        "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "center",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 1080,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1920
+        },
+        "custom": false,
+        "from": null,
+        "id": "full",
+        "name": "Everything",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems",
+          "alerts",
+          "tracked contract and progress",
+          "mission rewards",
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "1920 x 1080",
+        "url": "http://127.0.0.1:8768/o/full",
+        "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
+        "widgets": {
+          "alerts": true,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": true,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      }
+    ]
+  },
   "overview": {
     "active_install": "inst-7f3a",
     "app_version": "0.1.0",

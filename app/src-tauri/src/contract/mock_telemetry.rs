@@ -177,6 +177,8 @@ pub struct TelemetryMock {
     pub bridge: starorg_core::config::BridgePrefs,
     /// `[lan]` (in memory; off by default).
     pub lan: starorg_core::config::LanPrefs,
+    /// `[overlay]` (the stream overlay; off by default).
+    pub overlay: starorg_core::config::OverlayPrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
     /// "Keep <Settings port>" answered for this log port (in memory).
@@ -223,6 +225,7 @@ impl Default for TelemetryMock {
             alerts: TelemetryAlertSettings::default(),
             bridge: starorg_core::config::BridgePrefs::default(),
             lan: starorg_core::config::LanPrefs::default(),
+            overlay: starorg_core::config::OverlayPrefs::default(),
             sounds: Vec::new(),
             port_kept_over: None,
             remember: TelemetryPassphraseMemory::default(),
@@ -630,9 +633,12 @@ impl TelemetryBackend for MockBackend {
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
-        self.telemetry.dial().clear_typed();
-        // With the telemetry bridge on, its channel's stream goes on without the screen.
+        // With the telemetry bridge or the stream overlay on, the channel the screen streams
+        // goes on without it (worked out again now: the wish may be older than this stream).
+        self.telemetry_background_refresh();
         if !self.telemetry.detach() {
+            // Forgotten only when the stream really stops (`stop` clears it too).
+            self.telemetry.dial().clear_typed();
             self.telemetry.stop();
             let _ = self.telemetry_bridge_sync();
         }
@@ -645,6 +651,17 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_lan_sync(&self) {
         crate::contract::lan::LanBackend::lan_sync(self);
+    }
+
+    fn telemetry_overlay_sync(&self) {
+        crate::contract::overlay::OverlayBackend::overlay_sync(self);
+    }
+
+    fn telemetry_overlay_wants(&self) -> bool {
+        crate::contract::overlay::overlay_wants_background(
+            &self.tele().overlay,
+            self.telemetry.overlay().available(),
+        )
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {

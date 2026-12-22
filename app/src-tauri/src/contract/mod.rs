@@ -31,6 +31,8 @@ pub mod mock_lan;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_overlay;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_patch_repos;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_relay;
@@ -38,6 +40,7 @@ pub mod mock_relay;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+pub mod overlay;
 pub mod real;
 pub mod relay;
 pub mod schema;
@@ -57,13 +60,15 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
-/// LAN view the [`lan::LanBackend`] half.
+/// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
+/// half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
     + telemetry::TelemetryBackend
     + relay::RelayBackend
     + lan::LanBackend
+    + overlay::OverlayBackend
     + Send
     + Sync
     + 'static
@@ -727,6 +732,15 @@ macro_rules! contract_handler {
             $crate::contract::lan::lan_device_update,
             $crate::contract::lan::lan_device_remove,
             $crate::contract::lan::lan_devices_clear,
+            $crate::contract::overlay::overlay_status,
+            $crate::contract::overlay::overlay_configure,
+            $crate::contract::overlay::overlay_views,
+            $crate::contract::overlay::overlay_view_update,
+            $crate::contract::overlay::overlay_view_duplicate,
+            $crate::contract::overlay::overlay_view_reset,
+            $crate::contract::overlay::overlay_url,
+            $crate::contract::overlay::overlay_sample,
+            $crate::contract::overlay::overlay_test_alert,
         ]
     };
 }
@@ -962,6 +976,15 @@ pub const COMMAND_NAMES: &[&str] = &[
     "lan_device_update",
     "lan_device_remove",
     "lan_devices_clear",
+    "overlay_status",
+    "overlay_configure",
+    "overlay_views",
+    "overlay_view_update",
+    "overlay_view_duplicate",
+    "overlay_view_reset",
+    "overlay_url",
+    "overlay_sample",
+    "overlay_test_alert",
 ];
 
 #[cfg(test)]
@@ -974,6 +997,8 @@ mod tests_dev;
 mod tests_lan;
 #[cfg(test)]
 mod tests_loot;
+#[cfg(test)]
+mod tests_overlay;
 #[cfg(test)]
 mod tests_relay;
 #[cfg(test)]

@@ -1429,10 +1429,11 @@ pub trait TelemetryBackend {
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
     /// `[bridge]`: the telemetry bridge's switches (off by default).
     fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs;
-    /// Start, keep or stop the stream the telemetry bridge, or LAN view while a paired device
-    /// has its event stream open, wants with the Live telemetry screen closed
-    /// (docs/plans/specs/sc-telemetry-port.md, D3; telemetry-lan-view.md): only while Live
-    /// telemetry and the bridge switch (or LAN view's device) are both on, for the offered
+    /// Start, keep or stop the stream the telemetry bridge, LAN view while a paired device
+    /// has its event stream open, or the stream overlay wants with the Live telemetry screen
+    /// closed (docs/plans/specs/sc-telemetry-port.md, D3; telemetry-lan-view.md;
+    /// obs-overlay.md): only while Live telemetry and the bridge switch (or LAN view's device,
+    /// or the overlay's switch) are both on ([`background_wanted`]), for the offered
     /// channel that carries the telemetry line (the one streaming now first). Passes run one
     /// at a time and never wait for each other
     /// ([`crate::telemetry::TelemetryHost::try_sync_gate`]): while one runs (a start can be
@@ -1465,8 +1466,45 @@ pub trait TelemetryBackend {
         }
         out
     }
+    /// Work out again which channel a background consumer wants (the stream overlay, the
+    /// telemetry bridge) from the switches and the channel streaming now, without starting or
+    /// stopping anything. Both backends' `telemetry_stop` run it before
+    /// [`crate::telemetry::TelemetryHost::detach`], so a screen's release keeps the channel
+    /// it streams whenever a consumer wants a stream (it was recorded only at start-up and on
+    /// a switch change before, and a page on another channel than that lost its stream).
+    fn telemetry_background_refresh(&self) {
+        let host = self.telemetry_host();
+        if host.closed() {
+            return;
+        }
+        let Ok(st) = self.telemetry_status() else {
+            return;
+        };
+        let prefs = self.telemetry_bridge_prefs();
+        host.set_background(background_choice(self, &st, &prefs).target);
+    }
     /// LAN view's server follows the switches (`crate::contract::lan::LanBackend::lan_sync`).
     fn telemetry_lan_sync(&self) {}
+    /// The stream overlay's server follows the switches
+    /// (`crate::contract::overlay::OverlayBackend::overlay_sync`).
+    fn telemetry_overlay_sync(&self) {}
+    /// The stream overlay wants the stream with the Live page closed (its switch is on in a
+    /// build with it).
+    fn telemetry_overlay_wants(&self) -> bool {
+        false
+    }
+    /// A ship class's display name from the streamed channel's game data (`None`: not
+    /// loaded, or not a known class). The stream overlay shows it instead of the ship's own
+    /// name.
+    fn telemetry_ship_display_name(&self, _class_name: &str) -> Option<String> {
+        None
+    }
+    /// Place names from game data, for the stream overlay's redaction of mission text with
+    /// Location off. `None`: no list (the overlay then serves no mission text that could
+    /// name a place: it fails closed).
+    fn telemetry_place_names(&self) -> Option<Vec<String>> {
+        None
+    }
     /// The bridge server started, stopped or failed to start (the real backend notes it in
     /// Activity; nothing per request or stream tick).
     fn telemetry_bridge_changed(&self, _changes: &[crate::bridge::BridgeChange]) {}
@@ -1600,39 +1638,45 @@ pub trait TelemetryBackend {
     }
 }
 
+/// Whether a stream should run with the Live telemetry screen closed: Live telemetry is on
+/// and at least one consumer that serves it in the background wants it (the telemetry
+/// bridge, LAN view, the stream overlay). One function for every sync path.
+pub fn background_wanted(telemetry_on: bool, bridge: bool, lan: bool, overlay: bool) -> bool {
+    telemetry_on && (bridge || lan || overlay)
+}
+
+/// A game channel streams now, or an offered one carries the telemetry line, so a background
+/// consumer has something to stream with the Live page closed (the stream overlay's card says
+/// so when not, `OverlayStatus::no_channel`).
+pub fn has_stream_channel<B: TelemetryBackend + ?Sized>(b: &B) -> bool {
+    b.telemetry_host().target().is_some()
+        || b.telemetry_status()
+            .is_ok_and(|st| crate::telemetry::background_target(&st.channels, None).is_some())
+}
+
 /// One pass of `TelemetryBackend::telemetry_bridge_sync`, under the sync gate: what it reads is
 /// what it acts on.
 fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
     let host = b.telemetry_host();
-    // LAN view follows the same switches (crate::lan; nothing in a build without it).
+    // LAN view and the stream overlay follow the same switches (crate::lan, crate::overlay;
+    // nothing in a build without them).
     b.telemetry_lan_sync();
+    b.telemetry_overlay_sync();
     let st = b.telemetry_status()?;
     let prefs = b.telemetry_bridge_prefs();
-    // A port Settings would refuse (only a hand-edited `config.toml` has one): the
-    // bridge shows as failed with the reason, and no stream runs for it. `0` never comes
-    // from `config.toml` (it reads as the default port); tests pass it so the system
-    // picks a free port.
-    let bad_port = (prefs.port != 0)
-        .then(|| bridge_port_problem(prefs.port, st.settings.port))
-        .flatten();
-    let want = st.settings.enabled && prefs.enabled;
-    let bridge_target = (want && bad_port.is_none())
-        .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
-        .flatten();
-    // LAN view holds the stream by the same rule while a paired device has its event
-    // stream open (crate::lan::LanHost::wants_stream); never with Live telemetry off.
-    let lan_want = st.settings.enabled && host.lan().wants_stream();
-    let target = bridge_target.clone().or_else(|| {
-        lan_want
-            .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
-            .flatten()
-    });
+    let BackgroundChoice {
+        bad_port,
+        want,
+        bridge_ok,
+        lan_want,
+        target,
+    } = background_choice(b, &st, &prefs);
     host.set_background(target.clone());
     let changes = match &bad_port {
         Some(reason) if want => host.bridge().refuse(reason),
         _ => host
             .bridge()
-            .sync(bridge_target.as_ref().map(|_| prefs.port)),
+            .sync(target.as_ref().filter(|_| bridge_ok).map(|_| prefs.port)),
     };
     if !changes.is_empty() {
         b.telemetry_bridge_changed(&changes);
@@ -1645,7 +1689,8 @@ fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
     }
     let running = host.target();
     match target {
-        // A stream run for the bridge (or LAN view) alone goes once neither wants it.
+        // A stream run for the bridge, LAN view or the stream overlay alone goes once none of
+        // them wants it.
         None if running.is_some() => host.stop(),
         None => {}
         // The wanted channel already streams (with a schema): kept, no gap.
@@ -1662,6 +1707,62 @@ fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
         }
     }
     Ok(())
+}
+
+/// What the background stream should be now ([`background_choice`]).
+struct BackgroundChoice {
+    /// Why the bridge's port cannot be used (a hand-edited `config.toml`).
+    bad_port: Option<String>,
+    /// Live telemetry and the bridge switch are both on.
+    want: bool,
+    /// ... and the bridge's port is usable.
+    bridge_ok: bool,
+    /// Live telemetry is on and LAN view holds the stream for a paired device
+    /// (crate::lan::LanHost::wants_stream).
+    lan_want: bool,
+    /// The channel to stream with the screen closed (`None`: no stream without it).
+    target: Option<crate::contract::telemetry::ChannelRef>,
+}
+
+/// One rule for the background stream's channel, for the sync and for a screen's release
+/// (`TelemetryBackend::telemetry_background_refresh`): only while Live telemetry is on and a
+/// consumer (the bridge, a held LAN view device, the stream overlay) wants it, the channel
+/// streaming now when it is offered, else the offered channel carrying the telemetry line
+/// ([`crate::telemetry::background_target`]).
+fn background_choice<B: TelemetryBackend + ?Sized>(
+    b: &B,
+    st: &TelemetryStatus,
+    prefs: &starorg_core::config::BridgePrefs,
+) -> BackgroundChoice {
+    // A port Settings would refuse (only a hand-edited `config.toml` has one): the bridge
+    // shows as failed with the reason, and no stream runs for it. `0` never comes from
+    // `config.toml` (it reads as the default port); tests pass it so the system picks a free
+    // port.
+    let bad_port = (prefs.port != 0)
+        .then(|| bridge_port_problem(prefs.port, st.settings.port))
+        .flatten();
+    let want = st.settings.enabled && prefs.enabled;
+    let bridge_ok = want && bad_port.is_none();
+    let host = b.telemetry_host();
+    // LAN view holds the stream by the same rule while a paired device has its event stream
+    // open (crate::lan::LanHost::wants_stream); never with Live telemetry off.
+    let lan_want = st.settings.enabled && host.lan().wants_stream();
+    let running = host.target();
+    let target = background_wanted(
+        st.settings.enabled,
+        bridge_ok,
+        lan_want,
+        b.telemetry_overlay_wants(),
+    )
+    .then(|| crate::telemetry::background_target(&st.channels, running.as_ref()))
+    .flatten();
+    BackgroundChoice {
+        bad_port,
+        want,
+        bridge_ok,
+        lan_want,
+        target,
+    }
 }
 
 /// Why `port` cannot be the bridge's (`None`: it can): below 1024, or Live telemetry's own

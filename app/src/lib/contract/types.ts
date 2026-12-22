@@ -2355,6 +2355,7 @@ export type * from './assets';
 export type * from './telemetry';
 export type * from './relay';
 export type * from './lan';
+export type * from './overlay';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
 /** One HTTP request the local MCP server answered. */

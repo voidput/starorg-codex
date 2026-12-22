@@ -130,6 +130,12 @@ relay = []
 # entry is read, and the window shows no LAN control. The code and its tests build and run
 # either way (tests use a loopback-only server through starorg-lan's `test-loopback`).
 lan = ["dep:qrcode"]
+# Stream overlay for OBS (src/overlay.rs, docs/plans/specs/obs-overlay.md). Off in default and
+# release builds (crate::overlay::OVERLAY_AVAILABLE is false): no socket is opened, no overlay
+# setting is read for a server, and the window shows the card as coming in a later release.
+# The code and its tests build and run either way (tests build hosts with availability set).
+# Bring it in a release by adding `overlay` to `default` above (stage 6 of the spec).
+overlay = []
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

@@ -360,13 +360,24 @@ const shots = [
     await p.waitForTimeout(400);
   }, '&telemetry=missions'],
   ['cockpit-sharing', 'tele-sharing', async (p) => {
-    await p.getByText('OBS overlay: planned for a later release').waitFor();
+    await p.getByText('Coming in a later release.').waitFor();
     await p.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
   }, '&telemetry=on&lan=pairing'],
+  // The Stream overlay (OBS) card in a build with it (`&overlay=on`): the switch, the overlays
+  // and the selected one's rows, scrolled so its Look row (style, frame colours) is in view.
+  ['cockpit-sharing-overlay', 'tele-sharing', async (p) => {
+    const card = p.locator('#sharing-obs');
+    const look = card.getByRole('group', { name: 'Style' });
+    await look.waitFor();
+    await card.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&overlay=on'],
   ['cockpit-sharing-lan', 'tele-sharing', async (p) => {
     const card = p.getByRole('region', { name: 'LAN view (developer)' });
     await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
-    await p.getByText('OBS overlay: planned for a later release').scrollIntoViewIfNeeded();
+    await p.getByText('Coming in a later release.').scrollIntoViewIfNeeded();
     await card.evaluate((el) => {
       const m = document.getElementById('main');
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;

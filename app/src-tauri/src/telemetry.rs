@@ -760,6 +760,8 @@ pub struct TelemetryHost {
     lan: crate::lan::LanHost,
     /// LAN view's input: every event a window gets ([`deliver_event`]).
     lan_tap: Arc<Mutex<Option<crate::lan::LanTap>>>,
+    /// The stream overlay (crate::overlay): its loopback server, reading `hub`.
+    overlay: crate::overlay::OverlayHost,
     /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
     farm_inputs: Arc<Mutex<FarmInputs>>,
     /// The typed passphrase and what worked per channel (memory only).
@@ -1003,26 +1005,29 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
     }
 }
 
-/// The channel the telemetry bridge streams with the screen closed: an offered channel whose
-/// `USER.cfg` carries the telemetry line (the app keeps the line in one channel only),
-/// `running` first when it is one of them.
+/// The channel streamed with the screen closed (telemetry bridge, stream overlay): `running`
+/// whenever it is an offered channel, whatever its `USER.cfg` line reads (the screen streams it,
+/// so it is the one the user wants; a screen's release then keeps it), else the first offered
+/// channel whose `USER.cfg` carries the telemetry line (the app keeps the line in one channel
+/// only). A channel that was never set up is never started from here.
 pub fn background_target(
     channels: &[crate::contract::telemetry::TelemetryChannel],
     running: Option<&ChannelRef>,
 ) -> Option<ChannelRef> {
     use crate::contract::telemetry::CvarState;
-    let ok: Vec<ChannelRef> = channels
-        .iter()
-        .filter(|c| c.offered && c.telemetry_line.state == CvarState::Set)
-        .map(|c| ChannelRef {
-            install: c.install.clone(),
-            channel: c.channel.clone(),
-        })
-        .collect();
+    let as_ref = |c: &crate::contract::telemetry::TelemetryChannel| ChannelRef {
+        install: c.install.clone(),
+        channel: c.channel.clone(),
+    };
+    let offered = || channels.iter().filter(|c| c.offered);
     running
-        .filter(|r| ok.contains(r))
+        .filter(|r| offered().any(|c| as_ref(c) == **r))
         .cloned()
-        .or_else(|| ok.into_iter().next())
+        .or_else(|| {
+            offered()
+                .find(|c| c.telemetry_line.state == CvarState::Set)
+                .map(as_ref)
+        })
 }
 
 /// The dangerous actions, sorted (they always need a confirmation).
@@ -1057,6 +1062,7 @@ impl TelemetryHost {
             latest: Arc::default(),
             relay: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
+            overlay: crate::overlay::OverlayHost::new(hub.clone()),
             hub,
             lan_tap: Arc::new(Mutex::new(Some(lan.tap()))),
             lan,
@@ -1113,6 +1119,16 @@ impl TelemetryHost {
     /// The telemetry bridge's server (shared: a clone drives the same one).
     pub fn bridge(&self) -> &crate::bridge::BridgeHost {
         &self.bridge
+    }
+
+    /// The stream overlay's host (shared: a clone drives the same one).
+    pub fn overlay(&self) -> &crate::overlay::OverlayHost {
+        &self.overlay
+    }
+
+    /// Swap the stream overlay's host (tests: an available one).
+    pub fn set_overlay(&mut self, o: crate::overlay::OverlayHost) {
+        self.overlay = o;
     }
 
     /// LAN view's host (shared: a clone drives the same one).
@@ -2166,6 +2182,7 @@ impl TelemetryHost {
         }
         self.bridge.shutdown();
         self.lan.shutdown();
+        self.overlay.shutdown();
         self.stop();
     }
 

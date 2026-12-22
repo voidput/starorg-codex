@@ -24,6 +24,7 @@ pub mod jobfeed;
 mod lan;
 mod loot;
 mod memory;
+mod overlay;
 mod patch_repos;
 mod relay;
 mod starorg;

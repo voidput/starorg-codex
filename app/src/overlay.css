@@ -1,0 +1,822 @@
+/*
+ * The stream overlay page's own style (docs/plans/specs/obs-overlay.md, "UI per widget"): not
+ * the app's theme, tokens or Tailwind. Transparent everywhere outside a widget; legible over
+ * game footage (a 1 px dark outline with no plate, a plate at `bg` opacity otherwise). No
+ * filter, backdrop-filter, blur, infinite animation or width/height transition; transitions only
+ * on opacity and transform, 150 ms.
+ */
+@font-face {
+  font-family: 'Overlay Inter';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url('../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+html,
+body {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.ov-root {
+  /* The scale in force; the page sets it (lib/overlay/fit.ts), this is only the first frame's. */
+  --ov-k: 1;
+  --ov-text: #eaf6ff;
+  /* Dim text holds 4.5:1 on a 70% plate over bright footage (it is content in places). */
+  --ov-dim: #c4d8e6;
+  --ov-accent: #52d6ff;
+  --ov-track: rgba(234, 246, 255, 0.22);
+  --ov-warn: #ffc83d;
+  --ov-danger: #ff5a5f;
+  --ov-good: #5ee0a0;
+  --ov-plate-rgb: 6, 14, 24;
+  --ov-edge: rgba(82, 214, 255, 0.55);
+  --ov-outline: 0 0 1px #000, 0 1px 1px #000, 1px 0 1px #000, -1px 0 1px #000, 0 -1px 1px #000;
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-family: 'Overlay Inter', 'Inter Variable', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  color: var(--ov-text);
+  line-height: 1.2;
+  transition: opacity 150ms ease-out;
+}
+.ov-root[data-theme='dark'] {
+  --ov-text: #f2f4f7;
+  --ov-dim: #c9ced6;
+  --ov-accent: #f2f4f7;
+  --ov-track: rgba(242, 244, 247, 0.2);
+  --ov-plate-rgb: 14, 16, 20;
+  --ov-edge: rgba(255, 255, 255, 0.14);
+}
+.ov-root[data-theme='light'] {
+  --ov-text: #10161d;
+  --ov-dim: #2e3944;
+  --ov-accent: #0a6c9c;
+  --ov-track: rgba(16, 22, 29, 0.16);
+  --ov-warn: #8a5a00;
+  --ov-danger: #b4121b;
+  --ov-good: #0d7a46;
+  --ov-plate-rgb: 248, 250, 252;
+  --ov-edge: rgba(16, 22, 29, 0.14);
+  --ov-outline: 0 0 1px #fff, 0 1px 1px #fff, 1px 0 1px #fff, -1px 0 1px #fff, 0 -1px 1px #fff;
+}
+.ov-root[data-stale='dim'] {
+  opacity: 0.4;
+}
+.ov-root[data-stale='hide'] {
+  opacity: 0;
+}
+
+/* One widget's box, anchored in the overlay by its corner. */
+.ov-slot {
+  position: absolute;
+  display: flex;
+  max-width: 100%;
+  max-height: 100%;
+  box-sizing: border-box;
+  padding: calc(8px * var(--ov-k));
+}
+.ov-slot[data-corner='tl'] { top: 0; left: 0; }
+.ov-slot[data-corner='tr'] { top: 0; right: 0; justify-content: flex-end; }
+.ov-slot[data-corner='bl'] { bottom: 0; left: 0; align-items: flex-end; }
+.ov-slot[data-corner='br'] { bottom: 0; right: 0; justify-content: flex-end; align-items: flex-end; }
+.ov-slot[data-corner='top'] { top: 0; left: 0; right: 0; justify-content: center; }
+.ov-slot[data-corner='bottom'] { bottom: 0; left: 0; right: 0; justify-content: center; align-items: flex-end; }
+.ov-slot[data-corner='left'] { top: 0; bottom: 0; left: 0; align-items: center; }
+.ov-slot[data-corner='right'] { top: 0; bottom: 0; right: 0; justify-content: flex-end; align-items: center; }
+.ov-slot[data-corner='center'] { inset: 0; justify-content: center; align-items: center; }
+
+/* `full`: mission top left, alerts top right, session bottom right above the bar. A margin of
+   about 24 px from the canvas edge (with the cell's own), the usual safe area. */
+.ov-full {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: calc(18px * var(--ov-k));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto 1fr auto auto;
+}
+.ov-cell {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  padding: calc(8px * var(--ov-k));
+}
+.ov-cell[data-cell='tl'] { grid-area: 1 / 1; justify-content: flex-start; }
+.ov-cell[data-cell='tr'] { grid-area: 1 / 2; justify-content: flex-end; }
+.ov-cell[data-cell='side'] { grid-area: 3 / 1 / 4 / 3; justify-content: flex-end; }
+.ov-cell[data-cell='side'],
+.ov-cell[data-cell='bottom'] { align-items: flex-end; }
+.ov-cell[data-cell='bottom'] { grid-area: 4 / 1 / 5 / 3; justify-content: center; }
+
+/* A widget: outline text, or a plate. */
+.ov-w {
+  box-sizing: border-box;
+  max-width: 100%;
+  border-radius: calc(6px * var(--ov-k));
+  text-shadow: var(--ov-outline);
+}
+.ov-w[data-plate] {
+  background: rgba(var(--ov-plate-rgb), var(--ov-bg));
+  border: 1px solid var(--ov-edge);
+  text-shadow: none;
+}
+.ov-root[data-theme='hud'] .ov-w[data-plate] {
+  border-width: 0 0 0 calc(3px * var(--ov-k));
+  border-color: var(--ov-accent);
+}
+
+.ov-label {
+  font-size: calc(14px * var(--ov-k));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ov-dim);
+  white-space: nowrap;
+}
+.ov-value {
+  font-size: calc(18px * var(--ov-k));
+  font-weight: 650;
+  white-space: nowrap;
+}
+.ov-title {
+  font-size: calc(16px * var(--ov-k));
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* LOW: a solid pill, as in the graphic style (red text alone fails on a plate over bright
+   footage). */
+.ov-low .ov-value {
+  padding: 0 calc(4px * var(--ov-k));
+  border-radius: calc(3px * var(--ov-k));
+  color: #fff;
+  background: #c8141c;
+  text-shadow: none;
+}
+.ov-track {
+  height: calc(3px * var(--ov-k));
+  margin-top: calc(3px * var(--ov-k));
+  background: var(--ov-track);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.ov-fill {
+  height: 100%;
+  background: var(--ov-accent);
+}
+.ov-low .ov-fill { background: var(--ov-danger); }
+
+/* Ship status bar. */
+.ov-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(18px * var(--ov-k));
+  padding: calc(7px * var(--ov-k)) calc(14px * var(--ov-k));
+}
+.ov-bar .ov-title { max-width: calc(220px * var(--ov-k)); }
+.ov-bar .ov-item { min-width: calc(64px * var(--ov-k)); }
+.ov-bar[data-shape='grid'] {
+  display: grid;
+  /* Columns as wide as their items when they fit (a LOW value keeps to its label's line), else
+     shared out; the value then goes under its label (below). */
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  gap: calc(8px * var(--ov-k)) calc(10px * var(--ov-k));
+  align-items: start;
+  padding: calc(6px * var(--ov-k)) calc(8px * var(--ov-k));
+}
+.ov-bar[data-shape='grid'] .ov-item { min-width: 0; }
+/* A narrow column: the value goes under its label rather than past the column's edge. */
+.ov-bar[data-shape='grid'] .ov-line { flex-wrap: wrap; row-gap: 0; }
+.ov-bar[data-shape='grid'] .ov-value { font-size: calc(16px * var(--ov-k)); }
+.ov-bar[data-shape='grid'] .ov-head { grid-column: 1 / -1; }
+.ov-extra {
+  font-size: calc(14px * var(--ov-k));
+  color: var(--ov-dim);
+  white-space: nowrap;
+}
+
+/* Alert cards. */
+.ov-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6px * var(--ov-k));
+  width: calc(400px * var(--ov-k));
+  max-width: 100%;
+}
+.ov-alerts[data-from='bottom'] { flex-direction: column-reverse; }
+.ov-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: calc(10px * var(--ov-k));
+  padding: calc(8px * var(--ov-k)) calc(12px * var(--ov-k));
+  border-left: calc(4px * var(--ov-k)) solid var(--ov-tone);
+  border-radius: calc(6px * var(--ov-k));
+  background: rgba(var(--ov-plate-rgb), max(var(--ov-bg), 0.72));
+  text-shadow: none;
+}
+.ov-card[data-sev='critical'] { --ov-tone: var(--ov-danger); }
+.ov-card[data-sev='warn'] { --ov-tone: var(--ov-warn); }
+.ov-card[data-sev='info'] { --ov-tone: var(--ov-accent); }
+.ov-icon { width: calc(20px * var(--ov-k)); height: calc(20px * var(--ov-k)); color: var(--ov-tone); }
+.ov-card-text { font-size: calc(14px * var(--ov-k)); color: var(--ov-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-times { font-size: calc(14px * var(--ov-k)); font-weight: 700; color: var(--ov-tone); }
+
+/* Mission tracker and session stats. */
+.ov-block {
+  display: grid;
+  gap: calc(4px * var(--ov-k));
+  padding: calc(9px * var(--ov-k)) calc(13px * var(--ov-k));
+  width: calc(400px * var(--ov-k));
+  max-width: 100%;
+}
+.ov-objective {
+  font-size: calc(14px * var(--ov-k));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ov-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--ov-k)) calc(14px * var(--ov-k));
+  font-size: calc(14px * var(--ov-k));
+  color: var(--ov-dim);
+}
+.ov-meta b { color: var(--ov-text); font-weight: 650; }
+.ov-rows {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  gap: calc(2px * var(--ov-k)) calc(18px * var(--ov-k));
+  font-size: calc(14px * var(--ov-k));
+}
+.ov-rows dt { color: var(--ov-dim); }
+.ov-rows dd { margin: 0; text-align: right; font-weight: 650; }
+/* A loss: the LOW pill (red text alone fails on a plate over bright footage). */
+.ov-rows dd[data-tone='bad'] { justify-self: end; padding: 0 calc(4px * var(--ov-k)); border-radius: calc(3px * var(--ov-k)); color: #fff; background: #c8141c; text-shadow: none; }
+.ov-rows dd[data-tone='good'] { color: var(--ov-good); }
+.ov-line {
+  display: flex;
+  align-items: baseline;
+  gap: calc(6px * var(--ov-k));
+}
+
+/* ---- Alert badge (both looks): the icon in its severity colour. */
+.ov-badge { display: flex; align-items: center; justify-content: center; }
+
+/*
+ * ---- Graphic style (docs/plans/specs/obs-overlay.md, "Graphic style"): framed widgets on a
+ * dark plate at 65% opacity (light theme 78%; or `bg` when set) with a thin dark keyline so the
+ * shape holds on bright footage, gauges drawn in SVG and CSS, text with an outline. Fills move by `transform` only; arcs change their dash, never their
+ * box. Short finite motion only (a LOW pulse of four beats, a shield hit flash, alerts sliding
+ * in), none with anim=off or the system's reduced motion. Tone text never sits on the footage
+ * alone: LOW and counts are pills with their own fill.
+ */
+.ov-root[data-style='graphic'] {
+  --ovg-a: 0.65;
+  --ovg-key: rgba(0, 0, 0, 0.45);
+  --ov-text: #eef8ff;
+  --ov-dim: #c4d8e6;
+  --ovg-edge: rgba(82, 214, 255, 0.28);
+  --ovg-track: rgba(234, 246, 255, 0.16);
+  --ovg-ink: #06101a;
+  --ov-outline: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 1px #000;
+}
+.ov-root[data-style='graphic'][data-theme='dark'] {
+  --ov-dim: #c9ced6;
+  --ov-accent: #dfe6ee;
+  --ovg-edge: rgba(255, 255, 255, 0.16);
+  --ovg-track: rgba(242, 244, 247, 0.16);
+}
+.ov-root[data-style='graphic'][data-theme='light'] {
+  --ovg-a: 0.78;
+  --ovg-key: rgba(16, 22, 29, 0.35);
+  --ov-text: #10161d;
+  --ov-dim: #3a4550;
+  --ovg-edge: rgba(16, 22, 29, 0.2);
+  --ovg-track: rgba(16, 22, 29, 0.14);
+  --ovg-ink: #ffffff;
+  --ov-outline: 0 0 1px rgba(255, 255, 255, 0.9);
+}
+/* A plate opacity set by `bg` wins over the defaults above (the light theme's too). */
+.ov-root[data-style='graphic'][data-plate-set] { --ovg-a: var(--ov-bg); }
+/* The maker's colour is for the frame only (below): fills, arcs and chips keep the overlay's
+   state colours, so a red or yellow maker never makes a healthy gauge look like a warning. */
+.ov-root[data-maker] { --ovg-edge: transparent; }
+.ov-root[data-style='graphic'] .ov-slot,
+.ov-root[data-style='graphic'] .ov-cell { padding: calc(4px * var(--ov-k)); }
+.ov-root[data-style='graphic'] .ov-cell[data-cell='bottom'] { gap: calc(10px * var(--ov-k)); }
+.ov-root[data-style='graphic'] .ov-label { color: var(--ov-dim); }
+
+/* The frame: a plate, a thin edge and accent brackets in the corners (the maker's shape instead
+   with the maker accent, below). */
+.ovg-frame {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 100%;
+  background-color: rgba(var(--ov-plate-rgb), var(--ovg-a));
+  border: 1px solid var(--ovg-edge);
+  border-radius: calc(3px * var(--ov-k));
+  box-shadow: 0 0 0 1px var(--ovg-key);
+  text-shadow: var(--ov-outline);
+  /* Padding: the widget's own (`--py`, `--px`) plus the maker shape's inner room (`--mt` top,
+     `--mx` left and right, `--mb` bottom; 0 without the maker accent). */
+  --py: 0px;
+  --px: 0px;
+  --mt: 0px;
+  --mx: 0px;
+  --mb: 0px;
+  padding: calc(var(--py) + var(--mt)) calc(var(--px) + var(--mx)) calc(var(--py) + var(--mb));
+  --c: var(--ov-accent);
+  --w: calc(2px * var(--ov-k));
+  --tip: calc(10px * var(--ov-k));
+}
+.ovg-frame::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--w) var(--tip) no-repeat;
+}
+
+/* Tones: fills and strokes only (never tone-coloured text on the footage). */
+.ovg-arc,
+.ovg-mfill,
+.ovg-gfill,
+.ovg-step[data-on],
+.ovg-step-fill { --t: var(--ov-accent); }
+[data-tone='warn'] > .ovg-arc, .ovg-arc[data-tone='warn'], [data-tone='warn'] .ovg-mfill, [data-tone='warn'] .ovg-gfill { --t: var(--ov-warn); }
+.ovg-arc[data-tone='danger'], [data-tone='danger'] .ovg-mfill { --t: var(--ov-danger); }
+.ovg-arc[data-tone='off'] { --t: transparent; }
+
+/* SVG gauges: one viewBox of 100, strokes in its units. */
+.ovg-arc-track,
+.ovg-arc,
+.ovg-hit { fill: none; stroke-width: 8; }
+.ovg-arc-track { stroke: var(--ovg-track); }
+/* A face under its low mark: its whole track turns red (dimmed), so a dropped face is seen. */
+.ovg-arc-track[data-tone='danger'] { stroke: color-mix(in srgb, var(--ov-danger) 45%, transparent); }
+.ovg-arc { stroke: var(--t); }
+.ovg-hit { stroke: #fff; stroke-width: 11; opacity: 0; animation: ovg-flash 450ms ease-out 1; }
+.ovg-ship-shape { fill: rgba(var(--ov-plate-rgb), 0.5); stroke: var(--ov-text); stroke-width: 1.4; stroke-linejoin: round; opacity: 0.85; }
+/* Room for the total under the ship on the card and the big diagram. */
+.ovg-shield:not([data-size='mini']) .ovg-ship-shape { transform: translateY(-4px); }
+@keyframes ovg-flash { from { opacity: 0.95; } to { opacity: 0; } }
+@keyframes ovg-pulse { 50% { opacity: 0.45; } }
+
+/* Shield diagram. */
+.ovg-shield { position: relative; flex: none; }
+.ovg-shield svg { display: block; width: 100%; height: 100%; }
+.ovg-shield[data-size='mini'] { width: calc(54px * var(--ov-k)); height: calc(54px * var(--ov-k)); }
+.ovg-shield[data-size='mini'] .ovg-arc-track,
+.ovg-shield[data-size='mini'] .ovg-arc { stroke-width: 9; }
+.ovg-shield[data-size='card'] { width: calc(100px * var(--ov-k)); height: calc(100px * var(--ov-k)); }
+.ovg-shield[data-size='big'] { width: calc(176px * var(--ov-k)); height: calc(176px * var(--ov-k)); }
+.ovg-shield-mid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.ovg-shield[data-size='card'] .ovg-shield-mid { justify-content: flex-end; padding-bottom: 20%; }
+.ovg-shield[data-size='big'] .ovg-shield-mid { justify-content: flex-end; padding-bottom: 26%; }
+.ovg-shield-total { font-size: calc(14px * var(--ov-k)); font-weight: 800; white-space: nowrap; }
+.ovg-shield[data-size='card'] .ovg-shield-total { font-size: calc(16px * var(--ov-k)); }
+.ovg-shield[data-size='big'] .ovg-shield-total { font-size: calc(22px * var(--ov-k)); line-height: 1.15; }
+.ovg-face {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: calc(14px * var(--ov-k));
+  font-weight: 700;
+  color: var(--ov-text);
+  white-space: nowrap;
+}
+
+/* Segmented gauges: hull with ticks, fuel tanks of ten cells. */
+.ovg-meter { display: grid; gap: calc(2px * var(--ov-k)); min-width: 0; }
+.ovg-mhead { display: flex; justify-content: space-between; align-items: baseline; gap: calc(8px * var(--ov-k)); }
+.ovg-mval { font-size: calc(16px * var(--ov-k)); font-weight: 750; white-space: nowrap; }
+.ovg-lowtag {
+  margin-left: calc(5px * var(--ov-k));
+  padding: 0 calc(4px * var(--ov-k));
+  border-radius: calc(3px * var(--ov-k));
+  font-size: calc(14px * var(--ov-k));
+  font-weight: 800;
+  color: #fff;
+  background: #c8141c;
+  text-shadow: none;
+}
+.ovg-mwrap { position: relative; height: calc(12px * var(--ov-k)); }
+.ovg-mbar {
+  position: absolute;
+  inset: calc(1px * var(--ov-k)) 0 calc(2px * var(--ov-k));
+  overflow: hidden;
+  background: var(--ovg-track);
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+  mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+}
+.ovg-meter[data-kind='hull'] .ovg-mbar {
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(5% - 1px), transparent calc(5% - 1px) 5%);
+  mask-image: repeating-linear-gradient(90deg, #000 0 calc(5% - 1px), transparent calc(5% - 1px) 5%);
+}
+.ovg-mfill {
+  position: absolute;
+  inset: 0;
+  background: var(--t);
+  transform-origin: left center;
+  transition: transform 150ms ease-out;
+}
+.ovg-tick { position: absolute; bottom: 0; width: 1px; height: calc(2px * var(--ov-k)); background: var(--ov-dim); }
+/* The low mark (only near it): a notch through the bar's lower edge, under the fill. It stays
+   inside the gauge's own box (the bar's edge is 2 px above the box's), so a hull or health near
+   its low mark is not measured as spilling out (which lowered the page's scale). */
+.ovg-tick-low { bottom: 0; height: calc(6px * var(--ov-k)); width: 2px; margin-left: -1px; background: var(--ov-danger); }
+/* LOW: the tag stays solid (always readable); the fill pulses a few beats. */
+.ovg-meter[data-low] .ovg-mfill { animation: ovg-pulse 700ms ease-in-out 4; }
+.ovg-meters { display: grid; gap: calc(4px * var(--ov-k)); min-width: 0; }
+
+/* Speed: a dial with the number, G beside it. */
+.ovg-speed { display: flex; align-items: center; gap: calc(8px * var(--ov-k)); flex: none; }
+.ovg-dial { position: relative; flex: none; width: calc(54px * var(--ov-k)); height: calc(54px * var(--ov-k)); }
+.ovg-speed[data-size='big'] .ovg-dial { width: calc(132px * var(--ov-k)); height: calc(132px * var(--ov-k)); }
+.ovg-dial svg { display: block; width: 100%; height: 100%; }
+.ovg-speed[data-size='mini'] .ovg-arc-track,
+.ovg-speed[data-size='mini'] .ovg-arc { stroke-width: 10; }
+.ovg-dial-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ovg-speed-num { font-size: calc(15px * var(--ov-k)); font-weight: 800; line-height: 1.15; white-space: nowrap; }
+.ovg-speed-unit { line-height: 1.15; }
+.ovg-speed[data-size='mini'] .ovg-dial-mid { padding-top: calc(4px * var(--ov-k)); }
+/* The big gauge's full scale, at the arc's end (lower right). */
+.ovg-dial-max { position: absolute; left: 84%; top: 88%; transform: translate(-50%, -50%); line-height: 1.15; }
+.ovg-speed[data-size='big'] .ovg-speed-num { font-size: calc(32px * var(--ov-k)); line-height: 1.15; }
+.ovg-g { display: flex; align-items: flex-end; gap: calc(5px * var(--ov-k)); }
+.ovg-gbar { position: relative; overflow: hidden; width: calc(7px * var(--ov-k)); height: calc(40px * var(--ov-k)); background: var(--ovg-track); border-radius: 2px; }
+.ovg-speed[data-size='big'] .ovg-gbar { width: calc(9px * var(--ov-k)); height: calc(96px * var(--ov-k)); }
+.ovg-gfill { position: absolute; inset: 0; background: var(--t); transform-origin: center bottom; transition: transform 150ms ease-out; }
+.ovg-gtext { display: flex; flex-direction: column; line-height: 1.1; }
+
+/* Quantum ring. */
+.ovg-qt { display: flex; align-items: center; gap: calc(6px * var(--ov-k)); flex: none; }
+.ovg-qt-ring { position: relative; width: calc(40px * var(--ov-k)); height: calc(40px * var(--ov-k)); }
+.ovg-qt-ring svg { display: block; width: 100%; height: 100%; }
+.ovg-qt-ring .ovg-arc-track,
+.ovg-qt-ring .ovg-arc { stroke-width: 10; }
+.ovg-qt-word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(14px * var(--ov-k)); font-weight: 800; }
+.ovg-qt-text { display: flex; flex-direction: column; line-height: 1.15; }
+
+/* System chips: an icon in its state's colour. */
+.ovg-systems { display: flex; gap: calc(4px * var(--ov-k)); flex: none; }
+.ovg-chip {
+  display: block;
+  box-sizing: border-box;
+  width: calc(24px * var(--ov-k));
+  height: calc(24px * var(--ov-k));
+  padding: calc(3px * var(--ov-k));
+  border-radius: calc(4px * var(--ov-k));
+  border: 1px solid currentColor;
+  color: var(--ov-accent);
+  background: rgba(var(--ov-plate-rgb), 0.5);
+}
+.ovg-chip svg { display: block; width: 100%; height: 100%; }
+.ovg-chip[data-tone='warn'] { color: var(--ov-warn); }
+.ovg-chip[data-tone='danger'] { color: var(--ov-danger); background: rgba(200, 20, 28, 0.3); }
+.ovg-chip[data-tone='off'] { color: var(--ov-dim); border-style: dashed; opacity: 0.85; }
+
+/* The ship: a strip (Ship status bar, `full`), a card (Ship card), or one part alone. */
+.ovg-ship[data-shape='row'] {
+  display: flex;
+  align-items: center;
+  gap: calc(14px * var(--ov-k));
+  --px: calc(12px * var(--ov-k));
+  min-height: calc(50px * var(--ov-k));
+}
+/* The name is the last thing to give: at least about 9 characters, else the page lowers its scale. */
+.ovg-row-title { display: grid; min-width: calc(100px * var(--ov-k)); max-width: calc(200px * var(--ov-k)); }
+.ovg-row-meter { width: calc(160px * var(--ov-k)); flex: none; }
+.ovg-ship[data-shape='card'][data-part='all'] {
+  display: grid;
+  gap: calc(5px * var(--ov-k));
+  width: calc(304px * var(--ov-k) + 2 * var(--mx));
+  --py: calc(6px * var(--ov-k));
+  --px: calc(10px * var(--ov-k));
+}
+.ovg-card-foot { display: flex; justify-content: space-between; align-items: center; gap: calc(8px * var(--ov-k)); }
+.ovg-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: calc(8px * var(--ov-k)); min-width: 0; }
+.ovg-card-extra { display: flex; flex-wrap: wrap; gap: 0 calc(10px * var(--ov-k)); }
+.ovg-card-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: calc(10px * var(--ov-k)); align-items: center; }
+.ovg-ship[data-part='shields'] { --py: calc(6px * var(--ov-k)); --px: calc(6px * var(--ov-k)); }
+.ovg-ship[data-part='hull_fuel'] { width: calc(330px * var(--ov-k) + 2 * var(--mx)); --py: calc(8px * var(--ov-k)); --px: calc(12px * var(--ov-k)); }
+.ovg-ship[data-part='speed'] { --py: calc(8px * var(--ov-k)); --px: calc(12px * var(--ov-k)); }
+.ovg-speed-part { display: grid; gap: calc(6px * var(--ov-k)); justify-items: start; }
+/* On foot (foot=show): health and oxygen in the ship's own box at scale 1. The strip keeps the
+   ship strip's height (the two gauges side by side); the card keeps the ship card's width (the
+   two stacked). */
+.ovg-ship[data-part='foot'] { --py: calc(6px * var(--ov-k)); --px: calc(12px * var(--ov-k)); }
+.ovg-ship[data-part='foot'][data-shape='row'] { display: flex; align-items: center; min-height: calc(50px * var(--ov-k)); }
+.ovg-ship[data-part='foot'][data-shape='row'] .ovg-foot { display: flex; gap: calc(14px * var(--ov-k)); }
+.ovg-ship[data-part='foot'][data-shape='row'] .ovg-meter { width: calc(160px * var(--ov-k)); flex: none; }
+.ovg-ship[data-part='foot'][data-shape='card'] { width: calc(304px * var(--ov-k) + 2 * var(--mx)); --py: calc(8px * var(--ov-k)); --px: calc(10px * var(--ov-k)); }
+
+/* Alerts: framed cards, the icon on a filled badge, the count as a pill. */
+.ov-alerts[data-graphic] .ov-card.ovg-frame {
+  border-left: 0;
+  border-radius: calc(3px * var(--ov-k));
+  background-color: rgba(var(--ov-plate-rgb), max(var(--ovg-a), 0.78));
+  --c: var(--ov-tone);
+  --py: calc(8px * var(--ov-k));
+  --px: calc(12px * var(--ov-k));
+}
+/* "No tracked contract" (empty=show) framed: the block's own padding. */
+.ov-block.ovg-frame { --py: calc(9px * var(--ov-k)); --px: calc(13px * var(--ov-k)); }
+.ov-alerts[data-graphic] .ov-badge {
+  width: calc(30px * var(--ov-k));
+  height: calc(30px * var(--ov-k));
+  border-radius: 50%;
+  background: var(--ov-tone);
+  color: var(--ovg-ink);
+}
+.ov-alerts[data-graphic] .ov-card[data-sev='critical'] .ov-badge { border-radius: calc(4px * var(--ov-k)); }
+.ov-alerts[data-graphic] .ov-card-text { color: var(--ov-text); }
+.ov-alerts[data-graphic] .ov-icon { width: calc(18px * var(--ov-k)); height: calc(18px * var(--ov-k)); color: inherit; }
+.ov-alerts[data-graphic] .ov-times {
+  padding: 0 calc(6px * var(--ov-k));
+  border-radius: calc(3px * var(--ov-k));
+  color: var(--ovg-ink);
+  background: var(--ov-tone);
+  text-shadow: none;
+}
+
+/* Mission: framed, the objectives as cells. Objective and rewards are content, in the text
+   colour (held to 4.5:1), not the labels' dimmer one. */
+.ovg-mission .ov-meta { color: var(--ov-text); }
+.ovg-mission {
+  display: grid;
+  gap: calc(4px * var(--ov-k));
+  width: calc(400px * var(--ov-k) + 2 * var(--mx));
+  --py: calc(8px * var(--ov-k));
+  --px: calc(12px * var(--ov-k));
+}
+.ovg-mission-head { display: flex; justify-content: space-between; align-items: baseline; gap: calc(8px * var(--ov-k)); }
+.ovg-steps { display: flex; align-items: center; gap: calc(10px * var(--ov-k)); }
+.ovg-steps-bar {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--ovg-n), 1fr);
+  gap: calc(3px * var(--ov-k));
+  height: calc(9px * var(--ov-k));
+}
+.ovg-step { background: var(--ovg-track); }
+.ovg-step[data-on] { background: var(--t); }
+.ovg-steps-bar[data-many] { display: block; overflow: hidden; background: var(--ovg-track); }
+.ovg-step-fill { position: absolute; inset: 0; background: var(--t); transform-origin: left center; }
+
+/* Session: tiles. */
+.ovg-session {
+  display: grid;
+  gap: calc(6px * var(--ov-k));
+  width: calc(344px * var(--ov-k) + 2 * var(--mx));
+  --py: calc(8px * var(--ov-k));
+  --px: calc(12px * var(--ov-k));
+}
+.ovg-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(5px * var(--ov-k)); }
+.ovg-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: calc(3px * var(--ov-k)) calc(7px * var(--ov-k)) calc(4px * var(--ov-k));
+  background: rgba(var(--ov-plate-rgb), 0.45);
+  border-top: calc(2px * var(--ov-k)) solid var(--ov-accent);
+}
+.ovg-tile:has([data-tone='bad']) { border-top-color: var(--ov-danger); }
+.ovg-tile:has([data-tone='good']) { border-top-color: var(--ov-good); }
+.ovg-tile-val { font-size: calc(18px * var(--ov-k)); font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovg-tile .ov-label { font-size: calc(14px * var(--ov-k)); text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* Motion off: the overlay's anim=off, or the system's reduced motion. */
+.ov-root[data-anim='off'],
+.ov-root[data-anim='off'] *,
+.ov-root[data-anim='off'] *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .ov-root,
+  .ov-root *,
+  .ov-root *::after { animation: none !important; transition: none !important; }
+}
+
+/*
+ * ---- Ship maker frames (accent=maker, and the app served the maker id): the maker's HUD colour
+ * and border shape, adapted from the app's maker theme (values pulled from the game by AdobeWan
+ * AVS). Lines are gradients in a ::after overlay; Gatac and Mirai clip the frame to their
+ * outline. `data-maker-pos` (left / center / right, from the corner) picks the Aegis rail's thick
+ * part and Mirai's slanted ends. Colours and lines only, no picture, no motion.
+ *
+ * Inner room: a shape whose lines or cut corners reach into the box adds to the frame's padding
+ * on those sides (`--mt` top, `--mx` left and right, `--mb` bottom), so the content keeps clear
+ * of them.
+ */
+.ov-root[data-maker] .ovg-frame {
+  --c: var(--maker-line);
+  --w: var(--maker-weight, 1px);
+  --tip: 12px;
+  border-color: transparent;
+  box-shadow: none;
+}
+.ov-root[data-maker] .ov-alerts[data-graphic] .ov-card.ovg-frame { --c: var(--ov-tone); }
+.ov-root[data-maker-glass] .ovg-frame { background-image: linear-gradient(var(--maker-glass), var(--maker-glass)); }
+.ov-root[data-maker] .ovg-frame::after { background: none; }
+
+/* Aegis: rail. Thin sides with tips at the top; the bottom a rail with a thick part where the widget sits. */
+.ov-root[data-maker-border='rail'] .ovg-frame { border-radius: 0; --t3: calc(var(--w) * 3); --tip: 7px; }
+.ov-root[data-maker-border='rail'] .ovg-frame::after {
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / calc(25% - 4px) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) center bottom / 50% var(--t3) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / calc(25% - 4px) var(--w) no-repeat;
+}
+.ov-root[data-maker-border='rail'] .ovg-frame[data-maker-pos='left']::after {
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / 60% var(--t3) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--t3) 10px no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / calc(40% - 4px) var(--w) no-repeat;
+}
+.ov-root[data-maker-border='rail'] .ovg-frame[data-maker-pos='right']::after {
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / 60% var(--t3) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--t3) 10px no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / calc(40% - 4px) var(--w) no-repeat;
+}
+
+/* Anvil: brackets [ ]. */
+.ov-root[data-maker-border='brackets'] .ovg-frame { border-radius: 0; --mx: 4px; }
+.ov-root[data-maker-border='brackets'] .ovg-frame::after {
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--tip) var(--w) no-repeat;
+}
+
+/* Drake: corner brackets with a dot inside each corner, amber glass. */
+/* Inner room: the dots reach about 10 px into the box from each corner. The strip's content is
+   centred in its height, clear of the dots once it has the room at the sides. */
+.ov-root[data-maker-border='brackets-dots'] .ovg-frame { border-radius: 0; --tip: 16px; --mx: 5px; --mt: 5px; --mb: 5px; }
+.ov-root[data-maker-border='brackets-dots'] .ovg-ship[data-shape='row'] { --mt: 0px; --mb: 0px; }
+.ov-root[data-maker-border='brackets-dots'] .ovg-frame::after {
+  --d: calc(var(--w) + 4px);
+  background:
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) left var(--d) top var(--d) / 5px 5px no-repeat,
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) right var(--d) top var(--d) / 5px 5px no-repeat,
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) left var(--d) bottom var(--d) / 5px 5px no-repeat,
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) right var(--d) bottom var(--d) / 5px 5px no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--tip) var(--w) no-repeat;
+}
+
+/* Esperia, Origin, MISC: round brackets ( ). */
+.ov-root[data-maker-border='round'] .ovg-frame { border-radius: 18px / min(40%, 24px); --mx: 7px; }
+.ov-root[data-maker-border='round'] .ovg-frame::after { border: var(--w) solid transparent; border-left-color: var(--c); border-right-color: var(--c); }
+
+/* Kruger: rounded, all sides. */
+.ov-root[data-maker-border='rounded'] .ovg-frame { border-radius: 14px; }
+.ov-root[data-maker-border='rounded'] .ovg-frame::after { border: var(--w) solid var(--c); }
+
+/* Cut corners (Gatac, Mirai, RSI): the stroke is the band just inside the corner box's diagonal. */
+.ov-root[data-maker] .ovg-frame {
+  --d-tl: linear-gradient(to bottom right, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+  --d-tr: linear-gradient(to bottom left, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+  --d-bl: linear-gradient(to top right, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+  --d-br: linear-gradient(to top left, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+}
+
+/* Gatac: a hexagon (points left and right) under a heavier bar as wide as its flat top. */
+.ov-root[data-maker-border='hex-top'] .ovg-frame {
+  --kx: 12px;
+  --bar: calc(var(--w) * 3);
+  --top: calc(var(--bar) + 3px);
+  --hy: min(calc((100% - var(--top)) / 2), 28px);
+  --mt: calc(var(--top) + var(--w) + 2px);
+  --mx: 8px;
+  border-radius: 0;
+  clip-path: polygon(var(--kx) 0, calc(100% - var(--kx)) 0, calc(100% - var(--kx)) var(--bar), var(--kx) var(--bar), var(--kx) var(--top), calc(100% - var(--kx)) var(--top), 100% calc(var(--top) + var(--hy)), 100% calc(100% - var(--hy)), calc(100% - var(--kx)) 100%, var(--kx) 100%, 0 calc(100% - var(--hy)), 0 calc(var(--top) + var(--hy)), var(--kx) var(--top));
+}
+.ov-root[data-maker-border='hex-top'] .ovg-frame::after {
+  inset: 0;
+  background:
+    linear-gradient(var(--c), var(--c)) center top / calc(100% - 2 * var(--kx)) var(--bar) no-repeat,
+    linear-gradient(var(--c), var(--c)) center top var(--top) / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) center bottom / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left 0 top calc(var(--top) + var(--hy)) / var(--w) calc(100% - var(--top) - 2 * var(--hy)) no-repeat,
+    linear-gradient(var(--c), var(--c)) right 0 top calc(var(--top) + var(--hy)) / var(--w) calc(100% - var(--top) - 2 * var(--hy)) no-repeat,
+    var(--d-tl) left top var(--top) / var(--kx) var(--hy) no-repeat,
+    var(--d-tr) right top var(--top) / var(--kx) var(--hy) no-repeat,
+    var(--d-bl) left bottom / var(--kx) var(--hy) no-repeat,
+    var(--d-br) right bottom / var(--kx) var(--hy) no-repeat;
+}
+
+/* On the 64 px strip the top bar's room leaves 44 px: the small shield diagram and speed dial
+   shrink to it (else the page lowered its scale to 0.92 at scale 100). */
+.ov-root[data-maker-border='hex-top'] .ovg-ship[data-shape='row'] .ovg-shield[data-size='mini'],
+.ov-root[data-maker-border='hex-top'] .ovg-ship[data-shape='row'] .ovg-speed[data-size='mini'] .ovg-dial { width: calc(44px * var(--ov-k)); height: calc(44px * var(--ov-k)); }
+.ov-root[data-maker-border='hex-top'] .ovg-ship[data-shape='row'] .ovg-speed[data-size='mini'] .ovg-dial-mid { padding-top: 0; }
+
+/* Mirai: slanted ends by position (left: the left corners cut, right: the right, else all four). */
+.ov-root[data-maker-border='slant'] .ovg-frame { --kx: 14px; --ky: min(30%, 14px); --mx: 7px; border-radius: 0; }
+.ov-root[data-maker-border='slant'] .ovg-frame::after {
+  inset: 0;
+  background:
+    linear-gradient(var(--c), var(--c)) center top / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) center bottom / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left center / var(--w) calc(100% - 2 * var(--ky)) no-repeat,
+    linear-gradient(var(--c), var(--c)) right center / var(--w) calc(100% - 2 * var(--ky)) no-repeat,
+    var(--d-tl) left top / var(--kx) var(--ky) no-repeat,
+    var(--d-bl) left bottom / var(--kx) var(--ky) no-repeat,
+    var(--d-tr) right top / var(--kx) var(--ky) no-repeat,
+    var(--d-br) right bottom / var(--kx) var(--ky) no-repeat;
+}
+.ov-root[data-maker-border='slant'] .ovg-frame:not([data-maker-pos='left'], [data-maker-pos='right']) {
+  clip-path: polygon(var(--kx) 0, calc(100% - var(--kx)) 0, 100% var(--ky), 100% calc(100% - var(--ky)), calc(100% - var(--kx)) 100%, var(--kx) 100%, 0 calc(100% - var(--ky)), 0 var(--ky));
+}
+.ov-root[data-maker-border='slant'] .ovg-frame[data-maker-pos='left'] {
+  clip-path: polygon(var(--kx) 0, 100% 0, 100% 100%, var(--kx) 100%, 0 calc(100% - var(--ky)), 0 var(--ky));
+}
+.ov-root[data-maker-border='slant'] .ovg-frame[data-maker-pos='left']::after {
+  background:
+    linear-gradient(var(--c), var(--c)) right top / calc(100% - var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / calc(100% - var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left center / var(--w) calc(100% - 2 * var(--ky)) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat,
+    var(--d-tl) left top / var(--kx) var(--ky) no-repeat,
+    var(--d-bl) left bottom / var(--kx) var(--ky) no-repeat;
+}
+.ov-root[data-maker-border='slant'] .ovg-frame[data-maker-pos='right'] {
+  clip-path: polygon(0 0, calc(100% - var(--kx)) 0, 100% var(--ky), 100% calc(100% - var(--ky)), calc(100% - var(--kx)) 100%, 0 100%);
+}
+.ov-root[data-maker-border='slant'] .ovg-frame[data-maker-pos='right']::after {
+  background:
+    linear-gradient(var(--c), var(--c)) left top / calc(100% - var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / calc(100% - var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) right center / var(--w) calc(100% - 2 * var(--ky)) no-repeat,
+    var(--d-tr) right top / var(--kx) var(--ky) no-repeat,
+    var(--d-br) right bottom / var(--kx) var(--ky) no-repeat;
+}
+
+/* RSI: notched. A faint rounded outline, bright side brackets whose ends angle inward. */
+.ov-root[data-maker-border='notched'] .ovg-frame { --n: 7px; --mx: 4px; border-radius: 6px; }
+.ov-root[data-maker-border='notched'] .ovg-frame::after {
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  background:
+    linear-gradient(var(--c), var(--c)) left 0 top var(--n) / var(--w) calc(100% - 2 * var(--n)) no-repeat,
+    linear-gradient(var(--c), var(--c)) right 0 top var(--n) / var(--w) calc(100% - 2 * var(--n)) no-repeat,
+    var(--d-tl) left top / var(--n) var(--n) no-repeat,
+    var(--d-bl) left bottom / var(--n) var(--n) no-repeat,
+    var(--d-tr) right top / var(--n) var(--n) no-repeat,
+    var(--d-br) right bottom / var(--n) var(--n) no-repeat;
+  background-origin: border-box;
+}

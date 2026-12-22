@@ -6,7 +6,8 @@
    * - Relay: RelaySection, your team's relay (a build with the relay only; `relay.available`).
    * - LAN view: LanDevSection, a phone or tablet on your network, pairing with its QR code (a
    *   build with LAN view only; `lan.available`).
-   * - OBS overlay: a placeholder line, nothing behind it yet.
+   * - Stream overlay (OBS): OverlaySection; "coming in a later release" in a build without the
+   *   `overlay` feature (every shipped build).
    * "Pair a device" (a build with LAN view only) opens the pairing drawer (PairDrawer.svelte,
    * `telePanels.pairOpen`), the same drawer as on the Live telemetry page; the LAN view card's
    * own "Pair a device" opens it too, and its pairing then shows there, not twice.
@@ -21,6 +22,7 @@
   import { Button } from '@/components/ui/button';
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
   import LanDevSection from '@/components/settings/LanDevSection.svelte';
+  import OverlaySection from '@/components/settings/OverlaySection.svelte';
   import RelaySection from '@/components/settings/RelaySection.svelte';
   import PairButton from '@/components/telemetry/PairButton.svelte';
   import PairDrawer from '@/components/telemetry/PairDrawer.svelte';
@@ -81,7 +83,7 @@
     </Card.Root>
   {/if}
 
-  <p class="text-muted-foreground rounded-xl border border-dashed px-4 py-3 text-[12.5px]" id="sharing-obs">OBS overlay: planned for a later release</p>
+  <OverlaySection />
 </div>
 </div>
 {#if lan.available}

@@ -541,6 +541,17 @@ impl MockBackend {
         self
     }
 
+    /// A new stream overlay host (never listening until synced) available or not, whatever
+    /// the build (`crate::overlay::OVERLAY_AVAILABLE` is the default). Tests: both kinds.
+    pub fn with_overlay_available(mut self, available: bool) -> Self {
+        let hub = self.telemetry.hub();
+        self.telemetry
+            .set_overlay(crate::overlay::OverlayHost::with_availability(
+                hub, available,
+            ));
+        self
+    }
+
     /// Test and demo switch: the game is running on a channel (M1's running guard).
     pub fn set_game_running(&self, r: &ChannelRef, running: bool) {
         let _ = self.with_channel(r, |c, _| {
