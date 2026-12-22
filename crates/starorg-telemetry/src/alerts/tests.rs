@@ -104,9 +104,9 @@ fn defaults_are_valid() {
         // Short and speakable.
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
-    // sc-telemetry's 46 rules (36 on frames, 10 on events), every kind used, and codex's
+    // sc-telemetry's 47 rules (37 on frames, 10 on events), every kind used, and codex's
     // own `contract_ready` (package B) and `refinery_done`.
-    assert_eq!(rules.len(), 48);
+    assert_eq!(rules.len(), 49);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
     // Off by default only where sc-telemetry has it off: the corpse rule.
@@ -533,6 +533,87 @@ fn composite_not_at_the_top() {
     let bare =
         json!({"vehicle": {"state": {"name": "X", "flight": {"instruments": {"speed": 100.0}}}}});
     assert!(steps(&mut e, &[f(10.0, true), bare.clone(), bare]).is_empty());
+}
+
+/// sc-telemetry `test_missile_lock_minor_only_from_nominal`.
+#[test]
+fn default_missile_lock_minor_only_from_nominal() {
+    let ann = |s: &str| {
+        json!({"vehicle": {"state": {"name": "X",
+            "annunciators": {"misl": format!("ANNUNCIATOR_STATE_{s}")}}}})
+    };
+    let go = |states: &[&str]| -> Vec<String> {
+        let mut e = only0(&["missile_lock", "missile_warning"]);
+        let frames: Vec<Value> = states.iter().map(|s| ann(s)).collect();
+        steps(&mut e, &frames)
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect()
+    };
+    // ON -> FLASHING is one lock.
+    assert_eq!(
+        go(&["NOMINAL", "MINOR_ON", "MINOR_FLASHING", "NOMINAL"]),
+        ["missile_lock"]
+    );
+    assert_eq!(
+        go(&["NOMINAL", "MINOR_ON", "MAJOR_ON", "MINOR_ON", "NOMINAL"]),
+        ["missile_lock", "missile_warning"]
+    );
+    // Easing off MAJOR is not a new lock.
+    assert_eq!(
+        go(&["NOMINAL", "MAJOR_ON", "MINOR_FLASHING"]),
+        ["missile_warning"]
+    );
+    assert_eq!(go(&["OFF", "MINOR_ON"]), ["missile_lock"]);
+    // MINOR at baseline.
+    assert!(go(&["MINOR_ON", "MINOR_ON"]).is_empty());
+}
+
+#[test]
+fn transition_from_reads_the_last_value_outside_the_set() {
+    let mk = |from: Option<Value>| {
+        let mut v = json!({"id": "t", "kind": "transition", "severity": "warn",
+            "path": "vehicle.state.annunciators.x", "to": ["B"], "message": "t"});
+        if let Some(f) = from {
+            v["from"] = f;
+        }
+        AlertEngine::new(vec![rule(v)])
+    };
+    let x = |s: &str| json!({"vehicle": {"state": {"name": "X", "annunciators": {"x": s}}}});
+    let seq = [x("A"), x("C"), x("B"), x("A"), x("B"), x("C"), x("B")];
+    // Last outside value C (not in `from`): ignored; A then B: fires.
+    let mut e = mk(Some(json!(["A"])));
+    assert_eq!(steps(&mut e, &seq), fired(&[(4, "t")]));
+    // Without `from`, every entry into the set fires, as before.
+    let mut e = mk(None);
+    assert_eq!(steps(&mut e, &seq), fired(&[(2, "t"), (4, "t"), (6, "t")]));
+}
+
+#[test]
+fn transition_from_round_trips_and_defaults_list_it_non_empty() {
+    let r = defaults()
+        .into_iter()
+        .find(|r| r.id == "missile_lock")
+        .expect("missile_lock is a default rule");
+    assert!(!r.verified && r.enabled);
+    let Trigger::Transition { to, from, .. } = &r.trigger else {
+        panic!("missile_lock is a transition");
+    };
+    assert_eq!(to, &["MINOR_ON", "MINOR_FLASHING"]);
+    assert_eq!(
+        from.as_deref(),
+        Some(&["NOMINAL".to_owned(), "OFF".to_owned()][..])
+    );
+    let v = serde_json::to_value(&r).unwrap();
+    assert_eq!(v["from"], json!(["NOMINAL", "OFF"]));
+    assert_eq!(serde_json::from_value::<Rule>(v).unwrap(), r);
+    // Every default transition has a non-empty `to`, and a `from` (if any) is non-empty too.
+    for r in defaults() {
+        if let Trigger::Transition { to, from, .. } = &r.trigger {
+            assert!(!to.is_empty(), "{}", r.id);
+            assert!(from.as_ref().is_none_or(|f| !f.is_empty()), "{}", r.id);
+        }
+    }
 }
 
 #[test]

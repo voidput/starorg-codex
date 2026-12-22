@@ -91,6 +91,7 @@ pub const TABLE: &[(&str, Entry)] = &[
         e("Hull critical", Some("Hull {value}%"), Pct, Ship),
     ),
     ("missile_warning", e("Missile warning", None, Int, Combat)),
+    ("missile_lock", e("Missile lock", None, Int, Combat)),
     ("hit_warning", e("Taking hits", None, Int, Combat)),
     ("proximity_warning", e("Proximity warning", None, Int, Ship)),
     (

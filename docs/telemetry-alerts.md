@@ -30,7 +30,8 @@ The game-context tracker the Live screen shows sits beside it in
 ## How a rule fires
 
 - `threshold` (`path op value`, with `rearm` hysteresis), `transition` (a value enters a set,
-  e.g. an annunciator going `MAJOR_*`), `edge` (a boolean flips), `composite` (`all`, `any`,
+  e.g. an annunciator going `MAJOR_*`; with `from`, only when the last value outside the set
+  is one of `from`), `edge` (a boolean flips), `composite` (`all`, `any`,
   `not` of conditions) and `event` (an event of a kind whose typed fields equal `match`).
 - Never spam: the first frame, the first 1.5 s after a vehicle appears or changes, the first
   frame after a gap of more than 3 s, stepping into a rule's scope and a guard (`when`) turning
@@ -61,7 +62,7 @@ user's own.
 
 ## Default rules
 
-47 rules: 36 on frames, 11 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+49 rules: 37 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -78,6 +79,7 @@ is a reasonable guess, not observed behaviour.
 | `hull_half` | `vehicle.state.health` ≤ 0.5 (re-arms at 0.6) | warn | vehicle | 30 s | on | no |
 | `hull_critical` | `vehicle.state.health` ≤ 0.25 (re-arms at 0.35); silences hull_half | critical | vehicle | 30 s | on | no |
 | `missile_warning` | `vehicle.state.annunciators.misl` enters MAJOR_ON, MAJOR_FLASHING | critical | vehicle | 5 s | on | yes |
+| `missile_lock` | `vehicle.state.annunciators.misl` enters MINOR_ON, MINOR_FLASHING from NOMINAL, OFF | warn | vehicle | 10 s | on | no |
 | `hit_warning` | `vehicle.state.annunciators.hit` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 15 s | on | yes |
 | `proximity_warning` | `vehicle.state.annunciators.prox` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 10 s | on | yes |
 | `oxygen_low` | `$oxygen` ≤ 0.25 (re-arms at 0.35) | critical | any | 30 s | on | no |
@@ -118,6 +120,11 @@ is a reasonable guess, not observed behaviour.
 
 Notes on the table:
 
+- `missile_lock` is unverified. In 20 local recordings `misl` only ever went NOMINAL ->
+  MAJOR_ON / MAJOR_FLASHING; MINOR was never observed, so "MINOR = being locked" is a guess. It
+  fires only when `misl` reaches MINOR from NOMINAL or OFF (the last value outside the MINOR
+  set): easing off MAJOR to MINOR is not a new lock. The game exposes no missile type, size,
+  tracking, count or shooter.
 - `server_fps_low`, `ping_high` and `packet_loss` read the `game.debug` block, which only a
   debug display setting fills. No real frame has carried it yet: unverified, silent without it.
 - `you_died` and `you_down` need the frames' own game events (`GAME_EVENT_TYPE_ACTOR_DEAD`,
