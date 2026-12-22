@@ -18,7 +18,9 @@
    * - Inert while it cannot be pressed: `aria-disabled` (focus stays), a dashed border, the reason
    *   as readable text on the button (game actions off, game not running, on the PC only, not
    *   available now; the Actions tab says the window's readiness once, in its card).
-   * - A held key's repeats are dropped (`isKeyRepeat`): one tap is one press.
+   * - A held key's repeats are dropped (`isKeyRepeat`): one tap is one press. Holding (a hold's
+   *   length, arming a dangerous action) is the cockpit's own buttons' (CockpitButton.svelte,
+   *   stage 1.5) and the Actions tab's Hold button; here a dangerous action always asks first.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { TelemetryControlTone } from '@/lib/contract/telemetry';

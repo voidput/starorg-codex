@@ -13,6 +13,10 @@
    *   running game decide, and the page shows why a press cannot go through.
    * - Quick bar (QuickBar.svelte) pinned under the pages while the PC allows this device to
    *   press: this device's own bar (its own storage), dangerous actions inert ("On the PC only").
+   * - Cockpit buttons (stage 1.5): the Cockpit page's lamps, gauges and pills press while the PC
+   *   allows this device to press (its own "Allow actions", not the PC's "Cockpit buttons"); a
+   *   tap is always a tap here (no hold is sent), dangerous lamps read "On the PC only", and a
+   *   lost connection makes the cockpit read as stale (nothing presses).
    * - "This device" (RemoteDevice.svelte): its name on the PC, the PC's address, "Sound on this
    *   device" (there at any time, not only while a banner shows), and "Forget this device",
    *   which deletes the key this browser keeps; removing the device on the PC ends it there,
@@ -321,7 +325,7 @@
   {:else if !paired}
     <RemotePair {base} {secret} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} {demoReason} {demoVia} />
   {:else if ready}
-    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions'} />
+    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions'} />
   {:else}
     <p class="text-muted-foreground p-4 text-[15px]" role="status">Connecting to your PC…</p>
   {/if}

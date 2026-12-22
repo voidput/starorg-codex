@@ -1074,19 +1074,23 @@ Each tab lists its own **Not active** rows. What the panels show:
     clear.* when none);
   - the game's ten cockpit lamps (power, weapons, thrusters, shields, coolers, quantum drive,
     radar, proximity, hit, missile), each with its state in words (OK, OFF, CAUTION, WARNING,
-    and *flashing*), so colour is never the only signal;
+    and *flashing*, drawn as a still striped band, never a blink), so colour is never the only
+    signal;
   - a quantum strip while the drive aligns, travels, cools down or spools: spool and
     calibration bars, and the destination, time to arrival and distance when the frame sends
     them;
-  - speed, vertical speed, G, **Peak G**, **Heading**, **Altitude** (*No ground below* in deep
-    space), mode and gear;
+  - speed (with **LANDED** beside it on the ground, **GEAR DOWN** in flight with the gear
+    down, **GEAR MOVING** while it moves), vertical speed, G with a G-load bar (0 to 10 G, a
+    tick at the session's peak), **Peak G**, **Heading** (on this page also a heading tape),
+    **Altitude** (*No ground below* in deep space), mode and gear;
   - **Hull**, **Shields**, **Hydrogen** and **Quantum** large, each in its own colour, with a
     **LOW** tag and outline under its threshold; boost and each shield face (labelled F1,
     F2... while the order is not confirmed for every ship; *Off* with the emitters off);
   - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
   - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
-    pills, with the **Decoys** and **Noise** counts, and an **Off:** line naming the power
-    switches the game reports off (a ship without the part reads off too);
+    pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**
+    counts, and an **Off:** line with the power switches the game reports off as chips (a ship
+    without the part reads off too);
   - **Ship model**, closed by default (the app remembers whether you left it open): the ship
     you are in, in 3D, as the Explorer's Model tab draws it (geometry only), at its lightest
     detail. It needs Developer mode and reads the model from the game files of the channel
@@ -1099,6 +1103,53 @@ Each tab lists its own **Not active** rows. What the panels show:
     turns slowly while you can see it (**Rotate** switches that off), and never with
     *reduce motion* set in your system. When the game does not name the ship's class, or the
     game files have no model for it, the card says so.
+  When no new data came for 3 seconds (or the link to the game dropped), the figures and lamps
+  go grey and the cockpit says *Link stale*: what you see are the last values. This holds
+  whether or not the cockpit buttons are on.
+
+  **Cockpit buttons** (on by default; the switch is under Cockpit > Display window and covers
+  this page and the telemetry display): the cockpit's lamps, the Shields gauge and the pills
+  press their game action directly, as the Actions tab does, with "Allow game actions" on:
+  - the **SHLD** and **WPN** lamps switch shields and weapons power; **THR** and **PWR**
+    switch thrusters and power; **QDRV** engages the quantum drive; **RADR** pings; **PROX**
+    switches proximity assist. **COOL**, **HIT** and **MISL** have no action and stay plain
+    (dashed, no badge). A lamp's word stays the lamp's reading; its corner badge says the
+    switch: a power sign with **ON**, **OFF**, **?** where the game's state was never seen
+    changing (PWR, PROX: the app never claims those on or off), or **–** when the game does
+    not report it; **PING** on RADR (it has no on or off). A red **triangle** in place of the
+    power sign means: hold 1 second to arm (PWR, THR while on, QDRV). On the Live telemetry
+    page a line under the lamps says what the triangle and **?** mean;
+  - the **Shields** gauge (its badge says **TAP: ON** or **HOLD: OFF**), the **SHLD** lamp and
+    the **G-SAFE** cell beside the flight figures: a tap switches it on, a 0.6 second hold
+    switches it off (so a hand brushing the gauge never drops the shields). While it is on, a
+    tap sends nothing and the control says **HOLD = OFF**. The warnings **Shields off · Turn
+    on** and **G-safe off · Turn on** carry a **Turn on** button: a tap only;
+  - **NAV** / **SCM** under Mode, the **Gear** cell and pill, the **Lights** pill, **Reset**
+    beside Peak G, and **Weapons** in the **Off:** line (switches weapons power on);
+  - **press and hold**: an action the game lets you hold (the radar ping) sends how long you
+    held it, up to 10 seconds; a quick press is a tap. While you hold, the control shows its
+    name and **HOLD 0.9 s** with a ring. Dangerous ones (switching power or thrusters off,
+    engaging the quantum drive) arm instead of asking: hold 1 second until the control turns
+    red and says **RELEASE TO SEND**, then let go to send; let go early and nothing is sent
+    (the control says **HOLD 1 S**); armed, it waits 3 seconds and then lapses (**NOT SENT**).
+    Holding Shields or G-safe for off says **RELEASE = OFF**. Switching power or thrusters
+    **on** is a plain tap. What you pressed is what is sent: if the state changes while you
+    hold, nothing is sent. Sliding your finger off, a scroll, **Escape** or another window
+    taking focus cancels and sends nothing, however long you keep holding afterwards. With a
+    keyboard, Space or Enter is the press; let go of it early on a dangerous control and its
+    confirmation dialog opens instead (a way without holding). A click from assistive
+    technology without a press before it is a tap, or the dangerous action's confirmation
+    dialog;
+  - while it waits for the answer the control has a dashed edge (*Sending…*, *Waiting…*), then
+    the answer shows for 1.5 seconds (*SENT*, *TOO SOON*, *No change*...). *No change* is said
+    only for a switch whose state the game confirms (never for Reset or the unconfirmed ones);
+  - when none can press, one line says why (*Replay*, *No data*, *Link stale*, *Away*, or
+    *Buttons off: choose "Metrics + actions" in Settings > Live telemetry*) and every control
+    has a dashed edge; one that cannot press on its own says it on itself (*Not available
+    now*). If the app cannot read the game's control states, nothing presses (*No data*)
+    until it can again.
+  With the switch off the cockpit looks as before, without buttons.
+
   In a seat that does not get the pilot's instruments (a gunner or crew seat that reads 0
   for both fuels), the fuels read *unknown*, and so do speed, heading, vertical speed and G
   while they read 0, rather than empty or standing still; no fuel warning is raised there,
@@ -1596,6 +1647,19 @@ the window, closes it. It is never opened on its own at app start.
   Display window (**What it shows**), where it can also be the page it shows. It is on by
   default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
   actions are pressed on the PC only.
+- **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
+  Lights, Reset and the Weapons chip press their game action, as on the Live telemetry page
+  (see **Cockpit buttons** there: tap, hold, hold 1 second to arm a dangerous one). The lamps
+  are ten equal lenses, five by two, 44 px tall, and the cockpit still fits 2560x720 without
+  scrolling (the warning band then leaves out the lit lamps, which the lenses show). One line
+  over the lamps says why none can press (*Replay*, *Link stale*, *Away*, *Game actions off*).
+  Turn them on or off with **Cockpit buttons** on Cockpit -> Display window: one switch for
+  the display and the Live telemetry page, on by default. A paired phone or tablet shows them
+  while the PC lets it press (its **Allow actions**): there a tap is always a tap (no hold is
+  sent from a device), the Shields gauge, the SHLD lamp and the G-SAFE cell still switch off
+  with a 0.6 second hold (the switch-off itself is a plain press), and the dangerous lamps
+  (PWR, THR, QDRV) read *On the PC only*. With the switch off, or on a device
+  not allowed to press, the cockpit looks as before.
 - **Follow what I'm doing.** Off by default. Turn it on with **Follow** in its bar or on
   Cockpit -> Display window or Settings -> Live telemetry (one switch for both windows). When what you do in game changes (going on
   foot, taking a seat in a ship or a ground vehicle, quantum travel, the mining or salvage

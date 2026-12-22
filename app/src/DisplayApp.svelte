@@ -23,6 +23,9 @@
    *   game, which that tab does not: "Allow game actions", then a live stream).
    *   Dangerous actions ask every time, as on the Actions tab. Shown while "Actions page" is on
    *   (Cockpit > Display window; on by default, `actionsPageOn`).
+   * - Cockpit buttons (stage 1.5, CockpitButton.svelte): the Cockpit page's lamps, gauges and
+   *   pills press their actions while "Cockpit buttons" is on (Cockpit > Display window, one
+   *   switch with the Live telemetry page; on by default, `cockpitButtonsOn`, followed live).
    * - Alerts toast in the main window only (`quietAlerts`); warnings still show in the cockpit.
    *   Their sounds play here instead of the main window while "Play sounds in the display
    *   window" is on (docs/plans/specs/alert-sounds.md); a tap starts audio, the bar has Mute.
@@ -48,7 +51,7 @@
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import ResizeEdges from '@/components/telemetry/display/ResizeEdges.svelte';
   import ActionsPad from '@/components/telemetry/display/ActionsPad.svelte';
-  import { DISPLAY_ACTIONS_KEY, DISPLAY_FRAME_KEY, DISPLAY_PAGE_KEY, actionsPageOn, barFor, pageWithActions, frameOf, modeOf, pagesFor, parseActionsPage, parseFrame, parsePage, type DisplayFrame, type DisplayMode, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_FRAME_KEY, DISPLAY_PAGE_KEY, actionsPageOn, barFor, cockpitButtonsOn, parseCockpitButtons, pageWithActions, frameOf, modeOf, pagesFor, parseActionsPage, parseFrame, parsePage, type DisplayFrame, type DisplayMode, type DisplayPage } from '@/lib/display';
   import { closeWindow, currentFrame, isFullscreen, publishShown, saveGeometry, savedFrame, setMode, startDragging, startResizing, watchGeometry } from '@/lib/displayWindow';
   import { api, inTauri } from '@/lib/contract/client';
   import { applyAppearance } from '@/lib/theme';
@@ -82,6 +85,15 @@
     }
   }
   let actionsOn = $state(readActions());
+  // "Cockpit buttons" (Cockpit > Display window, on by default): the cockpit page's elements press.
+  function readButtons(): boolean {
+    try {
+      return cockpitButtonsOn(localStorage);
+    } catch {
+      return true;
+    }
+  }
+  let buttonsOn = $state(readButtons());
   const pages = $derived(pagesFor(actionsOn));
   function readPage(): DisplayPage {
     try {
@@ -179,6 +191,11 @@
       if (on !== null) actionsOn = on;
       return;
     }
+    if (e.key === DISPLAY_COCKPIT_BUTTONS_KEY) {
+      const on = parseCockpitButtons(e.newValue);
+      if (on !== null) buttonsOn = on;
+      return;
+    }
     // The preview has no Rust to switch the frame: Settings' choice shows through storage.
     if (e.key === DISPLAY_FRAME_KEY && !inTauri()) {
       const f = parseFrame(e.newValue);
@@ -266,6 +283,6 @@
   <QuickBar surface="display" touch />
 {/snippet}
 
-<DisplayShell {page} onpage={selectPage} {bar} join {pages} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
+<DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
 <PressConfirm />
 {#if shows.edges}<ResizeEdges onresize={(d) => void startResizing(d)} />{/if}

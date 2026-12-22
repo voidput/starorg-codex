@@ -34,6 +34,10 @@
 // `quickbar-walk` (by name only, about 40 s) checks the set never changes under a finger.
 // `maker` renders the Actions page and the bar under two ship-maker themes (contrast of the
 // buttons' second line).
+// `cockpit-buttons` renders the Cockpit page's buttons (stage 1.5) at 2560x720, dark and light:
+// idle, a hold in progress, armed, sending, failed, disabled with the window's reason said once,
+// and the "Cockpit buttons" setting off; each keeps the target sizes, fits the window and reads
+// its badges and reasons at 4.5:1.
 // The other renders are borderless (the Edge's mode).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const fs = require('fs');
@@ -151,7 +155,9 @@ const smallestText = () => {
  * on the buttons under `sel`, composited through every ancestor's background and opacity (any
  * CSS colour, through a canvas), and its smallest font size.
  */
-const subContrast = (sel) => {
+const subContrast = (arg) => {
+  // `sel`, or `[sel, what]`: the text under `sel` matching `what` (default the second line).
+  const [sel, what] = Array.isArray(arg) ? arg : [arg, '[data-sub]'];
   const cv = document.createElement('canvas');
   cv.width = cv.height = 1;
   const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -171,7 +177,7 @@ const subContrast = (sel) => {
   let min = Infinity;
   let where = '';
   let minPx = Infinity;
-  for (const el of document.querySelectorAll(`${sel} [data-sub]`)) {
+  for (const el of document.querySelectorAll(what.split(',').map((w) => `${sel} ${w.trim()}`).join(', '))) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || r.bottom <= 0 || r.top >= innerHeight) continue;
     const chain = [];
@@ -963,6 +969,201 @@ const subContrast = (sel) => {
           }
         }
       }
+    }
+  }
+
+  // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the strip at
+  // 2560x720, dark and light: ready (idle), a hold in progress (the ring), armed (a dangerous lamp
+  // held 1 s), the Shields gauge held for off (readable, its value still showing), sending (the
+  // mock holds the answer), failed (a second tap inside the 1 s debounce: "TOO SOON"; Peak G's
+  // reset never claims "No change"), disabled with the window's reason said once (game actions
+  // off), and the setting off (today's chips, no button). `presses` (dark): a press slid off, an
+  // Escape, the armed lapse, each released late, and a press begun while the control waited send
+  // nothing. Every state keeps 44x44 targets 8 px apart, fits the window, and clips no word.
+  const lens = (key) => `[data-cockpit-btn="${key}"].lens`;
+  /** Words that run past their control's edge (a plate word, a badge, a face). */
+  const clipped = () => {
+    const out = [];
+    for (const b of document.querySelectorAll('[data-cockpit-btn]')) {
+      const r = b.getBoundingClientRect();
+      if (!r.width) continue;
+      for (const sp of b.querySelectorAll('span')) {
+        if (sp.classList.contains('sr-only') || !sp.textContent.trim() || sp.children.length) continue;
+        const q = sp.getBoundingClientRect();
+        if (!q.width) continue;
+        if (q.right > r.right + 1 || q.left < r.left - 1 || sp.scrollWidth > sp.clientWidth + 1) out.push(`${b.dataset.cockpitBtn}: "${sp.textContent.trim()}"`);
+      }
+    }
+    return out;
+  };
+  const triggers = (page) => page.evaluate(() => (window.__mockTriggers ?? []).length);
+  const pressAt = async (page, sel) => {
+    const b = await page.locator(sel).first().boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    return b;
+  };
+  for (const theme of ['dark', 'light']) {
+    for (const st of [
+      { id: 'idle', q: '&telemetry=triggers' },
+      { id: 'hold', q: '&telemetry=triggers' },
+      { id: 'armed', q: '&telemetry=triggers' },
+      { id: 'shields-hold', q: '&telemetry=triggers' },
+      { id: 'presses', q: '&telemetry=triggers&slow=telemetry_trigger:2500', only: 'dark' },
+      { id: 'sending', q: '&telemetry=triggers&slow=telemetry_trigger:2500' },
+      { id: 'failed', q: '&telemetry=triggers&fail=telemetry_trigger' },
+      { id: 'disabled', q: '&telemetry=missions' },
+      { id: 'off', q: '&telemetry=triggers', off: true },
+    ]) {
+      const tag = `2560x720-cockpit-buttons-${st.id}-${theme}`;
+      if (!wanted(tag) || (st.only && st.only !== theme)) continue;
+      const ctx = await browser.newContext({ viewport: { width: 1707, height: 480 }, deviceScaleFactor: 1.5, hasTouch: true, colorScheme: theme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.addInitScript((off) => {
+        localStorage.setItem('starorg.telemetry.display.frame', 'borderless');
+        localStorage.setItem('starorg.telemetry.display.page', 'cockpit');
+        if (off) localStorage.setItem('starorg.telemetry.display.cockpitButtons', '0');
+        else localStorage.removeItem('starorg.telemetry.display.cockpitButtons');
+      }, !!st.off);
+      await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=${theme}${st.q}`);
+      await page.locator('.ck-strip').waitFor();
+      await page.waitForTimeout(2400);
+      const text = (sel) => page.locator(sel).first().textContent().then((t) => (t ?? '').replace(/\s+/g, ' ').trim());
+      const attr = (sel, a) => page.locator(sel).first().getAttribute(a);
+      const n = await page.locator('[data-cockpit-btn]').count();
+      if (st.id === 'off') {
+        if (n) fail(tag, `${n} cockpit buttons with the setting off`);
+      } else if (n < 8) fail(tag, `only ${n} cockpit buttons`);
+      if (st.id === 'idle') {
+        const inert = await page.locator('[data-cockpit-btn][aria-disabled="true"]').count();
+        if (inert) fail(tag, `${inert} cockpit buttons inert while ready`);
+        if (!/ON/.test(await text('[data-cockpit-btn="shields"]'))) fail(tag, `the Shields badge reads "${await text('[data-cockpit-btn="shields"]')}"`);
+        if (!/\?/.test(await text(lens('power')))) fail(tag, 'PWR does not read "?" (its state is not verified)');
+        if ((await attr(lens('power'), 'aria-pressed')) !== null) fail(tag, 'PWR claims a state (aria-pressed)');
+        if ((await attr(lens('weapons'), 'aria-pressed')) !== 'true') fail(tag, 'WPN (verified, on) is not aria-pressed');
+      }
+      if (st.id === 'hold') {
+        // RADR is holdable (the mock lists the ping so): past 350 ms the ring and the held time show.
+        await pressAt(page, lens('radar'));
+        await page.waitForTimeout(900);
+        if (!(await page.locator(`${lens('radar')} .cb-ring`).count())) fail(tag, 'no ring while held');
+        if (!/HOLD \d\.\d s/.test(await text(`${lens('radar')} .cb-plate`))) fail(tag, `the held time reads "${await text(`${lens('radar')} .cb-plate`)}"`);
+      }
+      if (st.id === 'armed') {
+        await pressAt(page, lens('power'));
+        await page.waitForTimeout(1300);
+        if (!/RELEASE TO SEND/.test(await text(`${lens('power')} .cb-plate`))) fail(tag, 'PWR held 1 s is not armed ("RELEASE TO SEND")');
+        if (!/PWR/i.test(await text(`${lens('power')} .cb-plate`))) fail(tag, 'the armed plate hides which control it is');
+        if (!/cb-armed/.test((await attr(lens('power'), 'class')) ?? '')) fail(tag, 'the armed plate is not drawn');
+      }
+      if (st.id === 'shields-hold') {
+        // Held 0.6 s (ready for off): a red frame and a red label, the gauge's value still readable.
+        const gauge = '.cb-overlay[data-cockpit-btn="shields"]';
+        await pressAt(page, gauge);
+        await page.waitForTimeout(900);
+        const cls = (await attr(gauge, 'class')) ?? '';
+        if (!/cb-armed-overlay/.test(cls)) fail(tag, 'the Shields gauge held for off is not marked');
+        if (/(^|\s)bg-destructive(\s|$)/.test(cls)) fail(tag, 'the Shields gauge held for off is a solid slab');
+        if (!/Release to switch off/.test(await text(`${gauge} [data-badge]`))) fail(tag, `the gauge says "${await text(`${gauge} [data-badge]`)}"`);
+      }
+      if (st.id === 'presses') {
+        const n0 = await triggers(page);
+        const busyNow = async (sel) => (await attr(sel, 'aria-busy')) === 'true';
+        const dialog = () => page.getByRole('dialog').count();
+        // Slid off, held on 1.3 s more, released: nothing.
+        const b = await pressAt(page, '[data-cockpit-btn="lights"]');
+        await page.mouse.move(b.x + b.width / 2 + 200, b.y + b.height / 2 + 200, { steps: 4 });
+        await page.waitForTimeout(1300);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if ((await triggers(page)) !== n0 || (await busyNow('[data-cockpit-btn="lights"]'))) fail(tag, 'Lights slid off and released late was sent');
+        // Escape, released 1.2 s later: nothing (Shields on: a click would be its off action).
+        await pressAt(page, '.cb-overlay[data-cockpit-btn="shields"]');
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(1200);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if ((await triggers(page)) !== n0) fail(tag, 'Shields cancelled by Escape and released late was sent');
+        // PWR: armed, lapsed (3 s), released: nothing, no dialog; the lens says NOT SENT.
+        await pressAt(page, lens('power'));
+        await page.waitForTimeout(4400);
+        if (!/NOT SENT/.test(await text(lens('power')))) fail(tag, `the lapse is not shown on PWR: "${await text(lens('power'))}"`);
+        await page.waitForTimeout(900);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if ((await triggers(page)) !== n0 || (await dialog())) fail(tag, 'PWR armed, lapsed and released late sent or asked');
+        // PWR let go early: nothing, and the lens says why.
+        await pressAt(page, lens('power'));
+        await page.waitForTimeout(300);
+        await page.mouse.up();
+        await page.waitForTimeout(150);
+        if (!/HOLD 1 S/.test(await text(lens('power')))) fail(tag, `an early release is not shown on PWR: "${await text(lens('power'))}"`);
+        if ((await triggers(page)) !== n0) fail(tag, 'PWR let go early was sent');
+        await page.waitForTimeout(1600);
+        // A press begun while Lights waits for its answer, released once it is free: one press only.
+        await page.locator('[data-cockpit-btn="lights"]').first().click();
+        await page.waitForTimeout(300);
+        if ((await triggers(page)) !== n0 + 1) fail(tag, 'the first Lights tap was not sent');
+        await pressAt(page, '[data-cockpit-btn="lights"]');
+        for (let i = 0; i < 40 && (await busyNow('[data-cockpit-btn="lights"]')); i++) await page.waitForTimeout(100);
+        await page.waitForTimeout(1200);
+        await page.mouse.up();
+        await page.waitForTimeout(400);
+        if ((await triggers(page)) !== n0 + 1) fail(tag, `a press begun while Lights waited was sent (${(await triggers(page)) - n0} presses)`);
+        // Reset peak G: the peak may read the same after it worked: never "No change" (a value).
+        await page.locator('[data-cockpit-btn="gpeak"]').click();
+        await page.waitForTimeout(5800);
+        if (/No change/.test(await text('[data-cockpit-btn="gpeak"]'))) fail(tag, 'Peak G reset claims "No change"');
+      }
+      if (st.id === 'sending') {
+        await page.locator('[data-cockpit-btn="lights"]').first().click();
+        await page.waitForTimeout(250);
+        if ((await attr('[data-cockpit-btn="lights"]', 'aria-busy')) !== 'true') fail(tag, 'Lights is not busy while sending');
+        if (!/Sending/.test(await text('[data-cockpit-btn="lights"]'))) fail(tag, 'Lights does not say Sending…');
+      }
+      if (st.id === 'failed') {
+        // The press got no answer: the pill says so (the word fits the pill) for 1.5 s.
+        await page.locator('[data-cockpit-btn="lights"]').first().click();
+        await page.waitForTimeout(500);
+        if (!/NO ANSWER/.test(await text('[data-cockpit-btn="lights"]'))) fail(tag, `no failure word on Lights: "${await text('[data-cockpit-btn="lights"]')}"`);
+      }
+      if (st.id === 'disabled') {
+        const live = await page.locator('[data-cockpit-btn]:not([aria-disabled="true"])').count();
+        if (live) fail(tag, `${live} cockpit buttons pressable with game actions off`);
+        const why = await page.locator('.ck-strip [id$="-reason"]').count();
+        if (why !== 1 || !/Buttons off: choose "Metrics \+ actions"/.test(await text('.ck-strip [id$="-reason"]'))) fail(tag, `the reason is not said once: "${await text('.ck-strip [id$="-reason"]')}"`);
+        const each = await page.locator('.ck-strip [data-cockpit-btn] [data-sub]').count();
+        if (each) fail(tag, `the reason repeated on ${each} buttons`);
+        const desc = await attr(lens('shields'), 'aria-describedby');
+        if (!desc || !desc.includes('-reason')) fail(tag, 'a disabled lens is not described by the reason line');
+      }
+      await page.screenshot({ path: `${OUT}/${tag}.png` });
+      const clip = await page.evaluate(clipped);
+      if (clip.length) fail(tag, `words past their control's edge: ${clip.slice(0, 6).join('; ')}`);
+      if (st.id === 'hold' || st.id === 'armed' || st.id === 'shields-hold') {
+        // Slide off: cancelled, nothing sent.
+        await page.mouse.move(5, 5);
+        await page.mouse.up();
+      }
+      if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (over > 1) fail(tag, `horizontal document overflow ${over}px`);
+      const t = await page.evaluate(measureTargets);
+      if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
+      if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+      const txt = await page.evaluate(smallestText);
+      if (txt.min * txt.dpr < 15.95) fail(tag, `text ${txt.min}px x DPR ${txt.dpr} = ${(txt.min * txt.dpr).toFixed(1)} device px ("${txt.where}")`);
+      const v = await page.evaluate(() => {
+        const p = [...document.querySelectorAll('[role="tabpanel"]')].find((x) => !x.hasAttribute('inert'));
+        return p ? p.scrollHeight - p.clientHeight : 0;
+      });
+      if (v > 1) fail(tag, `cockpit page overflows vertically by ${v}px`);
+      const bc = await page.evaluate(subContrast, ['.ck-strip', '[data-badge], [data-sub], [id$="-reason"]']);
+      if (bc.min < 4.5) fail(tag, `cockpit button text at ${bc.min.toFixed(2)}:1 ("${bc.where}")`);
+      await noteCalls(page);
+      await ctx.close();
     }
   }
 

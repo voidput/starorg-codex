@@ -16,7 +16,9 @@
    *   and Actions while shown; the same remembered page its own tabs set). A pick switches an
    *   open display at once, even to the saved page (`writePage`); "Actions page" (big buttons
    *   that press game actions; on by default for every display, new or used before, until
-   *   turned off here: `actionsPageOn`); and "Follow what I'm doing"
+   *   turned off here: `actionsPageOn`); "Cockpit buttons" (the cockpit's lamps, gauges and
+   *   pills press their game actions, in both PC windows; on by default: `cockpitButtonsOn`); and
+   *   "Follow what I'm doing"
    *   (lib/follow.ts, off by default; the same switch as the display's bar).
    * Ownership: the monitor and the first page are set here only (Settings links here); the mode
    * is one setting shown in both places. All of it is the display's own saved state
@@ -35,7 +37,7 @@
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { toContractError } from '@/lib/contract/client';
   import { telemetryApi, type DisplayMonitors } from '@/lib/contract/telemetry';
-  import { DISPLAY_ACTIONS_KEY, DISPLAY_MODE_LABELS, DISPLAY_PAGE_KEY, DISPLAY_PAGE_LABELS, DISPLAY_SHOWN_KEY, actionsPageOn, monitorLabel, monitorOf, pageShownOf, pagesFor, parseActionsPage, parsePage, type DisplayGeometry, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_MODE_LABELS, DISPLAY_PAGE_KEY, DISPLAY_PAGE_LABELS, DISPLAY_SHOWN_KEY, actionsPageOn, cockpitButtonsOn, monitorLabel, monitorOf, pageShownOf, pagesFor, parseActionsPage, parseCockpitButtons, parsePage, type DisplayGeometry, type DisplayPage } from '@/lib/display';
   import { chooseMonitor, readSaved, savedPage, savePage, setOpenFullscreen, shownPage } from '@/lib/displayWindow';
   import { app } from '@/lib/stores/app.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
@@ -100,11 +102,21 @@
     }
   }
   let actionsOn = $state(readActions());
+  function readButtons(): boolean {
+    try {
+      return cockpitButtonsOn(localStorage);
+    } catch {
+      // Storage blocked: the default (on), as both windows show it.
+      return true;
+    }
+  }
+  let buttonsOn = $state(readButtons());
   onMount(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === DISPLAY_PAGE_KEY && e.newValue) savedP = parsePage(e.newValue);
       else if (e.key === DISPLAY_SHOWN_KEY) shown = e.newValue ? parsePage(e.newValue) : null;
       else if (e.key === DISPLAY_ACTIONS_KEY) actionsOn = parseActionsPage(e.newValue) ?? actionsOn;
+      else if (e.key === DISPLAY_COCKPIT_BUTTONS_KEY) buttonsOn = parseCockpitButtons(e.newValue) ?? buttonsOn;
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -120,6 +132,16 @@
       actionsError = null;
     } catch {
       actionsError = 'Not saved: this window cannot store settings.';
+    }
+  }
+  let buttonsError = $state<string | null>(null);
+  function pickButtons(on: boolean) {
+    buttonsOn = on;
+    try {
+      localStorage.setItem(DISPLAY_COCKPIT_BUTTONS_KEY, on ? '1' : '0');
+      buttonsError = null;
+    } catch {
+      buttonsError = 'Not saved: this window cannot store settings.';
     }
   }
   function pickPage(p: DisplayPage) {
@@ -224,6 +246,17 @@
           onchange={pickActions}
         />
         {#if actionsError}<span class="text-destructive text-[12px]" role="alert">{actionsError}</span>{/if}
+      </div>
+      <div class="grid gap-1 rounded-md border px-3 py-2" id="display-cockpit-buttons" data-setting-row>
+        <SwitchRow
+          id="{uid}-cockpit-buttons"
+          size="sm"
+          label="Cockpit buttons"
+          hint={'The Cockpit\'s lamps, gauges and pills press their game action: tap to switch, hold where the game holds, and hold a dangerous one 1 second to arm it, then let go to send. Here and on the Live telemetry page; a paired phone follows its own "Allow actions". They work while "Allow game actions" is on and the game runs.'}
+          checked={buttonsOn}
+          onchange={pickButtons}
+        />
+        {#if buttonsError}<span class="text-destructive text-[12px]" role="alert">{buttonsError}</span>{/if}
       </div>
       <div class="grid gap-1 rounded-md border px-3 py-2" id="display-follow" data-setting-row>
         <SwitchRow

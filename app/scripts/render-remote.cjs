@@ -4,7 +4,8 @@
 // with touch on: the pages, "off", the stopped standby (and the PC's two reasons for not
 // streaming, `&note=`), the reconnect banner, "Removed on the PC", the pairing screen (and
 // refusals, `&pair=refused&reason=..&via=..`), and (stage 5) the Actions page in each state,
-// "This device" and the alert banners; `quickbar` the device's own quick bar (one row, a press
+// "This device" and the alert banners, the cockpit's buttons (stage 1.5: dangerous lamps read "On
+// the PC only"; none on a device not allowed to press); `quickbar` the device's own quick bar (one row, a press
 // pending, a rollback, the editor). A behaviour pass checks that a QR link opened again in the
 // open tab (a fragment change) is read: the address bar loses the fragment and the next Pair is
 // signed with the new code. Never opens a socket to a PC (pairing requests are answered by the
@@ -56,6 +57,11 @@ const STATES = [
   { id: 'actions-device-off', q: '&telemetry=missions&view=actions', actions: 'none' },
   { id: 'device', q: '&telemetry=missions&actions=ready&view=device', device: true },
   { id: 'alerts', q: '&telemetry=missions&alerts=1', alerts: true },
+  // Cockpit buttons (stage 1.5) on a device allowed to press: its lamps press, the dangerous ones
+  // read "On the PC only" (inert); a device not allowed shows today's lamps, no button.
+  { id: 'cockpit-buttons', q: '&telemetry=triggers&actions=ready', cockpit: 'on' },
+  { id: 'cockpit-buttons-device-off', q: '&telemetry=triggers', cockpit: 'off' },
+  { id: 'cockpit-buttons-stale', q: '&telemetry=triggers&actions=ready&link=lost', cockpit: 'stale' },
 ];
 
 const failures = [];
@@ -136,7 +142,9 @@ const smallestText = () => {
  * on the buttons under `sel`, composited through every ancestor's background and opacity (any
  * CSS colour, through a canvas), and its smallest font size.
  */
-const subContrast = (sel) => {
+const subContrast = (arg) => {
+  // `sel`, or `[sel, what]`: the text under `sel` matching `what` (default the second line).
+  const [sel, what] = Array.isArray(arg) ? arg : [arg, '[data-sub]'];
   const cv = document.createElement('canvas');
   cv.width = cv.height = 1;
   const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -156,7 +164,7 @@ const subContrast = (sel) => {
   let min = Infinity;
   let where = '';
   let minPx = Infinity;
-  for (const el of document.querySelectorAll(`${sel} [data-sub]`)) {
+  for (const el of document.querySelectorAll(what.split(',').map((w) => `${sel} ${w.trim()}`).join(', '))) {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || r.bottom <= 0 || r.top >= innerHeight) continue;
     const chain = [];
@@ -252,6 +260,47 @@ const subContrast = (sel) => {
             if (sc.min < 4.5) fail(tag, `a button's second line at ${sc.min.toFixed(2)}:1 ("${sc.where}")`);
             if (sc.minPx < 12) fail(tag, `a button's second line at ${sc.minPx}px`);
           }
+        }
+        if (s.cockpit) {
+          const n = await page.locator('[data-cockpit-btn]').count();
+          if (s.cockpit === 'off' && n) fail(tag, `${n} cockpit buttons on a device not allowed to press`);
+          if (s.cockpit === 'on') {
+            if (n < 8) fail(tag, `only ${n} cockpit buttons`);
+            for (const k of ['power', 'thrusters', 'qdrive']) {
+              const b = page.locator(`[data-cockpit-btn="${k}"].lens`).first();
+              if (!(await b.count())) {
+                fail(tag, `no ${k} lens`);
+                continue;
+              }
+              if ((await b.getAttribute('aria-disabled')) !== 'true' || !/On the PC only/.test((await b.textContent()) ?? '')) fail(tag, `the ${k} lens is not inert with "On the PC only"`);
+            }
+            if ((await page.locator('[data-cockpit-btn="weapons"].lens').first().getAttribute('aria-disabled')) === 'true') fail(tag, 'WPN is inert on an allowed device');
+            const sc = await page.evaluate(subContrast, '.ck-strip');
+            if (sc.min < 4.5) fail(tag, `a cockpit button's reason at ${sc.min.toFixed(2)}:1 ("${sc.where}")`);
+            if (sc.minPx < 12) fail(tag, `a cockpit button's reason at ${sc.minPx}px`);
+          }
+          if (s.cockpit === 'stale') {
+            // The PC is gone: nothing presses, and the muted lenses still read at 4.5:1.
+            const live = await page.locator('[data-cockpit-btn]:not([aria-disabled="true"])').count();
+            if (live) fail(tag, `${live} cockpit buttons pressable with the link lost`);
+            const lc = await page.evaluate(subContrast, ['.ck-stale', '.lens span:not(.lamp-hatch)']);
+            if (lc.min < 4.5) fail(tag, `a stale lens's words at ${lc.min.toFixed(2)}:1 ("${lc.where}")`);
+          }
+          // No word runs past its control's edge (a lens word, a badge, a plate).
+          const clip = await page.evaluate(() => {
+            const out = [];
+            for (const b of document.querySelectorAll('[data-cockpit-btn]')) {
+              const r = b.getBoundingClientRect();
+              if (!r.width) continue;
+              for (const sp of b.querySelectorAll('span')) {
+                if (sp.classList.contains('sr-only') || !sp.textContent.trim() || sp.children.length) continue;
+                const q = sp.getBoundingClientRect();
+                if (q.width && (q.right > r.right + 1 || q.left < r.left - 1)) out.push(`${b.dataset.cockpitBtn}: "${sp.textContent.trim()}"`);
+              }
+            }
+            return out;
+          });
+          if (clip.length) fail(tag, `words past their control's edge: ${clip.slice(0, 6).join('; ')}`);
         }
         if (s.device && !/Forget this device/.test(await page.content())) fail(tag, 'no "Forget this device"');
         if (s.alerts && !/Shields down/.test(await page.content())) fail(tag, 'no alert banner');

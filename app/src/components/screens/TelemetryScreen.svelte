@@ -110,6 +110,7 @@
   import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import { localPad, mainReady } from '@/lib/actionsPad';
+  import { DISPLAY_COCKPIT_BUTTONS_KEY, cockpitButtonsOn, parseCockpitButtons } from '@/lib/display';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { cn } from '@/lib/utils';
 
@@ -257,6 +258,25 @@
     const up = connected;
     untrack(() => controls.sync(r, up));
   });
+  // "Cockpit buttons" (Cockpit > Display window; one switch for both PC windows, on by default):
+  // the cockpit's lamps, gauges and pills press their game actions.
+  function readCockpitButtons(): boolean {
+    try {
+      return cockpitButtonsOn(localStorage);
+    } catch {
+      return true;
+    }
+  }
+  let cockpitButtons = $state(readCockpitButtons());
+  onMount(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === DISPLAY_COCKPIT_BUTTONS_KEY) cockpitButtons = parseCockpitButtons(e.newValue) ?? cockpitButtons;
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  });
+  /** No new frame for 3 s (the frames' own age, or the control states say so), or the link went: the figures are old. */
+  const linkStale = $derived(!inReplay && !!frame && (telemetry.link.state !== 'connected' || telemetry.frameStale || !!controls.states?.stale));
   const showAlerts = $derived(card('alerts'));
   const showActions = $derived(card('actions'));
   const showRecordings = $derived(card('recordings'));
@@ -377,7 +397,7 @@
       {#if tab === 'now'}
         <div class="grid">
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
-          <Cockpit class={replay ? 'rounded-t-none' : ''} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} />
+          <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} />
         </div>
         {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}

@@ -35,6 +35,9 @@
    *   (false on the Actions page, which holds every button of the bar already).
    * - `actions`: the display window's Actions page (ActionsPad.svelte), last in the swipe strip
    *   while set; `pages` is the order the bar shows (pagesFor).
+   * - `buttons`: the cockpit's elements press their game actions (the display window: "Cockpit
+   *   buttons"; a paired device: while the PC lets it press). `lost`: the page lost its PC (a
+   *   paired device): the cockpit reads as stale, as it does with no new frame for 3 s.
    */
   import { untrack, type Snippet } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
@@ -47,6 +50,7 @@
   import { DISPLAY_PAGES, joinStep, telemetryToggle, type DisplayPage } from '@/lib/display';
   import { placeText, type StatusHero } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { controls } from '@/lib/stores/controls.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
 
   let {
@@ -63,6 +67,8 @@
     below = null,
     belowOn = true,
     pages = DISPLAY_PAGES,
+    buttons = false,
+    lost = false,
   }: {
     page: DisplayPage;
     onpage: (p: DisplayPage) => void;
@@ -77,6 +83,8 @@
     below?: Snippet | null;
     belowOn?: boolean;
     pages?: readonly DisplayPage[];
+    buttons?: boolean;
+    lost?: boolean;
   } = $props();
 
   const v = createTelemetryView({ autoStart: false, missionsPollMs: () => (page === 'session' ? 2000 : 5000) });
@@ -117,6 +125,8 @@
     else void v.startFresh();
   }
   const shown = $derived(actions ? pages : pages.filter((p) => p !== 'actions'));
+  /** The figures are old: the PC is gone, the link dropped, or no new frame for 3 s. */
+  const stale = $derived(!v.replay && !!frame && (lost || telemetry.link.state !== 'connected' || telemetry.frameStale || !!controls.states?.stale));
 
   const offLine = $derived(
     !v.gamelogOn
@@ -131,7 +141,7 @@
 
 {#snippet cockpitPage()}
   {#if v.replay}<p class="text-info mb-2 text-[13px]">Replaying a recording from this computer. The game is not read.</p>{/if}
-  <Cockpit layout="strip" {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} dialNotes={canStart} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
+  <Cockpit layout="strip" {buttons} replay={!!v.replay} {stale} {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} dialNotes={canStart} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} />
 {/snippet}
 
 {#snippet missionsPage()}

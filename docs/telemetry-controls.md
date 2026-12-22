@@ -1,7 +1,7 @@
 ---
 title: Live telemetry control states
 tags: [docs]
-updated: 2026-12-18
+updated: 2026-12-22
 ---
 
 # Live telemetry control states
@@ -70,6 +70,34 @@ presses anything.
   group shows `N/A` for this ship class until Refresh.
 - A line under the action carries the group's known issue and note, and the capability text,
   so touch users see what a tooltip would say.
+
+## The cockpit's own buttons
+
+With **Cockpit buttons** on (stage 1.5 of [the interactive cockpit](plans/specs/telemetry-interactive-cockpit.md)),
+the Live page's and the display's cockpit read the same states (the same store, polled only while
+those buttons draw, never in a replay) and press directly: `lib/cockpit/cockpitControls.ts` maps
+each element to its group and actions, `lib/cockpit/hold.ts` turns a press into a tap, a hold, an
+armed release or "off", and `components/telemetry/controls/CockpitButton.svelte` draws it.
+
+- The action: the set action for the opposite of the state now ("on" while off), else the toggle
+  when that set action is not listed or the state is unknown. So switching power or thrusters on
+  is a plain tap (`v_power_set_on` is not dangerous); only the off and toggle actions arm.
+- Shields and G-safe: a tap switches on, a 0.6 s hold switches off; while on a tap sends nothing
+  (the control says HOLD = OFF).
+- What a release sends is `cockpitPlan` (pure): the action chosen at the press, or nothing when
+  the choice moved meanwhile (a state change, a failed read, another ship). The browser's click
+  is the press's own however late it comes; only a click with no press before it and no pointer
+  behind it is an assistive click (a tap, or the PC's dialog for a dangerous action).
+- A value or an annunciator group (Peak G's reset) never gets "No change"; a failed read of the
+  control states makes the cockpit inert (*No data*) until a read works.
+- `verified` decides what the corner badge may claim: the map's flag and the state's own must
+  both be true for **ON** / **OFF** and `aria-pressed`. The `power` group is not verified, nor are
+  `prox`, `radar` and `qdrive`: their lamps read **?** (RADR: **PING**; QDRV only its arming
+  triangle), never ON, OFF or `No change`.
+- A device: holds become taps (`hold_ms` is never sent; the LAN route refuses it), and the
+  dangerous lamps read *On the PC only* (the PC's `pc_only` names), whatever else is allowed.
+- The press book, pending, answers and rollbacks are the buttons' own (above); the cockpit's
+  one status speaks them.
 
 ## Ship capabilities
 

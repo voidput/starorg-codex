@@ -2,7 +2,7 @@
 title: "Interactive cockpit: stateful controls, panels, layouts, windows and sharing"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Interactive cockpit: stateful controls, panels, layouts, windows and sharing
@@ -27,6 +27,8 @@ windows, and the LAN paired page (phone or tablet).
   `readiness`), the Rust gate behind `telemetry_trigger`. Dangerous actions
   (`trigger::DANGEROUS`, 9 names) ask every time on the PC with `dangerConfirm`; on a device they
   are `pc_only`: named, never pressable. One tap is one press; no hold or repeat off the Actions tab.
+  *Amended by stage 1.5:* the cockpit's own elements may hold (holdable actions, the PC only) and
+  arm a dangerous action with a 1 s hold instead of the dialog (the PC only); still no repeat.
 - The wallet balance is never stored, shown, served or exported ([privacy](../../privacy.md),
   "Wallet changes and payouts"). Only the existing changes: `MissionWallet.net/income/spent`,
   `SessionSummary.rate_h`, `FarmSession.earned/rate_h`, payouts. No new money field.
@@ -174,6 +176,9 @@ End) and an **Auto** toggle (`role="switch"`, labelled "Auto", state as text "Au
 
 ### 2.6 System chips
 
+*Amended by stage 1.5:* the lamps press their own switch directly (below); the detail sheet
+stays stage 2, opened another way. The text that follows is the stage 2 plan.
+
 `LampStrip` chips become buttons (44 px on touch). A tap opens a detail sheet (bits-ui Dialog as
 a bottom sheet on touch, a popover on the main window); it never presses an action by itself.
 
@@ -190,6 +195,9 @@ a bottom sheet on touch, a popover on the main window); it never presses an acti
 | HIT, MISL | level, countermeasure counts when the frame has them | none mapped |
 
 ### 2.7 Tappable bars and readouts
+
+*Amended by stage 1.5:* the readouts that own a switch (Shields, Mode, Gear, Peak G's Reset)
+press it directly; the sheets stay stage 2 for the others.
 
 A tap (or Enter) opens the same kind of sheet: the value, its last 3 minutes as a sparkline
 (`telemetry_history`, `sparkPath`), min and max, and the related controls.
@@ -530,6 +538,59 @@ Each ships alone, with `npm run check`, `npm test`, the Rust gates, and renders
    window, Wayland shows the reason. Renders: a pop-out of each panel at its minimum size.
 
 Later: community layouts; PC-served layouts for devices; events without `raw` for small windows.
+
+## 10.5 Stage 1.5: the cockpit presses directly
+
+Owner decisions (2026-12-22), after the Xeon Edge dashboard's tiles (structure and control idioms
+from there; this app's tokens, maker accent and wording). Amends rule 0, 2.6 and 2.7 above.
+
+- **Where.** Every cockpit element that owns a switch is a button
+  (`components/telemetry/controls/CockpitButton.svelte`): the lamp lenses (SHLD and WPN, verified;
+  PROX, RADR, PWR and QDRV not verified: "?" and never ON / OFF or "No change"; THR; COOL, HIT and
+  MISL own nothing and stay plain), the Shields gauge, "Turn on" after *Shields off* and
+  *G-safe off*, a G-SAFE cell beside the flight figures (tap on, hold off), NAV / SCM, the Gear
+  cell and pill, the Lights pill, Peak G's Reset, Weapons in the "Off:" line. What each presses: `lib/cockpit/cockpitControls.ts` (the set action for the
+  opposite state, else the toggle).
+- **Press and hold** (`lib/cockpit/hold.ts`): a tap; a holdable action sends the held time
+  (350 ms to 10 s, a shorter press is a tap); a dangerous action is held 1 s to arm and sent
+  confirmed on release, armed for 3 s (`controls.arm`), the dialog staying on the Actions page
+  and for an assistive click; Shields and G-safe switch on with a tap and off with a 0.6 s hold.
+  Sliding off, a scroll, Escape (wherever focus is), blur, the control turning inert or what it
+  presses changing mid-press cancel and send nothing. The action is pinned at the press
+  (`cockpitPlan`): the release sends that action or nothing. The browser's click belongs to its
+  press, never to a clock: every press, an ignored one on an inert control included, owes one
+  click, and only a click with no press before it and no pointer behind it (`detail` 0) is
+  assistive. A key released early on a dangerous control opens the dialog (a non-timed path).
+- **One setting**, "Cockpit buttons" on Cockpit > Display window (`DISPLAY_COCKPIT_BUTTONS_KEY`,
+  on by default), for both PC windows. A device follows its own "Allow actions": holds are taps
+  there and the dangerous lamps read "On the PC only". No change to the LAN allow lists,
+  `display-commands.json` or the Rust refusals.
+- **Inert, with a visible reason**: Replay, No data (also when the control states cannot be
+  read), Link stale (no frame for 3 s by the frames' own age, or a device that lost its PC),
+  Away, Game actions off (the line says where to turn them on): said once per cockpit (the line over the lamps,
+  `aria-describedby` of every control), per control only for its own reason (On the PC only,
+  Not available now). Off, or an element the game does not list: today's markup.
+- **Look**: equal lenses 5x2 (ten in a row on a page from 1500 px), uppercase tracked captions,
+  mono figures; state by colour, word and shape (corner badge with a power sign, a red triangle
+  where a hold arms, PING on RADR, TAP: ON / HOLD: OFF on the Shields gauge; a second inset pixel
+  when on; a dashed 2 px accent edge while busy, drawn as an outline so nothing changes size; a
+  red plate with the control's name and RELEASE TO SEND when armed, the gauge a red frame and
+  label with its value showing; dashed 1 px muted edge when inert; for 1.5 s why nothing was
+  sent: HOLD 1 S, NOT SENT, HOLD = OFF); nothing moves on its own (a flashing lamp is a still
+  hatch band; the ring follows the hold: a hold's full track with an arc going round every 2 s,
+  in four steps with reduced motion). A stale link mutes by colour, never opacity (4.5:1 kept). Outlines 3:1 and text 4.5:1 in every accent
+  (`tests/makertheme.test.ts`). The strip still fits 2560x720 with 44 px targets 8 px apart
+  (`render-display.cjs cockpit-buttons`, which also checks that a slid-off, escaped or lapsed
+  press released late and a press begun while waiting send nothing, and that no word is
+  clipped).
+- **Words**: the status line and the dialog say what a press does ("Thrusters off: sent.",
+  "Switch thrusters off?"; `ACTION_WORDS` in lib/telemetry.ts). Peak G's reset and the
+  unverified groups never claim "No change" (a value may read the same after it worked).
+- **Also from the frame**: a G-load bar with the peak tick, LANDED / GEAR DOWN by the speed, gear
+  moving drawn as busy, the "Off:" switches as chips, a heading tape (page only), a stale link
+  muting figures and lamps. Not built: the one-shot hull-drop flash.
+- **Left for later** (needs the backend): holds from a device, real key-down / key-up holds,
+  gunner and per-situation arrangements, module-side missed-tap numbering, alert edge pulses.
 
 ## 11. Risks
 

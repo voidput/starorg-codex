@@ -305,3 +305,51 @@ test('the glass ink the CSS reads is the ink makerCssVars sets', () => {
   const set = Object.keys(makerCssVars(MAKER_STYLES.drake)).filter((k) => k.startsWith('--maker-ink-'));
   assert.deepEqual([...used].sort(), set.sort());
 });
+
+// ---- Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) ----------
+// CockpitButton.svelte draws its press surface in the window's accent (`--primary`: the app's,
+// or a ship maker's): the outline at 80% over the card and the ring, a lit control's inset second
+// pixel and the busy dashed outline in the accent itself, a lit segment's fill at 20%; the
+// corner badge and the reasons in the text tokens; an armed control a solid red plate with the
+// page colour on it (`bg-destructive text-background`), the armed gauge a 15% red wash; the
+// focus ring in the foreground colour, offset from the control.
+
+const APP_PRIMARY = { dark: '#3CC8FF', light: '#0369A1' } as const;
+const BACKGROUND = { dark: ['#020617', '#000000'], light: ['#EEF2F7'] } as const;
+
+test('cockpit buttons: outlines and ring at 3:1, words at 4.5:1 on the card, in every accent, light and dark', () => {
+  for (const t of ['dark', 'light'] as const) {
+    const accents = [APP_PRIMARY[t], ...MAKER_IDS.map((id) => (t === 'dark' ? darkAccent(MAKER_STYLES[id].color) : lightAccent(MAKER_STYLES[id].color)))];
+    for (const card of CARDS[t]) {
+      for (const a of accents) {
+        assert.ok(contrast(mixHex(card, a, 0.8), card) >= 3, `${t} outline ${a} at 80% on ${card}: ${contrast(mixHex(card, a, 0.8), card).toFixed(2)}`);
+        assert.ok(contrast(a, card) >= 3, `${t} ring ${a} on ${card}`);
+        const lit = mixHex(card, a, 0.2);
+        assert.ok(contrast(INK[t].foreground!, lit) >= MIN_CONTRAST, `${t} segment text on ${a} at 20%: ${contrast(INK[t].foreground!, lit).toFixed(2)}`);
+      }
+      // The arming ring is red: an outline too.
+      assert.ok(contrast(INK[t].destructive!, card) >= 3, `${t} arming ring on ${card}`);
+      // The focus ring: full foreground, 2 px off the control, never the accent's look.
+      assert.ok(contrast(INK[t].foreground!, card) >= 3, `${t} focus ring on ${card}`);
+      // The Shields gauge held for off: a 15% red wash keeps its label and value readable.
+      const wash = mixHex(card, INK[t].destructive!, 0.15);
+      for (const k of ['foreground', 'muted-foreground']) assert.ok(contrast(INK[t][k]!, wash) >= MIN_CONTRAST, `${t} --${k} on the armed gauge's wash over ${card}: ${contrast(INK[t][k]!, wash).toFixed(2)}`);
+      for (const k of ['foreground', 'muted-foreground', 'success', 'warning', 'destructive']) {
+        assert.ok(contrast(INK[t][k]!, card) >= MIN_CONTRAST, `${t} --${k} on ${card}: ${contrast(INK[t][k]!, card).toFixed(2)}`);
+      }
+      // A lit lamp's tint (10%) under its word.
+      for (const k of ['warning', 'destructive']) {
+        const tint = mixHex(card, INK[t][k]!, 0.1);
+        assert.ok(contrast(INK[t][k]!, tint) >= MIN_CONTRAST, `${t} --${k} word on its 10% tint over ${card}: ${contrast(INK[t][k]!, tint).toFixed(2)}`);
+      }
+    }
+    // Armed: "RELEASE" in the page colour on the solid red plate.
+    for (const bg of BACKGROUND[t]) assert.ok(contrast(bg, INK[t].destructive!) >= MIN_CONTRAST, `${t} armed plate text ${bg} on ${INK[t].destructive}: ${contrast(bg, INK[t].destructive!).toFixed(2)}`);
+  }
+});
+
+test('the cockpit button tones the test reads are the ones in CockpitButton.svelte', () => {
+  const src = read('../src/components/telemetry/controls/CockpitButton.svelte');
+  for (const cls of ['border-primary/80', 'bg-destructive text-background', 'bg-primary/20 border-primary inset-ring-primary inset-ring', 'outline-primary border-transparent outline-2 -outline-offset-2 outline-dashed', 'focus-visible:ring-foreground focus-visible:ring-offset-card', 'border-destructive bg-destructive/15']) assert.ok(src.includes(cls), cls);
+  assert.ok(read('../src/app.css').includes(`--background: ${BACKGROUND.light[0]!.toLowerCase()}`));
+});
