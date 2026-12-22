@@ -66,8 +66,10 @@ const shots = [
   ['home', 'home', async (p) => p.getByRole('heading', { name: 'LIVE' }).waitFor()],
   ['home-hotfix-stale', 'home', async (p) => {
     await p.getByRole('heading', { name: 'LIVE' }).waitFor();
-    await p.getByRole('button', { name: 'Open HOTFIX' }).click();
-    await p.getByText('The game was updated').waitFor();
+    // Other channels' rows switch with "Switch to <channel>"; HOTFIX's box asks to re-apply for its new build.
+    await p.getByRole('button', { name: 'Switch to HOTFIX' }).click();
+    await p.getByRole('heading', { name: 'HOTFIX' }).waitFor();
+    await p.locator('[data-testid="home-action"][data-kind="stale"]').getByText(/^Re-apply for build /).waitFor();
   }],
   ['privacy', 'home', async (p) => {
     await p.getByRole('heading', { name: 'LIVE' }).waitFor();
@@ -90,9 +92,9 @@ const shots = [
     await p.getByText('[Owned] and [Missing]').waitFor();
     await p.getByRole('switch', { name: /with \[Missing\]/ }).click();
     await p.getByRole('combobox', { name: '[Owned] colour: colour' }).click();
-    await p.getByRole('option', { name: 'EM4 · blue' }).click();
+    await p.getByRole('option', { name: 'Blue (EM4)' }).click();
     await p.getByRole('combobox', { name: '[Missing] colour: colour' }).click();
-    await p.getByRole('option', { name: 'EM2 · look not verified' }).click();
+    await p.getByRole('option', { name: 'EM2 (untested)' }).click();
     await p.getByText('Blueprint list', { exact: true }).scrollIntoViewIfNeeded();
   }],
   ['enhancements-colour-test', 'enhancements', async (p) => {
@@ -124,7 +126,7 @@ const shots = [
   ['strings-groups-manufacturer', 'strings', async (p) => {
     await p.locator('[data-row="0"]').getByRole('gridcell').first().waitFor();
     await p.getByRole('combobox', { name: 'Group by' }).click();
-    await p.getByRole('option', { name: 'Group by manufacturer' }).click();
+    await p.getByRole('option', { name: 'Group by: Manufacturer' }).click();
     await p.getByRole('treeitem', { name: /^Beta Works,/ }).click();
     await p.getByRole('button', { name: 'Remove filter Beta Works' }).waitFor();
   }],
@@ -138,7 +140,7 @@ const shots = [
     await p.getByRole('button', { name: 'Remove filter Armor' }).waitFor();
   }],
   ['strings-detail-rejected', 'strings', async (p) => {
-    await p.getByRole('searchbox', { name: 'Search keys, owners and text' }).fill('Cooler_S2_00001');
+    await p.getByRole('searchbox', { name: 'Search names, keys and text' }).fill('Cooler_S2_00001');
     await p.getByText(/^1 of /).waitFor();
     await p.locator('[data-row="0"]').click();
     const ta = p.locator('#sd-value');
@@ -154,34 +156,43 @@ const shots = [
   }],
   ['blueprints', 'blueprints', async (p) => p.getByText('Synthetic Armor Core').waitFor()],
   ['blueprints-import-report', 'blueprints', async (p) => {
-    // The finder card's button; "Fix owned blueprints" has one too.
-    await p.getByRole('button', { name: 'Import from Smart Citizen' }).first().click();
+    // Import lives in the finder's "Ownership tools" menu.
+    await p.getByRole('button', { name: 'Ownership tools' }).click();
+    await p.getByRole('menuitem', { name: /^Import from / }).click();
     await p.getByRole('button', { name: 'Choose file and check' }).click();
     await p.getByText('Will be added to').waitFor();
   }],
-  ['blueprints-starorg-connected', 'blueprints', async (p) => p.getByText(/Signed in as/).waitFor(), '&starorg=1'],
+  // The StarOrg Tools card is under "Ownership sources", hidden until opened from the same menu.
+  ['blueprints-starorg-connected', 'blueprints', async (p) => {
+    await p.getByRole('button', { name: 'Ownership tools' }).click();
+    await p.getByRole('menuitem', { name: /^Ownership sources/ }).click();
+    await p.getByText(/Signed in as/).waitFor();
+  }, '&starorg=1'],
   ['ships', 'ships', async (p) => p.getByRole('listbox', { name: 'My ships, in order' }).waitFor(), '&fleet=grouped'],
   ['ships-empty', 'ships', async (p) => p.getByText('Make your own ship list').waitFor()],
-  ['backups', 'backups', async (p) => p.getByText('Timeline · LIVE').waitFor()],
+  ['backups', 'backups', async (p) => p.getByRole('heading', { name: 'Timeline of LIVE' }).waitFor()],
+  // The file from before StarOrg Codex (another tool's, older build): its button reads "Restore it".
   ['backups-foreign-restore', 'backups', async (p) => {
-    await p.getByRole('button', { name: 'Restore it' }).click();
-    await p.getByText('Made for another game build').last().waitFor();
+    await p.getByRole('button').filter({ hasText: /^Restore it$/ }).click();
+    await p.getByRole('dialog').getByText('Made for another game build').waitFor();
   }],
-  ['activity', 'activity', async (p) => p.getByText(/postexit: 2 new blueprints/).waitFor()],
+  // The post-exit hook line, in plain words.
+  ['activity', 'activity', async (p) => p.getByText(/After the game closed: 2 new blueprints/).waitFor()],
   ['activity-diagnostics', 'activity', async (p) => {
     await p.getByRole('button', { name: 'Export diagnostics' }).click();
     await p.getByText(/personal values replaced/).waitFor();
   }],
   ['settings', 'settings', async (p) => p.getByText('Default channel').waitFor()],
   // States (mock URL switches; see mock.ts).
-  ['home-running', 'home', async (p) => p.getByText(/The game is running on LIVE/).waitFor(), '&running=LIVE'],
+  // Home's "what to do now" box (data-kind from lib/home.ts) for each state.
+  ['home-running', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="running"]').getByText(/Star Citizen is running on LIVE/).waitFor(), '&running=LIVE'],
   ['home-interrupted', 'home', async (p) => p.getByText('The last apply did not finish').waitFor(), '&interrupted=LIVE'],
-  ['home-builderr', 'home', async (p) => p.getByText('Could not read the game build').waitFor(), '&builderr=LIVE'],
-  ['home-foreign', 'home', async (p) => p.getByTestId('foreign-home').waitFor(), '&foreign=LIVE'],
+  ['home-builderr', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="build-error"]').getByText('Could not read the game version').waitFor(), '&builderr=LIVE'],
+  ['home-foreign', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="foreign"]').waitFor(), '&foreign=LIVE'],
   ['home-foreign-remove', 'home', async (p) => {
-    await p.getByTestId('foreign-home').waitFor();
+    await p.locator('[data-testid="home-action"][data-kind="foreign"]').waitFor();
     await p.getByRole('button', { name: 'Remove changes' }).click();
-    await p.getByText(/will be removed/).waitFor();
+    await p.getByRole('dialog').getByText(/file will be removed/).waitFor();
   }, '&foreign=LIVE'],
   ['home-noinstall', 'home', async (p) => p.getByText('No Star Citizen install found').first().waitFor(), '&installs=0'],
   ['home-error', 'home', async (p) => p.getByText('Could not read your game channels').waitFor(), '&fail=overview'],
@@ -192,7 +203,13 @@ const shots = [
   }, '&delay=3000'],
   ['home-channels5', 'home', async (p) => p.getByRole('combobox', { name: 'Channel' }).waitFor(), '&channels=5'],
   ['home-collapsed-amber-black', 'home', async (p) => p.getByRole('heading', { name: 'LIVE' }).waitFor(), '&accent=amber&palette=black', true],
-  ['backups-empty', 'backups', async (p) => p.getByText(/No backups yet/).waitFor(), '&nobackups=LIVE'],
+  // No backups on LIVE: the timeline still lists its applies ("No backups yet" shows only with no
+  // history at all), so the check is the count and no Restore anywhere.
+  ['backups-empty', 'backups', async (p) => {
+    await p.getByRole('radio', { name: 'Backups 0' }).waitFor();
+    const n = await p.getByRole('button', { name: /^Restore the backup/ }).count();
+    if (n) throw new Error(`${n} Restore buttons with no backups`);
+  }, '&nobackups=LIVE'],
   ['backups-running', 'backups', async (p) => p.getByText(/Game running: close it/).first().waitFor(), '&running=LIVE'],
   ['activity-empty', 'activity', async (p) => p.locator('#page-title').waitFor(), '&log=empty'],
   ['strings-ptu-not-set-up', 'strings', async (p) => {
@@ -351,6 +368,52 @@ const shots = [
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
     await p.getByRole('button', { name: 'Missions & stats' }).waitFor();
   }, '&telemetry=missions', true],
+  // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the Live
+  // page: ready, a hold in progress, armed, disabled with the reason said once (game actions
+  // off), and the setting off (today's chips, no button). A prep step throws when a check fails.
+  ['cockpit-buttons', 'telemetry', async (p) => {
+    await p.locator('[data-cockpit-btn="shields"]').first().waitFor();
+    await p.waitForTimeout(1500);
+    const inert = await p.locator('[data-cockpit-btn][aria-disabled="true"]').count();
+    if (inert) throw new Error(`${inert} cockpit buttons inert while ready`);
+    if ((await p.locator('[data-cockpit-btn="power"].lens').getAttribute('aria-pressed')) !== null) throw new Error('PWR claims a state');
+  }, '&telemetry=triggers'],
+  ['cockpit-buttons-hold', 'telemetry', async (p) => {
+    const b = p.locator('[data-cockpit-btn="radar"].lens');
+    await b.waitFor();
+    await p.waitForTimeout(1500);
+    const r = await b.boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down();
+    await p.waitForTimeout(1200);
+    if (!(await b.locator('.cb-ring').count())) throw new Error('no ring while held');
+  }, '&telemetry=triggers'],
+  ['cockpit-buttons-armed', 'telemetry', async (p) => {
+    const b = p.locator('[data-cockpit-btn="power"].lens');
+    await b.waitFor();
+    await p.waitForTimeout(1500);
+    const r = await b.boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down();
+    await p.waitForTimeout(1200);
+    if (!/RELEASE/.test((await b.textContent()) ?? '')) throw new Error('PWR held 1 s is not armed');
+  }, '&telemetry=triggers'],
+  ['cockpit-buttons-disabled', 'telemetry', async (p) => {
+    await p.locator('[data-cockpit-btn="shields"]').first().waitFor();
+    await p.waitForTimeout(1500);
+    const live = await p.locator('[data-cockpit-btn]:not([aria-disabled="true"])').count();
+    if (live) throw new Error(`${live} cockpit buttons pressable with game actions off`);
+    if (!/Buttons off: choose "Metrics \+ actions"/.test((await p.locator('[aria-label="Cockpit"] [id$="-reason"]').textContent()) ?? '')) throw new Error('no reason line');
+  }, '&telemetry=missions'],
+  ['cockpit-buttons-off', 'telemetry', async (p) => {
+    await p.evaluate(() => localStorage.setItem('starorg.telemetry.display.cockpitButtons', '0'));
+    await p.reload();
+    await p.locator('[aria-label="Cockpit lights"]').waitFor();
+    await p.waitForTimeout(800);
+    const n = await p.locator('[data-cockpit-btn]').count();
+    await p.evaluate(() => localStorage.removeItem('starorg.telemetry.display.cockpitButtons'));
+    if (n) throw new Error(`${n} cockpit buttons with the setting off`);
+  }, '&telemetry=triggers'],
   ['cockpit-missions', 'tele-missions', async (p) => {
     await p.getByRole('tab', { name: /^Missions/ }).waitFor();
     await p.waitForTimeout(400);
