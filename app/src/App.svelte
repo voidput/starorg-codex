@@ -53,6 +53,7 @@
   import { refinery } from '@/lib/stores/refinery.svelte';
   import { zoomKey, zoomTarget } from '@/lib/uiscale';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
+  import { useDisplayAutoOpen } from '@/lib/stores/displayAutoOpen.svelte';
 
   // Appearance > Ship maker on Auto: the accent and cockpit frames follow the ship's maker.
   useMakerTheme();
@@ -133,6 +134,8 @@
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
   onMount(() => app.watchStatus());
+  // Cockpit > Display window "Open the display when the game starts": on each status read above.
+  useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
   onMount(() => refinery.watch());
 

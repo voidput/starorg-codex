@@ -42,6 +42,11 @@
   import { app } from '@/lib/stores/app.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
   import { followSetting } from '@/lib/stores/follow.svelte';
+  import { autoOpenSetting } from '@/lib/stores/displayAutoOpen.svelte';
+  import { AUTO_TRIGGERS, AUTO_TRIGGER_LABELS, CHECK_EVERY_S, backgroundNote } from '@/lib/displayAutoOpen';
+  import { relaySendsTo } from '@/lib/relay';
+  import { relay } from '@/lib/stores/relay.svelte';
+  import { lan } from '@/lib/stores/lan.svelte';
 
   const uid = $props.id();
 
@@ -154,6 +159,18 @@
   function pickFollow(on: boolean) {
     followError = followSetting.set(on) ? null : 'Not saved: this window cannot store settings.';
   }
+  let autoError = $state<string | null>(null);
+  function pickAuto(which: 'open' | 'close', on: boolean) {
+    autoError = autoOpenSetting.set(which, on) ? null : 'Not saved: this window cannot store settings.';
+  }
+  const triggerOptions = AUTO_TRIGGERS.map((id) => ({ id, label: AUTO_TRIGGER_LABELS[id] }));
+  const everyOptions = CHECK_EVERY_S.map((s) => ({ id: s, label: `${s} s` }));
+  const notSaved = (ok: boolean) => (autoError = ok ? null : 'Not saved: this window cannot store settings.');
+  // What the background read shares (relay, LAN view), as the Live telemetry settings say it.
+  onMount(() => {
+    if (!relay.status) void relay.load(true);
+    lan.ensure();
+  });
 
   const openSounds = () => ((app.settingsSection = 'telemetry-alerts'), app.go('settings'));
 </script>
@@ -274,6 +291,46 @@
           {/snippet}
         </SwitchRow>
         {#if followError}<span class="text-destructive text-[12px]" role="alert">{followError}</span>{/if}
+      </div>
+      <div class="grid gap-2 rounded-md border px-3 py-2" id="display-auto-open" data-setting-row>
+        <SwitchRow
+          id="{uid}-auto-open"
+          size="sm"
+          label="Open the display when the game starts"
+          hint="Opens once per game, where and how it last opened, without taking the focus from the game (except when it opens fullscreen on Windows). Closed by hand, it waits for the next game start. With Live telemetry on."
+          checked={autoOpenSetting.open}
+          onchange={(on) => pickAuto('open', on)}
+        />
+        {#if autoOpenSetting.open}
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div class="grid min-w-48 flex-1 gap-0.5">
+              <span class="text-[12.5px] font-medium">Open it</span>
+              <span class="text-muted-foreground text-[12px]">
+                {autoOpenSetting.trigger === 'server'
+                  ? `Once you are in the world on a server, not at the menu. ${backgroundNote(relaySendsTo(relay.status), lan.sharing)}`
+                  : 'When the game program starts, before the menu.'}
+              </span>
+            </div>
+            <Segmented ariaLabel="When the display opens" size="sm" options={triggerOptions} value={autoOpenSetting.trigger} onchange={(t) => notSaved(autoOpenSetting.setTrigger(t))} />
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <div class="grid min-w-48 flex-1 gap-0.5">
+              <span class="text-[12.5px] font-medium">Check for the game every</span>
+              <span class="text-muted-foreground text-[12px]">Shorter notices the game sooner after it starts.</span>
+            </div>
+            <Segmented ariaLabel="How often to check for the game" size="sm" options={everyOptions} value={autoOpenSetting.every} onchange={(s) => notSaved(autoOpenSetting.setEvery(s))} />
+          </div>
+        {/if}
+        <SwitchRow
+          id="{uid}-auto-close"
+          size="sm"
+          label="Close it when the game closes"
+          hint="Only a display that opened by itself, and only when the game program ends (not on a server disconnect)."
+          checked={autoOpenSetting.close}
+          disabled={!autoOpenSetting.open}
+          onchange={(on) => pickAuto('close', on)}
+        />
+        {#if autoError}<span class="text-destructive text-[12px]" role="alert">{autoError}</span>{/if}
       </div>
       <p class="text-muted-foreground text-[12px]">
         Alerts show in this window; their sounds can play in the display window instead.

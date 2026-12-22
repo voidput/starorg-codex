@@ -40,6 +40,7 @@ import {
 import type { ChannelRef } from '@/lib/contract/types';
 import { Latest, mergeHistory, pinStep, sessionStep, sessionsReload } from '@/lib/telemetry';
 import { windowLabel } from '@/lib/display';
+import { StreamHolds, countsAsUserStop, type HoldReason } from '@/lib/streamHolds';
 import { toast } from './toast.svelte';
 import { telemetryAlerts } from './telemetryAlerts.svelte';
 
@@ -219,13 +220,24 @@ class TelemetryState {
   /** A channel asked for while a start was on its way; started after it. */
   private queued: ChannelRef | null = null;
 
-  async start(target: ChannelRef): Promise<void> {
+  /** Why this window holds the stream ('view', 'background'): lib/streamHolds.ts. */
+  readonly holds = new StreamHolds();
+
+  /** Times the user stopped the live stream here (not a restart, not a replay): ends the display's background wait. */
+  userStops = $state(0);
+
+  /**
+   * Start (or join) the stream for `why`. Resolves true when a live stream runs after it. A
+   * 'background' start is quiet: no toast without a user action behind it.
+   */
+  async start(target: ChannelRef, why: HoldReason = 'view'): Promise<boolean> {
+    this.holds.add(why);
     // One start at a time: a second click must not run a second scan of the exe. Another
     // channel picked meanwhile starts once this one has answered.
     if (this.starting) {
       this.wanted = true;
       this.queued = target;
-      return;
+      return false;
     }
     this.wanted = true;
     this.starting = true;
@@ -236,11 +248,11 @@ class TelemetryState {
       if (!this.wanted) {
         // The view closed meanwhile: let go (another window may hold the stream).
         this.take(await telemetryApi.release());
-        return;
+        return false;
       }
       this.take(s);
     } catch (e) {
-      toast('error', 'Live telemetry not started', toContractError(e).message);
+      if (why !== 'background') toast('error', 'Live telemetry not started', toContractError(e).message);
     } finally {
       this.starting = false;
     }
@@ -248,6 +260,7 @@ class TelemetryState {
     this.queued = null;
     const now = this.status?.streaming;
     if (next && this.wanted && (!now || now.install !== next.install || now.channel !== next.channel)) await this.start(next);
+    return !!this.status?.streaming && !this.status.replay;
   }
 
   /** The People panel's Clear: the host forgets everyone it listed. */
@@ -260,9 +273,11 @@ class TelemetryState {
     }
   }
 
-  async stop(): Promise<void> {
+  /** The explicit stop. `restart`: the stop half of a restart (the cockpit's Start, Back to live), not the user stopping. */
+  async stop(restart = false): Promise<void> {
     this.wanted = false;
     this.queued = null;
+    if (countsAsUserStop({ streaming: !!this.status?.streaming || this.starting, replay: !!this.status?.replay, restart })) this.userStops++;
     if (!this.status?.streaming && !this.status?.replay) return;
     try {
       this.take(await telemetryApi.stop());
@@ -280,7 +295,9 @@ class TelemetryState {
    * window holds it; the telemetry display keeps it running. Always asked: this window's status
    * may be older than the other window's last change.
    */
-  async release(): Promise<void> {
+  async release(why: HoldReason = 'view'): Promise<void> {
+    // Another reason still needs the stream: keep the window's hold.
+    if (!this.holds.release(why)) return;
     this.wanted = false;
     this.queued = null;
     try {

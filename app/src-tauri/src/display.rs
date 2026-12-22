@@ -292,6 +292,53 @@ fn apply_zoom<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) {
     }
 }
 
+/// How the unfocused open (the open when the game starts) builds the window: shown by the
+/// builder itself, never `show()`n or focused afterwards. Windows activates a window shown
+/// after it was built (tao clears its no-focus marker at the end of creation), so the place and
+/// the fullscreen go into the builder too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnfocusedPlan {
+    /// Outer position in logical px for the builder (the saved physical place divided by the
+    /// scale of the monitor it is on); `None`: centred.
+    pub position: Option<(f64, f64)>,
+    /// Fullscreen from the builder, on the monitor `position` is on. Note: tao activates a
+    /// window that goes fullscreen on Windows either way (builder or later), so a display set
+    /// to open fullscreen still takes the focus there.
+    pub fullscreen: bool,
+}
+
+/// The builder's place for an unfocused open of `p` (`scales[i]` is `monitors[i]`'s scale).
+pub fn unfocused_plan(p: &Placement, monitors: &[MonitorRect], scales: &[f64]) -> UnfocusedPlan {
+    let scale_at = |i: usize| {
+        scales
+            .get(i)
+            .copied()
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(1.0)
+    };
+    if let Some((i, r)) = p
+        .fullscreen_on
+        .and_then(|i| monitors.get(i).map(|r| (i, r)))
+    {
+        let s = scale_at(i);
+        return UnfocusedPlan {
+            position: Some((r.x / s, r.y / s)),
+            fullscreen: true,
+        };
+    }
+    let position = p.position.map(|(x, y)| {
+        let s = monitors
+            .iter()
+            .position(|m| m.contains(x, y))
+            .map_or(1.0, scale_at);
+        (x / s, y / s)
+    });
+    UnfocusedPlan {
+        position,
+        fullscreen: false,
+    }
+}
+
 fn monitors<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<(MonitorRect, tauri::Monitor)> {
     app.available_monitors()
         .unwrap_or_default()
@@ -574,7 +621,7 @@ fn reopen<R: tauri::Runtime>(app: &tauri::AppHandle<R>, req: DisplayOpenRequest)
             released(&app);
             return;
         }
-        let opened = open(&app, &req);
+        let opened = open(&app, &req, true);
         let cancelled = reopen_slot(&app).opened();
         match opened {
             // Closed while it opened: close the new one too (its Destroyed lets go).
@@ -589,15 +636,20 @@ fn reopen<R: tauri::Runtime>(app: &tauri::AppHandle<R>, req: DisplayOpenRequest)
     });
 }
 
-/// Open the display (or bring it to the front when it is open).
+/// Open the display (or bring it to the front when it is open). `focus` false (the open when the
+/// game starts): built unfocused and never focused, so the game keeps the keyboard; an open
+/// display is left as it is.
 pub fn open<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     req: &DisplayOpenRequest,
+    focus: bool,
 ) -> tauri::Result<DisplayStatus> {
     if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        if focus {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
         return Ok(status_of(&w));
     }
     let mons = monitors(app);
@@ -608,6 +660,32 @@ pub fn open<R: tauri::Runtime>(
     });
     let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
     let p = sanitize(req, &rects, can_place, default_size(screen));
+    if !focus {
+        let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
+        let plan = unfocused_plan(&p, &rects, &scales);
+        let mut b = tauri::WebviewWindowBuilder::new(
+            app,
+            DISPLAY_LABEL,
+            tauri::WebviewUrl::App(DISPLAY_URL.into()),
+        )
+        .title(DISPLAY_TITLE)
+        .decorations(p.frame == DisplayFrame::Windowed)
+        .resizable(true)
+        .inner_size(p.width, p.height)
+        .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+        .focused(false)
+        .fullscreen(plan.fullscreen)
+        .visible(true);
+        b = match plan.position {
+            Some((x, y)) => b.position(x, y),
+            None => b.center(),
+        };
+        let w = b.build()?;
+        apply_zoom(&w);
+        let st = DisplayStatus::open(DisplayMode::of(p.frame, plan.fullscreen));
+        let _ = app.emit(DISPLAY_EVENT, st);
+        return Ok(st);
+    }
     let mut b = tauri::WebviewWindowBuilder::new(
         app,
         DISPLAY_LABEL,
@@ -783,6 +861,55 @@ mod tests {
             mon("MOCK-MAIN", 0.0, 0.0, 2560.0, 1440.0),
             mon("MOCK-EDGE", 0.0, 1440.0, 2560.0, 720.0),
         ]
+    }
+
+    fn placed(position: Option<(f64, f64)>, fullscreen_on: Option<usize>) -> Placement {
+        Placement {
+            width: 1280.0,
+            height: 360.0,
+            position,
+            fullscreen_on,
+            frame: DisplayFrame::Borderless,
+        }
+    }
+
+    #[test]
+    fn the_unfocused_open_puts_the_place_in_the_builder_in_logical_px() {
+        // The Edge at 150%: its physical place is divided by its own scale.
+        let plan = unfocused_plan(&placed(Some((300.0, 1500.0)), None), &desk(), &[1.0, 1.5]);
+        assert_eq!(
+            plan,
+            UnfocusedPlan {
+                position: Some((200.0, 1000.0)),
+                fullscreen: false
+            }
+        );
+        // On the main screen at 100%: unchanged.
+        let plan = unfocused_plan(&placed(Some((40.0, 60.0)), None), &desk(), &[1.0, 1.5]);
+        assert_eq!(plan.position, Some((40.0, 60.0)));
+    }
+
+    #[test]
+    fn the_unfocused_open_is_centred_without_a_place_and_fullscreen_from_the_builder() {
+        assert_eq!(
+            unfocused_plan(&placed(None, None), &desk(), &[1.0, 1.0]),
+            UnfocusedPlan {
+                position: None,
+                fullscreen: false
+            }
+        );
+        // Fullscreen on the Edge: the builder goes to that monitor's origin and fullscreen.
+        let plan = unfocused_plan(&placed(Some((10.0, 10.0)), Some(1)), &desk(), &[1.0, 2.0]);
+        assert_eq!(
+            plan,
+            UnfocusedPlan {
+                position: Some((0.0, 720.0)),
+                fullscreen: true
+            }
+        );
+        // A bad scale or a place off every monitor: scale 1.
+        let plan = unfocused_plan(&placed(Some((9000.0, 9000.0)), None), &desk(), &[f64::NAN]);
+        assert_eq!(plan.position, Some((9000.0, 9000.0)));
     }
 
     #[test]

@@ -1413,7 +1413,7 @@ export interface TelemetryCommandMap {
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
   telemetry_release: [Record<string, never>, TelemetryStatus];
-  telemetry_display_open: [{ req: DisplayOpenRequest }, DisplayStatus];
+  telemetry_display_open: [{ req: DisplayOpenRequest; focus?: boolean }, DisplayStatus];
   telemetry_display_close: [Record<string, never>, DisplayStatus];
   telemetry_display_status: [Record<string, never>, DisplayStatus];
   telemetry_display_mode: [{ req: DisplayModeRequest }, DisplayStatus];
@@ -1480,8 +1480,11 @@ export const telemetryApi = {
   stop: () => call('telemetry_stop', none),
   /** This window's view closed: the stream stops only if no other window (the telemetry display) still holds it. */
   release: () => call('telemetry_release', none),
-  /** Open the telemetry display window (or bring it to the front) at its last size and place. */
-  displayOpen: (req: DisplayOpenRequest) => call('telemetry_display_open', { req }),
+  /**
+   * Open the telemetry display window (or bring it to the front) at its last size and place.
+   * `focus` false: opened without taking the focus (the open when the game starts; an open one is left as it is).
+   */
+  displayOpen: (req: DisplayOpenRequest, focus?: boolean) => call('telemetry_display_open', focus === undefined ? { req } : { req, focus }),
   displayClose: () => call('telemetry_display_close', none),
   displayStatus: () => call('telemetry_display_status', none),
   /** Windowed, borderless or fullscreen for the open display (closed: nothing; display.rs `set_mode`). */

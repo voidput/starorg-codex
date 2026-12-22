@@ -2179,13 +2179,15 @@ pub async fn telemetry_replay_control<R: tauri::Runtime>(
 }
 
 /// Open the telemetry display window, or bring it to the front (`crate::display`). Async:
-/// a window built from a sync command deadlocks on Windows.
+/// a window built from a sync command deadlocks on Windows. `focus` false (left out: true):
+/// opened without taking the focus, for the open when the game starts.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_open<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     req: crate::display::DisplayOpenRequest,
+    focus: Option<bool>,
 ) -> CmdResult<crate::display::DisplayStatus> {
-    crate::display::open(&app, &req).map_err(|e| {
+    crate::display::open(&app, &req, focus.unwrap_or(true)).map_err(|e| {
         AppError::new(
             ErrorCode::Internal,
             format!("The telemetry display did not open: {e}"),

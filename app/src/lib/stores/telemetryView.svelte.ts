@@ -14,6 +14,7 @@ import { contextWord, linkView, NO_PASSPHRASE_YET, pagePhase, passphraseHelp, st
 import { awayBlock, awayShown, awayView, historyCounts, historyReadKey } from '@/lib/usage';
 import { PERF_HOLD_MS, perfItems, perfMissingNote } from '@/lib/session';
 import { telemetry } from './telemetry.svelte';
+import { liveStartNeeded } from '@/lib/streamHolds';
 import { app } from './app.svelte';
 
 export interface TelemetryViewOptions {
@@ -45,15 +46,23 @@ export function createTelemetryView(opts: TelemetryViewOptions) {
   /** "Missions": open contracts, cooldowns, earnings and server health (its own switch under Game.log events). */
   const missionsOn = $derived(gamelogOn && !!st?.settings.missions);
 
-  // Start for the chosen channel when the view opens or the channel changes; keyed on
-  // primitives only, so a Stop (a new status) does not start it again.
+  // Start for the chosen channel when the view opens or the channel changes, or join it when it
+  // runs already (the display window started it): this window then listens and holds it, so the
+  // display closing does not stop it under this page. Keyed on primitives only, so a Stop (a new
+  // status) does not start it again.
   if (opts.autoStart) {
     $effect(() => {
       const k = targetKey;
       if (!k || !enabled) return;
       untrack(() => {
         const t = offered.find((c) => key(c) === k);
-        if (t && (!st?.streaming || key(st.streaming) !== k)) void telemetry.start({ install: t.install, channel: t.channel });
+        if (!t) return;
+        const streaming = st?.streaming ? key(st.streaming) : '';
+        // This window holds it already for its background wait: that Rust hold is this page's too
+        // (a start would restart the stream, alone).
+        const holding = telemetry.holds.has('view') || telemetry.holds.has('background');
+        if (liveStartNeeded({ target: k, streaming, holding })) void telemetry.start({ install: t.install, channel: t.channel });
+        else if (streaming === k) telemetry.holds.add('view');
       });
     });
   }
@@ -108,13 +117,13 @@ export function createTelemetryView(opts: TelemetryViewOptions) {
     if (running) {
       // Pinned, so the effect above does not pick another channel between stop and start.
       telemetry.picked = key(t);
-      await telemetry.stop();
+      await telemetry.stop(true);
     }
     void telemetry.start({ install: t.install, channel: t.channel });
   }
 
   async function backToLive() {
-    await telemetry.stop();
+    await telemetry.stop(true);
     if (target) void telemetry.start({ install: target.install, channel: target.channel });
   }
 
