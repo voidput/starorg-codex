@@ -101,9 +101,15 @@ export function agoText(ms: number, now: number): string {
   return `${n} day${n === 1 ? '' : 's'} ago`;
 }
 
-/** A device's line under its name: "Online now" or "Last seen 5 min ago" / "Never seen", then when it was paired and how. */
+/**
+ * A device's line under its name: "Online now" or "Last seen 5 min ago", then when it was paired
+ * and how. A device that never connected already shows "never connected" beside its name, so its
+ * line is only "Paired just now by code".
+ */
 export function deviceLine(d: Pick<LanDevice, 'connected' | 'last_seen_ms' | 'added_ms' | 'paired_by'>, now: number): string {
-  const seen = d.connected ? 'Online now' : d.last_seen_ms === null ? 'Never seen' : `Last seen ${agoText(d.last_seen_ms, now)}`;
   const how = d.paired_by === 'qr' ? 'by QR code' : d.paired_by === 'code' ? 'by code' : '';
-  return `${seen} · paired ${agoText(d.added_ms, now)}${how ? ` ${how}` : ''}`;
+  const paired = `${agoText(d.added_ms, now)}${how ? ` ${how}` : ''}`;
+  if (deviceState(d) === 'never') return `Paired ${paired}`;
+  const seen = d.connected ? 'Online now' : `Last seen ${agoText(d.last_seen_ms ?? 0, now)}`;
+  return `${seen} · paired ${paired}`;
 }
