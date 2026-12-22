@@ -197,7 +197,11 @@ function scenePage(q) {
           at('ship-card', Math.round(24 * k), H - 200 - 64 - Math.round(32 * k), 320, 200),
           at('ship-bar', Math.round((W - Math.min(W, 1280)) / 2), H - 64 - Math.round(8 * k), Math.min(W, 1280), 64, W < 1280 ? `?w=${W}` : ''),
         ];
-  const opts = q.get('opts') || '';
+  // The options go into the page's HTML: read as a query and written out again, so every
+  // character that could end the attribute is percent-encoded.
+  const rawOpts = (q.get('opts') || '').replace(/^\?/, '');
+  const query = new URLSearchParams(rawOpts).toString().replace(/[&<>"']/g, (c) => (c === '&' ? '&amp;' : encodeURIComponent(c)));
+  const opts = query ? `?${query}` : '';
   if (only && opts) frames[0] = at(only, 0, 0, Number(q.get('fw') || W), Number(q.get('fh') || H), opts);
   return `<!doctype html><html><head><style>
     html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden;background:${bg};}
