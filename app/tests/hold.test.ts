@@ -2,7 +2,7 @@
 // (lib/cockpit/hold.ts; docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARMED_FOR_MS, ARM_MS, HOLD_LAP_MS, HoldDriver, MAX_HOLD_MS, OFF_HOLD_MS, SLOP_PX, TAP_MAX_MS, beyondSlop, holdLine, holdMs, holdProgress, holdStep, idleHold, isPrimaryPress, keyEvent, nextDue, type HoldClock, type HoldEvent, type HoldMode, type HoldResult, type HoldState } from '../src/lib/cockpit/hold.ts';
+import { COMPAT_MS, GATE_STALE_MS, gateStep, idleGate, type GateInput, type GatePass, type GateState, ARMED_FOR_MS, ARM_MS, HOLD_LAP_MS, HoldDriver, MAX_HOLD_MS, OFF_HOLD_MS, SLOP_PX, TAP_MAX_MS, beyondSlop, holdLine, holdMs, holdProgress, holdStep, idleHold, isPrimaryPress, keyEvent, nextDue, type HoldClock, type HoldEvent, type HoldMode, type HoldResult, type HoldSend, type HoldState } from '../src/lib/cockpit/hold.ts';
 
 /** Run events from idle; returns every result. */
 function run(mode: HoldMode, evs: HoldEvent[]): HoldResult[] {
@@ -253,4 +253,145 @@ test('the driver: an injectable clock, one timer, results only when something is
   d.dispose();
   assert.equal(out.at(-1)!.note, 'cancelled');
   assert.equal(timers.size, 0);
+});
+
+// ---- The gate: one physical press counted once, whatever the engine sends --------------------
+
+/** Feed raw inputs through the gate into the machine (mode `mode`); returns what was sent. */
+function physical(mode: HoldMode, evs: (GateInput | { kind: 'click'; detail: number; now: number })[]): { sent: HoldSend[]; passes: GatePass[] } {
+  let g: GateState = idleGate();
+  let s: HoldState = idleHold(mode);
+  const out: HoldSend[] = [];
+  const passes: GatePass[] = [];
+  for (const e of evs) {
+    let ev: HoldEvent | null = null;
+    if (e.kind === 'click') ev = { kind: 'click', assistive: e.detail === 0, now: e.now };
+    else {
+      const r = gateStep(g, e);
+      g = r.state;
+      passes.push(r.pass);
+      if (r.pass === 'down') ev = { kind: 'down', by: 'pointer', now: e.now };
+      else if (r.pass === 'up') ev = { kind: 'up', by: 'pointer', now: e.now };
+      else if (r.pass === 'cancel') ev = { kind: 'cancel', reason: 'pointercancel', now: e.now };
+    }
+    if (!ev) continue;
+    const r = holdStep(s, ev);
+    s = r.state;
+    if (r.send) out.push(r.send);
+  }
+  return { sent: out, passes };
+}
+const pd = (now: number, pointerType = 'mouse'): GateInput => ({ kind: 'pointerdown', pointerType, now });
+const pu = (now: number, pointerType = 'mouse'): GateInput => ({ kind: 'pointerup', pointerType, now });
+const ts = (now: number, id = 7, only = true): GateInput => ({ kind: 'touchstart', id, only, now });
+const te = (now: number, id = 7): GateInput => ({ kind: 'touchend', ids: [id], now });
+const tc = (now: number, id = 7): GateInput => ({ kind: 'touchcancel', ids: [id], now });
+const clk = (now: number, detail = 1) => ({ kind: 'click' as const, detail, now });
+
+test('gate: a mouse click (pointerdown, pointerup, click) sends one tap', () => {
+  assert.deepEqual(physical('tap', [pd(0), pu(90), clk(92)]).sent, [{ kind: 'tap' }]);
+});
+
+test('gate: touch events alone, then the compatibility mouse events and click at the release, send once', () => {
+  // WebKitGTK: touchstart, touchend, then pointerdown/pointerup "mouse" and a click.
+  assert.deepEqual(physical('tap', [ts(0), te(120), pd(125), pu(126), clk(127)]).sent, [{ kind: 'tap' }]);
+  // Held 1.2 s to arm, released: one confirmed send, the compatibility copy sends nothing more.
+  assert.deepEqual(physical('arm', [ts(0), te(1200), pd(1210), pu(1211), clk(1212)]).sent, [{ kind: 'confirmed' }]);
+  // Let go early: nothing, and its compatibility copy does not press either.
+  assert.deepEqual(physical('arm', [ts(0), te(300), pd(305), pu(306), clk(307)]).sent, []);
+  // A hold for off by touch alone.
+  assert.deepEqual(physical('tap_on_hold_off', [ts(0), te(800), pd(805), pu(806), clk(807)]).sent, [{ kind: 'off' }]);
+});
+
+test('gate: pointer events with pointerType touch and touch events both delivered send once', () => {
+  // Pointer first (Chromium, WebKit with touch pointer events): the touch events are ignored.
+  const r = physical('tap', [pd(0, 'touch'), ts(1), pu(100, 'touch'), te(101), clk(102)]);
+  assert.deepEqual(r.sent, [{ kind: 'tap' }]);
+  assert.deepEqual(r.passes, ['down', null, 'up', null]);
+  // Touch first: the pointer copy is ignored.
+  assert.deepEqual(physical('tap', [ts(0), pd(1, 'touch'), te(100), pu(101, 'touch'), clk(102)]).sent, [{ kind: 'tap' }]);
+  // Held to arm with both: one confirmed.
+  assert.deepEqual(physical('arm', [pd(0, 'touch'), ts(1), pu(1300, 'touch'), te(1301), clk(1302)]).sent, [{ kind: 'confirmed' }]);
+  // A late touchstart copy after the pointer press ended is ignored too.
+  assert.deepEqual(physical('tap', [pd(0, 'touch'), pu(100, 'touch'), ts(110), te(120), clk(130)]).sent, [{ kind: 'tap' }]);
+});
+
+test('gate: a cancelled touch sends nothing, and a dangerous action never sends without arming', () => {
+  assert.deepEqual(physical('tap', [ts(0), tc(400)]).sent, []);
+  assert.deepEqual(physical('arm', [ts(0), tc(1500)]).sent, []);
+  // A compatibility click after a cancel only pays the owed click.
+  assert.deepEqual(physical('arm', [ts(0), tc(1500), clk(1501)]).sent, []);
+  // Never a confirmed send from a short press of either input.
+  for (const evs of [[pd(0), pu(999), clk(1000)], [ts(0), te(999), clk(1000)], [pd(0, 'touch'), ts(1), pu(999, 'touch'), te(999), clk(1000)]]) assert.deepEqual(physical('arm', evs as GateInput[]).sent, []);
+});
+
+test('gate: a lost capture followed by its release in the same turn does not cancel; alone it does', () => {
+  // WebKit may send lostpointercapture before pointerup: the release still resolves the press, once.
+  assert.deepEqual(physical('tap', [pd(0), { kind: 'lost', now: 80 }, pu(80), { kind: 'settle', now: 81 }, clk(82)]).sent, [{ kind: 'tap' }]);
+  assert.deepEqual(physical('arm', [pd(0), { kind: 'lost', now: 1200 }, pu(1200), { kind: 'settle', now: 1201 }, clk(1202)]).sent, [{ kind: 'confirmed' }]);
+  // A capture lost with no release (a scroll took the pointer): cancelled at the settle; the late release sends nothing.
+  const r = physical('tap', [pd(0), { kind: 'lost', now: 80 }, { kind: 'settle', now: 81 }, pu(900), clk(901)]);
+  assert.deepEqual(r.sent, []);
+  assert.deepEqual(r.passes, ['down', null, 'cancel', null]);
+});
+
+test('gate: a second finger, a stale press, the compatibility window', () => {
+  // A second finger while the first presses: ignored; the first finger's release sends.
+  assert.deepEqual(physical('tap', [ts(0, 1), ts(50, 2, false), te(60, 2), te(100, 1)]).sent, [{ kind: 'tap' }]);
+  // A real mouse press after the compatibility window works again.
+  assert.deepEqual(physical('tap', [ts(0), te(100), pd(100 + COMPAT_MS + 1), pu(100 + COMPAT_MS + 60), clk(100 + COMPAT_MS + 61)]).sent, [{ kind: 'tap' }, { kind: 'tap' }]);
+  // A touch whose end never came: a new lone touch begins anew; a mouse press after GATE_STALE_MS does too.
+  assert.deepEqual(gateStep({ ...idleGate(), owner: 'touch', touchId: 3, at: 0 }, ts(500, 4, true)).pass, 'down');
+  assert.equal(gateStep({ ...idleGate(), owner: 'touch', touchId: 3, at: 0 }, pd(500)).pass, null);
+  assert.equal(gateStep({ ...idleGate(), owner: 'touch', touchId: 3, at: 0 }, pd(GATE_STALE_MS + 1)).pass, 'down');
+  // Moves pass only for the owner.
+  assert.equal(gateStep({ ...idleGate(), owner: 'touch', touchId: 3, at: 0 }, { kind: 'touchmove', ids: [3], now: 5 }).pass, 'move');
+  assert.equal(gateStep({ ...idleGate(), owner: 'touch', touchId: 3, at: 0 }, { kind: 'pointermove', pointerType: 'touch', now: 5 }).pass, null);
+});
+
+test('a lone touch over a press whose end was lost restarts it: the new press has its own clock', () => {
+  // Arm mode: touch 1 never ends, the machine arms; touch 2 (80 ms) must not send the confirmed action.
+  const tick1 = { kind: 'tick' as const, now: 1000 };
+  let g: GateState = idleGate();
+  let s: HoldState = idleHold('arm');
+  const out: (HoldSend | null)[] = [];
+  const feed = (ev: HoldEvent) => {
+    const r = holdStep(s, ev);
+    s = r.state;
+    out.push(r.send);
+  };
+  for (const [e, now] of [[ts(0, 1), 0], [ts(2000, 2, true), 2000], [te(2080, 2), 2080]] as const) {
+    const r = gateStep(g, e);
+    g = r.state;
+    if (r.pass === 'down') feed({ kind: 'down', by: 'pointer', now });
+    if (r.pass === 'up') feed({ kind: 'up', by: 'pointer', now });
+    if (now === 0) feed(tick1);
+  }
+  assert.deepEqual(out.filter(Boolean), [], 'an 80 ms touch never sends a dangerous action');
+  // Tap on, hold off: a stuck `ready` press, then a brief touch: a tap (on), never the off action.
+  const r = physical('tap_on_hold_off', [ts(0, 1), ts(2000, 2, true), te(2080, 2)]);
+  assert.deepEqual(r.sent, [{ kind: 'tap' }]);
+  // The restart says the old press was cancelled; a key down over a pointer press is still ignored.
+  const a = run('arm', [down(0), tick(1000), down(2000)]);
+  assert.equal(a[2]!.state.at, 2000);
+  assert.equal(a[2]!.state.phase, 'down');
+  const k = run('arm', [down(0), down(500, 'key')]);
+  assert.equal(k[1]!.state.by, 'pointer');
+  assert.equal(k[1]!.state.at, 0);
+});
+
+test('touch events alone: a tap whose finger travelled (a pan or a page swipe) sends nothing, even inside the control', () => {
+  // A 119 px cell, the finger 72 px left inside its rect while the strip scrolls: cancelled.
+  const wide = { left: 0, top: 0, right: 119, bottom: 44 };
+  const moves: HoldEvent[] = [];
+  for (let i = 1; i <= 8; i++) moves.push({ kind: 'move', x: 110 - i * 9, y: 20, rect: wide, travel: i * 9, now: i * 10 });
+  const rs = run('tap', [down(0), ...moves, up(100)]);
+  assert.deepEqual(sent(rs), []);
+  assert.ok(notes(rs).includes('cancelled'));
+  // A small wobble (within 12 px of the start) still taps.
+  assert.deepEqual(sent(run('tap', [down(0), { kind: 'move', x: 105, y: 22, rect: wide, travel: 6, now: 30 }, up(90)])), [{ kind: 'tap' }]);
+  // A hold mode keeps its slop rule (its touch-action is none: no pan takes it).
+  assert.deepEqual(sent(run('arm', [down(0), { kind: 'move', x: 60, y: 20, rect: wide, travel: 50, now: 30 }, tick(1000), up(1200)])), [{ kind: 'confirmed' }]);
+  // A scroll while the tap is down cancels it.
+  assert.deepEqual(sent(run('tap', [down(0), { kind: 'cancel', reason: 'scrolled', now: 40 }, up(90)])), []);
 });

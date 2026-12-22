@@ -16,7 +16,9 @@
  * - `tap_on_hold_off` (Shields, G-safe): release before 600 ms is a tap (on); held 600 ms,
  *   release sends the off action.
  *
- * Every cancel sends nothing: the pointer more than 12 px outside the control, `pointercancel`,
+ * Every cancel sends nothing: the pointer more than 12 px outside the control, a tap's finger
+ * more than 12 px from where it began or a scroll while it is down (touch events: a pan sends no
+ * cancel there), `pointercancel`,
  * `lostpointercapture`, the window losing focus or turning hidden, Escape, the control turning
  * disabled, what it presses changing mid-press. After a cancel (or a hold that sent itself) the
  * rest of the gesture does nothing.
@@ -27,6 +29,10 @@
  * the next assistive click do nothing: never a stray send). A click owed nothing and with no pointer behind it (`assistive`:
  * `detail` 0, a screen reader or switch) is passed on as `click`: a tap, or the PC's dialog for a
  * dangerous action (the non-timed path). A pointer's click (`detail` above 0) is never assistive.
+ * Pointer and touch: the press gate (`gateStep`) lets one input own a press, so a finger the
+ * browser reports as both pointer and touch events (or as touch, then compat mouse events) is
+ * one press; a `lostpointercapture` before `pointerup` cancels only if no `up` follows in the
+ * same turn.
  */
 
 export type HoldMode = 'tap' | 'holdable' | 'arm' | 'tap_on_hold_off';
@@ -46,13 +52,14 @@ export const SLOP_PX = 12;
 /** A hold's ring goes round once in this long, then again (a 1-3 s hold still fills it). */
 export const HOLD_LAP_MS = 2000;
 
-export type CancelReason = 'moved' | 'pointercancel' | 'lostpointercapture' | 'blur' | 'hidden' | 'escape' | 'disabled' | 'changed';
+export type CancelReason = 'moved' | 'scrolled' | 'pointercancel' | 'lostpointercapture' | 'blur' | 'hidden' | 'escape' | 'disabled' | 'changed';
 
 export type HoldEvent =
   | { kind: 'down'; by: 'pointer' | 'key'; now: number }
   | { kind: 'up'; by: 'pointer' | 'key'; now: number }
-  /** A pointer move, with the control's rect then. */
-  | { kind: 'move'; x: number; y: number; rect: Rect; now: number }
+  /** A pointer move, with the control's rect then. `travel`: how far the finger went from where
+   *  the press began (touch events only: no `pointercancel` tells a pan apart there). */
+  | { kind: 'move'; x: number; y: number; rect: Rect; travel?: number; now: number }
   | { kind: 'cancel'; reason: CancelReason; now: number }
   /** A press the control ignored (it was inert then): it owes its click all the same. */
   | { kind: 'touch'; by: 'pointer' | 'key'; now: number }
@@ -173,9 +180,14 @@ export function holdStep(s0: HoldState, ev: HoldEvent): HoldResult {
   switch (ev.kind) {
     case 'tick':
       return keep({});
-    case 'down':
-      if (s.phase !== 'idle') return keep({});
-      return advance({ ...s, phase: 'down', by: ev.by, at: ev.now, ring: false, ready: false, owed: true }, ev.now);
+    case 'down': {
+      if (s.phase !== 'idle' && !(ev.by === 'pointer' && s.by === 'pointer')) return keep({});
+      // A pointer press over an unfinished one (its release was lost; the press gate lets a lone
+      // touch begin anew): the old press ends unsent and the new one gets its own clock, so its
+      // release is never judged by the old press's time (armed, ready for off).
+      const r = advance({ ...s, phase: 'down', by: ev.by, at: ev.now, ring: false, ready: false, owed: true }, ev.now);
+      return s.phase === 'idle' ? r : { ...r, note: r.note ?? 'cancelled' };
+    }
     case 'touch':
       return keep({ state: { ...s, owed: true } });
     case 'up': {
@@ -196,9 +208,14 @@ export function holdStep(s0: HoldState, ev: HoldEvent): HoldResult {
       }
       return keep({});
     }
-    case 'move':
-      if (s.phase === 'idle' || s.by !== 'pointer' || !beyondSlop(ev.x, ev.y, ev.rect)) return keep({});
+    case 'move': {
+      if (s.phase === 'idle' || s.by !== 'pointer') return keep({});
+      // A tap whose finger travelled (a scroll or a page swipe taking over, which touch events
+      // do not report): cancelled even inside the control.
+      const travelled = s.mode === 'tap' && ev.travel !== undefined && ev.travel > SLOP_PX;
+      if (!travelled && !beyondSlop(ev.x, ev.y, ev.rect)) return keep({});
       return keep({ state: end(s), note: 'cancelled' });
+    }
     case 'cancel':
       // What is owed stays owed (even after a scroll took the pointer: a stray click is never
       // sent; at worst one later assistive click is swallowed).
@@ -283,9 +300,103 @@ export function keyEvent(e: { type: 'keydown' | 'keyup'; key: string; repeat: bo
   return { event: { kind: 'up', by: 'key', now }, prevent: true };
 }
 
+/** How far a point is from another (px). */
+export function travel(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
 /** Only the primary button of a mouse, pen or the first touch starts a press. */
 export function isPrimaryPress(e: { button: number; isPrimary?: boolean }): boolean {
   return e.button === 0 && e.isPrimary !== false;
+}
+
+// ---- One physical press, whichever events the engine sends ---------------------------------------
+
+/**
+ * How long after a touch press the engine's other copy of it is ignored: WebKitGTK may send a
+ * touch only as touch events and then, at the release, compatibility mouse events (pointerdown,
+ * pointerup and click with `pointerType` "mouse"); an engine with touch pointer events may send
+ * touch events beside them.
+ */
+export const COMPAT_MS = 1000;
+/** A press whose end never came (the window lost the events) stops blocking after this long. */
+export const GATE_STALE_MS = 15_000;
+
+/**
+ * The raw input a control sees. `pointerType` as the event says it ('mouse', 'pen', 'touch', or
+ * '' where an engine leaves it out). `lost`: `lostpointercapture`, which WebKit may deliver
+ * before the `pointerup` it belongs to; `settle`: the turn after it ended (the component's
+ * timeout 0), when a lost capture with no release is a cancel.
+ */
+export type GateInput =
+  | { kind: 'pointerdown'; pointerType: string; now: number }
+  | { kind: 'pointermove' | 'pointerup' | 'pointercancel'; pointerType: string; now: number }
+  | { kind: 'lost'; now: number }
+  | { kind: 'settle'; now: number }
+  | { kind: 'touchstart'; id: number; only: boolean; now: number }
+  | { kind: 'touchmove' | 'touchend' | 'touchcancel'; ids: readonly number[]; now: number };
+
+export interface GateState {
+  /** Which input drives the press now: the first one that began it. */
+  owner: 'pointer' | 'touch' | null;
+  pointerType: string | null;
+  touchId: number | null;
+  at: number;
+  /** A capture was lost while pressed: a cancel unless the release comes in the same turn. */
+  lost: boolean;
+  /** After a touch press: pointer events (the compatibility copy) are ignored until then. */
+  mutePointerUntil: number;
+  /** After a touch pointer press: touch events (a late copy) are ignored until then. */
+  muteTouchUntil: number;
+}
+
+/** What the press machine gets: `down` / `move` / `up` / `cancel`, or nothing. */
+export type GatePass = 'down' | 'move' | 'up' | 'cancel' | null;
+
+export function idleGate(): GateState {
+  return { owner: null, pointerType: null, touchId: null, at: 0, lost: false, mutePointerUntil: 0, muteTouchUntil: 0 };
+}
+
+/**
+ * One physical press is counted once. The input that begins a press owns it until its end;
+ * the other input's events for that press are ignored (a pointer event with `pointerType`
+ * "touch" first: the touch events beside it are ignored; touch events first, as WebKitGTK may
+ * send them alone: the pointer events and the compatibility mouse events after them are
+ * ignored, and their click only pays the press's owed click in the machine). The click is not
+ * gated: the press machine ties it to the press (`owed`). A lost capture cancels only when no
+ * release follows in the same turn (`settle`). A press whose end never came stops blocking
+ * after `GATE_STALE_MS`, and a touch with no other finger down (`only`) always begins anew.
+ */
+export function gateStep(g: GateState, ev: GateInput): { state: GateState; pass: GatePass } {
+  const none = { state: g, pass: null } as const;
+  const stale = g.owner !== null && ev.now - g.at > GATE_STALE_MS;
+  const free = g.owner === null || stale;
+  const done = (s: Partial<GateState>, pass: GatePass) => ({ state: { ...g, owner: null, pointerType: null, touchId: null, lost: false, ...s }, pass });
+  switch (ev.kind) {
+    case 'pointerdown':
+      if (!free || ev.now < g.mutePointerUntil) return none;
+      return { state: { ...g, owner: 'pointer', pointerType: ev.pointerType, touchId: null, at: ev.now, lost: false }, pass: 'down' };
+    case 'pointermove':
+      return g.owner === 'pointer' ? { state: g, pass: 'move' } : none;
+    case 'pointerup':
+    case 'pointercancel':
+      if (g.owner !== 'pointer') return none;
+      return done({ muteTouchUntil: g.pointerType === 'touch' ? ev.now + COMPAT_MS : g.muteTouchUntil }, ev.kind === 'pointerup' ? 'up' : 'cancel');
+    case 'lost':
+      return g.owner === 'pointer' ? { state: { ...g, lost: true }, pass: null } : none;
+    case 'settle':
+      if (g.owner !== 'pointer' || !g.lost) return none;
+      return done({ muteTouchUntil: g.pointerType === 'touch' ? ev.now + COMPAT_MS : g.muteTouchUntil }, 'cancel');
+    case 'touchstart':
+      if (!(free || (ev.only && g.owner === 'touch')) || ev.now < g.muteTouchUntil) return none;
+      return { state: { ...g, owner: 'touch', pointerType: null, touchId: ev.id, at: ev.now, lost: false }, pass: 'down' };
+    case 'touchmove':
+      return g.owner === 'touch' && g.touchId !== null && ev.ids.includes(g.touchId) ? { state: g, pass: 'move' } : none;
+    case 'touchend':
+    case 'touchcancel':
+      if (g.owner !== 'touch' || g.touchId === null || !ev.ids.includes(g.touchId)) return none;
+      return done({ mutePointerUntil: ev.now + COMPAT_MS }, ev.kind === 'touchend' ? 'up' : 'cancel');
+  }
 }
 
 // ---- The driver --------------------------------------------------------------------------------
