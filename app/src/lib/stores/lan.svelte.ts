@@ -124,6 +124,12 @@ class LanView {
     await this.run(lanApi.pairBegin());
   }
 
+  /** "New code": a fresh window in one step (the old code stops working at once). */
+  renewPairing() {
+    return this.run(lanApi.pairRenew());
+  }
+
+  /** Closes the open window; with none open, the PC stops showing how the last one ended. */
   cancelPairing() {
     return this.run(lanApi.pairCancel());
   }

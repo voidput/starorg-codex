@@ -15,6 +15,10 @@
  * - `onTelemetry` reads `GET /api/events` as a stream (fetch, so the request can be signed)
  *   and reconnects after a drop, after 1, 2, 5, then every 10 s (`reconnectDelay`); `onLink`
  *   hears when the stream is up and when it dropped, for the page's reconnect banner.
+ * - `onTelemetryStatus` fires while the stream is up: 1 s after it comes up, then every
+ *   [`STATUS_POLL_MS`], so the page reads the status again (`lan_note`, set by the PC just
+ *   after the stream opened or later) and the PC sees the page is still there (it drops a
+ *   stream whose page sent nothing for 90 s, `STREAM_IDLE` in app/src-tauri/src/lan.rs).
  * - No jobs, no relay, no other window, no alert-settings or LAN events: those subscriptions
  *   never fire.
  */
@@ -39,6 +43,14 @@ export const REMOTE_SERVED = [
 ] as const;
 
 const NOT_HERE = 'Not available on a paired device.';
+
+/** While the event stream is up, the page reads the status this often (see the header). */
+export const STATUS_POLL_MS = 5000;
+/** The first read after the stream came up: the PC sets `lan_note` just after it opened. */
+export const STATUS_FIRST_MS = 1000;
+
+/** The event the status poll fires: not another window's (`windowLabel`), so the store reads. */
+const FROM_PC = { from: 'pc' } as const;
 
 /** The shape of the client's `ContractError` (`code`, `message`, `detail`), without a runtime
  *  import of the client, so node tests can load this file. */
@@ -88,6 +100,22 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
   let session: { sid: string; ks: Uint8Array; n: number } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   let gone = false;
+
+  // The status poll while the event stream is up.
+  const statusListeners = new Set<(e: { from: string }) => void>();
+  let pollFirst: ReturnType<typeof setTimeout> | null = null;
+  let pollEvery: ReturnType<typeof setInterval> | null = null;
+  const fireStatus = () => {
+    for (const cb of statusListeners) cb(FROM_PC);
+  };
+  function polling(up: boolean) {
+    if (pollFirst) clearTimeout(pollFirst);
+    if (pollEvery) clearInterval(pollEvery);
+    pollFirst = pollEvery = null;
+    if (!up) return;
+    pollFirst = setTimeout(fireStatus, STATUS_FIRST_MS);
+    pollEvery = setInterval(fireStatus, STATUS_POLL_MS);
+  }
 
   /** `false` only when the PC answers `/api/session` itself with `401`. */
   async function open(): Promise<boolean> {
@@ -164,6 +192,7 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
             if (!r.ok || !r.body) throw new Error(String(r.status));
             attempt = 0;
             o.onLink?.(true);
+            polling(true);
             const reader = r.body.getReader();
             const dec = new TextDecoder();
             let buf = '';
@@ -185,6 +214,7 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
           } catch {
             /* dropped: try again below */
           }
+          polling(false);
           if (stopped || gone) break;
           o.onLink?.(false);
           await new Promise((res) => setTimeout(res, reconnectDelay(attempt++)));
@@ -193,11 +223,15 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
       void loop();
       return () => {
         stopped = true;
+        polling(false);
         ctl?.abort();
       };
     },
-    async onTelemetryStatus() {
-      return () => {};
+    async onTelemetryStatus(cb) {
+      statusListeners.add(cb);
+      return () => {
+        statusListeners.delete(cb);
+      };
     },
     async onTelemetryDisplay() {
       return () => {};

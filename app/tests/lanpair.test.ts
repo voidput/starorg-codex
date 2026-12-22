@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { lanSharing, lanStateText, pairedText, pairTimeLeft } from '../src/lib/lanView.ts';
+import { deviceState, lanSharing, lanStateText, newCodeBlocked, pairEndedShown, pairEndedText, pairedText, pairTimeLeft } from '../src/lib/lanView.ts';
 import { GAMELOG_LAN, GAMELOG_LOCAL, TELEMETRY_LAN, TELEMETRY_LOCAL, gamelogNote, liveNote } from '../src/lib/telemetry.ts';
 import { createLanMock, lanMockFor } from '../src/lib/contract/mock-lan.ts';
 
@@ -131,4 +131,76 @@ test('on Sharing the shared LAN error shows once: in the drawer while it is open
   assert.match(card, /\{#if lan\.error && pairingHere\}<p[^>]*role="alert"/);
   assert.match(card, /const pairingHere = \$derived\(!\(drawer && telePanels\.pairOpen\)\);/);
   assert.match(src('components/telemetry/PairDrawer.svelte'), /\{#if lan\.error\}<p[^>]*role="alert"/);
+});
+
+test('New code: the PC says how the window ended, the countdown reaching 0 shows it too, a waiting device blocks it', () => {
+  const win = { url: 'u', plain_url: 'p', code: '2345-6789', expires_ms: 1 };
+  const req = { request: 'r', name: 'Phone', check: '0427', from: 'x' };
+  assert.equal(pairEndedShown({ pairing: null, request: null, pair_ended: 'expired' }, false), 'expired');
+  assert.equal(pairEndedShown({ pairing: null, request: null, pair_ended: 'locked' }, false), 'locked');
+  assert.equal(pairEndedShown({ pairing: null, request: null, pair_ended: null }, false), null, 'cancelled, used or dismissed');
+  assert.equal(pairEndedShown({ pairing: win, request: null, pair_ended: null }, false), null, 'open');
+  assert.equal(pairEndedShown({ pairing: win, request: null, pair_ended: null }, true), 'expired', 'the panel counted down to 0 first');
+  assert.equal(pairEndedShown({ pairing: null, request: req, pair_ended: 'expired' }, false), null, 'a device asks: its dialog');
+  assert.equal(pairEndedShown(null, true), null);
+  assert.match(pairEndedText('expired'), /^Code expired\./);
+  assert.match(pairEndedText('locked'), /too many wrong codes/);
+  assert.equal(newCodeBlocked({ request: req }), true);
+  assert.equal(newCodeBlocked({ request: null }), false);
+  assert.equal(newCodeBlocked(null), false);
+});
+
+test('the mock: New code gives a fresh window, refused while a device waits', () => {
+  const m = createLanMock(samples.lan_status, fail, { status: samples.lan_status, qr: { svg: '<svg/>', expires_ms: 0 } } as never);
+  const a = m.handlers.lan_pair_begin();
+  assert.ok(a.pairing);
+  if (a.request) {
+    assert.throws(() => m.handlers.lan_pair_renew(), /accept or decline it first/);
+    m.handlers.lan_pair_decide();
+  }
+  const b = m.handlers.lan_pair_renew();
+  assert.ok(b.pairing && b.pairing.expires_ms >= a.pairing!.expires_ms);
+  assert.equal(b.request, null);
+});
+
+test('the mock: a window runs out on the PC (pair_ended), Cancel, New code and LAN off clear it', async () => {
+  const qr = { svg: '<svg/>', expires_ms: 0 };
+  const { demo } = lanMockFor('expiring', { lan_status: samples.lan_status, lan_pair_qr: qr });
+  const m = createLanMock(samples.lan_status, fail, demo);
+  const a = m.handlers.lan_status();
+  assert.ok(a.pairing && !a.request && a.pair_ended === null, 'open, nobody asking');
+  await new Promise((r) => setTimeout(r, 3100));
+  const b = m.handlers.lan_status();
+  assert.equal(b.pairing, null);
+  assert.equal(b.pair_ended, 'expired');
+  assert.equal(m.handlers.lan_pair_cancel().pair_ended, null, 'Cancel (the drawer closing) dismisses it');
+  const e = createLanMock(samples.lan_status, fail, lanMockFor('expired', { lan_status: samples.lan_status, lan_pair_qr: qr }).demo);
+  assert.equal(e.handlers.lan_status().pair_ended, 'expired');
+  const renewed = e.handlers.lan_pair_renew();
+  assert.ok(renewed.pairing);
+  assert.equal(renewed.pair_ended, null);
+  assert.notEqual(e.handlers.lan_pair_renew().pairing!.code, renewed.pairing!.code, 'each window a code of its own');
+  const off = createLanMock(samples.lan_status, fail, lanMockFor('expired', { lan_status: samples.lan_status, lan_pair_qr: qr }).demo);
+  assert.equal(off.handlers.lan_configure({ req: { settings: { ...samples.lan_status.settings, enabled: false } } }).pair_ended, null, 'LAN view off');
+});
+
+test('the pairing panel: New code in both states, never disabled out of reach, its reason linked', () => {
+  const panel = src('components/settings/PairingPanel.svelte');
+  assert.match(panel, /aria-disabled=\{blocked\} aria-describedby=\{blocked \? hintId : undefined\}/);
+  assert.doesNotMatch(panel, /disabled=\{blocked\}(?! aria)/, 'no native disabled: it stays focusable');
+  assert.match(panel, /function renew\(\) \{\s*if \(!newCodeBlocked\(lan\.status\)\)/, 'the click is guarded');
+  assert.equal((panel.match(/\{@render newCode\(/g) ?? []).length, 2, 'open window and ended');
+  assert.equal((panel.match(/\{@render waitHint\(\)\}/g) ?? []).length, 2, 'the reason in both');
+  assert.match(panel, /<p role="status">\{pairEndedText\(ended\)\}<\/p>/);
+  const drawer = src('components/telemetry/PairDrawer.svelte');
+  assert.match(drawer, /!s\.pairing && !s\.request && !s\.pair_ended/, 'no second "Show a pairing code" under Code expired');
+  assert.equal((drawer.match(/st\?\.pairing \|\| st\?\.request \|\| st\?\.pair_ended\) void lan\.cancelPairing\(\)/g) ?? []).length, 2, 'closing the drawer dismisses it');
+  const store = src('lib/stores/lan.svelte.ts');
+  assert.match(store, /renewPairing\(\) \{[^}]*lanApi\.pairRenew\(\)/);
+});
+
+test('a device paired on the PC that never made a signed request shows as never connected', () => {
+  assert.equal(deviceState({ connected: true, last_seen_ms: 1 }), 'connected');
+  assert.equal(deviceState({ connected: false, last_seen_ms: null }), 'never');
+  assert.equal(deviceState({ connected: false, last_seen_ms: 1_700_000_000_000 }), null);
 });

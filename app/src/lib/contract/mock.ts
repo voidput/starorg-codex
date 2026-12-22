@@ -976,6 +976,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     const shownElsewhere = params.get('stream') !== 'stopped' && (params.get('window') === 'display' || (typeof location !== 'undefined' && location.pathname.endsWith('/remote.html')));
     if (ptu && shownElsewhere) void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
   }
+  // LAN view's paired page: `&note=no_line` (or `start_failed`) is the PC's `lan_note`, why it
+  // does not stream for the device (the stopped standby says so).
+  const lanNote = params.get('note');
+  if (lanNote && typeof location !== 'undefined' && location.pathname.endsWith('/remote.html')) {
+    const plain = telemetry.handlers.telemetry_status;
+    telemetry.handlers.telemetry_status = ((a: Record<string, never>) => ({ ...plain(a), lan_note: lanNote }) as unknown as T.TelemetryStatus) as typeof plain;
+  }
   // `&alerts=sound` (or `muted`): "In app + sound" with one own sound for critical alerts, a rule
   // and a Game.log event with their own sound (docs/plans/specs/alert-sounds.md).
   const alertsParam = params.get('alerts');

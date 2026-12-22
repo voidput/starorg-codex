@@ -64,6 +64,9 @@ export interface LanPairRequest {
   from: string;
 }
 
+/** `LanStatus.pair_ended`. */
+export type LanPairEnded = 'expired' | 'locked';
+
 export interface LanStatus {
   available: boolean;
   settings: LanSettings;
@@ -77,6 +80,12 @@ export interface LanStatus {
   devices: LanDevice[];
   max_devices: number;
   pairing: LanPairing | null;
+  /**
+   * How the last pairing window ended, while none is open and the PC still shows it: its time
+   * ran out (`expired`) or too many wrong codes closed it (`locked`). Null after Cancel (or the
+   * drawer closing), for a used, replaced or cancelled window, and 15 minutes after it ended.
+   */
+  pair_ended: LanPairEnded | null;
   request: LanPairRequest | null;
   streams: number;
   never_served: string[];
@@ -109,6 +118,7 @@ export interface LanCommandMap {
   lan_status: [Record<string, never>, LanStatus];
   lan_configure: [{ req: LanConfigureRequest }, LanStatus];
   lan_pair_begin: [Record<string, never>, LanStatus];
+  lan_pair_renew: [Record<string, never>, LanStatus];
   lan_pair_qr: [Record<string, never>, LanPairQr | null];
   lan_pair_cancel: [Record<string, never>, LanStatus];
   lan_pair_decide: [{ req: LanDecideRequest }, LanStatus];
@@ -122,6 +132,7 @@ export const LAN_COMMANDS = [
   'lan_status',
   'lan_configure',
   'lan_pair_begin',
+  'lan_pair_renew',
   'lan_pair_qr',
   'lan_pair_cancel',
   'lan_pair_decide',
@@ -136,6 +147,7 @@ export const lanApi = {
   status: () => call('lan_status', none),
   configure: (settings: LanSettings) => call('lan_configure', { req: { settings } }),
   pairBegin: () => call('lan_pair_begin', none),
+  pairRenew: () => call('lan_pair_renew', none),
   pairQr: () => call('lan_pair_qr', none),
   pairCancel: () => call('lan_pair_cancel', none),
   decide: (request: string, accept: boolean) => call('lan_pair_decide', { req: { request, accept } }),

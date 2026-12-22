@@ -1632,6 +1632,45 @@ fn the_bridge_stream_runs_with_the_screen_closed_only_while_both_switches_are_on
 }
 
 #[test]
+fn a_sync_asked_for_just_before_the_running_one_lets_go_is_still_acted_on() {
+    // The race: the running sync has taken the last request and not yet let go of the gate;
+    // the bridge is switched off then and that sync finds the gate held. Its pass must run.
+    let b = std::sync::Arc::new(MockBackend::default());
+    let host = b.telemetry_host().clone();
+    let free_port = |enabled| starorg_core::config::BridgePrefs {
+        enabled,
+        port: 0,
+        ..Default::default()
+    };
+    configure(&b, ptu(), on(false));
+    b.tele().bridge = free_port(true);
+    let other = std::sync::Arc::clone(&b);
+    let (seen_tx, seen_rx) = mpsc::channel();
+    let held = host.clone();
+    host.on_sync_release(move || {
+        let streamed = held.target();
+        other.tele().bridge = free_port(false);
+        let late = std::sync::Arc::clone(&other);
+        // Another thread, as a real caller: it must return at once, not wait for the gate.
+        let r = std::thread::spawn(move || late.telemetry_bridge_sync())
+            .join()
+            .unwrap();
+        let _ = seen_tx.send((streamed, r.is_ok()));
+    });
+    b.telemetry_bridge_sync().unwrap();
+    assert_eq!(
+        seen_rx.recv_timeout(Duration::from_secs(5)),
+        Ok((Some(ptu()), true)),
+        "the first pass started the stream; the late sync ran in the window and returned"
+    );
+    assert!(
+        host.target().is_none() && host.background().is_none(),
+        "the late request (bridge off) was acted on"
+    );
+    assert_eq!(b.telemetry_bridge_status().unwrap().listening_port, None);
+}
+
+#[test]
 fn without_the_bridge_closing_the_screen_stops_the_stream_and_the_hub_still_hears_it() {
     let b = MockBackend::default();
     let host = b.telemetry_host().clone();

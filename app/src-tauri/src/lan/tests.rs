@@ -546,7 +546,7 @@ fn unsigned_replayed_and_forged_requests_are_401_and_failures_block() {
 }
 
 #[test]
-fn pairing_closed_is_a_constant_403_and_bad_proofs_close_the_window() {
+fn pairing_refusals_carry_a_reason_and_bad_proofs_close_the_window() {
     let lan = Lan::new();
     let try_pair = |proof: &str| {
         post(
@@ -555,25 +555,41 @@ fn pairing_closed_is_a_constant_403_and_bad_proofs_close_the_window() {
             &json!({"nonce": nonce(), "name": "x", "via": "code", "proof": proof}),
         )
     };
-    let refused = json!({"error": "pairing_refused"});
+    let refused = |reason: &str| json!({"error": "pairing_refused", "reason": reason});
     let closed = try_pair(&"00".repeat(32));
-    assert_eq!((closed.status, closed.json()), (403, refused.clone()));
+    assert_eq!((closed.status, closed.json()), (403, refused("no_window")));
     let w = post(
         lan.port,
         "/api/pair/wait",
         &json!({"request": "abc", "proof": ""}),
     );
-    assert_eq!((w.status, w.json()), (403, refused.clone()));
+    assert_eq!((w.status, w.json()), (403, refused("no_window")));
 
     lan.host().pair_begin().unwrap();
-    for _ in 0..pairing::MAX_BAD_PER_PEER {
+    for i in 1..=pairing::MAX_BAD_PER_PEER {
         let a = try_pair(&"00".repeat(32));
-        assert_eq!((a.status, a.json()), (403, refused.clone()));
+        // The wrong code that closes the window says so (and is counted like the others).
+        let want = if i == pairing::MAX_BAD_PER_PEER {
+            "locked"
+        } else {
+            "bad_code"
+        };
+        assert_eq!((a.status, a.json()), (403, refused(want)));
     }
-    assert!(
-        lan.status().pairing.is_none(),
-        "closed after too many bad proofs"
+    let st = lan.status();
+    assert!(st.pairing.is_none(), "closed after too many bad proofs");
+    assert_eq!(
+        st.pair_ended.as_deref(),
+        Some("locked"),
+        "the PC's panel says why"
     );
+    // Only the try that closed it hears "locked": that address's next wrong try hears the
+    // truth (no window is open), which says nothing about the code.
+    let a = try_pair(&"00".repeat(32));
+    assert_eq!((a.status, a.json()), (403, refused("no_window")));
+    // Cancel (the drawer closing) stops showing it.
+    lan.host().pair_cancel();
+    assert!(lan.status().pair_ended.is_none());
 }
 
 #[test]
@@ -875,7 +891,7 @@ fn refused_cross_site_requests_never_lock_a_paired_device_out() {
 }
 
 #[test]
-fn pair_wait_needs_the_pairing_key_and_a_busy_window_answers_the_constant_403() {
+fn pair_wait_needs_the_pairing_key_and_a_busy_window_answers_wrong_code() {
     let lan = Lan::new();
     lan.host().pair_begin().unwrap();
     let p = lan.status().pairing.expect("window open");
@@ -889,27 +905,31 @@ fn pair_wait_needs_the_pairing_key_and_a_busy_window_answers_the_constant_403() 
     );
     assert_eq!(a.status, 200, "{}", a.body);
     let request = a.json()["request"].as_str().unwrap().to_owned();
-    let refused = json!({"error": "pairing_refused"});
-    // A peer without the pairing key: the constant 403, never "busy".
-    for body in [
-        json!({}),
-        json!({"nonce": nonce(), "name": "Phone", "via": "qr", "proof": "00".repeat(32)}),
+    let refused = |reason: &str| json!({"error": "pairing_refused", "reason": reason});
+    // A peer without the pairing key: a malformed body or a wrong code, never "busy".
+    for (body, reason) in [
+        (json!({}), "bad_request"),
+        (
+            json!({"nonce": nonce(), "name": "Phone", "via": "qr", "proof": "00".repeat(32)}),
+            "bad_code",
+        ),
     ] {
         let r = post(lan.port, "/api/pair", &body);
-        assert_eq!((r.status, r.json()), (403, refused.clone()));
+        assert_eq!((r.status, r.json()), (403, refused(reason)));
     }
     assert!(
         lan.status().request.is_some(),
         "the waiting device keeps its window"
     );
     lan.host().pair_decide(&request, true).unwrap();
-    // The request id alone, as seen on the wire, does not get the answer.
+    // The request id alone, as seen on the wire, does not get the answer (nor how the window
+    // ended: the decision ended it).
     for body in [
         json!({"request": request}),
         json!({"request": request, "proof": "00".repeat(32)}),
     ] {
         let r = post(lan.port, "/api/pair/wait", &body);
-        assert_eq!((r.status, r.json()), (403, refused.clone()));
+        assert_eq!((r.status, r.json()), (403, refused("no_window")));
     }
     let wp = hex(&pairing::wait_proof(&key, &request));
     let w = post(
@@ -1148,4 +1168,1016 @@ fn a_used_window_has_no_qr() {
     let _d = lan.pair("QR phone");
     assert!(lan.status().pairing.is_none());
     assert!(lan.host().pair_qr().is_none());
+}
+
+/// The QR secret of the open window.
+fn window_secret(lan: &Lan) -> String {
+    let p = lan.status().pairing.expect("window open");
+    p.url.split("#q=").nth(1).unwrap().to_owned()
+}
+
+fn pair_body(secret: &str, name: &str) -> Value {
+    let key = device::key(Via::Qr, secret);
+    let proof = hex(&pairing::proof(&key, nonce(), name));
+    json!({"nonce": nonce(), "name": name, "via": "qr", "proof": proof})
+}
+
+/// Every refused pairing step writes one Activity line: the reason and the address class,
+/// never a code, a secret or the address.
+#[test]
+fn refused_pairing_steps_write_one_activity_line_without_secrets() {
+    let lan = Lan::new();
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let l = lines.clone();
+    lan.host().set_activity(Arc::new(move |line: &str, _| {
+        l.lock().unwrap().push(line.to_owned())
+    }));
+    // No window, a wrong code, the old code after "New code".
+    let r = post(
+        lan.port,
+        "/api/pair",
+        &pair_body(&b64url(&[7; 16]), "Phone"),
+    );
+    assert_eq!(r.json()["reason"], "no_window");
+    lan.host().pair_begin().unwrap();
+    let old = window_secret(&lan);
+    let old_code = lan.status().pairing.unwrap().code;
+    let r = post(
+        lan.port,
+        "/api/pair",
+        &pair_body(&b64url(&[7; 16]), "Phone"),
+    );
+    assert_eq!(r.json()["reason"], "bad_code");
+    lan.host().pair_renew().unwrap();
+    let new = window_secret(&lan);
+    assert_ne!(old, new);
+    let r = post(lan.port, "/api/pair", &pair_body(&old, "Phone"));
+    assert_eq!(
+        (r.status, r.json()["reason"].clone()),
+        (403, json!("expired")),
+        "the replaced code is refused at once, as expired"
+    );
+    let got = lines.lock().unwrap().clone();
+    assert_eq!(got.len(), 3, "{got:?}");
+    assert!(got[0].contains("no pairing window was open"), "{}", got[0]);
+    assert!(got[1].contains("wrong code"), "{}", got[1]);
+    assert!(got[2].contains("run out or was replaced"), "{}", got[2]);
+    for line in &got {
+        assert!(line.contains("loopback address"), "{line}");
+        for secret in [&old, &new, &old_code] {
+            assert!(!line.contains(secret.as_str()), "{line}");
+        }
+        assert!(!line.contains("127.0.0.1"), "{line}");
+    }
+    // The new window still pairs.
+    let r = post(lan.port, "/api/pair", &pair_body(&new, "Phone"));
+    assert_eq!(r.status, 200, "{}", r.body);
+}
+
+/// "New code" while a device waits for Accept or Decline is refused; the window stays.
+#[test]
+fn a_new_code_waits_until_a_waiting_device_is_answered() {
+    let lan = Lan::new();
+    lan.host().pair_begin().unwrap();
+    let s = window_secret(&lan);
+    let r = post(lan.port, "/api/pair", &pair_body(&s, "Phone"));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let e = lan.host().pair_renew().unwrap_err();
+    assert!(e.message.contains("accept or decline"), "{}", e.message);
+    assert_eq!(window_secret(&lan), s, "the window is kept");
+    let req = lan.status().request.unwrap().request;
+    lan.host().pair_decide(&req, false).unwrap();
+    // Decided: a new code now opens a fresh window (and so after the window ran out).
+    lan.host().pair_renew().unwrap();
+    assert_ne!(window_secret(&lan), s);
+}
+
+/// Too many failures from one address: `429` with the seconds left, said once in Activity.
+#[test]
+fn rate_limited_pairing_says_how_long_to_wait() {
+    let lan = Lan::new();
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let l = lines.clone();
+    lan.host().set_activity(Arc::new(move |line: &str, _| {
+        l.lock().unwrap().push(line.to_owned())
+    }));
+    for _ in 0..auth::FAIL_MAX {
+        let r = post(
+            lan.port,
+            "/api/pair",
+            &pair_body(&b64url(&[7; 16]), "Phone"),
+        );
+        assert_eq!(r.status, 403);
+    }
+    let r = post(
+        lan.port,
+        "/api/pair",
+        &pair_body(&b64url(&[7; 16]), "Phone"),
+    );
+    assert_eq!(r.status, 429);
+    let v = r.json();
+    assert_eq!(v["reason"], "rate_limited");
+    let secs = v["retry_after"].as_u64().unwrap();
+    assert!((1..=60).contains(&secs), "{v}");
+    assert_eq!(r.header("Retry-After"), Some(secs.to_string()));
+    let got = lines.lock().unwrap();
+    assert_eq!(
+        got.iter()
+            .filter(|l| l.contains("too many failed tries"))
+            .count(),
+        1,
+        "{got:?}"
+    );
+}
+
+fn ptu() -> crate::contract::types::ChannelRef {
+    crate::contract::types::ChannelRef {
+        install: "inst-7f3a".into(),
+        channel: "PTU".into(),
+    }
+}
+
+/// The mock with Live telemetry on (the PTU channel carries the telemetry line) and LAN view
+/// listening on loopback by its own settings, as the app runs it: every sync keeps it.
+fn lan_with_live_telemetry() -> Lan {
+    use crate::contract::telemetry::{
+        TelemetryBackend, TelemetryConfigureRequest, TelemetrySettings,
+    };
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut b = MockBackend::default();
+    b.telemetry.set_lan(LanHost::loopback_for_tests());
+    b.tele().lan = starorg_core::config::LanPrefs {
+        enabled: true,
+        bind: Some("192.168.1.2".into()),
+        port,
+    };
+    let b = Arc::new(b);
+    let weak: BackendRef = Arc::downgrade(&b) as _;
+    let lan = b.telemetry.lan().clone();
+    lan.attach_backend(weak.clone());
+    lan.set_on_hold(Arc::new(move || {
+        if let Some(b) = weak.upgrade() {
+            let _ = b.telemetry_bridge_sync();
+        }
+    }));
+    lan.set_release_grace(Duration::from_millis(300));
+    b.telemetry_configure(TelemetryConfigureRequest {
+        target: Some(ptu()),
+        settings: TelemetrySettings {
+            enabled: true,
+            port: 2942,
+            triggers: false,
+            record: false,
+            gamelog: false,
+            people: false,
+            sessions: false,
+            missions: false,
+        },
+        replace_other: false,
+    })
+    .unwrap();
+    assert_eq!(lan.addr().map(|a| a.port()), Some(port), "listening");
+    Lan { b, port }
+}
+
+/// LAN view holds the live stream like the telemetry bridge does: it starts when the first
+/// paired device opens its event stream (the PC's Live page closed), is kept when the Live
+/// page lets go, and stops once the last device left and nothing else wants it.
+#[test]
+fn a_device_s_stream_starts_and_holds_the_live_stream_until_the_last_one_leaves() {
+    use crate::contract::telemetry::TelemetryBackend;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    assert!(host.target().is_none(), "nothing streams for no one");
+    let mut d = lan.pair("Phone");
+    assert!(host.target().is_none(), "paired, no stream open yet");
+    let (mut c, head) = d.events();
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    until("the stream starts for the device", || {
+        host.target() == Some(ptu())
+    });
+    assert!(!host.attached(), "no window holds it");
+    assert_eq!(host.background(), Some(ptu()));
+    // The device gets frames without the PC's Live page.
+    let (got, _) = read_until(&mut c, |s| s.contains("\"frame\":{"));
+    assert!(got.contains("\"frame\":{"), "frames reach the device");
+    let st = d.call("telemetry_status", &json!({}));
+    assert!(st.json()["lan_note"].is_null(), "{}", st.body);
+
+    // The Live page opens (takes the stream over, same session) and leaves: kept.
+    let session = host.session();
+    let (tx, _rx) = std::sync::mpsc::channel();
+    let tx = Mutex::new(tx);
+    let sink: crate::contract::telemetry::Sink = Arc::new(move |e| {
+        let _ = tx.lock().unwrap().send(e);
+    });
+    lan.b.telemetry_start(ptu(), sink).unwrap();
+    assert!(host.attached());
+    assert_eq!(host.session(), session, "not started again");
+    let st = lan.b.telemetry_stop().unwrap();
+    assert!(st.streaming.is_none(), "the window let go");
+    assert_eq!(host.target(), Some(ptu()), "kept for the device");
+    assert!(!host.attached());
+
+    // The device leaves: after the grace, the stream stops (nothing else wants it).
+    drop(c);
+    until("the device's stream is gone", || {
+        lan.host().open_streams() == 0
+    });
+    until("the stream stops once the last device left", || {
+        host.target().is_none()
+    });
+    assert!(host.background().is_none());
+}
+
+/// A device back within the grace keeps the stream: no stop and start.
+#[test]
+fn a_device_that_reconnects_quickly_keeps_the_stream() {
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let mut d = lan.pair("Phone");
+    let (c, _) = d.events();
+    until("started", || host.target() == Some(ptu()));
+    let session = host.session();
+    drop(c);
+    until("gone", || lan.host().open_streams() == 0);
+    let (_c2, _) = d.events();
+    std::thread::sleep(Duration::from_millis(800));
+    assert_eq!(host.target(), Some(ptu()));
+    assert_eq!(host.session(), session, "the same stream");
+}
+
+/// When the PC cannot stream by itself (no channel with the telemetry line), the device's
+/// status says so (`lan_note`), and nothing is started; Live telemetry off never starts it
+/// (LAN view does not even listen then).
+#[test]
+fn a_device_hears_why_the_pc_does_not_stream_and_live_telemetry_off_starts_nothing() {
+    use crate::contract::telemetry::{TelemetryBackend, TelemetryConfigureRequest};
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let mut d = lan.pair("Phone");
+    lan.b.tele().lines.clear();
+    let (_c, _) = d.events();
+    until("the note", || {
+        lan.host().stream_note() == Some(crate::contract::telemetry::LAN_NOTE_NO_LINE)
+    });
+    assert!(host.target().is_none());
+    let st = d.call("telemetry_status", &json!({}));
+    assert_eq!(st.json()["lan_note"], json!("no_line"), "{}", st.body);
+
+    // Live telemetry off: LAN view stops listening, nothing streams.
+    let mut s = lan.b.telemetry_status().unwrap().settings;
+    s.enabled = false;
+    lan.b
+        .telemetry_configure(TelemetryConfigureRequest {
+            target: Some(ptu()),
+            settings: s,
+            replace_other: false,
+        })
+        .unwrap();
+    assert!(lan.host().addr().is_none());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(host.target().is_none());
+}
+
+fn activity_lines(lan: &Lan) -> Arc<Mutex<Vec<(String, bool)>>> {
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let l = lines.clone();
+    lan.host().set_activity(Arc::new(move |line: &str, warn| {
+        l.lock().unwrap().push((line.to_owned(), warn))
+    }));
+    lines
+}
+
+/// Refusals from peers that hold nothing write a bounded number of Activity lines: one per
+/// address class and reason a minute (and the block line), never one per request.
+#[test]
+fn refused_pairing_steps_cannot_flood_activity() {
+    let lan = Lan::new();
+    let lines = activity_lines(&lan);
+    for _ in 0..auth::FAIL_MAX + 5 {
+        post(lan.port, "/api/pair", &json!({}));
+    }
+    let got = lines.lock().unwrap().clone();
+    assert_eq!(
+        got.iter()
+            .filter(|(l, _)| l.contains("no pairing window was open"))
+            .count(),
+        1,
+        "{got:?}"
+    );
+    assert_eq!(got.len(), 2, "the refusal and the block: {got:?}");
+}
+
+/// A request id seen on the wire, after its window ended, hears "no window" and is counted
+/// toward the per-address limit; the device with its wait proof hears how the window ended.
+#[test]
+fn an_ended_window_s_request_id_alone_hears_no_window_and_is_counted() {
+    let lan = Lan::new();
+    lan.host().pair_begin().unwrap();
+    let s = window_secret(&lan);
+    let r = post(lan.port, "/api/pair", &pair_body(&s, "Phone"));
+    let request = r.json()["request"].as_str().unwrap().to_owned();
+    let wp = hex(&pairing::wait_proof(&device::key(Via::Qr, &s), &request));
+    lan.host().pair_decide(&request, true).unwrap();
+    let a = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": request, "proof": wp}),
+    );
+    assert_eq!(a.json()["state"], "accepted");
+    // Someone who saw the id: never how the window ended, and counted until blocked.
+    let mut last = 0;
+    for _ in 0..auth::FAIL_MAX + 1 {
+        let a = post(
+            lan.port,
+            "/api/pair/wait",
+            &json!({"request": request, "proof": ""}),
+        );
+        last = a.status;
+        if a.status == 403 {
+            assert_eq!(a.json()["reason"], "no_window");
+        }
+    }
+    assert_eq!(last, 429, "counted: the address is blocked");
+    // The device (the same loopback address here, so the block is lifted by hand) still gets
+    // its answer while it is kept, then hears that its window was used.
+    lan.host().core.fails.lock().unwrap().clear();
+    let a = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": request, "proof": wp}),
+    );
+    assert_eq!(a.json()["state"], "accepted", "{}", a.body);
+    lan.host().advance_clock(pairing::DECISION_KEPT);
+    let a = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": request, "proof": wp}),
+    );
+    assert_eq!(
+        (a.status, a.json()["reason"].clone()),
+        (403, json!("expired"))
+    );
+}
+
+/// The replaced code sent again and again (a stale phone, or a replay of a captured body):
+/// its first tries hear "expired", it never closes the new window, and it counts toward the
+/// address's request limit, so it cannot be sent without limit.
+#[test]
+fn a_replaced_code_hears_expired_never_closes_the_new_window_and_is_rate_limited() {
+    let lan = Lan::new();
+    lan.host().pair_begin().unwrap();
+    let old = window_secret(&lan);
+    lan.host().pair_renew().unwrap();
+    let new = window_secret(&lan);
+    for _ in 0..auth::FAIL_MAX {
+        let a = post(lan.port, "/api/pair", &pair_body(&old, "Phone"));
+        assert_eq!(
+            (a.status, a.json()["reason"].clone()),
+            (403, json!("expired"))
+        );
+    }
+    let a = post(lan.port, "/api/pair", &pair_body(&old, "Phone"));
+    assert_eq!(a.status, 429, "{}", a.body);
+    assert_eq!(window_secret(&lan), new, "the new window stays");
+    lan.host().core.fails.lock().unwrap().clear();
+    let r = post(lan.port, "/api/pair", &pair_body(&new, "Phone"));
+    assert_eq!(r.status, 200, "{}", r.body);
+}
+
+/// A captured `/api/pair/wait` body (the request id and its wait proof both travel in plain
+/// HTTP) replayed after the PC's Accept gets the same answer without taking it from the
+/// device, and the answer is useless without the pairing key. The device's first session ends
+/// it; replays after that hear "expired" and are rate limited.
+#[test]
+fn a_replayed_poll_cannot_take_the_answer_from_the_device() {
+    let lan = Lan::new();
+    lan.host().pair_begin().unwrap();
+    let s = window_secret(&lan);
+    let key = device::key(Via::Qr, &s);
+    let r = post(lan.port, "/api/pair", &pair_body(&s, "Phone"));
+    let v = r.json();
+    let request = v["request"].as_str().unwrap().to_owned();
+    let server_nonce = v["server_nonce"].as_str().unwrap().to_owned();
+    let body = json!({"request": request, "proof": hex(&pairing::wait_proof(&key, &request))});
+    lan.host().pair_decide(&request, true).unwrap();
+    let replay = post(lan.port, "/api/pair/wait", &body).json();
+    assert_eq!(replay["state"], "accepted");
+    let other = device::key(Via::Qr, &b64url(&[7; 16]));
+    let id = replay["device"].as_str().unwrap().to_owned();
+    let (wrap, tag) = (
+        replay["wrap"].as_str().unwrap(),
+        replay["tag"].as_str().unwrap(),
+    );
+    assert!(
+        device::unwrap(&other, nonce(), &server_nonce, &id, wrap, tag).is_none(),
+        "without the pairing key the answer opens nothing"
+    );
+    // The device polls after the replay: it still gets its key.
+    let w = post(lan.port, "/api/pair/wait", &body).json();
+    assert_eq!(w["state"], "accepted", "{w}");
+    let kd = device::unwrap(
+        &key,
+        nonce(),
+        &server_nonce,
+        &id,
+        w["wrap"].as_str().unwrap(),
+        w["tag"].as_str().unwrap(),
+    )
+    .expect("the device's key");
+    // Listed as paired, never connected until its first signed request.
+    let listed = |lan: &Lan| {
+        lan.status()
+            .devices
+            .into_iter()
+            .find(|d| d.id == id)
+            .unwrap()
+    };
+    assert!(listed(&lan).last_seen_ms.is_none());
+    let mut d = Dev {
+        port: lan.port,
+        id: id.clone(),
+        kd,
+        sid: String::new(),
+        ks: [0; 32],
+        n: 0,
+    };
+    d.open();
+    assert_eq!(d.call("telemetry_status", &json!({})).status, 200);
+    assert!(listed(&lan).last_seen_ms.is_some());
+    // Its session opened: the answer is no longer served; replays are counted.
+    let mut last = 0;
+    for i in 0..=auth::FAIL_MAX {
+        let a = post(lan.port, "/api/pair/wait", &body);
+        if i == 0 {
+            assert_eq!(
+                (a.status, a.json()["reason"].clone()),
+                (403, json!("expired"))
+            );
+        }
+        last = a.status;
+    }
+    assert_eq!(last, 429, "replays are rate limited");
+}
+
+/// The device polls about once a second while it waits (never counted), gets the PC's answer
+/// once and stops: that first serve tells the PC's panel. The same answer served again to the
+/// same address (a replayed poll, or a reply lost on the way) tells the panel nothing and
+/// counts toward the address's request limit, so replays during the 120 s the answer is kept
+/// are rate limited. A lost reply still leaves the device room to poll again and pair.
+#[test]
+fn a_kept_answer_tells_the_panel_once_and_its_repeats_are_rate_limited() {
+    let lan = Lan::new();
+    let emitted = Arc::new(AtomicUsize::new(0));
+    let e = emitted.clone();
+    lan.host().set_emitter(Arc::new(move |_| {
+        e.fetch_add(1, Ordering::SeqCst);
+    }));
+    let accept = |lan: &Lan| {
+        lan.host().pair_begin().unwrap();
+        let s = window_secret(lan);
+        let key = device::key(Via::Qr, &s);
+        let v = post(lan.port, "/api/pair", &pair_body(&s, "Phone")).json();
+        let request = v["request"].as_str().unwrap().to_owned();
+        let server_nonce = v["server_nonce"].as_str().unwrap().to_owned();
+        let body = json!({"request": request, "proof": hex(&pairing::wait_proof(&key, &request))});
+        // Waiting polls, more than the limit: none counted.
+        for _ in 0..auth::FAIL_MAX + 2 {
+            let w = post(lan.port, "/api/pair/wait", &body);
+            assert_eq!(
+                (w.status, w.json()["state"].clone()),
+                (200, json!("waiting"))
+            );
+        }
+        lan.host().pair_decide(&request, true).unwrap();
+        (key, server_nonce, body)
+    };
+    // The real device: the answer, then (its reply lost) once more, then its session.
+    let (key, server_nonce, body) = accept(&lan);
+    let before = emitted.load(Ordering::SeqCst);
+    let w = post(lan.port, "/api/pair/wait", &body).json();
+    assert_eq!(w["state"], "accepted", "{w}");
+    assert_eq!(
+        emitted.load(Ordering::SeqCst),
+        before + 1,
+        "the first serve tells the panel"
+    );
+    let again = post(lan.port, "/api/pair/wait", &body).json();
+    assert_eq!(again, w, "served again, the same answer");
+    assert_eq!(
+        emitted.load(Ordering::SeqCst),
+        before + 1,
+        "a repeat tells nothing"
+    );
+    let id = w["device"].as_str().unwrap().to_owned();
+    let kd = device::unwrap(
+        &key,
+        nonce(),
+        &server_nonce,
+        &id,
+        w["wrap"].as_str().unwrap(),
+        w["tag"].as_str().unwrap(),
+    )
+    .expect("the device's key");
+    let mut d = Dev {
+        port: lan.port,
+        id,
+        kd,
+        sid: String::new(),
+        ks: [0; 32],
+        n: 0,
+    };
+    d.open();
+    assert_eq!(d.call("telemetry_status", &json!({})).status, 200);
+    // Replays of another kept answer from one address: served while the address has tries
+    // left (one already went on the lost reply above), then `429`.
+    let (_, _, body) = accept(&lan);
+    let before = emitted.load(Ordering::SeqCst);
+    assert_eq!(
+        post(lan.port, "/api/pair/wait", &body).json()["state"],
+        "accepted"
+    );
+    let mut served = 0;
+    let last = loop {
+        let a = post(lan.port, "/api/pair/wait", &body);
+        if a.status != 200 {
+            break a;
+        }
+        assert_eq!(a.json()["state"], "accepted");
+        served += 1;
+        assert!(served <= auth::FAIL_MAX, "never rate limited");
+    };
+    assert_eq!(last.status, 429, "{}", last.body);
+    assert_eq!(served, auth::FAIL_MAX - 1, "every repeat counted");
+    assert_eq!(emitted.load(Ordering::SeqCst), before + 1, "told once");
+}
+
+/// A code that ran out (the clock moved past the window): the request waiting in it and the
+/// code itself hear "expired" over HTTP, and the PC's panel says "Code expired".
+#[test]
+fn a_code_that_ran_out_hears_expired() {
+    let lan = Lan::new();
+    lan.host().pair_begin().unwrap();
+    let s = window_secret(&lan);
+    let r = post(lan.port, "/api/pair", &pair_body(&s, "Phone"));
+    let request = r.json()["request"].as_str().unwrap().to_owned();
+    let wp = hex(&pairing::wait_proof(&device::key(Via::Qr, &s), &request));
+    lan.host().advance_clock(pairing::WINDOW);
+    let st = lan.status();
+    assert!(st.pairing.is_none() && st.request.is_none(), "ran out");
+    assert_eq!(st.pair_ended.as_deref(), Some("expired"));
+    let w = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": request, "proof": wp}),
+    );
+    assert_eq!(
+        (w.status, w.json()["reason"].clone()),
+        (403, json!("expired"))
+    );
+    let a = post(lan.port, "/api/pair", &pair_body(&s, "Phone"));
+    assert_eq!(
+        (a.status, a.json()["reason"].clone()),
+        (403, json!("expired"))
+    );
+}
+
+/// A malformed body, a second device while one waits (`busy`) and a refused poll each write
+/// their own Activity line: the step, the reason in words and the address class.
+#[test]
+fn busy_malformed_and_poll_refusals_write_activity_lines() {
+    let lan = Lan::new();
+    let lines = activity_lines(&lan);
+    lan.host().pair_begin().unwrap();
+    let s = window_secret(&lan);
+    let r = post(lan.port, "/api/pair", &json!({"nonce": "short"}));
+    assert_eq!(
+        (r.status, r.json()["reason"].clone()),
+        (403, json!("bad_request"))
+    );
+    assert_eq!(
+        post(lan.port, "/api/pair", &pair_body(&s, "Phone")).status,
+        200
+    );
+    let r = post(lan.port, "/api/pair", &pair_body(&s, "Tablet"));
+    assert_eq!((r.status, r.json()["reason"].clone()), (409, json!("busy")));
+    let r = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": "00ff", "proof": ""}),
+    );
+    assert_eq!(
+        (r.status, r.json()["reason"].clone()),
+        (403, json!("no_window"))
+    );
+    let got = lines.lock().unwrap().clone();
+    let want = [
+        ("a pairing request", "malformed request", true),
+        ("a pairing request", "another device was pairing", false),
+        ("a pairing poll", "no pairing window was open", false),
+    ];
+    assert_eq!(got.len(), want.len(), "{got:?}");
+    for ((line, warn), (step, words, w)) in got.iter().zip(want) {
+        assert!(line.contains(step), "{line}");
+        assert!(line.contains(words), "{line}");
+        assert!(line.contains("loopback address"), "{line}");
+        assert_eq!(*warn, w, "{line}");
+    }
+}
+
+/// Refusal lines per address class are capped: past [`REFUSAL_CLASS_LINES`] in
+/// [`REFUSAL_CLASS_EVERY`], nothing until one summary line at the next stretch, so a day of
+/// tries from one address class writes a few hundred lines at most, not thousands.
+#[test]
+fn refusal_lines_are_capped_per_address_class_with_one_summary_per_stretch() {
+    let mut l = LineLimit::default();
+    let t0 = Instant::now();
+    let reasons = [
+        "no_window",
+        "bad_code",
+        "bad_request",
+        "expired",
+        "locked",
+        "blocked",
+    ];
+    let written: u32 = reasons
+        .iter()
+        .map(|r| u32::from(l.take(t0, ("10.x", r)).line.is_some()))
+        .sum();
+    assert_eq!(written, REFUSAL_CLASS_LINES);
+    // Another class has its own budget.
+    assert_eq!(l.take(t0, ("192.168.x", "no_window")).line, Some(0));
+    for s in 1..600u64 {
+        let t = l.take(
+            t0 + Duration::from_secs(s),
+            ("10.x", reasons[s as usize % 6]),
+        );
+        assert_eq!(t, LineTake::default(), "held back at {s} s");
+    }
+    let t = l.take(t0 + REFUSAL_CLASS_EVERY, ("10.x", "no_window"));
+    let held = reasons.len() as u32 - REFUSAL_CLASS_LINES + 599;
+    assert_eq!(t.summary, Some(held));
+    assert!(t.line.is_some());
+    // A day of one try a second, every reason in turn: at most the cap and a summary per
+    // stretch.
+    let mut l = LineLimit::default();
+    let mut total = 0u32;
+    for s in 0..24 * 3600u64 {
+        let t = l.take(
+            t0 + Duration::from_secs(s),
+            ("10.x", reasons[s as usize % 6]),
+        );
+        total += u32::from(t.summary.is_some()) + u32::from(t.line.is_some());
+    }
+    let stretches = (24 * 3600 / REFUSAL_CLASS_EVERY.as_secs()) as u32;
+    assert!(
+        total <= stretches * (REFUSAL_CLASS_LINES + 1),
+        "{total} lines in a day"
+    );
+}
+
+/// A peer rotating through the address classes (each with its own per-class budget) is
+/// capped in all: at most [`REFUSAL_TOTAL_LINES`] lines per [`REFUSAL_CLASS_EVERY`] across
+/// every class, then one summary per stretch, so a day of it cannot flush Activity's 500
+/// lines. The warning that a window closed after wrong codes is still always written.
+#[test]
+fn refusal_lines_from_rotating_address_classes_are_capped_in_all() {
+    use std::net::Ipv6Addr;
+    // The limit alone: four classes write, the fifth is held and summed up next stretch.
+    let mut l = LineLimit::default();
+    let t0 = Instant::now();
+    let classes = [
+        "loopback",
+        "10.x",
+        "172.16-31.x",
+        "192.168.x",
+        "non-private",
+        "IPv6",
+    ];
+    for c in &classes[..REFUSAL_TOTAL_LINES as usize] {
+        assert_eq!(l.take(t0, (c, "no_window")).line, Some(0), "{c}");
+    }
+    for c in &classes[REFUSAL_TOTAL_LINES as usize..] {
+        assert_eq!(l.take(t0, (c, "no_window")), LineTake::default(), "{c}");
+    }
+    let t = l.take(t0 + REFUSAL_CLASS_EVERY, ("IPv6", "bad_code"));
+    assert_eq!(t.total_summary, Some(6 - REFUSAL_TOTAL_LINES));
+    assert_eq!(t.line, Some(0));
+    // Through the server's refusals, on its own clock: a day of one try a second, the address
+    // class and the reason changing every try.
+    let lan = Lan::new();
+    let lines = activity_lines(&lan);
+    let host = lan.host();
+    let peers = [
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V4(Ipv4Addr::new(10, 0, 0, 5)),
+        IpAddr::V4(Ipv4Addr::new(172, 16, 0, 5)),
+        IpAddr::V4(Ipv4Addr::new(192, 168, 1, 5)),
+        IpAddr::V4(Ipv4Addr::new(100, 64, 0, 5)),
+        IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
+    ];
+    let reasons = [
+        Refusal::NoWindow,
+        Refusal::BadCode,
+        Refusal::BadRequest,
+        Refusal::Expired,
+        Refusal::Locked,
+    ];
+    let stretch = REFUSAL_CLASS_EVERY.as_secs() as usize;
+    for s in 0..24 * 3600usize {
+        let _ = host
+            .core
+            .pairing_refused(peers[s % peers.len()], "request", reasons[s / 7 % 5]);
+        host.advance_clock(Duration::from_secs(1));
+        if s + 1 == stretch {
+            let n = lines.lock().unwrap().len();
+            assert!(
+                n <= REFUSAL_TOTAL_LINES as usize,
+                "{n} lines in the first stretch"
+            );
+        }
+    }
+    let day = lines.lock().unwrap().clone();
+    let stretches = 24 * 3600 / stretch;
+    assert!(
+        day.len() <= stretches * (REFUSAL_TOTAL_LINES as usize + 1),
+        "{} lines in a day",
+        day.len()
+    );
+    let summary = format!(
+        "not listed (at most {REFUSAL_TOTAL_LINES} lines in all every {} minutes)",
+        stretch / 60
+    );
+    assert!(
+        day.iter().any(|(l, _)| l.contains(&summary)),
+        "the summary across classes"
+    );
+    // The closing warning is never held back.
+    let n = day.len();
+    let _ = host
+        .core
+        .pairing_refused(peers[1], "request", Refusal::LockedNow);
+    let after = lines.lock().unwrap().clone();
+    assert_eq!(after.len(), n + 1);
+    assert!(
+        after[n].0.contains("closed after too many wrong codes"),
+        "{}",
+        after[n].0
+    );
+}
+
+/// The PC cannot start the stream a device wants (the start fails): the device's status says
+/// so (`lan_note` `start_failed`); once it can, the next sync starts it and the note goes.
+#[test]
+fn a_device_hears_when_the_pc_could_not_start_the_stream() {
+    use crate::contract::mock_telemetry::StartHook;
+    use crate::contract::telemetry::{LAN_NOTE_START_FAILED, TelemetryBackend};
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    lan.b.tele().start_hook = StartHook(Some(Arc::new(|| Err("synthetic start failure".into()))));
+    let mut d = lan.pair("Phone");
+    let (_c, _) = d.events();
+    until("the note", || {
+        lan.host().stream_note() == Some(LAN_NOTE_START_FAILED)
+    });
+    assert!(host.target().is_none());
+    let st = d.call("telemetry_status", &json!({}));
+    assert_eq!(st.json()["lan_note"], json!("start_failed"), "{}", st.body);
+    lan.b.tele().start_hook = StartHook(None);
+    lan.b.telemetry_bridge_sync().unwrap();
+    assert_eq!(host.target(), Some(ptu()));
+    assert!(lan.host().stream_note().is_none());
+}
+
+/// A slow start (here: held until released) in one sync never holds up another: the PC's
+/// Settings turning Live telemetry off returns at once, and the running sync makes another
+/// pass after its own, so the last change wins (nothing streams, LAN view stops).
+#[test]
+fn a_slow_start_never_holds_up_another_sync_and_the_last_change_wins() {
+    use crate::contract::mock_telemetry::StartHook;
+    use crate::contract::telemetry::{TelemetryBackend, TelemetryConfigureRequest};
+    use std::sync::mpsc;
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let (entered_tx, entered) = mpsc::channel::<()>();
+    let entered_tx = Mutex::new(entered_tx);
+    let release = Arc::new((Mutex::new(false), Condvar::new()));
+    let r = release.clone();
+    lan.b.tele().start_hook = StartHook(Some(Arc::new(move || {
+        let _ = entered_tx.lock().unwrap().send(());
+        let (m, c) = &*r;
+        let mut open = m.lock().unwrap();
+        while !*open {
+            open = c.wait(open).unwrap();
+        }
+        Ok(())
+    })));
+    let mut d = lan.pair("Phone");
+    let (_c, _) = d.events();
+    entered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the device's sync is starting the stream");
+    let b = lan.b.clone();
+    let (done_tx, done) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut s = b.telemetry_status().unwrap().settings;
+        s.enabled = false;
+        let r = b.telemetry_configure(TelemetryConfigureRequest {
+            target: Some(ptu()),
+            settings: s,
+            replace_other: false,
+        });
+        let _ = done_tx.send(r.is_ok());
+    });
+    let answered = done.recv_timeout(Duration::from_secs(3));
+    {
+        let (m, c) = &*release;
+        *m.lock().unwrap() = true;
+        c.notify_all();
+    }
+    assert_eq!(
+        answered,
+        Ok(true),
+        "Settings did not wait for the slow start"
+    );
+    until("the last change wins", || {
+        host.target().is_none() && lan.host().addr().is_none()
+    });
+    assert!(host.background().is_none());
+    assert!(lan.host().stream_note().is_none());
+}
+
+/// Three wrong codes close the window: the third hears `locked`, the PC's panel says so, the
+/// real code hears `locked`, Activity warns once and the PC is told at once.
+#[test]
+fn wrong_codes_lock_the_window_and_both_sides_hear_it() {
+    let lan = Lan::new();
+    let lines = activity_lines(&lan);
+    let emitted = Arc::new(AtomicUsize::new(0));
+    let e = emitted.clone();
+    lan.host().set_emitter(Arc::new(move |_| {
+        e.fetch_add(1, Ordering::SeqCst);
+    }));
+    lan.host().pair_begin().unwrap();
+    let s = window_secret(&lan);
+    let before = emitted.load(Ordering::SeqCst);
+    let bad = pair_body(&b64url(&[7; 16]), "Phone");
+    let answers: Vec<Value> = (0..pairing::MAX_BAD_PER_PEER)
+        .map(|_| post(lan.port, "/api/pair", &bad).json()["reason"].clone())
+        .collect();
+    assert_eq!(
+        answers,
+        [json!("bad_code"), json!("bad_code"), json!("locked")]
+    );
+    assert!(
+        emitted.load(Ordering::SeqCst) > before,
+        "the PC's panel is told"
+    );
+    assert_eq!(lan.status().pair_ended.as_deref(), Some("locked"));
+    let r = post(lan.port, "/api/pair", &pair_body(&s, "Phone"));
+    assert_eq!(r.json()["reason"], "locked");
+    // The address that closed it, trying again: the truth (no window), nothing more.
+    let r = post(lan.port, "/api/pair", &bad);
+    assert_eq!(r.json()["reason"], "no_window");
+    // New code opens a fresh window and the panel's state goes.
+    lan.host().pair_renew().unwrap();
+    assert!(lan.status().pair_ended.is_none());
+    assert_ne!(window_secret(&lan), s);
+    // Wrong codes close that one too, within the minute: its warning is written as well (its
+    // own line, never held back with the other "locked" lines).
+    for _ in 0..pairing::MAX_BAD_PER_PEER {
+        post(lan.port, "/api/pair", &bad);
+    }
+    assert_eq!(lan.status().pair_ended.as_deref(), Some("locked"));
+    let got = lines.lock().unwrap().clone();
+    let closed: Vec<_> = got
+        .iter()
+        .filter(|(l, _)| l.contains("the pairing window is closed after too many wrong codes"))
+        .collect();
+    assert_eq!(closed.len(), 2, "one per window: {got:?}");
+    assert!(closed.iter().all(|(_, warn)| *warn), "warnings");
+    assert_eq!(
+        got.iter()
+            .filter(|(l, _)| l.contains("its window had closed"))
+            .count(),
+        1,
+        "the real code's try: {got:?}"
+    );
+}
+
+/// "New code" with no window open (it ran out, or none was ever opened) opens one; Decline
+/// ends the window at once, and the device still hears "declined" after a new code.
+#[test]
+fn new_code_after_a_decline_and_the_device_still_hears_it() {
+    let lan = Lan::new();
+    lan.host().pair_renew().unwrap();
+    let s = window_secret(&lan);
+    let r = post(lan.port, "/api/pair", &pair_body(&s, "Phone"));
+    let request = r.json()["request"].as_str().unwrap().to_owned();
+    lan.host().pair_decide(&request, false).unwrap();
+    let st = lan.status();
+    assert!(st.pairing.is_none(), "no live QR after Decline");
+    assert!(st.request.is_none());
+    lan.host().pair_renew().unwrap();
+    let wp = hex(&pairing::wait_proof(&device::key(Via::Qr, &s), &request));
+    let a = post(
+        lan.port,
+        "/api/pair/wait",
+        &json!({"request": request, "proof": wp}),
+    );
+    assert_eq!(a.json()["state"], "declined", "{}", a.body);
+}
+
+/// A stream whose page sends no request for the idle time is dropped (a phone gone without
+/// closing the connection no longer holds the stream); one whose page reads the status stays.
+#[test]
+fn a_stream_whose_page_went_quiet_is_dropped() {
+    let lan = Lan::new();
+    lan.host().set_stream_idle(Duration::from_millis(600));
+    let mut quiet = lan.pair("Quiet");
+    let (_c1, _) = quiet.events();
+    let mut busy = lan.pair("Busy");
+    let (_c2, _) = busy.events();
+    until("both streams", || lan.host().open_streams() == 2);
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_millis(1500) {
+        assert_eq!(busy.call("telemetry_status", &json!({})).status, 200);
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    assert_eq!(lan.host().open_streams(), 1, "the quiet one went");
+    assert!(
+        lan.status()
+            .devices
+            .iter()
+            .any(|d| d.name == "Busy" && d.connected)
+    );
+}
+
+/// Leave, come back and leave again inside the grace: the stream is kept until a full grace
+/// after the last leave (the first leave's release does nothing).
+#[test]
+fn a_stale_release_does_not_stop_the_stream_early() {
+    let lan = lan_with_live_telemetry();
+    lan.host().set_release_grace(Duration::from_millis(1000));
+    let host = lan.b.telemetry_host().clone();
+    let mut d = lan.pair("Phone");
+    let (c, _) = d.events();
+    until("started", || host.target() == Some(ptu()));
+    drop(c);
+    until("gone", || lan.host().open_streams() == 0);
+    let t0 = Instant::now();
+    std::thread::sleep(Duration::from_millis(300));
+    let (c2, _) = d.events();
+    until("back", || lan.host().open_streams() == 1);
+    std::thread::sleep(Duration::from_millis(
+        600u64.saturating_sub(t0.elapsed().as_millis() as u64),
+    ));
+    drop(c2);
+    until("gone again", || lan.host().open_streams() == 0);
+    // Past the first leave's grace, before the second one's.
+    std::thread::sleep(Duration::from_millis(
+        1250u64.saturating_sub(t0.elapsed().as_millis() as u64),
+    ));
+    assert_eq!(
+        host.target(),
+        Some(ptu()),
+        "kept: a full grace after the last leave"
+    );
+    until("released after the second grace", || {
+        host.target().is_none()
+    });
+}
+
+/// A device holding the stream does not open the telemetry bridge's loopback port, and Live
+/// telemetry off stops the stream it holds.
+#[test]
+fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
+    use crate::contract::telemetry::{TelemetryBackend, TelemetryConfigureRequest};
+    let lan = lan_with_live_telemetry();
+    let host = lan.b.telemetry_host().clone();
+    let mut d = lan.pair("Phone");
+    let (_c, _) = d.events();
+    until("started for the device", || host.target() == Some(ptu()));
+    assert!(host.bridge().status().port.is_none(), "the bridge is off");
+    let mut s = lan.b.telemetry_status().unwrap().settings;
+    s.enabled = false;
+    lan.b
+        .telemetry_configure(TelemetryConfigureRequest {
+            target: Some(ptu()),
+            settings: s,
+            replace_other: false,
+        })
+        .unwrap();
+    assert!(host.target().is_none(), "stopped with Live telemetry off");
+    assert!(host.background().is_none());
+    assert_eq!(lan.host().open_streams(), 0, "LAN view stopped");
+    assert!(lan.host().stream_note().is_none());
+    // A late release or hold changes nothing.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(host.target().is_none());
 }

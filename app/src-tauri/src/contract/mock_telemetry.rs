@@ -185,6 +185,21 @@ pub struct TelemetryMock {
     pub remember: TelemetryPassphraseMemory,
     /// The remembered passphrases' store: memory only, never a keyring.
     pub tokens: MockTokens,
+    /// Tests: runs first in `telemetry_start` (a slow start, or one that fails).
+    #[cfg(test)]
+    pub start_hook: StartHook,
+}
+
+/// Tests: what `telemetry_start` runs first; `Err(message)` makes the start fail.
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct StartHook(pub Option<std::sync::Arc<dyn Fn() -> Result<(), String> + Send + Sync>>);
+
+#[cfg(test)]
+impl std::fmt::Debug for StartHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StartHook(..)")
+    }
 }
 
 /// The mock's token store for remembered passphrases (memory only).
@@ -212,6 +227,8 @@ impl Default for TelemetryMock {
             port_kept_over: None,
             remember: TelemetryPassphraseMemory::default(),
             tokens: MockTokens::default(),
+            #[cfg(test)]
+            start_hook: StartHook::default(),
         }
     }
 }
@@ -575,6 +592,14 @@ impl TelemetryBackend for MockBackend {
     }
 
     fn telemetry_start(&self, req: ChannelRef, sink: Sink) -> CmdResult<TelemetryStatus> {
+        #[cfg(test)]
+        {
+            // Taken out first: the hook may block, and must not hold the mock's settings.
+            let hook = self.tele().start_hook.0.clone();
+            if let Some(h) = hook {
+                h().map_err(|m| AppError::new(ErrorCode::Internal, m))?;
+            }
+        }
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,

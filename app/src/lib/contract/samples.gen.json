@@ -18882,9 +18882,10 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
       "game actions"
     ],
+    "pair_ended": null,
     "pairing": {
       "code": "2345-6789",
       "expires_ms": 1700000120000,
@@ -18930,9 +18931,10 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
       "game actions"
     ],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {
@@ -18968,9 +18970,10 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
       "game actions"
     ],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {
@@ -18982,6 +18985,45 @@
     "streams": 0,
     "telemetry_on": true,
     "url": null
+  },
+  "lan_status_pair_expired": {
+    "address": "192.168.1.20",
+    "address_source": "automatic",
+    "available": true,
+    "devices": [
+      {
+        "added_ms": 1700000000000,
+        "allow_actions": false,
+        "connected": true,
+        "id": "0011223344556677",
+        "last_seen_ms": 1700000060000,
+        "name": "Test tablet",
+        "paired_by": "qr"
+      }
+    ],
+    "error": null,
+    "max_devices": 8,
+    "never_served": [
+      "the game telemetry passphrase",
+      "file paths on this PC",
+      "your wallet balance and your player name",
+      "People and other players' handles",
+      "recordings, settings, Activity and USER.cfg",
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
+      "game actions"
+    ],
+    "pair_ended": "expired",
+    "pairing": null,
+    "request": null,
+    "settings": {
+      "bind": null,
+      "enabled": true,
+      "port": 8766
+    },
+    "state": "listening",
+    "streams": 1,
+    "telemetry_on": true,
+    "url": "http://192.168.1.20:8766/"
   },
   "lan_status_port_in_use": {
     "address": "192.168.1.20",
@@ -19006,9 +19048,10 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
       "game actions"
     ],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {
@@ -19029,6 +19072,7 @@
     "error": null,
     "max_devices": 0,
     "never_served": [],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {

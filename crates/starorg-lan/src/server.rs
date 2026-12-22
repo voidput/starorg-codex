@@ -349,7 +349,11 @@ fn handle(
     };
     if let Err(msg) = guard::check(s.bind, s.port, seen) {
         report(403);
-        return Outcome::Reply(Reply::text(403, msg));
+        // A fixed reason the paired page can name, and the rule that refused it.
+        return Outcome::Reply(Reply::json(
+            403,
+            &serde_json::json!({"error": "not_allowed_origin", "reason": "not_allowed_origin", "detail": msg}),
+        ));
     }
     if s.stop.load(Ordering::SeqCst) {
         return Outcome::Reply(busy());

@@ -1429,10 +1429,17 @@ pub trait TelemetryBackend {
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
     /// `[bridge]`: the telemetry bridge's switches (off by default).
     fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs;
-    /// Start, keep or stop the stream the telemetry bridge wants with the Live telemetry
-    /// screen closed (docs/plans/specs/sc-telemetry-port.md, D3): only while Live telemetry
-    /// and the bridge switch are both on, for the offered channel that carries the telemetry
-    /// line (the one streaming now first). A stream the screen holds is left alone: its stop
+    /// Start, keep or stop the stream the telemetry bridge, or LAN view while a paired device
+    /// has its event stream open, wants with the Live telemetry screen closed
+    /// (docs/plans/specs/sc-telemetry-port.md, D3; telemetry-lan-view.md): only while Live
+    /// telemetry and the bridge switch (or LAN view's device) are both on, for the offered
+    /// channel that carries the telemetry line (the one streaming now first). Passes run one
+    /// at a time and never wait for each other
+    /// ([`crate::telemetry::TelemetryHost::try_sync_gate`]): while one runs (a start can be
+    /// slow), another call only marks a pass as wanted and returns `Ok` at once; the running
+    /// one, after letting go of the gate, finds the mark
+    /// ([`crate::telemetry::TelemetryHost::release_sync_gate`]) and makes another pass, so the
+    /// last change is always acted on and the PC's Stop or Settings never freezes behind it. A stream the screen holds is left alone: its stop
     /// hands it over ([`crate::telemetry::TelemetryHost::detach`]). The bridge's loopback
     /// server ([`crate::bridge`]) listens on the `[bridge]` port under the same conditions
     /// and stops otherwise. Called after every change of either switch, after a stop and at
@@ -1442,48 +1449,21 @@ pub trait TelemetryBackend {
         if host.closed() {
             return Ok(());
         }
-        // LAN view follows the same switches (crate::lan; nothing in a build without it).
-        self.telemetry_lan_sync();
-        let st = self.telemetry_status()?;
-        let prefs = self.telemetry_bridge_prefs();
-        // A port Settings would refuse (only a hand-edited `config.toml` has one): the
-        // bridge shows as failed with the reason, and no stream runs for it. `0` never comes
-        // from `config.toml` (it reads as the default port); tests pass it so the system
-        // picks a free port.
-        let bad_port = (prefs.port != 0)
-            .then(|| bridge_port_problem(prefs.port, st.settings.port))
-            .flatten();
-        let want = st.settings.enabled && prefs.enabled;
-        let target = (want && bad_port.is_none())
-            .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
-            .flatten();
-        host.set_background(target.clone());
-        let changes = match &bad_port {
-            Some(reason) if want => host.bridge().refuse(reason),
-            _ => host.bridge().sync(target.as_ref().map(|_| prefs.port)),
-        };
-        if !changes.is_empty() {
-            self.telemetry_bridge_changed(&changes);
-        }
-        if host.attached() {
-            return Ok(());
-        }
-        let running = host.target();
-        match target {
-            // A stream run for the bridge alone goes once the bridge no longer wants it.
-            None if running.is_some() => host.stop(),
-            None => {}
-            // The bridge's channel already streams (with a schema): kept, no gap.
-            Some(t) if running.as_ref() == Some(&t) && host.schema().is_some() => {}
-            Some(t) => {
-                self.telemetry_start(t, std::sync::Arc::new(|_| {}))?;
-                if !host.detach() {
-                    // Not the stream wanted after all (a switch changed meanwhile).
-                    host.stop();
-                }
+        host.sync_wanted();
+        let mut out = Ok(());
+        // A sync that finds the gate held has marked its pass as wanted before trying, so
+        // before the holder lets go: the holder looks again after letting go and, finding the
+        // mark, tries again (a `None` then means yet another holder took the gate after the
+        // mark and runs that pass).
+        while let Some((gate, wanted)) = host.try_sync_gate() {
+            if wanted {
+                out = bridge_sync_pass(self);
+            }
+            if !host.release_sync_gate(gate) {
+                break;
             }
         }
-        Ok(())
+        out
     }
     /// LAN view's server follows the switches (`crate::contract::lan::LanBackend::lan_sync`).
     fn telemetry_lan_sync(&self) {}
@@ -1607,6 +1587,70 @@ pub trait TelemetryBackend {
     }
 }
 
+/// One pass of `TelemetryBackend::telemetry_bridge_sync`, under the sync gate: what it reads is
+/// what it acts on.
+fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
+    let host = b.telemetry_host();
+    // LAN view follows the same switches (crate::lan; nothing in a build without it).
+    b.telemetry_lan_sync();
+    let st = b.telemetry_status()?;
+    let prefs = b.telemetry_bridge_prefs();
+    // A port Settings would refuse (only a hand-edited `config.toml` has one): the
+    // bridge shows as failed with the reason, and no stream runs for it. `0` never comes
+    // from `config.toml` (it reads as the default port); tests pass it so the system
+    // picks a free port.
+    let bad_port = (prefs.port != 0)
+        .then(|| bridge_port_problem(prefs.port, st.settings.port))
+        .flatten();
+    let want = st.settings.enabled && prefs.enabled;
+    let bridge_target = (want && bad_port.is_none())
+        .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
+        .flatten();
+    // LAN view holds the stream by the same rule while a paired device has its event
+    // stream open (crate::lan::LanHost::wants_stream); never with Live telemetry off.
+    let lan_want = st.settings.enabled && host.lan().wants_stream();
+    let target = bridge_target.clone().or_else(|| {
+        lan_want
+            .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
+            .flatten()
+    });
+    host.set_background(target.clone());
+    let changes = match &bad_port {
+        Some(reason) if want => host.bridge().refuse(reason),
+        _ => host
+            .bridge()
+            .sync(bridge_target.as_ref().map(|_| prefs.port)),
+    };
+    if !changes.is_empty() {
+        b.telemetry_bridge_changed(&changes);
+    }
+    // What the paired page says when the PC cannot stream for it by itself.
+    let note = |n: Option<&'static str>| host.lan().set_stream_note(n.filter(|_| lan_want));
+    note(target.is_none().then_some(LAN_NOTE_NO_LINE));
+    if host.attached() {
+        return Ok(());
+    }
+    let running = host.target();
+    match target {
+        // A stream run for the bridge (or LAN view) alone goes once neither wants it.
+        None if running.is_some() => host.stop(),
+        None => {}
+        // The wanted channel already streams (with a schema): kept, no gap.
+        Some(t) if running.as_ref() == Some(&t) && host.schema().is_some() => {}
+        Some(t) => {
+            if let Err(e) = b.telemetry_start(t, std::sync::Arc::new(|_| {})) {
+                note(Some(LAN_NOTE_START_FAILED));
+                return Err(e);
+            }
+            if !host.detach() {
+                // Not the stream wanted after all (a switch changed meanwhile).
+                host.stop();
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Why `port` cannot be the bridge's (`None`: it can): below 1024, or Live telemetry's own
 /// port (`live_port`, the one the game listens on). Checked when Settings saves the port and
 /// again whenever the bridge would start, for a port typed into `config.toml` by hand.
@@ -1665,6 +1709,12 @@ telemetry_commands! {
     telemetry_bridge_configure(req: TelemetryBridgeSettings) -> TelemetryBridgeStatus;
     telemetry_bridge_triggers(req: TelemetryBridgeTriggers) -> TelemetryBridgeStatus;
 }
+
+/// LAN view's note to a paired device (`lan_note` in its `telemetry_status`): no offered game
+/// channel has the telemetry line in `USER.cfg`, so the PC has nothing to stream by itself.
+pub const LAN_NOTE_NO_LINE: &str = "no_line";
+/// LAN view's note: the PC tried to start the stream for the device and could not.
+pub const LAN_NOTE_START_FAILED: &str = "start_failed";
 
 /// Event name of [`TelemetryStatusEvent`]: the stream's state changed through a command of
 /// one window (start, stop, release, replay, configure, record); the other windows read the

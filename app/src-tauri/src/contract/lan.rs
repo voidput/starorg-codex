@@ -193,6 +193,11 @@ pub struct LanStatus {
     pub max_devices: u32,
     /// The open pairing window, if any.
     pub pairing: Option<LanPairing>,
+    /// How the last pairing window ended, while none is open and the PC still shows it:
+    /// `"expired"` (its time ran out) or `"locked"` (closed after too many wrong codes). `null`
+    /// for a window used, replaced or cancelled, after Cancel (or the drawer closing), and 15
+    /// minutes after it ended.
+    pub pair_ended: Option<String>,
     /// A device waiting for Accept or Decline.
     pub request: Option<LanPairRequest>,
     /// Event streams open now.
@@ -216,6 +221,7 @@ impl LanStatus {
             devices: Vec::new(),
             max_devices: 0,
             pairing: None,
+            pair_ended: None,
             request: None,
             streams: 0,
             never_served: Vec::new(),
@@ -362,6 +368,19 @@ pub trait LanBackend {
         self.lan_status()
     }
 
+    /// "New code": the open (or run-out) window is replaced by a fresh one in one step: a new
+    /// code and QR, the countdown from the start. The old code stops working at once; a device
+    /// still holding it hears that it expired. Refused while a device waits for Accept or
+    /// Decline (answer it first).
+    fn lan_pair_renew(&self) -> CmdResult<LanStatus> {
+        self.lan_host().pair_renew()?;
+        self.lan_activity(
+            "LAN view: new pairing code (the old one no longer works)",
+            false,
+        );
+        self.lan_status()
+    }
+
     /// The QR code of the pairing window open now; `null` when none is open (or this build has
     /// no LAN view). A new window has a new secret, so a new code: the card asks again for
     /// each window.
@@ -425,6 +444,7 @@ lan_commands! {
     lan_status() -> LanStatus;
     lan_configure(req: LanConfigureRequest) -> LanStatus;
     lan_pair_begin() -> LanStatus;
+    lan_pair_renew() -> LanStatus;
     lan_pair_qr() -> Option<LanPairQr>;
     lan_pair_cancel() -> LanStatus;
     lan_pair_decide(req: LanDecideRequest) -> LanStatus;
@@ -438,6 +458,7 @@ pub const LAN_COMMAND_NAMES: &[&str] = &[
     "lan_status",
     "lan_configure",
     "lan_pair_begin",
+    "lan_pair_renew",
     "lan_pair_qr",
     "lan_pair_cancel",
     "lan_pair_decide",

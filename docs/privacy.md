@@ -179,6 +179,25 @@ PC. Nothing leaves this PC."
   stay in memory like the screen's, and a stream that runs only for the bridge is never
   recorded, even with Record sessions on. What the bridge serves, and to whom, is
   [below](#telemetry-bridge-off-by-default).
+- The second exception is **LAN view**, only in a build with it (no shipped build has it).
+  While Live telemetry and LAN view are both on and a paired phone or tablet has its page open
+  (its event stream connected), the same stream (and, with Read Game.log events on, the
+  Game.log reader) of the channel that carries the telemetry line runs with the Live telemetry
+  screen closed, by the bridge's rule: started when the first device's page connects, kept
+  when you press Stop on the Live screen while a device watches (the Live screen hands it over
+  instead of stopping it), and stopped 10 seconds after the last device's page closed or went
+  quiet (a page that sends nothing for 90 seconds, such as a phone that left the Wi-Fi, is
+  dropped). Nothing starts with Live telemetry off, and turning it off stops LAN view and the
+  stream at once. Such a stream is not recorded, even with Record sessions on. A paired device
+  has no Start, Stop or Record control, and never gets the passphrase, file paths, your wallet
+  balance or player name, People, recordings, settings, Activity or `USER.cfg`.
+- A refused pairing attempt on LAN view (no pairing window open, a wrong code, an old or
+  expired code, too many tries) writes an Activity line with the reason in words and the
+  device's address range (`10.x`, `172.16-31.x`, `192.168.x`), never the code, a secret or the
+  address; at most one such line a minute per address range and reason, with a count of the
+  ones left out, at most 3 per address range every 10 minutes plus one line saying how many
+  were not listed, and at most 4 in all every 10 minutes plus one line saying how many were
+  not listed.
 - Frames are shown and then dropped, unless you turn on **Record sessions** (below): nothing
   is logged or sent anywhere. The screen's graphs keep the last 10 minutes of a few values
   (speed, G, fuel, hull, shields, health, oxygen) in memory while the app runs; they are never
@@ -274,7 +293,8 @@ PC. Nothing leaves this PC."
   alert; that would be stated here first.)
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
   `Game.log` on this computer while the Live telemetry screen is open (or, with the Telemetry
-  bridge on, while its stream runs; see above): read only, the bytes the game added since the
+  bridge on, while its stream runs, and in a build with LAN view while a paired device's page
+  holds the stream; see above): read only, the bytes the game added since the
   last read, twice a second. What it shows (session, shard and region, star system, quantum
   route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
   the stream stops; nothing of it is written or sent. The game server's address, port and session ids in the log are never read into the

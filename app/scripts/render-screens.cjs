@@ -15,6 +15,53 @@ const toNetwork = () => {
   m.scrollTop += document.getElementById('network').getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
 };
 
+/** Scroll <main> so `el` is at the top. */
+const scrollTo = (el) =>
+  el.evaluate((e) => {
+    const m = document.getElementById('main');
+    m.scrollTop += e.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+  });
+
+/** New code while a device asks: aria-disabled (still focusable), its visible reason linked by
+ *  aria-describedby, and a press changes nothing. */
+const newCodeWaits = async (scope) => {
+  const b = scope.locator('[data-new-code]');
+  if ((await b.getAttribute('aria-disabled')) !== 'true') throw new Error('New code is not marked unavailable');
+  if ((await b.getAttribute('disabled')) !== null) throw new Error('New code is natively disabled (out of keyboard reach)');
+  const hint = await b.getAttribute('aria-describedby');
+  const text = hint ? await scope.locator(`[id="${hint}"]`).textContent() : '';
+  if (!/answer the device first/.test(text ?? '')) throw new Error(`New code's reason is not linked: ${hint} ${text}`);
+  const code = await scope.locator('[data-pairing] .mono.font-semibold').textContent();
+  // Playwright counts aria-disabled as disabled: a forced click, as a user's would land.
+  await b.click({ force: true });
+  await scope.page().waitForTimeout(300);
+  // Still reachable by keyboard.
+  await b.focus();
+  if (!(await b.evaluate((el) => el === document.activeElement))) throw new Error('New code cannot take focus');
+  if ((await scope.locator('[data-pairing] .mono.font-semibold').textContent()) !== code) throw new Error('New code replaced the window while a device waits');
+};
+
+/** New code with nobody asking: a new code and the countdown from 2:00. */
+const newCodeRenews = async (scope) => {
+  await scope.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+  const code = await scope.locator('[data-pairing] .mono.font-semibold').textContent();
+  const b = scope.locator('[data-new-code]');
+  if ((await b.getAttribute('aria-disabled')) === 'true') throw new Error('New code unavailable with nobody asking');
+  await b.click();
+  await scope.getByText(/Closes in (2:00|1:59)/).waitFor();
+  const next = await scope.locator('[data-pairing] .mono.font-semibold').textContent();
+  if (next === code) throw new Error(`New code kept the code ${code}`);
+};
+
+/** The window runs out: "Code expired" as a status, no QR, New code there. */
+const codeExpires = async (scope) => {
+  const block = scope.locator('[data-pairing-expired="expired"]');
+  await block.waitFor({ timeout: 6000 });
+  if (!/^Code expired\./.test((await block.getByRole('status').textContent()) ?? '')) throw new Error('no "Code expired" status');
+  if (await scope.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).count()) throw new Error('a dead QR under Code expired');
+  await block.locator('[data-new-code]').waitFor();
+};
+
 const shots = [
   ['home', 'home', async (p) => p.getByRole('heading', { name: 'LIVE' }).waitFor()],
   ['home-hotfix-stale', 'home', async (p) => {
@@ -346,6 +393,63 @@ const shots = [
     await p.getByRole('button', { name: 'Pair a device' }).first().click();
     await p.locator('[data-pair-drawer]').getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
   }, '&telemetry=on&lan=pairing'],
+  // The pairing panel's New code (drawer and LAN view card; docs/plans/specs/telemetry-lan-view.md,
+  // "Pairing refusals"). With a device asking (`&lan=pairing`): not pressable, still focusable,
+  // its reason shown and linked. With no device (`&lan=expiring`, a window that runs out 3 s
+  // after load): pressed, a new code and the countdown from 2:00. Run out: "Code expired", no QR,
+  // no second "Show a pairing code"; New code brings the QR back. `&lan=expired`: the card after
+  // the window ran out.
+  ['telemetry-pair-new-code-waits', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    const d = p.locator('[data-pair-drawer]');
+    await d.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await newCodeWaits(d);
+  }, '&telemetry=on&lan=pairing'],
+  ['telemetry-pair-new-code', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await newCodeRenews(p.locator('[data-pair-drawer]'));
+  }, '&telemetry=on&lan=expiring'],
+  ['telemetry-pair-expired', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    const d = p.locator('[data-pair-drawer]');
+    await codeExpires(d);
+    if (await d.getByRole('button', { name: 'Show a pairing code' }).count()) throw new Error('a second "Show a pairing code" under Code expired');
+  }, '&telemetry=on&lan=expiring'],
+  ['telemetry-pair-expired-renewed', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    const d = p.locator('[data-pair-drawer]');
+    await codeExpires(d);
+    await d.locator('[data-new-code]').click();
+    await d.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await d.getByText(/Closes in (2:00|1:59)/).waitFor();
+  }, '&telemetry=on&lan=expiring'],
+  ['settings-lan-new-code-waits', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await newCodeWaits(card);
+    await scrollTo(card);
+  }, '&lan=pairing'],
+  ['settings-lan-new-code', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await newCodeRenews(card);
+    await scrollTo(card);
+  }, '&lan=expiring'],
+  ['settings-lan-expired', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.locator('[data-pairing-expired="expired"]').waitFor();
+    if (await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).count()) throw new Error('a dead QR under Code expired');
+    await scrollTo(card);
+  }, '&lan=expired'],
+  ['settings-lan-expired-closed', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.locator('[data-pairing-expired]').getByRole('button', { name: 'Close' }).click();
+    await card.locator('[data-pairing-expired]').waitFor({ state: 'detached' });
+    await scrollTo(card);
+  }, '&lan=expired'],
   ['settings-rail-lan', 'settings', async (p) => {
     await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor();
   }, '&telemetry=on&lan=on'],
@@ -446,6 +550,7 @@ const shots = [
   const browser = await chromium.launch({ headless: true });
   const errors = [];
   const overflow = [];
+  const prepFailed = [];
   const sizes = process.env.SIZES ? process.env.SIZES.split(",").map((s) => s.split("x").map(Number)) : [[1280, 800], [1200, 780], [1024, 700]];
   for (const [w, h] of sizes) {
     for (const theme of ['dark', 'light']) {
@@ -471,7 +576,8 @@ const shots = [
         try {
           await prep(page);
         } catch (e) {
-          errors.push(`${tag}: prep failed: ${e.message.split('\n')[0]}`);
+          // A shot whose prep step threw shows the wrong state: the run fails (named below).
+          prepFailed.push(`${tag}: prep failed: ${e.message.split('\n')[0]}`);
         }
         await page.waitForTimeout(350);
         // Horizontal overflow of the page or main column (responsive check).
@@ -489,6 +595,10 @@ const shots = [
   await browser.close();
   console.log(errors.length ? errors.join('\n') : 'no page errors');
   console.log(overflow.length ? 'overflow:\n' + overflow.join('\n') : 'no horizontal overflow');
+  if (prepFailed.length) {
+    console.error(`${prepFailed.length} shot(s) failed their prep step:\n${prepFailed.join('\n')}`);
+    process.exitCode = 1;
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);

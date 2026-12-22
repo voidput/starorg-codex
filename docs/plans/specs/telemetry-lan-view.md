@@ -87,15 +87,17 @@ quits (`TelemetryHost::shutdown`). A port in use is an error, never another port
 | Route | Who | What |
 |---|---|---|
 | `GET /` and the paired page's files | anyone on the LAN | `remote.html` and the exact files of its entry in Vite's `remote-manifest.json` (`lan/assets.rs`): no prefix route, no path joining, the window's own chunks are not served |
-| `POST /api/pair`, `/api/pair/wait` | a device during the pairing window | constant `403 {"error":"pairing_refused"}` for every refusal |
+| `POST /api/pair`, `/api/pair/wait` | a device during the pairing window | `403 {"error":"pairing_refused","reason":R}` (see "Pairing refusals"), `409 {"reason":"busy"}` |
 | `POST /api/session/challenge` | anyone on the LAN | a one-time challenge for that address |
 | `POST /api/session` | a paired device | opens a session; `401` only for a wrong key or unknown device, `409 {"error":"challenge_stale"}` for a used, expired or foreign challenge |
 | `GET /api/events` | signed | the window's telemetry events through `remote_event`, at most 5 frames a second, a comment line every second |
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
 
 Anything else is `404`. Every refused signed request is `401 {"error":"unauthorized"}`; 10
-failed proofs or MACs a minute from one address give `429` with `Retry-After: 60` for 60 s
-(a failure while blocked does not end the block early). What the guard or the body rules refuse
+failed proofs or MACs a minute from one address give `429 {"reason":"rate_limited",
+"retry_after":N}` with `Retry-After: N` (the seconds left of the 60 s block; a failure while
+blocked does not end the block early; one Activity line when a block starts). A guard refusal is
+`403 {"reason":"not_allowed_origin","detail":<rule>}`. What the guard or the body rules refuse
 (cross-site, wrong `Origin` or `Host`, wrong content type, no or too long a body) is not counted:
 any web page open on a paired phone can send those.
 
@@ -114,13 +116,80 @@ any web page open on a paired phone can send those.
   3. the PC asks "<name> asks to pair, check number NNNN" with Accept / Decline;
   4. device polls `POST /api/pair/wait {request, proof = HMAC(P, "wait|request")}` (the request
      id travels in plain HTTP; without `P` a poll gets the `403`); on Accept it gets
-     `{device, wrap, tag}` once:
+     `{device, wrap, tag}`:
      `wrap = K_d XOR HMAC(P, "wrap|nonce|server_nonce|device")`, `tag = HMAC(K_d, "tag|device")`.
+     The answer is not taken by the first poll: it is served to every poll with the wait proof
+     for 2 minutes (`pairing::DECISION_KEPT`), or until the accepted device opens its first
+     session, because the request id and the wait proof both travel in plain HTTP and a replayed
+     poll must not take the answer from the device. A replay learns nothing from it: the pad is
+     an HMAC under `P` and the tag is keyed with `K_d`. Only its first serve tells the PC's
+     panel; served again to an address that already had it (a replay, or a lost reply: the
+     device stops polling once answered) it counts toward that address's request limit
+     (`pairing::Served`), so replays during those 2 minutes end in `429`.
 - Keys: one master secret `M` (32 bytes from the OS random source) in the keyring
   (`tokens::Slot::LanMaster`, an owner-only file without a keyring);
   `K_d = HMAC(M, "codex-lan/v1/device|" + id)`, never stored on the PC. The device list is
   `lan-devices.json` in the config folder, owner-only: id, name, times, `allow_actions`,
   `paired_by`. No secret and no address at rest.
+
+### Pairing refusals
+
+Added 2026-12-21 after the first real-phone test showed one sentence for every refusal. The
+reason `R` a refused step carries, and the page's sentence for it (`lib/remote/view.ts`
+`pairFailText`; a client-side exception shows its name only, never the code):
+
+- `no_window`: no window open and the proof fits none that ended lately (cancelled, the drawer
+  closed, the app restarted). Counted as a failure.
+- Every refusal but `busy` counts toward the address's request limit (10 a minute, then `429`),
+  a replay of a captured `/api/pair` or `/api/pair/wait` body after its window ended too; only
+  a wrong proof in an open window counts toward closing that window. A stale phone stops after
+  its first answer, so it still hears `expired` or `locked`.
+- `bad_code`: a wrong proof while a window is open (a mistyped code, another window's link);
+  `bad_request` for a malformed body. Both counted, and they close the window as before.
+- `expired`, `locked`: only for a proof made with the code of one of the last 4 windows that
+  ended in the last 15 minutes (`pairing::Retired`): ran out, replaced by "New code" or used
+  (`expired`), closed after wrong codes (`locked`). It is no guess: it never closes a window
+  (it does count toward the request limit, above). A poll
+  (`/api/pair/wait`) of an ended window's request hears how it ended only with the request's
+  wait proof (`Retired` keeps the request's key); the request id alone (it travels in plain
+  HTTP) gets `no_window`, counted. A guesser hears `bad_code` or `no_window`, and `locked` only
+  from the one wrong try that closed the window; none of these says anything about the code.
+- The wrong code that closes the window (3 from one address, 5 in all) hears `locked`, counted;
+  later wrong tries, from that address too, hear `no_window` (true: none is open). The PC's
+  panel is told at once and says "Closed after too many wrong codes".
+- `busy`, `declined`: as before. Accept or Decline ends the window at once (no live QR after
+  it); the answer waits with the ended window for the device's polls (above), even after a New
+  code or a Cancel.
+- A device the PC accepted but whose pairing never finished on the device (its last poll
+  lost) is listed with "never connected" (no signed request from its page yet,
+  `last_seen_ms` null) and can be removed like any other.
+
+Every refused step writes an Activity line: the reason in words and the device's address class
+(`10.x`, `172.16-31.x`, `192.168.x`), never a code, secret or address; at most one line a minute
+per address class and reason (the next says how many were left out), and the same for the
+block line; at most 3 such lines per address class every 10 minutes, past which one summary
+line per address class and 10 minutes says how many were not listed; and at most 4 such lines
+in all (every class, their summaries included) every 10 minutes, past which one summary line per
+10 minutes says how many were not listed (`lan::LineLimit`). A peer on the LAN that keeps trying,
+even rotating through the address classes, gets at most 5 lines in 10 minutes (30 an hour), so
+it cannot push the owner's history (500 lines) out of Activity in less than 16 hours. The warning that a window closed after wrong codes is written every time, on a
+line of its own: it happens at most once per window, and windows open only from the PC.
+
+"New code" (`lan_pair_renew`) on the pairing panel (drawer and card) replaces the window in one
+step (new code, QR and countdown; the old code hears `expired` at once); refused while a device
+waits for Accept or Decline, checked and replaced under one lock (`Pairing::open_unless_waiting`,
+`lan_pair_begin` too). While a device waits, New code is `aria-disabled` (still focusable) with
+its reason shown and linked. `LanStatus.pair_ended` (`expired`, `locked`) says how the last
+window ended while none is open, until Cancel (the drawer closing, or the block's Close), a new
+window, LAN view off, or 15 minutes; the panel shows "Code expired" / "Closed after too many
+wrong codes" with New code instead of a dead QR (also when its own countdown reaches 0 first),
+as a status, and moves focus to its New code when it replaced the focused button.
+
+The page cleans the device name as the PC does (`cleanDeviceName`, as `devices::clean_name`):
+an emoji with a variation selector or joiner is no longer refused as `bad_request`.
+
+The paired page reads a QR link opened again in the same tab (`hashchange`, no reload): before,
+a tab left open from an earlier code kept that code and every new scan failed as a wrong code.
 
 ## Request signing
 
@@ -247,8 +316,23 @@ interpretation for the owner to weigh.
 3. **Done.** One `deliver_event` at every place the telemetry host hands an event to a window;
    projections with a canary test; served / not-served walk; the pump cannot press;
    `DisplayShell` extraction; remote transport; second Vite entry; `render-remote.cjs`.
-   Not done in stage 3: the background stream while only LAN view is on (`telemetry_lan_sync`
-   follows the switches, but the stream still runs only while a window or the bridge wants it).
+   Background stream (2026-12-21): while a paired device has its event stream open, LAN view
+   holds the live stream by the telemetry bridge's rule (`telemetry_bridge_sync`: Live
+   telemetry on, an offered channel with the telemetry line): started with the Live page
+   closed, kept when the page lets go, released 10 s after the last device's stream closed.
+   When it cannot start, the device's `telemetry_status` carries `lan_note` (`no_line`,
+   `start_failed`) and its Stopped standby says so; the page reads the status 1 s after its
+   stream comes up and every 5 s while it is up (`STATUS_POLL_MS`), so a note set after it
+   connected shows. A stream whose page sent no signed request for 90 s (`STREAM_IDLE`) is
+   dropped, so a phone gone without closing the connection does not hold the stream until the
+   OS gives up on the socket. A release whose 10 s grace outlived a newer open or close does
+   nothing (a phone that leaves, comes back and leaves keeps the stream a full grace after the
+   last leave), and `telemetry_bridge_sync` runs its passes one at a time without waiting
+   (`TelemetryHost::try_sync_gate`: a sync that finds a pass running leaves a flag and returns;
+   the running one makes another pass after its own), so a slow start never freezes the PC's
+   Stop or Settings and the last change still wins. The PC's card no longer promises that a device never starts the
+   stream: "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is
+   on and a paired device has its page open)".
    Review fixes (PR #115): one-time session challenges, the open never ends a streaming
    session, the page forgets its key only on `/api/session` `401`, guard refusals not counted,
    no early unblock, givers and the tracked contract out of every served byte, over-cap `503`s

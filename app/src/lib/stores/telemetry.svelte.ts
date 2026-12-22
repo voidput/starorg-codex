@@ -96,7 +96,9 @@ class TelemetryState {
     if (typeof window === 'undefined') return;
     const me = windowLabel(window.location.search);
     this.unlistenStatus ??= api.onTelemetryStatus((e) => {
-      if (e.from !== me) void this.load();
+      // `pc`: a paired device's periodic read (lib/remote/transport.ts): no toast for each
+      // failed one, the next read comes in a few seconds.
+      if (e.from !== me) void this.load(e.from === 'pc');
     });
   }
 
@@ -160,12 +162,13 @@ class TelemetryState {
     return s;
   }
 
-  async load(): Promise<TelemetryStatus | null> {
+  /** Read the status; `quiet`: no toast when it fails. */
+  async load(quiet = false): Promise<TelemetryStatus | null> {
     this.followOthers();
     try {
       return this.take(await telemetryApi.status());
     } catch (e) {
-      toast('error', 'Could not read the live telemetry state', toContractError(e).message);
+      if (!quiet) toast('error', 'Could not read the live telemetry state', toContractError(e).message);
       return null;
     }
   }

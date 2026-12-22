@@ -365,6 +365,7 @@ export const COMMANDS = [
   'lan_status',
   'lan_configure',
   'lan_pair_begin',
+  'lan_pair_renew',
   'lan_pair_qr',
   'lan_pair_cancel',
   'lan_pair_decide',

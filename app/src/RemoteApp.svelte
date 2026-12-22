@@ -14,7 +14,8 @@
    * - The PC dropped away: a banner says the page is trying again and the bar's link badge
    *   reads "Reconnecting", so the last frame is not taken for live data.
    * - Demo (`?backend=mock` only): `&link=lost` shows the banner, `&link=removed` the removed
-   *   screen.
+   *   screen, `&pair=refused&reason=<reason>&via=qr|code` a pairing refusal's sentence, and
+   *   `&note=no_line|start_failed` the PC's reason for not streaming (lib/contract/mock.ts).
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
@@ -24,7 +25,7 @@
   import { DISPLAY_PAGE_KEY, parsePage, type DisplayPage } from '@/lib/display';
   import { forgetPaired, loadPaired, savePaired, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport } from '@/lib/remote/transport';
-  import { remoteHero } from '@/lib/remote/view';
+  import { lanNoteOf, remoteHero } from '@/lib/remote/view';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
 
   telemetry.quietAlerts = true;
@@ -33,6 +34,9 @@
   const mock = params.get('backend') === 'mock';
   const demoPair = mock ? params.get('pair') : null;
   const demoLink = mock ? params.get('link') : null;
+  // `&pair=refused&reason=locked&via=code`: a refusal's sentence (renders only).
+  const demoReason = mock ? (params.get('reason') as import('@/lib/remote/view').PairReason | null) : null;
+  const demoVia = mock ? (params.get('via') === 'code' ? 'code' : params.get('via') === 'qr' ? 'qr' : null) : null;
   const base = window.location.origin;
   const storage = (() => {
     try {
@@ -42,9 +46,18 @@
     }
   })();
 
-  // The QR's secret: read once, then taken out of the address bar (and so out of history).
-  const secret = secretFromHash(window.location.hash);
-  if (secret) history.replaceState(null, '', window.location.pathname + window.location.search);
+  // The QR's secret: read at load, then taken out of the address bar (and so out of history).
+  // A QR link opened again while this tab is open (a new code from the PC) reaches it as a
+  // fragment change, without a reload: read it then too, or the page pairs with the old code.
+  const firstSecret = secretFromHash(window.location.hash);
+  let secret = $state(firstSecret);
+  if (firstSecret) history.replaceState(null, '', window.location.pathname + window.location.search);
+  function onHash() {
+    const s = secretFromHash(window.location.hash);
+    if (!s) return;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    secret = s;
+  }
 
   let paired = $state<Paired | null>(mock ? (demoPair ? null : { device: '0011223344556677', key: '00'.repeat(32) }) : loadPaired(storage));
   let ready = $state(false);
@@ -113,11 +126,13 @@
   /** No context menu on a long press: nothing here offers one. */
   const noMenu = (e: Event) => e.preventDefault();
   onMount(() => {
+    window.addEventListener('hashchange', onHash);
     if (paired) void connect(paired);
     document.addEventListener('contextmenu', noMenu);
   });
   onDestroy(() => {
     if (typeof document !== 'undefined') document.removeEventListener('contextmenu', noMenu);
+    if (typeof window !== 'undefined') window.removeEventListener('hashchange', onHash);
   });
 </script>
 
@@ -138,9 +153,9 @@
       </div>
     </div>
   {:else if !paired}
-    <RemotePair {base} {secret} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} />
+    <RemotePair {base} {secret} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} {demoReason} {demoVia} />
   {:else if ready}
-    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} hero={remoteHero} where="on the PC" />
+    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" />
   {:else}
     <p class="text-muted-foreground p-4 text-[15px]" role="status">Connecting to your PC…</p>
   {/if}

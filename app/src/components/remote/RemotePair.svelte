@@ -9,14 +9,27 @@
    *    compares it with the number on the PC and presses Accept there.
    * 3. The PC hands over this device's key, wrapped; the page keeps it in this browser only.
    *
-   * Nothing here is sent before the player presses Pair; a refusal says only that pairing did
-   * not work (the PC answers every refusal the same way).
+   * Nothing here is sent before the player presses Pair. A refusal says why, as the PC said it
+   * (expired or replaced, no window, wrong code, busy, declined, too many tries, ...; see
+   * lib/remote/view.ts `pairFailText`), and an exception on the page names only its kind
+   * (network, or something this browser lacks): never the code.
+   * - A new QR link opened in this tab while it is still open (`secret` changes without a
+   *   reload): the old error goes and the new code is used.
    */
   import Link from '@lucide/svelte/icons/link';
   import { onDestroy, untrack } from 'svelte';
   import { checkNumber, newNonce, pairKey, proof, unwrapKey, waitProof, type Paired, type Via } from '@/lib/remote/protocol';
+  import { PairFailure, cleanDeviceName, pairFailText, pairFailureOf, pairRefusal, type PairReason } from '@/lib/remote/view';
 
-  let { base, secret, onpaired, demo = null }: { base: string; secret: string | null; onpaired: (p: Paired) => void; demo?: 'waiting' | 'refused' | null } = $props();
+  /** `demo`, `demoReason`, `demoVia`: the browser mock's demo states (renders only). */
+  let {
+    base,
+    secret,
+    onpaired,
+    demo = null,
+    demoReason = null,
+    demoVia = null,
+  }: { base: string; secret: string | null; onpaired: (p: Paired) => void; demo?: 'waiting' | 'refused' | null; demoReason?: PairReason | null; demoVia?: Via | null } = $props();
 
   // A plain default name: the player can change it, and the PC shows it.
   let name = $state(/iPad|Tablet/i.test(globalThis.navigator?.userAgent ?? '') ? 'Tablet' : 'Phone');
@@ -25,7 +38,7 @@
   const shown = untrack(() => demo);
   let step = $state<'start' | 'working' | 'waiting' | 'done'>(shown === 'waiting' ? 'waiting' : 'start');
   let check = $state(shown === 'waiting' ? '0427' : '');
-  let error = $state<string | null>(shown === 'refused' ? 'Pairing did not work. Ask for a new code on the PC and try again.' : null);
+  let error = $state<string | null>(shown === 'refused' ? untrack(() => pairFailText(new PairFailure(demoReason ?? 'expired', { retryAfter: 42 }), demoVia ?? 'qr')) : null);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   onDestroy(() => {
@@ -34,7 +47,19 @@
   });
 
   const via = $derived<Via>(secret ? 'qr' : 'code');
-  const cleanName = $derived(name.trim().slice(0, 32));
+  // A new link (a new code) arrived in this open tab: the last attempt's error no longer applies.
+  let lastSecret = untrack(() => secret);
+  $effect(() => {
+    const s = secret;
+    if (s === lastSecret) return;
+    lastSecret = s;
+    untrack(() => {
+      if (step === 'start') error = null;
+    });
+  });
+  // As the PC stores it (format characters such as emoji joiners dropped): a name the PC would
+  // change is refused there as a malformed request.
+  const cleanName = $derived(cleanDeviceName(name));
 
   async function post(path: string, body: unknown): Promise<Response> {
     return fetch(`${base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -56,7 +81,7 @@
     const nonce = newNonce();
     try {
       const r = await post('/api/pair', { nonce, name: cleanName, via, proof: proof(p, nonce, cleanName) });
-      if (!r.ok) throw new Error(r.status === 409 ? 'busy' : 'refused');
+      if (!r.ok) throw await pairRefusal(r);
       const v = (await r.json()) as { request: string; server_nonce: string };
       check = checkNumber(p, nonce, v.server_nonce);
       step = 'waiting';
@@ -64,14 +89,16 @@
         if (stopped) return;
         try {
           const w = await post('/api/pair/wait', { request: v.request, proof: waitProof(p, v.request) });
-          if (!w.ok) throw new Error('refused');
+          if (!w.ok) throw await pairRefusal(w);
           const s = (await w.json()) as { state: string; device?: string; wrap?: string; tag?: string };
           if (s.state === 'waiting') {
             timer = setTimeout(() => void poll(), 1000);
             return;
           }
           const kd = s.state === 'accepted' && s.device && s.wrap && s.tag ? unwrapKey(p, nonce, v.server_nonce, s.device, s.wrap, s.tag) : null;
-          if (!kd || !s.device) throw new Error(s.state === 'declined' ? 'declined' : 'refused');
+          if (s.state === 'declined') throw new PairFailure('declined');
+          // An answer whose key does not check out: not from the PC this code came from.
+          if (!kd || !s.device) throw new PairFailure('bad_code');
           step = 'done';
           onpaired({ device: s.device, key: Array.from(kd, (b) => b.toString(16).padStart(2, '0')).join('') });
         } catch (err) {
@@ -86,13 +113,7 @@
 
   function fail(err: unknown) {
     step = 'start';
-    const m = err instanceof Error ? err.message : '';
-    error =
-      m === 'declined'
-        ? 'The PC declined this device.'
-        : m === 'busy'
-          ? 'Another device is pairing now. Wait for it, then try again.'
-          : 'Pairing did not work. Ask for a new code on the PC and try again.';
+    error = pairFailText(pairFailureOf(err), via);
   }
 </script>
 

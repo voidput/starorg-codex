@@ -20,6 +20,7 @@
   import { lan } from '@/lib/stores/lan.svelte';
   import { telePanels } from '@/lib/stores/telePanels.svelte';
   import { lanAddressLabel, lanAddressText } from '@/lib/lanAddress';
+  import { deviceState } from '@/lib/lanView';
 
   let { drawer = false }: { drawer?: boolean } = $props();
 
@@ -72,8 +73,9 @@
     {#if s.devices.length}
       <ul class="grid gap-1 text-[13px]">
         {#each s.devices as d (d.id)}
+          {@const dState = deviceState(d)}
           <li class="flex items-center gap-2">
-            <span>{d.name}</span>{#if d.connected}<ToneBadge tone="success" label="connected" />{/if}
+            <span>{d.name}</span>{#if dState === 'connected'}<ToneBadge tone="success" label="connected" />{:else if dState === 'never'}<span class="text-muted-foreground text-[12px]">never connected</span>{/if}
             <button type="button" class="ml-auto h-8 rounded-md border px-3" onclick={() => void lan.remove(d.id)}>Remove</button>
           </li>
         {/each}

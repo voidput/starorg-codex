@@ -900,7 +900,8 @@ test('the Live screen releases the stream on close and the store follows the oth
   assert.match(screen, /onDestroy\(\(\) => void telemetry\.release\(\)\)/);
   assert.doesNotMatch(screen, /onDestroy\(\(\) => void telemetry\.stop\(\)\)/);
   const store = readFileSync(new URL('../src/lib/stores/telemetry.svelte.ts', import.meta.url), 'utf8');
-  assert.match(store, /onTelemetryStatus\(\(e\) => \{\s*if \(e\.from !== me\) void this\.load\(\);/);
+  // (`pc`: a paired device's periodic read, quiet.)
+  assert.match(store, /onTelemetryStatus\(\(e\) => \{[^}]*if \(e\.from !== me\) void this\.load\(e\.from === 'pc'\);/);
   // The display window takes alerts quiet: no toast or list, a sound only when it is the one that plays.
   assert.match(store, /if \(e\.alerts\?\.length\) telemetryAlerts\.take\(e\.alerts, this\.quietAlerts\)/);
 });

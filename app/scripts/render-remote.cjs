@@ -1,8 +1,12 @@
 // Headless renders and touch checks of LAN view's paired page (remote.html; docs/plans/specs/
 // telemetry-lan-view.md) against `vite preview` on the in-browser mock (`?backend=mock`: paired
 // already, no PC): phones and tablets, upright and lying down, every state in dark and light,
-// with touch on: the pages, "off", the stopped standby, the reconnect banner, "Removed on the
-// PC" and the pairing screen. Never opens a socket to a PC.
+// with touch on: the pages, "off", the stopped standby (and the PC's two reasons for not
+// streaming, `&note=`), the reconnect banner, "Removed on the PC" and the pairing screen (and
+// refusals, `&pair=refused&reason=..&via=..`). A behaviour pass checks that a QR link opened
+// again in the open tab (a fragment change) is read: the address bar loses the fragment and the
+// next Pair is signed with the new code. Never opens a socket to a PC (pairing requests are
+// answered by the script).
 //
 //   npm run build && npx vite preview --host 127.0.0.1 --port 4317
 //   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] node scripts/render-remote.cjs [filter]
@@ -33,11 +37,17 @@ const STATES = [
   { id: 'session', q: '&telemetry=missions', page: 'session' },
   { id: 'off', q: '' },
   { id: 'stopped', q: '&telemetry=missions&stream=stopped' },
+  { id: 'stopped-no-line', q: '&telemetry=missions&stream=stopped&note=no_line', text: /not set up for live telemetry yet/ },
+  { id: 'stopped-start-failed', q: '&telemetry=missions&stream=stopped&note=start_failed', text: /could not start reading the game/ },
   { id: 'reconnecting', q: '&telemetry=missions&link=lost' },
   { id: 'removed', q: '&telemetry=missions&link=removed', removed: true },
   { id: 'pair', q: '&pair=1', pairing: true },
   { id: 'pair-waiting', q: '&pair=waiting', pairing: true },
   { id: 'pair-refused', q: '&pair=refused', pairing: true },
+  { id: 'pair-refused-locked-code', q: '&pair=refused&reason=locked&via=code', pairing: true, text: /Too many wrong codes/ },
+  { id: 'pair-refused-bad-request-qr', q: '&pair=refused&reason=bad_request&via=qr', pairing: true, text: /plain letters and digits/ },
+  { id: 'pair-refused-no-window-code', q: '&pair=refused&reason=no_window&via=code', pairing: true, text: /closed after wrong codes/ },
+  { id: 'pair-refused-rate-limited', q: '&pair=refused&reason=rate_limited&via=code', pairing: true, text: /Wait 42 s/ },
 ];
 
 const failures = [];
@@ -134,12 +144,15 @@ const smallestText = () => {
           if (/>\s*Start\s*</.test(html)) fail(tag, 'a Start button on the paired page');
           if (/USER\.cfg|Setup steps|Open Settings/.test(html)) fail(tag, "the PC's setup steps on the paired page");
         }
-        if (s.id === 'stopped' && !/Start it on the PC/.test(await page.content())) fail(tag, 'the stopped standby does not point to the PC');
+        // The PC starts the stream by itself for a device (LAN view holds it); if it stays
+        // stopped, the standby points to the Live telemetry page on the PC.
+        if (s.id === 'stopped' && !/starts it by itself[^<]*open Live telemetry on the PC/.test(await page.content())) fail(tag, 'the stopped standby does not point to the PC');
         if (s.id === 'reconnecting') {
           const html = await page.content();
           if (!/Trying again/.test(html) || !/Reconnecting/.test(html)) fail(tag, 'no reconnect banner and badge');
         }
         if (s.id === 'removed' && !/Removed on the PC/.test(await page.content())) fail(tag, 'no "Removed on the PC" screen');
+        if (s.text && !s.text.test(await page.content())) fail(tag, `missing ${s.text}`);
         await page.close();
       }
       await ctx.close();
@@ -165,6 +178,45 @@ const smallestText = () => {
       return ev.defaultPrevented;
     });
     if (!prevented) fail('behaviour', 'the context menu is not prevented');
+    await ctx.close();
+  }
+
+  // Behaviour: a QR link opened again in this tab (a new code from the PC) reaches it as a
+  // fragment change; the page reads it, drops the fragment and pairs with it. Fake secrets only.
+  if (wanted('behaviour')) {
+    const crypto = require('crypto');
+    const A = 'AAAAAAAAAAAAAAAAAAAAAA';
+    const B = 'BBBBBBBBBBBBBBBBBBBBBA';
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+    const page = await ctx.newPage();
+    const sent = [];
+    await page.route('**/api/pair', async (route) => {
+      sent.push(JSON.parse(route.request().postData() || '{}'));
+      await route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'pairing_refused', reason: 'expired' }) });
+    });
+    const proofFor = (secret, b) => crypto.createHmac('sha256', Buffer.from(secret, 'base64url')).update(`pair|${b.nonce}|${b.name}`).digest('hex');
+    // Typed-code mode first (no fragment), then a QR link arrives.
+    await page.goto(`${BASE}remote.html?backend=mock&pair=1`);
+    await page.getByText('Pairing code from the PC').waitFor();
+    await page.evaluate((a) => (location.hash = `#q=${a}`), A);
+    await page.getByText('The code came with the link you opened.').waitFor();
+    if (new URL(page.url()).hash) fail('behaviour', 'the fragment stays in the address bar');
+    await page.getByRole('button', { name: 'Pair' }).tap();
+    await page.getByRole('alert').waitFor();
+    if (sent.length !== 1 || sent[0].via !== 'qr' || sent[0].proof !== proofFor(A, sent[0])) fail('behaviour', 'the first link was not used');
+    // A newer QR link while the refusal shows: the error goes, the next Pair uses it.
+    await page.evaluate((b) => (location.hash = `#q=${b}`), B);
+    await page.getByRole('alert').waitFor({ state: 'detached' });
+    if (new URL(page.url()).hash) fail('behaviour', 'the second fragment stays in the address bar');
+    await page.getByRole('button', { name: 'Pair' }).tap();
+    await page.getByRole('alert').waitFor();
+    if (sent.length !== 2 || sent[1].proof !== proofFor(B, sent[1])) fail('behaviour', 'the new link was not used');
+    if (sent[1].proof === proofFor(A, sent[1])) fail('behaviour', 'paired with the old code');
+    // A name with an emoji is sent as the PC stores it (no variation selector or joiner).
+    await page.getByRole('textbox', { name: 'Name of this device' }).fill('Phone \u2764\ufe0f');
+    await page.getByRole('button', { name: 'Pair' }).tap();
+    await page.waitForTimeout(400);
+    if (sent.length !== 3 || sent[2].name !== 'Phone \u2764') fail('behaviour', `the name was sent uncleaned: ${JSON.stringify(sent[2]?.name)}`);
     await ctx.close();
   }
 

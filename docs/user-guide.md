@@ -1409,6 +1409,36 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
   side drawer with the QR code, the code to type, the time left and the device's 4-digit check
   to accept; with LAN view off it offers **Turn on LAN view** first. While LAN view is on, the
   privacy lines say paired devices on your network can view the live data.
+  - **New code** (in the drawer and on the LAN view card) replaces the open code with a fresh
+    one in one step: a new QR code and code to type, and the 2-minute countdown from the start.
+    The old code stops working at once; a device that still shows it is told it was replaced.
+    It waits while a device asks to pair: Accept or Decline that device first (the button says
+    why it is not available). Accept and Decline close the pairing window at once.
+  - When the 2 minutes run out, the QR code is replaced by **Code expired** with **New code**;
+    when three wrong codes from one device (or five in all) close the window, it says **Closed
+    after too many wrong codes**. **Close** (or closing the drawer) puts it away.
+  - What the phone says when pairing fails, and what to do: the code **ran out or was
+    replaced** (press New code on the PC, then scan or type the new one); **no pairing code is
+    open** (press Pair a device on the PC); the code **does not match** (scan the QR code again,
+    or check the typed code); **another device is pairing** (wait until the PC has answered it);
+    **declined** (start again with Pair a device); **too many wrong codes** (New code on the PC);
+    **too many tries from this device** (wait the seconds it shows); **the PC did not accept
+    this request** (use plain letters and digits in the device name); **could not reach the PC**
+    (same network, LAN view on). A QR link opened again in a tab that is still open (a new
+    code) is used at once, without a reload. Each refused try is noted in Activity with the
+    reason and the device's address range, never the code (at most one line a minute per
+    reason and range, at most 3 per range and 4 in all every 10 minutes, with a count of the
+    rest). A device
+    listed as **never connected** was accepted on the PC but has not opened its page since
+    (its pairing may not have finished): remove it and pair it again if it does not show up.
+  - **The phone keeps the live data running.** While Live telemetry is on and a paired device
+    has its page open, the PC reads the game by itself, even with the Live telemetry page
+    closed, and keeps reading when you press Stop there while a device watches. It stops 10
+    seconds after the last device's page closes (or goes quiet for 90 seconds, such as a phone
+    that left the Wi-Fi). When the PC cannot read the game for the phone, the phone's Stopped
+    page says why: the game is not set up for live telemetry yet (finish the setup in Settings
+    -> Live telemetry), or the PC could not start reading it (open Live telemetry on the PC to
+    see why). Turn Live telemetry off and nothing runs for any device.
 - **Display window**: the telemetry display window ([below](#telemetry-display-second-screen)):
   open or close it, the **Monitor** it opens on (centred there at its last size; **Where the
   desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**

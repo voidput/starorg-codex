@@ -764,7 +764,25 @@ pub struct TelemetryHost {
     farm_inputs: Arc<Mutex<FarmInputs>>,
     /// The typed passphrase and what worked per channel (memory only).
     dial: DialState,
+    /// Held while `TelemetryBackend::telemetry_bridge_sync` runs a pass: two passes (a setting
+    /// changed, LAN view's device stream opening or its release) never interleave, so the one
+    /// that decides last also acts last. Never waited for: a sync that finds it held leaves
+    /// [`Self::sync_pending`] set and returns at once (a slow start, such as reading the game
+    /// data for a schema, never freezes the PC's Stop or Settings); the holder, after letting
+    /// go of it, looks at [`Self::sync_pending`] again and runs another pass if it is set
+    /// ([`Self::release_sync_gate`]).
+    sync_gate: Arc<Mutex<()>>,
+    /// A sync was asked for since the last pass began.
+    sync_pending: Arc<AtomicBool>,
+    /// Tests: run once just before the sync gate is let go (the window in which a sync that
+    /// finds the gate held must still be acted on).
+    #[cfg(test)]
+    sync_release_hook: Arc<Mutex<Option<SyncHook>>>,
 }
+
+/// Tests: see `TelemetryHost::sync_release_hook`.
+#[cfg(test)]
+type SyncHook = Box<dyn FnOnce() + Send>;
 
 impl Default for TelemetryHost {
     /// No recordings folder: recordings stay in memory (the mock backend, tests).
@@ -1044,6 +1062,10 @@ impl TelemetryHost {
             lan,
             farm_inputs: Arc::default(),
             dial: DialState::default(),
+            sync_gate: Arc::default(),
+            sync_pending: Arc::default(),
+            #[cfg(test)]
+            sync_release_hook: Arc::default(),
         }
     }
 
@@ -1096,6 +1118,46 @@ impl TelemetryHost {
     /// LAN view's host (shared: a clone drives the same one).
     pub fn lan(&self) -> &crate::lan::LanHost {
         &self.lan
+    }
+
+    /// Ask for a pass of the background stream's sync (see `sync_gate`).
+    pub fn sync_wanted(&self) {
+        self.sync_pending.store(true, Ordering::SeqCst);
+    }
+
+    /// The sync gate if it is free, never waiting (see `sync_gate`), and whether a pass is
+    /// still wanted (taken: the holder runs it). `None` while another sync holds it: that one
+    /// runs the pass asked for (it checks again once it lets go, [`Self::release_sync_gate`]).
+    pub fn try_sync_gate(&self) -> Option<(MutexGuard<'_, ()>, bool)> {
+        let g = match self.sync_gate.try_lock() {
+            Ok(g) => g,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        };
+        let wanted = self.sync_pending.swap(false, Ordering::SeqCst);
+        Some((g, wanted))
+    }
+
+    /// Let go of the sync gate, then say whether a sync was asked for meanwhile (the caller
+    /// then tries the gate again). A sync that found the gate held set the flag before its
+    /// try, so before this release: either the flag is still set here, or a later holder took
+    /// it and runs that pass. Either way the last request is acted on.
+    pub fn release_sync_gate(&self, gate: MutexGuard<'_, ()>) -> bool {
+        #[cfg(test)]
+        {
+            let hook = lock(&self.sync_release_hook).take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        drop(gate);
+        self.sync_pending.load(Ordering::SeqCst)
+    }
+
+    /// Tests: run `hook` once, the next time a sync is about to let go of its gate.
+    #[cfg(test)]
+    pub fn on_sync_release(&self, hook: impl FnOnce() + Send + 'static) {
+        *lock(&self.sync_release_hook) = Some(Box::new(hook));
     }
 
     /// Swap LAN view's host (tests: an available one on loopback); its tap replaces the old.

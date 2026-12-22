@@ -301,6 +301,7 @@ interface Samples {
   lan_status_port_in_use: T.LanStatus;
   lan_status_not_private: T.LanStatus;
   lan_status_manual: T.LanStatus;
+  lan_status_pair_expired: T.LanStatus;
   lan_event_request: T.LanEvent;
   lan_pair_qr: T.LanPairQr;
   lan_pair_qr_closed: T.LanPairQr | null;

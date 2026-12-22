@@ -44,7 +44,7 @@
       untrack(() => {
         wantPair = false;
         const st = lan.status;
-        if (st?.pairing || st?.request) void lan.cancelPairing();
+        if (st?.pairing || st?.request || st?.pair_ended) void lan.cancelPairing();
       });
     }
     wasOpen = o;
@@ -55,7 +55,7 @@
     if (!telePanels.pairOpen) return;
     telePanels.pairOpen = false;
     const st = lan.status;
-    if (st?.pairing || st?.request) void lan.cancelPairing();
+    if (st?.pairing || st?.request || st?.pair_ended) void lan.cancelPairing();
   });
   const listening = $derived(s?.state === 'listening');
   $effect(() => {
@@ -95,7 +95,7 @@
         {#if s.error}<p class="text-warning text-[12px]">{s.error}</p>{/if}
       {:else}
         <PairingPanel />
-        {#if !s.pairing && !s.request}
+        {#if !s.pairing && !s.request && !s.pair_ended}
           <p>Open a pairing window: scan its QR code with the device's camera, or type its code on the device, then accept it here.</p>
           <Button class="w-fit" onclick={() => void lan.beginPairing()}>Show a pairing code</Button>
         {/if}

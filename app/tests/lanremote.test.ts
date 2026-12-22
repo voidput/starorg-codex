@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { hex, hmacSha256, utf8 } from '../src/lib/remote/hmac.ts';
 import { authorization, sessionKey } from '../src/lib/remote/protocol.ts';
-import { REMOTE_SERVED, createRemoteTransport, parseSse, unpairedTransport } from '../src/lib/remote/transport.ts';
-import { RECONNECT_MS, reconnectDelay, remoteHero } from '../src/lib/remote/view.ts';
+import { REMOTE_SERVED, STATUS_FIRST_MS, createRemoteTransport, parseSse, unpairedTransport } from '../src/lib/remote/transport.ts';
+import { LAN_NOTES, NAME_MAX, PairFailure, RECONNECT_MS, STOPPED_ON_DEVICE, cleanDeviceName, lanNoteOf, pairFailText, pairFailureOf, pairRefusal, reconnectDelay, remoteHero, type PairReason } from '../src/lib/remote/view.ts';
 import { passphraseHelp } from '../src/lib/telemetry.ts';
 
 const KD = new Uint8Array(32).fill(7);
@@ -16,7 +16,7 @@ const PAIRED = { device: '0011223344556677', key: hex(KD) };
 
 /** A stand-in PC: one-time challenges, the session MAC, each request's signature and counter.
  *  `refuseRequests`: every signed request gets 401 while sessions still open. */
-function pc(opts: { removed?: boolean; dropSessionOnce?: boolean; refuseRequests?: boolean } = {}) {
+function pc(opts: { removed?: boolean; dropSessionOnce?: boolean; refuseRequests?: boolean; openStream?: boolean } = {}) {
   const log: string[] = [];
   const challenges = new Set<string>();
   let issued = 0;
@@ -56,6 +56,16 @@ function pc(opts: { removed?: boolean; dropSessionOnce?: boolean; refuseRequests
     log.push(`${init.method} ${path} n=${n}`);
     if (path === '/api/events') {
       const text = 'event: telemetry\ndata: {"session":3,"status":null}\n\n: keep-alive\n\n';
+      if (opts.openStream) {
+        // A stream that stays open until the page aborts it.
+        const body = new ReadableStream({
+          start(c) {
+            c.enqueue(utf8(text));
+            init.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')));
+          },
+        });
+        return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      }
       return new Response(text, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     }
     return json(200, { ok: path });
@@ -126,6 +136,22 @@ test('the stream reports up and dropped for the reconnect banner', async () => {
   assert.deepEqual(link.slice(0, 2), [true, false]);
 });
 
+test('while the stream is up the page reads the status again (the PC sets lan_note after it opened)', async () => {
+  const s = pc({ openStream: true });
+  const t = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: PAIRED, onUnpaired: () => {}, fetch: s.fetch });
+  const reads: string[] = [];
+  const off = await t.onTelemetryStatus((e) => reads.push(e.from));
+  const stop = await t.onTelemetry(() => {});
+  await new Promise((r) => setTimeout(r, STATUS_FIRST_MS + 300));
+  assert.deepEqual(reads, ['pc'], 'one read soon after the stream came up');
+  stop();
+  off();
+  await new Promise((r) => setTimeout(r, 50));
+  // Not another window's label: the store reads (quietly) on it.
+  const store = readFileSync(new URL('../src/lib/stores/telemetry.svelte.ts', import.meta.url), 'utf8');
+  assert.match(store, /if \(e\.from !== me\) void this\.load\(e\.from === 'pc'\)/);
+});
+
 test('reconnect waits 1, 2, 5, then 10 s', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 9].map(reconnectDelay), [1000, 2000, 5000, 10_000, 10_000, 10_000]);
   assert.equal(RECONNECT_MS.length, 4);
@@ -134,7 +160,20 @@ test('reconnect waits 1, 2, 5, then 10 s', () => {
 test('the standby on a paired device has no Start, no Open Settings and none of the setup steps', () => {
   const steps = [{ id: 'line', label: 'USER.cfg line', state: 'problem', text: 'missing' }] as never;
   const stopped = remoteHero({ tone: 'muted', title: 'Stopped', detail: 'Not reading the game.', action: 'start', steps });
-  assert.deepEqual(stopped, { tone: 'muted', title: 'Stopped', detail: 'Not reading the game. Start it on the PC.', action: null, steps: [] });
+  assert.deepEqual(stopped, { tone: 'muted', title: 'Stopped', detail: STOPPED_ON_DEVICE, action: null, steps: [] });
+  // The PC said why it does not stream for the device.
+  const stoppedHero = { tone: 'muted', title: 'Stopped', detail: 'Not reading the game.', action: 'start', steps } as const;
+  assert.equal(remoteHero(stoppedHero, 'no_line')?.detail, LAN_NOTES.no_line);
+  assert.equal(remoteHero(stoppedHero, 'start_failed')?.detail, LAN_NOTES.start_failed);
+  assert.equal(remoteHero(stoppedHero, 'unknown')?.detail, STOPPED_ON_DEVICE);
+  assert.equal(lanNoteOf({ lan_note: 'no_line' }), 'no_line');
+  assert.equal(lanNoteOf({ lan_note: null }), null);
+  assert.equal(lanNoteOf(null), null);
+  assert.ok(!STOPPED_ON_DEVICE.includes('Start it on the PC'));
+  // No setup step or file name of the PC's on the paired page (render-remote.cjs checks it too).
+  for (const t of Object.values(LAN_NOTES)) assert.doesNotMatch(t, /USER\.cfg|Setup steps|Open Settings/, t);
+  // Another standby with a Start button keeps its own words.
+  assert.equal(remoteHero({ tone: 'destructive', title: 'Cannot read this build', detail: 'No schema.', action: 'start', steps }, 'no_line')?.detail, 'No schema. Start it on the PC.');
   assert.equal(remoteHero({ tone: 'warning', title: 'Off', detail: '', action: 'settings', steps: [] })?.detail, 'Change it in Settings on the PC.');
   const waiting = { tone: 'info', title: 'Waiting', detail: 'For the game.', action: null, steps: [] } as const;
   assert.deepEqual(remoteHero({ ...waiting, steps: [] }), waiting);
@@ -167,4 +206,86 @@ test('the served list matches the PC and never holds a game action', () => {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /trigger|ActionsPanel/, f);
   }
+});
+
+test('a refused pairing step says why: one sentence per reason, never the code', async () => {
+  const res = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+    new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  const reasons = ['expired', 'no_window', 'bad_code', 'locked', 'bad_request', 'not_allowed_origin'] as const;
+  const seen = new Set<string>();
+  for (const r of reasons) {
+    const f = await pairRefusal(res(403, { error: 'pairing_refused', reason: r }));
+    assert.equal(f.reason, r);
+    for (const via of ['qr', 'code'] as const) seen.add(pairFailText(f, via));
+  }
+  assert.equal((await pairRefusal(res(409, { error: 'pairing_busy', reason: 'busy' }))).reason, 'busy');
+  const limited = await pairRefusal(res(429, { error: 'too_many_failures', reason: 'rate_limited', retry_after: 42 }, { 'Retry-After': '42' }));
+  assert.equal(limited.reason, 'rate_limited');
+  assert.match(pairFailText(limited, 'qr'), /Wait 42 s/);
+  // An older PC (no reason): by status.
+  assert.equal((await pairRefusal(res(409, { error: 'pairing_busy' }))).reason, 'busy');
+  assert.equal((await pairRefusal(res(415, 'Content-Type must be application/json'))).reason, 'bad_request');
+  const odd = await pairRefusal(res(500, { error: 'internal' }));
+  assert.equal(odd.reason, 'status');
+  assert.match(pairFailText(odd, 'qr'), /answered 500/);
+  // Distinct sentences, none the old catch-all.
+  assert.ok(seen.size >= reasons.length + 3, 'qr and code differ for expired, bad_code and bad_request');
+  for (const t of seen) assert.ok(!t.startsWith('Pairing did not work. Ask'), t);
+  assert.match(pairFailText(new PairFailure('declined'), 'qr'), /^The PC declined this device\. To try again, press Pair a device on the PC/);
+});
+
+test('every refusal sentence says what to do next, in the PC\'s words, in both ways of pairing', () => {
+  const all: PairReason[] = ['expired', 'no_window', 'bad_code', 'busy', 'declined', 'locked', 'rate_limited', 'bad_request', 'not_allowed_origin', 'network', 'browser', 'status'];
+  for (const r of all) {
+    for (const via of ['qr', 'code'] as const) {
+      const t = pairFailText(new PairFailure(r, { status: 500 }), via);
+      assert.match(t, /\b(Press|Scan|scan|type|Type|Wait|Check|Open|Try|Use)\b/, `${r}/${via}: ${t}`);
+      // The PC's button is "New code"; the old wording is gone.
+      assert.doesNotMatch(t, /Show a new code|Ask for a new code|Reload this page/, `${r}/${via}`);
+    }
+  }
+  // After a time-out the PC shows "Code expired" and New code, not a code to type.
+  assert.match(pairFailText(new PairFailure('expired'), 'code'), /Press New code on the PC, then type the code it shows/);
+  // Reloading drops a QR link's secret: bad_request never says reload, and differs by way.
+  assert.match(pairFailText(new PairFailure('bad_request'), 'qr'), /scan the QR code on the PC again/);
+  assert.match(pairFailText(new PairFailure('bad_request'), 'code'), /type the code again/);
+  // Wrong codes may have closed the window: no_window says that too.
+  assert.match(pairFailText(new PairFailure('no_window'), 'code'), /closed after wrong codes/);
+});
+
+test('the device name is cleaned as the PC cleans it: emoji joiners and variation selectors dropped, whole characters', () => {
+  assert.equal(cleanDeviceName('  Pixel\u00a07  '), 'Pixel 7');
+  assert.equal(cleanDeviceName('Phone \u2764\ufe0f'), 'Phone \u2764');
+  assert.equal(cleanDeviceName('\u{1F468}\u200d\u{1F469} tab'), '\u{1F468}\u{1F469} tab');
+  assert.equal(cleanDeviceName('a\u0007b\u202ec'), 'abc');
+  assert.equal(cleanDeviceName('\u200b\ufe0f'), '', 'nothing visible left');
+  // 32 characters, never half a surrogate pair.
+  const long = '\u{1F600}'.repeat(40);
+  const c = cleanDeviceName(long);
+  assert.equal([...c].length, NAME_MAX);
+  assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(c), 'no lone high surrogate');
+  const pair = readFileSync(new URL('../src/components/remote/RemotePair.svelte', import.meta.url), 'utf8');
+  assert.match(pair, /const cleanName = \$derived\(cleanDeviceName\(name\)\)/);
+});
+
+test('a client-side failure names only the kind of exception', () => {
+  const net = pairFailureOf(new TypeError('Failed to fetch secret-ABCD-2345'));
+  assert.equal(net.reason, 'network');
+  assert.equal(net.errorName, 'TypeError');
+  const t = pairFailText(net, 'code');
+  assert.match(t, /Could not reach the PC/);
+  assert.ok(!t.includes('ABCD') && !t.includes('Failed to fetch') && !t.includes('TypeError'), t);
+  const other = pairFailureOf(new ReferenceError('crypto is not defined'));
+  assert.equal(other.reason, 'browser');
+  assert.doesNotMatch(pairFailText(other, 'qr'), /ReferenceError|crypto/);
+  assert.equal(pairFailureOf('x').reason, 'browser');
+});
+
+test('a QR link opened again in the open tab is read (fragment change, no reload)', () => {
+  const app = readFileSync(new URL('../src/RemoteApp.svelte', import.meta.url), 'utf8');
+  assert.match(app, /let secret = \$state\(firstSecret\)/);
+  assert.match(app, /addEventListener\('hashchange', onHash\)/);
+  assert.match(app, /removeEventListener\('hashchange', onHash\)/);
+  const pair = readFileSync(new URL('../src/components/remote/RemotePair.svelte', import.meta.url), 'utf8');
+  assert.match(pair, /error = pairFailText\(pairFailureOf\(err\), via\)/);
 });

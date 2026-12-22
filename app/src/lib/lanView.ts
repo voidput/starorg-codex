@@ -2,7 +2,7 @@
  * LAN view's words for the "Pair a device" drawer, the developer card and the privacy lines
  * (docs/plans/specs/telemetry-lan-view.md). Pure, so node can test it.
  */
-import type { LanDevice, LanStatus } from './contract/lan';
+import type { LanDevice, LanPairEnded, LanStatus } from './contract/lan';
 
 /**
  * Paired devices on the network can view the live data now: a build with LAN view, listening.
@@ -19,6 +19,28 @@ export function pairTimeLeft(expiresMs: number, nowMs: number): string | null {
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 }
 
+/**
+ * What the pairing panel says in place of a QR code that no longer works: the window ran out
+ * (the PC's `pair_ended`, or the panel's own countdown reached 0 first) or wrong codes closed it.
+ */
+export function pairEndedText(ended: LanPairEnded): string {
+  return ended === 'locked'
+    ? 'Closed after too many wrong codes. A device that still shows this code cannot pair with it.'
+    : 'Code expired. A device that still shows it cannot pair with it.';
+}
+
+/** The pairing panel's state: the ended block ("Code expired", "Closed after ...") or none. */
+export function pairEndedShown(status: Pick<LanStatus, 'pairing' | 'request' | 'pair_ended'> | null | undefined, ranOut: boolean): LanPairEnded | null {
+  if (!status) return null;
+  if (status.pairing) return ranOut ? 'expired' : null;
+  return status.request ? null : (status.pair_ended ?? null);
+}
+
+/** "New code" waits while a device asks to pair (Accept or Decline first). */
+export function newCodeBlocked(status: { request?: unknown } | null | undefined): boolean {
+  return !!status?.request;
+}
+
 /** "No device paired yet", "1 paired device (1 connected)", "3 paired devices". */
 export function pairedText(devices: readonly Pick<LanDevice, 'connected'>[] | null | undefined): string {
   const list = Array.isArray(devices) ? devices : [];
@@ -26,6 +48,16 @@ export function pairedText(devices: readonly Pick<LanDevice, 'connected'>[] | nu
   const on = list.filter((d) => d.connected).length;
   const head = `${list.length} paired device${list.length === 1 ? '' : 's'}`;
   return on ? `${head} (${on} connected)` : head;
+}
+
+/**
+ * A paired device's state on the PC's list: `connected` (its page streams now), `never` (paired
+ * on the PC, but no signed request from its page yet: pairing may not have finished on the
+ * device, so it can be removed and paired again), or null (it has connected before).
+ */
+export function deviceState(d: Pick<LanDevice, 'connected' | 'last_seen_ms'>): 'connected' | 'never' | null {
+  if (d.connected) return 'connected';
+  return d.last_seen_ms == null ? 'never' : null;
 }
 
 /** Why there is no pairing to offer yet, for a LAN view that is on but not listening. */

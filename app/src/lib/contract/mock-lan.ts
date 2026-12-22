@@ -11,6 +11,10 @@
  * it on listens with no window open, and "Pair a device" opens the sample's. All go through the
  * demo, so an open window always has its QR code, as in a real build. The demo's window closes
  * two minutes after it opens (the sample's own time is long past), so the countdown shows.
+ * Each window the demo opens has a code of its own, so "New code" shows a change.
+ * `&lan=expired`: listening, the last window ran out ("Code expired", New code).
+ * `&lan=expiring`: listening, a window with no device asking that runs out 3 s after the page
+ * loads (the panel's own countdown, then the PC's "expired").
  */
 import type * as T from './types';
 
@@ -29,6 +33,7 @@ const UNAVAILABLE: T.LanStatus = {
   devices: [],
   max_devices: 0,
   pairing: null,
+  pair_ended: null,
   request: null,
   streams: 0,
   never_served: [],
@@ -41,30 +46,52 @@ export interface LanDemo {
   qr: T.LanPairQr | null;
   /** The status to start from, when not `status` (`&lan=disabled`: turned off). */
   start?: T.LanStatus;
+  /** `&lan=expiring`: the first window runs out after this many ms, with no device asking. */
+  expiresInMs?: number;
 }
 
 /** `s` with LAN view turned off: nothing listens, no window, no request. */
 function turnedOff(s: T.LanStatus): T.LanStatus {
-  return { ...s, settings: { ...s.settings, enabled: false }, state: 'off', url: null, pairing: null, request: null, streams: 0 };
+  return { ...s, settings: { ...s.settings, enabled: false }, state: 'off', url: null, pairing: null, pair_ended: null, request: null, streams: 0 };
 }
 
 /** The mock's LAN view for the `lan` URL parameter: the sample to answer and the demo, if any. */
 export function lanMockFor(param: string | null, samples: { lan_status?: T.LanStatus; lan_status_unavailable?: T.LanStatus; lan_pair_qr?: T.LanPairQr | null }): { sample: T.LanStatus | undefined; demo: LanDemo | null } {
   const s = samples.lan_status;
-  const demo = (param === 'pairing' || param === 'on' || param === 'disabled') && s ? { status: s, qr: samples.lan_pair_qr ?? null, ...(param === 'disabled' ? { start: turnedOff(s) } : {}) } : null;
+  const start = (): Partial<LanDemo> => {
+    if (!s) return {};
+    if (param === 'disabled') return { start: turnedOff(s) };
+    if (param === 'expired') return { start: { ...s, pairing: null, request: null, pair_ended: 'expired' } };
+    if (param === 'expiring') return { start: { ...s, request: null }, expiresInMs: 3000 };
+    return {};
+  };
+  const demo = (param === 'pairing' || param === 'on' || param === 'disabled' || param === 'expired' || param === 'expiring') && s ? { status: s, qr: samples.lan_pair_qr ?? null, ...start() } : null;
   return { sample: demo ? samples.lan_status : samples.lan_status_unavailable, demo };
 }
 
 export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.ErrorCode, message: string) => never, demo?: LanDemo | null) {
   if (demo) {
-    // An open window closes two minutes from when it opened, as in a real build.
-    const fresh = (s: T.LanStatus): T.LanStatus => {
+    // An open window closes two minutes from when it opened, as in a real build; each one has
+    // a code of its own (fake, fixed: renders stay the same from run to run).
+    const CODES = ['2345-6789', 'K7PX-3QRM', 'W9ZD-4TNF'];
+    let opened = 0;
+    const fresh = (s: T.LanStatus, ms = 120_000): T.LanStatus => {
       const c = structuredClone(s);
-      if (c.pairing) c.pairing.expires_ms = Date.now() + 120_000;
+      if (c.pairing) {
+        const i = opened++ % CODES.length;
+        c.pairing.expires_ms = Date.now() + ms;
+        c.pairing.code = CODES[i]!;
+        if (i > 0) c.pairing.url = c.pairing.url.replace(/.$/, String.fromCharCode(65 + i));
+        c.pair_ended = null;
+      }
       return c;
     };
-    let st = fresh(demo.start ?? demo.status);
-    const now = (): T.LanStatus => structuredClone(st);
+    let st = fresh(demo.start ?? demo.status, demo.expiresInMs);
+    // The PC's side of a window running out: gone, and said so.
+    const now = (): T.LanStatus => {
+      if (st.pairing && !st.request && Date.now() >= st.pairing.expires_ms) st = { ...st, pairing: null, pair_ended: 'expired' };
+      return structuredClone(st);
+    };
     return {
       handlers: {
         lan_status: now,
@@ -77,13 +104,19 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
           st = { ...fresh(demo.status), settings: st.settings };
           return now();
         },
+        lan_pair_renew: () => {
+          if (st.request) fail('invalid', 'A device is waiting to pair: accept or decline it first.');
+          // A fresh window: no device has asked in it yet.
+          st = { ...fresh(demo.status), settings: st.settings, request: null };
+          return now();
+        },
         lan_pair_qr: () => (st.pairing ? structuredClone(demo.qr) : null),
         lan_pair_cancel: () => {
-          st = { ...st, pairing: null, request: null };
+          st = { ...st, pairing: null, pair_ended: null, request: null };
           return now();
         },
         lan_pair_decide: () => {
-          st = { ...st, pairing: null, request: null };
+          st = { ...st, pairing: null, pair_ended: null, request: null };
           return now();
         },
         lan_device_update: () => now(),
@@ -99,6 +132,7 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
       lan_status: () => status(),
       lan_configure: refuse,
       lan_pair_begin: refuse,
+      lan_pair_renew: refuse,
       lan_pair_qr: () => null,
       lan_pair_cancel: () => status(),
       lan_pair_decide: refuse,

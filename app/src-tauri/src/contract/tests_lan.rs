@@ -39,6 +39,7 @@ fn listening() -> LanStatus {
             code: "2345-6789".into(),
             expires_ms: 1_700_000_120_000,
         }),
+        pair_ended: None,
         request: Some(LanPairRequest {
             request: "00112233445566778899aabb".into(),
             name: "Test phone".into(),
@@ -107,6 +108,15 @@ pub(super) fn lan_samples() -> Vec<(&'static str, Value)> {
                 },
                 address_source: LanAddressSource::Manual,
                 pairing: None,
+                request: None,
+                ..l.clone()
+            }),
+        ),
+        (
+            "lan_status_pair_expired",
+            json!(LanStatus {
+                pairing: None,
+                pair_ended: Some("expired".into()),
                 request: None,
                 ..l.clone()
             }),

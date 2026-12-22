@@ -238,7 +238,22 @@ pub fn run() {
             {
                 use tauri::Emitter;
                 let lan = b.telemetry_host().lan();
-                lan.attach_backend(weak);
+                lan.attach_backend(weak.clone());
+                // A paired device's event stream holds the live stream as the telemetry
+                // bridge does (started with the Live page closed, released with the last one).
+                let hold = weak.clone();
+                lan.set_on_hold(std::sync::Arc::new(move || {
+                    if let Some(b) = hold.upgrade() {
+                        let _ = b.telemetry_bridge_sync();
+                    }
+                }));
+                // A refused pairing attempt: one Activity line (no code, no address).
+                let act = std::sync::Arc::downgrade(&b);
+                lan.set_activity(std::sync::Arc::new(move |line: &str, warn: bool| {
+                    if let Some(b) = act.upgrade() {
+                        b.lan_activity(line, warn);
+                    }
+                }));
                 lan.set_assets(std::sync::Arc::new(crate::lan::assets::TauriAssets(
                     app.handle().clone(),
                 )));
