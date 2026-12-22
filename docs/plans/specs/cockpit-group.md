@@ -1,0 +1,135 @@
+---
+title: Cockpit group in the sidebar
+tags: [docs, plans, specs]
+status: active
+updated: 2026-12-21
+---
+
+# Cockpit group in the sidebar
+
+Owner ask (2026-12-21, a screenshot of the sidebar's CUSTOMIZE / GAME / DEV / APP groups with
+Live telemetry under GAME): a new sidebar group **Cockpit** between Game and Dev, with four
+pages: Live telemetry (out of Game, keeps the Exp badge, keeps Now and Actions), Missions &
+stats (the Missions, Session, Stats and Recordings tabs move there, same components, no state
+copies, the remembered tab migrated), Sharing (Bridge, Relay, LAN view with pairing and QR, and
+a placeholder line for an OBS overlay) and Display window (open and configure the telemetry
+display window: monitor, Windowed / Borderless / Fullscreen, what it shows).
+
+User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#the-cockpit-group-in-the-sidebar).
+
+## Sidebar
+
+- `app/src/lib/nav.ts`: `COCKPIT_GROUP` (label `Cockpit`) with `telemetry` (Live telemetry,
+  badge Experimental), `tele-missions`, `tele-sharing`, `tele-display`; no Alt keys.
+  `navGroups(dev, telemetry)` puts it after Game and before Dev, only while Live telemetry is
+  on (the same gate the Live telemetry item had). `isCockpitScreen`, `isTelemetryScreen`.
+- `App.svelte`: a Cockpit page while Live telemetry is off routes to Home (after the status is
+  read, as before). Live telemetry and Missions & stats are ONE `{#if}` branch mounting ONE
+  `TelemetryScreen` with `page="live" | "missions"`: moving between them keeps the screen, its
+  stream, its view state (`createTelemetryView`) and the badges' "seen" marks.
+- `Sidebar.svelte`: icons Gauge, ClipboardList, Share2, MonitorUp (the rail shows them; each
+  button's name and title come from the label as for every item). Each group's list carries
+  the group's name (`aria-label`) for screen readers, which the rail otherwise only shows as a
+  line. The palette (Ctrl+K) lists the pages from `navGroups` as before.
+
+## Tabs and the remembered tab
+
+- `lib/telemetry.ts`: `PAGE_TABS` (`live`: now, actions; `missions`: missions, events,
+  stats, recordings), `pageOfTab`, `tabsOf`, `parsePageTab`, `stepTab(tab, dir, tabs)`,
+  `PAGE_SCREEN`, `PAGE_TABS_LABEL`. Ids, labels, badges, sections and "Not active" rows are
+  unchanged (`TELEMETRY_TABS`, `SECTION_TAB`, `rowsForTab`, `tabBadges`).
+- Keys: Live keeps `starorg.telemetry.tab`; Missions & stats has
+  `starorg.telemetry.missions.tab`. Migration (`readPageTabs` / `loadPageTabs`, run on every
+  read, writes only when it moves something): a Live value naming a moved tab sets Live to
+  `now` and Missions & stats to that tab, unless Missions & stats already remembers one.
+- `TelemetryTabs.svelte` takes `page`: renders only that page's tabs; Left/Right/Home/End wrap
+  within them; the tablist's name is "Live telemetry sections" or "Missions and stats
+  sections".
+- `showTab(t)` in `TelemetryScreen`: a tab of the other page selects it and goes to that page
+  (`app.go`; the navigation moves focus to `<main>`): the glance bar's **Open cockpit** from
+  Missions & stats, the cockpit's **Open Stats** from Live telemetry.
+
+## Ownership: one owner per setting
+
+| Setting | Owner (where it is saved from) | Also shown on | How |
+|---|---|---|---|
+| Connection, Data and recording, Alerts and sounds | Settings > Live telemetry | Quick settings drawer (some) | unchanged |
+| Bridge | `BridgeSection` over `lib/stores/bridge` | Settings > Live telemetry and Cockpit > Sharing | the same component, the same store |
+| LAN view (incl. pairing, QR) | `LanDevSection` and the "Pair a device" drawer (`PairDrawer`), both over `lib/stores/lan` | Settings > Live telemetry, Cockpit > Sharing, the Live page's and Sharing's "Pair a device" drawer | one store (reads Rust every 2 s while shown), one `PairingPanel` for the window and the accept prompt |
+| Relay | `RelaySection` over `lib/stores/relay` | the Live page's Relay settings drawer and Cockpit > Sharing | the same component, the same store; Settings' "Open relay settings" now opens Sharing |
+| Display window mode | `DisplayModeSetting` (Rust + `starorg.telemetry.display.frame`) | Settings > Live telemetry and Cockpit > Display window | the same component (`label` prop: "Window mode" on the page) |
+| Display window monitor, fullscreen at open | Cockpit > Display window only | Settings links there | `starorg.telemetry.display.window` (the display's own saved geometry) |
+| Display window page | the display's own tabs and Cockpit > Display window | | `starorg.telemetry.display.page`; the open display follows the `storage` event and says what it shows now under `starorg.telemetry.display.shown` (following included) |
+| Display open / closed | `lib/stores/displayWin.svelte.ts` | Live page button and Display window page | one store, refcounted follow of `telemetry_display_status` and the `telemetry-display` event |
+
+Nothing is copied into page-local state: every page reads the store or the saved key and
+writes through the same call. Settings keeps all its sections, so search (`SETTINGS_INDEX`)
+and `app.settingsSection` deep links land where they did.
+
+## Deep links that keep working
+
+- `app.go('telemetry')` (relay join dialog: still opens the Relay drawer on Live telemetry;
+  `?screen=telemetry` renders) and the new `?screen=tele-missions|tele-sharing|tele-display`.
+- `settingsSection` ids (`telemetry`, `telemetry-alerts`, `telemetry-bridge`, `lan-view`,
+  `tele-relay`, `tele-display-mode`, ...), and the quick settings' **All telemetry settings**.
+
+## Display window page (`DisplayWindowScreen.svelte`)
+
+- New command `telemetry_display_monitors` -> `DisplayMonitors { monitors: [{ name, x, y,
+  width, height, scale, primary }], can_place }` (display.rs `monitor_list`, `monitors_now`;
+  `can_place` false under Wayland). Mock: MOCK-MAIN 2560x1440 and MOCK-EDGE 2560x720 below it.
+- Monitor pick (`chooseMonitor` in displayWindow.ts, `placeOnMonitor` in display.ts): the saved
+  size (or 1920x540), no larger than the monitor, centred on it in physical px, `monitor` set
+  to its name; Rust's `sanitize` keeps a position only on a current monitor, so a monitor that
+  is gone falls back to centred. **Where the desktop puts it** clears position and monitor. The
+  frame is written down first (`openFrame`) so a saved size never turns a first-ever display
+  borderless. Locked while the window is open (it saves its own geometry as it moves) and
+  under Wayland.
+- **Fullscreen when it opens** sets the saved `fullscreen` flag (Rust honours it only on a
+  uniquely named monitor and off Wayland, as before).
+- **Page it shows** writes `starorg.telemetry.display.page` (`writePage`: cleared first when it
+  already holds that page, so the `storage` event still fires after following moved the
+  display without saving); DisplayApp's `storage` listener switches an open display. While the
+  display is open the control shows what it shows now (`starorg.telemetry.display.shown`,
+  written by the display, following included), closed the page it opens on; both keys are read
+  again on every `storage` event (`pageShownOf`).
+
+## Sharing page (`SharingScreen.svelte`)
+
+Bridge, Relay (if `relay.available`), LAN view (if `lan.available`), then the line "OBS
+overlay: planned for a later release" (no feature). An intro says they are the same settings
+as Settings > Live telemetry, with a link there.
+
+**Pair a device** (if `lan.available`): a button at the top of Sharing and in the Live telemetry
+strip opens a side drawer like the quick settings and relay drawers (one drawer at a time):
+the QR code, the 8-character code and the link, the time left, Cancel, a device's request
+with its 4-digit check (Accept / Decline), how many devices are paired and a link to the LAN
+view settings. With LAN view off it first offers **Turn on LAN view** (the saved address,
+automatic unless one was typed); once it listens a window opens. Closing the drawer closes the
+window. On Sharing the LAN view card's own Pair button opens the same drawer.
+
+**Privacy lines while LAN view listens.** The Live page's note (`liveNote`), the Settings rail
+and tree summary (`telemetrySummary`), Online and privacy's line, Settings > Live telemetry's
+intro and the Game.log lines of what a device is served (the Events panel, "Read Game.log
+events", Missions, Shard history: `gamelogNote`; People are withheld from devices and keep
+"Nothing leaves this PC") say paired devices on your network can view the live data, never "Nothing
+leaves this PC".
+
+## Tests and renders
+
+- `app/tests/nav.test.ts`: group order with and without dev / telemetry, no Alt keys, labels,
+  badge, deep-link ids.
+- `app/tests/cockpit.test.ts`: page tabs, wrapping, parse, migration (pure and on a fake
+  storage), monitor label / `monitorOf` / `placeOnMonitor`, and source checks that Sharing and
+  Display window embed the same components and the open state goes through the store.
+- `display.rs`: `the_monitor_list_marks_the_primary_by_place_and_mends_bad_scales`. (Tauri's
+  mock runtime has no monitors, so the command itself is covered by the command-list test.)
+- Renders (`app/scripts/render-screens.cjs '^cockpit'`, `SIZES=1280x800,1000x700`): Live
+  telemetry expanded and collapsed sidebar, Missions & stats (Missions, Stats), Sharing (top
+  and LAN pairing), Display window; light and dark.
+
+## Not verified
+
+- The `storage` event reaching the display window in the packaged app (WebView2, WebKitGTK):
+  checked in the browser preview only.
+- Monitor placement on a real multi-monitor desk (X11 and Windows).

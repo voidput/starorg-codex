@@ -52,6 +52,72 @@ export interface TelemetryMockData {
   usage?: L.TelemetryUsage;
   /** An away state for the Now tab (AWAY_DEMO_STATES). */
   awayDemo?: AwayDemo | null;
+  /** A game context to show instead of the sample's pilot seat, or a walk through them (CONTEXT_DEMO_STATES). */
+  contextDemo?: ContextDemo | null;
+  /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
+  maker?: string;
+  /** `&feed=stale`: the live stream stops sending frames after this many seconds, link still up (the frame goes stale). */
+  freezeAfterS?: number | null;
+}
+
+/**
+ * `?context=<state>` in the browser preview, for "Follow what I'm doing" (lib/follow.ts): one
+ * context held (`foot`, `ship`, `ground` a ground vehicle, `quantum` traveling, `mining` and
+ * `salvage` an operator mode), or `walk` through them all, `CONTEXT_WALK_S` seconds each.
+ */
+export const CONTEXT_DEMO_STATES = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage', 'walk'] as const;
+export type ContextDemo = (typeof CONTEXT_DEMO_STATES)[number];
+export type ContextStep = Exclude<ContextDemo, 'walk'>;
+/** The walk's order and how long each context holds (longer than following's 10 s wait). */
+export const CONTEXT_WALK: readonly ContextStep[] = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage'];
+export const CONTEXT_WALK_S = 15;
+
+/** The context a demo shows `t` seconds into the stream, and since when (seconds into it). */
+export function contextStepAt(demo: ContextDemo, t: number): { step: ContextStep; from: number } {
+  if (demo !== 'walk') return { step: demo, from: 0 };
+  const i = Math.max(0, Math.floor(t / CONTEXT_WALK_S));
+  return { step: CONTEXT_WALK[i % CONTEXT_WALK.length]!, from: i * CONTEXT_WALK_S };
+}
+
+/**
+ * A synthetic frame turned into one context: on foot it has no vehicle; in a seat the vehicle's
+ * type, the quantum drive (traveling for `quantum`, else idle) and the operator mode are set. The
+ * snapshot is read again from the raw frame. Returns the context the stream would commit.
+ */
+export function applyContextDemo(f: L.TelemetryFrame, step: ContextStep, since: number | null): L.TelemetryContext {
+  const raw = f.raw as Obj;
+  if (step === 'foot') {
+    delete raw.vehicle;
+    put(raw, 'actor.state.operator_mode', 'ACTOR_OPERATOR_MODE_INACTIVE');
+    f.snapshot = snapshotFromRaw(raw);
+    return { mode: 'onfoot', vehicle_type: null, ship: null, master: null, since };
+  }
+  const vs = 'vehicle.state';
+  const ground = step === 'ground';
+  put(raw, `${vs}.type`, ground ? 'VEHICLE_TYPE_GROUND' : 'VEHICLE_TYPE_SPACESHIP');
+  const q = `${vs}.quantum_travel`;
+  const qt = at(raw, q);
+  if (qt && typeof qt === 'object' && !Array.isArray(qt)) {
+    delete qt.destination;
+    delete qt.eta_seconds;
+    delete qt.remaining_distance_m;
+  }
+  if (step === 'quantum') {
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_TRAVELING');
+    put(raw, `${q}.spool_ratio`, 1);
+    put(raw, `${q}.calibration_ratio`, 1);
+    put(raw, `${q}.destination`, { id: 'MockStation', display_name: 'Mock Station' });
+    put(raw, `${q}.eta_seconds`, 12);
+    put(raw, `${q}.remaining_distance_m`, 144_000_000);
+  } else {
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_IDLE');
+    put(raw, `${q}.spool_ratio`, 0);
+    put(raw, `${q}.calibration_ratio`, 0);
+  }
+  const op = step === 'mining' ? 'MINING' : step === 'salvage' ? 'SALVAGE' : step === 'quantum' ? 'QUANTUM_NAVIGATION' : 'FLIGHT';
+  put(raw, 'actor.state.operator_mode', `ACTOR_OPERATOR_MODE_${op}`);
+  f.snapshot = snapshotFromRaw(raw);
+  return { mode: 'pilot', vehicle_type: ground ? 'ground' : 'ship', ship: f.snapshot.ship?.class_name ?? null, master: null, since };
 }
 
 /** `?away=<state>` in the browser preview: `menu` and `loading` (frames with that game state and no ship), `closed` (no frames and a Game.log quiet for 20 minutes), `arena` (an Arena Commander match: the `arena` missions state). */
@@ -136,6 +202,8 @@ export interface TelemetryHandlers {
   telemetry_display_open: H<{ req: L.DisplayOpenRequest }, L.DisplayStatus>;
   telemetry_display_close: H<Record<string, never>, L.DisplayStatus>;
   telemetry_display_status: H<Record<string, never>, L.DisplayStatus>;
+  telemetry_display_mode: H<{ req: L.DisplayModeRequest }, L.DisplayStatus>;
+  telemetry_display_monitors: H<Record<string, never>, L.DisplayMonitors>;
   telemetry_actions: H<Record<string, never>, L.TelemetryActions>;
   telemetry_trigger: H<{ req: L.TelemetryTriggerRequest }, L.TelemetryTriggerResult>;
   telemetry_history: H<{ req: L.TelemetryHistoryRequest }, L.TelemetryHistory>;
@@ -439,6 +507,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const listeners = new Set<(e: L.TelemetryEvent) => void>();
   const displayListeners = new Set<(e: L.DisplayStatus) => void>();
   let display: { closed: boolean; close(): void; focus(): void } | null = null;
+  /** The popup's mode as asked (a browser popup has no frame to change). */
+  let displayMode: L.DisplayMode = 'windowed';
   const template = (data.frame.frame?.raw ?? {}) as Obj;
   const base = data.status;
   let settings: L.TelemetrySettings = clone(base.settings);
@@ -446,6 +516,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const lines = new Map<string, { telemetry: boolean; triggers: boolean; displayinfo: boolean }>();
   let session = 0;
   let streaming: T.ChannelRef | null = null;
+  /** When the current stream began (the context demo's clock). */
+  let streamT0: number | null = null;
   let link: L.LinkStatus = { state: 'disabled' };
   let stopTimer: (() => void) | null = null;
   const st: MockState = { lights: true, gear: false, shields: true };
@@ -552,6 +624,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const portIsChoice = (p: number) => p >= 1024 && ![2942, 2943, 2944, 2945, 50051].includes(p);
   const key = (r: T.ChannelRef) => `${r.install}/${r.channel.toUpperCase()}`;
   const emit = (e: L.TelemetryEvent) => {
+    if (data.maker !== undefined) e = { ...e, maker: data.maker };
     for (const l of listeners) l(e);
   };
   const cfgLine = (on: boolean, line: string): L.TelemetryCfgLine => ({ line, state: on ? 'set' : 'missing', value: null });
@@ -849,7 +922,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return { status: status(), telemetry_line: tl, triggers_line: gl, displayinfo_line: dl, warnings: [] };
     },
     telemetry_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Advanced -> Experimental first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Live telemetry first.');
       offered(req);
       begin(`live ${req.install}/${req.channel}`);
       session++;
@@ -857,6 +930,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       streaming = clone(req);
       link = { state: 'connecting' };
       const t0 = Date.now();
+      streamT0 = t0;
       let seq = 0;
       let started = false;
       engine.reset();
@@ -873,6 +947,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           return;
         }
         if (data.awayDemo === 'closed') return;
+        if (data.freezeAfterS != null && Date.now() - t0 > data.freezeAfterS * 1000) return;
         seq += 2;
         const t = (Date.now() - t0) / 1000;
         const f = mockFrame(template, seq, t, st);
@@ -884,6 +959,9 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           put(f.raw, 'game.state', data.awayDemo === 'menu' ? 'GAME_STATE_FRONT_END' : 'GAME_STATE_LOADING');
           f.snapshot = snapshotFromRaw(f.raw);
           if (context) context = { mode: data.awayDemo, vehicle_type: null, ship: null, master: null, since: Math.round(t0 / 1000) - 300 };
+        } else if (data.contextDemo) {
+          const { step, from } = contextStepAt(data.contextDemo, t);
+          context = applyContextDemo(f, step, Math.round(t0 / 1000 + from));
         }
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
@@ -905,20 +983,37 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     telemetry_display_open: ({ req }) => {
       if (display && !display.closed) {
         display.focus();
-        return { open: true };
+        return { open: true, mode: displayMode };
       }
       display = ctx.openDisplay?.(req) ?? null;
       const open = !!display;
-      for (const l of displayListeners) l({ open });
-      return { open };
+      displayMode = req.frame ?? (req.width !== null || req.height !== null ? 'borderless' : 'windowed');
+      const st: L.DisplayStatus = { open, mode: open ? displayMode : null };
+      for (const l of displayListeners) l(st);
+      return st;
     },
     telemetry_display_close: () => {
       display?.close();
       display = null;
-      for (const l of displayListeners) l({ open: false });
-      return { open: false };
+      for (const l of displayListeners) l({ open: false, mode: null });
+      return { open: false, mode: null };
     },
-    telemetry_display_status: () => ({ open: !!display && !display.closed }),
+    telemetry_display_status: () => (display && !display.closed ? { open: true, mode: displayMode } : { open: false, mode: null }),
+    telemetry_display_mode: ({ req }) => {
+      if (!display || display.closed) return { open: false, mode: null };
+      displayMode = req.mode;
+      const st: L.DisplayStatus = { open: true, mode: displayMode };
+      for (const l of displayListeners) l(st);
+      return st;
+    },
+    // A desk with a main screen and a touch panel below it (the names display.rs tests use).
+    telemetry_display_monitors: () => ({
+      monitors: [
+        { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
+        { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false },
+      ],
+      can_place: true,
+    }),
     telemetry_actions: () => ({ ...clone(data.actions), triggers_active: triggersOn(), source: streaming ? 'mock' : 'none', actions: streaming ? clone(data.actions.actions) : [] }),
     telemetry_trigger: ({ req }) => {
       const refuse = (reason: L.RefusalReason, message: string): L.TelemetryTriggerResult => ({ action: req.action, outcome: null, refused: { reason, message }, error: null });
@@ -1005,7 +1100,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return recordingsView();
     },
     telemetry_replay_start: ({ req }) => {
-      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Advanced -> Experimental first.');
+      if (!settings.enabled) ctx.fail('invalid', 'Turn on Live telemetry under Settings -> Live telemetry first.');
       if (recording?.name === req.name) recording = null;
       const rec = recordings.find((r) => r.name === req.name) ?? ctx.fail('invalid', `No recording ${req.name}`);
       startReplay(rec);
@@ -1047,7 +1142,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       return alertView();
     },
     telemetry_alert_test: ({ req }) => {
-      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings -> Advanced -> Experimental first.');
+      if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings -> Live telemetry -> Alerts and sounds first.');
       if (req.rule.startsWith('event:')) {
         const e = (data.alerts.event_sounds ?? []).find((x) => `event:${x.kind}` === req.rule) ?? ctx.fail('not-found', `No Game.log event ${req.rule.slice(6)}`);
         return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, sound_only: true }, alertSettings);
@@ -1142,10 +1237,27 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     },
     telemetry_control_states: () => {
       const base = data.controlStates;
+      const LIVE: Record<string, [keyof MockState, string, string]> = { lights: ['lights', 'ON', 'OFF'], gear: ['gear', 'DOWN', 'UP'], power_shields: ['shields', 'ON', 'OFF'] };
+      const pressed = (c: L.TelemetryControlState): L.TelemetryControlState => {
+        const l = LIVE[c.group];
+        if (!l || c.on === null) return c;
+        const on = st[l[0]];
+        // The sample tells an off-action (lit while off) from a toggle or on-action (lit while on).
+        const offAction = c.lit !== c.on;
+        const lit = offAction ? !on : on;
+        const caution = c.group === 'gear' ? on : c.group === 'power_shields' ? !on : false;
+        return { ...c, on, text: on ? l[1] : l[2], lit, caution, tone: caution ? 'caution' : lit ? 'lit' : 'muted' };
+      };
       if (!base) return { controls: [], groups: [], frame_age_s: null, stale: true, caps_known: false };
       // A replay's frame never goes stale while it runs (paused or ended too): age 0, as the host.
       if (replay !== null) return { ...clone(base), frame_age_s: 0, stale: false };
-      if (streaming !== null) return { ...clone(base), frame_age_s: 0.4, stale: false };
+      // Lights, gear and shields follow the mock's own presses (TOGGLES), so a press shows its
+      // state change and the buttons learn both labels; the rest stays the sample's.
+      // On foot (the context demo): the ship's switches read NO SHIP, as the game says them.
+      const onFoot = !!data.contextDemo && streamT0 !== null && contextStepAt(data.contextDemo, (Date.now() - streamT0) / 1000).step === 'foot';
+      const noShip = (c: L.TelemetryControlState): L.TelemetryControlState =>
+        c.group === 'operator' || c.group === 'operator_guns' ? c : { ...c, text: 'NO SHIP', tone: 'na', on: null, lit: false, caution: false, available: false, reason: 'no ship' };
+      if (streaming !== null) return { ...clone(base), controls: base.controls.map(pressed).map((c) => (onFoot ? noShip(c) : c)), frame_age_s: 0.4, stale: false };
       const noData = (c: L.TelemetryControlState): L.TelemetryControlState => ({
         ...c, text: 'NO DATA', tone: 'na', on: null, lit: false, caution: false, available: false, reason: 'no data',
       });

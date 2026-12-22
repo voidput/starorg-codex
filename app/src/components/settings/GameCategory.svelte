@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Settings > Game: Install (game folder, channels, default channel, "Show older channels", run
-   * setup again, re-scan), Launch hooks and Game data (prebuilt datasets).
+   * Settings > Game: Install (game folder, channels, default channel, "Always apply automatically
+   * when needed", "Show older channels", run setup again, re-scan), Launch hooks and Game data
+   * (prebuilt datasets).
    */
   import Wand from '@lucide/svelte/icons/wand-sparkles';
   import FolderSearch from '@lucide/svelte/icons/folder-search';
@@ -82,6 +83,19 @@
       {:else}
         <p class="text-muted-foreground">No game install chosen yet. Run setup to pick one.</p>
       {/if}
+      <SwitchRow
+        id="set-auto-apply"
+        label="Always apply automatically when needed"
+        hint="When a channel needs a re-apply (a game update, changed settings), apply it once the game is closed: when the game closes, when the app starts and after a game update. Only while StarOrg Codex runs (in the tray too)."
+        checked={s.auto_apply ?? false}
+        onchange={(v) => patchSettings((x) => (x.auto_apply = v))}
+      >
+        {#snippet details()}
+          <p>Off by default. It is the same apply as the button: the same checks, a backup first, the progress at the top and a line in Activity ("Applied automatically (game closed)").</p>
+          <p>Never while the game runs, never over another tool's text file, and once per game build and set of changes while the app runs: an apply that fails is not tried again until something changes or the app starts again. One stopped by a safety check (the launcher installing, a launch hook holding the channel) is tried again at the next game close, app start or game update. Apply, Remove or Restore by hand any time; they win over a waiting automatic apply.</p>
+          <p>Without it, click Apply while the game runs to apply once when it closes.</p>
+        {/snippet}
+      </SwitchRow>
       <SwitchRow
         id="set-older-channels"
         label="Show older channels"

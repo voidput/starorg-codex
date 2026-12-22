@@ -15,6 +15,8 @@
   import Gamepad from '@lucide/svelte/icons/gamepad-2';
   import FolderSearch from '@lucide/svelte/icons/folder-search';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import AlarmClock from '@lucide/svelte/icons/alarm-clock';
+  import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
   import { Button } from '@/components/ui/button';
   import type { BoxAction, BoxButton, HomeBox } from '@/lib/home';
   import { cn } from '@/lib/utils';
@@ -39,7 +41,7 @@
     'build-error': TriangleAlert,
     ok: CircleCheck,
   } as const;
-  const BTN_ICON: Record<BoxAction, typeof Rocket> = { apply: RotateCw, replace: Replace, setup: Wand, backups: Archive, refresh: RefreshCw, 'find-game': Wand };
+  const BTN_ICON: Record<BoxAction, typeof Rocket> = { apply: RotateCw, replace: Replace, setup: Wand, backups: Archive, refresh: RefreshCw, 'find-game': Wand, queue: AlarmClock, unqueue: AlarmClockOff };
   const TONE = {
     ok: { box: 'border-border bg-muted/45', icon: 'text-success' },
     warn: { box: 'border-warning/35 bg-warning/[0.07]', icon: 'text-warning' },

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_LABEL, DISPLAY_PAGES, isDisplayWindow, joinStep, orientationOf, pageAt, parseGeometry, parsePage, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -107,12 +107,15 @@ test('the display root: touch rules, keys, no context menu, quiet alerts', () =>
   assert.match(src, /-webkit-touch-callout: none;/);
   assert.match(src, /e\.key === 'F11'/);
   assert.match(src, /e\.key === 'Escape' && fullscreen/);
+  // F11 into fullscreen and back to the frame it had; Esc back to that frame.
+  assert.match(src, /pickMode\(fullscreen \? frame : 'fullscreen'\)/);
   assert.match(src, /telemetry\.quietAlerts = true/);
   assert.match(src, /autoStart: false/);
   assert.match(src, /onDestroy\([\s\S]*void telemetry\.release\(\)/);
-  // No Stop of its own: the cockpit's Start (startFresh, shown while the stream does not read)
-  // is the one control that restarts the stream, as in the main window.
-  assert.doesNotMatch(src, /telemetry\.stop\(/);
+  // The bar's Start / Stop telemetry (owner ask 2026-12-21): Stop only through the toggle (for
+  // both windows), Start is the cockpit's own (startFresh); only where the cockpit may start.
+  assert.equal(src.match(/telemetry\.stop\(/g)?.length, 1);
+  assert.match(src, /if \(toggle\.kind === 'stop'\) void telemetry\.stop\(\);\s*else void v\.startFresh\(\);/);
   assert.match(src, /onstart=\{\(\) => void v\.startFresh\(\)\}/);
   // It takes the stream's events from the start (a replay the main window plays), and joins by joinStep.
   assert.match(src, /onMount\([\s\S]*telemetry\.follow\(\);/);
@@ -137,10 +140,24 @@ test('the bar and pages: labelled controls, tabs pattern, swipe strip', () => {
   assert.match(bar, /role="tablist"/);
   assert.match(bar, /aria-selected=\{page === p\}/);
   assert.match(bar, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/);
-  assert.match(bar, /Exit fullscreen/);
-  assert.match(bar, /<X class="size-5" aria-hidden="true" \/> Close/);
+  // The mode: one button naming it, opening a radio group of three labelled buttons, Left and Right pick.
+  // A disclosure, not a menu (no aria-haspopup for a radio group); opening focuses the checked
+  // choice; focus leaving it for another control closes it.
+  assert.doesNotMatch(bar, /aria-haspopup/);
+  assert.match(bar, /id="td-mode"\s+type="button"\s+aria-expanded=\{menu\}/);
+  assert.match(bar, /querySelector<HTMLButtonElement>\('\[aria-checked="true"\]'\)\?\.focus\(\)/);
+  assert.match(bar, /onfocusout=\{leave\}/);
+  assert.match(bar, /role="radiogroup"\s+aria-label="Window mode"/);
+  assert.match(bar, /role="radio"\s+aria-checked=\{mode === m\}/);
+  assert.match(bar, /\{DISPLAY_MODE_LABELS\[m\]\}/);
+  assert.match(bar, /onkeydown=\{onModeKey\}/);
+  // Close and the drag handle only where the OS gives none (barFor).
+  assert.match(bar, /\{#if shows\.close\}[\s\S]*aria-label="Close"[\s\S]*<X class="size-5" aria-hidden="true" \/>/);
+  // One slim row that never wraps.
+  assert.match(bar, /<header class="td-bar[^"]*\bflex-nowrap\b/);
   assert.match(bar, /onpointerdown=\{onDown\}/);
-  assert.match(bar, /data-tauri-drag-region/);
+  assert.match(bar, /data-tauri-drag-region=\{shows\.drag \? '' : undefined\}/);
+  assert.match(bar, /if \(!shows\.drag \|\|/);
   const pages = readFileSync(new URL('../src/components/telemetry/display/DisplayPages.svelte', import.meta.url), 'utf8');
   assert.match(pages, /scroll-snap-type: x mandatory/);
   assert.match(pages, /inert=\{p !== page\}/);
@@ -160,7 +177,55 @@ test('only the display capability can drag, go fullscreen and close; the main wi
   assert.deepEqual(main.permissions, ['core:default']);
   const d = JSON.parse(readFileSync(new URL('../src-tauri/capabilities/telemetry-display.json', import.meta.url), 'utf8'));
   assert.deepEqual(d.windows, [DISPLAY_LABEL]);
-  assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
+  assert.deepEqual(d.permissions, ['core:default', 'core:window:allow-start-dragging', 'core:window:allow-start-resize-dragging', 'core:window:allow-set-fullscreen', 'core:window:allow-close']);
+  // The frame is changed from Rust (telemetry_display_mode), never by the webview.
+  assert.ok(!d.permissions.some((p: string) => /decorations/.test(p)));
+});
+
+test('modes: a first open is windowed, an old display stays borderless, fullscreen keeps the frame', () => {
+  assert.deepEqual([...DISPLAY_MODES], ['windowed', 'borderless', 'fullscreen']);
+  const g = parseGeometry('{"width":2560,"height":720,"x":0,"y":1440,"fullscreen":false,"monitor":"MOCK-EDGE"}');
+  assert.equal(frameFor(null, null), 'windowed', 'never opened');
+  assert.equal(frameFor(null, g), 'borderless', 'used before modes existed');
+  assert.equal(frameFor('windowed', g), 'windowed', 'the saved frame wins');
+  assert.equal(frameFor('borderless', null), 'borderless');
+  assert.equal(parseFrame('windowed'), 'windowed');
+  assert.equal(parseFrame('fullscreen'), null, 'fullscreen is no frame');
+  assert.equal(parseFrame(null), null);
+  assert.equal(parseFrame('Borderless'), null);
+  assert.equal(modeOf('windowed', false), 'windowed');
+  assert.equal(modeOf('borderless', true), 'fullscreen');
+  assert.equal(frameOf('fullscreen', 'windowed'), 'windowed', 'fullscreen keeps the frame');
+  assert.equal(frameOf('borderless', 'windowed'), 'borderless');
+});
+
+test('the bar per mode: handle, Close and resize edges only where the OS gives none', () => {
+  assert.deepEqual(barFor('windowed'), { drag: false, close: false, edges: false });
+  assert.deepEqual(barFor('borderless'), { drag: true, close: true, edges: true });
+  assert.deepEqual(barFor('fullscreen'), { drag: false, close: true, edges: false });
+});
+
+test('resize edges: eight, a cursor each, never by touch', () => {
+  assert.equal(RESIZE_EDGES.length, 8);
+  assert.equal(new Set(RESIZE_EDGES.map((e) => e.dir)).size, 8);
+  const cursor = Object.fromEntries(RESIZE_EDGES.map((e) => [e.dir, e.cursor]));
+  assert.equal(cursor.North, 'ns-resize');
+  assert.equal(cursor.West, 'ew-resize');
+  assert.equal(cursor.NorthEast, 'nesw-resize');
+  assert.equal(cursor.SouthEast, 'nwse-resize');
+  assert.equal(resizeStarts('mouse', 0), true);
+  assert.equal(resizeStarts('mouse', 2), false, 'a right click');
+  assert.equal(resizeStarts('pen', 0), true);
+  assert.equal(resizeStarts('touch', 0), false, 'a touch screen is unaffected');
+  const edges = readFileSync(new URL('../src/components/telemetry/display/ResizeEdges.svelte', import.meta.url), 'utf8');
+  assert.match(edges, /if \(!resizeStarts\(e\.pointerType, e\.button\)\) return;/);
+  assert.match(edges, /aria-hidden="true"/);
+  // Touch never hits a strip: they take no pointer until a mouse or pen hovers an edge.
+  assert.match(edges, /\.td-resize \{[^}]*pointer-events: none;/);
+  assert.match(edges, /\.td-resize\.armed \{\s*pointer-events: auto;/);
+  assert.match(edges, /armed = e\.pointerType !== 'touch' && edgeAt\(/);
+  const root = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  assert.match(root, /\{#if shows\.edges\}<ResizeEdges onresize=\{\(d\) => void startResizing\(d\)\} \/>\{\/if\}/);
 });
 
 test('the display lays Missions and Session out wide; the main window keeps its layout', () => {
@@ -172,4 +237,148 @@ test('the display lays Missions and Session out wide; the main window keeps its 
   assert.doesNotMatch(screen, /<(MissionsPanel|SessionPanel)[^>]*\bwide\b/);
   const missions = readFileSync(new URL('../src/components/telemetry/MissionsPanel.svelte', import.meta.url), 'utf8');
   assert.match(missions, /const w3 = \(c: string\) => \(wide \? c : ''\)/);
+});
+
+test('resize edges: where each is, and the corners clear of the bar\'s Close', () => {
+  const W = 2560, H = 720;
+  assert.equal(edgeAt(0, 0, W, H), 'NorthWest');
+  assert.equal(edgeAt(W - 1, 0, W, H), 'NorthEast');
+  assert.equal(edgeAt(0, H - 1, W, H), 'SouthWest');
+  assert.equal(edgeAt(W - 1, H - 1, W, H), 'SouthEast');
+  assert.equal(edgeAt(400, 0, W, H), 'North');
+  assert.equal(edgeAt(400, H - 1, W, H), 'South');
+  assert.equal(edgeAt(0, 300, W, H), 'West');
+  assert.equal(edgeAt(W - 1, 300, W, H), 'East');
+  assert.equal(edgeAt(400, 300, W, H), null);
+  assert.equal(edgeAt(RESIZE_EDGE_PX, 300, W, H), null, 'just inside the left edge');
+  // The bar is px-2 py-0.5 (48 px in all): Close ends 8 px from the right, so the top-right
+  // corner never covers it; the top edge covers the controls' top 4 px only, and only for a
+  // mouse or pen at the very edge (the strips take no touch; ResizeEdges `armed`).
+  assert.ok(RESIZE_CORNER_PX <= 8);
+  assert.ok(RESIZE_EDGE_PX <= 6);
+  assert.equal(edgeAt(W - 9, 6, W, H), null, 'Close under the top edge is not an edge');
+  assert.equal(edgeAt(W - 9, 2, W, H), 'North', 'the top 6 px is the top edge, not the corner');
+  const bar = readFileSync(new URL('../src/components/telemetry/display/DisplayBar.svelte', import.meta.url), 'utf8');
+  assert.match(bar, /<header class="td-bar[^"]*\bh-12\b[^"]*\bpx-2 py-0\.5\b/);
+});
+
+test('frame: a first-ever open stays windowed on the next open, an old display stays borderless', () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  };
+  const geometry = JSON.stringify({ width: 1600, height: 500, x: 10, y: 10, fullscreen: false, monitor: null });
+  // New user: nothing saved, the first open is windowed and that is written down...
+  const fresh = store();
+  assert.equal(openFrame(fresh), 'windowed');
+  assert.equal(fresh.m.get('starorg.telemetry.display.frame'), 'windowed');
+  // ...so after that open saves its size, the next open is still windowed.
+  fresh.setItem('starorg.telemetry.display.window', geometry);
+  assert.equal(openFrame(fresh), 'windowed');
+  // A display used before modes existed (a size, no frame): borderless, and kept so.
+  const old = store();
+  old.setItem('starorg.telemetry.display.window', geometry);
+  assert.equal(openFrame(old), 'borderless');
+  assert.equal(old.m.get('starorg.telemetry.display.frame'), 'borderless');
+  // A picked frame wins and is not rewritten.
+  const picked = store();
+  picked.setItem('starorg.telemetry.display.frame', 'borderless');
+  assert.equal(openFrame(picked), 'borderless');
+  const src = readFileSync(new URL('../src/lib/displayWindow.ts', import.meta.url), 'utf8');
+  assert.match(src, /frame = openFrame\(localStorage\);/);
+});
+
+test('"Page it shows" on Cockpit > Display window: what the open display shows, and a pick always reaches it', () => {
+  // Open: what it shows now (following included); closed or not said yet: the saved page.
+  assert.equal(pageShownOf(true, 'cockpit', 'missions'), 'cockpit');
+  assert.equal(pageShownOf(false, 'cockpit', 'missions'), 'missions');
+  assert.equal(pageShownOf(true, null, 'session'), 'session');
+  // A fake storage that records the `storage` events another window would get (none for an unchanged value).
+  const data = new Map<string, string>();
+  const events: (string | null)[] = [];
+  const store = {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (k === DISPLAY_PAGE_KEY && data.get(k) !== v) events.push(v);
+      data.set(k, v);
+    },
+    removeItem: (k: string) => {
+      if (k === DISPLAY_PAGE_KEY && data.has(k)) events.push(null);
+      data.delete(k);
+    },
+  };
+  writePage(store, 'session');
+  assert.deepEqual(events, ['session']);
+  // Following moved the display to Cockpit without saving; picking the saved page still tells it.
+  writePage(store, 'session');
+  assert.deepEqual(events, ['session', null, 'session']);
+  assert.equal(data.get(DISPLAY_PAGE_KEY), 'session');
+  const app = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
+  assert.match(app, /\$effect\(\(\) => publishShown\(page\)\);/, 'the display says what it shows');
+  assert.match(app, /if \(e\.key === DISPLAY_PAGE_KEY\) \{\s*if \(e\.newValue\)/, 'the cleared value is skipped');
+  const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /addEventListener\('storage', onStorage\)/, 'the page follows the display');
+  assert.match(screen, /DISPLAY_SHOWN_KEY/);
+  assert.match(screen, /const page = \$derived\(parsePage\(pageShownOf\(displayWin\.open, shown, savedP\), pagesFor\(actionsOn\)\)\);/);
+  assert.ok(DISPLAY_SHOWN_KEY !== DISPLAY_PAGE_KEY);
+});
+
+test('"Cockpit buttons": on unless turned off, one key for both PC windows, the switch beside "Actions page"', () => {
+  const store = (o: Record<string, string> = {}) => {
+    const m = new Map(Object.entries(o));
+    return { m, getItem: (k: string) => m.get(k) ?? null };
+  };
+  const fresh = store();
+  assert.equal(cockpitButtonsOn(fresh), true, 'nothing saved: on');
+  assert.equal(fresh.m.has(DISPLAY_COCKPIT_BUTTONS_KEY), false, 'reading never writes the choice');
+  assert.equal(cockpitButtonsOn(store({ [DISPLAY_COCKPIT_BUTTONS_KEY]: '1' })), true);
+  assert.equal(cockpitButtonsOn(store({ [DISPLAY_COCKPIT_BUTTONS_KEY]: '0' })), false);
+  // Its own key: "Actions page" off leaves the cockpit's buttons on.
+  assert.equal(DISPLAY_COCKPIT_BUTTONS_KEY, 'starorg.telemetry.display.cockpitButtons');
+  assert.notEqual(DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_ACTIONS_KEY);
+  assert.equal(cockpitButtonsOn(store({ [DISPLAY_ACTIONS_KEY]: '0' })), true);
+  assert.equal(parseCockpitButtons('1'), true);
+  assert.equal(parseCockpitButtons('0'), false);
+  assert.equal(parseCockpitButtons(null), null);
+  assert.equal(parseCockpitButtons('yes'), null);
+  // The switch: on Cockpit > Display window, right after "Actions page", writes '1' or '0', reads
+  // a blocked storage as on, and follows the other window's change.
+  const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /localStorage\.setItem\(DISPLAY_COCKPIT_BUTTONS_KEY, on \? '1' : '0'\)/);
+  assert.match(screen, /cockpitButtonsOn\(localStorage\);\n\s*\} catch \{\n\s*\/\/[^\n]*\n\s*return true;/);
+  assert.match(screen, /e\.key === DISPLAY_COCKPIT_BUTTONS_KEY\) buttonsOn = parseCockpitButtons\(e\.newValue\) \?\? buttonsOn;/);
+  const actions = screen.indexOf('id="display-actions"');
+  const buttons = screen.indexOf('id="display-cockpit-buttons"');
+  const follow = screen.indexOf('id="display-follow"');
+  assert.ok(actions > 0 && buttons > actions && follow > buttons, 'beside "Actions page", before "Follow what I\'m doing"');
+  assert.match(screen.slice(buttons, follow), /label="Cockpit buttons"[\s\S]*checked=\{buttonsOn\}[\s\S]*onchange=\{pickButtons\}/);
+});
+
+test('displayStartStep: the display opened alone starts its channel once; joins, Stop, replay and a device do not start', () => {
+  const base = { canStart: true, enabled: true, target: 'LIVE/LIVE', streaming: '', replay: false, started: '' };
+  // Opens with no stream: starts.
+  let s = displayStartStep(base);
+  assert.deepEqual(s, { started: 'LIVE/LIVE', start: true });
+  // The stream runs now; the next run of the rule (any change) does not start again.
+  assert.deepEqual(displayStartStep({ ...base, streaming: 'LIVE/LIVE', started: s.started }), { started: 'LIVE/LIVE', start: false });
+  // Stop pressed in either window: no stream, same channel: stays stopped.
+  s = displayStartStep({ ...base, started: s.started });
+  assert.equal(s.start, false);
+  // Opened while the main window streams: joins (joinStep), never restarts; a Stop later keeps it stopped.
+  s = displayStartStep({ ...base, streaming: 'LIVE/LIVE' });
+  assert.deepEqual(s, { started: 'LIVE/LIVE', start: false });
+  assert.equal(displayStartStep({ ...base, started: s.started }).start, false);
+  // A replay plays: no start (the replay is never interrupted); once it ends, a display opened during it starts.
+  s = displayStartStep({ ...base, replay: true });
+  assert.deepEqual(s, { started: '', start: false });
+  assert.equal(displayStartStep({ ...base, started: s.started }).start, true);
+  // A paired device (no Start) never starts; telemetry off or no channel offered: nothing.
+  assert.equal(displayStartStep({ ...base, canStart: false }).start, false);
+  assert.equal(displayStartStep({ ...base, enabled: false }).start, false);
+  assert.equal(displayStartStep({ ...base, target: '' }).start, false);
+  // A channel that turns up later (the game installed or started after the display opened) starts then.
+  s = displayStartStep({ ...base, target: '' });
+  assert.equal(displayStartStep({ ...base, started: s.started }).start, true);
+  // Another channel chosen while stopped: that one starts once.
+  assert.deepEqual(displayStartStep({ ...base, target: 'LIVE/PTU', started: 'LIVE/LIVE' }), { started: 'LIVE/PTU', start: true });
 });

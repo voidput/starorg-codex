@@ -109,6 +109,7 @@ pub fn app_info() -> AppInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri::Manager;
     use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
     use tauri::webview::InvokeRequest;
 
@@ -145,9 +146,24 @@ mod tests {
     }
 
     fn invoke(app: &tauri::App<tauri::test::MockRuntime>, cmd: &str) -> serde_json::Value {
-        let webview = tauri::WebviewWindowBuilder::new(app, "main", Default::default())
-            .build()
-            .unwrap();
+        invoke_from(app, "main", cmd)
+            .expect("command failed")
+            .deserialize::<serde_json::Value>()
+            .unwrap()
+    }
+
+    /// Call `cmd` (no arguments) from a window labelled `label`.
+    fn invoke_from(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        label: &str,
+        cmd: &str,
+    ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
+        let webview = match app.get_webview_window(label) {
+            Some(w) => w,
+            None => tauri::WebviewWindowBuilder::new(app, label, Default::default())
+                .build()
+                .unwrap(),
+        };
         get_ipc_response(
             &webview,
             InvokeRequest {
@@ -168,9 +184,28 @@ mod tests {
                 invoke_key: INVOKE_KEY.to_string(),
             },
         )
-        .expect("command failed")
-        .deserialize::<serde_json::Value>()
-        .unwrap()
+    }
+
+    #[test]
+    fn the_display_window_is_refused_the_commands_it_may_not_call() {
+        let t = tempfile::tempdir().unwrap();
+        let app = crate::builder(
+            mock_builder(),
+            fixture(t.path().to_path_buf()),
+            mock_backend(),
+        )
+        .build(mock_context(noop_assets()))
+        .unwrap();
+        let display = crate::display::DISPLAY_LABEL;
+        // Not on its list: refused before it runs, whatever the command.
+        for cmd in ["app_info", "list_channels", "telemetry_alert_test"] {
+            let e = invoke_from(&app, display, cmd).expect_err(cmd);
+            assert_eq!(e["code"], "invalid", "{cmd}: {e}");
+        }
+        // On its list: it runs.
+        assert!(invoke_from(&app, display, "telemetry_status").is_ok());
+        // The main window keeps every command.
+        assert!(invoke_from(&app, "main", "app_info").is_ok());
     }
 
     #[test]

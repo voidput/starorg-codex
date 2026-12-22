@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
-   * Settings -> Advanced -> Experimental (docs/mcp.md): the local MCP server switch. Off at every start;
-   * when on, shows the loopback URL, this run's token and ready-to-paste client configs. Below
-   * it, Live telemetry (TelemetrySection), and the
-   * telemetry bridge (BridgeSection; shown always, it waits for Live telemetry).
+   * Settings -> Advanced -> Local MCP server (card id `experimental`, docs/mcp.md): the local MCP
+   * server switch. Off at every start; when on, shows the loopback URL, this run's token and
+   * ready-to-paste client configs. Live telemetry and its bridge have their own branch now
+   * (TelemetryCategory.svelte).
    */
   import Copy from '@lucide/svelte/icons/copy';
   import Eye from '@lucide/svelte/icons/eye';
@@ -21,9 +21,6 @@
   import { ensureMemory, memory } from '@/lib/stores/memory.svelte';
   import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
   import { app } from '@/lib/stores/app.svelte';
-  import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
-  import BridgeSection from '@/components/settings/BridgeSection.svelte';
-  import LanDevSection from '@/components/settings/LanDevSection.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
@@ -139,8 +136,5 @@
         </div>
       {/if}
     {/if}
-    <TelemetrySection />
-    <BridgeSection />
-    <LanDevSection />
   </Card.Content>
 </Card.Root>

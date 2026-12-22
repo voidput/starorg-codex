@@ -42,6 +42,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { dev } from '@/lib/stores/dev.svelte';
   import { cn } from '@/lib/utils';
+  import { OUTDATED_BODY, gameDataLead, gameDataTitle } from '@/lib/dataState';
 
   const VIEW_KEY = 'starorg.loot.view';
   function loadView(): LootView {
@@ -422,9 +423,9 @@
   <FullEmpty icon={PackageOpen} title="No game channel yet">Set one up on Home first.</FullEmpty>
 {:else if listError}
   <ErrorState title="Could not read the loot data" error={listError} onretry={() => tick++} />
-{:else if list && list.state === 'missing'}
-  <FullEmpty icon={PackageOpen} title="Game data of {app.target.channel} not read yet">
-    Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target.channel} on Home first.{/if}
+{:else if list && (list.state === 'missing' || list.state === 'outdated')}
+  <FullEmpty icon={PackageOpen} title={gameDataTitle(app.target.channel, list.state === 'outdated')}>
+    {#if list.state === 'outdated'}{OUTDATED_BODY}{' '}{/if}Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target.channel} on Home first.{/if}
     {#snippet actions()}
       <Button disabled={reading || !app.channel?.set_up} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
@@ -441,9 +442,9 @@
         >Odds are rough: the chance that one crate, rack or loose spot holds the item. For an NPC it is the chance per body, and for worn gear the chance it spawns wearing the item.{#if list?.build}{' · '}{list.build}{/if}</span
       >
     </p>
-    {#if list && list.state === 'ready' && list.gear === 'missing' && view === 'areas'}
+    {#if list && list.state === 'ready' && list.gear !== 'ready' && view === 'areas'}
       <p class="text-muted-foreground flex flex-wrap items-center gap-2 text-[12px]" role="note">
-        <span>NPC worn gear (what NPCs can spawn wearing) is not read yet for this build.</span>
+        <span>NPC worn gear (what NPCs can spawn wearing) {gameDataLead(list.gear === 'outdated')} for this build.</span>
         <Button size="sm" variant="outline" disabled={reading || !app.channel?.set_up} onclick={readGameData}>
           <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
           {reading ? 'Reading game data…' : 'Read game data'}

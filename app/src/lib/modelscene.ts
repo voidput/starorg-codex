@@ -45,6 +45,8 @@ const TONE = {
   light: { model: 0x7d8796, sky: 0xffffff, ground: 0xb8bcc4 },
 };
 
+const UP = new Vector3(0, 1, 0);
+
 /** The box of the vertices the triangles reference, in world space. */
 export function exactBox(root: Object3D): Box3 {
   root.updateMatrixWorld(true);
@@ -102,13 +104,17 @@ export class ModelScene {
   private inset = 0;
   onContextLost: () => void = () => {};
 
-  /** Throws when WebGL is not available (the caller shows `webglProblem`). */
+  /**
+   * Throws when WebGL is not available (the caller shows `webglProblem`). `maxPixelRatio` caps
+   * the device pixel ratio (2 in the Explorer; the cockpit's small view uses less).
+   */
   constructor(
     private host: HTMLElement,
     theme: 'dark' | 'light',
+    maxPixelRatio = 2,
   ) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'default' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     this.renderer.setClearColor(0x000000, 0);
     const c = this.renderer.domElement;
     c.style.display = 'block';
@@ -170,6 +176,19 @@ export class ModelScene {
     this.scene.add(root);
     this.resetView();
     return { ...countTriangles(root), size: [size.x, size.y, size.z] };
+  }
+
+  /**
+   * Turn the view by `rad` about the vertical axis through the orbit target (the cockpit's
+   * auto-rotate; one frame is drawn at the next animation frame).
+   */
+  spin(rad: number): void {
+    if (this.disposed || !this.fit || rad === 0) return;
+    const off = this.camera.position.clone().sub(this.controls.target);
+    off.applyAxisAngle(UP, rad);
+    this.camera.position.copy(this.controls.target).add(off);
+    this.controls.update();
+    this.draw();
   }
 
   /** Keep the model clear of `px` at the bottom (the readouts drawn over the canvas). */

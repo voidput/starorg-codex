@@ -107,6 +107,7 @@ impl Fake {
             .env("HOME", self.base.join("home"))
             .env("XDG_CONFIG_HOME", self.base.join("home/config"))
             .env("XDG_DATA_HOME", self.base.join("home/data"))
+            .env_remove("STARORG_CACHE_DIR")
             .env("XDG_CACHE_HOME", self.base.join("home/cache"));
         c
     }

@@ -1,0 +1,339 @@
+/*
+ * Ship maker theme (docs/plans/specs/maker-theme.md; values pulled from the game by AdobeWan AVS).
+ * lib/makerThemeApply.svelte.ts sets on <html>, only while the setting is Auto and a ship with a
+ * style is known: data-maker (aegis | anvil | ...), data-maker-border (the shape below),
+ * data-maker-glass (Drake) and --maker-hud, --maker-accent-dark/-light, --maker-fg-dark/-light,
+ * --maker-weight, --maker-glass, --maker-ink-<theme>-<token> (lib/makerTheme.ts makerCssVars).
+ * Every rule here needs data-maker or data-maker-border on <html>: with the setting on Default,
+ * or no styled ship, nothing in this file applies (tests/makertheme.test.ts checks it).
+ *
+ * 1. Accent: --primary (and so the ring, the sidebar's primary and the glows) becomes the maker's
+ *    colour: the HUD colour on dark, a darker shade of the same hue on light (lib/makerTheme.ts
+ *    `lightAccent`, 4.5:1 on white and the page), with readable text on it.
+ * 2. Frames: an element with `maker-frame` (the cockpit card, its gauges and groups) draws the
+ *    maker's border in a ::after overlay of gradients, position-aware through `data-maker-pos`
+ *    (left | center | right; none reads as center) on the element itself, as the reference sheet
+ *    draws the widgets Left / Center / Right. Its own 1px border stays for the layout,
+ *    transparent. A gauge under its LOW threshold (`data-low`) draws the maker's frame in the
+ *    destructive red, so the red outline stays (with its LOW tag).
+ * 3. `maker-card` marks an outer card (the Cockpit): only those get Drake's amber glass, and the
+ *    shapes never cut or reshape a card's fill (no clip-path; round corners capped), only lines.
+ *    The smaller frames are clipped to the Gatac and Mirai outlines. `maker-pad` gives a group
+ *    without padding room for its lines.
+ * Colours and borders only: never a background picture. No animation under reduced motion.
+ */
+
+:root:root:root[data-maker] {
+  --maker-accent: var(--maker-accent-dark);
+  --maker-accent-fg: var(--maker-fg-dark);
+  /* The lines: the HUD colour itself on dark. */
+  --maker-line: var(--maker-hud);
+  --primary: var(--maker-accent);
+  --primary-foreground: var(--maker-accent-fg);
+}
+:root:root:root[data-maker][data-theme='light'] {
+  --maker-accent: var(--maker-accent-light);
+  --maker-accent-fg: var(--maker-fg-light);
+  --maker-line: var(--maker-accent-light);
+}
+
+:root[data-maker] .maker-frame {
+  --w: var(--maker-weight, 1px);
+  --c: var(--maker-line);
+  /* Tip and corner sizes of the shapes. */
+  --tip: 12px;
+  position: relative;
+  border-color: transparent;
+}
+/* LOW: the frame turns red (the gauge's red outline, in the maker's shape). */
+:root[data-maker] .maker-frame[data-low] {
+  --c: var(--destructive);
+}
+:root[data-maker] .maker-frame::after {
+  content: '';
+  position: absolute;
+  /* Over the element's own (transparent) 1px border. */
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  background-origin: border-box;
+}
+:root[data-maker] .maker-pad {
+  padding: 10px 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-maker] .maker-frame {
+    transition: background-color 0.3s ease;
+  }
+}
+
+/* ---- Drake's amber glass: a 30% tint over the outer card's own fill, and the card's text
+   colours moved to read on it (lib/makerTheme.ts glassInk: light warning was 3.97:1, dark
+   destructive 3.86:1 on the tint). */
+:root[data-maker] .maker-card {
+  background-image: linear-gradient(var(--maker-glass), var(--maker-glass));
+}
+:root[data-maker-glass][data-theme='light'] .maker-card {
+  --foreground: var(--maker-ink-light-foreground);
+  --card-foreground: var(--maker-ink-light-card-foreground);
+  --muted-foreground: var(--maker-ink-light-muted-foreground);
+  --destructive: var(--maker-ink-light-destructive);
+  --success: var(--maker-ink-light-success);
+  --warning: var(--maker-ink-light-warning);
+  --info: var(--maker-ink-light-info);
+  --guaranteed: var(--maker-ink-light-guaranteed);
+  --accent-2: var(--maker-ink-light-accent-2);
+  --em4: var(--maker-ink-light-em4);
+  --primary: var(--maker-ink-light-primary);
+  --primary-foreground: var(--maker-ink-light-primary-foreground);
+}
+:root[data-maker-glass][data-theme='dark'] .maker-card {
+  --foreground: var(--maker-ink-dark-foreground);
+  --card-foreground: var(--maker-ink-dark-card-foreground);
+  --muted-foreground: var(--maker-ink-dark-muted-foreground);
+  --destructive: var(--maker-ink-dark-destructive);
+  --success: var(--maker-ink-dark-success);
+  --warning: var(--maker-ink-dark-warning);
+  --info: var(--maker-ink-dark-info);
+  --guaranteed: var(--maker-ink-dark-guaranteed);
+  --accent-2: var(--maker-ink-dark-accent-2);
+  --em4: var(--maker-ink-dark-em4);
+  --primary: var(--maker-ink-dark-primary);
+  --primary-foreground: var(--maker-ink-dark-primary-foreground);
+}
+
+/* ---- Aegis: rail. Thin sides with short tips at the top corners; the bottom is the rail, a
+   thin line with one thick segment where the widget sits: Left the left part plus a short
+   thick upright at the bottom-left corner, Center the middle, Right the mirror of Left. */
+:root[data-maker-border='rail'] .maker-frame:not(.maker-card) {
+  border-radius: 0;
+}
+:root[data-maker-border='rail'] .maker-frame {
+  --t3: calc(var(--w) * 3);
+  --gap: 4px;
+  --tip: 7px;
+  --rail-sides:
+    linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat;
+}
+:root[data-maker-border='rail'] .maker-frame[data-maker-pos='left']::after {
+  background:
+    var(--rail-sides),
+    linear-gradient(var(--c), var(--c)) left bottom / 60% var(--t3) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--t3) 10px no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / calc(40% - var(--gap)) var(--w) no-repeat;
+}
+:root[data-maker-border='rail'] .maker-frame:is([data-maker-pos='center'], :not([data-maker-pos]))::after {
+  background:
+    var(--rail-sides),
+    linear-gradient(var(--c), var(--c)) left bottom / calc(25% - var(--gap)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) center bottom / 50% var(--t3) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / calc(25% - var(--gap)) var(--w) no-repeat;
+}
+:root[data-maker-border='rail'] .maker-frame[data-maker-pos='right']::after {
+  background:
+    var(--rail-sides),
+    linear-gradient(var(--c), var(--c)) right bottom / 60% var(--t3) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--t3) 10px no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / calc(40% - var(--gap)) var(--w) no-repeat;
+}
+
+/* ---- Anvil: brackets [ ]. Full-height sides with short tips. */
+:root[data-maker-border='brackets'] .maker-frame:not(.maker-card) {
+  border-radius: 0;
+}
+:root[data-maker-border='brackets'] .maker-frame::after {
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--tip) var(--w) no-repeat;
+}
+
+/* ---- Drake: corner brackets with a dot inside each corner (and the amber glass on cards). */
+:root[data-maker-border='brackets-dots'] .maker-frame {
+  --tip: 16px;
+}
+:root[data-maker-border='brackets-dots'] .maker-frame:not(.maker-card) {
+  border-radius: 0;
+}
+:root[data-maker-border='brackets-dots'] .maker-frame::after {
+  --d: calc(var(--w) + 4px);
+  background:
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) left var(--d) top var(--d) / 5px 5px no-repeat,
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) right var(--d) top var(--d) / 5px 5px no-repeat,
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) left var(--d) bottom var(--d) / 5px 5px no-repeat,
+    radial-gradient(circle, var(--c) 0 1.75px, transparent 2.25px) right var(--d) bottom var(--d) / 5px 5px no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--tip) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--w) var(--tip) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--tip) var(--w) no-repeat;
+}
+
+/* ---- Esperia, Origin, MISC: round brackets ( ). Coloured sides that taper into the corners;
+   the vertical radius is capped so a tall card keeps a corner, not a 240px curve. */
+:root[data-maker-border='round'] .maker-frame {
+  border-radius: 18px / min(40%, 24px);
+}
+:root[data-maker-border='round'] .maker-frame::after {
+  border: var(--w) solid transparent;
+  border-left-color: var(--c);
+  border-right-color: var(--c);
+}
+
+/* ---- Kruger: rounded, all sides. */
+:root[data-maker-border='rounded'] .maker-frame {
+  border-radius: 14px;
+}
+:root[data-maker-border='rounded'] .maker-frame::after {
+  border: var(--w) solid var(--c);
+}
+
+/* Diagonal strokes for the cut corners (Gatac, Mirai, RSI): in a corner box, the corner
+   direction's 50% line joins the box's other two corners (the cut); the stroke is the band
+   just inside it, so a clip along the same line keeps it whole. */
+:root[data-maker] .maker-frame {
+  --d-tl: linear-gradient(to bottom right, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+  --d-tr: linear-gradient(to bottom left, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+  --d-bl: linear-gradient(to top right, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+  --d-br: linear-gradient(to top left, transparent 50%, var(--c) 50%, var(--c) calc(50% + var(--w)), transparent calc(50% + var(--w) + 0.5px));
+}
+
+/* ---- Gatac: a hexagon (points left and right) under a separate, heavier bar as wide as its
+   flat top, with a gap between them. The frame's content moves down and in to clear them. */
+:root[data-maker-border='hex-top'] .maker-frame {
+  --kx: 14px;
+  --bar: calc(var(--w) * 3);
+  --top: calc(var(--bar) + 3px);
+  /* Height of a diagonal: from the hexagon's top (or bottom) to its middle on a widget-sized
+     frame; a taller one (the Flight group) keeps 40px diagonals with straight sides between,
+     not two long near-vertical lines (the sides are 0px tall on a true hexagon). */
+  --hy: min(calc((100% - var(--top)) / 2), 40px);
+}
+/* The outer card: shorter still. */
+:root[data-maker-border='hex-top'] .maker-card {
+  --hy: 20px;
+}
+:root[data-maker-border='hex-top'] .maker-frame:not(.maker-card) {
+  border-radius: 0;
+  padding-top: calc(var(--top) + 10px);
+  padding-inline: calc(var(--kx) + 2px);
+  /* The bar, then the hexagon; the gap between them stays open (a zero-width seam at x = kx). */
+  clip-path: polygon(
+    var(--kx) 0,
+    calc(100% - var(--kx)) 0,
+    calc(100% - var(--kx)) var(--bar),
+    var(--kx) var(--bar),
+    var(--kx) var(--top),
+    calc(100% - var(--kx)) var(--top),
+    100% calc(var(--top) + var(--hy)),
+    100% calc(100% - var(--hy)),
+    calc(100% - var(--kx)) 100%,
+    var(--kx) 100%,
+    0 calc(100% - var(--hy)),
+    0 calc(var(--top) + var(--hy)),
+    var(--kx) var(--top)
+  );
+}
+:root[data-maker-border='hex-top'] .maker-frame::after {
+  inset: 0;
+  background:
+    linear-gradient(var(--c), var(--c)) center top / calc(100% - 2 * var(--kx)) var(--bar) no-repeat,
+    linear-gradient(var(--c), var(--c)) center top var(--top) / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) center bottom / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left 0 top calc(var(--top) + var(--hy)) / var(--w) calc(100% - var(--top) - 2 * var(--hy)) no-repeat,
+    linear-gradient(var(--c), var(--c)) right 0 top calc(var(--top) + var(--hy)) / var(--w) calc(100% - var(--top) - 2 * var(--hy)) no-repeat,
+    var(--d-tl) left top var(--top) / var(--kx) var(--hy) no-repeat,
+    var(--d-tr) right top var(--top) / var(--kx) var(--hy) no-repeat,
+    var(--d-bl) left bottom / var(--kx) var(--hy) no-repeat,
+    var(--d-br) right bottom / var(--kx) var(--hy) no-repeat;
+}
+
+/* ---- Mirai: slanted ends by position. Left: both left corners cut; Right: both right corners;
+   Center: all four (pointed at both ends). The cut is about a third of a short widget's
+   height (--ky caps at 30%) and a fixed width. */
+:root[data-maker-border='slant'] .maker-frame {
+  --kx: 16px;
+  --ky: min(30%, 16px);
+  --s-top-l: linear-gradient(var(--c), var(--c)) right top / calc(100% - var(--kx)) var(--w) no-repeat;
+  --s-bot-l: linear-gradient(var(--c), var(--c)) right bottom / calc(100% - var(--kx)) var(--w) no-repeat;
+  --s-top-r: linear-gradient(var(--c), var(--c)) left top / calc(100% - var(--kx)) var(--w) no-repeat;
+  --s-bot-r: linear-gradient(var(--c), var(--c)) left bottom / calc(100% - var(--kx)) var(--w) no-repeat;
+  --s-side-l-cut: linear-gradient(var(--c), var(--c)) left center / var(--w) calc(100% - 2 * var(--ky)) no-repeat;
+  --s-side-r-cut: linear-gradient(var(--c), var(--c)) right center / var(--w) calc(100% - 2 * var(--ky)) no-repeat;
+  --s-side-l: linear-gradient(var(--c), var(--c)) left top / var(--w) 100% no-repeat;
+  --s-side-r: linear-gradient(var(--c), var(--c)) right top / var(--w) 100% no-repeat;
+  --s-tl: var(--d-tl) left top / var(--kx) var(--ky) no-repeat;
+  --s-bl: var(--d-bl) left bottom / var(--kx) var(--ky) no-repeat;
+  --s-tr: var(--d-tr) right top / var(--kx) var(--ky) no-repeat;
+  --s-br: var(--d-br) right bottom / var(--kx) var(--ky) no-repeat;
+}
+:root[data-maker-border='slant'] .maker-frame:not(.maker-card) {
+  border-radius: 0;
+}
+:root[data-maker-border='slant'] .maker-frame::after {
+  inset: 0;
+}
+:root[data-maker-border='slant'] .maker-frame[data-maker-pos='left']:not(.maker-card) {
+  clip-path: polygon(var(--kx) 0, 100% 0, 100% 100%, var(--kx) 100%, 0 calc(100% - var(--ky)), 0 var(--ky));
+}
+:root[data-maker-border='slant'] .maker-frame[data-maker-pos='left']::after {
+  background: var(--s-top-l), var(--s-bot-l), var(--s-side-l-cut), var(--s-side-r), var(--s-tl), var(--s-bl);
+}
+:root[data-maker-border='slant'] .maker-frame[data-maker-pos='right']:not(.maker-card) {
+  clip-path: polygon(0 0, calc(100% - var(--kx)) 0, 100% var(--ky), 100% calc(100% - var(--ky)), calc(100% - var(--kx)) 100%, 0 100%);
+}
+:root[data-maker-border='slant'] .maker-frame[data-maker-pos='right']::after {
+  background: var(--s-top-r), var(--s-bot-r), var(--s-side-l), var(--s-side-r-cut), var(--s-tr), var(--s-br);
+}
+:root[data-maker-border='slant'] .maker-frame:is([data-maker-pos='center'], :not([data-maker-pos])):not(.maker-card) {
+  clip-path: polygon(var(--kx) 0, calc(100% - var(--kx)) 0, 100% var(--ky), 100% calc(100% - var(--ky)), calc(100% - var(--kx)) 100%, var(--kx) 100%, 0 calc(100% - var(--ky)), 0 var(--ky));
+}
+:root[data-maker-border='slant'] .maker-frame:is([data-maker-pos='center'], :not([data-maker-pos]))::after {
+  background:
+    linear-gradient(var(--c), var(--c)) center top / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) center bottom / calc(100% - 2 * var(--kx)) var(--w) no-repeat,
+    var(--s-side-l-cut),
+    var(--s-side-r-cut),
+    var(--s-tl),
+    var(--s-bl),
+    var(--s-tr),
+    var(--s-br);
+}
+
+/* ---- RSI: notched. A faint full rounded outline, and bright full-height brackets left and
+   right whose top and bottom ends angle inward at the corners. */
+:root[data-maker-border='notched'] .maker-frame {
+  --n: 7px;
+}
+:root[data-maker-border='notched'] .maker-frame:not(.maker-card) {
+  border-radius: 6px;
+}
+:root[data-maker-border='notched'] .maker-frame::after {
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
+  background:
+    linear-gradient(var(--c), var(--c)) left 0 top var(--n) / var(--w) calc(100% - 2 * var(--n)) no-repeat,
+    linear-gradient(var(--c), var(--c)) right 0 top var(--n) / var(--w) calc(100% - 2 * var(--n)) no-repeat,
+    var(--d-tl) left top / var(--n) var(--n) no-repeat,
+    var(--d-bl) left bottom / var(--n) var(--n) no-repeat,
+    var(--d-tr) right top / var(--n) var(--n) no-repeat,
+    var(--d-br) right bottom / var(--n) var(--n) no-repeat;
+  /* The shorthand resets it: the brackets sit on the outline, not inside it. */
+  background-origin: border-box;
+}
+
+/* Gatac: the hexagon's side padding narrows the readout columns; a value never breaks inside a
+   word there (NAVIGATION), it is set a little smaller instead. */
+:root[data-maker-border='hex-top'] .maker-frame .ck-rv {
+  font-size: 14px;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}

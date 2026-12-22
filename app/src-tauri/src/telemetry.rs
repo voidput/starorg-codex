@@ -360,8 +360,9 @@ struct Running {
     sink: Option<Sink>,
     gamelog: Option<GameLogTask>,
     context: LiveContext,
-    /// The channel the telemetry bridge wants streamed with the screen closed
-    /// ([`TelemetryHost::set_background`]); `None`: no stream without the screen.
+    /// The channel a background consumer (telemetry bridge, stream overlay, a held LAN view
+    /// device) wants streamed with the screen closed ([`TelemetryHost::set_background`]);
+    /// `None`: no stream without the screen.
     background: Option<ChannelRef>,
     /// The app is quitting: nothing starts or stays for the bridge any more.
     closed: bool,
@@ -476,7 +477,8 @@ pub fn alert_test(
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
-            "Turn on Notifications under Settings -> Advanced -> Experimental first.".into(),
+            "Turn on Notifications under Settings -> Live telemetry -> Alerts and sounds first."
+                .into(),
         ));
     }
     if let Some(kind) = rule.strip_prefix("event:") {
@@ -759,11 +761,31 @@ pub struct TelemetryHost {
     lan: crate::lan::LanHost,
     /// LAN view's input: every event a window gets ([`deliver_event`]).
     lan_tap: Arc<Mutex<Option<crate::lan::LanTap>>>,
+    /// The stream overlay (crate::overlay): its loopback server, reading `hub`.
+    overlay: crate::overlay::OverlayHost,
     /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
     farm_inputs: Arc<Mutex<FarmInputs>>,
     /// The typed passphrase and what worked per channel (memory only).
     dial: DialState,
+    /// Held while `TelemetryBackend::telemetry_bridge_sync` runs a pass: two passes (a setting
+    /// changed, LAN view's device stream opening or its release) never interleave, so the one
+    /// that decides last also acts last. Never waited for: a sync that finds it held leaves
+    /// [`Self::sync_pending`] set and returns at once (a slow start, such as reading the game
+    /// data for a schema, never freezes the PC's Stop or Settings); the holder, after letting
+    /// go of it, looks at [`Self::sync_pending`] again and runs another pass if it is set
+    /// ([`Self::release_sync_gate`]).
+    sync_gate: Arc<Mutex<()>>,
+    /// A sync was asked for since the last pass began.
+    sync_pending: Arc<AtomicBool>,
+    /// Tests: run once just before the sync gate is let go (the window in which a sync that
+    /// finds the gate held must still be acted on).
+    #[cfg(test)]
+    sync_release_hook: Arc<Mutex<Option<SyncHook>>>,
 }
+
+/// Tests: see `TelemetryHost::sync_release_hook`.
+#[cfg(test)]
+type SyncHook = Box<dyn FnOnce() + Send>;
 
 impl Default for TelemetryHost {
     /// No recordings folder: recordings stay in memory (the mock backend, tests).
@@ -984,26 +1006,30 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
     }
 }
 
-/// The channel the telemetry bridge streams with the screen closed: an offered channel whose
-/// `USER.cfg` carries the telemetry line (the app keeps the line in one channel only),
-/// `running` first when it is one of them.
+/// The channel streamed with the screen closed (telemetry bridge, stream overlay, held LAN
+/// view device): `running` whenever it is an offered channel, whatever its `USER.cfg` line
+/// reads (the screen streams it, so it is the one the user wants; a screen's release then
+/// keeps it), else the first offered
+/// channel whose `USER.cfg` carries the telemetry line (the app keeps the line in one channel
+/// only). A channel that was never set up is never started from here.
 pub fn background_target(
     channels: &[crate::contract::telemetry::TelemetryChannel],
     running: Option<&ChannelRef>,
 ) -> Option<ChannelRef> {
     use crate::contract::telemetry::CvarState;
-    let ok: Vec<ChannelRef> = channels
-        .iter()
-        .filter(|c| c.offered && c.telemetry_line.state == CvarState::Set)
-        .map(|c| ChannelRef {
-            install: c.install.clone(),
-            channel: c.channel.clone(),
-        })
-        .collect();
+    let as_ref = |c: &crate::contract::telemetry::TelemetryChannel| ChannelRef {
+        install: c.install.clone(),
+        channel: c.channel.clone(),
+    };
+    let offered = || channels.iter().filter(|c| c.offered);
     running
-        .filter(|r| ok.contains(r))
+        .filter(|r| offered().any(|c| as_ref(c) == **r))
         .cloned()
-        .or_else(|| ok.into_iter().next())
+        .or_else(|| {
+            offered()
+                .find(|c| c.telemetry_line.state == CvarState::Set)
+                .map(as_ref)
+        })
 }
 
 /// The dangerous actions, sorted (they always need a confirmation).
@@ -1038,11 +1064,16 @@ impl TelemetryHost {
             latest: Arc::default(),
             relay: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
+            overlay: crate::overlay::OverlayHost::new(hub.clone()),
             hub,
             lan_tap: Arc::new(Mutex::new(Some(lan.tap()))),
             lan,
             farm_inputs: Arc::default(),
             dial: DialState::default(),
+            sync_gate: Arc::default(),
+            sync_pending: Arc::default(),
+            #[cfg(test)]
+            sync_release_hook: Arc::default(),
         }
     }
 
@@ -1092,9 +1123,59 @@ impl TelemetryHost {
         &self.bridge
     }
 
+    /// The stream overlay's host (shared: a clone drives the same one).
+    pub fn overlay(&self) -> &crate::overlay::OverlayHost {
+        &self.overlay
+    }
+
+    /// Swap the stream overlay's host (tests: an available one).
+    pub fn set_overlay(&mut self, o: crate::overlay::OverlayHost) {
+        self.overlay = o;
+    }
+
     /// LAN view's host (shared: a clone drives the same one).
     pub fn lan(&self) -> &crate::lan::LanHost {
         &self.lan
+    }
+
+    /// Ask for a pass of the background stream's sync (see `sync_gate`).
+    pub fn sync_wanted(&self) {
+        self.sync_pending.store(true, Ordering::SeqCst);
+    }
+
+    /// The sync gate if it is free, never waiting (see `sync_gate`), and whether a pass is
+    /// still wanted (taken: the holder runs it). `None` while another sync holds it: that one
+    /// runs the pass asked for (it checks again once it lets go, [`Self::release_sync_gate`]).
+    pub fn try_sync_gate(&self) -> Option<(MutexGuard<'_, ()>, bool)> {
+        let g = match self.sync_gate.try_lock() {
+            Ok(g) => g,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        };
+        let wanted = self.sync_pending.swap(false, Ordering::SeqCst);
+        Some((g, wanted))
+    }
+
+    /// Let go of the sync gate, then say whether a sync was asked for meanwhile (the caller
+    /// then tries the gate again). A sync that found the gate held set the flag before its
+    /// try, so before this release: either the flag is still set here, or a later holder took
+    /// it and runs that pass. Either way the last request is acted on.
+    pub fn release_sync_gate(&self, gate: MutexGuard<'_, ()>) -> bool {
+        #[cfg(test)]
+        {
+            let hook = lock(&self.sync_release_hook).take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        drop(gate);
+        self.sync_pending.load(Ordering::SeqCst)
+    }
+
+    /// Tests: run `hook` once, the next time a sync is about to let go of its gate.
+    #[cfg(test)]
+    pub fn on_sync_release(&self, hook: impl FnOnce() + Send + 'static) {
+        *lock(&self.sync_release_hook) = Some(Box::new(hook));
     }
 
     /// Swap LAN view's host (tests: an available one on loopback); its tap replaces the old.
@@ -1181,6 +1262,16 @@ impl TelemetryHost {
 
     pub fn link(&self) -> LinkStatus {
         lock(&self.state).link.clone()
+    }
+
+    /// A live stream (the game's or the synthetic one, not a replay) runs and is connected:
+    /// a press has a game to reach. LAN view's actions read it before each press.
+    pub fn game_running(&self) -> bool {
+        let r = lock(&self.state);
+        !r.closed
+            && r.replay.is_none()
+            && r.source.is_some()
+            && matches!(r.link, LinkStatus::Connected)
     }
 
     /// The channel the stream runs for.
@@ -1972,7 +2063,8 @@ impl TelemetryHost {
         self.hub.end();
     }
 
-    /// The channel the telemetry bridge wants streamed with the screen closed (`None`: none).
+    /// The channel a background consumer (telemetry bridge, stream overlay, a held LAN view
+    /// device) wants streamed with the screen closed (`None`: none).
     /// Only records the wish: the backend starts or stops the stream
     /// (`TelemetryBackend::telemetry_bridge_sync`). Ignored once the app is quitting.
     pub fn set_background(&self, target: Option<ChannelRef>) {
@@ -1982,7 +2074,7 @@ impl TelemetryHost {
         }
     }
 
-    /// The channel the bridge wants streamed with the screen closed.
+    /// The channel a background consumer wants streamed with the screen closed.
     pub fn background(&self) -> Option<ChannelRef> {
         lock(&self.state).background.clone()
     }
@@ -2093,6 +2185,7 @@ impl TelemetryHost {
         }
         self.bridge.shutdown();
         self.lan.shutdown();
+        self.overlay.shutdown();
         self.stop();
     }
 
@@ -2413,6 +2506,24 @@ impl TelemetryHost {
         if let Some(m) = &fold {
             log.set_hook(Box::new(m.clone()));
         }
+        // The backups to read in are listed before the reader starts, so the views count them
+        // from the start: never "none left" (and a history revision taken as final) before
+        // the reader has looked. A listing only; the reader opens them.
+        let backfill = match &source {
+            GameLogSource::Channel(dir) if sessions => Backfill::plan(
+                stints::backups_dir(dir).as_deref(),
+                &mut lock(&self.sessions),
+            ),
+            _ => Backfill::default(),
+        };
+        // "Missions": the same backups into the mission run history (its own marks and Clear).
+        let mission_backfill = match &source {
+            GameLogSource::Channel(dir) if missions => MissionBackfill::plan(
+                stints::backups_dir(dir).as_deref(),
+                &mut lock(&self.mission_runs),
+            ),
+            _ => MissionBackfill::default(),
+        };
         let shared = Arc::new(Mutex::new(GameLogShared {
             log,
             source: match source {
@@ -2421,8 +2532,8 @@ impl TelemetryHost {
             },
             found: false,
             rotations: 0,
-            backfill_pending: 0,
-            missions_backfill_pending: 0,
+            backfill_pending: backfill.pending() as u32,
+            missions_backfill_pending: mission_backfill.pending() as u32,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let session = r.session;
@@ -2439,8 +2550,22 @@ impl TelemetryHost {
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
-                    &state, &sh, &st, session, src, people, sessions, fl, &store, &use_store,
-                    &runs, &relay, &lan, &hub, &inputs,
+                    &state,
+                    &sh,
+                    &st,
+                    session,
+                    src,
+                    people,
+                    sessions,
+                    fl,
+                    (backfill, mission_backfill),
+                    &store,
+                    &use_store,
+                    &runs,
+                    &relay,
+                    &lan,
+                    &hub,
+                    &inputs,
                 )
             });
         if started.is_ok() {
@@ -2464,7 +2589,8 @@ impl TelemetryHost {
     /// the runs that ended go to the mission run history `runs` once per poll. With
     /// `sessions` and the channel's own Game.log (never the synthetic lines), menu and arena
     /// time, launches, matches and flights go to the long-term totals `usage` (written at most
-    /// once a minute, and when the reader stops).
+    /// once a minute, and when the reader stops). The two backup plans (join history, mission
+    /// run history) are listed by the caller before the thread starts.
     #[allow(clippy::too_many_arguments)]
     fn run_gamelog(
         state: &Mutex<Running>,
@@ -2475,6 +2601,7 @@ impl TelemetryHost {
         people: bool,
         sessions: bool,
         missions: Option<SharedMissions>,
+        (mut backfill, mut mission_backfill): (Backfill, MissionBackfill),
         store: &Mutex<Store>,
         usage: &Mutex<UsageStore>,
         runs: &Mutex<RunStore>,
@@ -2495,19 +2622,6 @@ impl TelemetryHost {
         let mut tail = match &source {
             GameLogSource::Channel(dir) => Some(gamelog::tail::Tail::for_channel(dir)),
             GameLogSource::Mock => None,
-        };
-        let mut backfill = match &source {
-            GameLogSource::Channel(dir) if sessions => {
-                Backfill::plan(stints::backups_dir(dir).as_deref(), &mut lock(store))
-            }
-            _ => Backfill::default(),
-        };
-        // "Missions": the same backups into the mission run history (its own marks and Clear).
-        let mut mission_backfill = match &source {
-            GameLogSource::Channel(dir) if missions.is_some() => {
-                MissionBackfill::plan(stints::backups_dir(dir).as_deref(), &mut lock(runs))
-            }
-            _ => MissionBackfill::default(),
         };
         if tail.is_none() {
             let mut g = lock(shared);

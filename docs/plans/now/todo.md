@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Now
@@ -24,6 +24,7 @@ Apply, hooks and blueprints
 
 - [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
+- [ ] Blueprints Plan materials: built locally on `feat/plan-materials` (uncommitted); owner checks the sum of two or three LIVE blueprints against their in-game recipes — [[specs/blueprint-plan-materials]] ([plain](../specs/blueprint-plan-materials.md))
 - [ ] Owner: replace the Smart Citizen block in the real `sc-prelaunch.sh` with `hook install` (agents never edit the real prefix) ([#11](https://github.com/voidput/starorg-codex/issues/11))
 
 Fleet import and ship ordering (addendum §6)
@@ -61,6 +62,12 @@ Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](.
 Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md))
 
 - [ ] Second window for the Corsair Xeneon Edge, opened from the Live telemetry page ([#104](https://github.com/voidput/starorg-codex/issues/104)); owner: check it on the real panel (touch, fullscreen, Wayland placement)
+- [ ] Windowed / Borderless / Fullscreen modes and borderless resize edges (owner ask 2026-12-21); owner: switch modes on KDE Wayland (reopen) and Windows (live), resize a borderless window from its edges with the mouse
+- [ ] Actions page (shared with the LAN Actions tab), Start / Stop telemetry and compact Mute in the bar (owner ask 2026-12-21; built locally on `feat/lan-actions`, uncommitted) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#actions-page-and-quick-buttons)); owner: press a few actions and a dangerous one (dialog) from the display on the real panel; review fixes in: the display window may call only its own commands (Rust guard, `display-commands.json`), a failed save of a device's "Allow actions" off still revokes, the bar's Start / Stop follows the cockpit and keeps the main window's channel, keyboard focus kept on a press, a short 1280x360 Actions page; owner: check the display still does everything on the real panel (Start, Stop, Mute, mode, passphrase, actions) now that other commands are refused
+
+Stream overlay (OBS), behind the `overlay` feature, likely released after the next release — [[specs/obs-overlay]] ([plain](../specs/obs-overlay.md))
+
+- [ ] Stages 1-4 built locally on `feat/obs-overlay` (uncommitted; off in every shipped build). Owner: open a tracking issue, confirm the spec's "Decided by default" list, run stage 0 in a real OBS (Windows and Linux), then commit and open the PR. Review findings fixed (player objective, armistice alert, alert order, test alert queue, sample countdown, fit to the box, alert filter, port warning); decisions 28-35 added
 
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
@@ -69,6 +76,14 @@ Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-
 Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-displayinfo]] ([plain](../specs/telemetry-displayinfo.md))
 
 - [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
+
+LAN view actions and the paired-device list (owner ask 2026-12-21; committed on `local/all` in 888c364, not pushed, behind the `lan` feature) — [[specs/telemetry-lan-view]] ([plain](../specs/telemetry-lan-view.md))
+
+- [ ] Owner: review stage 5 (per-device "Allow actions", Actions tab on the device, "This device", alert banners), then try it from a real phone against the game
+
+Interactive cockpit, stage 1: stateful buttons and the quick bar (committed on `local/all` in 888c364, not pushed) — [[specs/telemetry-interactive-cockpit]] ([plain](../specs/telemetry-interactive-cockpit.md))
+
+- [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering, the `Cockpit.svelte` split over `lib/cockpit/model.ts` (spec sections 9 and 10); stages 2–6 (panels, layouts, windows, sharing) not started
 
 Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
 
@@ -84,6 +99,31 @@ Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-d
 - [ ] Owner: run the spec's "How to check on a Windows PC" list and answer its owner questions
 - [ ] Owner: check the port notice (Use / Keep) and Remember passphrase on Windows (spec steps 6 and 7, checklist §8b); relay terms question still open
 
+Settings tree and Live telemetry quick settings — [[specs/settings-tree]] ([plain](../specs/settings-tree.md))
+
+- [ ] Settings as a tree with Live telemetry as its own category, Telemetry settings on the Live page, the bridge's root page (`feat/settings-tree`); owner: try the tree and the quick settings on a real install; after #120 and #115 merge, fill the spec's slots
+
+Cockpit group in the sidebar — [[specs/cockpit-group]] ([plain](../specs/cockpit-group.md))
+
+- [ ] Cockpit group (Live telemetry, Missions & stats, Sharing, Display window), built locally on `local/integration`, not committed; owner: try it, then commit and open the PR; check the display window's monitor pick on a multi-monitor desk and that an open display follows the page picked
+- [ ] "Follow what I'm doing" (display window and Live telemetry page follow the game context; off by default), built locally on `local/integration`, not committed — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#follow-what-im-doing)); owner: try it in game (on foot, a seat, quantum, a ground vehicle, mining), then commit with the Cockpit group
+
 Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
 
 - [ ] Owner: check in game a `[250 / 425 Rep]` title and an `Affinity (Faction):` line with an applied LIVE file, and confirm the 16 affinity-only (mission-giver) titles keep their tag from the affinity ([#117](https://github.com/voidput/starorg-codex/pull/117))
+
+Refinery orders on the Mining tab — [[specs/refinery-orders]] ([plain](../specs/refinery-orders.md))
+
+- [ ] Owner: add a real order with the refinery's time left and see it go READY from the Game.log notice while Live telemetry runs (branch `feat/refinery-orders`, local only, not pushed)
+- [ ] Later: next due order and READY count on the telemetry display (Edge tile) through the bridge (spec "Later")
+Cockpit: the current ship in 3D — [[specs/cockpit-ship-model]] ([plain](../specs/cockpit-ship-model.md))
+
+- [ ] Owner: open the Ship model card in a ship on a real install (cached and first export) and check that the game's class names find the right model for a few ships (variants, ground vehicles)
+
+Look
+
+- [ ] Ship maker theme (Appearance -> Ship maker: Auto): built locally on `feat/maker-theme` (uncommitted); owner checks a ship of each styled maker in game against the reference sheet, light and dark, display window and phone — [[specs/maker-theme]] ([plain](../specs/maker-theme.md))
+
+Apply
+
+- [ ] Apply when the game closes (yellow header toggle while the game runs) and Settings -> Game -> "Always apply automatically when needed": built locally on `feat/lan-actions` (uncommitted); owner queues an apply while playing and quits, then tries "Always" with a settings change and a launcher patch while the app runs, also with the window in the tray (review fixes applied: skip is not an attempt, Remove/Restore cancel the queue, Activity line when a queued apply does not run, unsaved-edits ask) — [[specs/apply-on-game-close]] ([plain](../specs/apply-on-game-close.md))

@@ -1,52 +1,138 @@
 <script lang="ts">
   /**
    * The telemetry display window's root (`?window=display`; docs/plans/specs/telemetry-display-window.md):
-   * a second, borderless window for a touch panel such as the Corsair Xeneon Edge. No sidebar,
-   * header, palette or relay: its bar (drag handle, pages, Fullscreen, Close) and three pages
-   * (Cockpit, Missions, Session) of the Live telemetry page's own panels.
+   * a second window for a touch panel such as the Corsair Xeneon Edge. No sidebar, header,
+   * palette or relay: its bar (drag handle, pages, Start / Stop telemetry, Follow, Mute,
+   * Windowed / Borderless / Fullscreen, Close) and three pages (Cockpit, Missions, Session) of
+   * the Live telemetry page's own panels, plus Actions while "Actions page" is on.
+   * - Modes: Windowed has the OS title bar and edges (the bar hides its handle and Close),
+   *   Borderless is the touch panel's look with invisible resize edges (ResizeEdges.svelte,
+   *   never by touch), Fullscreen covers the screen. Picked in the bar or in Settings (Live
+   *   telemetry); Rust switches the frame (`telemetry_display_mode`) and tells both windows.
    *
    * - Live data: the same events as the main window (no second reader). It takes the stream's
-   *   events from the start (`telemetry.follow`), so a replay the main window plays shows too;
-   *   it joins the stream the main window runs, and follows the channel it switches to
-   *   (`joinStep`). No Stop and no channel picker: only the cockpit's Start, shown while the
-   *   stream does not read, restarts it, for both windows. Its close lets go (Rust does it when
-   *   the window is closed without JS running).
+   *   events from the start (`telemetry.follow`), so a replay the main window plays shows too.
+   *   It does not need the main window on Live telemetry: opened with no stream (the main window
+   *   on another page, or hidden to the tray) it starts the chosen channel itself and holds it
+   *   (DisplayShell's `join`, `displayStartStep`), once per channel, never during a replay or
+   *   with telemetry off; a stream already running is joined, and the channel the main window
+   *   switches to is followed (`joinStep`). No channel picker: the bar's Start telemetry (the
+   *   cockpit's Start) starts the channel the main window would, its Stop telemetry stops the
+   *   stream for both windows and it stays stopped. Its close lets go (Rust does it when the
+   *   window is closed without JS running).
+   * - Quick bar (QuickBar.svelte) pinned under the pages: the actions for what you do now, with
+   *   their states; the same gate and dialog as the Actions page (lib/stores/controls.svelte.ts).
+   * - Actions (ActionsPad.svelte, `localPad`: the app's own commands and Rust gate, the same as
+   *   the Live telemetry screen's Actions tab; the page also waits for a stream connected to the
+   *   game, which that tab does not: "Allow game actions", then a live stream).
+   *   Dangerous actions ask every time, as on the Actions tab. Shown while "Actions page" is on
+   *   (Cockpit > Display window; on by default, `actionsPageOn`).
+   * - Cockpit buttons (stage 1.5, CockpitButton.svelte): the Cockpit page's lamps, gauges and
+   *   pills press their actions while "Cockpit buttons" is on (Cockpit > Display window, one
+   *   switch with the Live telemetry page; on by default, `cockpitButtonsOn`, followed live).
    * - Alerts toast in the main window only (`quietAlerts`); warnings still show in the cockpit.
    *   Their sounds play here instead of the main window while "Play sounds in the display
    *   window" is on (docs/plans/specs/alert-sounds.md); a tap starts audio, the bar has Mute.
    * - Touch: every control 44x44 CSS px at least, 8 px apart; no selection, callout or context
    *   menu on long press; nothing needs hover. Type reads at 16 px and more on the Edge through
    *   the webview zoom Rust sets from the window's size (display.rs `zoom_for`).
-   * - Keyboard: Esc leaves fullscreen, F11 toggles it; the tabs take Left, Right, Home, End.
-   * - Size, place, fullscreen and monitor are saved for the next open (displayWindow.ts).
+   * - Keyboard: Esc leaves fullscreen, F11 toggles it (back to the frame it had); the tabs take
+   *   Left, Right, Home, End, the modes Left and Right.
+   * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts);
+   *   Cockpit > Display window in the main window can pick the monitor and the page shown (the
+   *   page follows at once through the `storage` event).
+   * - "Follow what I'm doing" (lib/follow.ts, off by default; the bar's Follow switch and Cockpit >
+   *   Display window): the Cockpit page comes back by itself when what you do in game changes,
+   *   once the window has been left alone for 10 s. A page you pick waits for the next change.
+   *   The Actions page pauses following until it is left (`followActive`): it never switches
+   *   away from buttons you are pressing.
    *
    * The pages and the state around them are DisplayShell.svelte (shared with LAN view's paired
    * page); this root adds the bar's window controls, the theme and the stream it joins.
    */
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import DisplayBar from '@/components/telemetry/display/DisplayBar.svelte';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
-  import { DISPLAY_PAGE_KEY, parsePage, type DisplayPage } from '@/lib/display';
-  import { closeWindow, isFullscreen, saveGeometry, setFullscreen, startDragging, watchGeometry } from '@/lib/displayWindow';
+  import ResizeEdges from '@/components/telemetry/display/ResizeEdges.svelte';
+  import ActionsPad from '@/components/telemetry/display/ActionsPad.svelte';
+  import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_FRAME_KEY, DISPLAY_PAGE_KEY, actionsPageOn, barFor, cockpitButtonsOn, parseCockpitButtons, pageWithActions, frameOf, modeOf, pagesFor, parseActionsPage, parseFrame, parsePage, type DisplayFrame, type DisplayMode, type DisplayPage } from '@/lib/display';
+  import { closeWindow, currentFrame, isFullscreen, publishShown, saveGeometry, savedFrame, setMode, startDragging, startResizing, watchGeometry } from '@/lib/displayWindow';
+  import { api, inTauri } from '@/lib/contract/client';
   import { applyAppearance } from '@/lib/theme';
   import type { Appearance } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import { followSetting, useFollow } from '@/lib/stores/follow.svelte';
+  import { DISPLAY_FOLLOW, followActive } from '@/lib/follow';
+  import { telemetryApi } from '@/lib/contract/telemetry';
+  import { localPad, localReady } from '@/lib/actionsPad';
+  import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
+  import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
+  import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
+  import { controls } from '@/lib/stores/controls.svelte';
+
+  // The ship maker theme, as the main window's setting says (it comes with the appearance).
+  useMakerTheme();
 
   // The main window shows alerts; this one stays quiet, but may play their sounds.
   telemetry.quietAlerts = true;
   onMount(() => telemetryAlerts.followInDisplay());
 
+  // ---- Pages: the telemetry pages, and Actions while "Actions page" is on -------------------
+  function readActions(): boolean {
+    try {
+      return actionsPageOn(localStorage);
+    } catch {
+      // Storage blocked: the default (on).
+      return true;
+    }
+  }
+  let actionsOn = $state(readActions());
+  // "Cockpit buttons" (Cockpit > Display window, on by default): the cockpit page's elements press.
+  function readButtons(): boolean {
+    try {
+      return cockpitButtonsOn(localStorage);
+    } catch {
+      return true;
+    }
+  }
+  let buttonsOn = $state(readButtons());
+  const pages = $derived(pagesFor(actionsOn));
   function readPage(): DisplayPage {
     try {
-      return parsePage(localStorage.getItem(DISPLAY_PAGE_KEY));
+      return parsePage(localStorage.getItem(DISPLAY_PAGE_KEY), pagesFor(actionsOn));
     } catch {
       return 'cockpit';
     }
   }
   let page = $state<DisplayPage>(readPage());
+  // Following shows the context's page without saving it: the remembered page stays yours. It
+  // pauses on the Actions page until that is left.
+  const follow = useFollow({ active: () => followActive(page), go: (to) => (page = DISPLAY_FOLLOW[to]) });
+  // The Actions page turned off (Cockpit > Display window) while shown: back to the cockpit.
+  $effect(() => {
+    const p = pageWithActions(page, actionsOn);
+    if (p !== page) page = p;
+  });
+
+  // ---- Actions: the app's own commands, the Live Actions tab's gate -----------------------------
+  const pad = localPad(telemetryApi);
+  const ready = $derived(
+    localReady({ settings: telemetry.status?.settings, streaming: !!telemetry.status?.streaming, link: telemetry.link, replay: !!(telemetry.replay ?? telemetry.status?.replay) }),
+  );
+  // One list, poller and press book for the Actions page and the quick bar
+  // (lib/stores/controls.svelte.ts); the list is read only while presses can go through.
+  controls.configure({ transport: pad, listWhen: 'ready' });
+  $effect(() => {
+    const r = ready;
+    const up = telemetry.link.state === 'connected';
+    untrack(() => controls.sync(r, up));
+  });
+  // What it shows now, following included, for Cockpit > Display window's "Page it shows".
+  $effect(() => publishShown(page));
   function selectPage(p: DisplayPage) {
+    follow.picked();
     page = p;
     try {
       localStorage.setItem(DISPLAY_PAGE_KEY, p);
@@ -57,11 +143,19 @@
 
   // ---- Window controls -----------------------------------------------------------------------
   let fullscreen = $state(false);
+  /** The frame (title bar or none), kept while fullscreen for when it is left. */
+  let frame = $state<DisplayFrame>(savedFrame());
+  const mode = $derived(modeOf(frame, fullscreen));
+  const shows = $derived(barFor(mode));
   const syncFullscreen = () => void isFullscreen().then((f) => (fullscreen = f)).catch(() => {});
-  async function toggleFullscreen(on = !fullscreen) {
+  async function pickMode(m: DisplayMode) {
+    const was = { frame, fullscreen };
+    frame = frameOf(m, frame);
+    fullscreen = m === 'fullscreen';
     try {
-      await setFullscreen(on);
-      fullscreen = on;
+      await setMode(m);
+    } catch {
+      ({ frame, fullscreen } = was);
     } finally {
       syncFullscreen();
       void saveGeometry();
@@ -70,17 +164,48 @@
   function onKey(e: KeyboardEvent) {
     if (e.key === 'F11') {
       e.preventDefault();
-      void toggleFullscreen();
+      void pickMode(fullscreen ? frame : 'fullscreen');
     } else if (e.key === 'Escape' && fullscreen) {
       e.preventDefault();
-      void toggleFullscreen(false);
+      void pickMode(frame);
     }
+  }
+  /** The mode changed from the other window (Settings) or by Rust: follow it. */
+  function onDisplay(d: { open: boolean; mode: DisplayMode | null }) {
+    if (!d.open || !d.mode) return;
+    fullscreen = d.mode === 'fullscreen';
+    frame = frameOf(d.mode, frame);
   }
   /** No context menu on a long press (or a right click): nothing here offers one. */
   const noMenu = (e: Event) => e.preventDefault();
 
   // ---- Appearance: follows the main window's theme -------------------------------------------
   function onStorage(e: StorageEvent) {
+    // The page picked on Cockpit > Display window in the main window (the same key).
+    if (e.key === DISPLAY_PAGE_KEY) {
+      if (e.newValue) {
+        follow.picked();
+        page = parsePage(e.newValue, pages);
+      }
+      return;
+    }
+    // "Actions page" turned on or off on Cockpit > Display window.
+    if (e.key === DISPLAY_ACTIONS_KEY) {
+      const on = parseActionsPage(e.newValue);
+      if (on !== null) actionsOn = on;
+      return;
+    }
+    if (e.key === DISPLAY_COCKPIT_BUTTONS_KEY) {
+      const on = parseCockpitButtons(e.newValue);
+      if (on !== null) buttonsOn = on;
+      return;
+    }
+    // The preview has no Rust to switch the frame: Settings' choice shows through storage.
+    if (e.key === DISPLAY_FRAME_KEY && !inTauri()) {
+      const f = parseFrame(e.newValue);
+      if (f) frame = f;
+      return;
+    }
     if (e.key !== 'starorg:appearance' || !e.newValue) return;
     try {
       applyAppearance(JSON.parse(e.newValue) as Appearance);
@@ -94,8 +219,16 @@
   }
 
   let stopWatch: (() => void) | null = null;
+  let stopDisplay: (() => void) | null = null;
   let gone = false;
   onMount(() => {
+    void currentFrame()
+      .then((f) => (frame = f))
+      .catch(() => {});
+    void api.onTelemetryDisplay(onDisplay).then((stop) => {
+      if (gone) stop();
+      else stopDisplay = stop;
+    });
     void app.loadSettings();
     telemetry.follow();
     void telemetry.load();
@@ -114,6 +247,7 @@
   onDestroy(() => {
     gone = true;
     stopWatch?.();
+    stopDisplay?.();
     if (typeof window === 'undefined') return;
     window.removeEventListener('storage', onStorage);
     window.removeEventListener('focus', onShow);
@@ -132,12 +266,27 @@
     channel={b.channel}
     now={b.now}
     place={b.place}
-    {fullscreen}
+    {mode}
+    {pages}
+    toggle={b.toggle}
+    ontoggle={b.ontoggle}
+    follow={followSetting.on}
+    onfollow={(on) => followSetting.set(on)}
     onpage={selectPage}
-    onfullscreen={() => void toggleFullscreen()}
+    onmode={(m) => void pickMode(m)}
     onclose={() => void closeWindow()}
     ondrag={() => void startDragging()}
   />
 {/snippet}
 
-<DisplayShell {page} onpage={selectPage} {bar} join />
+{#snippet actionsPage()}
+  <ActionsPad />
+{/snippet}
+
+{#snippet quickBar()}
+  <QuickBar surface="display" touch />
+{/snippet}
+
+<DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />
+<PressConfirm />
+{#if shows.edges}<ResizeEdges onresize={(d) => void startResizing(d)} />{/if}

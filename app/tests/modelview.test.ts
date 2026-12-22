@@ -214,7 +214,13 @@ test('three.js is only reached through the lazily imported viewer', () => {
   const importsThree = files.filter((f) => /from ['"]three(\/|['"])/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(importsThree.map((f) => f.slice(src.length)).sort(), ['lib/modelscene.ts']);
   const usesScene = files.filter((f) => /from ['"][^'"]*lib\/modelscene/.test(readFileSync(f, 'utf8')));
-  assert.deepEqual(usesScene.map((f) => f.slice(src.length)), ['components/assets/ModelViewer.svelte']);
+  // The Explorer's Model tab and the cockpit's Ship model card (docs/plans/specs/cockpit-ship-model.md).
+  assert.deepEqual(usesScene.map((f) => f.slice(src.length)).sort(), ['components/assets/ModelViewer.svelte', 'components/telemetry/ShipModelView.svelte']);
+  const shipViewImports = files.filter((f) => /(from |import\()['"][^'"]*ShipModelView\.svelte/.test(readFileSync(f, 'utf8')));
+  assert.deepEqual(shipViewImports.map((f) => f.slice(src.length)), ['components/telemetry/ShipModelCard.svelte']);
+  const card = readFileSync(join(src, 'components/telemetry/ShipModelCard.svelte'), 'utf8');
+  assert.ok(!/^\s*import .*ShipModelView/m.test(card), 'no static import of the ship view');
+  assert.match(card, /import\('@\/components\/telemetry\/ShipModelView\.svelte'\)/);
   const viewerImports = files.filter((f) => /(from |import\()['"][^'"]*ModelViewer\.svelte/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(viewerImports.map((f) => f.slice(src.length)), ['components/screens/ExplorerScreen.svelte']);
   const explorer = readFileSync(join(src, 'components/screens/ExplorerScreen.svelte'), 'utf8');

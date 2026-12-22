@@ -269,6 +269,28 @@
       "verified": true
     },
     {
+      "id": "missile_lock",
+      "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+      "kind": "transition",
+      "path": "vehicle.state.annunciators.misl",
+      "to": [
+        "MINOR_ON",
+        "MINOR_FLASHING"
+      ],
+      "from": [
+        "NOMINAL",
+        "OFF"
+      ],
+      "severity": "warn",
+      "scope": "vehicle",
+      "cooldown_s": 10,
+      "debounce_s": 0,
+      "message": "Missile lock",
+      "speech": "Missile lock",
+      "sound": "warn",
+      "verified": false
+    },
+    {
       "id": "hit_warning",
       "description": "Hit annunciator goes MAJOR",
       "kind": "transition",

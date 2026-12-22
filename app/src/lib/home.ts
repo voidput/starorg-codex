@@ -9,7 +9,7 @@ import { buildText, sameBuild } from './format.ts';
 
 export type BoxTone = 'ok' | 'warn' | 'setup' | 'info' | 'error';
 /** What a box button does; the screen maps each to an app action. */
-export type BoxAction = 'apply' | 'replace' | 'setup' | 'backups' | 'refresh' | 'find-game';
+export type BoxAction = 'apply' | 'replace' | 'setup' | 'backups' | 'refresh' | 'find-game' | 'queue' | 'unqueue';
 
 export interface BoxButton {
   action: BoxAction;
@@ -49,9 +49,10 @@ export const NO_INSTALL_BOX: HomeBox = {
 /**
  * Every condition of the channel that asks something of the player, most urgent first. The
  * first is the box; the rest show under it as short lines with their own buttons. Never empty:
- * with nothing to do it says so.
+ * with nothing to do it says so. `queued`: "Apply when game closes" is on for this channel (the
+ * header's toggle; the running box offers the same toggle).
  */
-export function homeBoxes(ch: ChannelSummary): HomeBox[] {
+export function homeBoxes(ch: ChannelSummary, queued = false): HomeBox[] {
   const out: HomeBox[] = [];
   const fc = foreignOf(ch);
   const name = ch.channel;
@@ -59,9 +60,12 @@ export function homeBoxes(ch: ChannelSummary): HomeBox[] {
     out.push({
       kind: 'running',
       tone: 'warn',
-      title: `Close the game to make changes`,
-      body: `Star Citizen is running on ${name}. Close it to apply, remove or restore; StarOrg Codex notices when it has closed.`,
-      buttons: [],
+      title: queued ? `Applies when ${name} closes` : `Close the game to make changes`,
+      body: queued
+        ? `Star Citizen is running on ${name}. Apply runs once the game has closed, with the same checks and backup as a click; Activity says what it did.`
+        : `Star Citizen is running on ${name}. Close it to apply, remove or restore; StarOrg Codex notices when it has closed.`,
+      // Another tool's file: not queued (only Apply by hand, with its confirm, replaces it).
+      buttons: !ch.set_up ? [] : queued ? [{ action: 'unqueue', label: 'Cancel apply when game closes', writes: false }] : fc ? [] : [{ action: 'queue', label: 'Apply when game closes', writes: false }],
     });
   }
   if (!ch.set_up) {

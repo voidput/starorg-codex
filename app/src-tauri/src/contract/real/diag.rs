@@ -327,19 +327,41 @@ fn chk(level: CheckLevel, label: impl Into<String>, detail: Option<String>) -> D
     }
 }
 
-/// What `starorg-codex doctor` checks, as sections. Counts only for personal data.
-pub fn doctor(b: &RealBackend) -> DoctorReport {
-    let dirs = b.dirs();
-    let mut app = vec![chk(
+/// The doctor's "App folders" line, and a warning when `STARORG_CACHE_DIR` is set but ignored
+/// (never silently: the user would believe the caches are kept apart).
+fn folder_checks(
+    dirs: &starorg_core::appdirs::AppDirs,
+    over: &starorg_core::appdirs::CacheOverride,
+) -> Vec<DoctorCheck> {
+    let mut v = vec![chk(
         CheckLevel::Info,
         "App folders",
         Some(format!(
-            "config {}, data {}, cache {}",
+            "config {}, data {}, cache {}{}",
             dirs.config.display(),
             dirs.data.display(),
-            dirs.cache.display()
+            dirs.cache.display(),
+            if over.used() == Some(dirs.cache.as_path()) {
+                format!(" (set by {})", starorg_core::appdirs::CACHE_ENV)
+            } else {
+                String::new()
+            }
         )),
     )];
+    if let Some(w) = over.warning() {
+        v.push(chk(
+            CheckLevel::Warn,
+            "Cache folder setting ignored",
+            Some(w),
+        ));
+    }
+    v
+}
+
+/// What `starorg-codex doctor` checks, as sections. Counts only for personal data.
+pub fn doctor(b: &RealBackend) -> DoctorReport {
+    let dirs = b.dirs();
+    let mut app = folder_checks(dirs, &starorg_core::appdirs::cache_override());
     if fsutil::is_elevated() {
         app.push(chk(
             CheckLevel::Error,
@@ -807,5 +829,49 @@ mod name_tests {
             ("item_NameGun", "Ship weapon name"),
         ];
         assert_eq!(got, want.map(|(k, l)| (k.to_string(), l.to_string())));
+    }
+}
+
+#[cfg(test)]
+mod cache_folder_tests {
+    use super::folder_checks;
+    use crate::contract::types::CheckLevel;
+    use starorg_core::appdirs::{AppDirs, CacheOverride};
+
+    #[test]
+    fn the_doctor_says_where_the_cache_folder_comes_from() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(t.path());
+        let unset = folder_checks(&dirs, &CacheOverride::Unset);
+        assert_eq!(unset.len(), 1);
+        assert!(!unset[0].detail.as_deref().unwrap().contains("set by"));
+        let used = folder_checks(&dirs, &CacheOverride::Used(dirs.cache.clone()));
+        assert_eq!(used.len(), 1);
+        assert!(
+            used[0]
+                .detail
+                .as_deref()
+                .unwrap()
+                .ends_with("(set by STARORG_CACHE_DIR)"),
+            "{used:?}"
+        );
+        let ignored = folder_checks(
+            &dirs,
+            &CacheOverride::Ignored {
+                value: "cache-test".into(),
+                why: "not an absolute path".into(),
+            },
+        );
+        assert_eq!(ignored.len(), 2);
+        assert!(!ignored[0].detail.as_deref().unwrap().contains("set by"));
+        assert_eq!(ignored[1].level, CheckLevel::Warn);
+        assert!(
+            ignored[1]
+                .detail
+                .as_deref()
+                .unwrap()
+                .contains("STARORG_CACHE_DIR is set but ignored"),
+            "{ignored:?}"
+        );
     }
 }

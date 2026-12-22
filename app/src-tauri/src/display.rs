@@ -1,13 +1,20 @@
-//! The telemetry display window (docs/plans/specs/telemetry-display-window.md): a second,
-//! borderless window for a touch panel such as the Corsair Xeneon Edge (2560x720, or 720x2560
+//! The telemetry display window (docs/plans/specs/telemetry-display-window.md): a second
+//! window for a touch panel such as the Corsair Xeneon Edge (2560x720, or 720x2560
 //! upright), opened and closed from the Live telemetry page.
 //!
 //! - Label [`DISPLAY_LABEL`], page `index.html?window=display` (the webview picks its root by
 //!   that query). Its own capability (`capabilities/telemetry-display.json`) adds only window
-//!   dragging, fullscreen and close to `core:default`.
+//!   dragging, resize dragging, fullscreen and close to `core:default`; its frame is set from
+//!   Rust (`telemetry_display_mode`), never from the webview.
 //! - Its webview zoom follows the window's short side ([`zoom_for`]), set from Rust at creation
 //!   and on every resize or scale change, so the panels' 11.5-13 px type reads at 16 px and more
 //!   on the Edge. Settings -> Interface size stays the main window's.
+//! - Three modes ([`DisplayMode`]): Windowed (the OS title bar and resize edges), Borderless
+//!   (no frame: the bar's handle moves it, invisible edges in the page resize it) and
+//!   Fullscreen. The frame (windowed or borderless) is remembered apart from fullscreen, so
+//!   leaving fullscreen goes back to it. A first-ever open is Windowed; a display opened before
+//!   modes existed stays Borderless ([`frame_for`]). [`set_mode`] switches a window that is
+//!   open: live, or under Wayland by reopening it at its size ([`mode_plan`]).
 //! - Size, position, fullscreen and monitor come from the display's own last state (the webview
 //!   keeps them; the app has no window-state store). [`sanitize`] clamps the size, keeps a
 //!   position only on a current monitor, and restores fullscreen only where the window can be
@@ -41,6 +48,36 @@ pub const MIN_SIZE: (f64, f64) = (640.0, 240.0);
 pub const MAX_SIZE: (f64, f64) = (7680.0, 4320.0);
 const MAIN_LABEL: &str = "main";
 
+/// The window's frame when it is not fullscreen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DisplayFrame {
+    /// The OS title bar, its buttons and resize edges.
+    Windowed,
+    /// No frame (the touch panel's look): the bar's handle moves it.
+    Borderless,
+}
+
+/// What the display window shows: its frame, or fullscreen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DisplayMode {
+    Windowed,
+    Borderless,
+    Fullscreen,
+}
+
+impl DisplayMode {
+    /// The mode of a window with this frame, fullscreen or not.
+    pub fn of(frame: DisplayFrame, fullscreen: bool) -> Self {
+        match (fullscreen, frame) {
+            (true, _) => Self::Fullscreen,
+            (false, DisplayFrame::Windowed) => Self::Windowed,
+            (false, DisplayFrame::Borderless) => Self::Borderless,
+        }
+    }
+}
+
 /// `telemetry_display_open`: the display's last state, as it saved it (all optional).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DisplayOpenRequest {
@@ -53,12 +90,89 @@ pub struct DisplayOpenRequest {
     pub fullscreen: bool,
     /// The monitor's name as Tauri reports it (on Linux its model, not its connector).
     pub monitor: Option<String>,
+    /// The frame it had (`None`: saved before modes existed, or never opened; [`frame_for`]).
+    #[serde(default)]
+    pub frame: Option<DisplayFrame>,
 }
 
-/// Whether the display window is open (the Live page's button and [`DISPLAY_EVENT`]).
+/// `telemetry_display_mode`: the mode wanted, and the display's last state as it saved it (a
+/// reopen while fullscreen opens at that size).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplayModeRequest {
+    pub mode: DisplayMode,
+    #[serde(default)]
+    pub saved: DisplayOpenRequest,
+}
+
+/// Whether the display window is open (the Live page's button and [`DISPLAY_EVENT`]), and its
+/// mode while open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DisplayStatus {
     pub open: bool,
+    /// `None` while closed.
+    pub mode: Option<DisplayMode>,
+}
+
+impl DisplayStatus {
+    pub const CLOSED: Self = Self {
+        open: false,
+        mode: None,
+    };
+    fn open(mode: DisplayMode) -> Self {
+        Self {
+            open: true,
+            mode: Some(mode),
+        }
+    }
+}
+
+/// The frame a window opens with: the one saved; none saved but a size (a display opened
+/// before modes existed: it was borderless) Borderless; nothing saved (a first-ever open)
+/// Windowed, so it can be sized with the OS's own edges before going borderless.
+pub fn frame_for(req: &DisplayOpenRequest) -> DisplayFrame {
+    match req.frame {
+        Some(f) => f,
+        None if req.width.is_some() || req.height.is_some() => DisplayFrame::Borderless,
+        None => DisplayFrame::Windowed,
+    }
+}
+
+/// How the frame changes in [`mode_plan`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameChange {
+    Keep,
+    /// `set_decorations` on the open window.
+    Live(DisplayFrame),
+    /// Close the window and open it again with this frame, at its size.
+    Reopen(DisplayFrame),
+}
+
+/// The steps from a window's state to `target`: fullscreen on or off (`None`: as it is) and
+/// the frame. Under Wayland (`wayland`) the frame is never changed live: GTK makes a
+/// borderless window there with an empty custom title bar (so KWin draws no frame of its own),
+/// and turning decorations back on later shows no title bar; a window made with decorations and
+/// turned borderless can keep the compositor's frame. So the window is opened again with the
+/// new frame. Elsewhere (X11, Windows, macOS) `set_decorations` applies at once.
+pub fn mode_plan(
+    frame: DisplayFrame,
+    fullscreen: bool,
+    target: DisplayMode,
+    wayland: bool,
+) -> (Option<bool>, FrameChange) {
+    let want = match target {
+        DisplayMode::Fullscreen => return ((!fullscreen).then_some(true), FrameChange::Keep),
+        DisplayMode::Windowed => DisplayFrame::Windowed,
+        DisplayMode::Borderless => DisplayFrame::Borderless,
+    };
+    let fs = fullscreen.then_some(false);
+    let change = if want == frame {
+        FrameChange::Keep
+    } else if wayland {
+        FrameChange::Reopen(want)
+    } else {
+        FrameChange::Live(want)
+    };
+    (fs, change)
 }
 
 /// A monitor as [`sanitize`] sees it: name and rectangle in physical px.
@@ -87,6 +201,8 @@ pub struct Placement {
     pub position: Option<(f64, f64)>,
     /// Fullscreen on this monitor (an index into the monitors given).
     pub fullscreen_on: Option<usize>,
+    /// The frame ([`frame_for`]).
+    pub frame: DisplayFrame,
 }
 
 fn size(v: Option<f64>, default: f64, min: f64, max: f64) -> f64 {
@@ -148,6 +264,7 @@ pub fn sanitize(
         height,
         position,
         fullscreen_on,
+        frame: frame_for(req),
     }
 }
 
@@ -175,6 +292,53 @@ fn apply_zoom<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) {
     }
 }
 
+/// How the unfocused open (the open when the game starts) builds the window: shown by the
+/// builder itself, never `show()`n or focused afterwards. Windows activates a window shown
+/// after it was built (tao clears its no-focus marker at the end of creation), so the place and
+/// the fullscreen go into the builder too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnfocusedPlan {
+    /// Outer position in logical px for the builder (the saved physical place divided by the
+    /// scale of the monitor it is on); `None`: centred.
+    pub position: Option<(f64, f64)>,
+    /// Fullscreen from the builder, on the monitor `position` is on. Note: tao activates a
+    /// window that goes fullscreen on Windows either way (builder or later), so a display set
+    /// to open fullscreen still takes the focus there.
+    pub fullscreen: bool,
+}
+
+/// The builder's place for an unfocused open of `p` (`scales[i]` is `monitors[i]`'s scale).
+pub fn unfocused_plan(p: &Placement, monitors: &[MonitorRect], scales: &[f64]) -> UnfocusedPlan {
+    let scale_at = |i: usize| {
+        scales
+            .get(i)
+            .copied()
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(1.0)
+    };
+    if let Some((i, r)) = p
+        .fullscreen_on
+        .and_then(|i| monitors.get(i).map(|r| (i, r)))
+    {
+        let s = scale_at(i);
+        return UnfocusedPlan {
+            position: Some((r.x / s, r.y / s)),
+            fullscreen: true,
+        };
+    }
+    let position = p.position.map(|(x, y)| {
+        let s = monitors
+            .iter()
+            .position(|m| m.contains(x, y))
+            .map_or(1.0, scale_at);
+        (x / s, y / s)
+    });
+    UnfocusedPlan {
+        position,
+        fullscreen: false,
+    }
+}
+
 fn monitors<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<(MonitorRect, tauri::Monitor)> {
     app.available_monitors()
         .unwrap_or_default()
@@ -195,22 +359,298 @@ fn monitors<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<(MonitorRect, t
         .collect()
 }
 
-pub fn status<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayStatus {
-    DisplayStatus {
-        open: app.get_webview_window(DISPLAY_LABEL).is_some(),
+/// A window's frame now (decorated or not).
+fn frame_now<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) -> DisplayFrame {
+    if w.is_decorated().unwrap_or(false) {
+        DisplayFrame::Windowed
+    } else {
+        DisplayFrame::Borderless
     }
 }
 
-/// Open the display (or bring it to the front when it is open).
+fn status_of<R: tauri::Runtime>(w: &tauri::WebviewWindow<R>) -> DisplayStatus {
+    DisplayStatus::open(DisplayMode::of(
+        frame_now(w),
+        w.is_fullscreen().unwrap_or(false),
+    ))
+}
+
+pub fn status<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayStatus {
+    app.get_webview_window(DISPLAY_LABEL)
+        .map_or(DisplayStatus::CLOSED, |w| status_of(&w))
+}
+
+/// One monitor as `telemetry_display_monitors` lists it (Cockpit > Display window's monitor
+/// choice). Rectangle in physical px, `scale` its scale factor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplayMonitor {
+    /// The name Tauri reports (on Linux the model, not the connector); `None` when it has none.
+    pub name: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub scale: f64,
+    pub primary: bool,
+}
+
+/// `telemetry_display_monitors`: the monitors there are now, and whether the app may put the
+/// window on one (`can_place` false under Wayland: the compositor decides).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DisplayMonitors {
+    pub monitors: Vec<DisplayMonitor>,
+    pub can_place: bool,
+}
+
+/// The monitors in [`DisplayMonitors`] form: `primary` marks the one at the primary monitor's
+/// place (names can repeat, places cannot).
+pub fn monitor_list(
+    monitors: &[MonitorRect],
+    scales: &[f64],
+    primary: Option<(f64, f64)>,
+    can_place: bool,
+) -> DisplayMonitors {
+    DisplayMonitors {
+        monitors: monitors
+            .iter()
+            .enumerate()
+            .map(|(i, m)| DisplayMonitor {
+                name: m.name.clone(),
+                x: m.x,
+                y: m.y,
+                width: m.width,
+                height: m.height,
+                scale: scales
+                    .get(i)
+                    .copied()
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .unwrap_or(1.0),
+                primary: primary == Some((m.x, m.y)),
+            })
+            .collect(),
+        can_place,
+    }
+}
+
+/// The monitors now, for the main window's monitor choice.
+pub fn monitors_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayMonitors {
+    let mons = monitors(app);
+    let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
+    let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
+    let primary = app.primary_monitor().ok().flatten().map(|m| {
+        let p = m.position();
+        (f64::from(p.x), f64::from(p.y))
+    });
+    let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
+    monitor_list(&rects, &scales, primary, can_place)
+}
+
+/// Where a reopen ([`set_mode`] under Wayland) is. The window's hold on the stream is kept
+/// throughout (same label); only a failed or cancelled reopen lets go of it.
+#[derive(Debug, Clone, Default, PartialEq)]
+enum ReopenPhase {
+    /// No reopen.
+    #[default]
+    Idle,
+    /// The old window is closing; it opens again with this request once it is gone.
+    Closing(Box<DisplayOpenRequest>),
+    /// The old window is gone and the new one is being opened (off the event loop).
+    Opening,
+    /// Closed by hand (or the main window went) while [`Opening`](Self::Opening): no new
+    /// window, or close it as soon as it is there.
+    Cancelled,
+}
+
+impl ReopenPhase {
+    /// The window is switched by reopening it with `req`.
+    fn start(&mut self, req: DisplayOpenRequest) {
+        *self = Self::Closing(Box::new(req));
+    }
+
+    /// The display window was destroyed: the request to open it again with, if a reopen is
+    /// pending ([`Opening`](Self::Opening) then); otherwise none (let go of the stream).
+    fn destroyed(&mut self) -> Option<DisplayOpenRequest> {
+        match std::mem::take(self) {
+            Self::Closing(req) => {
+                *self = Self::Opening;
+                Some(*req)
+            }
+            _ => None,
+        }
+    }
+
+    /// [`close`] by hand. A window that is closing for a reopen just closes (its `Destroyed`
+    /// lets go); one being opened again is cancelled. `window_there`: a display window exists.
+    fn cancel(&mut self, window_there: bool) {
+        match self {
+            Self::Closing(_) => *self = Self::Idle,
+            Self::Opening if !window_there => *self = Self::Cancelled,
+            _ => {}
+        }
+    }
+
+    /// The reopen thread, once it has waited for the old window: true to open the new one;
+    /// false (back to idle, let go) when the reopen was cancelled or the old window is still
+    /// there (`old_gone` false: `open` would only bring the dying window to the front).
+    fn may_open(&mut self, old_gone: bool) -> bool {
+        let go = *self == Self::Opening && old_gone;
+        if !go {
+            *self = Self::Idle;
+        }
+        go
+    }
+
+    /// The new window is open: true when the reopen was cancelled meanwhile (close it again).
+    fn opened(&mut self) -> bool {
+        std::mem::take(self) == Self::Cancelled
+    }
+}
+
+#[derive(Default)]
+struct Reopen(std::sync::Mutex<ReopenPhase>);
+
+fn reopen_slot<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> std::sync::MutexGuard<'_, ReopenPhase> {
+    if app.try_state::<Reopen>().is_none() {
+        app.manage(Reopen::default());
+    }
+    app.state::<Reopen>()
+        .inner()
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Switch the open display to `mode` (`saved`: its last state, as it saved it, for a reopen
+/// while fullscreen). Closed: nothing. Tells the windows ([`DISPLAY_EVENT`]) unless it reopens
+/// (the new window's open does).
+pub fn set_mode<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    mode: DisplayMode,
+    saved: &DisplayOpenRequest,
+) -> DisplayStatus {
+    let wayland = crate::gpu::session_now() == crate::gpu::Session::Wayland;
+    set_mode_on(app, mode, saved, wayland)
+}
+
+/// [`set_mode`] on a session that is Wayland or not (`wayland`), so tests reach both branches.
+pub(crate) fn set_mode_on<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    mode: DisplayMode,
+    saved: &DisplayOpenRequest,
+    wayland: bool,
+) -> DisplayStatus {
+    let Some(w) = app.get_webview_window(DISPLAY_LABEL) else {
+        return DisplayStatus::CLOSED;
+    };
+    let frame = frame_now(&w);
+    let fullscreen = w.is_fullscreen().unwrap_or(false);
+    let (fs, change) = mode_plan(frame, fullscreen, mode, wayland);
+    if let FrameChange::Reopen(f) = change {
+        let mut req = DisplayOpenRequest {
+            fullscreen: false,
+            frame: Some(f),
+            ..saved.clone()
+        };
+        // Windowed now: its size now (fresher than the saved one); no position under Wayland.
+        if let (false, Ok(sf), Ok(s)) = (fullscreen, w.scale_factor(), w.inner_size())
+            && sf > 0.0
+            && s.width > 0
+            && s.height > 0
+        {
+            req.width = Some(f64::from(s.width) / sf);
+            req.height = Some(f64::from(s.height) / sf);
+        }
+        reopen_slot(app).start(req);
+        if w.close().is_err() {
+            *reopen_slot(app) = ReopenPhase::Idle;
+        }
+        return DisplayStatus::open(DisplayMode::of(f, false));
+    }
+    if let Some(on) = fs {
+        let _ = w.set_fullscreen(on);
+    }
+    let frame = match change {
+        FrameChange::Live(f) => {
+            let _ = w.set_decorations(f == DisplayFrame::Windowed);
+            f
+        }
+        _ => frame,
+    };
+    let st = DisplayStatus::open(DisplayMode::of(frame, fs.unwrap_or(fullscreen)));
+    let _ = app.emit(DISPLAY_EVENT, st);
+    st
+}
+
+/// The reopen phase by name, for the contract tests.
+#[cfg(test)]
+pub(crate) fn reopen_phase<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> &'static str {
+    match *reopen_slot(app) {
+        ReopenPhase::Idle => "idle",
+        ReopenPhase::Closing(_) => "closing",
+        ReopenPhase::Opening => "opening",
+        ReopenPhase::Cancelled => "cancelled",
+    }
+}
+
+/// The display window was destroyed: open it again if a reopen is pending, else let go.
+fn display_gone<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let pending = reopen_slot(app).destroyed();
+    match pending {
+        Some(req) => reopen(app, req),
+        None => released(app),
+    }
+}
+
+/// The old window is gone: open it again (`req`), keeping its hold; let go if it is still
+/// there after 2 s, if the reopen was cancelled meanwhile ([`close`]) or if the open fails.
+/// Off the event loop (as the open command), once the manager has let go of the old label.
+fn reopen<R: tauri::Runtime>(app: &tauri::AppHandle<R>, req: DisplayOpenRequest) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut gone = false;
+        for _ in 0..100 {
+            if app.get_webview_window(DISPLAY_LABEL).is_none() {
+                gone = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        if !reopen_slot(&app).may_open(gone) {
+            released(&app);
+            return;
+        }
+        let opened = open(&app, &req, true);
+        let cancelled = reopen_slot(&app).opened();
+        match opened {
+            // Closed while it opened: close the new one too (its Destroyed lets go).
+            Ok(_) if cancelled => {
+                if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
+                    let _ = w.close();
+                }
+            }
+            Ok(_) => {}
+            Err(_) => released(&app),
+        }
+    });
+}
+
+/// Open the display (or bring it to the front when it is open). `focus` false (the open when the
+/// game starts): built unfocused and never focused, so the game keeps the keyboard; an open
+/// display is left as it is.
 pub fn open<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     req: &DisplayOpenRequest,
+    focus: bool,
 ) -> tauri::Result<DisplayStatus> {
     if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(DisplayStatus { open: true });
+        if focus {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        return Ok(status_of(&w));
     }
     let mons = monitors(app);
     let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
@@ -220,13 +660,39 @@ pub fn open<R: tauri::Runtime>(
     });
     let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
     let p = sanitize(req, &rects, can_place, default_size(screen));
+    if !focus {
+        let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
+        let plan = unfocused_plan(&p, &rects, &scales);
+        let mut b = tauri::WebviewWindowBuilder::new(
+            app,
+            DISPLAY_LABEL,
+            tauri::WebviewUrl::App(DISPLAY_URL.into()),
+        )
+        .title(DISPLAY_TITLE)
+        .decorations(p.frame == DisplayFrame::Windowed)
+        .resizable(true)
+        .inner_size(p.width, p.height)
+        .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+        .focused(false)
+        .fullscreen(plan.fullscreen)
+        .visible(true);
+        b = match plan.position {
+            Some((x, y)) => b.position(x, y),
+            None => b.center(),
+        };
+        let w = b.build()?;
+        apply_zoom(&w);
+        let st = DisplayStatus::open(DisplayMode::of(p.frame, plan.fullscreen));
+        let _ = app.emit(DISPLAY_EVENT, st);
+        return Ok(st);
+    }
     let mut b = tauri::WebviewWindowBuilder::new(
         app,
         DISPLAY_LABEL,
         tauri::WebviewUrl::App(DISPLAY_URL.into()),
     )
     .title(DISPLAY_TITLE)
-    .decorations(false)
+    .decorations(p.frame == DisplayFrame::Windowed)
     .resizable(true)
     .inner_size(p.width, p.height)
     .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
@@ -246,22 +712,26 @@ pub fn open<R: tauri::Runtime>(
     apply_zoom(&w);
     let _ = w.show();
     let _ = w.set_focus();
-    let _ = app.emit(DISPLAY_EVENT, DisplayStatus { open: true });
-    Ok(DisplayStatus { open: true })
+    let st = DisplayStatus::open(DisplayMode::of(p.frame, p.fullscreen_on.is_some()));
+    let _ = app.emit(DISPLAY_EVENT, st);
+    Ok(st)
 }
 
 /// Close the display, if open (its `Destroyed` event releases its hold).
 pub fn close<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayStatus {
-    if let Some(w) = app.get_webview_window(DISPLAY_LABEL) {
+    let w = app.get_webview_window(DISPLAY_LABEL);
+    // A close by hand ends a reopen in progress, also between the old window and the new one.
+    reopen_slot(app).cancel(w.is_some());
+    if let Some(w) = w {
         let _ = w.close();
     }
-    DisplayStatus { open: false }
+    DisplayStatus::CLOSED
 }
 
 /// The display window closed: let go of the stream (it stops if no other window holds it) and
 /// tell the windows. Runs off the event loop; the backend's stop can take a moment.
 pub fn released<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let _ = app.emit(DISPLAY_EVENT, DisplayStatus { open: false });
+    let _ = app.emit(DISPLAY_EVENT, DisplayStatus::CLOSED);
     let (Some(b), Some(holds)) = (
         app.try_state::<BackendState>(),
         app.try_state::<ScreenHolds>(),
@@ -313,11 +783,61 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
                 apply_zoom(&wv);
             }
         }
-        Reaction::Release => released(app),
+        Reaction::Release => display_gone(app),
         Reaction::CloseDisplay => {
             close(app);
         }
         Reaction::Nothing => {}
+    }
+}
+
+// ---- Commands it may call ------------------------------------------------------------------
+
+/// The app commands the display window may call: `display-commands.json` (one list, also read
+/// by the display renders, which fail when the window calls anything else). Tauri's
+/// capabilities grant this app's commands to every window alike (no AppManifest command
+/// list), so [`guard`] refuses the rest for the display's label in Rust: script in the display
+/// cannot reach the LAN devices, the store, the settings or any other command.
+fn display_commands() -> &'static [String] {
+    static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct File {
+            commands: Vec<String>,
+        }
+        serde_json::from_str::<File>(include_str!("../display-commands.json"))
+            .map(|f| f.commands)
+            // A broken list refuses everything from the display (the test below catches it).
+            .unwrap_or_default()
+    })
+}
+
+/// Whether the window `label` may call the app command `cmd`: every command from the other
+/// windows, the listed ones from the display.
+pub fn display_may_call(label: &str, cmd: &str) -> bool {
+    label != DISPLAY_LABEL || display_commands().iter().any(|c| c == cmd)
+}
+
+/// Wrap the app's invoke handler: a command the display window may not call is refused
+/// (`invalid`, nothing runs) before it reaches its handler. Plugin commands (the window's
+/// drag, resize, fullscreen and close) do not come here: its capability decides those.
+pub fn guard<R: tauri::Runtime>(
+    handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke: tauri::ipc::Invoke<R>| {
+        if !display_may_call(
+            invoke.message.webview_ref().label(),
+            invoke.message.command(),
+        ) {
+            invoke
+                .resolver
+                .reject(crate::contract::types::AppError::new(
+                    crate::contract::types::ErrorCode::Invalid,
+                    "The telemetry display window cannot do this; use the main window.",
+                ));
+            return true;
+        }
+        handler(invoke)
     }
 }
 
@@ -343,6 +863,86 @@ mod tests {
         ]
     }
 
+    fn placed(position: Option<(f64, f64)>, fullscreen_on: Option<usize>) -> Placement {
+        Placement {
+            width: 1280.0,
+            height: 360.0,
+            position,
+            fullscreen_on,
+            frame: DisplayFrame::Borderless,
+        }
+    }
+
+    #[test]
+    fn the_unfocused_open_puts_the_place_in_the_builder_in_logical_px() {
+        // The Edge at 150%: its physical place is divided by its own scale.
+        let plan = unfocused_plan(&placed(Some((300.0, 1500.0)), None), &desk(), &[1.0, 1.5]);
+        assert_eq!(
+            plan,
+            UnfocusedPlan {
+                position: Some((200.0, 1000.0)),
+                fullscreen: false
+            }
+        );
+        // On the main screen at 100%: unchanged.
+        let plan = unfocused_plan(&placed(Some((40.0, 60.0)), None), &desk(), &[1.0, 1.5]);
+        assert_eq!(plan.position, Some((40.0, 60.0)));
+    }
+
+    #[test]
+    fn the_unfocused_open_is_centred_without_a_place_and_fullscreen_from_the_builder() {
+        assert_eq!(
+            unfocused_plan(&placed(None, None), &desk(), &[1.0, 1.0]),
+            UnfocusedPlan {
+                position: None,
+                fullscreen: false
+            }
+        );
+        // Fullscreen on the Edge: the builder goes to that monitor's origin and fullscreen.
+        let plan = unfocused_plan(&placed(Some((10.0, 10.0)), Some(1)), &desk(), &[1.0, 2.0]);
+        assert_eq!(
+            plan,
+            UnfocusedPlan {
+                position: Some((0.0, 720.0)),
+                fullscreen: true
+            }
+        );
+        // A bad scale or a place off every monitor: scale 1.
+        let plan = unfocused_plan(&placed(Some((9000.0, 9000.0)), None), &desk(), &[f64::NAN]);
+        assert_eq!(plan.position, Some((9000.0, 9000.0)));
+    }
+
+    #[test]
+    fn the_monitor_list_marks_the_primary_by_place_and_mends_bad_scales() {
+        let l = monitor_list(&desk(), &[1.25, f64::NAN], Some((0.0, 0.0)), true);
+        assert!(l.can_place);
+        assert_eq!(l.monitors.len(), 2);
+        assert_eq!(l.monitors[0].name.as_deref(), Some("MOCK-MAIN"));
+        assert!(l.monitors[0].primary);
+        assert_eq!(l.monitors[0].scale, 1.25);
+        assert!(!l.monitors[1].primary);
+        assert_eq!(
+            l.monitors[1].scale, 1.0,
+            "a scale that is not a number reads as 1"
+        );
+        assert_eq!((l.monitors[1].y, l.monitors[1].height), (1440.0, 720.0));
+        // Two monitors of one name: only the one at the primary's place is primary.
+        let twins = vec![
+            mon("SAME", 0.0, 0.0, 1920.0, 1080.0),
+            mon("SAME", 1920.0, 0.0, 1920.0, 1080.0),
+        ];
+        let l = monitor_list(&twins, &[], Some((1920.0, 0.0)), false);
+        assert_eq!(
+            l.monitors.iter().map(|m| m.primary).collect::<Vec<_>>(),
+            [false, true]
+        );
+        assert!(!l.can_place);
+        assert_eq!(l.monitors[0].scale, 1.0, "a missing scale reads as 1");
+        let json = serde_json::to_value(&l).unwrap();
+        assert_eq!(json["can_place"], serde_json::json!(false));
+        assert_eq!(json["monitors"][1]["name"], serde_json::json!("SAME"));
+    }
+
     #[test]
     fn zoom_follows_the_short_side() {
         assert_eq!(zoom_for(2560.0, 720.0), 1.5);
@@ -364,6 +964,7 @@ mod tests {
             y: Some(1440.0),
             fullscreen: true,
             monitor: Some("MOCK-EDGE".into()),
+            frame: None,
         };
         let p = sanitize(&saved, &desk(), true, DEFAULT_SIZE);
         assert_eq!((p.width, p.height), (2560.0, 720.0));
@@ -388,6 +989,7 @@ mod tests {
             y: Some(1440.0),
             fullscreen: true,
             monitor: Some("MOCK-EDGE".into()),
+            frame: None,
         };
         // Wayland: the compositor picks the output, maybe the game's. Windowed, saved size.
         let p = sanitize(&saved, &desk(), false, DEFAULT_SIZE);
@@ -459,6 +1061,7 @@ mod tests {
                 y: Some(5.0),
                 fullscreen: true,
                 monitor: None,
+                frame: None,
             },
             &desk(),
             true,
@@ -475,6 +1078,7 @@ mod tests {
                 y: None,
                 fullscreen: false,
                 monitor: Some("MOCK-EDGE".into()),
+                frame: None,
             },
             &desk(),
             true,
@@ -483,6 +1087,200 @@ mod tests {
         assert_eq!((p.width, p.height), DEFAULT_SIZE);
         assert_eq!(p.position, None, "half a position is none (Wayland)");
         assert_eq!(p.fullscreen_on, None, "not fullscreen when it was not");
+    }
+
+    #[test]
+    fn a_first_open_is_windowed_and_an_old_display_stays_borderless() {
+        use DisplayFrame::{Borderless, Windowed};
+        assert_eq!(
+            frame_for(&DisplayOpenRequest::default()),
+            Windowed,
+            "never opened"
+        );
+        let old = DisplayOpenRequest {
+            width: Some(2560.0),
+            height: Some(720.0),
+            ..Default::default()
+        };
+        assert_eq!(frame_for(&old), Borderless, "saved before modes existed");
+        for f in [Windowed, Borderless] {
+            let req = DisplayOpenRequest {
+                frame: Some(f),
+                ..old.clone()
+            };
+            assert_eq!(frame_for(&req), f, "the saved frame wins");
+            assert_eq!(sanitize(&req, &desk(), true, DEFAULT_SIZE).frame, f);
+        }
+        // The frame survives a fullscreen that is not restored (Wayland): it opens in that frame.
+        let req = DisplayOpenRequest {
+            fullscreen: true,
+            monitor: Some("MOCK-EDGE".into()),
+            frame: Some(Windowed),
+            ..old
+        };
+        let p = sanitize(&req, &desk(), false, DEFAULT_SIZE);
+        assert_eq!((p.fullscreen_on, p.frame), (None, Windowed));
+        // Old saves (no `frame` key) still parse.
+        let json =
+            r#"{"width":2560,"height":720,"x":null,"y":null,"fullscreen":false,"monitor":null}"#;
+        let req: DisplayOpenRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(frame_for(&req), Borderless);
+    }
+
+    #[test]
+    fn modes_switch_live_or_by_reopening_under_wayland() {
+        use DisplayFrame::{Borderless, Windowed};
+        use DisplayMode as M;
+        use FrameChange::{Keep, Live, Reopen};
+        // Same mode: nothing.
+        assert_eq!(
+            mode_plan(Borderless, false, M::Borderless, false),
+            (None, Keep)
+        );
+        assert_eq!(mode_plan(Windowed, true, M::Fullscreen, true), (None, Keep));
+        // Fullscreen keeps the frame, for when it is left.
+        assert_eq!(
+            mode_plan(Windowed, false, M::Fullscreen, false),
+            (Some(true), Keep)
+        );
+        assert_eq!(
+            mode_plan(Borderless, false, M::Fullscreen, true),
+            (Some(true), Keep)
+        );
+        // Frame changes: live on X11, Windows and macOS; a reopen under Wayland.
+        assert_eq!(
+            mode_plan(Borderless, false, M::Windowed, false),
+            (None, Live(Windowed))
+        );
+        assert_eq!(
+            mode_plan(Windowed, false, M::Borderless, false),
+            (None, Live(Borderless))
+        );
+        assert_eq!(
+            mode_plan(Borderless, false, M::Windowed, true),
+            (None, Reopen(Windowed))
+        );
+        assert_eq!(
+            mode_plan(Windowed, false, M::Borderless, true),
+            (None, Reopen(Borderless))
+        );
+        // Out of fullscreen into its own frame, or into the other one.
+        assert_eq!(
+            mode_plan(Borderless, true, M::Borderless, true),
+            (Some(false), Keep)
+        );
+        assert_eq!(
+            mode_plan(Borderless, true, M::Windowed, false),
+            (Some(false), Live(Windowed))
+        );
+        assert_eq!(
+            mode_plan(Windowed, true, M::Borderless, true),
+            (Some(false), Reopen(Borderless))
+        );
+        // The mode a status reports.
+        assert_eq!(DisplayMode::of(Windowed, false), M::Windowed);
+        assert_eq!(DisplayMode::of(Borderless, false), M::Borderless);
+        assert_eq!(DisplayMode::of(Windowed, true), M::Fullscreen);
+        assert_eq!(
+            serde_json::to_value(DisplayStatus::open(M::Borderless)).unwrap(),
+            serde_json::json!({ "open": true, "mode": "borderless" })
+        );
+        assert_eq!(
+            serde_json::to_value(DisplayStatus::CLOSED).unwrap(),
+            serde_json::json!({ "open": false, "mode": null })
+        );
+    }
+
+    #[test]
+    fn a_reopen_survives_the_old_window_and_a_close_cancels_it() {
+        let req = DisplayOpenRequest {
+            width: Some(1600.0),
+            frame: Some(DisplayFrame::Windowed),
+            ..DisplayOpenRequest::default()
+        };
+        // The happy path: closing, the old window destroyed (no release: reopen), opened.
+        let mut p = ReopenPhase::default();
+        p.start(req.clone());
+        assert_eq!(p.destroyed(), Some(req.clone()));
+        assert_eq!(p, ReopenPhase::Opening);
+        assert!(p.may_open(true));
+        assert!(!p.opened(), "not cancelled");
+        assert_eq!(p, ReopenPhase::Idle);
+        // A Destroyed with nothing pending lets go (a close by hand, or the main window's).
+        assert_eq!(p.destroyed(), None);
+        // Close by hand while the old window closes: no reopen, its Destroyed lets go.
+        p.start(req.clone());
+        p.cancel(true);
+        assert_eq!(p, ReopenPhase::Idle);
+        assert_eq!(p.destroyed(), None);
+        // Close by hand (or the main window gone) after Destroyed, before the new window: cancelled.
+        p.start(req.clone());
+        let _ = p.destroyed();
+        p.cancel(false);
+        assert_eq!(p, ReopenPhase::Cancelled);
+        assert!(!p.may_open(true), "no new window");
+        assert_eq!(p, ReopenPhase::Idle);
+        // ... or while the new one was being made: close it again.
+        p.start(req.clone());
+        let _ = p.destroyed();
+        assert!(p.may_open(true));
+        p.cancel(false);
+        assert!(p.opened());
+        assert_eq!(p, ReopenPhase::Idle);
+        // The old window still there after the wait: no open (it would only raise the dying
+        // window), back to idle and let go.
+        p.start(req.clone());
+        let _ = p.destroyed();
+        assert!(!p.may_open(false));
+        assert_eq!(p, ReopenPhase::Idle);
+        // A close with no reopen changes nothing.
+        p.cancel(true);
+        p.cancel(false);
+        assert_eq!(p, ReopenPhase::Idle);
+    }
+
+    #[test]
+    fn the_display_may_call_only_its_listed_commands() {
+        let listed = display_commands();
+        assert!(listed.len() >= 10, "the list parsed: {listed:?}");
+        for c in [
+            "telemetry_status",
+            "telemetry_actions",
+            "telemetry_trigger",
+            "telemetry_control_states",
+            "telemetry_start",
+            "telemetry_stop",
+            "telemetry_release",
+            "telemetry_alerts_mute",
+            "telemetry_display_mode",
+        ] {
+            assert!(display_may_call(DISPLAY_LABEL, c), "{c}");
+        }
+        for c in [
+            "lan_device_update",
+            "lan_pair_decide",
+            "lan_configure",
+            "telemetry_configure",
+            "telemetry_alerts_configure",
+            "save_settings",
+            "set_uex_token",
+            "apply",
+            "telemetry_display_open",
+            "no_such_command",
+        ] {
+            assert!(!display_may_call(DISPLAY_LABEL, c), "{c}");
+            assert!(display_may_call(MAIN_LABEL, c), "the main window keeps {c}");
+        }
+    }
+
+    #[test]
+    fn every_listed_command_is_a_real_one() {
+        for c in display_commands() {
+            assert!(
+                crate::contract::COMMAND_NAMES.contains(&c.as_str()),
+                "{c} is not an app command"
+            );
+        }
     }
 
     #[test]
@@ -501,6 +1299,7 @@ mod tests {
             serde_json::json!([
                 "core:default",
                 "core:window:allow-start-dragging",
+                "core:window:allow-start-resize-dragging",
                 "core:window:allow-set-fullscreen",
                 "core:window:allow-close"
             ])

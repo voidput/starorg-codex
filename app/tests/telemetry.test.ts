@@ -97,8 +97,9 @@ test('readouts: percent, fixed, bars and face labels', () => {
   assert.equal(barWidth(-1), '0.0%');
   assert.deepEqual(faceLabels(1), ['ALL']);
   assert.deepEqual(faceLabels(4), ['F1', 'F2', 'F3', 'F4']);
-  assert.equal(humanName('v_power_toggle_shields'), 'Power toggle shields');
-  assert.equal(humanName('spaceship_power'), 'Spaceship power');
+  assert.equal(humanName('v_power_toggle_shields'), 'Shields');
+  assert.equal(humanName('spaceship_power'), 'Power');
+  assert.equal(humanName('spaceship_unknown_thing'), 'Spaceship unknown thing');
 });
 
 test('every link state has words, and a stopped stream says so', () => {
@@ -283,6 +284,13 @@ test('the TS mock streams synthetic frames, and presses flip the lights', async 
   assert.equal(press('toggle_flashlight', true, 500).refused?.reason, 'hold_not_allowed');
   tick();
   assert.equal(events.at(-1)!.frame!.snapshot.ship!.lights, false);
+  // The mock's control states follow its presses (lights, gear, shields), so the buttons confirm.
+  const lightsNow = async () => (await h.telemetry_control_states({})).controls.filter((c) => c.group === 'lights').map((c) => [c.action_name, c.text, c.on, c.lit]);
+  assert.deepEqual(await lightsNow(), [
+    ['v_lights', 'OFF', false, false],
+    ['v_lights_on', 'OFF', false, false],
+    ['v_lights_off', 'OFF', false, true],
+  ]);
   // Off stops the stream and releases the lines.
   const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 2942, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false }, replace_other: false } });
   assert.equal(off.status.streaming, null);
@@ -900,7 +908,8 @@ test('the Live screen releases the stream on close and the store follows the oth
   assert.match(screen, /onDestroy\(\(\) => void telemetry\.release\(\)\)/);
   assert.doesNotMatch(screen, /onDestroy\(\(\) => void telemetry\.stop\(\)\)/);
   const store = readFileSync(new URL('../src/lib/stores/telemetry.svelte.ts', import.meta.url), 'utf8');
-  assert.match(store, /onTelemetryStatus\(\(e\) => \{\s*if \(e\.from !== me\) void this\.load\(\);/);
+  // (`pc`: a paired device's periodic read, quiet.)
+  assert.match(store, /onTelemetryStatus\(\(e\) => \{[^}]*if \(e\.from !== me\) void this\.load\(e\.from === 'pc'\);/);
   // The display window takes alerts quiet: no toast or list, a sound only when it is the one that plays.
   assert.match(store, /if \(e\.alerts\?\.length\) telemetryAlerts\.take\(e\.alerts, this\.quietAlerts\)/);
 });

@@ -1,0 +1,25 @@
+{
+  "about": "The app commands the telemetry display window may call (docs/plans/specs/telemetry-display-window.md, Capabilities). Rust refuses every other app command from that window (display.rs display_may_call); the display renders check the window calls nothing else (scripts/render-display.cjs).",
+  "commands": [
+    "get_settings",
+    "telemetry_status",
+    "telemetry_start",
+    "telemetry_stop",
+    "telemetry_release",
+    "telemetry_display_status",
+    "telemetry_display_mode",
+    "telemetry_passphrase",
+    "telemetry_passphrase_remember",
+    "telemetry_actions",
+    "telemetry_trigger",
+    "telemetry_control_states",
+    "telemetry_alerts",
+    "telemetry_alerts_mute",
+    "telemetry_sound_data",
+    "telemetry_missions",
+    "telemetry_mission_cooldowns",
+    "telemetry_mission_history",
+    "telemetry_sessions",
+    "telemetry_usage"
+  ]
+}

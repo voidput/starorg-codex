@@ -56,8 +56,15 @@ fn sweep_removes_only_old_unheld_extract_folders() {
         assert!(!old.exists());
     }
     drop(lock);
-    // Once the load ended (lock released), the old folder goes too.
-    let again = sweep_work(root, Duration::ZERO);
+    // Once the load ended (lock released), the old folder goes too. A child another test
+    // starts can share the just-dropped lock for an instant (between fork and exec): sweep
+    // again until it is free.
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    let mut again = sweep_work(root, Duration::ZERO);
+    while held.exists() && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+        again = sweep_work(root, Duration::ZERO);
+    }
     assert!(!held.exists());
     assert!(again.contains(&held));
     assert!(other.exists());

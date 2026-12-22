@@ -177,6 +177,8 @@ pub struct TelemetryMock {
     pub bridge: starorg_core::config::BridgePrefs,
     /// `[lan]` (in memory; off by default).
     pub lan: starorg_core::config::LanPrefs,
+    /// `[overlay]` (the stream overlay; off by default).
+    pub overlay: starorg_core::config::OverlayPrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
     /// "Keep <Settings port>" answered for this log port (in memory).
@@ -185,6 +187,21 @@ pub struct TelemetryMock {
     pub remember: TelemetryPassphraseMemory,
     /// The remembered passphrases' store: memory only, never a keyring.
     pub tokens: MockTokens,
+    /// Tests: runs first in `telemetry_start` (a slow start, or one that fails).
+    #[cfg(test)]
+    pub start_hook: StartHook,
+}
+
+/// Tests: what `telemetry_start` runs first; `Err(message)` makes the start fail.
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct StartHook(pub Option<std::sync::Arc<dyn Fn() -> Result<(), String> + Send + Sync>>);
+
+#[cfg(test)]
+impl std::fmt::Debug for StartHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StartHook(..)")
+    }
 }
 
 /// The mock's token store for remembered passphrases (memory only).
@@ -208,10 +225,13 @@ impl Default for TelemetryMock {
             alerts: TelemetryAlertSettings::default(),
             bridge: starorg_core::config::BridgePrefs::default(),
             lan: starorg_core::config::LanPrefs::default(),
+            overlay: starorg_core::config::OverlayPrefs::default(),
             sounds: Vec::new(),
             port_kept_over: None,
             remember: TelemetryPassphraseMemory::default(),
             tokens: MockTokens::default(),
+            #[cfg(test)]
+            start_hook: StartHook::default(),
         }
     }
 }
@@ -575,10 +595,18 @@ impl TelemetryBackend for MockBackend {
     }
 
     fn telemetry_start(&self, req: ChannelRef, sink: Sink) -> CmdResult<TelemetryStatus> {
+        #[cfg(test)]
+        {
+            // Taken out first: the hook may block, and must not hold the mock's settings.
+            let hook = self.tele().start_hook.0.clone();
+            if let Some(h) = hook {
+                h().map_err(|m| AppError::new(ErrorCode::Internal, m))?;
+            }
+        }
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         self.tele_offered(&req)?;
@@ -605,9 +633,13 @@ impl TelemetryBackend for MockBackend {
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
-        self.telemetry.dial().clear_typed();
-        // With the telemetry bridge on, its channel's stream goes on without the screen.
+        // With the telemetry bridge or the stream overlay on, or a LAN view device holding the
+        // stream, the channel the screen streams goes on without it (worked out again now: the
+        // wish may be older than this stream).
+        self.telemetry_background_refresh();
         if !self.telemetry.detach() {
+            // Forgotten only when the stream really stops (`stop` clears it too).
+            self.telemetry.dial().clear_typed();
             self.telemetry.stop();
             let _ = self.telemetry_bridge_sync();
         }
@@ -620,6 +652,17 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_lan_sync(&self) {
         crate::contract::lan::LanBackend::lan_sync(self);
+    }
+
+    fn telemetry_overlay_sync(&self) {
+        crate::contract::overlay::OverlayBackend::overlay_sync(self);
+    }
+
+    fn telemetry_overlay_wants(&self) -> bool {
+        crate::contract::overlay::overlay_wants_background(
+            &self.tele().overlay,
+            self.telemetry.overlay(),
+        )
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
@@ -755,7 +798,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         self.telemetry

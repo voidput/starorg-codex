@@ -63,7 +63,13 @@ pub(crate) fn tls_config() -> TlsConfig {
     let builder = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier);
     #[cfg(windows)]
     let builder = builder.provider(TlsProvider::NativeTls);
+    // rustls 0.23.48 deprecated the ring provider ("no support for post-quantum
+    // algorithms"; the hybrid ML-KEM key exchange is in the aws-lc-rs provider only) and
+    // has no undeprecated way to build it. Moving to aws-lc-rs means a C/CMake build in
+    // the static musl CLI, so that is a separate decision; until then ring stays, with
+    // classical (X25519/ECDHE) key exchange as before.
     #[cfg(not(windows))]
+    #[allow(deprecated)]
     let builder = builder
         .provider(TlsProvider::Rustls)
         .unversioned_rustls_crypto_provider(std::sync::Arc::new(

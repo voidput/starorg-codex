@@ -781,9 +781,124 @@ pub fn set_lan_prefs(cfg: &mut Config, p: &LanPrefs) {
     }
 }
 
+/// The stream overlay's default port (`[overlay] port`); never moves on its own.
+pub const OVERLAY_PORT: u16 = 8768;
+
+/// `config.toml` `[overlay]`: the stream overlay for OBS (docs/plans/specs/obs-overlay.md).
+/// Read by the desktop app only. An absent section is the overlay off on [`OVERLAY_PORT`]
+/// with every overlay at its preset. No secret is ever in this section (the overlay has none).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverlayPrefs {
+    /// `enabled`: the user's own switch (off unless set to true).
+    pub enabled: bool,
+    /// `port`: 1-65535 on 127.0.0.1 (a missing, zero or mistyped value is [`OVERLAY_PORT`]).
+    pub port: u16,
+    /// `[overlay.views.<id>]`: per overlay, only the keys that differ from its preset. The
+    /// app reads and checks them (`crate::overlay` in the app); kept here as written.
+    pub views: toml::Table,
+}
+
+impl Default for OverlayPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: OVERLAY_PORT,
+            views: toml::Table::new(),
+        }
+    }
+}
+
+/// The `[overlay]` settings (a missing or mistyped key is its default).
+pub fn overlay_prefs(cfg: &Config) -> OverlayPrefs {
+    let t = cfg.extra.get("overlay").and_then(|t| t.as_table());
+    let get = |k: &str| t.and_then(|t| t.get(k));
+    OverlayPrefs {
+        enabled: get("enabled")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
+        port: get("port")
+            .and_then(toml::Value::as_integer)
+            .and_then(|p| u16::try_from(p).ok())
+            .filter(|p| *p != 0)
+            .unwrap_or(OVERLAY_PORT),
+        views: get("views")
+            .and_then(toml::Value::as_table)
+            .cloned()
+            .unwrap_or_default(),
+    }
+}
+
+/// Set the `[overlay]` settings. Defaults are stored as no key; an empty view table is
+/// removed; keys the app does not know stay; a section left empty is removed.
+pub fn set_overlay_prefs(cfg: &mut Config, p: &OverlayPrefs) {
+    let t = cfg
+        .extra
+        .entry("overlay")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    if p.enabled {
+        t.insert("enabled".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("enabled");
+    }
+    if p.port == OVERLAY_PORT || p.port == 0 {
+        t.remove("port");
+    } else {
+        t.insert("port".into(), toml::Value::Integer(i64::from(p.port)));
+    }
+    let views: toml::Table = p
+        .views
+        .iter()
+        .filter(|(_, v)| v.as_table().is_some_and(|t| !t.is_empty()))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if views.is_empty() {
+        t.remove("views");
+    } else {
+        t.insert("views".into(), toml::Value::Table(views));
+    }
+    if t.is_empty() {
+        cfg.extra.remove("overlay");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlay_prefs_are_off_on_8768_unless_set() {
+        let mut c = Config::default();
+        let d = overlay_prefs(&c);
+        assert!(!d.enabled && d.port == 8768 && d.views.is_empty());
+        let mut views = toml::Table::new();
+        let mut ship = toml::Table::new();
+        ship.insert("bg".into(), toml::Value::Integer(40));
+        views.insert("ship-bar".into(), toml::Value::Table(ship));
+        views.insert("alerts".into(), toml::Value::Table(toml::Table::new()));
+        let p = OverlayPrefs {
+            enabled: true,
+            port: 8800,
+            views,
+        };
+        set_overlay_prefs(&mut c, &p);
+        let back = overlay_prefs(&c);
+        assert!(back.enabled && back.port == 8800);
+        assert!(back.views.contains_key("ship-bar") && !back.views.contains_key("alerts"));
+        let text = toml::to_string(&c).unwrap();
+        assert!(text.contains("[overlay.views.ship-bar]"), "{text}");
+        set_overlay_prefs(&mut c, &OverlayPrefs::default());
+        assert!(
+            !c.extra.contains_key("overlay"),
+            "defaults leave no section"
+        );
+        let odd: Config = toml::from_str("[overlay]\nenabled = 1\nport = 0\nviews = 3\n").unwrap();
+        let o = overlay_prefs(&odd);
+        assert!(!o.enabled && o.port == 8768 && o.views.is_empty());
+    }
 
     #[test]
     fn lan_prefs_are_off_on_8766_without_an_address_unless_set() {

@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Live telemetry screen: the recent alerts (newest first). Alerts are checked by the backend
-   * only while this screen's stream runs and Notifications is on (Settings > Advanced > Experimental). The
+   * only while this screen's stream runs and Notifications is on (Settings > Live telemetry > Alerts and sounds). The
    * list changes only when an alert fires, never per frame. "Holding now" lists the rules whose
    * condition holds in the latest frame (fired or not), read again every 2 s while the panel is
    * shown (it is on the Now tab only).
@@ -38,7 +38,7 @@
       <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-[12px]">
         <BellOff class="size-3.5" aria-hidden="true" />
         <span>Turn on Notifications to be told about low fuel, shields, hull, G and more.</span>
-        <Button size="xs" variant="outline" onclick={() => ((app.settingsSection = 'experimental'), app.go('settings'))}>Settings</Button>
+        <Button size="xs" variant="outline" onclick={() => ((app.settingsSection = 'telemetry-alerts'), app.go('settings'))}>Settings</Button>
       </div>
     {/if}
     {#if holding.length}

@@ -285,6 +285,15 @@ impl FailLimit {
         }
     }
 
+    /// How long the address is still refused (`None`: not refused).
+    pub fn wait_left(&mut self, now: Instant, peer: IpAddr) -> Option<Duration> {
+        if !self.blocked(now, peer) {
+            return None;
+        }
+        let until = self.by_peer.get(&peer)?.2?;
+        Some(until.saturating_duration_since(now))
+    }
+
     /// Note one failure; `true` when this one starts a block. A failure while blocked changes
     /// nothing (it never ends the block early).
     pub fn fail(&mut self, now: Instant, peer: IpAddr) -> bool {

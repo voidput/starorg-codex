@@ -864,9 +864,15 @@ fn mission_runs_from_game_log_and_its_backups_go_to_the_run_history_once_and_a_c
     f.backend.telemetry_start(f.r("PTU"), s1).unwrap();
     let end = std::time::Instant::now() + Duration::from_secs(10);
     let v = loop {
-        let m = f.backend.telemetry_missions().unwrap();
+        // The two views at one history revision: the history read before and after the
+        // missions view, and read again when the reader wrote in between.
         let h = f.backend.telemetry_mission_history().unwrap();
-        if h.items.len() >= 2 && m.as_ref().is_some_and(|m| m.backfill_pending == 0) {
+        let m = f.backend.telemetry_missions().unwrap();
+        let again = f.backend.telemetry_mission_history().unwrap().revision;
+        if again == h.revision
+            && h.items.len() >= 2
+            && m.as_ref().is_some_and(|m| m.backfill_pending == 0)
+        {
             assert_eq!(m.unwrap().history_rev, h.revision);
             break h;
         }
@@ -1378,4 +1384,108 @@ fn remember_passphrase_is_saved_in_app_json_without_a_value_and_a_refused_forget
     let log = f.backend.activity(500).unwrap();
     assert!(!app_json().contains(SECRET) && !toml.contains(SECRET));
     assert!(log.iter().all(|l| !l.message.contains(SECRET)));
+}
+
+/// The Live page's stream of a channel whose telemetry line the app does not read as set goes
+/// on for the stream overlay when the page closes (it was stopped before: the overlay's wish
+/// was only ever "the channel with the line", so the page's stream did not match it), and no
+/// stream starts for a channel that was never set up. The overlay holds it only while an OBS
+/// page is connected. Real backend, with the overlay built in.
+#[cfg(feature = "overlay")]
+#[test]
+fn the_overlay_keeps_the_pages_stream_when_the_screen_lets_go() {
+    use starorg_codex_app::contract::overlay::{
+        OverlayBackend, OverlayConfigureRequest, OverlayState,
+    };
+    let f = fake_with(&[PTU_5_0]);
+    // A closed port on 127.0.0.1: nothing listens there (no game is dialled).
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    f.configure(Some("PTU"), on(port, false)).unwrap();
+    let dir = starorg_core::storage::telemetry_dir(&f.dirs);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(format!("sc-alpha-5.0.0-ptu-{PTU_CHANGE}.fds")),
+        starorg_telemetry::mock::schema().to_set_bytes(),
+    )
+    .unwrap();
+    // The telemetry line taken out of USER.cfg by hand: no channel is set up.
+    std::fs::write(f.lib.join("PTU").join("USER.cfg"), CFG).unwrap();
+    // The overlay on a free port of our own (never the default one a running app may hold).
+    let overlay_port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let s = f
+        .backend
+        .overlay_configure(OverlayConfigureRequest {
+            enabled: true,
+            port: overlay_port,
+        })
+        .unwrap();
+    assert_eq!(s.state, OverlayState::Listening, "{s:?}");
+    let host = f.backend.telemetry_host();
+    // Nothing starts for the overlay alone, and its card says why.
+    assert!(
+        host.target().is_none(),
+        "never a channel that is not set up"
+    );
+    assert!(f.backend.overlay_status().unwrap().no_channel);
+    // An OBS page of the overlay: its event stream open (the head read).
+    let mut page = std::net::TcpStream::connect(("127.0.0.1", overlay_port)).unwrap();
+    page.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    {
+        use std::io::{Read, Write};
+        write!(
+            page,
+            "GET /o/ship-bar/events HTTP/1.1\r\nHost: 127.0.0.1:{overlay_port}\r\n\r\n"
+        )
+        .unwrap();
+        let mut buf = [0u8; 256];
+        assert!(page.read(&mut buf).unwrap() > 0);
+    }
+    let t0 = std::time::Instant::now();
+    while f.backend.overlay_status().unwrap().streams == 0 {
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(5),
+            "the page is counted"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // The sync the page's hold runs, here and now: what it does is done before looking.
+    f.backend.telemetry_bridge_sync().unwrap();
+    assert!(
+        host.target().is_none(),
+        "still none for a channel not set up"
+    );
+    // The Live page streams PTU anyway, then closes: the stream goes on for the overlay's page.
+    let (s, _rx) = sink();
+    let st = f.backend.telemetry_start(f.r("PTU"), s).unwrap();
+    assert_eq!(st.streaming, Some(f.r("PTU")));
+    let st = f.backend.telemetry_stop().unwrap();
+    assert!(st.streaming.is_none(), "no screen any more");
+    assert_eq!(host.target(), Some(f.r("PTU")), "kept for the overlay");
+    assert!(!host.attached());
+    assert!(!f.backend.overlay_status().unwrap().no_channel);
+    let activity = f.backend.activity(500).unwrap();
+    assert!(
+        activity
+            .iter()
+            .all(|e| e.message != "Live telemetry: stopped"),
+        "{activity:?}"
+    );
+    // The overlay off: the stream run for it alone stops.
+    f.backend
+        .overlay_configure(OverlayConfigureRequest {
+            enabled: false,
+            port: overlay_port,
+        })
+        .unwrap();
+    assert!(host.target().is_none());
+    drop(page);
 }

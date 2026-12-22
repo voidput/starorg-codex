@@ -31,6 +31,8 @@ pub mod mock_lan;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_loot;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_overlay;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_patch_repos;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_relay;
@@ -38,6 +40,7 @@ pub mod mock_relay;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+pub mod overlay;
 pub mod real;
 pub mod relay;
 pub mod schema;
@@ -57,13 +60,15 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
-/// LAN view the [`lan::LanBackend`] half.
+/// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
+/// half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
     + telemetry::TelemetryBackend
     + relay::RelayBackend
     + lan::LanBackend
+    + overlay::OverlayBackend
     + Send
     + Sync
     + 'static
@@ -93,6 +98,9 @@ pub trait Backend:
     fn delete_backup(&self, req: BackupRef) -> CmdResult<BackupList>;
     /// Stops a running job at its next step; the job's call then fails with `cancelled`.
     fn cancel_job(&self, job: String) -> CmdResult<()>;
+    /// One Activity line for an automatic apply that did not run (spec apply-on-game-close):
+    /// nothing to apply, or another tool's file in place. Writes nothing to the game folder.
+    fn note_auto_apply(&self, req: AutoApplyNote) -> CmdResult<()>;
 
     fn build_preview(&self, req: PreviewRequest) -> CmdResult<Vec<PreviewItem>>;
     /// Extract the channel's game data (and the Where to get datasets) into the cache, as
@@ -121,6 +129,9 @@ pub trait Backend:
     fn wikelo_list(&self, req: WikeloListRequest) -> CmdResult<WikeloList>;
     /// One Wikelo trade: rewards, hand-ins expanded through their blueprints, raw totals.
     fn wikelo_detail(&self, req: WikeloDetailRequest) -> CmdResult<WikeloDetail>;
+    /// The Blueprints page's Plan materials: one craft of each listed blueprint, expanded
+    /// down to raw materials (`missing` until "Read game data").
+    fn blueprint_materials(&self, req: BlueprintMaterialsRequest) -> CmdResult<BlueprintMaterials>;
     /// The Shops screen: every UEX item terminal by system and place, with what it sells
     /// (`state: missing` while the UEX files are not there). Reads the UEX files and the
     /// channel's cached item data; nothing is downloaded or extracted.
@@ -296,6 +307,13 @@ pub trait Backend:
     fn storage_measure(&self) -> CmdResult<StorageStatus>;
     /// "Clear asset cache": `busy` while an asset export or preview is running.
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus>;
+    /// "Clean up old game data caches", before it runs: the dataset cache folders it would
+    /// remove (older builds, stale copies, channels no longer installed) with their sizes.
+    fn storage_old_caches(&self) -> CmdResult<OldCaches>;
+    /// "Clean up old game data caches": remove the folders the user confirmed that are still
+    /// old (a folder being read stays; nothing not confirmed goes), say so in Activity,
+    /// measure again.
+    fn storage_clean_old_caches(&self, req: CleanOldCachesRequest) -> CmdResult<OldCachesCleaned>;
 
     // Settings > Look and window: tray switches (`config.toml` `[window]`; crate::tray).
     fn window_settings(&self) -> CmdResult<WindowSettings>;
@@ -353,6 +371,7 @@ commands! {
     backup_now(req: ChannelRef) -> BackupView;
     delete_backup(req: BackupRef) -> BackupList;
     cancel_job(job: String) -> ();
+    note_auto_apply(req: AutoApplyNote) -> ();
     build_preview(req: PreviewRequest) -> Vec<PreviewItem>;
     read_game_data(req: ReadGameDataRequest) -> ChannelSummary;
     profile_schema() -> ProfileSchema;
@@ -364,6 +383,7 @@ commands! {
     loot_detail(req: LootDetailRequest) -> LootDetail;
     wikelo_list(req: WikeloListRequest) -> WikeloList;
     wikelo_detail(req: WikeloDetailRequest) -> WikeloDetail;
+    blueprint_materials(req: BlueprintMaterialsRequest) -> BlueprintMaterials;
     shop_inventory(req: ShopInventoryRequest) -> ShopDirectory;
     shop_items(req: ShopItemsRequest) -> ShopItems;
     shop_item_search(req: ShopItemSearchRequest) -> ShopItemSearch;
@@ -443,6 +463,8 @@ commands! {
     storage_status() -> StorageStatus;
     storage_measure() -> StorageStatus;
     storage_clear_assets() -> StorageStatus;
+    storage_old_caches() -> OldCaches;
+    storage_clean_old_caches(req: CleanOldCachesRequest) -> OldCachesCleaned;
     window_settings() -> WindowSettings;
     set_window_settings(req: WindowSettingsRequest) -> WindowSettings;
 }
@@ -496,6 +518,7 @@ macro_rules! contract_handler {
             $crate::contract::backup_now,
             $crate::contract::delete_backup,
             $crate::contract::cancel_job,
+            $crate::contract::note_auto_apply,
             $crate::contract::build_preview,
             $crate::contract::read_game_data,
             $crate::contract::profile_schema,
@@ -507,6 +530,7 @@ macro_rules! contract_handler {
             $crate::contract::loot_detail,
             $crate::contract::wikelo_list,
             $crate::contract::wikelo_detail,
+            $crate::contract::blueprint_materials,
             $crate::contract::shop_inventory,
             $crate::contract::shop_items,
             $crate::contract::shop_item_search,
@@ -639,6 +663,8 @@ macro_rules! contract_handler {
             $crate::contract::storage_status,
             $crate::contract::storage_measure,
             $crate::contract::storage_clear_assets,
+            $crate::contract::storage_old_caches,
+            $crate::contract::storage_clean_old_caches,
             $crate::contract::window_settings,
             $crate::contract::set_window_settings,
             $crate::contract::telemetry::telemetry_status,
@@ -683,6 +709,8 @@ macro_rules! contract_handler {
             $crate::contract::telemetry::telemetry_display_open,
             $crate::contract::telemetry::telemetry_display_close,
             $crate::contract::telemetry::telemetry_display_status,
+            $crate::contract::telemetry::telemetry_display_mode,
+            $crate::contract::telemetry::telemetry_display_monitors,
             $crate::contract::relay::relay_status,
             $crate::contract::relay::set_relay_settings,
             $crate::contract::relay::relay_sign_in,
@@ -697,11 +725,22 @@ macro_rules! contract_handler {
             $crate::contract::lan::lan_status,
             $crate::contract::lan::lan_configure,
             $crate::contract::lan::lan_pair_begin,
+            $crate::contract::lan::lan_pair_renew,
+            $crate::contract::lan::lan_pair_qr,
             $crate::contract::lan::lan_pair_cancel,
             $crate::contract::lan::lan_pair_decide,
             $crate::contract::lan::lan_device_update,
             $crate::contract::lan::lan_device_remove,
             $crate::contract::lan::lan_devices_clear,
+            $crate::contract::overlay::overlay_status,
+            $crate::contract::overlay::overlay_configure,
+            $crate::contract::overlay::overlay_views,
+            $crate::contract::overlay::overlay_view_update,
+            $crate::contract::overlay::overlay_view_duplicate,
+            $crate::contract::overlay::overlay_view_reset,
+            $crate::contract::overlay::overlay_url,
+            $crate::contract::overlay::overlay_sample,
+            $crate::contract::overlay::overlay_test_alert,
         ]
     };
 }
@@ -723,6 +762,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "backup_now",
     "delete_backup",
     "cancel_job",
+    "note_auto_apply",
     "build_preview",
     "read_game_data",
     "profile_schema",
@@ -734,6 +774,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "loot_detail",
     "wikelo_list",
     "wikelo_detail",
+    "blueprint_materials",
     "shop_inventory",
     "shop_items",
     "shop_item_search",
@@ -866,6 +907,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "storage_status",
     "storage_measure",
     "storage_clear_assets",
+    "storage_old_caches",
+    "storage_clean_old_caches",
     "window_settings",
     "set_window_settings",
     "telemetry_status",
@@ -910,6 +953,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "telemetry_display_open",
     "telemetry_display_close",
     "telemetry_display_status",
+    "telemetry_display_mode",
+    "telemetry_display_monitors",
     "relay_status",
     "set_relay_settings",
     "relay_sign_in",
@@ -924,11 +969,22 @@ pub const COMMAND_NAMES: &[&str] = &[
     "lan_status",
     "lan_configure",
     "lan_pair_begin",
+    "lan_pair_renew",
+    "lan_pair_qr",
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",
     "lan_device_remove",
     "lan_devices_clear",
+    "overlay_status",
+    "overlay_configure",
+    "overlay_views",
+    "overlay_view_update",
+    "overlay_view_duplicate",
+    "overlay_view_reset",
+    "overlay_url",
+    "overlay_sample",
+    "overlay_test_alert",
 ];
 
 #[cfg(test)]
@@ -941,6 +997,8 @@ mod tests_dev;
 mod tests_lan;
 #[cfg(test)]
 mod tests_loot;
+#[cfg(test)]
+mod tests_overlay;
 #[cfg(test)]
 mod tests_relay;
 #[cfg(test)]

@@ -594,7 +594,7 @@ impl TelemetryBackend for RealBackend {
         if !s.enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
@@ -717,13 +717,17 @@ impl TelemetryBackend for RealBackend {
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
-        // A typed passphrase is forgotten on Stop.
-        self.telemetry.dial().clear_typed();
-        // With the telemetry bridge on, its channel's stream goes on without the screen.
+        // With the telemetry bridge or the stream overlay on, or a LAN view device holding the
+        // stream, the channel the screen streams goes on without it (worked out again now: the
+        // wish may be older than this stream).
+        self.telemetry_background_refresh();
         if self.telemetry.detach() {
             self.sizes_changed();
             return Ok(self.telemetry_view());
         }
+        // A typed passphrase is forgotten when the stream really stops (a kept stream still
+        // needs it for its next reconnect).
+        self.telemetry.dial().clear_typed();
         if let Some(t) = self.telemetry.target() {
             self.log(
                 LogLevel::Info,
@@ -768,6 +772,35 @@ impl TelemetryBackend for RealBackend {
 
     fn telemetry_lan_sync(&self) {
         crate::contract::lan::LanBackend::lan_sync(self);
+    }
+
+    fn telemetry_overlay_sync(&self) {
+        crate::contract::overlay::OverlayBackend::overlay_sync(self);
+    }
+
+    fn telemetry_overlay_wants(&self) -> bool {
+        crate::contract::overlay::overlay_wants_background(
+            &starorg_core::config::overlay_prefs(&self.config()),
+            self.telemetry.overlay(),
+        )
+    }
+
+    /// Same source as [`Self::telemetry_ship_caps`]: loaded or cached game data only.
+    fn telemetry_ship_display_name(&self, class_name: &str) -> Option<String> {
+        use starorg_telemetry::shipcaps::class_of;
+        let target = self.telemetry.target()?;
+        let (f, ch) = self.telemetry_target(&target).ok()?;
+        let d = self.loaded(&f, &ch, false).ok()?;
+        let s = d
+            .game_data
+            .ships
+            .iter()
+            .find(|s| class_of(&s.record_name) == Some(class_name))?;
+        let key = starorg_core::model::loc_key(s.loc.name.as_deref()?)?;
+        d.stock
+            .value(key)
+            .map(str::to_owned)
+            .filter(|n| !n.trim().is_empty())
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
@@ -859,7 +892,7 @@ impl TelemetryBackend for RealBackend {
         if !self.telemetry_settings().enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         self.telemetry

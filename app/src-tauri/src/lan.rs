@@ -18,30 +18,43 @@
 //! - `GET /` and the files of the paired page ([`assets`]: exact routes only);
 //! - `GET /api/events`: the window's telemetry events through [`project::remote_event`], at
 //!   most 5 frames a second, a comment line every second;
-//! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`]. Every other
-//!   command has no route (`404`); game actions are not served in this version.
+//! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`];
+//! - `POST /api/me`: the device's name and whether its actions can press now;
+//! - game actions ([`actions`], stage 5): `POST /api/c/telemetry_actions` and
+//!   `/api/c/telemetry_trigger`, answered only while the device's own "Allow actions" (off
+//!   when paired, turned on only on the PC), the app's "Allow game actions" and a running game
+//!   all hold; one tap is one press, 4 a second and one at a time per device, never a
+//!   dangerous action (`403 pc_only`), each in Activity (refusals: the first of a window, then
+//!   a count). Every other command has no route (`404`), the PC's own `lan_*` ones included.
 //!
 //! Pairing and sessions: `POST /api/pair`, `/api/pair/wait`, `/api/session/challenge`,
-//! `/api/session` (constant `403` or `401` on any refusal; 10 failed proofs or MACs a minute
-//! from one address give `429` for 60 s). Requests the guard or the body rules refuse (a
+//! `/api/session` (`401` on any refused session; a refused pairing step is `403` with a reason
+//! a device may be told, see [`pairing::Refusal`], and writes one Activity line with the reason
+//! and the device's address class; 10 failed proofs or MACs a minute from one address give
+//! `429` for 60 s, with the seconds left). Requests the guard or the body rules refuse (a
 //! cross-site request, a wrong content type, no or too long a body) are not failures: any web
 //! page open on a paired phone can send those, and they must not lock the phone out.
 //! Removing a device on the PC ends its sessions and streams at once.
 //!
 //! The event pump has no way to press anything: it holds no backend, only the encoded events.
+//! Only [`actions`] presses.
 
+pub mod actions;
 pub mod assets;
 pub mod auth;
 pub mod devices;
 pub mod pairing;
 pub mod project;
+pub mod qr;
 
+#[cfg(test)]
+mod harness;
 #[cfg(test)]
 mod tests;
 
 use crate::contract::lan::{
-    LanAddressSource, LanDevice, LanEvent, LanPairRequest, LanPairing, LanSettings, LanState,
-    LanStatus,
+    LanAddressSource, LanDevice, LanEvent, LanPairQr, LanPairRequest, LanPairing, LanSettings,
+    LanState, LanStatus,
 };
 use crate::contract::telemetry::{TelemetryBackend, TelemetryEvent, TelemetryHistoryRequest};
 use crate::contract::types::{AppError, ErrorCode};
@@ -49,14 +62,14 @@ use crate::tokens::TokenStore;
 use assets::RemoteAssets;
 use auth::{Challenges, FailLimit, Sessions};
 use devices::Devices;
-use pairing::{Pairing, Refusal, Wait};
+use pairing::{Ended, OpenRefused, Pairing, Refusal, Served, Wait};
 use serde_json::{Value, json};
 use starorg_lan::crypto::{ct_eq, unhex};
 use starorg_lan::{Config, LanError, LanServer, Reply, Request, Router, SseEvent, SseSender};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -76,6 +89,12 @@ pub fn not_available() -> AppError {
 pub type BackendRef = crate::bridge::BackendRef;
 /// Where [`LanEvent`]s go (the app emits them to the window).
 pub type LanEmit = Arc<dyn Fn(LanEvent) + Send + Sync>;
+/// Run when LAN view starts or stops wanting the live stream (the app: the backend's
+/// `telemetry_bridge_sync`; [`crate::stream_hold`]).
+pub type LanHold = crate::stream_hold::Hold;
+/// Where the host writes an Activity line of its own (a refused pairing attempt): the line and
+/// whether it is a warning.
+pub type LanActivity = Arc<dyn Fn(&str, bool) + Send + Sync>;
 /// Where the telemetry host hands every event it gives a window ([`LanHost::tap`]). Holds the
 /// host weakly: it never keeps a stopped host alive.
 #[derive(Clone)]
@@ -85,9 +104,7 @@ impl LanTap {
     /// Whether an event would go anywhere: a device has a stream open. The telemetry host
     /// builds no event for LAN view without one (every shipped build: never).
     pub fn wants(&self) -> bool {
-        self.0
-            .upgrade()
-            .is_some_and(|c| c.streams.load(Ordering::SeqCst) > 0)
+        self.0.upgrade().is_some_and(|c| c.hold.count() > 0)
     }
 
     /// Project and queue an event for the open streams (nothing while none is open).
@@ -97,6 +114,31 @@ impl LanTap {
         }
     }
 }
+
+/// How long the live stream LAN view started is kept after the last device's stream closed.
+pub use crate::stream_hold::RELEASE_GRACE;
+/// A device's event stream with no signed request from its page for this long is dropped: a
+/// phone that left without closing the connection (Wi-Fi gone, asleep) no longer holds the
+/// live stream until the OS gives up on the socket. The page reads the status every few
+/// seconds while its stream is up (lib/remote/transport.ts `STATUS_POLL_MS`); a hidden tab's
+/// timers may run only once a minute.
+pub const STREAM_IDLE: Duration = Duration::from_secs(90);
+/// At most one Activity line a minute per address class and reason for refused pairing steps
+/// and blocks; the next one says how many were left out.
+pub const REFUSAL_LINE_EVERY: Duration = Duration::from_secs(60);
+/// And at most [`REFUSAL_CLASS_LINES`] such lines per address class in this long; past them,
+/// one summary line per address class for each such stretch (written with its next refusal), so
+/// a peer that keeps trying cannot push the owner's history out of Activity (500 lines) in
+/// hours.
+pub const REFUSAL_CLASS_EVERY: Duration = Duration::from_secs(10 * 60);
+/// See [`REFUSAL_CLASS_EVERY`].
+pub const REFUSAL_CLASS_LINES: u32 = 3;
+/// And at most this many such lines in all (every address class, class summaries included)
+/// per [`REFUSAL_CLASS_EVERY`]; past them, one summary line for each such stretch (written with
+/// its next refusal). A peer rotating through the address classes so gets at most 5 lines in
+/// 10 minutes, 30 an hour: 500 lines take more than 16 hours. The warning that a window closed
+/// after wrong codes is not counted (once per window; windows open only from the PC).
+pub const REFUSAL_TOTAL_LINES: u32 = 4;
 
 /// At most this often a frame goes to each stream (the windows get 10 a second).
 pub const FRAME_INTERVAL: Duration = Duration::from_millis(200);
@@ -196,6 +238,97 @@ struct Client {
     device: String,
     sid: String,
     tx: SseSender,
+    /// The last signed request of its session from the page (or the stream's open).
+    seen: Instant,
+}
+
+/// Activity lines for refusals, at most one per key every [`REFUSAL_LINE_EVERY`] (keys: an
+/// address class and a reason, so a few dozen at most), at most [`REFUSAL_CLASS_LINES`] per
+/// address class and [`REFUSAL_TOTAL_LINES`] in all every [`REFUSAL_CLASS_EVERY`].
+#[derive(Default)]
+struct LineLimit {
+    seen: HashMap<(&'static str, &'static str), (Instant, u32)>,
+    /// Per address class: when its stretch began, the lines written in it, the ones held back
+    /// past the cap.
+    classes: HashMap<&'static str, (Instant, u32, u32)>,
+    /// The same across every class (`None`: no stretch yet).
+    total: Option<(Instant, u32, u32)>,
+}
+
+/// What [`LineLimit::take`] allows.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct LineTake {
+    /// Write the summary of the last stretch across every class first: this many lines were
+    /// held back by [`REFUSAL_TOTAL_LINES`].
+    total_summary: Option<u32>,
+    /// Write the summary of the class's last stretch first: this many lines were held back.
+    summary: Option<u32>,
+    /// Write the line now; this many like it were left out since the last one.
+    line: Option<u32>,
+}
+
+impl LineLimit {
+    fn take(&mut self, now: Instant, key: (&'static str, &'static str)) -> LineTake {
+        let mut out = LineTake::default();
+        let t = self.total.get_or_insert((now, 0, 0));
+        if now.saturating_duration_since(t.0) >= REFUSAL_CLASS_EVERY {
+            out.total_summary = (t.2 > 0).then_some(t.2);
+            *t = (now, 0, 0);
+        }
+        let c = self.classes.entry(key.0).or_insert((now, 0, 0));
+        let seen = &mut self.seen;
+        if now.saturating_duration_since(c.0) >= REFUSAL_CLASS_EVERY {
+            // The class's summary is a line too: past the total cap, its count goes into the
+            // total's summary.
+            if c.2 > 0 {
+                if t.1 < REFUSAL_TOTAL_LINES {
+                    out.summary = Some(c.2);
+                    t.1 += 1;
+                } else {
+                    t.2 += c.2;
+                }
+            }
+            *c = (now, 0, 0);
+        }
+        if c.1 >= REFUSAL_CLASS_LINES {
+            c.2 += 1;
+            return out;
+        }
+        if t.1 >= REFUSAL_TOTAL_LINES {
+            t.2 += 1;
+            return out;
+        }
+        out.line = Self::line(seen, now, key);
+        if out.line.is_some() {
+            c.1 += 1;
+            t.1 += 1;
+        }
+        out
+    }
+
+    /// The per-key minute: `Some(n)` write it, `n` left out since the last one.
+    fn line(
+        seen: &mut HashMap<(&'static str, &'static str), (Instant, u32)>,
+        now: Instant,
+        key: (&'static str, &'static str),
+    ) -> Option<u32> {
+        match seen.get_mut(&key) {
+            Some((at, skipped)) if now.saturating_duration_since(*at) < REFUSAL_LINE_EVERY => {
+                *skipped += 1;
+                None
+            }
+            Some((at, skipped)) => {
+                let n = *skipped;
+                *at = now;
+                *skipped = 0;
+                Some(n)
+            }
+            None => {
+                seen.insert(key, (now, 0));
+                Some(0)
+            }
+        }
+    }
 }
 
 /// Encoded events waiting for the pump: frames latest-wins, the rest in order.
@@ -216,8 +349,14 @@ struct Core {
     /// Tests: addresses whose bind fails as gone (not on this PC any more).
     #[cfg(test)]
     gone: Mutex<Vec<IpAddr>>,
+    /// Tests: how far [`Core::now`] is ahead of the real clock.
+    #[cfg(test)]
+    skew: Mutex<Duration>,
     backend: Mutex<Option<BackendRef>>,
     emit: Mutex<Option<LanEmit>>,
+    activity: Mutex<Option<LanActivity>>,
+    /// Bounds the Activity lines of refused pairing steps and blocks.
+    refusal_lines: Mutex<LineLimit>,
     assets: Mutex<Option<Arc<dyn RemoteAssets>>>,
     devices: Mutex<Devices>,
     pairing: Mutex<Pairing>,
@@ -225,8 +364,22 @@ struct Core {
     challenges: Mutex<Challenges>,
     fails: Mutex<FailLimit>,
     clients: Mutex<Vec<Client>>,
-    /// Open streams, read without a lock by [`LanHost::tap`].
-    streams: AtomicUsize,
+    /// Each device's press rate and the press in flight ([`actions`]).
+    limits: Mutex<actions::Limiter>,
+    /// The action list a device last got, with when and for how long it is kept.
+    actions: Mutex<Option<(Instant, Duration, Value)>>,
+    /// Open streams, read without a lock by [`LanHost::tap`], and what runs when LAN view
+    /// starts or stops wanting the live stream. Set through [`Core::streams_now`] only: the
+    /// first stream and the last one leaving tell the backend, the release after
+    /// [`RELEASE_GRACE`] (a phone that reconnects does not restart it).
+    hold: crate::stream_hold::StreamHold,
+    /// [`STREAM_IDLE`] (tests shorten it).
+    stream_idle: Mutex<Duration>,
+    /// Why the stream LAN view wants does not run ([`LanHost::stream_note`]).
+    stream_note: Mutex<Option<&'static str>>,
+    /// Appearance > Ship maker is Auto on this PC: events name the ship's maker
+    /// ([`project::remote_event`]). Set by the backend at start and on every settings save.
+    maker_auto: AtomicBool,
     outbox: Mutex<Outbox>,
     wake: Condvar,
     /// The bound address while listening.
@@ -248,8 +401,7 @@ impl Core {
 
     fn pending(&self) -> Option<LanPairRequest> {
         lock(&self.pairing)
-            .pending(Instant::now())
-            .filter(|p| !p.decided)
+            .pending(self.now())
             .map(|p| LanPairRequest {
                 request: p.request,
                 name: p.name,
@@ -261,29 +413,159 @@ impl Core {
     /// Drop every stream of a device (its connections close) and its sessions.
     fn end_device(&self, id: &str) {
         lock(&self.sessions).end_device(id);
+        let held = lock(&self.limits).forget(id);
+        actions::write_summaries(self, held.into_iter().collect());
         let mut c = lock(&self.clients);
         c.retain(|x| x.device != id);
-        self.streams.store(c.len(), Ordering::SeqCst);
+        self.streams_now(c.len());
+    }
+
+    /// The number of open device streams is now `n`. The first one, and the last one going,
+    /// ask the backend to start or let go of the live stream LAN view holds
+    /// ([`LanHost::set_on_hold`]: the app runs `TelemetryBackend::telemetry_bridge_sync`, the
+    /// telemetry bridge's rule), on a thread of its own: a caller may hold LAN view's locks.
+    /// The release waits [`RELEASE_GRACE`] and is dropped when another change came meanwhile
+    /// (a phone that came back, and maybe left again: its own release waits a full grace).
+    fn streams_now(&self, n: usize) {
+        self.hold.set(n);
     }
 
     fn end_all(&self) {
         lock(&self.sessions).clear();
         lock(&self.challenges).clear();
         lock(&self.clients).clear();
-        self.streams.store(0, Ordering::SeqCst);
-        lock(&self.pairing).cancel();
+        self.streams_now(0);
+        lock(&self.pairing).cancel(self.now());
         lock(&self.fails).clear();
+        let held = lock(&self.limits).clear();
+        actions::write_summaries(self, held);
+        *lock(&self.actions) = None;
         *lock(&self.outbox) = Outbox::default();
     }
 
     fn blocked(&self, peer: IpAddr) -> Option<Reply> {
-        lock(&self.fails)
-            .blocked(Instant::now(), peer)
-            .then(|| Reply::error(429, "too_many_failures").header("Retry-After", "60"))
+        let left = lock(&self.fails).wait_left(Instant::now(), peer)?;
+        // Whole seconds, rounded up (never 0 while blocked).
+        let secs = left.as_secs() + u64::from(left.subsec_nanos() > 0);
+        Some(
+            Reply::json(
+                429,
+                &json!({"error": "too_many_failures", "reason": "rate_limited", "retry_after": secs}),
+            )
+            .header("Retry-After", &secs.to_string()),
+        )
     }
 
+    /// One failure from `peer`; the Activity line when it starts a block (bounded like the
+    /// refusal lines).
     fn fail(&self, peer: IpAddr) {
-        lock(&self.fails).fail(Instant::now(), peer);
+        if lock(&self.fails).fail(Instant::now(), peer) {
+            self.refusal_line(
+                peer,
+                "blocked",
+                &format!(
+                    "LAN view: too many failed tries from a device at a {} address; it is refused for {} s",
+                    address_class(peer),
+                    auth::FAIL_BLOCK.as_secs()
+                ),
+                true,
+            );
+        }
+    }
+
+    /// An Activity line about a refusal from `peer`: at most one a minute per address class
+    /// and `reason`, a few per address class and a few in all every 10 minutes
+    /// ([`LineLimit`]), so nobody on the LAN can push the owner's history out of Activity.
+    fn refusal_line(&self, peer: IpAddr, reason: &'static str, line: &str, warn: bool) {
+        let class = address_class(peer);
+        let take = lock(&self.refusal_lines).take(self.now(), (class, reason));
+        if let Some(n) = take.total_summary {
+            self.activity(
+                &format!(
+                    "LAN view: {n} more refused tries from devices on the network were not listed (at most {REFUSAL_TOTAL_LINES} lines in all every {} minutes)",
+                    REFUSAL_CLASS_EVERY.as_secs() / 60
+                ),
+                true,
+            );
+        }
+        if let Some(n) = take.summary {
+            self.activity(
+                &format!(
+                    "LAN view: {n} more refused tries from devices at a {class} address were not listed (at most {REFUSAL_CLASS_LINES} lines every {} minutes)",
+                    REFUSAL_CLASS_EVERY.as_secs() / 60
+                ),
+                true,
+            );
+        }
+        let Some(skipped) = take.line else {
+            return;
+        };
+        if skipped == 0 {
+            self.activity(line, warn);
+        } else {
+            self.activity(
+                &format!("{line} (and {skipped} more like it in the last minute)"),
+                warn,
+            );
+        }
+    }
+
+    /// Now, for pairing and the Activity limits (tests move it ahead: [`LanHost::advance_clock`]).
+    fn now(&self) -> Instant {
+        Instant::now() + self.skew()
+    }
+
+    #[cfg(test)]
+    fn skew(&self) -> Duration {
+        *lock(&self.skew)
+    }
+
+    #[cfg(not(test))]
+    fn skew(&self) -> Duration {
+        Duration::ZERO
+    }
+
+    fn activity(&self, line: &str, warn: bool) {
+        let a = lock(&self.activity).clone();
+        if let Some(a) = a {
+            a(line, warn);
+        }
+    }
+
+    /// A refused pairing step: counted toward the address's request limit (every refusal but
+    /// `busy`), an Activity line (the reason and the device's address class, never a code;
+    /// bounded by [`LineLimit`]), and the reason for the device. The step that closed the
+    /// window tells the PC's panel at once, and its warning is always written: it happens once
+    /// per window, and windows open only from the PC.
+    fn pairing_refused(&self, peer: IpAddr, step: &str, r: Refusal) -> Reply {
+        if r.counts() {
+            self.fail(peer);
+        }
+        let line = format!(
+            "LAN view: a pairing {step} from a device at a {} address was refused: {}",
+            address_class(peer),
+            r.words()
+        );
+        if r == Refusal::LockedNow {
+            self.activity(&line, true);
+            self.emit();
+        } else {
+            self.refusal_line(
+                peer,
+                r.code(),
+                &line,
+                matches!(r, Refusal::BadCode | Refusal::BadRequest | Refusal::Locked),
+            );
+        }
+        pairing_refused(r)
+    }
+
+    /// A signed request from a stream's page: that stream is alive ([`STREAM_IDLE`]).
+    fn page_seen(&self, sid: &str) {
+        let now = Instant::now();
+        for c in lock(&self.clients).iter_mut().filter(|c| c.sid == sid) {
+            c.seen = now;
+        }
     }
 
     /// A signed request's device and session, or the constant refusal.
@@ -315,10 +597,11 @@ impl Core {
     /// Hand an event to the pump (only while a stream is open: nothing is encoded for no
     /// one).
     fn offer(&self, e: &TelemetryEvent) {
-        if self.streams.load(Ordering::SeqCst) == 0 {
+        if self.hold.count() == 0 {
             return;
         }
-        let (frame, other) = split_frame(project::remote_event(e));
+        let auto = self.maker_auto.load(Ordering::SeqCst);
+        let (frame, other) = split_frame(project::remote_event(e, auto));
         let named = |v: Value| SseEvent::named("telemetry", &v.to_string());
         let mut o = lock(&self.outbox);
         if let Some(v) = other {
@@ -355,6 +638,7 @@ fn split_frame(mut v: Value) -> (Option<Value>, Option<Value>) {
         "alerts": std::mem::replace(&mut v["alerts"], json!([])),
         "gamelog": v["gamelog"].take(),
         "context": v["context"].clone(),
+        "maker": v["maker"].clone(),
     });
     (Some(v), Some(rest))
 }
@@ -363,9 +647,30 @@ fn unauthorized() -> Reply {
     Reply::error(401, "unauthorized")
 }
 
-/// The one answer to every refused pairing step (closed, wrong proof, unknown request).
-fn pairing_refused() -> Reply {
-    Reply::error(403, "pairing_refused")
+/// The answer to a refused pairing step: `403` with the reason ([`Refusal::code`]); `409` for
+/// a window another device is pairing in.
+fn pairing_refused(r: Refusal) -> Reply {
+    match r {
+        Refusal::Busy => Reply::json(409, &json!({"error": "pairing_busy", "reason": "busy"})),
+        r => Reply::json(
+            403,
+            &json!({"error": "pairing_refused", "reason": r.code()}),
+        ),
+    }
+}
+
+/// An address as Activity names it: its private range only, never the address.
+pub fn address_class(ip: IpAddr) -> &'static str {
+    match ip {
+        IpAddr::V4(v4) if v4.is_loopback() => "loopback",
+        IpAddr::V4(v4) => match v4.octets() {
+            [10, ..] => "10.x",
+            [172, b, ..] if (16..=31).contains(&b) => "172.16-31.x",
+            [192, 168, ..] => "192.168.x",
+            _ => "non-private",
+        },
+        IpAddr::V6(_) => "IPv6",
+    }
 }
 
 fn body_json(req: &Request) -> Option<Value> {
@@ -388,7 +693,7 @@ fn pair(core: &Core, req: &Request) -> Reply {
     }
     let b = body_json(req).unwrap_or_default();
     let r = lock(&core.pairing).submit(
-        Instant::now(),
+        core.now(),
         req.peer(),
         field(&b, "nonce"),
         field(&b, "name"),
@@ -403,11 +708,7 @@ fn pair(core: &Core, req: &Request) -> Reply {
                 &json!({"request": request, "server_nonce": server_nonce}),
             )
         }
-        Err(Refusal::Busy) => Reply::error(409, "pairing_busy"),
-        Err(_) => {
-            core.fail(req.peer());
-            pairing_refused()
-        }
+        Err(r) => core.pairing_refused(req.peer(), "request", r),
     }
 }
 
@@ -417,24 +718,30 @@ fn pair_wait(core: &Core, req: &Request) -> Reply {
         return r;
     }
     let b = body_json(req).unwrap_or_default();
-    let r = lock(&core.pairing).wait(Instant::now(), field(&b, "request"), field(&b, "proof"));
-    match r {
-        Ok(Wait::Waiting) => Reply::json(200, &json!({"state": "waiting"})),
-        Ok(Wait::Declined) => {
-            core.emit();
-            Reply::json(200, &json!({"state": "declined"}))
-        }
-        Ok(Wait::Accepted { device, wrap, tag }) => {
-            core.emit();
-            Reply::json(
-                200,
-                &json!({"state": "accepted", "device": device, "wrap": wrap, "tag": tag}),
-            )
-        }
-        Err(_) => {
-            core.fail(req.peer());
-            pairing_refused()
-        }
+    let r = lock(&core.pairing).wait_from(
+        core.now(),
+        req.peer(),
+        field(&b, "request"),
+        field(&b, "proof"),
+    );
+    let (answer, served) = match r {
+        Ok(a) => a,
+        Err(r) => return core.pairing_refused(req.peer(), "poll", r),
+    };
+    // The first serve tells the PC's panel; the answer again to an address that already had
+    // it (a replay: the device stops polling once answered) counts toward its limit, served.
+    match served {
+        Served::First => core.emit(),
+        Served::Repeat => core.fail(req.peer()),
+        Served::Quiet => {}
+    }
+    match answer {
+        Wait::Waiting => Reply::json(200, &json!({"state": "waiting"})),
+        Wait::Declined => Reply::json(200, &json!({"state": "declined"})),
+        Wait::Accepted { device, wrap, tag } => Reply::json(
+            200,
+            &json!({"state": "accepted", "device": device, "wrap": wrap, "tag": tag}),
+        ),
     }
 }
 
@@ -492,6 +799,8 @@ fn session(core: &Core, req: &Request) -> Reply {
         .collect();
     match lock(&core.sessions).open(now, device, &kd, nonce, &streaming) {
         Ok((sid, server_nonce)) => {
+            // It holds its key: the PC's answer to its pairing is no longer served.
+            lock(&core.pairing).device_connected(device);
             Reply::json(200, &json!({"sid": sid, "server_nonce": server_nonce}))
         }
         Err(_) => Reply::error(503, "unavailable"),
@@ -512,18 +821,24 @@ fn events(core: &Core, req: &Request, tx: SseSender) -> Result<(), Reply> {
     {
         let _ = tx.send(&SseEvent::named(
             "telemetry",
-            &project::remote_event(&e).to_string(),
+            &project::remote_event(&e, core.maker_auto.load(Ordering::SeqCst)).to_string(),
         ));
     }
-    clients.push(Client { device, sid, tx });
-    core.streams.store(clients.len(), Ordering::SeqCst);
+    clients.push(Client {
+        device,
+        sid,
+        tx,
+        seen: Instant::now(),
+    });
+    core.streams_now(clients.len());
     Ok(())
 }
 
 /// `POST /api/c/<name>`: a served read-only view.
 fn command(core: &Core, name: &str, req: &Request) -> Reply {
-    if let Err(r) = core.authed(req) {
-        return r;
+    match core.authed(req) {
+        Ok((_, sid)) => core.page_seen(&sid),
+        Err(r) => return r,
     }
     let Some(args) = body_json(req) else {
         return Reply::error(400, "bad_body");
@@ -547,7 +862,12 @@ pub fn serve(
     let fail = |_| "failed";
     let to = |v: Result<Value, serde_json::Error>| v.map_err(|_| "failed");
     Ok(match name {
-        "telemetry_status" => project::remote_status(&b.telemetry_status().map_err(fail)?),
+        "telemetry_status" => {
+            let mut v = project::remote_status(&b.telemetry_status().map_err(fail)?);
+            // Why the PC does not stream for the device, when it cannot start by itself.
+            v["lan_note"] = b.telemetry_host().lan().stream_note().into();
+            v
+        }
         "telemetry_missions" => project::scrub(to(serde_json::to_value(
             b.telemetry_missions().map_err(fail)?,
         ))?),
@@ -610,6 +930,16 @@ fn routes(core: &Arc<Core>) -> Router {
     r = r.post_json("/api/session", PAIR_BODY_MAX, move |req| session(&c, req));
     let c = core.clone();
     r = r.sse("/api/events", move |req, tx| events(&c, req, tx));
+    let c = core.clone();
+    r = r.post_json("/api/me", PAIR_BODY_MAX, move |req| actions::me(&c, req));
+    let c = core.clone();
+    r = r.post_json("/api/c/telemetry_actions", PAIR_BODY_MAX, move |req| {
+        actions::list(&c, req)
+    });
+    let c = core.clone();
+    r = r.post_json("/api/c/telemetry_trigger", PAIR_BODY_MAX, move |req| {
+        actions::press(&c, req)
+    });
     for name in project::REMOTE_SERVED {
         let c = core.clone();
         r = r.post_json(&format!("/api/c/{name}"), BODY_MAX, move |req| {
@@ -622,7 +952,8 @@ fn routes(core: &Arc<Core>) -> Router {
 
 /// The event pump: sends what [`Core::offer`] queued, frames at most every
 /// [`FRAME_INTERVAL`], a comment line every [`HEARTBEAT`]; drops streams whose client went
-/// away or whose session ended. It holds no backend: it can only send encoded events.
+/// away, whose session ended or whose page sent nothing for [`STREAM_IDLE`]. It holds no
+/// backend: it can only send encoded events.
 fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
     let mut last_frame = Instant::now() - FRAME_INTERVAL;
     let mut last_beat = Instant::now();
@@ -653,16 +984,23 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
             last_beat = Instant::now();
         }
         let now = Instant::now();
+        let idle = *lock(&core.stream_idle);
+        // Refused presses counted, not listed: their summary once a window is over.
+        let held = lock(&core.limits).due(now, false);
+        actions::write_summaries(&core, held);
         let mut sessions = lock(&core.sessions);
         let mut clients = lock(&core.clients);
         clients.retain(|c| {
-            if !sessions.alive(now, &c.sid) || c.tx.is_closed() {
+            if !sessions.alive(now, &c.sid)
+                || c.tx.is_closed()
+                || now.saturating_duration_since(c.seen) > idle
+            {
                 return false;
             }
             sessions.touch(now, &c.sid);
             out.iter().all(|e| c.tx.send(e).is_ok())
         });
-        core.streams.store(clients.len(), Ordering::SeqCst);
+        core.streams_now(clients.len());
     }
 }
 
@@ -816,8 +1154,12 @@ impl LanHost {
                 tried: Mutex::default(),
                 #[cfg(test)]
                 gone: Mutex::default(),
+                #[cfg(test)]
+                skew: Mutex::default(),
                 backend: Mutex::default(),
                 emit: Mutex::default(),
+                activity: Mutex::default(),
+                refusal_lines: Mutex::default(),
                 assets: Mutex::default(),
                 devices: Mutex::new(Devices::new(None, tokens)),
                 pairing: Mutex::default(),
@@ -825,7 +1167,12 @@ impl LanHost {
                 challenges: Mutex::default(),
                 fails: Mutex::default(),
                 clients: Mutex::default(),
-                streams: AtomicUsize::new(0),
+                limits: Mutex::default(),
+                actions: Mutex::default(),
+                hold: crate::stream_hold::StreamHold::new("lan-stream-hold"),
+                stream_note: Mutex::default(),
+                stream_idle: Mutex::new(STREAM_IDLE),
+                maker_auto: AtomicBool::new(false),
                 outbox: Mutex::default(),
                 wake: Condvar::new(),
                 addr: Mutex::default(),
@@ -870,6 +1217,12 @@ impl LanHost {
         lock(&self.core.gone).push(ip);
     }
 
+    /// Tests: pairing and the Activity limits see the clock `d` later from now on.
+    #[cfg(test)]
+    pub fn advance_clock(&self, d: Duration) {
+        *lock(&self.core.skew) += d;
+    }
+
     /// Tests: every address a start asked for, in order.
     #[cfg(test)]
     pub fn tried_for_tests(&self) -> Vec<IpAddr> {
@@ -892,6 +1245,28 @@ impl LanHost {
 
     pub fn set_emitter(&self, e: LanEmit) {
         *lock(&self.core.emit) = Some(e);
+    }
+
+    /// What runs when LAN view starts or stops wanting the live stream (a device's event
+    /// stream opened first, or the last one closed).
+    pub fn set_on_hold(&self, f: LanHold) {
+        self.core.hold.set_hook(f);
+    }
+
+    /// Where the host's own Activity lines go (the app: the backend's Activity).
+    pub fn set_activity(&self, a: LanActivity) {
+        *lock(&self.core.activity) = Some(a);
+    }
+
+    /// Appearance > Ship maker is Auto (or not): from the next event on, devices get the ship's
+    /// maker in each event, or `null` (docs/plans/specs/maker-theme.md).
+    pub fn set_maker_auto(&self, on: bool) {
+        self.core.maker_auto.store(on, Ordering::SeqCst);
+    }
+
+    /// Whether events name the ship's maker ([`Self::set_maker_auto`]).
+    pub fn maker_auto(&self) -> bool {
+        self.core.maker_auto.load(Ordering::SeqCst)
     }
 
     pub fn attach_backend(&self, b: BackendRef) {
@@ -1002,7 +1377,37 @@ impl LanHost {
     }
 
     pub fn open_streams(&self) -> usize {
-        self.core.streams.load(Ordering::SeqCst)
+        self.core.hold.count()
+    }
+
+    /// LAN view wants the live stream: it listens and a paired device has its event stream
+    /// open, or the last one closed less than the grace ago ([`crate::stream_hold`]). The
+    /// backend then streams with the Live telemetry page closed, as for the telemetry bridge
+    /// (`TelemetryBackend::telemetry_bridge_sync`).
+    pub fn wants_stream(&self) -> bool {
+        self.addr().is_some() && self.core.hold.held()
+    }
+
+    /// Why the live stream LAN view wants does not run, for the paired page (`None`: it runs,
+    /// or nothing wants it). Set by the backend's sync.
+    pub fn stream_note(&self) -> Option<&'static str> {
+        *lock(&self.core.stream_note)
+    }
+
+    pub fn set_stream_note(&self, note: Option<&'static str>) {
+        *lock(&self.core.stream_note) = note;
+    }
+
+    /// Tests: how long the stream is kept after the last device's stream closed.
+    #[cfg(test)]
+    pub fn set_release_grace(&self, d: Duration) {
+        self.core.hold.set_grace(d);
+    }
+
+    /// Tests: how long a stream may go without a request from its page.
+    #[cfg(test)]
+    pub fn set_stream_idle(&self, d: Duration) {
+        *lock(&self.core.stream_idle) = d;
     }
 
     pub fn status(&self, settings: LanSettings, telemetry_on: bool) -> LanStatus {
@@ -1053,17 +1458,15 @@ impl LanHost {
                 paired_by: d.paired_by,
             })
             .collect();
-        let pairing = addr.and_then(|a| {
-            let now = Instant::now();
-            let o = lock(&self.core.pairing).opened(now)?;
-            let left = o.expires.saturating_duration_since(now).as_millis() as u64;
-            Some(LanPairing {
-                url: format!("http://{a}/#q={}", o.secret),
-                plain_url: format!("http://{a}/"),
-                code: format!("{}-{}", &o.code[..4], &o.code[4..]),
-                expires_ms: now_ms() + left,
-            })
-        });
+        let pairing = addr.and_then(|a| self.pairing_at(a));
+        // How the last window ended, while no window is open (the panel's "Code expired").
+        let pair_ended = addr
+            .and_then(|_| lock(&self.core.pairing).ended_shown(self.core.now()))
+            .and_then(|e| match e {
+                Ended::TimedOut => Some("expired".to_owned()),
+                Ended::TooManyBad => Some("locked".to_owned()),
+                _ => None,
+            });
         LanStatus {
             available: true,
             settings,
@@ -1076,10 +1479,35 @@ impl LanHost {
             devices,
             max_devices: devices::MAX_DEVICES as u32,
             pairing,
+            pair_ended,
             request: self.core.pending(),
             streams: self.open_streams() as u32,
             never_served: NEVER_SERVED.iter().map(|s| (*s).to_owned()).collect(),
         }
+    }
+
+    /// The open pairing window as the PC's card shows it, served at `a`.
+    fn pairing_at(&self, a: SocketAddr) -> Option<LanPairing> {
+        let now = self.core.now();
+        let o = lock(&self.core.pairing).opened(now)?;
+        let left = o.expires.saturating_duration_since(now).as_millis() as u64;
+        Some(LanPairing {
+            url: format!("http://{a}/#q={}", o.secret),
+            plain_url: format!("http://{a}/"),
+            code: format!("{}-{}", &o.code[..4], &o.code[4..]),
+            expires_ms: now_ms() + left,
+        })
+    }
+
+    /// The QR code of the open pairing window's URL (`LanPairing::url`), drawn for the window
+    /// open now; `None` while not listening or no window is open (closed, expired, cancelled,
+    /// used). A new window gets a new secret and so a new code.
+    pub fn pair_qr(&self) -> Option<LanPairQr> {
+        let p = self.pairing_at(self.addr()?)?;
+        Some(LanPairQr {
+            svg: qr::svg(&p.url)?,
+            expires_ms: p.expires_ms,
+        })
     }
 
     /// Open a pairing window (only while listening, with room for a device).
@@ -1102,15 +1530,31 @@ impl LanHost {
                 ),
             ));
         }
-        lock(&self.core.pairing)
-            .open(Instant::now())
-            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
+        // Checked and opened under one lock: a device that asked a moment ago is not dropped.
+        let opened = lock(&self.core.pairing).open_unless_waiting(self.core.now());
+        match opened {
+            Ok(_) => {}
+            Err(OpenRefused::Waiting) => {
+                return Err(AppError::new(
+                    ErrorCode::Invalid,
+                    "A device is waiting to pair: accept or decline it first.",
+                ));
+            }
+            Err(OpenRefused::Failed(e)) => return Err(AppError::new(ErrorCode::Internal, e)),
+        }
         self.core.emit();
         Ok(())
     }
 
+    /// "New code": replace the open window (or open one after it ran out) with a fresh one.
+    /// Refused while a device waits for the PC's answer: Accept or Decline it first (the
+    /// check and the replacement are one step, [`Pairing::open_unless_waiting`]).
+    pub fn pair_renew(&self) -> Result<(), AppError> {
+        self.pair_begin()
+    }
+
     pub fn pair_cancel(&self) {
-        lock(&self.core.pairing).cancel();
+        lock(&self.core.pairing).cancel(self.core.now());
         self.core.emit();
     }
 
@@ -1120,7 +1564,7 @@ impl LanHost {
             return Err(not_available());
         }
         let devices = &self.core.devices;
-        let r = lock(&self.core.pairing).decide(Instant::now(), request, accept, |name, via| {
+        let r = lock(&self.core.pairing).decide(self.core.now(), request, accept, |name, via| {
             let mut d = lock(devices);
             let dev = d.add(name, via.as_str(), now_ms())?;
             match d.key_for_new(&dev.id) {
@@ -1135,29 +1579,60 @@ impl LanHost {
         r.map_err(|e| AppError::new(ErrorCode::Invalid, e))
     }
 
+    /// Rename a device or flip its "Allow actions" switch (only from the PC: no route on the
+    /// LAN changes it). Turning actions off ends the device's sessions and streams at once, so
+    /// its next press is refused and the page opens a fresh session. The Activity lines of what
+    /// changed (names only), for the caller to write.
     pub fn device_update(
         &self,
         id: &str,
         name: Option<&str>,
         allow_actions: Option<bool>,
-    ) -> Result<(), AppError> {
+    ) -> Result<Vec<String>, AppError> {
         if !self.core.available {
             return Err(not_available());
         }
-        if allow_actions == Some(true) {
-            return Err(AppError::new(
-                ErrorCode::NotImplemented,
-                "Actions from a paired device are not available in this version.",
-            ));
-        }
-        let found = lock(&self.core.devices)
-            .update(id, name, allow_actions)
-            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
-        if !found {
-            return Err(AppError::new(ErrorCode::NotFound, "No such device."));
+        let (before, after) = {
+            let mut d = lock(&self.core.devices);
+            let before = d.get(id);
+            let found = match d.update(id, name, allow_actions) {
+                Ok(f) => f,
+                Err(e) => {
+                    // A revoke stays in effect in memory (Devices::update fails closed), so its
+                    // sessions end now too, the same as device_remove, before the error.
+                    let revoked = allow_actions == Some(false)
+                        && before.as_ref().is_some_and(|b| b.allow_actions);
+                    drop(d);
+                    if revoked {
+                        self.core.end_device(id);
+                        self.core.emit();
+                    }
+                    return Err(AppError::new(ErrorCode::Internal, e));
+                }
+            };
+            if !found {
+                return Err(AppError::new(ErrorCode::NotFound, "No such device."));
+            }
+            (before, d.get(id))
+        };
+        let mut lines = Vec::new();
+        if let (Some(b), Some(a)) = (before, after) {
+            if b.name != a.name {
+                lines.push(format!("LAN view: renamed {} to {}", b.name, a.name));
+            }
+            if b.allow_actions != a.allow_actions {
+                lines.push(if a.allow_actions {
+                    format!("LAN view: actions allowed from {}", a.name)
+                } else {
+                    format!("LAN view: actions turned off for {}", a.name)
+                });
+                if !a.allow_actions {
+                    self.core.end_device(id);
+                }
+            }
         }
         self.core.emit();
-        Ok(())
+        Ok(lines)
     }
 
     /// Remove a device: its sessions and streams end now. `Ok(Some(name))` when it was there.
@@ -1184,8 +1659,10 @@ impl LanHost {
         lock(&self.core.sessions).clear();
         lock(&self.core.challenges).clear();
         lock(&self.core.clients).clear();
-        self.core.streams.store(0, Ordering::SeqCst);
-        lock(&self.core.pairing).cancel();
+        let held = lock(&self.core.limits).clear();
+        actions::write_summaries(&self.core, held);
+        self.core.streams_now(0);
+        lock(&self.core.pairing).cancel(self.core.now());
         self.core.emit();
         Ok(n)
     }
@@ -1198,6 +1675,7 @@ pub const NEVER_SERVED: &[&str] = &[
     "your wallet balance and your player name",
     "People and other players' handles",
     "recordings, settings, Activity and USER.cfg",
-    "starting, stopping or recording the stream",
-    "game actions",
+    "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
+    "game actions, unless you allow them for one device",
+    "dangerous game actions (self destruct, eject...)",
 ];

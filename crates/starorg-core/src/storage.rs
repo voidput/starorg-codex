@@ -6,7 +6,7 @@
 //! | Area | Where | Bound |
 //! |---|---|---|
 //! | Game data | `<cache>/<install>/<CHANNEL>/<key>/`, `<cache>/dumps/` | one entry per build key |
-//! | WHERE TO GET datasets | `<cache>/mcp/<CHANNEL>/<build>-<fp>/` | 3 builds per channel |
+//! | WHERE TO GET datasets | `<cache>/mcp/<CHANNEL>/<build>-<fp>/` | current + previous build per channel (`starorg_mcp::store::old_caches`) |
 //! | UEX market data | `<cache>/mcp/uex/` | 3 files, replaced on fetch |
 //! | Asset exports | the asset cache root ([`crate::assetcache`]) | 1 GiB, LRU |
 //! | Temporary | `<cache>/work/starorg-extract-*` | removed after each load; leftovers after 1 h |
@@ -30,7 +30,9 @@
 //! [`crate::assetcache::IN_USE`] or named by the caller as in use, UEX files, `work/` (see
 //! [`crate::source::local::sweep_work`]), `dumps/`, the live telemetry schemas (a few hundred
 //! KB, pruned to 3 builds by their writer), backups, the live telemetry recordings (in the data
-//! folder, bounded by their writer) and everything outside the cache folder. The cap can therefore stay exceeded when what is left is all in use.
+//! folder, bounded by their writer), every folder not named as the app names its own
+//! (`<16 hex>/<CHANNEL>/<24 hex>`, `mcp/<CHANNEL>/<build>-<8 hex>`) and everything outside the
+//! cache folder. The cap can therefore stay exceeded when what is left is all in use.
 
 use crate::appdirs::AppDirs;
 use crate::assetcache::{AssetCache, IN_USE, Usage};
@@ -399,14 +401,46 @@ fn real_dir(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink())
 }
 
-/// Each channel folder's build folders, newest-used first.
-fn by_channel(channel_dirs: impl Iterator<Item = PathBuf>) -> Vec<Vec<(SystemTime, PathBuf)>> {
+/// `n` is `len` hex digits.
+fn hex_name(n: &str, len: usize) -> bool {
+    n.len() == len && n.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// An install id folder (`fsutil::random_id(8)`: 16 hex digits).
+fn install_name(n: &str) -> bool {
+    hex_name(n, 16)
+}
+
+/// A channel folder as the app names it: the channel upper-cased (`LIVE`, `TECH-PREVIEW`).
+fn channel_name(n: &str) -> bool {
+    n.bytes().any(|b| b.is_ascii_uppercase())
+        && n.bytes().all(|b| {
+            b.is_ascii_uppercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
+        })
+}
+
+/// A game-data entry (`cache::KeyInputs::key`: 24 hex digits).
+fn entry_name(n: &str) -> bool {
+    hex_name(n, 24)
+}
+
+/// A WHERE TO GET build folder: `<build>-<fingerprint>` (8 hex digits, or `dump`).
+fn dataset_build_name(n: &str) -> bool {
+    n.rsplit_once('-')
+        .is_some_and(|(v, fp)| !v.is_empty() && (fp == "dump" || hex_name(fp, 8)))
+}
+
+/// Each channel folder's build folders (named as `build` accepts), newest-used first.
+fn by_channel(
+    channel_dirs: impl Iterator<Item = PathBuf>,
+    build: fn(&str) -> bool,
+) -> Vec<Vec<(SystemTime, PathBuf)>> {
     channel_dirs
         .filter(|d| real_dir(d))
         .map(|ch| {
             let mut v: Vec<(SystemTime, PathBuf)> = entries(&ch)
                 .into_iter()
-                .filter(|(n, p)| !n.contains(".tmp-") && real_dir(p))
+                .filter(|(n, p)| !n.contains(".tmp-") && build(n) && real_dir(p))
                 .map(|(_, p)| (last_used(&p), p))
                 .collect();
             v.sort_by_key(|x| std::cmp::Reverse(x.0));
@@ -446,26 +480,34 @@ fn enforce_at(cache: &Path, cap: u64, in_use: &[PathBuf], now: SystemTime) -> En
         total -= freed.min(total);
         out.removed.push((assets.root().to_path_buf(), freed));
     }
-    // 2 and 3. Build folders.
+    // 2 and 3. Build folders: only names the app gives them, so a folder of anything else
+    // (a file of the user's, a cache folder set to a folder that is not the app's alone) is
+    // never judged.
     let mut cands: Vec<Candidate> = Vec::new();
     for (name, p) in entries(cache) {
-        if !real_dir(&p) || [ASSETS, WORK, DUMPS, TELEMETRY].contains(&name.as_str()) {
+        if !real_dir(&p)
+            || [ASSETS, WORK, DUMPS, TELEMETRY].contains(&name.as_str())
+            || !(name == MCP || install_name(&name))
+        {
             continue;
         }
         if name == MCP {
             let chans = entries(&p)
                 .into_iter()
-                .filter(|(n, _)| n != UEX)
+                .filter(|(n, _)| n != UEX && channel_name(n))
                 .map(|(_, q)| q);
-            for builds in by_channel(chans) {
+            for builds in by_channel(chans, dataset_build_name) {
                 for (i, (t, b)) in builds.into_iter().enumerate() {
                     cands.push((if i == 0 { 3 } else { 2 }, t, b));
                 }
             }
         } else {
             // `<install>/<CHANNEL>/<key>`: never a channel's newest entry.
-            let chans = entries(&p).into_iter().map(|(_, q)| q);
-            for builds in by_channel(chans) {
+            let chans = entries(&p)
+                .into_iter()
+                .filter(|(n, _)| channel_name(n))
+                .map(|(_, q)| q);
+            for builds in by_channel(chans, entry_name) {
                 for (t, b) in builds.into_iter().skip(1) {
                     cands.push((2, t, b));
                 }
@@ -590,6 +632,10 @@ mod tests {
             .unwrap();
     }
 
+    const INST: &str = "6ae3d86ff920ccda";
+    const KEY0: &str = "00000000000000000000000a";
+    const KEY1: &str = "00000000000000000000000b";
+
     /// A build folder with one file of `n` bytes, last used `secs` ago.
     fn build(dir: &Path, n: usize, secs: u64) -> PathBuf {
         let f = dir.join("data.json");
@@ -613,12 +659,12 @@ mod tests {
         put(&a, 300);
         aged(&a, 3600);
         // WHERE TO GET: LIVE has a current and an older build; PTU one build, used long ago.
-        let live_new = build(&c.join("mcp/LIVE/4.1-aa"), 200, 600);
-        let live_old = build(&c.join("mcp/LIVE/4.0-bb"), 200, 7200);
-        let ptu = build(&c.join("mcp/PTU/4.2-cc"), 200, 9000);
+        let live_new = build(&c.join("mcp/LIVE/4.1-aaaaaaaa"), 200, 600);
+        let live_old = build(&c.join("mcp/LIVE/4.0-bbbbbbbb"), 200, 7200);
+        let ptu = build(&c.join("mcp/PTU/4.2-cccccccc"), 200, 9000);
         let uex = build(&c.join("mcp/uex"), 50, 99_000);
         // Game data: a channel's only (newest) entry always stays.
-        let gd = build(&c.join("inst/LIVE/key1"), 400, 99_000);
+        let gd = build(&c.join(format!("{INST}/LIVE/{KEY1}")), 400, 99_000);
         // Temp: never touched by the cap.
         let work = build(&c.join("work/starorg-extract-x"), 10, 99_000);
         let total = usage(c).bytes;
@@ -648,10 +694,10 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(t.path());
         let c = &dirs.cache;
-        let fresh = build(&c.join("mcp/LIVE/4.1-aa"), 200, 10);
-        let fresh_old = build(&c.join("mcp/LIVE/4.0-bb"), 200, 20);
-        let old_gd = build(&c.join("inst/LIVE/key0"), 200, 9000);
-        let new_gd = build(&c.join("inst/LIVE/key1"), 200, 100);
+        let fresh = build(&c.join("mcp/LIVE/4.1-aaaaaaaa"), 200, 10);
+        let fresh_old = build(&c.join("mcp/LIVE/4.0-bbbbbbbb"), 200, 20);
+        let old_gd = build(&c.join(format!("{INST}/LIVE/{KEY0}")), 200, 9000);
+        let new_gd = build(&c.join(format!("{INST}/LIVE/{KEY1}")), 200, 100);
         let bk = dirs
             .data
             .join("channels/inst/LIVE/backups/1-manual/global.ini.gz");
@@ -667,6 +713,44 @@ mod tests {
         assert_eq!(configured_cap(&cfg), DEFAULT_CAP);
         cfg.extra = toml::from_str("[storage]\ncache_max_mb = 5\n").unwrap();
         assert_eq!(configured_cap(&cfg), 5 << 20);
+    }
+
+    /// A cache folder that holds things the app did not name (a cache folder set to a folder
+    /// that is not the app's alone): the cap leaves all of it, at any size.
+    #[test]
+    fn the_cap_never_judges_folders_the_app_did_not_name() {
+        let t = tempfile::tempdir().unwrap();
+        let c = t.path().join("home");
+        let mut kept = Vec::new();
+        for d in [
+            "git/myrepo/.git",
+            "git/myrepo/docs",
+            "Documents/taxes/2024",
+            "Documents/taxes/2023",
+            "mcp/NOTES/anything",
+            // Not `notes`: on a file system that ignores case it would be `NOTES` above.
+            "mcp/kept/4.0-bbbbbbbb",
+            "mcp/LIVE/old-photos",
+            "LIVE/data/user",
+            "LIVE/data/cache",
+            "6ae3d86ff920ccda/LIVE/backups",
+            "6ae3d86ff920ccda/notes/00000000000000000000000a",
+        ] {
+            kept.push(build(&c.join(d), 300, 99_000));
+        }
+        // The app's own older entry and build folder beside them still go.
+        let own_old = build(&c.join(format!("{INST}/LIVE/{KEY0}")), 300, 99_000);
+        build(&c.join(format!("{INST}/LIVE/{KEY1}")), 300, 99_000);
+        let ds_old = build(&c.join("mcp/LIVE/4.0-bbbbbbbb"), 300, 99_000);
+        let r = enforce(&c, 0, &[]);
+        let mut gone: Vec<PathBuf> = r.removed.into_iter().map(|x| x.0).collect();
+        gone.sort();
+        let mut want = vec![own_old, ds_old];
+        want.sort();
+        assert_eq!(gone, want);
+        for k in &kept {
+            assert!(k.is_dir(), "{}", k.display());
+        }
     }
 
     #[test]

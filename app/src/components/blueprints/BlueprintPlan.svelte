@@ -9,7 +9,8 @@
    *   how many it awards you own; the right pane shows the selected mission (its facts, then its
    *   blueprints "Still missing" and "Already owned"). A blueprint there opens the usual detail
    *   with "Back to <mission>".
-   * With nothing selected the right side sums up the list and says how to pick; it never
+   * With nothing selected the right side sums up the list and says how to pick, and (Blueprints)
+   * sums the raw materials of the listed blueprints you do not own (PlanMaterials); it never
    * previews a row on its own. A control that goes with what it closes hands the focus to the
    * row it belongs to.
    */
@@ -26,15 +27,18 @@
   import Hl from './Hl.svelte';
   import OwnMark from './OwnMark.svelte';
   import AddedChip from './AddedChip.svelte';
+  import PlanMaterials from './PlanMaterials.svelte';
+  import { materialKeys } from '@/lib/bpmaterials';
   import { earnFor, makerLabel, missionTitle, sourceText, type PlanList } from '@/lib/bpfinder';
   import { missionFacts, oddsText, rowMeta } from '@/lib/bpdetail';
   import { missionSummary, missionWhere, type MissionAward, type MissionEntry } from '@/lib/bpmissions';
   import { WHERE_FROM, awardTag, chanceText, listSummary, missionsOf, ownState, ownersOf, relatives, relativesLabel, shownRoute, stepKey, tallyText, type BpView, type FinderCtx } from '@/lib/bpviews';
-  import type { BlueprintRow } from '@/lib/contract/types';
+  import type { BlueprintRow, ChannelRef } from '@/lib/contract/types';
   import { fmtDate } from '@/lib/format';
   import { cn } from '@/lib/utils';
 
   let {
+    target,
     ctx,
     rows,
     inView,
@@ -50,6 +54,8 @@
     listKey,
     class: className = '',
   }: {
+    /** The page's channel: the recipes of the Plan materials are read from its game data. */
+    target: ChannelRef;
     ctx: FinderCtx;
     rows: BlueprintRow[];
     /** Every blueprint in view (the rest of a type is not narrowed by the search). */
@@ -173,6 +179,7 @@
   const relOwned = $derived(cur ? inView.filter((x) => x.kind === cur.kind && (cur.type_label === null || x.type_label === cur.type_label) && ownState(x, ctx) === 'owned').length : 0);
   const sum = $derived(listSummary(rows, ctx, ctx.earnChans));
   const msum = $derived(missionSummary(missions));
+  const matKeys = $derived(materialKeys(rows, (r) => ownState(r, ctx) === 'owned'));
   const LISTS: { id: PlanList; label: string }[] = [
     { id: 'blueprints', label: 'Blueprints' },
     { id: 'missions', label: 'Missions' },
@@ -413,6 +420,7 @@
           {/each}
         </ul>
         <p class="text-muted-foreground text-[11.5px]">{tallyText(sum)}: maybe owned counts as not owned.</p>
+        <PlanMaterials {target} keys={matKeys} />
       </div>
     {/if}
   </div>

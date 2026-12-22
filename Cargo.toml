@@ -5,7 +5,7 @@ resolver = "3"
 members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "app/src-tauri"]
 
 [workspace.package]
-version = "1.10.0"
+version = "1.11.0"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT"
@@ -93,3 +93,10 @@ opt-level = 2
 # (about 3 s per build unoptimised).
 [profile.dev.package.starorg-core]
 opt-level = 2
+
+# The CLI's clap tree: unoptimised, the derived `augment_subcommands` functions keep a
+# stack slot for every builder temporary of every argument (about 1 MB at startup with
+# clap_derive 4.6.9, over the 1 MB main-thread stack on Windows: "thread 'main' has
+# overflowed its stack" even for --version). opt-level 1 reuses the slots: about 100 KB.
+[profile.dev.package.starorg-cli]
+opt-level = 1

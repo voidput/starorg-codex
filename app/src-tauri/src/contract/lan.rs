@@ -103,7 +103,7 @@ pub struct LanDevice {
     pub added_ms: u64,
     /// Unix ms of the last signed request (kept to the minute); `null`: never.
     pub last_seen_ms: Option<u64>,
-    /// "Allow actions from this device" (stage 5; always false and unused in this version).
+    /// "Allow actions" for this device (stage 5): off when paired; turned on only on the PC.
     pub allow_actions: bool,
     /// `qr` or `code`: how it was paired.
     pub paired_by: String,
@@ -131,6 +131,27 @@ impl std::fmt::Debug for LanPairing {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LanPairing")
             .field("plain_url", &self.plain_url)
+            .field("expires_ms", &self.expires_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `lan_pair_qr`: the open pairing window's URL ([`LanPairing::url`]) as a QR code, for the
+/// PC's card. Drawn in Rust from our own data (`crate::lan::qr`): an SVG document, error
+/// correction M, a quiet zone of 4 modules, black on white. The window shows it as an
+/// `<img>` data URL, never as markup. It carries the pairing secret (as modules): never
+/// logged, gone with the window.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LanPairQr {
+    /// `<svg ...>...</svg>`.
+    pub svg: String,
+    /// The window's `expires_ms` (which window this code is for).
+    pub expires_ms: u64,
+}
+
+impl std::fmt::Debug for LanPairQr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LanPairQr")
             .field("expires_ms", &self.expires_ms)
             .finish_non_exhaustive()
     }
@@ -172,6 +193,11 @@ pub struct LanStatus {
     pub max_devices: u32,
     /// The open pairing window, if any.
     pub pairing: Option<LanPairing>,
+    /// How the last pairing window ended, while none is open and the PC still shows it:
+    /// `"expired"` (its time ran out) or `"locked"` (closed after too many wrong codes). `null`
+    /// for a window used, replaced or cancelled, after Cancel (or the drawer closing), and 15
+    /// minutes after it ended.
+    pub pair_ended: Option<String>,
     /// A device waiting for Accept or Decline.
     pub request: Option<LanPairRequest>,
     /// Event streams open now.
@@ -195,6 +221,7 @@ impl LanStatus {
             devices: Vec::new(),
             max_devices: 0,
             pairing: None,
+            pair_ended: None,
             request: None,
             streams: 0,
             never_served: Vec::new(),
@@ -341,6 +368,26 @@ pub trait LanBackend {
         self.lan_status()
     }
 
+    /// "New code": the open (or run-out) window is replaced by a fresh one in one step: a new
+    /// code and QR, the countdown from the start. The old code stops working at once; a device
+    /// still holding it hears that it expired. Refused while a device waits for Accept or
+    /// Decline (answer it first).
+    fn lan_pair_renew(&self) -> CmdResult<LanStatus> {
+        self.lan_host().pair_renew()?;
+        self.lan_activity(
+            "LAN view: new pairing code (the old one no longer works)",
+            false,
+        );
+        self.lan_status()
+    }
+
+    /// The QR code of the pairing window open now; `null` when none is open (or this build has
+    /// no LAN view). A new window has a new secret, so a new code: the card asks again for
+    /// each window.
+    fn lan_pair_qr(&self) -> CmdResult<Option<LanPairQr>> {
+        Ok(self.lan_host().pair_qr())
+    }
+
     fn lan_pair_cancel(&self) -> CmdResult<LanStatus> {
         self.lan_host().pair_cancel();
         self.lan_status()
@@ -354,9 +401,15 @@ pub trait LanBackend {
         self.lan_status()
     }
 
+    /// Rename a device or flip its "Allow actions" switch (the window asks before turning it
+    /// on). Turning it off ends the device's sessions at once. Activity notes what changed.
     fn lan_device_update(&self, req: LanDeviceUpdate) -> CmdResult<LanStatus> {
-        self.lan_host()
-            .device_update(&req.id, req.name.as_deref(), req.allow_actions)?;
+        let lines =
+            self.lan_host()
+                .device_update(&req.id, req.name.as_deref(), req.allow_actions)?;
+        for l in lines {
+            self.lan_activity(&l, false);
+        }
         self.lan_status()
     }
 
@@ -397,6 +450,8 @@ lan_commands! {
     lan_status() -> LanStatus;
     lan_configure(req: LanConfigureRequest) -> LanStatus;
     lan_pair_begin() -> LanStatus;
+    lan_pair_renew() -> LanStatus;
+    lan_pair_qr() -> Option<LanPairQr>;
     lan_pair_cancel() -> LanStatus;
     lan_pair_decide(req: LanDecideRequest) -> LanStatus;
     lan_device_update(req: LanDeviceUpdate) -> LanStatus;
@@ -409,6 +464,8 @@ pub const LAN_COMMAND_NAMES: &[&str] = &[
     "lan_status",
     "lan_configure",
     "lan_pair_begin",
+    "lan_pair_renew",
+    "lan_pair_qr",
     "lan_pair_cancel",
     "lan_pair_decide",
     "lan_device_update",

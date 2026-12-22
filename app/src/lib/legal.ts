@@ -14,3 +14,8 @@ export const FAN_DISCLAIMER =
 export const LOCAL_FILES_NOTE =
   'StarOrg Codex ships no game assets. It reads the game files of your own installation and writes only your own local files ' +
   '(the game text file, one line in USER.cfg, and its own settings, backups and cache).';
+
+/** Credits for what others worked out (About -> Credits; docs/user-guide.md names them too). */
+export const CREDITS: readonly string[] = [
+  "Ship maker themes (each maker's HUD colour, border shape and weight, Drake's amber glass): pulled from the game by AdobeWan AVS.",
+];

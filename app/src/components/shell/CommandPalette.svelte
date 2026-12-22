@@ -53,6 +53,10 @@
     ),
     ...app.channels.map((c) => ({ id: `ch-${c.channel}`, label: `Switch to ${c.channel}`, hint: 'Channel', run: () => app.selectChannel(c.channel) })),
     ...(app.channel?.set_up && !app.blocked ? [{ id: 'apply', label: `Apply to ${app.channel.channel}`, hint: 'Action', run: () => app.requestApply() }] : []),
+    // While the game runs: the header's "Apply when game closes" toggle.
+    ...(app.channel?.set_up && (app.channel.game_running || app.queued) && !app.busy
+      ? [{ id: 'apply-queue', label: app.queued ? `Cancel apply when ${app.channel.channel} closes` : `Apply to ${app.channel.channel} when the game closes`, hint: 'Action', run: () => app.toggleQueue() }]
+      : []),
     { id: 'setup', label: 'Run setup again', hint: 'Action', run: () => (app.wizard = true) },
     ...(app.settings
       ? [

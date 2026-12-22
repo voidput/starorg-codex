@@ -5,13 +5,16 @@
  * void surfaces and slate text, RSI+'s cyan primary and status hues.
  * <html> attributes: data-theme (dark | light, resolved before mount by lib/theme.ts),
  * data-accent (cyan | green | amber | orange | rose | violet), data-palette (void | black),
- * data-perf (lite = no backdrop blur; default on Linux, spec 9.2 / 10.4).
+ * data-perf (lite = no backdrop blur; default on Linux, spec 9.2 / 10.4), data-maker and
+ * data-maker-border (the ship maker theme, styles/maker-borders.css).
  * Theme tokens only in markup: no hex values in class names (spec 9.5).
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './shadcn.css';
 @import './fonts.css';
+/* Ship maker theme: accent and frames while Auto knows a ship (docs/plans/specs/maker-theme.md). */
+@import './styles/maker-borders.css';
 
 @custom-variant dark (&:is([data-theme='dark'] *));
 

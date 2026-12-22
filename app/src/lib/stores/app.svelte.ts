@@ -16,6 +16,7 @@ import { findNav, isScreen, type ScreenId } from '@/lib/nav';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
 import { blockedReason, warningText } from '@/lib/messages';
 import { hiddenOlder, visibleChannels, type HiddenChannel } from '@/lib/channelvis';
+import { ApplyQueue, autoTitle, feedQueue, notDoneTail, queuedToast, queueRefusal, TRIGGER_WORDS, type Decision } from '@/lib/applyQueue';
 
 function initialScreen(): ScreenId {
   try {
@@ -94,6 +95,27 @@ class AppState {
   /** Why writing to the game is blocked now (shown next to the status pill; disables writes). */
   blocked = $derived(blockedReason(this.channel, this.busy));
 
+  /**
+   * "Apply when game closes" and "Always apply automatically when needed" (lib/applyQueue.ts):
+   * fed every status read; what it returns runs through `write` like the button. The queue is
+   * in memory only. `queueRev` makes the queued state reactive (the queue is a plain object).
+   */
+  private queue = new ApplyQueue();
+  private queueRev = $state(0);
+  /** An apply the app started by itself, while it runs (the header's line). */
+  autoRun = $state.raw<{ channel: string; trigger: T.AutoApply; queued: boolean } | null>(null);
+  /** Settings > Game > "Always apply automatically when needed". */
+  autoApply = $derived(!!this.settings?.auto_apply);
+  /** Apply on the current channel would queue now ("Apply when game closes"). */
+  canQueue = $derived(!!this.channel?.set_up && !!this.channel.game_running && !this.busy);
+  /** Channels with "Apply when game closes" queued, as `install/channel`. */
+  queuedKeys = $derived.by(() => {
+    void this.queueRev;
+    return this.queue.queuedKeys();
+  });
+  /** The current channel's Apply is queued for when its game closes. */
+  queued = $derived(!!this.install && !!this.channel && this.queuedKeys.includes(`${this.install.id}/${this.channel.channel}`));
+
   private unlisten: (() => void) | null = null;
 
   async init(): Promise<void> {
@@ -102,6 +124,7 @@ class AppState {
     });
     await Promise.all([this.refresh(), this.loadSettings()]);
     if (this.overview?.first_run) this.wizard = true;
+    else this.stepQueue();
   }
 
   async refresh(): Promise<void> {
@@ -122,6 +145,7 @@ class AppState {
     } finally {
       this.loading = false;
     }
+    this.stepQueue();
   }
 
   /**
@@ -134,14 +158,102 @@ class AppState {
     try {
       const o = await api.overview();
       if (this.loading || this.busy || this.job) return;
-      if (JSON.stringify(o) === JSON.stringify(this.overview)) return;
-      this.overview = o;
-      this.error = null;
-      this.rev++;
-      this.settleChannel();
+      if (JSON.stringify(o) !== JSON.stringify(this.overview)) {
+        this.overview = o;
+        this.error = null;
+        this.rev++;
+        this.settleChannel();
+      }
+      // Every read counts for the queue: a game exit settles over two reads.
+      this.stepQueue();
     } catch {
       // The next full refresh reports it.
     }
+  }
+
+  /** Feed the queue this status read and run what it says (one apply at a time). */
+  private stepQueue(): void {
+    const out = feedQueue(this.queue, {
+      now: Date.now(),
+      overview: this.overview,
+      wizard: this.wizard,
+      settingsRead: !!this.settings,
+      auto: this.autoApply,
+      busy: this.busy,
+      job: !!this.job,
+    });
+    this.queueRev++;
+    for (const d of out) void this.runDecision(d);
+  }
+
+  private async runDecision(d: Decision): Promise<void> {
+    const target = { install: d.install, channel: d.channel };
+    if (d.kind === 'note') {
+      if (d.toast) toast(d.tone, d.title, `${d.detail} (${d.channel}: ${TRIGGER_WORDS[d.trigger]})`, { label: 'View in Activity', run: () => this.go('activity') });
+      // Also in Activity: the toast is easy to miss with the app in the tray.
+      await api.noteAutoApply({ target, trigger: d.trigger, kind: d.log }).catch(() => {});
+      return;
+    }
+    const run = { channel: d.channel, trigger: d.trigger, queued: d.queued };
+    this.autoRun = run;
+    // Unsaved edits on the open screen are not part of it: say so in the result.
+    const draft = this.draft?.label ?? null;
+    let result: T.ApplyResult | 'error' | null = null;
+    try {
+      await this.write(
+        'apply',
+        async () => {
+          result = 'error';
+          const r = await api.apply({ target, dry_run: false, auto: d.trigger });
+          result = r.result;
+          return r;
+        },
+        { channel: d.channel, auto: d.trigger, unsaved: draft },
+      );
+    } finally {
+      // A skip, or `write` returning before it ran (another write started first), is not an
+      // attempt: the next trigger tries again.
+      this.queue.settled(d.key, result);
+      if (this.autoRun === run) this.autoRun = null;
+    }
+  }
+
+  /**
+   * Header Apply while the game of the channel runs: queue it for when the game closes, or
+   * cancel the queue (aria-pressed). Not while the channel is not set up, nor over another
+   * tool's file (only Apply by hand, with its confirm, replaces that). With unsaved edits on
+   * the open screen it asks first (Save & apply / Apply saved settings / Cancel), like Apply.
+   */
+  toggleQueue(): void {
+    const ch = this.channel;
+    const inst = this.install;
+    if (!ch || !inst || !ch.set_up) return;
+    if (this.queue.isQueued(inst.id, ch.channel)) {
+      this.queue.toggle(inst.id, ch.channel);
+      this.queueRev++;
+      toast('info', `Apply when ${ch.channel} closes: cancelled`);
+      return;
+    }
+    if (!ch.game_running) return;
+    const no = queueRefusal(ch);
+    if (no) {
+      toast('warning', no.title, no.detail);
+      return;
+    }
+    this.guarded('apply', `apply to ${ch.channel} when the game closes`, () => this.queueOn(inst.id, ch.channel));
+  }
+
+  /** Queue the channel (no toggle): "Save & apply" while the game runs, and the unsaved dialog. */
+  private queueOn(install: string, channel: string): void {
+    if (!this.queue.isQueued(install, channel)) this.queue.toggle(install, channel);
+    this.queueRev++;
+    const w = queuedToast(channel, this.draft?.label ?? null);
+    toast('info', w.title, w.detail);
+  }
+
+  /** "Apply when game closes" is queued for this channel. */
+  isQueued(channel: string): boolean {
+    return !!this.install && this.queuedKeys.includes(`${this.install.id}/${channel}`);
   }
 
   /**
@@ -159,9 +271,13 @@ class AppState {
       if (document.visibilityState === 'visible') check();
     };
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
+      // Hidden (minimised, in the tray): only while an apply may be waiting on the game.
+      const armed = this.queue.armed(this.autoApply);
+      const waiting = this.queue.waiting();
+      if (document.visibilityState !== 'visible' && !armed && !waiting && !this.autoApply) return;
       const running = this.overview?.installs.some((i) => i.channels.some((c) => c.game_running)) ?? false;
-      if (Date.now() - last >= (running ? 10_000 : 60_000)) check();
+      const every = waiting ? 0 : armed ? 5_000 : running ? 10_000 : 60_000;
+      if (Date.now() - last >= every) check();
     }, 5_000);
     window.addEventListener('focus', onShow);
     document.addEventListener('visibilitychange', onShow);
@@ -263,8 +379,13 @@ class AppState {
     });
   }
 
-  /** Header / palette Apply: asks first when the open screen has unsaved edits. */
+  /** Header / palette Apply: asks first when the open screen has unsaved edits. While the game
+   *  runs it queues instead ("Apply when game closes"). */
   requestApply(): void {
+    if (this.canQueue) {
+      this.toggleQueue();
+      return;
+    }
     if (this.blocked || !this.channel?.set_up) return;
     this.guarded('apply', `apply to ${this.channel.channel}`, () => void this.applyOrAsk());
   }
@@ -274,6 +395,12 @@ class AppState {
    * another tool's file is in place it asks first (ReplaceDialog), otherwise it applies.
    */
   async applyOrAsk(): Promise<void> {
+    // "Save & apply" while the game runs: saved now, applied when it closes.
+    if (this.canQueue && this.install && this.channel) {
+      if (queueRefusal(this.channel)) this.toggleQueue();
+      else this.queueOn(this.install.id, this.channel.channel);
+      return;
+    }
     const f = this.channel ? foreignOf(this.channel) : null;
     if (f) this.replaceAsk = f;
     else await this.apply();
@@ -306,22 +433,38 @@ class AppState {
    * Run one writing action and report what it did. With `inline`, a not-done outcome is thrown
    * (as a ContractError) so the dialog that started it stays open and shows the reason.
    */
-  async write(action: Action, run: () => Promise<T.ApplyReport>, opts: { inline?: boolean } = {}): Promise<Outcome | null> {
+  async write(
+    action: Action,
+    run: () => Promise<T.ApplyReport>,
+    opts: { inline?: boolean; channel?: string; auto?: T.AutoApply; target?: T.ChannelRef; unsaved?: string | null } = {},
+  ): Promise<Outcome | null> {
     if (this.busy) return null;
     this.busy = true;
+    // A writing action by hand wins over the queue: whatever waits for this channel (a queue,
+    // a game exit settling) is dropped, so nothing automatic runs right after it.
+    if (opts.target && !opts.auto) {
+      this.queue.manual(opts.target.install, opts.target.channel);
+      this.queueRev++;
+    }
     try {
       // Warnings in plain words (with the key or patch they are about) in the toast; the report
       // keeps its raw detail.
       const r = await run();
       const o = describeOutcome(r, action, warningText);
       if (!o.done && opts.inline) throw new ContractError({ code: 'needs-decision', message: o.title, detail: o.detail });
+      if (opts.auto) {
+        o.title = autoTitle(o.title, opts.auto);
+        if (!o.done) o.detail = `${o.detail ?? ''} ${notDoneTail(r.result, this.autoApply)}`.trim();
+        if (opts.unsaved) o.detail = `${o.detail ?? ''} Unsaved changes on ${opts.unsaved} were not included.`.trim();
+      }
       this.report(o);
       return o;
     } catch (e) {
       const err = toContractError(e);
       if (opts.inline) throw err;
+      const where = opts.channel ?? this.target?.channel ?? 'the channel';
       if (err.code === 'cancelled') toast('info', err.message);
-      else toast('error', `${ACTION_NAME[action]} on ${this.target?.channel ?? 'the channel'} failed`, err.detail ?? err.message, { label: 'View in Activity', run: () => this.go('activity') });
+      else toast('error', `${ACTION_NAME[action]} on ${where} failed${opts.auto ? ` (automatic apply: ${TRIGGER_WORDS[opts.auto]})` : ''}`, err.detail ?? err.message, { label: 'View in Activity', run: () => this.go('activity') });
       return null;
     } finally {
       this.busy = false;
@@ -334,7 +477,9 @@ class AppState {
   async apply(dryRun = false): Promise<Outcome | null> {
     const target = this.target;
     if (!target || this.blocked) return null;
-    return this.write('apply', () => api.apply({ target, dry_run: dryRun }));
+    // A click wins over the queue (`write` drops whatever waited for this channel); a preview
+    // writes nothing and leaves it.
+    return this.write('apply', () => api.apply({ target, dry_run: dryRun }), dryRun ? {} : { target });
   }
 }
 

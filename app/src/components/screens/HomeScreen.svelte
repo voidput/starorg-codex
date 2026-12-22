@@ -26,6 +26,7 @@
     else if (a === 'setup' || a === 'find-game') app.wizard = true;
     else if (a === 'backups') app.go('backups');
     else if (a === 'refresh') void app.refresh();
+    else if (a === 'queue' || a === 'unqueue') app.toggleQueue();
   }
   /** Switch to another channel, then (when the switch went through) apply to it or set it up. */
   function applyTo(name: string) {
@@ -71,6 +72,7 @@
         {ch}
         root={app.install.root}
         blocked={app.blocked}
+        queued={app.queued}
         {devOn}
         {onaction}
         onpreview={() => app.apply(true)}

@@ -116,12 +116,12 @@
 
   async function doUndo() {
     const target = app.target!;
-    await app.write('undo', () => api.undoLastApply(target), { inline: true });
+    await app.write('undo', () => api.undoLastApply(target), { inline: true, target });
     tick++;
   }
   async function doRestore(id: string, allow: boolean) {
     const target = app.target!;
-    await app.write('restore', () => api.restoreBackup({ target, backup: id, allow_build_mismatch: allow }), { inline: true });
+    await app.write('restore', () => api.restoreBackup({ target, backup: id, allow_build_mismatch: allow }), { inline: true, target });
     tick++;
   }
   async function backupNow() {
@@ -194,7 +194,7 @@
             <span class={DAY_LABEL}>Now</span>
             <i class={DAY_LINE} aria-hidden="true"></i>
           </div>
-          <NowCard channel={ch} offers={o} {undoBackup} blocked={running} onundo={() => open('undo')} onremove={() => open('remove')} onundohover={(v) => (undoHover = v)} />
+          <NowCard channel={ch} offers={o} {undoBackup} blocked={running} queued={app.queued} onundo={() => open('undo')} onremove={() => open('remove')} onundohover={(v) => (undoHover = v)} />
 
           {#if !events.length}
             <Empty class="bg-card mt-2 rounded-lg border border-dashed py-8">

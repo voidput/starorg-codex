@@ -210,7 +210,8 @@ impl RealBackend {
                     None,
                     self.dirs(),
                     Arc::new(NoExtract),
-                )),
+                ))
+                .with_notify(self.store_notify()),
             ))
         });
         (tools.clone(), None)

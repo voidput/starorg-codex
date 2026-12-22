@@ -4640,6 +4640,1856 @@
       }
     ]
   },
+  "blueprint_materials": {
+    "blueprints": [
+      {
+        "key": "00000000-0000-4000-8000-0000000000b0",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cooler_s1",
+          "min_quality": null,
+          "name": "Synthetic Cooler S1",
+          "recipe": {
+            "blueprint": "Synthetic Cooler S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": 500.0,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b1",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cooler_s2",
+          "min_quality": null,
+          "name": "Synthetic Cooler S2",
+          "recipe": {
+            "blueprint": "Synthetic Cooler S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b2",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cooler_s3",
+          "min_quality": null,
+          "name": "Synthetic Cooler S3",
+          "recipe": {
+            "blueprint": "Synthetic Cooler S3",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.75,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b3",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_power_plant_s1",
+          "min_quality": null,
+          "name": "Sample Power Plant S1",
+          "recipe": {
+            "blueprint": "Sample Power Plant S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b4",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_power_plant_s2",
+          "min_quality": null,
+          "name": "Sample Power Plant S2",
+          "recipe": {
+            "blueprint": "Sample Power Plant S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": 500.0,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b5",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_shield_s1",
+          "min_quality": null,
+          "name": "Sample Shield S1",
+          "recipe": {
+            "blueprint": "Sample Shield S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "FIELD EMITTER",
+                "options": [
+                  {
+                    "amount": 0.4,
+                    "key": "Quartz",
+                    "min_quality": null,
+                    "name": "Quartz",
+                    "recipe": null,
+                    "unit": "SCU"
+                  },
+                  {
+                    "amount": 0.6,
+                    "key": "Tin",
+                    "min_quality": null,
+                    "name": "Tin",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b6",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_shield_s2",
+          "min_quality": null,
+          "name": "Sample Shield S2",
+          "recipe": {
+            "blueprint": "Sample Shield S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": "FIELD EMITTER",
+                "options": [
+                  {
+                    "amount": 0.8,
+                    "key": "Quartz",
+                    "min_quality": null,
+                    "name": "Quartz",
+                    "recipe": null,
+                    "unit": "SCU"
+                  },
+                  {
+                    "amount": 1.2,
+                    "key": "Tin",
+                    "min_quality": null,
+                    "name": "Tin",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b7",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_quantum_drive_s2",
+          "min_quality": null,
+          "name": "Test Quantum Drive S2",
+          "recipe": {
+            "blueprint": "Test Quantum Drive S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Copper",
+                    "min_quality": 500.0,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b8",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_radar_s1",
+          "min_quality": null,
+          "name": "Test Radar S1",
+          "recipe": {
+            "blueprint": "Test Radar S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000b9",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_mining_laser_s1",
+          "min_quality": null,
+          "name": "Sample Mining Laser S1",
+          "recipe": {
+            "blueprint": "Sample Mining Laser S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Copper",
+                    "min_quality": null,
+                    "name": "Copper",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bb",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_cannon_s3",
+          "min_quality": null,
+          "name": "Synthetic Cannon S3",
+          "recipe": {
+            "blueprint": "Synthetic Cannon S3",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.25,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.75,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bc",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_repeater_s2",
+          "min_quality": null,
+          "name": "Synthetic Repeater S2",
+          "recipe": {
+            "blueprint": "Synthetic Repeater S2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.5,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.5,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bd",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_gatling_s4",
+          "min_quality": null,
+          "name": "Sample Gatling S4",
+          "recipe": {
+            "blueprint": "Sample Gatling S4",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 3.0,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.0,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 240.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000be",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_scattergun_s1",
+          "min_quality": null,
+          "name": "Test Scattergun S1",
+          "recipe": {
+            "blueprint": "Test Scattergun S1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.75,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.25,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000bf",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_mass_driver_s5",
+          "min_quality": null,
+          "name": "Sample Mass Driver S5",
+          "recipe": {
+            "blueprint": "Sample Mass Driver S5",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 3.75,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 1.25,
+                    "key": "Tungsten",
+                    "min_quality": null,
+                    "name": "Tungsten",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 300.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c0",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_rifle_mk1",
+          "min_quality": null,
+          "name": "Synthetic Rifle Mk1",
+          "recipe": {
+            "blueprint": "Synthetic Rifle Mk1",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c1",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_rifle_mk2",
+          "min_quality": null,
+          "name": "Synthetic Rifle Mk2",
+          "recipe": {
+            "blueprint": "Synthetic Rifle Mk2",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c2",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_pistol_variant",
+          "min_quality": null,
+          "name": "Test Pistol Variant",
+          "recipe": {
+            "blueprint": "Test Pistol Variant",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c3",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_smg",
+          "min_quality": null,
+          "name": "Sample SMG",
+          "recipe": {
+            "blueprint": "Sample SMG",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 120.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c4",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_shotgun",
+          "min_quality": null,
+          "name": "Sample Shotgun",
+          "recipe": {
+            "blueprint": "Sample Shotgun",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 180.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c5",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_sniper",
+          "min_quality": null,
+          "name": "Test Sniper",
+          "recipe": {
+            "blueprint": "Test Sniper",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 240.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c6",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_medical_gun",
+          "min_quality": null,
+          "name": "Sample Medical Gun",
+          "recipe": {
+            "blueprint": "Sample Medical Gun",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c7",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_multitool",
+          "min_quality": null,
+          "name": "Test Multitool",
+          "recipe": {
+            "blueprint": "Test Multitool",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c8",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_knife",
+          "min_quality": null,
+          "name": "Test Knife",
+          "recipe": {
+            "blueprint": "Test Knife",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.1,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.05,
+                    "key": "Titanium",
+                    "min_quality": null,
+                    "name": "Titanium",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000c9",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_synthetic_armor_core",
+          "min_quality": null,
+          "name": "Synthetic Armor Core",
+          "recipe": {
+            "blueprint": "Synthetic Armor Core",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000ca",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_armor_arms",
+          "min_quality": null,
+          "name": "Sample Armor Arms",
+          "recipe": {
+            "blueprint": "Sample Armor Arms",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cb",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_armor_legs",
+          "min_quality": null,
+          "name": "Sample Armor Legs",
+          "recipe": {
+            "blueprint": "Sample Armor Legs",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cc",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_helmet_grey",
+          "min_quality": null,
+          "name": "Sample Helmet Grey",
+          "recipe": {
+            "blueprint": "Sample Helmet Grey",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cd",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_helmet_red",
+          "min_quality": null,
+          "name": "Sample Helmet Red",
+          "recipe": {
+            "blueprint": "Sample Helmet Red",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000ce",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_heavy_core",
+          "min_quality": null,
+          "name": "Test Heavy Core",
+          "recipe": {
+            "blueprint": "Test Heavy Core",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000cf",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_heavy_arms",
+          "min_quality": null,
+          "name": "Test Heavy Arms",
+          "recipe": {
+            "blueprint": "Test Heavy Arms",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d0",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_light_legs",
+          "min_quality": null,
+          "name": "Test Light Legs",
+          "recipe": {
+            "blueprint": "Test Light Legs",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d1",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_undersuit",
+          "min_quality": null,
+          "name": "Sample Undersuit",
+          "recipe": {
+            "blueprint": "Sample Undersuit",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d2",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_backpack",
+          "min_quality": null,
+          "name": "Sample Backpack",
+          "recipe": {
+            "blueprint": "Sample Backpack",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d3",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_test_rifle_magazine",
+          "min_quality": null,
+          "name": "Test Rifle Magazine",
+          "recipe": {
+            "blueprint": "Test Rifle Magazine",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.02,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d4",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_battery",
+          "min_quality": null,
+          "name": "Sample Battery",
+          "recipe": {
+            "blueprint": "Sample Battery",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.02,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d5",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_crate",
+          "min_quality": null,
+          "name": "Sample Crate",
+          "recipe": {
+            "blueprint": "Sample Crate",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.02,
+                    "key": "Iron",
+                    "min_quality": null,
+                    "name": "Iron",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d6",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_visor",
+          "min_quality": null,
+          "name": "Sample Visor",
+          "recipe": {
+            "blueprint": "Sample Visor",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "00000000-0000-4000-8000-0000000000d7",
+        "need": {
+          "amount": 1.0,
+          "key": "mock_bp_craft_syn_sample_visor_b",
+          "min_quality": null,
+          "name": "Sample Visor",
+          "recipe": {
+            "blueprint": "Sample Visor",
+            "crafts": 1.0,
+            "more_tiers": false,
+            "other_blueprints": 0,
+            "parts": [
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 0.08,
+                    "key": "Aluminum",
+                    "min_quality": null,
+                    "name": "Aluminum",
+                    "recipe": null,
+                    "unit": "SCU"
+                  }
+                ],
+                "pick": 1
+              },
+              {
+                "label": null,
+                "options": [
+                  {
+                    "amount": 2.0,
+                    "key": "mock_fibre",
+                    "min_quality": null,
+                    "name": "Synthetic Fibre",
+                    "recipe": null,
+                    "unit": "x"
+                  }
+                ],
+                "pick": 1
+              }
+            ],
+            "seconds": 60.0
+          },
+          "unit": "x"
+        }
+      },
+      {
+        "key": "name:unknown blueprint",
+        "need": null
+      }
+    ],
+    "build": "LIVE mock",
+    "state": "ready"
+  },
+  "blueprint_materials_missing": {
+    "blueprints": [],
+    "build": null,
+    "state": "missing"
+  },
   "build_preview": [
     {
       "category": "ships",
@@ -4741,6 +6591,7 @@
     },
     "build_error": null,
     "cache": "fresh",
+    "change_key": null,
     "channel": "LIVE",
     "foreign_file": false,
     "foreign_tool": "Smart Citizen",
@@ -15572,6 +17423,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "LIVE",
           "foreign_file": true,
           "foreign_tool": "Smart Citizen",
@@ -15597,6 +17449,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "HOTFIX",
           "foreign_file": false,
           "foreign_tool": null,
@@ -15621,6 +17474,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "PTU",
           "foreign_file": false,
           "foreign_tool": null,
@@ -15655,6 +17509,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "LIVE",
           "foreign_file": false,
           "foreign_tool": null,
@@ -16902,11 +18757,13 @@
     },
     "appearance": {
       "accent": "cyan",
+      "maker_accent": "default",
       "palette": "void",
       "reduce_effects": true,
       "theme": "dark",
       "ui_scale": 100
     },
+    "auto_apply": false,
     "data": {
       "prebuilt_dumps": true
     },
@@ -17004,6 +18861,11 @@
       "request": "00112233445566778899aabb"
     }
   },
+  "lan_pair_qr": {
+    "expires_ms": 1700000120000,
+    "svg": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"41\" height=\"41\" viewBox=\"0 0 41 41\" shape-rendering=\"crispEdges\"><path d=\"M0 0h41v41H0z\" fill=\"#ffffff\"/><path fill=\"#000000\" d=\"M4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM15 4h1v1h-1zM16 4h1v1h-1zM18 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM26 4h1v1h-1zM27 4h1v1h-1zM28 4h1v1h-1zM30 4h1v1h-1zM31 4h1v1h-1zM32 4h1v1h-1zM33 4h1v1h-1zM34 4h1v1h-1zM35 4h1v1h-1zM36 4h1v1h-1zM4 5h1v1h-1zM10 5h1v1h-1zM16 5h1v1h-1zM20 5h1v1h-1zM22 5h1v1h-1zM23 5h1v1h-1zM25 5h1v1h-1zM28 5h1v1h-1zM30 5h1v1h-1zM36 5h1v1h-1zM4 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM15 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM25 6h1v1h-1zM27 6h1v1h-1zM30 6h1v1h-1zM32 6h1v1h-1zM33 6h1v1h-1zM34 6h1v1h-1zM36 6h1v1h-1zM4 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h1v1h-1zM13 7h1v1h-1zM15 7h1v1h-1zM16 7h1v1h-1zM19 7h1v1h-1zM22 7h1v1h-1zM26 7h1v1h-1zM30 7h1v1h-1zM32 7h1v1h-1zM33 7h1v1h-1zM34 7h1v1h-1zM36 7h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM19 8h1v1h-1zM20 8h1v1h-1zM24 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM30 8h1v1h-1zM32 8h1v1h-1zM33 8h1v1h-1zM34 8h1v1h-1zM36 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h1v1h-1zM15 9h1v1h-1zM16 9h1v1h-1zM17 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM25 9h1v1h-1zM27 9h1v1h-1zM30 9h1v1h-1zM36 9h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h1v1h-1zM31 10h1v1h-1zM32 10h1v1h-1zM33 10h1v1h-1zM34 10h1v1h-1zM35 10h1v1h-1zM36 10h1v1h-1zM12 11h1v1h-1zM14 11h1v1h-1zM16 11h1v1h-1zM20 11h1v1h-1zM21 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM25 11h1v1h-1zM27 11h1v1h-1zM28 11h1v1h-1zM4 12h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM8 12h1v1h-1zM9 12h1v1h-1zM10 12h1v1h-1zM14 12h1v1h-1zM20 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM30 12h1v1h-1zM31 12h1v1h-1zM32 12h1v1h-1zM33 12h1v1h-1zM34 12h1v1h-1zM5 13h1v1h-1zM9 13h1v1h-1zM11 13h1v1h-1zM17 13h1v1h-1zM19 13h1v1h-1zM21 13h1v1h-1zM22 13h1v1h-1zM24 13h1v1h-1zM25 13h1v1h-1zM27 13h1v1h-1zM28 13h1v1h-1zM29 13h1v1h-1zM30 13h1v1h-1zM31 13h1v1h-1zM33 13h1v1h-1zM34 13h1v1h-1zM35 13h1v1h-1zM4 14h1v1h-1zM7 14h1v1h-1zM10 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM16 14h1v1h-1zM17 14h1v1h-1zM18 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM21 14h1v1h-1zM30 14h1v1h-1zM32 14h1v1h-1zM34 14h1v1h-1zM36 14h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM8 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM17 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM22 15h1v1h-1zM23 15h1v1h-1zM25 15h1v1h-1zM26 15h1v1h-1zM28 15h1v1h-1zM29 15h1v1h-1zM32 15h1v1h-1zM33 15h1v1h-1zM34 15h1v1h-1zM35 15h1v1h-1zM36 15h1v1h-1zM4 16h1v1h-1zM5 16h1v1h-1zM7 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM13 16h1v1h-1zM15 16h1v1h-1zM18 16h1v1h-1zM19 16h1v1h-1zM20 16h1v1h-1zM23 16h1v1h-1zM24 16h1v1h-1zM25 16h1v1h-1zM28 16h1v1h-1zM30 16h1v1h-1zM32 16h1v1h-1zM33 16h1v1h-1zM4 17h1v1h-1zM5 17h1v1h-1zM7 17h1v1h-1zM8 17h1v1h-1zM9 17h1v1h-1zM13 17h1v1h-1zM15 17h1v1h-1zM17 17h1v1h-1zM19 17h1v1h-1zM22 17h1v1h-1zM31 17h1v1h-1zM35 17h1v1h-1zM36 17h1v1h-1zM4 18h1v1h-1zM8 18h1v1h-1zM9 18h1v1h-1zM10 18h1v1h-1zM11 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h1v1h-1zM19 18h1v1h-1zM20 18h1v1h-1zM21 18h1v1h-1zM22 18h1v1h-1zM24 18h1v1h-1zM26 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM31 18h1v1h-1zM34 18h1v1h-1zM35 18h1v1h-1zM4 19h1v1h-1zM6 19h1v1h-1zM9 19h1v1h-1zM12 19h1v1h-1zM14 19h1v1h-1zM15 19h1v1h-1zM16 19h1v1h-1zM17 19h1v1h-1zM18 19h1v1h-1zM19 19h1v1h-1zM25 19h1v1h-1zM29 19h1v1h-1zM32 19h1v1h-1zM33 19h1v1h-1zM34 19h1v1h-1zM5 20h1v1h-1zM6 20h1v1h-1zM7 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM14 20h1v1h-1zM16 20h1v1h-1zM19 20h1v1h-1zM20 20h1v1h-1zM21 20h1v1h-1zM24 20h1v1h-1zM27 20h1v1h-1zM31 20h1v1h-1zM32 20h1v1h-1zM33 20h1v1h-1zM36 20h1v1h-1zM4 21h1v1h-1zM6 21h1v1h-1zM7 21h1v1h-1zM8 21h1v1h-1zM9 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM13 21h1v1h-1zM16 21h1v1h-1zM17 21h1v1h-1zM23 21h1v1h-1zM25 21h1v1h-1zM26 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM29 21h1v1h-1zM30 21h1v1h-1zM31 21h1v1h-1zM33 21h1v1h-1zM34 21h1v1h-1zM4 22h1v1h-1zM6 22h1v1h-1zM7 22h1v1h-1zM8 22h1v1h-1zM9 22h1v1h-1zM10 22h1v1h-1zM12 22h1v1h-1zM13 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM19 22h1v1h-1zM22 22h1v1h-1zM25 22h1v1h-1zM28 22h1v1h-1zM29 22h1v1h-1zM32 22h1v1h-1zM34 22h1v1h-1zM35 22h1v1h-1zM36 22h1v1h-1zM4 23h1v1h-1zM7 23h1v1h-1zM8 23h1v1h-1zM11 23h1v1h-1zM15 23h1v1h-1zM16 23h1v1h-1zM18 23h1v1h-1zM25 23h1v1h-1zM27 23h1v1h-1zM29 23h1v1h-1zM30 23h1v1h-1zM32 23h1v1h-1zM33 23h1v1h-1zM34 23h1v1h-1zM4 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM13 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM19 24h1v1h-1zM22 24h1v1h-1zM25 24h1v1h-1zM27 24h1v1h-1zM31 24h1v1h-1zM33 24h1v1h-1zM35 24h1v1h-1zM36 24h1v1h-1zM4 25h1v1h-1zM5 25h1v1h-1zM6 25h1v1h-1zM7 25h1v1h-1zM12 25h1v1h-1zM13 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM24 25h1v1h-1zM25 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM30 25h1v1h-1zM32 25h1v1h-1zM34 25h1v1h-1zM36 25h1v1h-1zM4 26h1v1h-1zM7 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM13 26h1v1h-1zM17 26h1v1h-1zM21 26h1v1h-1zM22 26h1v1h-1zM23 26h1v1h-1zM25 26h1v1h-1zM28 26h1v1h-1zM30 26h1v1h-1zM33 26h1v1h-1zM35 26h1v1h-1zM4 27h1v1h-1zM11 27h1v1h-1zM16 27h1v1h-1zM17 27h1v1h-1zM18 27h1v1h-1zM20 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM25 27h1v1h-1zM26 27h1v1h-1zM27 27h1v1h-1zM29 27h1v1h-1zM31 27h1v1h-1zM34 27h1v1h-1zM4 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM16 28h1v1h-1zM17 28h1v1h-1zM20 28h1v1h-1zM21 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM28 28h1v1h-1zM29 28h1v1h-1zM30 28h1v1h-1zM31 28h1v1h-1zM32 28h1v1h-1zM34 28h1v1h-1zM35 28h1v1h-1zM12 29h1v1h-1zM14 29h1v1h-1zM18 29h1v1h-1zM20 29h1v1h-1zM21 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM28 29h1v1h-1zM32 29h1v1h-1zM34 29h1v1h-1zM35 29h1v1h-1zM4 30h1v1h-1zM5 30h1v1h-1zM6 30h1v1h-1zM7 30h1v1h-1zM8 30h1v1h-1zM9 30h1v1h-1zM10 30h1v1h-1zM16 30h1v1h-1zM21 30h1v1h-1zM26 30h1v1h-1zM27 30h1v1h-1zM28 30h1v1h-1zM30 30h1v1h-1zM32 30h1v1h-1zM34 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM12 31h1v1h-1zM13 31h1v1h-1zM14 31h1v1h-1zM15 31h1v1h-1zM16 31h1v1h-1zM17 31h1v1h-1zM21 31h1v1h-1zM22 31h1v1h-1zM23 31h1v1h-1zM28 31h1v1h-1zM32 31h1v1h-1zM34 31h1v1h-1zM35 31h1v1h-1zM36 31h1v1h-1zM4 32h1v1h-1zM6 32h1v1h-1zM7 32h1v1h-1zM8 32h1v1h-1zM10 32h1v1h-1zM12 32h1v1h-1zM13 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM20 32h1v1h-1zM24 32h1v1h-1zM25 32h1v1h-1zM26 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM30 32h1v1h-1zM31 32h1v1h-1zM32 32h1v1h-1zM33 32h1v1h-1zM36 32h1v1h-1zM4 33h1v1h-1zM6 33h1v1h-1zM7 33h1v1h-1zM8 33h1v1h-1zM10 33h1v1h-1zM12 33h1v1h-1zM14 33h1v1h-1zM15 33h1v1h-1zM17 33h1v1h-1zM18 33h1v1h-1zM19 33h1v1h-1zM22 33h1v1h-1zM31 33h1v1h-1zM32 33h1v1h-1zM33 33h1v1h-1zM35 33h1v1h-1zM4 34h1v1h-1zM6 34h1v1h-1zM7 34h1v1h-1zM8 34h1v1h-1zM10 34h1v1h-1zM12 34h1v1h-1zM13 34h1v1h-1zM15 34h1v1h-1zM16 34h1v1h-1zM18 34h1v1h-1zM19 34h1v1h-1zM20 34h1v1h-1zM21 34h1v1h-1zM22 34h1v1h-1zM24 34h1v1h-1zM26 34h1v1h-1zM28 34h1v1h-1zM29 34h1v1h-1zM30 34h1v1h-1zM31 34h1v1h-1zM4 35h1v1h-1zM10 35h1v1h-1zM15 35h1v1h-1zM17 35h1v1h-1zM19 35h1v1h-1zM25 35h1v1h-1zM31 35h1v1h-1zM32 35h1v1h-1zM33 35h1v1h-1zM34 35h1v1h-1zM4 36h1v1h-1zM5 36h1v1h-1zM6 36h1v1h-1zM7 36h1v1h-1zM8 36h1v1h-1zM9 36h1v1h-1zM10 36h1v1h-1zM12 36h1v1h-1zM13 36h1v1h-1zM15 36h1v1h-1zM16 36h1v1h-1zM19 36h1v1h-1zM21 36h1v1h-1zM24 36h1v1h-1zM27 36h1v1h-1zM31 36h1v1h-1zM32 36h1v1h-1zM35 36h1v1h-1z\"/></svg>"
+  },
+  "lan_pair_qr_closed": null,
   "lan_status": {
     "address": "192.168.1.20",
     "address_source": "automatic",
@@ -17027,9 +18889,11 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
-      "game actions"
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
+    "pair_ended": null,
     "pairing": {
       "code": "2345-6789",
       "expires_ms": 1700000120000,
@@ -17075,9 +18939,11 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
-      "game actions"
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {
@@ -17113,9 +18979,11 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
-      "game actions"
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {
@@ -17127,6 +18995,46 @@
     "streams": 0,
     "telemetry_on": true,
     "url": null
+  },
+  "lan_status_pair_expired": {
+    "address": "192.168.1.20",
+    "address_source": "automatic",
+    "available": true,
+    "devices": [
+      {
+        "added_ms": 1700000000000,
+        "allow_actions": false,
+        "connected": true,
+        "id": "0011223344556677",
+        "last_seen_ms": 1700000060000,
+        "name": "Test tablet",
+        "paired_by": "qr"
+      }
+    ],
+    "error": null,
+    "max_devices": 8,
+    "never_served": [
+      "the game telemetry passphrase",
+      "file paths on this PC",
+      "your wallet balance and your player name",
+      "People and other players' handles",
+      "recordings, settings, Activity and USER.cfg",
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
+    ],
+    "pair_ended": "expired",
+    "pairing": null,
+    "request": null,
+    "settings": {
+      "bind": null,
+      "enabled": true,
+      "port": 8766
+    },
+    "state": "listening",
+    "streams": 1,
+    "telemetry_on": true,
+    "url": "http://192.168.1.20:8766/"
   },
   "lan_status_port_in_use": {
     "address": "192.168.1.20",
@@ -17151,9 +19059,11 @@
       "your wallet balance and your player name",
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
-      "starting, stopping or recording the stream",
-      "game actions"
+      "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {
@@ -17174,6 +19084,7 @@
     "error": null,
     "max_devices": 0,
     "never_served": [],
+    "pair_ended": null,
     "pairing": null,
     "request": null,
     "settings": {
@@ -20303,6 +22214,7 @@
         "spots": 0
       }
     ],
+    "partial_outdated": false,
     "physics": true,
     "places": [
       {
@@ -20499,6 +22411,7 @@
     "lasers": [],
     "lasers_read": false,
     "minerals": [],
+    "partial_outdated": false,
     "physics": false,
     "places": [],
     "spawns_read": false,
@@ -20528,6 +22441,2169 @@
     "uex_folder": "/home/pilot/.cache/starorg-codex/mcp/uex"
   },
   "open_link": null,
+  "overlay_event": {
+    "sample": false,
+    "streams": 2
+  },
+  "overlay_status": {
+    "available": true,
+    "enabled": true,
+    "error": null,
+    "max_streams": 8,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "listening",
+    "streams": 2,
+    "streams_per_id": 4,
+    "telemetry_on": true,
+    "views": [
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 2
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bottom",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 64,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1280
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-bar",
+        "name": "Ship status bar",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "1280 x 64",
+        "url": "http://127.0.0.1:8768/o/ship-bar",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 200,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 320
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-card",
+        "name": "Ship card",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "320 x 200",
+        "url": "http://127.0.0.1:8768/o/ship-card",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 220,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 220
+        },
+        "custom": false,
+        "from": null,
+        "id": "shields",
+        "name": "Shields",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "shields"
+        ],
+        "size": "220 x 220",
+        "url": "http://127.0.0.1:8768/o/shields",
+        "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": true,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 140,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "hull-fuel",
+        "name": "Hull and fuel",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "hull, fuel"
+        ],
+        "size": "360 x 140",
+        "url": "http://127.0.0.1:8768/o/hull-fuel",
+        "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": true,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 210,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 280
+        },
+        "custom": false,
+        "from": null,
+        "id": "speed",
+        "name": "Speed",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "speed, G, quantum travel"
+        ],
+        "size": "280 x 210",
+        "url": "http://127.0.0.1:8768/o/speed",
+        "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": true
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tr",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 240,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 480
+        },
+        "custom": false,
+        "from": null,
+        "id": "alerts",
+        "name": "Alert pop-ups",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "alerts"
+        ],
+        "size": "480 x 240",
+        "url": "http://127.0.0.1:8768/o/alerts",
+        "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": true,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 160,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 440
+        },
+        "custom": false,
+        "from": null,
+        "id": "mission",
+        "name": "Mission tracker",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "tracked contract and progress",
+          "mission rewards"
+        ],
+        "size": "440 x 160",
+        "url": "http://127.0.0.1:8768/o/mission",
+        "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": true,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 180,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "session",
+        "name": "Session stats",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "360 x 180",
+        "url": "http://127.0.0.1:8768/o/session",
+        "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "center",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 1080,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1920
+        },
+        "custom": false,
+        "from": null,
+        "id": "full",
+        "name": "Everything",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems",
+          "alerts",
+          "tracked contract and progress",
+          "mission rewards",
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "1920 x 1080",
+        "url": "http://127.0.0.1:8768/o/full",
+        "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
+        "widgets": {
+          "alerts": true,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": true,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      }
+    ]
+  },
+  "overlay_status_no_page": {
+    "available": true,
+    "enabled": true,
+    "error": null,
+    "max_streams": 8,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "listening",
+    "streams": 0,
+    "streams_per_id": 4,
+    "telemetry_on": true,
+    "views": [
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bottom",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 64,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1280
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-bar",
+        "name": "Ship status bar",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "1280 x 64",
+        "url": "http://127.0.0.1:8768/o/ship-bar",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 200,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 320
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-card",
+        "name": "Ship card",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "320 x 200",
+        "url": "http://127.0.0.1:8768/o/ship-card",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 220,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 220
+        },
+        "custom": false,
+        "from": null,
+        "id": "shields",
+        "name": "Shields",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "shields"
+        ],
+        "size": "220 x 220",
+        "url": "http://127.0.0.1:8768/o/shields",
+        "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": true,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 140,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "hull-fuel",
+        "name": "Hull and fuel",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "hull, fuel"
+        ],
+        "size": "360 x 140",
+        "url": "http://127.0.0.1:8768/o/hull-fuel",
+        "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": true,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 210,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 280
+        },
+        "custom": false,
+        "from": null,
+        "id": "speed",
+        "name": "Speed",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "speed, G, quantum travel"
+        ],
+        "size": "280 x 210",
+        "url": "http://127.0.0.1:8768/o/speed",
+        "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": true
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tr",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 240,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 480
+        },
+        "custom": false,
+        "from": null,
+        "id": "alerts",
+        "name": "Alert pop-ups",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "alerts"
+        ],
+        "size": "480 x 240",
+        "url": "http://127.0.0.1:8768/o/alerts",
+        "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": true,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 160,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 440
+        },
+        "custom": false,
+        "from": null,
+        "id": "mission",
+        "name": "Mission tracker",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "tracked contract and progress",
+          "mission rewards"
+        ],
+        "size": "440 x 160",
+        "url": "http://127.0.0.1:8768/o/mission",
+        "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": true,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 180,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "session",
+        "name": "Session stats",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "360 x 180",
+        "url": "http://127.0.0.1:8768/o/session",
+        "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "center",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 1080,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1920
+        },
+        "custom": false,
+        "from": null,
+        "id": "full",
+        "name": "Everything",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems",
+          "alerts",
+          "tracked contract and progress",
+          "mission rewards",
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "1920 x 1080",
+        "url": "http://127.0.0.1:8768/o/full",
+        "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
+        "widgets": {
+          "alerts": true,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": true,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      }
+    ]
+  },
+  "overlay_status_port_in_use": {
+    "available": true,
+    "enabled": true,
+    "error": "Port 8768 is in use by another program.",
+    "max_streams": 8,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "port_in_use",
+    "streams": 0,
+    "streams_per_id": 4,
+    "telemetry_on": true,
+    "views": [
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bottom",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 64,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1280
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-bar",
+        "name": "Ship status bar",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "1280 x 64",
+        "url": "http://127.0.0.1:8768/o/ship-bar",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 200,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 320
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-card",
+        "name": "Ship card",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "320 x 200",
+        "url": "http://127.0.0.1:8768/o/ship-card",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 220,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 220
+        },
+        "custom": false,
+        "from": null,
+        "id": "shields",
+        "name": "Shields",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "shields"
+        ],
+        "size": "220 x 220",
+        "url": "http://127.0.0.1:8768/o/shields",
+        "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": true,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 140,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "hull-fuel",
+        "name": "Hull and fuel",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "hull, fuel"
+        ],
+        "size": "360 x 140",
+        "url": "http://127.0.0.1:8768/o/hull-fuel",
+        "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": true,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 210,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 280
+        },
+        "custom": false,
+        "from": null,
+        "id": "speed",
+        "name": "Speed",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "speed, G, quantum travel"
+        ],
+        "size": "280 x 210",
+        "url": "http://127.0.0.1:8768/o/speed",
+        "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": true
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tr",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 240,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 480
+        },
+        "custom": false,
+        "from": null,
+        "id": "alerts",
+        "name": "Alert pop-ups",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "alerts"
+        ],
+        "size": "480 x 240",
+        "url": "http://127.0.0.1:8768/o/alerts",
+        "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": true,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 160,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 440
+        },
+        "custom": false,
+        "from": null,
+        "id": "mission",
+        "name": "Mission tracker",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "tracked contract and progress",
+          "mission rewards"
+        ],
+        "size": "440 x 160",
+        "url": "http://127.0.0.1:8768/o/mission",
+        "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": true,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 180,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "session",
+        "name": "Session stats",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "360 x 180",
+        "url": "http://127.0.0.1:8768/o/session",
+        "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "center",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 1080,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1920
+        },
+        "custom": false,
+        "from": null,
+        "id": "full",
+        "name": "Everything",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems",
+          "alerts",
+          "tracked contract and progress",
+          "mission rewards",
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "1920 x 1080",
+        "url": "http://127.0.0.1:8768/o/full",
+        "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
+        "widgets": {
+          "alerts": true,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": true,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      }
+    ]
+  },
+  "overlay_status_unavailable": {
+    "available": false,
+    "enabled": false,
+    "error": null,
+    "max_streams": 0,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "off",
+    "streams": 0,
+    "streams_per_id": 0,
+    "telemetry_on": false,
+    "views": []
+  },
+  "overlay_status_waiting": {
+    "available": true,
+    "enabled": true,
+    "error": null,
+    "max_streams": 8,
+    "no_channel": false,
+    "port": 8768,
+    "sample": false,
+    "sample_ends_ms": null,
+    "state": "waiting_for_telemetry",
+    "streams": 0,
+    "streams_per_id": 4,
+    "telemetry_on": false,
+    "views": [
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bottom",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 64,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1280
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-bar",
+        "name": "Ship status bar",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "1280 x 64",
+        "url": "http://127.0.0.1:8768/o/ship-bar",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-bar?v=1&w=1280&h=64&corner=bottom&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 200,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 320
+        },
+        "custom": false,
+        "from": null,
+        "id": "ship-card",
+        "name": "Ship card",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems"
+        ],
+        "size": "320 x 200",
+        "url": "http://127.0.0.1:8768/o/ship-card",
+        "url_with_options": "http://127.0.0.1:8768/o/ship-card?v=1&w=320&h=200&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 220,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 220
+        },
+        "custom": false,
+        "from": null,
+        "id": "shields",
+        "name": "Shields",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "shields"
+        ],
+        "size": "220 x 220",
+        "url": "http://127.0.0.1:8768/o/shields",
+        "url_with_options": "http://127.0.0.1:8768/o/shields?v=1&w=220&h=220&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": true,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "bl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 140,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "hull-fuel",
+        "name": "Hull and fuel",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "hull, fuel"
+        ],
+        "size": "360 x 140",
+        "url": "http://127.0.0.1:8768/o/hull-fuel",
+        "url_with_options": "http://127.0.0.1:8768/o/hull-fuel?v=1&w=360&h=140&corner=bl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": true,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 210,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 280
+        },
+        "custom": false,
+        "from": null,
+        "id": "speed",
+        "name": "Speed",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "speed, G, quantum travel"
+        ],
+        "size": "280 x 210",
+        "url": "http://127.0.0.1:8768/o/speed",
+        "url_with_options": "http://127.0.0.1:8768/o/speed?v=1&w=280&h=210&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": true
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tr",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 240,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 480
+        },
+        "custom": false,
+        "from": null,
+        "id": "alerts",
+        "name": "Alert pop-ups",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "alerts"
+        ],
+        "size": "480 x 240",
+        "url": "http://127.0.0.1:8768/o/alerts",
+        "url_with_options": "http://127.0.0.1:8768/o/alerts?v=1&w=480&h=240&corner=tr&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": true,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "tl",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 160,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 440
+        },
+        "custom": false,
+        "from": null,
+        "id": "mission",
+        "name": "Mission tracker",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "tracked contract and progress",
+          "mission rewards"
+        ],
+        "size": "440 x 160",
+        "url": "http://127.0.0.1:8768/o/mission",
+        "url_with_options": "http://127.0.0.1:8768/o/mission?v=1&w=440&h=160&corner=tl&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&empty=hide",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": true,
+          "session": false,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "br",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 180,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 360
+        },
+        "custom": false,
+        "from": null,
+        "id": "session",
+        "name": "Session stats",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "360 x 180",
+        "url": "http://127.0.0.1:8768/o/session",
+        "url_with_options": "http://127.0.0.1:8768/o/session?v=1&w=360&h=180&corner=br&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on",
+        "widgets": {
+          "alerts": false,
+          "bar": false,
+          "hull_fuel": false,
+          "mission": false,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      },
+      {
+        "alerts": {
+          "combat": true,
+          "min_severity": "warn",
+          "mission": true,
+          "session": false,
+          "ship": true
+        },
+        "changed": false,
+        "connected": {
+          "pages": 0
+        },
+        "cosmetics": {
+          "accent": "default",
+          "anim": "on",
+          "bg": 0,
+          "corner": "center",
+          "empty": "hide",
+          "foot": "hide",
+          "h": 1080,
+          "scale": 100,
+          "stale": "hide",
+          "style": "graphic",
+          "theme": "hud",
+          "w": 1920
+        },
+        "custom": false,
+        "from": null,
+        "id": "full",
+        "name": "Everything",
+        "privacy": {
+          "crime_stat": false,
+          "earnings": true,
+          "location": false,
+          "mission_rewards": true,
+          "other_names": false,
+          "own_handle": false,
+          "shard": false,
+          "ship_name": false
+        },
+        "sensitive": [],
+        "shows": [
+          "ship class, speed, G, hull, shields, fuel, ship systems",
+          "alerts",
+          "tracked contract and progress",
+          "mission rewards",
+          "play time, deaths, ships lost, missions done",
+          "earnings"
+        ],
+        "size": "1920 x 1080",
+        "url": "http://127.0.0.1:8768/o/full",
+        "url_with_options": "http://127.0.0.1:8768/o/full?v=1&w=1920&h=1080&corner=center&theme=hud&bg=0&scale=100&stale=hide&style=graphic&anim=on&accent=default&foot=hide&empty=hide",
+        "widgets": {
+          "alerts": true,
+          "bar": true,
+          "hull_fuel": false,
+          "mission": true,
+          "session": true,
+          "shields": false,
+          "speed": false
+        }
+      }
+    ]
+  },
   "overview": {
     "active_install": "inst-7f3a",
     "app_version": "0.1.0",
@@ -20552,6 +24628,7 @@
             },
             "build_error": null,
             "cache": "fresh",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": false,
             "foreign_tool": "Smart Citizen",
@@ -20586,6 +24663,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "HOTFIX",
             "foreign_file": false,
             "foreign_tool": null,
@@ -20610,6 +24688,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "PTU",
             "foreign_file": false,
             "foreign_tool": null,
@@ -20644,6 +24723,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": false,
             "foreign_tool": null,
@@ -20688,6 +24768,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": true,
             "foreign_tool": "Smart Citizen",
@@ -20713,6 +24794,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "HOTFIX",
             "foreign_file": false,
             "foreign_tool": null,
@@ -20737,6 +24819,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "PTU",
             "foreign_file": false,
             "foreign_tool": null,
@@ -20771,6 +24854,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": false,
             "foreign_tool": null,
@@ -20890,6 +24974,7 @@
         },
         "build_error": null,
         "cache": "missing",
+        "change_key": null,
         "channel": "LIVE",
         "foreign_file": false,
         "foreign_tool": null,
@@ -23026,6 +27111,7 @@
     },
     "build_error": null,
     "cache": "fresh",
+    "change_key": null,
     "channel": "LIVE",
     "foreign_file": true,
     "foreign_tool": "Smart Citizen",
@@ -25125,6 +29211,7 @@
     "fetched": "2026-11-21T09:00:00Z",
     "folder": "/home/pilot/.cache/starorg-codex/mcp/uex",
     "item_count": 81,
+    "items_outdated": false,
     "linked": "LIVE 4.10.200.58746",
     "ship_items": false,
     "shop_count": 7,
@@ -25337,6 +29424,7 @@
     "fetched": "2026-11-21T09:00:00Z",
     "folder": "/home/pilot/.cache/starorg-codex/mcp/uex",
     "item_count": 81,
+    "items_outdated": false,
     "linked": "LIVE 4.10.200.58746",
     "ship_items": true,
     "shop_count": 7,
@@ -25549,6 +29637,7 @@
     "fetched": null,
     "folder": "/home/pilot/.cache/starorg-codex/mcp/uex",
     "item_count": 0,
+    "items_outdated": false,
     "linked": null,
     "ship_items": false,
     "shop_count": 0,
@@ -31300,6 +35389,115 @@
     "skipped": [],
     "time": "2026-11-14T21:30:05Z"
   },
+  "storage_clean_old_caches": {
+    "bytes": 81000000,
+    "not_old": 0,
+    "removed": 3,
+    "skipped": 0,
+    "storage": {
+      "areas": [
+        {
+          "bytes": 11400000,
+          "files": 12,
+          "id": "game-data",
+          "in_cache": true,
+          "label": "Game data cache",
+          "path": "/synthetic/cache"
+        },
+        {
+          "bytes": 72000000,
+          "files": 46,
+          "id": "where-to-get",
+          "in_cache": true,
+          "label": "WHERE TO GET datasets",
+          "path": "/synthetic/cache/mcp"
+        },
+        {
+          "bytes": 7300000,
+          "files": 3,
+          "id": "uex",
+          "in_cache": true,
+          "label": "UEX market data",
+          "path": "/synthetic/cache/mcp/uex"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "asset-exports",
+          "in_cache": true,
+          "label": "Asset exports",
+          "path": "/synthetic/cache/assets"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "temporary",
+          "in_cache": true,
+          "label": "Temporary extraction folders",
+          "path": "/synthetic/cache/work"
+        },
+        {
+          "bytes": 184000,
+          "files": 1,
+          "id": "telemetry",
+          "in_cache": true,
+          "label": "Live telemetry schemas",
+          "path": "/synthetic/cache/telemetry"
+        },
+        {
+          "bytes": 2416000,
+          "files": 2,
+          "id": "telemetry-recordings",
+          "in_cache": false,
+          "label": "Live telemetry recordings",
+          "path": "/synthetic/data/telemetry/recordings"
+        },
+        {
+          "bytes": 1815,
+          "files": 2,
+          "id": "telemetry-sessions",
+          "in_cache": false,
+          "label": "Live telemetry session history",
+          "path": "/synthetic/data/telemetry/sessions"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "telemetry-missions",
+          "in_cache": false,
+          "label": "Live telemetry mission history",
+          "path": "/synthetic/data/telemetry/missions"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "telemetry-sounds",
+          "in_cache": false,
+          "label": "Live telemetry alert sounds",
+          "path": "/synthetic/data/telemetry/sounds"
+        },
+        {
+          "bytes": 37800000,
+          "files": 30,
+          "id": "backups",
+          "in_cache": false,
+          "label": "global.ini backups",
+          "path": "/synthetic/data/channels"
+        }
+      ],
+      "asset_busy": null,
+      "asset_cap_bytes": 1073741824,
+      "backup_keep_builds": 3,
+      "backup_keep_newest": 5,
+      "cache_bytes": 90884000,
+      "cache_note": null,
+      "cache_overridden": false,
+      "cache_path": "/synthetic/cache",
+      "cap_bytes": 1073741824,
+      "total_bytes": 131101815
+    },
+    "unconfirmed": 0
+  },
   "storage_clear_assets": {
     "areas": [
       {
@@ -31396,9 +35594,35 @@
     "backup_keep_builds": 3,
     "backup_keep_newest": 5,
     "cache_bytes": 90884000,
+    "cache_note": null,
+    "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
     "total_bytes": 131101815
+  },
+  "storage_old_caches": {
+    "bytes": 81000000,
+    "installs_known": true,
+    "rows": [
+      {
+        "bytes": 25000000,
+        "channel": "LIVE",
+        "folder": "4.9.0.100-0a1b2c3d",
+        "why": "older than the previous build"
+      },
+      {
+        "bytes": 44000000,
+        "channel": "LIVE",
+        "folder": "4.10.200.58746-0badc0de",
+        "why": "another copy of this build, unused"
+      },
+      {
+        "bytes": 12000000,
+        "channel": "HOTFIX",
+        "folder": "1.0.191.1-deadbeef",
+        "why": "channel no longer installed"
+      }
+    ]
   },
   "storage_status": {
     "areas": [
@@ -31496,6 +35720,8 @@
     "backup_keep_builds": 3,
     "backup_keep_newest": 5,
     "cache_bytes": 138884000,
+    "cache_note": null,
+    "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
     "total_bytes": 179101815
@@ -32077,6 +36303,28 @@
         "threshold": null,
         "unit": null,
         "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+        "enabled": true,
+        "id": "missile_lock",
+        "kind": "transition",
+        "message": "Missile lock",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
       },
       {
         "cooldown_s": 15.0,
@@ -33222,6 +37470,28 @@
         "threshold": null,
         "unit": null,
         "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+        "enabled": true,
+        "id": "missile_lock",
+        "kind": "transition",
+        "message": "Missile lock",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
       },
       {
         "cooldown_s": 15.0,
@@ -34384,6 +38654,28 @@
         "threshold": null,
         "unit": null,
         "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+        "enabled": true,
+        "id": "missile_lock",
+        "kind": "transition",
+        "message": "Missile lock",
+        "op": null,
+        "path": "vehicle.state.annunciators.misl",
+        "rearm": null,
+        "scope": "vehicle",
+        "severity": "warn",
+        "sound": "warn",
+        "threshold": null,
+        "unit": null,
+        "verified": false
       },
       {
         "cooldown_s": 15.0,

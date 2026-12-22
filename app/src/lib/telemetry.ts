@@ -15,6 +15,31 @@ import type { TelemetryControlGroup, TelemetryControlState, TelemetryControlStat
 export const TELEMETRY_LOCAL = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. Nothing leaves this PC.";
 /** The matching line of the Game.log panels (Events, People, Sessions, the shard history). */
 export const GAMELOG_LOCAL = "Read from the game's own log file on this PC. Nothing leaves this PC.";
+/** [`TELEMETRY_LOCAL`] while LAN view listens (`lanSharing`, lib/lanView.ts): paired devices see the data too. */
+export const TELEMETRY_LAN = "Live data comes from your own game on this PC, through the game's local telemetry API new in 5.0. LAN view is on: paired devices on your network can view the live data, and nothing else leaves this PC.";
+/** [`GAMELOG_LOCAL`] while LAN view listens, for what a paired device is served (Game.log events, missions, the shard history; never People). */
+export const GAMELOG_LAN = "Read from the game's own log file on this PC. LAN view is on: paired devices on your network can view it, and nothing else leaves this PC.";
+
+/** The privacy line of a Game.log part that LAN view serves (Game.log events, missions, the shard history; People are withheld and keep [`GAMELOG_LOCAL`]). */
+export const gamelogNote = (lanOn: boolean): string => (lanOn ? GAMELOG_LAN : GAMELOG_LOCAL);
+
+/**
+ * The Live telemetry page's privacy note: where the live data goes. `relay`: `sharingNote`
+ * (lib/relay.ts; `local` in a build without the relay); `lanOn`: LAN view listens
+ * (`lanSharing`, lib/lanView.ts). Never says "nothing leaves" of data that does.
+ */
+export function liveNote(relay: 'local' | 'sharing' | 'nothing_chosen', relayHost: string | null, lanOn: boolean): string {
+  const lan = 'LAN view is on: paired devices on your network can view the live data';
+  if (relay === 'sharing') {
+    const head = `Live data comes from your own game on this PC. Relay sharing is on: the kinds of data you chose under Relay settings go to ${relayHost || 'your relay'}`;
+    return lanOn ? `${head}. ${lan}. Nothing else leaves this PC.` : `${head}, and nothing else leaves this PC.`;
+  }
+  if (relay === 'nothing_chosen') {
+    const head = 'Live data comes from your own game on this PC. Relay sharing is on, but no kind of data is chosen yet';
+    return lanOn ? `${head}. ${lan}, and nothing else leaves this PC.` : `${head}, so nothing leaves this PC.`;
+  }
+  return lanOn ? TELEMETRY_LAN : TELEMETRY_LOCAL;
+}
 
 type Obj = { [k: string]: TelemetryJson };
 
@@ -792,10 +817,127 @@ export function groupActions(actions: readonly TriggerableAction[]): { category:
   return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category, list]) => ({ category, actions: [...list].sort((x, y) => x.action_name.localeCompare(y.action_name)) }));
 }
 
-/** `spaceship_power` as `Spaceship power`; `v_power_toggle_shields` as `Power toggle shields`. */
+/**
+ * Readable names for the game's actions and categories whose raw name reads badly (a camelCase
+ * identifier, a run-together word, a prefix, an acronym). Every other name goes through the
+ * fallback in `humanName`. Emotes are "Emote: At ease" here; the Actions page's Emotes group
+ * shows them without the prefix (`emoteWord`).
+ */
+const NAME: Readonly<Record<string, string>> = {
+  // Categories (the Actions page's and tab's group headings).
+  lights_controller: 'Lights', player: 'On foot', player_choice: 'Inventory', player_emotes: 'Emotes',
+  player_input_optical_tracking: 'Head tracking and VR', seat_general: 'Seat, doors and modes', spaceship_docking: 'Docking',
+  spaceship_general: 'Ship', spaceship_mining: 'Mining', spaceship_movement: 'Flight', spaceship_power: 'Power',
+  spaceship_quantum: 'Quantum', spaceship_radar: 'Radar', spaceship_salvage: 'Salvage', spaceship_scanning: 'Scanning',
+  spaceship_target_hailing: 'Hailing', spaceship_weapons: 'Weapons', spaceship_hud: 'HUD', spaceship_operator_modes: 'Operator modes',
+  // On foot.
+  mobiglas: 'Mobiglas', toggleEquipHelmet: 'Helmet on / off', toggle_flashlight: 'Flashlight', v_starmap: 'Starmap',
+  visor_wipe: 'Visor wipe', pc_pit_inventory: 'Inventory',
+  // Head tracking and VR.
+  foip_cyclechannel: 'FOIP: cycle channel', foip_viewownplayer: 'FOIP: view own face', headtrack_enabled: 'Head tracking on / off',
+  headtrack_recenter_device: 'Recenter head tracking', hmd_recenter: 'Recenter VR headset', hmd_theater_mode_toggle: 'VR theater mode',
+  hmd_toggle: 'VR headset on / off',
+  // Run-together words.
+  v_flightready: 'Flight ready', v_ifcs_reset_gmeter_max: 'Reset peak G',
+  // Ship actions, in the words of their button (`ACTION_WORDS` names the cockpit's own first):
+  // what a press does, never "toggle" or "set" from the identifier; on, off and on / off.
+  v_close_all_doors: 'Close doors', v_open_all_doors: 'Open doors', v_toggle_all_doors: 'Doors open / close',
+  v_lock_all_doors: 'Lock doors', v_unlock_all_doors: 'Unlock doors', v_toggle_all_doorlocks: 'Doors lock / unlock',
+  v_lock_all_ports: 'Lock ports', v_unlock_all_ports: 'Unlock ports', v_toggle_all_portlocks: 'Ports lock / unlock',
+  v_light_amplification_on: 'Light amp on', v_light_amplification_off: 'Light amp off', v_light_amplification_toggle: 'Light amp on / off',
+  v_operator_mode_cycle_back: 'Previous operator mode', v_operator_mode_cycle_forward: 'Next operator mode',
+  v_toggle_docking_request: 'Docking request', v_toggle_mining_laser_type: 'Mining laser type',
+  v_mining_use_consumable1: 'Mining consumable 1', v_mining_use_consumable2: 'Mining consumable 2', v_mining_use_consumable3: 'Mining consumable 3',
+  v_mining_use_permanent_modifier: 'Mining modifier',
+  v_flight_advanced_hud_on: 'Adv. HUD on', v_flight_advanced_hud_off: 'Adv. HUD off', v_flight_advanced_hud_toggle: 'Adv. HUD on / off',
+  v_ifcs_command_on: 'Command on', v_ifcs_command_off: 'Command off', v_ifcs_command_toggle: 'Command on / off',
+  v_ifcs_core_on: 'IFCS on', v_ifcs_core_off: 'IFCS off', v_ifcs_core_toggle: 'IFCS on / off',
+  v_ifcs_gravity_compensation_on: 'Gravity comp on', v_ifcs_gravity_compensation_off: 'Gravity comp off', v_ifcs_gravity_compensation_toggle: 'Gravity comp on / off',
+  v_ifcs_speed_limiter_on: 'Speed limiter on', v_ifcs_speed_limiter_off: 'Speed limiter off', v_ifcs_speed_limiter_toggle: 'Speed limiter on / off',
+  v_ifcs_speed_limiter_up: 'Speed limit up', v_ifcs_speed_limiter_down: 'Speed limit down',
+  v_ifcs_stability_on: 'Stability on', v_ifcs_stability_off: 'Stability off', v_ifcs_stability_toggle: 'Stability on / off',
+  v_ifcs_toggle_esp: 'ESP on / off',
+  v_ifcs_vector_decoupling_on: 'Decoupled on', v_ifcs_vector_decoupling_off: 'Decoupled off', v_ifcs_vector_decoupling_toggle: 'Decoupled on / off',
+  v_ifcs_wind_compensation_on: 'Wind comp on', v_ifcs_wind_compensation_off: 'Wind comp off', v_ifcs_wind_compensation_toggle: 'Wind comp on / off',
+  v_ifcs_throttle_swap_mode: 'Throttle mode swap', v_ifcs_throttle_set_sticky: 'Sticky throttle', v_ifcs_throttle_set_normal: 'Normal throttle',
+  v_master_mode_cycle: 'Cycle mode', v_transform_cycle: 'Cycle transform', v_transform_deploy: 'Transform deploy', v_transform_retract: 'Transform retract',
+  v_vtol_on: 'VTOL on', v_vtol_off: 'VTOL off', v_vtol_toggle: 'VTOL on / off',
+  v_salvage_toggle_gimbal_mode: 'Salvage gimbal mode', v_salvage_toggle_beam_spacing_axis: 'Beam spacing axis',
+  tractor_beam_vehicle_increase_distance: 'Tractor beam farther', tractor_beam_vehicle_decrease_distance: 'Tractor beam closer',
+  v_scanning_trigger_scan: 'Scan', v_inc_scan_focus_level: 'Scan focus +', v_dec_scan_focus_level: 'Scan focus -', v_target_hail: 'Hail target',
+  v_weapon_gimbals_state_set_locked: 'Gimbals locked', v_weapon_gimbals_state_set_unlocked: 'Gimbals unlocked', v_weapon_gimbals_state_toggle: 'Gimbals lock / unlock',
+  v_weapon_pip_combination_type_set_combined_weapon_group: 'Pips combined', v_weapon_pip_combination_type_set_single: 'Pips single', v_weapon_pip_combination_type_toggle: 'Pip grouping',
+  v_weapon_pip_fade_on: 'Pip fade on', v_weapon_pip_fade_off: 'Pip fade off', v_weapon_pip_fade_toggle: 'Pip fade on / off',
+  v_weapon_pip_prec_line_on: 'Precision lines on', v_weapon_pip_prec_line_off: 'Precision lines off', v_weapon_pip_prec_line_toggle: 'Precision lines on / off',
+  v_weapon_pip_set_lead: 'Pip lead', v_weapon_pip_set_lag: 'Pip lag', v_weapon_pip_toggle_lead_lag: 'Pip lead / lag',
+  v_weapon_staggered_fire_on: 'Stagger on', v_weapon_staggered_fire_off: 'Stagger off', v_weapon_staggered_fire_toggle: 'Stagger on / off',
+  v_weapon_ui_scale_on: 'Magnify on', v_weapon_ui_scale_off: 'Magnify off', v_weapon_ui_scale_toggle: 'Magnify on / off',
+};
+/** The fallback's words in their usual spelling. */
+const WORD: Readonly<Record<string, string>> = {
+  ifcs: 'IFCS', atc: 'ATC', esp: 'ESP', hud: 'HUD', vtol: 'VTOL', ui: 'UI', hmd: 'VR headset', foip: 'FOIP', qdrive: 'quantum drive',
+  gmeter: 'G-meter', gforce: 'G-force', gsafe: 'G-safe', doorlocks: 'door locks', portlocks: 'port locks', atease: 'at ease',
+  consumable1: 'consumable 1', consumable2: 'consumable 2', consumable3: 'consumable 3', scm: 'SCM', nav: 'NAV', pip: 'pip',
+  inc: 'increase', dec: 'decrease', prec: 'precision',
+};
+
+/**
+ * A game identifier in words, never the raw identifier: a cockpit action's plain words
+ * (`ACTION_WORDS`), a known name (`NAME`), else the words
+ * split at underscores and camelCase, a leading `v_` dropped, acronyms spelled (`WORD`), the first
+ * letter capital. `spaceship_power` "Power", `v_power_toggle_shields` "Shields",
+ * `toggleEquipHelmet` "Helmet on / off", `emote_atease` "Emote: At ease".
+ */
 export function humanName(id: string): string {
-  const s = id.replace(/^v_/, '').replace(/_/g, ' ').trim();
-  return s ? s[0]!.toUpperCase() + s.slice(1) : id;
+  const known = ACTION_WORDS[id] ?? NAME[id];
+  if (known) return known;
+  if (/^emote_/.test(id)) return `Emote: ${emoteWord(id)}`;
+  return words(id.replace(/^v_/, '')) || id;
+}
+
+/** An emote without its prefix, for the Emotes group: `emote_atease` "At ease". */
+export function emoteWord(id: string): string {
+  return words(id.replace(/^emote_/, '')) || id;
+}
+
+function words(raw: string): string {
+  const parts = raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[_\s]+/)
+    .filter(Boolean)
+    .map((w) => WORD[w.toLowerCase()] ?? w.toLowerCase());
+  const s = parts.join(' ').trim();
+  return s ? s[0]!.toUpperCase() + s.slice(1) : '';
+}
+
+/**
+ * The cockpit's actions in plain words, what a press does (the status line's "Thrusters off:
+ * sent."), and the dangerous ones' dialog question; other actions keep their `humanName`.
+ */
+export const ACTION_WORDS: Readonly<Record<string, string>> = {
+  v_lights: 'Lights', v_lights_on: 'Lights on', v_lights_off: 'Lights off',
+  v_toggle_landing_system: 'Gear', v_deploy_landing_system: 'Gear down', v_retract_landing_system: 'Gear up',
+  v_master_mode_set_nav: 'NAV mode', v_master_mode_set_scm: 'SCM mode',
+  v_power_toggle_shields: 'Shields', v_power_set_shields_on: 'Shields on', v_power_set_shields_off: 'Shields off',
+  v_power_toggle_weapons: 'Weapons', v_power_set_weapons_on: 'Weapons on', v_power_set_weapons_off: 'Weapons off',
+  v_power_toggle_thrusters: 'Thrusters on or off', v_power_set_thrusters_on: 'Thrusters on', v_power_set_thrusters_off: 'Thrusters off',
+  v_power_toggle: 'Power on or off', v_power_set_on: 'Power on', v_power_set_off: 'Power off',
+  v_ifcs_toggle_gforce_safety: 'G-safe', v_ifcs_gsafe_on: 'G-safe on', v_ifcs_gsafe_off: 'G-safe off',
+  v_ifcs_reset_gmeter_max: 'Peak G reset',
+  v_ifcs_proximity_assist_toggle: 'Prox assist', v_ifcs_proximity_assist_on: 'Prox assist on', v_ifcs_proximity_assist_off: 'Prox assist off',
+  v_invoke_ping: 'Radar ping', v_toggle_qdrive_engagement: 'Quantum drive',
+};
+const ACTION_ASK: Readonly<Record<string, string>> = {
+  v_power_set_off: 'Switch power off?',
+  v_power_toggle: 'Switch power on or off?',
+  v_power_set_thrusters_off: 'Switch thrusters off?',
+  v_power_toggle_thrusters: 'Switch thrusters on or off?',
+  v_toggle_qdrive_engagement: 'Engage the quantum drive?',
+};
+
+/** An action in words for the status line: the plain words of a cockpit action, else its name. */
+export function actionWords(action: string): string {
+  return ACTION_WORDS[action] ?? humanName(action);
 }
 
 /** Short names of the action-state map's groups, so a button reads "Gear · DOWN". */
@@ -827,7 +969,7 @@ export interface ControlChip {
   /** "Gear · DOWN", "Operator · NO MINING", "Doors · N/A". */
   text: string;
   tone: TelemetryControlTone;
-  /** The group's field was never seen changing in game: shown with a "?". */
+  /** The group's field was never seen changing in game: its state is not shown (the button says why in its title). */
   unverified: boolean;
   /** Game data says the ship lacks this mode (the button still sends it). */
   gated: boolean;
@@ -886,6 +1028,15 @@ export function needsConfirm(action: string, dangerous: readonly string[], _conf
   return dangerous.includes(action);
 }
 
+/**
+ * The confirmation a dangerous action asks for, every time: the Live telemetry screen's Actions
+ * tab and the display window's Actions page show the same dialog.
+ */
+export function dangerConfirm(action: string, holdMs: number | null = null): { title: string; description: string; confirmLabel: string } {
+  const name = humanName(action);
+  return { title: ACTION_ASK[action] ?? `${name}?`, description: `This presses ${name} in your game now. It cannot be undone there.`, confirmLabel: holdMs ? `Hold ${holdMs} ms` : 'Press' };
+}
+
 /** A trigger answer in words. */
 export function triggerText(r: { outcome: { status: string; message: string } | null; refused: { message: string } | null; error: string | null }): { ok: boolean; text: string } {
   if (r.refused) return { ok: false, text: `Not sent: ${r.refused.message}.` };
@@ -927,6 +1078,26 @@ export function gate(ms: number, now: () => number = Date.now): () => boolean {
  */
 export function sessionStep(current: number, event: number): 'stale' | 'same' | 'new' {
   return event < current ? 'stale' : event > current ? 'new' : 'same';
+}
+
+/**
+ * The channel to pin when a status arrives. A stream that ended (stopped here or in another
+ * window, e.g. the display's Stop) pins the channel that was streaming while none is picked, so
+ * [`telemetryTarget`] does not fall back to another channel that the Live screen would then
+ * start. That pin (`auto`) is let go when a stream starts on another channel (started from
+ * another window), so the target follows it again; a channel picked by hand is never changed.
+ */
+export function pinStep(
+  s: { picked: string | null; auto: string | null },
+  was: { install: string; channel: string } | null | undefined,
+  now: { install: string; channel: string } | null | undefined,
+): { picked: string | null; auto: string | null } {
+  const key = (c: { install: string; channel: string }) => `${c.install}/${c.channel}`;
+  // A pin made here earlier and not changed since.
+  const auto = s.auto !== null && s.picked === s.auto ? s.auto : null;
+  if (!s.picked && was && !now) return { picked: key(was), auto: key(was) };
+  if (auto && now && key(now) !== auto) return { picked: null, auto: null };
+  return { picked: s.picked, auto };
 }
 
 /**
@@ -1322,11 +1493,65 @@ export function parseTab(v: string | null | undefined): TelemetryTab {
   return TELEMETRY_TABS.some((t) => t.id === v) ? (v as TelemetryTab) : 'now';
 }
 
-/** The tab after `dir` steps (wraps), for the arrow keys of the tab list. */
-export function stepTab(tab: TelemetryTab, dir: number): TelemetryTab {
-  const i = TELEMETRY_TABS.findIndex((t) => t.id === tab);
-  const n = TELEMETRY_TABS.length;
-  return TELEMETRY_TABS[(((i < 0 ? 0 : i) + dir) % n + n) % n]!.id;
+/** The tab after `dir` steps among `tabs` (wraps), for the arrow keys of the tab list. */
+export function stepTab(tab: TelemetryTab, dir: number, tabs: readonly TelemetryTab[] = TELEMETRY_TABS.map((t) => t.id)): TelemetryTab {
+  const i = tabs.indexOf(tab);
+  const n = tabs.length;
+  return tabs[(((i < 0 ? 0 : i) + dir) % n + n) % n]!;
+}
+
+/**
+ * The two sidebar pages the tabs live on (docs/plans/specs/cockpit-group.md): Live telemetry
+ * (Now, Actions) and Missions & stats (Missions, Session, Stats, Recordings). One screen
+ * (TelemetryScreen.svelte), one view state; each page remembers its own tab.
+ */
+export type TelemetryPage = 'live' | 'missions';
+export const PAGE_TABS: Record<TelemetryPage, readonly TelemetryTab[]> = {
+  live: ['now', 'actions'],
+  missions: ['missions', 'events', 'stats', 'recordings'],
+};
+/** The sidebar screen of each page (nav.ts). */
+export const PAGE_SCREEN = { live: 'telemetry', missions: 'tele-missions' } as const satisfies Record<TelemetryPage, string>;
+/** The tab list's accessible name on each page. */
+export const PAGE_TABS_LABEL: Record<TelemetryPage, string> = { live: 'Live telemetry sections', missions: 'Missions and stats sections' };
+/** localStorage key of each page's last tab. Live keeps the old key (it held any of the six tabs before the split). */
+export const TELEMETRY_TAB_KEYS: Record<TelemetryPage, string> = { live: TELEMETRY_TAB_KEY, missions: 'starorg.telemetry.missions.tab' };
+
+/** The page a tab lives on. */
+export const pageOfTab = (t: TelemetryTab): TelemetryPage => (PAGE_TABS.live.includes(t) ? 'live' : 'missions');
+
+/** A page's tabs, in order, with labels and hints. */
+export const tabsOf = (page: TelemetryPage) => TELEMETRY_TABS.filter((t) => PAGE_TABS[page].includes(t.id));
+
+/** A stored tab of `page`, or the page's first tab for anything else. */
+export function parsePageTab(v: string | null | undefined, page: TelemetryPage): TelemetryTab {
+  const t = parseTab(v);
+  return t === v && pageOfTab(t) === page ? t : PAGE_TABS[page][0]!;
+}
+
+/**
+ * Both pages' remembered tabs, from what is stored. The Live key held any of the six tabs before
+ * the split: one of the moved tabs (Missions, Session, Stats, Recordings) goes to Missions &
+ * stats (unless that page already remembers one) and Live starts on Now. `migrated`: what to
+ * write back (null: nothing changed).
+ */
+export function readPageTabs(live: string | null | undefined, missions: string | null | undefined): { live: TelemetryTab; missions: TelemetryTab; migrated: { live: TelemetryTab; missions: TelemetryTab } | null } {
+  const old = parseTab(live);
+  const moved = old === live && pageOfTab(old) === 'missions';
+  const m = parsePageTab(missions, 'missions');
+  const keptMissions = m === missions;
+  const out = { live: parsePageTab(live, 'live'), missions: moved && !keptMissions ? old : m };
+  return { ...out, migrated: moved ? out : null };
+}
+
+/** Read both pages' tabs from `store` (localStorage), migrating an old Live value once. */
+export function loadPageTabs(store: Pick<Storage, 'getItem' | 'setItem'>): Record<TelemetryPage, TelemetryTab> {
+  const r = readPageTabs(store.getItem(TELEMETRY_TAB_KEYS.live), store.getItem(TELEMETRY_TAB_KEYS.missions));
+  if (r.migrated) {
+    store.setItem(TELEMETRY_TAB_KEYS.live, r.migrated.live);
+    store.setItem(TELEMETRY_TAB_KEYS.missions, r.migrated.missions);
+  }
+  return { live: r.live, missions: r.missions };
 }
 
 /** Which tab each section of [`sectionPlan`] lives on. */
@@ -1420,6 +1645,35 @@ export function tabBadges(s: {
   else if (s.recordingNow) recordings = { ...recordings, dot: 'destructive', hint: 'Recording this session' };
 
   return { now, actions: NO_BADGE, missions, events, stats: NO_BADGE, recordings };
+}
+
+/** Each page's name, as in the sidebar (nav.ts COCKPIT_GROUP). */
+export const PAGE_LABEL: Record<TelemetryPage, string> = { live: 'Live telemetry', missions: 'Missions & stats' };
+
+/** The other page's tabs with a dot, folded into one: the strongest dot and every hint. */
+export interface OtherPageBadge {
+  page: TelemetryPage;
+  label: string;
+  dot: StatusTone;
+  hint: string;
+}
+
+/**
+ * What happened on the other page (its tabs' dots from [`tabBadges`]), so the tab list can say
+ * so beside its own tabs: new Session events or more open contracts seen from Live telemetry,
+ * cockpit warnings from Missions & stats. Null when none of its tabs has a dot.
+ */
+export function otherPageBadge(page: TelemetryPage, badges: Record<TelemetryTab, TabBadge>): OtherPageBadge | null {
+  const other: TelemetryPage = page === 'live' ? 'missions' : 'live';
+  let dot: StatusTone | null = null;
+  const hints: string[] = [];
+  for (const t of PAGE_TABS[other]) {
+    const b = badges[t];
+    if (!b.dot) continue;
+    if (dot === null || TONE_RANK[b.dot] > TONE_RANK[dot]) dot = b.dot;
+    if (b.hint) hints.push(`${TELEMETRY_TABS.find((x) => x.id === t)?.label ?? t}: ${b.hint}`);
+  }
+  return dot === null ? null : { page: other, label: PAGE_LABEL[other], dot, hint: hints.join('; ') };
 }
 
 /** One line of the glance bar shown above the other tabs: the cockpit's key numbers. */

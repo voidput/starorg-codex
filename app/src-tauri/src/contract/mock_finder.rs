@@ -776,3 +776,50 @@ pub fn seed(channel: &str, chars: &[&str; 3]) -> HashMap<String, Vec<OwnedBluepr
         .zip(sets)
         .collect()
 }
+
+/// Made-up recipes for the mock catalogue of `channel` (one tier each, by kind and size: ship
+/// parts in SCU with a choice on shields, armour with a crafted-free item), as the Plan
+/// materials read them; `None` for a channel whose build is not read. All names made up.
+pub fn materials(channel: &str) -> Option<starorg_mcp::wikelo::WikeloScreen> {
+    use serde_json::{Value, json};
+    let res = |r: &str, scu: f64| json!({"kind": "resource", "resource": r, "scu": scu});
+    let rows: Vec<Value> = catalog(channel)?
+        .iter()
+        .map(|c| {
+            let s = f64::from(c.size.unwrap_or(1));
+            let mut costs = match c.kind {
+                Kind::ShipComponent => vec![res("Iron", 0.5 * s), {
+                    let mut x = res("Copper", 0.25 * s);
+                    if c.grade.as_deref() == Some("A") {
+                        x["minQuality"] = json!(500);
+                    }
+                    x
+                }],
+                Kind::ShipWeapon => vec![res("Titanium", 0.75 * s), res("Tungsten", 0.25 * s)],
+                Kind::FpsWeapon => vec![res("Aluminum", 0.1), res("Titanium", 0.05)],
+                Kind::Armor => vec![
+                    res("Aluminum", 0.08),
+                    json!({"kind": "item", "item": "mock_fibre", "quantity": 2}),
+                ],
+                _ => vec![res("Iron", 0.02)],
+            };
+            if c.type_label.as_deref() == Some("Shield") {
+                costs.push(json!({"kind": "choice", "count": 1, "label": "FIELD EMITTER",
+                    "options": [res("Quartz", 0.4 * s), res("Tin", 0.6 * s)]}));
+            }
+            json!({
+                "name": c.record, "recordName": format!("CraftingBlueprintRecord.{}", c.record),
+                "id": c.id, "displayName": c.name, "produces": format!("mock_{}", c.record.to_ascii_lowercase()),
+                "tiers": [{"craftTimeSeconds": 60.0 * s, "costs": costs}],
+            })
+        })
+        .collect();
+    let items = json!({"items": [{"className": "mock_fibre", "name": "Synthetic Fibre"}]});
+    Some(starorg_mcp::wikelo::WikeloScreen::build(
+        &Value::Null,
+        Some(&json!({ "blueprints": rows })),
+        Some(&items),
+        None,
+        Some(format!("{channel} mock")),
+    ))
+}

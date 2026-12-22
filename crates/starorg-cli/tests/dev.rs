@@ -19,6 +19,7 @@ fn isolated(c: &mut Command) -> &mut Command {
     c.env("HOME", h)
         .env("XDG_CONFIG_HOME", h.join("config"))
         .env("XDG_DATA_HOME", h.join("data"))
+        .env_remove("STARORG_CACHE_DIR")
         .env("XDG_CACHE_HOME", h.join("cache"))
 }
 

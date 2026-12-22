@@ -10,7 +10,8 @@
 //! `actor.state.tracked_contract` (its details carry the giver), the recording names,
 //! the launcher's variables, the loopback endpoint, settings, Activity, `USER.cfg`, alert
 //! settings, start, stop, record, replay control, and every command not in
-//! [`REMOTE_SERVED`]. The canary test in `lan/tests.rs` checks the bytes.
+//! [`REMOTE_SERVED`] (game actions only through `super::actions`, to an allowed device). The
+//! canary test in `lan/tests.rs` checks the bytes.
 //!
 //! Served as the game or Game.log writes it: a contract's title. The title of a contract
 //! another player made can carry that player's handle, the same text the game shows; the spec
@@ -32,12 +33,11 @@ pub const REMOTE_SERVED: &[&str] = &[
     "telemetry_control_states",
 ];
 
-/// Commands that are never served in this version, named so no later change slips one in:
-/// game actions (stage 5 of the spec), and everything that starts, stops, records, replays,
-/// changes settings or reads files.
+/// Commands that are never served, named so no later change slips one in: everything that
+/// starts, stops, records, replays, changes settings or reads files. Game actions are neither
+/// here nor in [`REMOTE_SERVED`]: [`super::actions::REMOTE_ACTIONS`] serves them only to a
+/// device allowed to press, through the Actions tab's own gate.
 pub const REMOTE_NEVER: &[&str] = &[
-    "telemetry_trigger",
-    "telemetry_actions",
     "telemetry_start",
     "telemetry_stop",
     "telemetry_release",
@@ -61,16 +61,27 @@ pub const REMOTE_NEVER: &[&str] = &[
     "get_settings",
     "save_settings",
     "activity",
+    // The PC's own LAN view management: pairing, a device's name and its "Allow actions"
+    // switch, removing devices. Never from a device (no route: `404`).
     "lan_status",
     "lan_configure",
+    "lan_pair_begin",
+    "lan_pair_renew",
+    "lan_pair_qr",
+    "lan_pair_cancel",
+    "lan_pair_decide",
+    "lan_device_update",
+    "lan_device_remove",
+    "lan_devices_clear",
 ];
 
-/// Every command name that is not served (the router has no route for it: `404`).
+/// Every command name that is not served (the router has no route for it: `404`): all but
+/// the read-only views and the two action routes.
 pub fn remote_not_served() -> Vec<&'static str> {
     crate::contract::COMMAND_NAMES
         .iter()
         .copied()
-        .filter(|n| !REMOTE_SERVED.contains(n))
+        .filter(|n| !REMOTE_SERVED.contains(n) && !super::actions::REMOTE_ACTIONS.contains(n))
         .collect()
 }
 
@@ -164,8 +175,65 @@ fn remote_replay(v: &Value) -> Value {
     r
 }
 
-/// One telemetry event as a paired device gets it.
-pub fn remote_event(e: &TelemetryEvent) -> Value {
+/// Ship class prefix (the game's manufacturer code) -> the ship maker theme's maker id, the same
+/// table as `app/src/lib/makerTheme.ts` (`app/tests/fixtures/maker-classes.json` keeps them in
+/// step; docs/plans/specs/maker-theme.md).
+const MAKER_PREFIX: &[(&str, &str)] = &[
+    ("AEGS", "aegis"),
+    ("ANVL", "anvil"),
+    ("DRAK", "drake"),
+    ("ESPR", "esperia"),
+    ("GAMA", "gatac"),
+    ("KRIG", "kruger"),
+    ("MRAI", "mirai"),
+    ("ORIG", "origin"),
+    ("RSI", "rsi"),
+    ("MISC", "misc"),
+];
+
+/// The maker id of a ship class; `other` for a ship whose maker has no style; `None`: no ship.
+pub fn maker_of_class(class: &str) -> Option<&'static str> {
+    let c = class.trim();
+    if c.is_empty() {
+        return None;
+    }
+    let code = c.split('_').next().unwrap_or_default();
+    Some(
+        MAKER_PREFIX
+            .iter()
+            .find(|(p, _)| p.eq_ignore_ascii_case(code))
+            .map_or("other", |(_, m)| m),
+    )
+}
+
+/// The event's `maker` word: `null` while Appearance > Ship maker is Default; with Auto, the
+/// maker id of the ship the event shows (the frame's class, else the context's while seated),
+/// `other`, or `none` (no ship now: the page keeps the last one). Only this word is served, never
+/// the setting or anything else of Appearance.
+fn remote_maker(full: &Value, maker_auto: bool) -> Value {
+    if !maker_auto {
+        return Value::Null;
+    }
+    let frame_class = full
+        .pointer("/frame/snapshot/ship/class_name")
+        .and_then(Value::as_str);
+    let seated = matches!(
+        full.pointer("/context/mode").and_then(Value::as_str),
+        Some("pilot" | "gunner" | "crew")
+    );
+    let context_class = full
+        .pointer("/context/ship")
+        .and_then(Value::as_str)
+        .filter(|_| seated);
+    let maker = frame_class
+        .and_then(maker_of_class)
+        .or_else(|| context_class.and_then(maker_of_class));
+    Value::from(maker.unwrap_or("none"))
+}
+
+/// One telemetry event as a paired device gets it. `maker_auto`: Appearance > Ship maker is
+/// Auto on the PC (the event then names the ship's maker, [`remote_maker`]).
+pub fn remote_event(e: &TelemetryEvent, maker_auto: bool) -> Value {
     let full = serde_json::to_value(e).unwrap_or(Value::Null);
     let frame = full.get("frame").filter(|f| !f.is_null()).map(|f| {
         json!({
@@ -183,6 +251,7 @@ pub fn remote_event(e: &TelemetryEvent) -> Value {
         "alerts": full.get("alerts").cloned().unwrap_or_else(|| json!([])),
         "gamelog": full.get("gamelog").filter(|g| !g.is_null()).map(remote_gamelog),
         "context": full.get("context").cloned().unwrap_or(Value::Null),
+        "maker": remote_maker(&full, maker_auto),
     })
 }
 

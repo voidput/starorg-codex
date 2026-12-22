@@ -37,6 +37,8 @@ interface Samples {
   wikelo_list_missing: T.WikeloList;
   wikelo_list: T.WikeloList;
   wikelo_detail: T.WikeloDetail;
+  blueprint_materials_missing: T.BlueprintMaterials;
+  blueprint_materials: T.BlueprintMaterials;
   shop_inventory: T.ShopDirectory;
   shop_inventory_missing: T.ShopDirectory;
   shop_inventory_linked: T.ShopDirectory;
@@ -223,6 +225,8 @@ interface Samples {
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
   storage_clear_assets: T.StorageStatus;
+  storage_old_caches: T.OldCaches;
+  storage_clean_old_caches: T.OldCachesCleaned;
   window_settings: T.WindowSettings;
   set_window_settings: T.WindowSettings;
   open_link: null;
@@ -299,7 +303,16 @@ interface Samples {
   lan_status_port_in_use: T.LanStatus;
   lan_status_not_private: T.LanStatus;
   lan_status_manual: T.LanStatus;
+  lan_status_pair_expired: T.LanStatus;
   lan_event_request: T.LanEvent;
+  lan_pair_qr: T.LanPairQr;
+  lan_pair_qr_closed: T.LanPairQr | null;
+  overlay_event: T.OverlayEvent;
+  overlay_status_unavailable: T.OverlayStatus;
+  overlay_status_waiting: T.OverlayStatus;
+  overlay_status: T.OverlayStatus;
+  overlay_status_no_page: T.OverlayStatus;
+  overlay_status_port_in_use: T.OverlayStatus;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

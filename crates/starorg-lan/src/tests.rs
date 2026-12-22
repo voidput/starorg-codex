@@ -301,6 +301,10 @@ fn guard_host_origin_and_fetch_metadata() {
         "Origin: http://evil.example\r\nContent-Type: application/json\r\n",
     );
     assert_eq!(foreign.status, 403);
+    // A reason the paired page can name (a fixed code, and the rule that refused it).
+    let body: serde_json::Value = serde_json::from_slice(&foreign.body).unwrap();
+    assert_eq!(body["reason"], "not_allowed_origin");
+    assert_eq!(body["detail"], "Origin must be this server's own page");
     assert_eq!(post(port, "/api/echo", b"{\"a\":1}").body, b"{\"a\":1}");
     let r = refused.lock().unwrap();
     assert!(r.iter().all(|x| x.peer.is_loopback()));

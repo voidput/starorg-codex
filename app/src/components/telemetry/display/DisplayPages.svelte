@@ -12,7 +12,7 @@
   import type { Snippet } from 'svelte';
   import { DISPLAY_PAGES, pageAt, type DisplayPage } from '@/lib/display';
 
-  let { page, onpage, pages }: { page: DisplayPage; onpage: (p: DisplayPage) => void; pages: Record<DisplayPage, Snippet> } = $props();
+  let { page, onpage, pages, order = DISPLAY_PAGES }: { page: DisplayPage; onpage: (p: DisplayPage) => void; pages: Record<DisplayPage, Snippet>; order?: readonly DisplayPage[] } = $props();
 
   let strip = $state<HTMLDivElement | null>(null);
   /** A tab asked for this page: scroll positions on the way there do not select pages. */
@@ -26,7 +26,7 @@
   function scrollTo(p: DisplayPage, instant: boolean) {
     const el = strip;
     if (!el) return;
-    const left = DISPLAY_PAGES.indexOf(p) * el.clientWidth;
+    const left = Math.max(0, order.indexOf(p)) * el.clientWidth;
     if (Math.abs(el.scrollLeft - left) < 2) return;
     goingTo = p;
     if (goingTimer) clearTimeout(goingTimer);
@@ -47,9 +47,9 @@
   function onScroll() {
     const el = strip;
     if (!el) return;
-    const at = pageAt(el.scrollLeft, el.clientWidth);
+    const at = pageAt(el.scrollLeft, el.clientWidth, order);
     if (goingTo) {
-      if (at !== goingTo || Math.abs(el.scrollLeft - DISPLAY_PAGES.indexOf(goingTo) * el.clientWidth) > 2) return;
+      if (at !== goingTo || Math.abs(el.scrollLeft - Math.max(0, order.indexOf(goingTo)) * el.clientWidth) > 2) return;
       goingTo = null;
     }
     if (at !== page) {
@@ -86,7 +86,7 @@
     const el = strip;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      el.scrollLeft = DISPLAY_PAGES.indexOf(page) * el.clientWidth;
+      el.scrollLeft = Math.max(0, order.indexOf(page)) * el.clientWidth;
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -94,7 +94,7 @@
 </script>
 
 <div bind:this={strip} class="td-pages flex h-full min-h-0 overflow-x-auto overflow-y-hidden" onscroll={onScroll} onscrollend={settle}>
-  {#each DISPLAY_PAGES as p (p)}
+  {#each order as p (p)}
     <div id="td-panel-{p}" role="tabpanel" aria-labelledby="td-tab-{p}" tabindex={p === page ? 0 : -1} inert={p !== page} class="td-page @container/tele focus-visible:ring-ring h-full w-full min-w-full shrink-0 px-3 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-inset">
       {@render pages[p]()}
     </div>

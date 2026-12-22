@@ -15,12 +15,61 @@ const toNetwork = () => {
   m.scrollTop += document.getElementById('network').getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
 };
 
+/** Scroll <main> so `el` is at the top. */
+const scrollTo = (el) =>
+  el.evaluate((e) => {
+    const m = document.getElementById('main');
+    m.scrollTop += e.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+  });
+
+/** New code while a device asks: aria-disabled (still focusable), its visible reason linked by
+ *  aria-describedby, and a press changes nothing. */
+const newCodeWaits = async (scope) => {
+  const b = scope.locator('[data-new-code]');
+  if ((await b.getAttribute('aria-disabled')) !== 'true') throw new Error('New code is not marked unavailable');
+  if ((await b.getAttribute('disabled')) !== null) throw new Error('New code is natively disabled (out of keyboard reach)');
+  const hint = await b.getAttribute('aria-describedby');
+  const text = hint ? await scope.locator(`[id="${hint}"]`).textContent() : '';
+  if (!/answer the device first/.test(text ?? '')) throw new Error(`New code's reason is not linked: ${hint} ${text}`);
+  const code = await scope.locator('[data-pairing] .mono.font-semibold').textContent();
+  // Playwright counts aria-disabled as disabled: a forced click, as a user's would land.
+  await b.click({ force: true });
+  await scope.page().waitForTimeout(300);
+  // Still reachable by keyboard.
+  await b.focus();
+  if (!(await b.evaluate((el) => el === document.activeElement))) throw new Error('New code cannot take focus');
+  if ((await scope.locator('[data-pairing] .mono.font-semibold').textContent()) !== code) throw new Error('New code replaced the window while a device waits');
+};
+
+/** New code with nobody asking: a new code and the countdown from 2:00. */
+const newCodeRenews = async (scope) => {
+  await scope.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+  const code = await scope.locator('[data-pairing] .mono.font-semibold').textContent();
+  const b = scope.locator('[data-new-code]');
+  if ((await b.getAttribute('aria-disabled')) === 'true') throw new Error('New code unavailable with nobody asking');
+  await b.click();
+  await scope.getByText(/Closes in (2:00|1:59)/).waitFor();
+  const next = await scope.locator('[data-pairing] .mono.font-semibold').textContent();
+  if (next === code) throw new Error(`New code kept the code ${code}`);
+};
+
+/** The window runs out: "Code expired" as a status, no QR, New code there. */
+const codeExpires = async (scope) => {
+  const block = scope.locator('[data-pairing-expired="expired"]');
+  await block.waitFor({ timeout: 6000 });
+  if (!/^Code expired\./.test((await block.getByRole('status').textContent()) ?? '')) throw new Error('no "Code expired" status');
+  if (await scope.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).count()) throw new Error('a dead QR under Code expired');
+  await block.locator('[data-new-code]').waitFor();
+};
+
 const shots = [
   ['home', 'home', async (p) => p.getByRole('heading', { name: 'LIVE' }).waitFor()],
   ['home-hotfix-stale', 'home', async (p) => {
     await p.getByRole('heading', { name: 'LIVE' }).waitFor();
-    await p.getByRole('button', { name: 'Open HOTFIX' }).click();
-    await p.getByText('The game was updated').waitFor();
+    // Other channels' rows switch with "Switch to <channel>"; HOTFIX's box asks to re-apply for its new build.
+    await p.getByRole('button', { name: 'Switch to HOTFIX' }).click();
+    await p.getByRole('heading', { name: 'HOTFIX' }).waitFor();
+    await p.locator('[data-testid="home-action"][data-kind="stale"]').getByText(/^Re-apply for build /).waitFor();
   }],
   ['privacy', 'home', async (p) => {
     await p.getByRole('heading', { name: 'LIVE' }).waitFor();
@@ -43,9 +92,9 @@ const shots = [
     await p.getByText('[Owned] and [Missing]').waitFor();
     await p.getByRole('switch', { name: /with \[Missing\]/ }).click();
     await p.getByRole('combobox', { name: '[Owned] colour: colour' }).click();
-    await p.getByRole('option', { name: 'EM4 · blue' }).click();
+    await p.getByRole('option', { name: 'Blue (EM4)' }).click();
     await p.getByRole('combobox', { name: '[Missing] colour: colour' }).click();
-    await p.getByRole('option', { name: 'EM2 · look not verified' }).click();
+    await p.getByRole('option', { name: 'EM2 (untested)' }).click();
     await p.getByText('Blueprint list', { exact: true }).scrollIntoViewIfNeeded();
   }],
   ['enhancements-colour-test', 'enhancements', async (p) => {
@@ -77,7 +126,7 @@ const shots = [
   ['strings-groups-manufacturer', 'strings', async (p) => {
     await p.locator('[data-row="0"]').getByRole('gridcell').first().waitFor();
     await p.getByRole('combobox', { name: 'Group by' }).click();
-    await p.getByRole('option', { name: 'Group by manufacturer' }).click();
+    await p.getByRole('option', { name: 'Group by: Manufacturer' }).click();
     await p.getByRole('treeitem', { name: /^Beta Works,/ }).click();
     await p.getByRole('button', { name: 'Remove filter Beta Works' }).waitFor();
   }],
@@ -91,7 +140,7 @@ const shots = [
     await p.getByRole('button', { name: 'Remove filter Armor' }).waitFor();
   }],
   ['strings-detail-rejected', 'strings', async (p) => {
-    await p.getByRole('searchbox', { name: 'Search keys, owners and text' }).fill('Cooler_S2_00001');
+    await p.getByRole('searchbox', { name: 'Search names, keys and text' }).fill('Cooler_S2_00001');
     await p.getByText(/^1 of /).waitFor();
     await p.locator('[data-row="0"]').click();
     const ta = p.locator('#sd-value');
@@ -107,34 +156,43 @@ const shots = [
   }],
   ['blueprints', 'blueprints', async (p) => p.getByText('Synthetic Armor Core').waitFor()],
   ['blueprints-import-report', 'blueprints', async (p) => {
-    // The finder card's button; "Fix owned blueprints" has one too.
-    await p.getByRole('button', { name: 'Import from Smart Citizen' }).first().click();
+    // Import lives in the finder's "Ownership tools" menu.
+    await p.getByRole('button', { name: 'Ownership tools' }).click();
+    await p.getByRole('menuitem', { name: /^Import from / }).click();
     await p.getByRole('button', { name: 'Choose file and check' }).click();
     await p.getByText('Will be added to').waitFor();
   }],
-  ['blueprints-starorg-connected', 'blueprints', async (p) => p.getByText(/Signed in as/).waitFor(), '&starorg=1'],
+  // The StarOrg Tools card is under "Ownership sources", hidden until opened from the same menu.
+  ['blueprints-starorg-connected', 'blueprints', async (p) => {
+    await p.getByRole('button', { name: 'Ownership tools' }).click();
+    await p.getByRole('menuitem', { name: /^Ownership sources/ }).click();
+    await p.getByText(/Signed in as/).waitFor();
+  }, '&starorg=1'],
   ['ships', 'ships', async (p) => p.getByRole('listbox', { name: 'My ships, in order' }).waitFor(), '&fleet=grouped'],
   ['ships-empty', 'ships', async (p) => p.getByText('Make your own ship list').waitFor()],
-  ['backups', 'backups', async (p) => p.getByText('Timeline · LIVE').waitFor()],
+  ['backups', 'backups', async (p) => p.getByRole('heading', { name: 'Timeline of LIVE' }).waitFor()],
+  // The file from before StarOrg Codex (another tool's, older build): its button reads "Restore it".
   ['backups-foreign-restore', 'backups', async (p) => {
-    await p.getByRole('button', { name: 'Restore it' }).click();
-    await p.getByText('Made for another game build').last().waitFor();
+    await p.getByRole('button').filter({ hasText: /^Restore it$/ }).click();
+    await p.getByRole('dialog').getByText('Made for another game build').waitFor();
   }],
-  ['activity', 'activity', async (p) => p.getByText(/postexit: 2 new blueprints/).waitFor()],
+  // The post-exit hook line, in plain words.
+  ['activity', 'activity', async (p) => p.getByText(/After the game closed: 2 new blueprints/).waitFor()],
   ['activity-diagnostics', 'activity', async (p) => {
     await p.getByRole('button', { name: 'Export diagnostics' }).click();
     await p.getByText(/personal values replaced/).waitFor();
   }],
   ['settings', 'settings', async (p) => p.getByText('Default channel').waitFor()],
   // States (mock URL switches; see mock.ts).
-  ['home-running', 'home', async (p) => p.getByText(/The game is running on LIVE/).waitFor(), '&running=LIVE'],
+  // Home's "what to do now" box (data-kind from lib/home.ts) for each state.
+  ['home-running', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="running"]').getByText(/Star Citizen is running on LIVE/).waitFor(), '&running=LIVE'],
   ['home-interrupted', 'home', async (p) => p.getByText('The last apply did not finish').waitFor(), '&interrupted=LIVE'],
-  ['home-builderr', 'home', async (p) => p.getByText('Could not read the game build').waitFor(), '&builderr=LIVE'],
-  ['home-foreign', 'home', async (p) => p.getByTestId('foreign-home').waitFor(), '&foreign=LIVE'],
+  ['home-builderr', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="build-error"]').getByText('Could not read the game version').waitFor(), '&builderr=LIVE'],
+  ['home-foreign', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="foreign"]').waitFor(), '&foreign=LIVE'],
   ['home-foreign-remove', 'home', async (p) => {
-    await p.getByTestId('foreign-home').waitFor();
+    await p.locator('[data-testid="home-action"][data-kind="foreign"]').waitFor();
     await p.getByRole('button', { name: 'Remove changes' }).click();
-    await p.getByText(/will be removed/).waitFor();
+    await p.getByRole('dialog').getByText(/file will be removed/).waitFor();
   }, '&foreign=LIVE'],
   ['home-noinstall', 'home', async (p) => p.getByText('No Star Citizen install found').first().waitFor(), '&installs=0'],
   ['home-error', 'home', async (p) => p.getByText('Could not read your game channels').waitFor(), '&fail=overview'],
@@ -145,7 +203,13 @@ const shots = [
   }, '&delay=3000'],
   ['home-channels5', 'home', async (p) => p.getByRole('combobox', { name: 'Channel' }).waitFor(), '&channels=5'],
   ['home-collapsed-amber-black', 'home', async (p) => p.getByRole('heading', { name: 'LIVE' }).waitFor(), '&accent=amber&palette=black', true],
-  ['backups-empty', 'backups', async (p) => p.getByText(/No backups yet/).waitFor(), '&nobackups=LIVE'],
+  // No backups on LIVE: the timeline still lists its applies ("No backups yet" shows only with no
+  // history at all), so the check is the count and no Restore anywhere.
+  ['backups-empty', 'backups', async (p) => {
+    await p.getByRole('radio', { name: 'Backups 0' }).waitFor();
+    const n = await p.getByRole('button', { name: /^Restore the backup/ }).count();
+    if (n) throw new Error(`${n} Restore buttons with no backups`);
+  }, '&nobackups=LIVE'],
   ['backups-running', 'backups', async (p) => p.getByText(/Game running: close it/).first().waitFor(), '&running=LIVE'],
   ['activity-empty', 'activity', async (p) => p.locator('#page-title').waitFor(), '&log=empty'],
   ['strings-ptu-not-set-up', 'strings', async (p) => {
@@ -174,6 +238,7 @@ const shots = [
   }],
   ['settings-starorg-hooks', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
+    await openOnline(p);
     await p.locator('#starorg').scrollIntoViewIfNeeded();
     await p.evaluate(() => document.getElementById('starorg').scrollIntoView({ block: 'start' }));
     await p.getByText('Characters to push').waitFor();
@@ -210,7 +275,7 @@ const shots = [
   }],
   // Alert sounds (docs/plans/specs/alert-sounds.md): the Sounds part, its lists open.
   ['settings-telemetry-sounds', 'settings', async (p) => {
-    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-cat="telemetry"]').click();
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.locator('[data-event-sounds] summary').click();
     await p.locator('[data-sound-library] summary').click();
@@ -221,7 +286,7 @@ const shots = [
     });
   }, '&telemetry=gamelog&alerts=sound'],
   ['settings-telemetry-sounds-rules', 'settings', async (p) => {
-    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-cat="telemetry"]').click();
     await p.locator('[data-telemetry-sounds]').waitFor();
     await p.getByText(/^Rules \(/).click();
     await p.locator('#snd-g_load').waitFor();
@@ -236,15 +301,342 @@ const shots = [
     await p.locator('[data-port-notice]').waitFor();
   }, '&telemetry=on&port=notice'],
   ['settings-telemetry-remember', 'settings', async (p) => {
-    await p.getByRole('button', { name: /^Advanced/ }).click();
+    await p.locator('[data-cat="telemetry"]').click();
     await p.locator('#tele-remember').waitFor();
     await p.evaluate(() => {
       const m = document.getElementById('main');
       m.scrollTop += document.getElementById('tele-remember').getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
     });
   }, '&telemetry=on&port=notice'],
+  // LAN view's developer card (docs/plans/specs/telemetry-lan-view.md) with a pairing window
+  // open: the QR code (black on white in both themes) above the URL text. `?lan=pairing` only.
+  ['settings-lan-pairing', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await card.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&lan=pairing'],
+  // Settings tree (docs/plans/specs/settings-tree.md): the rail, the Live telemetry branch off
+  // and on, search into the branch. Narrow chips come from the 1000x700 size.
+  ['settings-tree', 'settings', async (p) => {
+    await p.getByText('Default channel').waitFor();
+  }],
+  ['settings-tree-telemetry-off', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    await p.locator('#telemetry-on').waitFor();
+  }],
+  ['settings-tree-telemetry', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    await p.locator('[data-telemetry-sounds]').waitFor();
+    const child = p.locator('[data-node="telemetry/alerts"]:visible').first();
+    await child.click();
+    await p.waitForTimeout(400);
+  }, '&telemetry=gamelog&alerts=sound'],
+  ['settings-tree-search', 'settings', async (p) => {
+    await p.getByRole('searchbox', { name: 'Find a setting' }).fill('volume');
+    await p.getByText(/Live telemetry › Alerts and sounds/).first().waitFor();
+  }, '&telemetry=on&alerts=sound'],
+  // A build with LAN view (`&lan=on`): its rail child and its card at the end of the branch.
+  ['settings-tree-lan', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    await p.locator('#lan-view').waitFor();
+    await p.locator('[data-node="telemetry/lan"]:visible').first().click();
+    await p.waitForTimeout(400);
+  }, '&telemetry=on&lan=on'],
+  // Live telemetry page: the quick settings drawer, and only one drawer at a time.
+  ['telemetry-quick', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Telemetry settings' }).click();
+    await p.locator('[data-quick-settings]').getByText('Volume').waitFor();
+  }, '&telemetry=on&alerts=sound'],
+  ['telemetry-quick-relay-exclusive', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Telemetry settings' }).click();
+    await p.locator('[data-quick-settings]').waitFor();
+    // Over the page (narrow) the quick drawer is modal: the relay button is reached by a click event.
+    await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
+    await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
+  }, '&telemetry=on&alerts=sound'],
+  // The Cockpit group (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
+  // each page. Run with SIZES=1280x800,1000x700 for the two sizes the spec asks for.
+  ['cockpit-live', 'telemetry', async (p) => {
+    await p.getByRole('tab', { name: /^Now/ }).waitFor();
+    await p.getByRole('navigation', { name: 'Screens' }).getByRole('list', { name: 'Cockpit' }).waitFor();
+  }, '&telemetry=missions'],
+  ['cockpit-live-collapsed', 'telemetry', async (p) => {
+    await p.getByRole('tab', { name: /^Now/ }).waitFor();
+    await p.getByRole('button', { name: 'Missions & stats' }).waitFor();
+  }, '&telemetry=missions', true],
+  // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the Live
+  // page: ready, a hold in progress, armed, disabled with the reason said once (game actions
+  // off), and the setting off (today's chips, no button). A prep step throws when a check fails.
+  ['cockpit-buttons', 'telemetry', async (p) => {
+    await p.locator('[data-cockpit-btn="shields"]').first().waitFor();
+    await p.waitForTimeout(1500);
+    const inert = await p.locator('[data-cockpit-btn][aria-disabled="true"]').count();
+    if (inert) throw new Error(`${inert} cockpit buttons inert while ready`);
+    if ((await p.locator('[data-cockpit-btn="power"].lens').getAttribute('aria-pressed')) !== null) throw new Error('PWR claims a state');
+  }, '&telemetry=triggers'],
+  ['cockpit-buttons-hold', 'telemetry', async (p) => {
+    const b = p.locator('[data-cockpit-btn="radar"].lens');
+    await b.waitFor();
+    await p.waitForTimeout(1500);
+    const r = await b.boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down();
+    await p.waitForTimeout(1200);
+    if (!(await b.locator('.cb-ring').count())) throw new Error('no ring while held');
+  }, '&telemetry=triggers'],
+  ['cockpit-buttons-armed', 'telemetry', async (p) => {
+    const b = p.locator('[data-cockpit-btn="power"].lens');
+    await b.waitFor();
+    await p.waitForTimeout(1500);
+    const r = await b.boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down();
+    await p.waitForTimeout(1200);
+    if (!/RELEASE/.test((await b.textContent()) ?? '')) throw new Error('PWR held 1 s is not armed');
+  }, '&telemetry=triggers'],
+  ['cockpit-buttons-disabled', 'telemetry', async (p) => {
+    await p.locator('[data-cockpit-btn="shields"]').first().waitFor();
+    await p.waitForTimeout(1500);
+    const live = await p.locator('[data-cockpit-btn]:not([aria-disabled="true"])').count();
+    if (live) throw new Error(`${live} cockpit buttons pressable with game actions off`);
+    if (!/Buttons off: choose "Metrics \+ actions"/.test((await p.locator('[aria-label="Cockpit"] [id$="-reason"]').textContent()) ?? '')) throw new Error('no reason line');
+  }, '&telemetry=missions'],
+  ['cockpit-buttons-off', 'telemetry', async (p) => {
+    await p.evaluate(() => localStorage.setItem('starorg.telemetry.display.cockpitButtons', '0'));
+    await p.reload();
+    await p.locator('[aria-label="Cockpit lights"]').waitFor();
+    await p.waitForTimeout(800);
+    const n = await p.locator('[data-cockpit-btn]').count();
+    await p.evaluate(() => localStorage.removeItem('starorg.telemetry.display.cockpitButtons'));
+    if (n) throw new Error(`${n} cockpit buttons with the setting off`);
+  }, '&telemetry=triggers'],
+  ['cockpit-missions', 'tele-missions', async (p) => {
+    await p.getByRole('tab', { name: /^Missions/ }).waitFor();
+    await p.waitForTimeout(400);
+  }, '&telemetry=missions'],
+  ['cockpit-missions-stats', 'tele-missions', async (p) => {
+    await p.getByRole('tab', { name: /^Stats/ }).click();
+    await p.waitForTimeout(400);
+  }, '&telemetry=missions'],
+  ['cockpit-sharing', 'tele-sharing', async (p) => {
+    await p.getByText('Coming in a later release.').waitFor();
+    await p.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+  }, '&telemetry=on&lan=pairing'],
+  // The Stream overlay (OBS) card in a build with it (`&overlay=on`): the switch, the overlays
+  // and the selected one's rows, scrolled so its Look row (style, frame colours) is in view.
+  ['cockpit-sharing-overlay', 'tele-sharing', async (p) => {
+    const card = p.locator('#sharing-obs');
+    const look = card.getByRole('group', { name: 'Style' });
+    await look.waitFor();
+    await card.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&overlay=on'],
+  ['cockpit-sharing-lan', 'tele-sharing', async (p) => {
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await p.getByText('Coming in a later release.').scrollIntoViewIfNeeded();
+    await card.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&lan=pairing'],
+  // The paired devices on Sharing (stage 5): name, online or last seen, Rename, Remove, the
+  // "Allow actions" switch (one device allowed in the demo), and the question before turning it on.
+  ['cockpit-sharing-devices', 'tele-sharing', async (p) => {
+    const list = p.locator('[data-lan-devices]');
+    await list.getByRole('switch').first().waitFor();
+    await list.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&lan=pairing'],
+  ['cockpit-sharing-allow-actions', 'tele-sharing', async (p) => {
+    const list = p.locator('[data-lan-devices]');
+    await list.getByRole('switch', { checked: false }).first().click();
+    await p.getByRole('dialog').getByText(/^Allow actions from/).waitFor();
+  }, '&telemetry=on&lan=pairing'],
+  // "Pair a device" (docs/plans/specs/telemetry-lan-view.md): the drawer on the Live telemetry
+  // page and on Sharing, with a window open (and a device asking), and with LAN view off (its
+  // "Turn on LAN view", then the window it opens). The privacy note says paired devices see the data.
+  ['telemetry-pair', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await p.locator('[data-pair-drawer]').getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await p.getByText('LAN view is on: paired devices on your network can view the live data').waitFor();
+  }, '&telemetry=on&lan=pairing'],
+  ['telemetry-pair-off', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await p.locator('[data-pair-drawer]').getByRole('button', { name: 'Turn on LAN view' }).waitFor();
+  }, '&telemetry=on&lan=disabled'],
+  ['telemetry-pair-turned-on', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await p.locator('[data-pair-drawer]').getByRole('button', { name: 'Turn on LAN view' }).click();
+    await p.locator('[data-pair-drawer]').getByText(/Closes in/).waitFor();
+  }, '&telemetry=on&lan=disabled'],
+  ['cockpit-sharing-pair', 'tele-sharing', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).first().click();
+    await p.locator('[data-pair-drawer]').getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+  }, '&telemetry=on&lan=pairing'],
+  // The pairing panel's New code (drawer and LAN view card; docs/plans/specs/telemetry-lan-view.md,
+  // "Pairing refusals"). With a device asking (`&lan=pairing`): not pressable, still focusable,
+  // its reason shown and linked. With no device (`&lan=expiring`, a window that runs out 3 s
+  // after load): pressed, a new code and the countdown from 2:00. Run out: "Code expired", no QR,
+  // no second "Show a pairing code"; New code brings the QR back. `&lan=expired`: the card after
+  // the window ran out.
+  ['telemetry-pair-new-code-waits', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    const d = p.locator('[data-pair-drawer]');
+    await d.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await newCodeWaits(d);
+  }, '&telemetry=on&lan=pairing'],
+  ['telemetry-pair-new-code', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    await newCodeRenews(p.locator('[data-pair-drawer]'));
+  }, '&telemetry=on&lan=expiring'],
+  ['telemetry-pair-expired', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    const d = p.locator('[data-pair-drawer]');
+    await codeExpires(d);
+    if (await d.getByRole('button', { name: 'Show a pairing code' }).count()) throw new Error('a second "Show a pairing code" under Code expired');
+  }, '&telemetry=on&lan=expiring'],
+  ['telemetry-pair-expired-renewed', 'telemetry', async (p) => {
+    await p.getByRole('button', { name: 'Pair a device' }).click();
+    const d = p.locator('[data-pair-drawer]');
+    await codeExpires(d);
+    await d.locator('[data-new-code]').click();
+    await d.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await d.getByText(/Closes in (2:00|1:59)/).waitFor();
+  }, '&telemetry=on&lan=expiring'],
+  ['settings-lan-new-code-waits', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).waitFor();
+    await newCodeWaits(card);
+    await scrollTo(card);
+  }, '&lan=pairing'],
+  ['settings-lan-new-code', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await newCodeRenews(card);
+    await scrollTo(card);
+  }, '&lan=expiring'],
+  ['settings-lan-expired', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.locator('[data-pairing-expired="expired"]').waitFor();
+    if (await card.getByRole('img', { name: 'QR code for pairing; scan with the device camera' }).count()) throw new Error('a dead QR under Code expired');
+    await scrollTo(card);
+  }, '&lan=expired'],
+  ['settings-lan-expired-closed', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const card = p.getByRole('region', { name: 'LAN view (developer)' });
+    await card.locator('[data-pairing-expired]').getByRole('button', { name: 'Close' }).click();
+    await card.locator('[data-pairing-expired]').waitFor({ state: 'detached' });
+    await scrollTo(card);
+  }, '&lan=expired'],
+  ['settings-rail-lan', 'settings', async (p) => {
+    await p.getByText(/paired devices on your network \(LAN view\)/).first().waitFor();
+  }, '&telemetry=on&lan=on'],
+  ['cockpit-display', 'tele-display', async (p) => {
+    await p.getByRole('combobox', { name: 'Monitor the display window opens on' }).waitFor();
+  }, '&telemetry=on'],
+  // "Follow what I'm doing" (src/lib/follow.ts): the switch on Cockpit > Display window, turned on
+  // with its details open; then the Live telemetry page following the mock's context walk
+  // (`&context=walk`: on foot, then a ship at 15 s) from Actions back to Now. The switch and the
+  // tab are put back after (the browser context is shared by the shots).
+  ['cockpit-display-follow', 'tele-display', async (p) => {
+    const row = p.locator('#display-follow');
+    await row.scrollIntoViewIfNeeded();
+    await row.getByRole('switch', { name: "Follow what I'm doing" }).click();
+    await row.getByRole('button', { name: 'Details' }).click();
+    if ((await p.evaluate(() => localStorage.getItem('starorg.telemetry.display.follow'))) !== '1') throw new Error('the switch was not saved');
+    await p.waitForTimeout(200);
+    await p.evaluate(() => localStorage.removeItem('starorg.telemetry.display.follow'));
+  }, '&telemetry=on'],
+  ['cockpit-live-follow', 'telemetry', async (p) => {
+    await p.evaluate(() => {
+      localStorage.setItem('starorg.telemetry.display.follow', '1');
+      localStorage.setItem('starorg.telemetry.tab', 'actions');
+    });
+    await p.reload();
+    await p.getByRole('tab', { name: /^Actions/, selected: true }).waitFor();
+    await p.waitForTimeout(6000);
+    if (!(await p.getByRole('tab', { name: /^Actions/, selected: true }).count())) throw new Error('a page just opened moved before the context changed');
+    await p.getByRole('tab', { name: /^Now/, selected: true }).waitFor({ timeout: 15000 });
+    await p.evaluate(() => {
+      localStorage.removeItem('starorg.telemetry.display.follow');
+      localStorage.setItem('starorg.telemetry.tab', 'now');
+    });
+  }, '&telemetry=missions&context=walk'],
+  // The Game.log lines follow LAN view: the Events panel says paired devices can view it.
+  ['cockpit-session-lan', 'tele-missions', async (p) => {
+    await p.getByRole('tab', { name: /^Session/ }).click();
+    await p.locator('[aria-labelledby="tele-events"]').getByText('LAN view is on: paired devices on your network can view it').waitFor();
+    await p.waitForTimeout(300);
+    // Below the sticky tab list and glance bar.
+    await p.locator('[aria-labelledby="tele-events"]').evaluate((el) => {
+      el.scrollIntoView({ block: 'start' });
+      document.getElementById('main').scrollTop -= 120;
+    });
+  }, '&telemetry=missions&lan=on'],
+  // The other page's dot beside the tabs (lib/telemetry.ts otherPageBadge): from Missions &
+  // stats, the cockpit warnings of the mock's frames point back to Live telemetry (new Session
+  // events and open contracts do the same from Live; the mock's Game.log view does not grow).
+  ['cockpit-missions-other-page', 'tele-missions', async (p) => {
+    await p.locator('[data-other-page="live"]').waitFor({ timeout: 25000 });
+  }, '&telemetry=missions'],
+  // "Follow what I'm doing" in Settings > Live telemetry (search finds it).
+  ['settings-telemetry-follow', 'settings', async (p) => {
+    await p.locator('[data-cat="telemetry"]').click();
+    const row = p.locator('#tele-follow');
+    await row.waitFor();
+    await row.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 200;
+    });
+  }, '&telemetry=on'],
+  // Refinery orders card on the Mining tab (docs/plans/specs/refinery-orders.md): one READY, one
+  // with its time up, two counting down; seeded in localStorage, then reloaded.
+  ['mining-refinery', 'mining', async (p) => {
+    await p.evaluate(() => {
+      const now = Date.now();
+      const o = (id, station, ores, note, left, state) => ({ id, station, ores, note, readyAtMs: now + left, createdMs: now - 3600000, state });
+      localStorage.setItem('starorg.refinery.orders.v1', JSON.stringify([
+        o('r1', 'Mock Station Two', 'Quantanium 24 SCU', 'Dinyx, fast', 2 * 3600000 + 5 * 60000, 'pending'),
+        o('r2', 'Mock Station Two', 'Laranite 12 SCU', '', -60000, 'pending'),
+        o('r3', 'Mock Refinery Station', 'Gold 8 SCU, Copper 30 SCU', 'Second run', -3600000, 'ready'),
+        o('r4', 'Mock Station Three', 'Agricium 16 SCU', '', 14 * 60000 + 30000, 'pending'),
+      ]));
+    });
+    await p.reload();
+    await p.getByText('Refinery orders', { exact: true }).waitFor();
+    for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click();
+    await p.evaluate(() => document.getElementById('refinery-orders').scrollIntoView({ block: 'end' }));
+  }],
+  // The same with the game data read (the card under the Mining list and detail).
+  ['mining-refinery-read', 'mining', async (p) => {
+    await p.getByRole('button', { name: 'Read game data' }).click();
+    await p.getByText(/mineable resources/).waitFor({ timeout: 20000 });
+    await p.getByText('Refinery orders', { exact: true }).waitFor();
+    for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click();
+    await p.evaluate(() => document.getElementById('refinery-orders').scrollIntoView({ block: 'end' }));
+  }],
+  // Game data cached but read by another version of the app (a test build beside the installed
+  // release): "needs reading again for this version", not "not read yet".
+  ['commodities-outdated', 'commodities', async (p) => {
+    await p.getByText('Game data of LIVE needs reading again for this version').waitFor();
+  }, '&gamedata=outdated'],
+  ['mining-outdated', 'mining', async (p) => {
+    await p.getByText('Game data of LIVE needs reading again for this version').waitFor();
+  }, '&gamedata=outdated'],
   ['settings-diagnostics', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
+    await p.locator('[data-cat="storage"]').click();
     await p.getByRole('button', { name: 'Run doctor' }).click();
     await p.getByText('Smart Citizen stamp in LIVE global.ini').waitFor();
     await p.evaluate(() => document.getElementById('diagnostics').scrollIntoView({ block: 'start' }));
@@ -255,6 +647,7 @@ const shots = [
   const browser = await chromium.launch({ headless: true });
   const errors = [];
   const overflow = [];
+  const prepFailed = [];
   const sizes = process.env.SIZES ? process.env.SIZES.split(",").map((s) => s.split("x").map(Number)) : [[1280, 800], [1200, 780], [1024, 700]];
   for (const [w, h] of sizes) {
     for (const theme of ['dark', 'light']) {
@@ -267,6 +660,8 @@ const shots = [
         page.setDefaultTimeout(8000);
         await page.addInitScript((c) => {
           localStorage.setItem('starorg:sidebar', JSON.stringify({ w: 208, collapsed: c }));
+          // Each shot starts from the default Settings tree (Game expanded).
+          localStorage.removeItem('starorg:settings-tree');
           // Each shot starts from default Strings group prefs (the context is shared).
           for (const k of Object.keys(localStorage)) if (k.startsWith('starorg.strings.')) localStorage.removeItem(k);
         }, !!collapsed);
@@ -278,7 +673,8 @@ const shots = [
         try {
           await prep(page);
         } catch (e) {
-          errors.push(`${tag}: prep failed: ${e.message.split('\n')[0]}`);
+          // A shot whose prep step threw shows the wrong state: the run fails (named below).
+          prepFailed.push(`${tag}: prep failed: ${e.message.split('\n')[0]}`);
         }
         await page.waitForTimeout(350);
         // Horizontal overflow of the page or main column (responsive check).
@@ -296,6 +692,10 @@ const shots = [
   await browser.close();
   console.log(errors.length ? errors.join('\n') : 'no page errors');
   console.log(overflow.length ? 'overflow:\n' + overflow.join('\n') : 'no horizontal overflow');
+  if (prepFailed.length) {
+    console.error(`${prepFailed.length} shot(s) failed their prep step:\n${prepFailed.join('\n')}`);
+    process.exitCode = 1;
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);

@@ -8,7 +8,10 @@ pub mod display;
 pub mod gpu;
 pub mod lan;
 pub mod mcp;
+pub mod overlay;
 pub mod relay;
+pub mod served_assets;
+pub mod stream_hold;
 pub mod telemetry;
 pub mod telemetry_dial;
 pub mod telemetry_hub;
@@ -34,10 +37,11 @@ pub fn builder<R: tauri::Runtime>(
         .manage(backend)
         // The windows holding the live telemetry stream (the Live screen, the display).
         .manage(contract::telemetry::ScreenHolds::default())
-        .invoke_handler(contract_handler![
+        // The telemetry display window may call only its own commands (display.rs `guard`).
+        .invoke_handler(display::guard(contract_handler![
             commands::list_channels,
             commands::app_info
-        ])
+        ]))
 }
 
 /// Background work the backend starts once this process is the app (in `setup`): a second
@@ -238,7 +242,22 @@ pub fn run() {
             {
                 use tauri::Emitter;
                 let lan = b.telemetry_host().lan();
-                lan.attach_backend(weak);
+                lan.attach_backend(weak.clone());
+                // A paired device's event stream holds the live stream as the telemetry
+                // bridge does (started with the Live page closed, released with the last one).
+                let hold = weak.clone();
+                lan.set_on_hold(std::sync::Arc::new(move || {
+                    if let Some(b) = hold.upgrade() {
+                        let _ = b.telemetry_bridge_sync();
+                    }
+                }));
+                // A refused pairing attempt: one Activity line (no code, no address).
+                let act = std::sync::Arc::downgrade(&b);
+                lan.set_activity(std::sync::Arc::new(move |line: &str, warn: bool| {
+                    if let Some(b) = act.upgrade() {
+                        b.lan_activity(line, warn);
+                    }
+                }));
                 lan.set_assets(std::sync::Arc::new(crate::lan::assets::TauriAssets(
                     app.handle().clone(),
                 )));
@@ -246,6 +265,31 @@ pub fn run() {
                 lan.set_emitter(std::sync::Arc::new(move |e: contract::lan::LanEvent| {
                     let _ = handle.emit(contract::lan::LAN_EVENT, e);
                 }));
+            }
+            // The stream overlay (crate::overlay; nothing happens in a build without it): its
+            // pump reads through the backend, its pages come from the app's own built files.
+            {
+                use tauri::Emitter;
+                let o = b.telemetry_host().overlay();
+                o.attach_backend(std::sync::Arc::downgrade(&b) as _);
+                // An OBS page's event stream holds the live stream as a LAN view device does
+                // (crate::stream_hold: the first page starts it, the last one leaving lets go
+                // after the grace).
+                let hold = std::sync::Arc::downgrade(&b);
+                o.set_on_hold(std::sync::Arc::new(move || {
+                    if let Some(b) = hold.upgrade() {
+                        let _ = b.telemetry_bridge_sync();
+                    }
+                }));
+                o.set_assets(std::sync::Arc::new(crate::lan::assets::TauriAssets(
+                    app.handle().clone(),
+                )));
+                let handle = app.handle().clone();
+                o.set_emitter(std::sync::Arc::new(
+                    move |e: contract::overlay::OverlayEvent| {
+                        let _ = handle.emit(contract::overlay::OVERLAY_EVENT, e);
+                    },
+                ));
             }
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())

@@ -14,7 +14,8 @@
   import type { GameLogView, SessionSummary } from '@/lib/contract/telemetry';
   import { auec } from '@/lib/missions';
   import { TIMELINE_MODES, timelineRows, type TimelineMode } from '@/lib/session';
-  import { clock, durationText, GAMELOG_LOCAL, whereText } from '@/lib/telemetry';
+  import { clock, durationText, gamelogNote, whereText } from '@/lib/telemetry';
+  import { lan } from '@/lib/stores/lan.svelte';
 
   let { view, summary = null }: { view: GameLogView | null; summary?: SessionSummary | null } = $props();
 
@@ -44,7 +45,7 @@
 <Card.Root aria-labelledby="tele-events">
   <Card.Header>
     <Card.Title id="tele-events" class="flex items-center gap-2"><ScrollText class="size-4" aria-hidden="true" /> Events</Card.Title>
-    <Card.Description class="text-[12px]">From this channel's Game.log. {GAMELOG_LOCAL} Unofficial debug lines: a game patch can change or drop them.</Card.Description>
+    <Card.Description class="text-[12px]">From this channel's Game.log. {gamelogNote(lan.sharing)} Unofficial debug lines: a game patch can change or drop them.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     {#if !view}

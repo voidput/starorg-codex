@@ -1,11 +1,14 @@
 /**
- * The telemetry display window's own controls (fullscreen, close, drag) and its remembered
- * geometry, over Tauri's window API in the app and the browser's Fullscreen API in the mock
- * preview. The capability `telemetry-display.json` allows exactly these: start dragging, set
- * fullscreen, close (the getters and events are in `core:default`).
+ * The telemetry display window's own controls (mode, fullscreen, close, drag, resize) and its
+ * remembered geometry and frame, over Tauri's window API in the app and the browser's
+ * Fullscreen API in the mock preview. The capability `telemetry-display.json` allows exactly
+ * these: start dragging, start resize dragging, set fullscreen, close (the getters and events
+ * are in `core:default`). The frame (title bar or none) is changed by Rust
+ * (`telemetry_display_mode`), which may reopen the window under Wayland.
  */
 import { inTauri } from '@/lib/contract/client';
-import { DISPLAY_GEOMETRY_KEY, parseGeometry, type DisplayGeometry } from '@/lib/display';
+import { telemetryApi, type DisplayOpenRequest, type DisplayStatus } from '@/lib/contract/telemetry';
+import { DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, DISPLAY_PAGE_KEY, DISPLAY_SHOWN_KEY, frameFor, openFrame, parseFrame, parseGeometry, parsePage, placeOnMonitor, writePage, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplayPage, type MonitorInfo, type ResizeDir } from '@/lib/display';
 
 type TauriWindow = import('@tauri-apps/api/window').Window;
 
@@ -15,15 +18,94 @@ function win(): Promise<TauriWindow> {
   return current;
 }
 
+/** The browser preview's fullscreen where the Fullscreen API refuses (headless renders): shown, not real. */
+let previewFullscreen = false;
+
 export async function isFullscreen(): Promise<boolean> {
   if (inTauri()) return (await win()).isFullscreen();
-  return typeof document !== 'undefined' && !!document.fullscreenElement;
+  return typeof document !== 'undefined' && (!!document.fullscreenElement || previewFullscreen);
 }
 
 export async function setFullscreen(on: boolean): Promise<void> {
   if (inTauri()) return (await win()).setFullscreen(on);
-  if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen?.();
-  else if (!on && document.fullscreenElement) await document.exitFullscreen?.();
+  previewFullscreen = on;
+  try {
+    if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+    else if (!on && document.fullscreenElement) await document.exitFullscreen?.();
+  } catch {
+    /* no Fullscreen API here (headless): the preview shows the mode only */
+  }
+}
+
+/** The saved frame, or the one a display opens with ([`frameFor`]: a first open windowed, an old display borderless). */
+export function savedFrame(): DisplayFrame {
+  try {
+    return frameFor(parseFrame(localStorage.getItem(DISPLAY_FRAME_KEY)), parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY)));
+  } catch {
+    return 'windowed';
+  }
+}
+
+/** Remember the frame for the next open (both windows read it). */
+export function saveFrame(f: DisplayFrame): void {
+  try {
+    localStorage.setItem(DISPLAY_FRAME_KEY, f);
+  } catch {
+    /* storage blocked: this open only */
+  }
+}
+
+/**
+ * The request `telemetry_display_open` takes: the saved geometry and frame. The frame is saved
+ * here the first time ([`openFrame`]), so a first open's windowed frame outlives the size that
+ * open saves.
+ */
+export function openRequest(): DisplayOpenRequest {
+  let g: DisplayGeometry | null = null;
+  let frame: DisplayFrame;
+  try {
+    g = parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY));
+    frame = openFrame(localStorage);
+  } catch {
+    /* storage blocked: the default size, the frame for this open only */
+    frame = savedFrame();
+  }
+  return { width: g?.width ?? null, height: g?.height ?? null, x: g?.x ?? null, y: g?.y ?? null, fullscreen: g?.fullscreen ?? false, monitor: g?.monitor ?? null, frame };
+}
+
+/** This window's frame now: decorated or not in the app; the saved one in the preview. */
+export async function currentFrame(): Promise<DisplayFrame> {
+  if (inTauri()) return (await win()).isDecorated().then((d) => (d ? 'windowed' : 'borderless'));
+  return savedFrame();
+}
+
+/**
+ * Switch the open display to `mode` (from either window): Rust changes the frame and
+ * fullscreen, live or by reopening the window (Wayland), and tells both windows. The frame is
+ * remembered for the next open. In the preview there is no frame: only fullscreen and the
+ * remembered frame change.
+ */
+export async function setMode(mode: DisplayMode): Promise<void> {
+  if (!inTauri()) {
+    if (mode !== 'fullscreen') saveFrame(mode);
+    await setFullscreen(mode === 'fullscreen');
+    return;
+  }
+  await setDisplayMode(mode);
+}
+
+/**
+ * The same from any window (Settings in the main window): remember the frame, and switch the
+ * display if it is open (closed: Rust does nothing, the next open uses the frame).
+ */
+export async function setDisplayMode(mode: DisplayMode): Promise<DisplayStatus> {
+  if (mode !== 'fullscreen') saveFrame(mode);
+  return telemetryApi.displayMode({ mode, saved: openRequest() });
+}
+
+/** Resize the borderless window from an edge or corner with the pointer; nothing in the browser. */
+export async function startResizing(dir: ResizeDir): Promise<void> {
+  if (inTauri()) await (await win()).startResizeDragging(dir);
 }
 
 /** Close this window (Rust then releases its hold on the stream). */
@@ -57,11 +139,76 @@ async function readGeometry(): Promise<DisplayGeometry & { fullscreenNow: boolea
   };
 }
 
-function readSaved(): DisplayGeometry | null {
+/** The remembered geometry (size, place, fullscreen, monitor), or null. */
+export function readSaved(): DisplayGeometry | null {
   try {
     return parseGeometry(localStorage.getItem(DISPLAY_GEOMETRY_KEY));
   } catch {
     return null;
+  }
+}
+
+/**
+ * Change the remembered geometry from the main window (Cockpit > Display window), for the next
+ * open: `f` gets the saved one (or null) and returns the new one, or null to forget the place.
+ * The frame is written down first ([`openFrame`]), so a saved size never turns a first-ever
+ * display borderless. False when storage is blocked.
+ */
+function editSaved(f: (g: DisplayGeometry | null) => DisplayGeometry | null): boolean {
+  try {
+    openFrame(localStorage);
+    const next = f(readSaved());
+    if (next) localStorage.setItem(DISPLAY_GEOMETRY_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Open on monitor `m` next time (centred, at the saved size); null lets the desktop place it. */
+export function chooseMonitor(m: MonitorInfo | null): boolean {
+  return editSaved((g) => (m ? placeOnMonitor(g, m) : g && { ...g, x: null, y: null, monitor: null, fullscreen: false }));
+}
+
+/** Open fullscreen on the chosen monitor next time (Rust does it only where it can place the window). */
+export function setOpenFullscreen(on: boolean): boolean {
+  return editSaved((g) => g && { ...g, fullscreen: on });
+}
+
+/** The page the display shows first (its last one; the open display follows a change through the `storage` event). */
+export function savedPage(): DisplayPage {
+  try {
+    return parsePage(localStorage.getItem(DISPLAY_PAGE_KEY));
+  } catch {
+    return 'cockpit';
+  }
+}
+
+/** Save the page picked in the main window; the open display switches to it (`writePage`). */
+export function savePage(p: DisplayPage): void {
+  try {
+    writePage(localStorage, p);
+  } catch {
+    /* storage blocked: the display keeps its own */
+  }
+}
+
+/** The page the open display shows now (following included); null before it has said. */
+export function shownPage(): DisplayPage | null {
+  try {
+    const v = localStorage.getItem(DISPLAY_SHOWN_KEY);
+    return v ? parsePage(v) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The display says what it shows now, for Cockpit > Display window in the main window. */
+export function publishShown(p: DisplayPage): void {
+  try {
+    localStorage.setItem(DISPLAY_SHOWN_KEY, p);
+  } catch {
+    /* storage blocked: the main window shows the saved page */
   }
 }
 

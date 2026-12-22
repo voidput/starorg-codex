@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Privacy policy
@@ -74,7 +74,7 @@ switch them on):
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings -> Online and privacy -> StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings -> Online and privacy, or Enhancements -> Where to get -> Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
 | Share live telemetry with a relay (Live telemetry -> Relay settings, off by default) | Not in this version: release builds contact no relay at all. When it returns: nothing until you turn it on, type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
-| Telemetry bridge (Settings -> Advanced -> Experimental, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
+| Telemetry bridge (Settings -> Live telemetry -> Bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -135,7 +135,7 @@ four fixed addresses.
 
 ## Local MCP server (experimental, off by default)
 
-Settings -> Advanced -> Experimental -> Local MCP server, and the command `starorg-codex mcp`, let an AI
+Settings -> Advanced -> Local MCP server, and the command `starorg-codex mcp`, let an AI
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
 - It makes no network request, unless you start the command-line server with `--online`
@@ -161,7 +161,7 @@ assistant on your computer ask read-only questions about your game data ([detail
 
 ## Live telemetry (experimental, off by default)
 
-Settings -> Advanced -> Experimental -> Live telemetry reads Star Citizen's own live data (vitals, ship,
+Settings -> Live telemetry reads Star Citizen's own live data (vitals, ship,
 fuel, shields) from the game's local service while you play, for 5.0 builds and newer
 ([details](user-guide.md#live-telemetry)). The app still collects nothing. The screen and its
 Settings section say so in one line: "Live data comes from your own game on this PC, through
@@ -179,6 +179,35 @@ PC. Nothing leaves this PC."
   stay in memory like the screen's, and a stream that runs only for the bridge is never
   recorded, even with Record sessions on. What the bridge serves, and to whom, is
   [below](#telemetry-bridge-off-by-default).
+- The second exception is **LAN view**, only in a build with it (no shipped build has it).
+  While Live telemetry and LAN view are both on and a paired phone or tablet has its page open
+  (its event stream connected), the same stream (and, with Read Game.log events on, the
+  Game.log reader) of the channel that carries the telemetry line runs with the Live telemetry
+  screen closed, by the bridge's rule: started when the first device's page connects, kept
+  when you press Stop on the Live screen while a device watches (the Live screen hands it over
+  instead of stopping it), and stopped 10 seconds after the last device's page closed or went
+  quiet (a page that sends nothing for 90 seconds, such as a phone that left the Wi-Fi, is
+  dropped). Nothing starts with Live telemetry off, and turning it off stops LAN view and the
+  stream at once. Such a stream is not recorded, even with Record sessions on. A paired device
+  has no Start, Stop or Record control, and never gets the passphrase, file paths, your wallet
+  balance or player name, People, recordings, settings, Activity or `USER.cfg`.
+- The third exception is the **Stream overlay** (OBS), only in a build with it (no shipped
+  build has it). While Live telemetry and the overlay are both on and an OBS Browser Source on
+  this PC has an overlay page open (its event stream connected), the same stream (and, with
+  Read Game.log events on, the Game.log reader) runs with the Live telemetry screen closed, by
+  LAN view's rule: started when the first page connects, kept when you press Stop on the Live
+  screen while a page is open, and stopped 10 seconds after the last page closed (a source
+  that reconnects within those 10 seconds keeps the same stream). The overlay switch alone
+  starts nothing, and a channel that was never set up for Live telemetry is never started for
+  it. Such a stream is not recorded, even with Record sessions on. The overlay listens on
+  `127.0.0.1` only and sends nothing anywhere.
+- A refused pairing attempt on LAN view (no pairing window open, a wrong code, an old or
+  expired code, too many tries) writes an Activity line with the reason in words and the
+  device's address range (`10.x`, `172.16-31.x`, `192.168.x`), never the code, a secret or the
+  address; at most one such line a minute per address range and reason, with a count of the
+  ones left out, at most 3 per address range every 10 minutes plus one line saying how many
+  were not listed, and at most 4 in all every 10 minutes plus one line saying how many were
+  not listed.
 - Frames are shown and then dropped, unless you turn on **Record sessions** (below): nothing
   is logged or sent anywhere. The screen's graphs keep the last 10 minutes of a few values
   (speed, G, fuel, hull, shields, health, oxygen) in memory while the app runs; they are never
@@ -274,7 +303,8 @@ PC. Nothing leaves this PC."
   alert; that would be stated here first.)
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
   `Game.log` on this computer while the Live telemetry screen is open (or, with the Telemetry
-  bridge on, while its stream runs; see above): read only, the bytes the game added since the
+  bridge on, while its stream runs, and in a build with LAN view while a paired device's page
+  holds the stream; see above): read only, the bytes the game added since the
   last read, twice a second. What it shows (session, shard and region, star system, quantum
   route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
   the stream stops; nothing of it is written or sent. The game server's address, port and session ids in the log are never read into the
@@ -381,7 +411,7 @@ PC. Nothing leaves this PC."
 
 ## Telemetry bridge (off by default)
 
-Settings -> Advanced -> Experimental -> **Telemetry bridge** serves your live telemetry over plain HTTP to
+Settings -> Live telemetry -> **Bridge** serves your live telemetry over plain HTTP to
 programs on this PC, such as Stream Deck keys (the OpenDeck plugin) and the Edge Dash plugin
 ([details](telemetry-bridge.md)). It is off until you turn it on; then the choice and the port
 are saved in `config.toml` (`[bridge]`) and it comes back at the next start.

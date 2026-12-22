@@ -14,7 +14,12 @@
 //!
 //! After a dataset is written the channel's cache is tidied once per run ([`Store::tidy`]):
 //! other folders of the same build (an older archive, or the layout before stamps), datasets
-//! of other code in the current folder, and builds older than the previous one go.
+//! of other code in the current folder, and builds older than the previous one once unused for
+//! [`OLD_BUILD_UNUSED`] go. Once per run the other channels this store knows are judged the
+//! same way ([`old_caches`]). A channel no store of this process knows (another install's, or
+//! one no longer installed) is never judged automatically: Settings > Storage's "Clean up old
+//! game data caches", which knows every install, removes its folders, and the old folders of
+//! every channel, once unused for [`RECENT_USE`] ([`Sweep::Now`]).
 
 use crate::stamps;
 use crate::worker::{Extractor, Measurement};
@@ -46,6 +51,20 @@ const OTHER_CODE_GRACE: std::time::Duration = std::time::Duration::from_secs(24 
 /// Another folder of the current build (another install of it) stays while used this
 /// recently.
 pub const KEEP_UNUSED: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 60 * 60);
+
+/// A channel's folders stay this long unused once the channel is no longer installed (a
+/// PTU or tech preview wave can pause for weeks; reading again costs minutes).
+pub const CHANNEL_GONE_UNUSED: std::time::Duration =
+    std::time::Duration::from_secs(4 * 7 * 24 * 60 * 60);
+
+/// "Clean up old game data caches" (and nothing else) leaves a folder used this recently: it
+/// may belong to another copy of the app reading it right now.
+pub const RECENT_USE: std::time::Duration = UNSTAMPED_GRACE;
+
+/// Tidying ([`Sweep::Auto`]) leaves a build older than the previous one while used this
+/// recently: another install with the same channel at that build, or a server started
+/// before a patch, may be reading or extracting into it.
+pub const OLD_BUILD_UNUSED: std::time::Duration = OTHER_CODE_GRACE;
 
 /// Parsed builds kept in memory.
 const MEM_BUILDS: usize = 2;
@@ -167,8 +186,13 @@ struct Mem {
     verified: HashMap<PathBuf, (u64, Option<std::time::SystemTime>, String)>,
     /// Build folders tidied in this run ([`Store::tidy`]).
     tidied: HashSet<PathBuf>,
+    /// The other channels' folders were judged in this run ([`Store::tidy`]).
+    swept: bool,
     /// Lines said once per run (no dump published for a build, ...).
     said: HashSet<String>,
+    /// Datasets found not to be the file their stamp describes ([`Store::refused`]), by the
+    /// file's and its stamp's size and modified time then.
+    refusals: HashMap<PathBuf, (RefusalSeen, Refusal)>,
     /// Stamp files read for the dump check, by their size and modified time then.
     stamps: HashMap<PathBuf, (u64, Option<std::time::SystemTime>, stamps::Stamp)>,
     /// The prebuilt source's [`crate::prebuilt::Prebuilt::generation`] last looked at.
@@ -349,6 +373,395 @@ pub fn incomplete(dir: &Path) -> Option<String> {
     (!any).then(|| "nothing was extracted for this build before it was replaced".into())
 }
 
+/// `<cache>/<CHANNEL>` of a channel.
+pub fn channel_cache_in(cache_dir: &Path, ch: &ChannelSource) -> PathBuf {
+    cache_dir.join(segment(&ch.name.to_ascii_uppercase()))
+}
+
+/// `<cache>/<CHANNEL>/<build>-<fingerprint>` for the channel's current archive.
+pub fn build_dir_in(cache_dir: &Path, ch: &ChannelSource) -> PathBuf {
+    let build = segment(ch.build.as_deref().unwrap_or("unknown"));
+    // A dump-only channel has no archive to fingerprint: a folder of its own, never one
+    // an install's extraction uses.
+    let id = if ch.dump_only {
+        "dump".to_string()
+    } else {
+        Store::fingerprint(&ch.p4k)
+    };
+    channel_cache_in(cache_dir, ch).join(format!("{build}-{id}"))
+}
+
+/// A dataset's and its stamp's size and modified time.
+type RefusalSeen = (
+    u64,
+    Option<std::time::SystemTime>,
+    Option<u64>,
+    Option<std::time::SystemTime>,
+);
+
+/// Why a cached dataset is not served ([`Store::refused`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    /// No stamp beside it.
+    NoStamp,
+    /// Its stamp names other extraction code: another version of the app read it.
+    OtherCode,
+    /// Taken from a prebuilt dump while that setting is off.
+    PrebuiltOff,
+    /// Taken from a prebuilt dump known to be bad.
+    KnownBad { tag: String, why: String },
+    /// Not the file its stamp describes.
+    Changed(String),
+    /// Its stamp and file disagree for a moment: it is being written now.
+    Replacing,
+}
+
+impl Refusal {
+    /// Reading the game data again is what it takes (all but [`Self::Replacing`], which
+    /// passes by itself).
+    pub fn needs_reading(&self) -> bool {
+        !matches!(self, Self::Replacing)
+    }
+
+    /// For Activity and the tools' answers.
+    pub fn describe(&self, dataset: &str) -> String {
+        match self {
+            Self::NoStamp => format!("{dataset} has no stamp; read the game data again"),
+            Self::OtherCode => format!(
+                "{dataset} was made by other code: another version of StarOrg Codex read it \
+                 (the installed app or its game-launch hook, say); read the game data again for \
+                 this version"
+            ),
+            Self::PrebuiltOff => format!(
+                "{dataset} came from the prebuilt game data, which is off; read the game data again"
+            ),
+            Self::KnownBad { tag, why } => {
+                format!("{dataset}: the prebuilt dump {tag} is not used ({why})")
+            }
+            Self::Changed(why) => format!("{why}; read the game data again"),
+            Self::Replacing => format!("{dataset} is being replaced; try again in a moment"),
+        }
+    }
+}
+
+/// How long [`old_caches`] waits before a folder counts as old.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sweep {
+    /// Tidying: another copy of a build stays while used in the last [`KEEP_UNUSED`], a
+    /// build older than the previous one for [`OLD_BUILD_UNUSED`], a channel no longer
+    /// installed for [`CHANNEL_GONE_UNUSED`].
+    Auto,
+    /// Asked for ("Clean up old game data caches"): all go once unused for [`RECENT_USE`].
+    Now,
+}
+
+/// What stays in the dataset cache: each installed channel's current build folders.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Keep {
+    /// Channel folder name (`LIVE`) -> the current build folder of each install that has
+    /// the channel; `None`: its build is not known, so the channel is left alone.
+    pub current: BTreeMap<String, Vec<Option<PathBuf>>>,
+    /// A game install is known (not only published dumps): the folders of a channel not in
+    /// `current` may go.
+    pub installs_known: bool,
+}
+
+impl Keep {
+    /// From the channels of every install the caller knows.
+    pub fn of<'a>(cache_dir: &Path, channels: impl IntoIterator<Item = &'a ChannelSource>) -> Self {
+        let mut k = Keep::default();
+        for ch in channels {
+            let dir = channel_cache_in(cache_dir, ch);
+            let name = dir
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let cur = (ch.build.is_some() || ch.dump_only).then(|| build_dir_in(cache_dir, ch));
+            k.current.entry(name).or_default().push(cur);
+            k.installs_known |= !ch.dump_only;
+        }
+        k
+    }
+}
+
+/// A dataset cache folder that can go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OldCache {
+    /// Its channel folder (`LIVE`).
+    pub channel: String,
+    /// `<build>-<fingerprint>`.
+    pub folder: String,
+    pub path: PathBuf,
+    pub bytes: u64,
+    /// Why it can go, for Activity ("older than the previous build", ...).
+    pub why: &'static str,
+}
+
+/// The channel folders of the dataset cache: upper-case names (`LIVE`, `PTU`); never `uex`,
+/// `online` or anything else kept there.
+fn channel_dirs(cache_dir: &Path) -> Vec<(String, PathBuf)> {
+    let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(cache_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| Some((e.file_name().to_str()?.to_string(), e.path())))
+        .filter(|(n, _)| {
+            !n.is_empty()
+                && segment(&n.to_ascii_uppercase()) == *n
+                && n.bytes().any(|b| b.is_ascii_uppercase())
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+/// The `<build>-<fingerprint>` folders of a channel folder (no temp folders, nothing else),
+/// newest version first, within a version most recently used first: `(last used, name,
+/// path)`.
+fn build_folders(chan_dir: &Path) -> Vec<(std::time::SystemTime, String, PathBuf)> {
+    let mut v: Vec<(std::time::SystemTime, String, PathBuf)> = std::fs::read_dir(chan_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| Some((e.file_name().to_str()?.to_string(), e.path())))
+        .filter(|(n, _)| !n.contains(".tmp-") && build_version(n) != n)
+        .map(|(n, p)| (Store::last_used(&p), n, p))
+        .collect();
+    v.sort_by(|a, b| {
+        version_key(build_version(&b.1))
+            .cmp(&version_key(build_version(&a.1)))
+            .then(b.0.cmp(&a.0))
+    });
+    v
+}
+
+/// A reader holds the folder's reading lock now ([`hold_build`]). Creates no lock file.
+fn held(dir: &Path) -> bool {
+    let lock = reading_lock(dir);
+    lock.is_file() && starorg_core::lock::try_lock(&lock).is_err()
+}
+
+/// The old folders of one installed channel folder, around its current build folders:
+///
+/// - another folder of a current build goes when it holds no stamp (the layout before
+///   stamps; once unused for [`UNSTAMPED_GRACE`], as another process may be filling it), or
+///   when unused for [`KEEP_UNUSED`] ([`Sweep::Auto`]) or [`RECENT_USE`] ([`Sweep::Now`]):
+///   another install of the same build keeps its folder while in use;
+/// - of the other builds, the most recently used folder stays (the previous build, which
+///   Developer mode's Diff and "what changed" compare against) and the rest go once unused
+///   for [`OLD_BUILD_UNUSED`] ([`Sweep::Auto`]) or [`RECENT_USE`] ([`Sweep::Now`]).
+fn plan_channel(
+    channel: &str,
+    chan_dir: &Path,
+    currents: &[PathBuf],
+    sweep: Sweep,
+) -> Vec<OldCache> {
+    let versions: Vec<String> = currents
+        .iter()
+        .filter_map(|c| c.file_name())
+        .map(|n| build_version(&n.to_string_lossy()).to_string())
+        .collect();
+    let (unused, old_unused) = match sweep {
+        Sweep::Auto => (KEEP_UNUSED, OLD_BUILD_UNUSED),
+        Sweep::Now => (RECENT_USE, RECENT_USE),
+    };
+    let mut others: Vec<(std::time::SystemTime, String, PathBuf)> = build_folders(chan_dir)
+        .into_iter()
+        .filter(|(_, _, p)| !currents.contains(p))
+        .collect();
+    // Stable: within one time the newest version first.
+    others.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let mut kept_previous = false;
+    let mut out = Vec::new();
+    for (used, n, p) in others {
+        let why = if versions.iter().any(|v| v == build_version(&n)) {
+            let stamped = std::fs::read_dir(&p)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().ends_with(stamps::EXT));
+            if !stamped {
+                // Another process may be writing its first dataset there right now.
+                if !Store::older_than(used, UNSTAMPED_GRACE) {
+                    continue;
+                }
+                "an older copy of this build"
+            } else if Store::older_than(used, unused) {
+                "another copy of this build, unused"
+            } else {
+                continue;
+            }
+        } else if !kept_previous {
+            kept_previous = true;
+            continue;
+        } else if Store::older_than(used, old_unused) {
+            "older than the previous build"
+        } else {
+            continue;
+        };
+        out.push(OldCache {
+            channel: channel.to_string(),
+            folder: n,
+            path: p,
+            bytes: 0,
+            why,
+        });
+    }
+    out
+}
+
+/// The folders of a channel no longer installed, once unused for [`CHANNEL_GONE_UNUSED`]
+/// ([`Sweep::Auto`]) or [`RECENT_USE`] ([`Sweep::Now`]).
+fn plan_gone(channel: &str, chan_dir: &Path, sweep: Sweep) -> Vec<OldCache> {
+    let unused = match sweep {
+        Sweep::Auto => CHANNEL_GONE_UNUSED,
+        Sweep::Now => RECENT_USE,
+    };
+    build_folders(chan_dir)
+        .into_iter()
+        .filter(|(used, _, _)| Store::older_than(*used, unused))
+        .map(|(_, n, p)| OldCache {
+            channel: channel.to_string(),
+            folder: n,
+            path: p,
+            bytes: 0,
+            why: "channel no longer installed",
+        })
+        .collect()
+}
+
+/// Every old dataset cache folder under `cache_dir` (`<app cache>/mcp`), with its size:
+/// [`plan_channel`]'s for each installed channel (one whose build is not known is left
+/// alone) and [`plan_gone`]'s for a channel folder no install has (only when an install is
+/// known). `skip`: a channel folder judged already. Folders a reader holds now are left out.
+/// Never the UEX folder, `online/`, files, or folders not named `<build>-<fingerprint>`.
+pub fn old_caches(
+    cache_dir: &Path,
+    keep: &Keep,
+    sweep: Sweep,
+    skip: Option<&Path>,
+) -> Vec<OldCache> {
+    let mut out = Vec::new();
+    for (name, dir) in channel_dirs(cache_dir) {
+        if skip == Some(dir.as_path()) {
+            continue;
+        }
+        let found = match keep.current.get(&name) {
+            Some(cur) => {
+                let Some(cur) = cur.iter().cloned().collect::<Option<Vec<PathBuf>>>() else {
+                    continue;
+                };
+                plan_channel(&name, &dir, &cur, sweep)
+            }
+            None if keep.installs_known => plan_gone(&name, &dir, sweep),
+            None => continue,
+        };
+        out.extend(found.into_iter().filter(|o| !held(&o.path)));
+    }
+    for o in &mut out {
+        o.bytes = starorg_core::storage::usage(&o.path).bytes;
+    }
+    out
+}
+
+/// What [`remove_old_caches`] or [`remove_confirmed`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Cleaned {
+    pub removed: Vec<OldCache>,
+    /// Old folders a reader took meanwhile: they stay until the next time.
+    pub skipped: Vec<OldCache>,
+    /// [`remove_confirmed`]: old now, but not in the list the user confirmed (it became old
+    /// since): they stay until the next time.
+    pub unconfirmed: Vec<OldCache>,
+    /// [`remove_confirmed`]: confirmed (`channel`, `folder`), but no longer old (used since,
+    /// or now a current or previous build): they stay.
+    pub not_old: Vec<(String, String)>,
+}
+
+/// Remove [`old_caches`] (each only while no reader holds it), then reading locks left
+/// without their folder, then the channel folders left empty.
+pub fn remove_old_caches(
+    cache_dir: &Path,
+    keep: &Keep,
+    sweep: Sweep,
+    skip: Option<&Path>,
+) -> Cleaned {
+    remove_planned(cache_dir, keep, old_caches(cache_dir, keep, sweep, skip))
+}
+
+/// "Clean up old game data caches" after the user confirmed a list (`channel`, `folder`)
+/// shown earlier: a fresh [`old_caches`] ([`Sweep::Now`]) is made, and only the folders in
+/// both go; the list can be minutes old, so nothing it did not name is removed.
+pub fn remove_confirmed(cache_dir: &Path, keep: &Keep, confirmed: &[(String, String)]) -> Cleaned {
+    let (go, unconfirmed): (Vec<OldCache>, Vec<OldCache>) =
+        old_caches(cache_dir, keep, Sweep::Now, None)
+            .into_iter()
+            .partition(|o| {
+                confirmed
+                    .iter()
+                    .any(|(ch, f)| *ch == o.channel && *f == o.folder)
+            });
+    let not_old = confirmed
+        .iter()
+        .filter(|(ch, f)| !go.iter().any(|o| o.channel == *ch && o.folder == *f))
+        .cloned()
+        .collect();
+    Cleaned {
+        unconfirmed,
+        not_old,
+        ..remove_planned(cache_dir, keep, go)
+    }
+}
+
+fn remove_planned(cache_dir: &Path, keep: &Keep, plan: Vec<OldCache>) -> Cleaned {
+    let mut c = Cleaned::default();
+    for o in plan {
+        if Store::remove_build(&o.path) {
+            c.removed.push(o);
+        } else {
+            c.skipped.push(o);
+        }
+    }
+    remove_orphan_locks(cache_dir);
+    for (name, dir) in channel_dirs(cache_dir) {
+        if !keep.current.contains_key(&name) {
+            // Only when empty.
+            let _ = std::fs::remove_dir(&dir);
+        }
+    }
+    c
+}
+
+/// Reading locks (`<CHANNEL>/<folder>.reading.lock`) whose folder is gone (removed by the
+/// storage cap, say) and that no reader holds, in every channel folder. A lock beside a
+/// folder that still exists stays even when free: removing it could let a reader and a
+/// pruner lock two different files for one folder.
+pub fn remove_orphan_locks(cache_dir: &Path) {
+    for (_, chan) in channel_dirs(cache_dir) {
+        for e in std::fs::read_dir(&chan).into_iter().flatten().flatten() {
+            let lock = e.path();
+            let Some(folder) = e
+                .file_name()
+                .to_str()
+                .and_then(|n| n.strip_suffix(READING_LOCK))
+                .map(|n| lock.with_file_name(n))
+            else {
+                continue;
+            };
+            if lock.is_file()
+                && !folder.exists()
+                && let Ok(h) = starorg_core::lock::try_lock(&lock)
+            {
+                drop(h);
+                let _ = std::fs::remove_file(&lock);
+            }
+        }
+    }
+}
+
 impl Store {
     pub fn new(cfg: StoreConfig) -> Self {
         Self {
@@ -427,9 +840,12 @@ impl Store {
 
     /// `<cache>/<CHANNEL>`.
     pub fn channel_cache(&self, ch: &ChannelSource) -> PathBuf {
-        self.cfg
-            .cache_dir
-            .join(segment(&ch.name.to_ascii_uppercase()))
+        channel_cache_in(&self.cfg.cache_dir, ch)
+    }
+
+    /// What tidying keeps: this store's channels' current build folders.
+    pub fn keep(&self) -> Keep {
+        Keep::of(&self.cfg.cache_dir, &self.cfg.channels)
     }
 
     /// The archive's identity: size, modification time and cache format. The code that
@@ -451,15 +867,7 @@ impl Store {
 
     /// `<cache>/<CHANNEL>/<build>-<fingerprint>` for the channel's current archive.
     pub fn build_dir(&self, ch: &ChannelSource) -> PathBuf {
-        let build = segment(ch.build.as_deref().unwrap_or("unknown"));
-        // A dump-only channel has no archive to fingerprint: a folder of its own, never one
-        // an install's extraction uses.
-        let id = if ch.dump_only {
-            "dump".to_string()
-        } else {
-            Self::fingerprint(&ch.p4k)
-        };
-        self.channel_cache(ch).join(format!("{build}-{id}"))
+        build_dir_in(&self.cfg.cache_dir, ch)
     }
 
     /// Build folders cached for a channel, newest first: `(folder name, path)`.
@@ -537,18 +945,19 @@ impl Store {
     /// Tidy the channel's dataset cache around `current` (its current build folder), once
     /// per run, under the extraction lock:
     ///
-    /// - other folders of the same build go when they hold no stamp (the layout before
-    ///   stamps) or were not used for [`KEEP_UNUSED`] (another install of the same build on
-    ///   this computer keeps its folder while it is in use);
-    /// - of the other builds, the most recently used folder stays (the previous build, for
-    ///   Diff) and the rest go;
+    /// - the channel's old build folders ([`plan_channel`], [`Sweep::Auto`]): other folders
+    ///   of the same build with no stamp or unused for [`KEEP_UNUSED`], and builds older than
+    ///   the previous one (the most recently used other build stays, for Diff);
     /// - in `current`, datasets whose stamp names other code go once a day old (another
     ///   version of the app may share the folder), unstamped ones and leftover temp files
-    ///   after an hour.
+    ///   after an hour;
+    /// - once per run, the other channels of this store the same way ([`old_caches`]); never
+    ///   a channel it does not know (another install's, or one no longer installed: the
+    ///   store knows one install, so it cannot tell them apart);
+    /// - reading locks left without their folder.
     ///
     /// Folders being read are skipped. Only `<CHANNEL>/<build>-<fingerprint>` folders of this
-    /// cache are touched: never the UEX folder, other channels or anything else. Says what it
-    /// removed.
+    /// cache are touched: never the UEX folder or anything else. Says what it removed.
     pub fn tidy(&self, ch: &ChannelSource, current: &Path) {
         if !lock(&self.mem).tidied.insert(current.to_path_buf()) {
             return;
@@ -560,39 +969,11 @@ impl Store {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let cur_version = build_version(&cur_name).to_string();
+        let chan_dir = self.channel_cache(ch);
         let mut gone: Vec<String> = Vec::new();
-        let mut others: Vec<(std::time::SystemTime, String, PathBuf)> = self
-            .older_builds(ch)
-            .into_iter()
-            // Not a `<build>-<fingerprint>` folder: not ours to judge.
-            .filter(|(n, _)| build_version(n) != n)
-            .map(|(n, p)| (Self::last_used(&p), n, p))
-            .collect();
-        others.sort_by_key(|x| std::cmp::Reverse(x.0));
-        let mut kept_previous = false;
-        for (used, n, p) in others {
-            let why = if build_version(&n) == cur_version {
-                let stamped = std::fs::read_dir(&p)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .any(|e| e.file_name().to_string_lossy().ends_with(stamps::EXT));
-                if !stamped {
-                    "an older copy of this build"
-                } else if Self::older_than(used, KEEP_UNUSED) {
-                    "another copy of this build, unused"
-                } else {
-                    continue;
-                }
-            } else if !kept_previous {
-                kept_previous = true;
-                continue;
-            } else {
-                "older than the previous build"
-            };
-            if Self::remove_build(&p) {
-                gone.push(format!("{} ({why})", label(&n)));
+        for o in plan_channel(&ch.name, &chan_dir, &[current.to_path_buf()], Sweep::Auto) {
+            if Self::remove_build(&o.path) {
+                gone.push(format!("{} ({})", label(&o.folder), o.why));
             }
         }
         // Datasets of other code in the current folder; stamps without their dataset;
@@ -648,31 +1029,23 @@ impl Store {
                 label(&cur_name)
             ));
         }
+        let first = !std::mem::replace(&mut lock(&self.mem).swept, true);
+        if first {
+            // Only this store's channels are judged: a channel it does not know may be
+            // another install's.
+            let keep = Keep {
+                installs_known: false,
+                ..self.keep()
+            };
+            let c = remove_old_caches(&self.cfg.cache_dir, &keep, Sweep::Auto, Some(&chan_dir));
+            for o in &c.removed {
+                gone.push(format!("{} {} ({})", o.channel, o.folder, o.why));
+            }
+        } else {
+            remove_orphan_locks(&self.cfg.cache_dir);
+        }
         for g in &gone {
             self.say(format!("Dataset cache: removed {g}"));
-        }
-        // Reading locks whose folder is gone (removed by the storage cap, say).
-        for e in std::fs::read_dir(self.channel_cache(ch))
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let lock = e.path();
-            let Some(folder) = e
-                .file_name()
-                .to_str()
-                .and_then(|n| n.strip_suffix(READING_LOCK))
-                .map(|n| lock.with_file_name(n))
-            else {
-                continue;
-            };
-            if lock.is_file()
-                && !folder.exists()
-                && let Ok(held) = starorg_core::lock::try_lock(&lock)
-            {
-                drop(held);
-                let _ = std::fs::remove_file(&lock);
-            }
         }
     }
 
@@ -884,7 +1257,7 @@ impl Store {
         Ok(())
     }
 
-    fn say_once(&self, key: String, msg: String) {
+    pub(crate) fn say_once(&self, key: String, msg: String) {
         if lock(&self.mem).said.insert(key) {
             self.say(msg);
         }
@@ -1189,12 +1562,69 @@ impl Store {
         if !path.is_file() {
             return tool_err(format!("{dataset} is not cached for {folder}"));
         }
-        if !self.is_current(dir, dataset) {
-            return tool_err(format!(
-                "{dataset} of {folder} was extracted by other code than this app's; it is not used"
-            ));
+        if let Some(why) = self.refused(dir, dataset).map(|r| r.describe(dataset)) {
+            // Said once per folder, dataset and reason: a screen asks on every refresh.
+            if dir == self.build_dir(ch) {
+                self.say_once(
+                    format!("refused:{}:{dataset}:{why}", dir.display()),
+                    format!("MCP: {dataset} of {} {folder} is not used: {why}", ch.name),
+                );
+            }
+            return tool_err(format!("{dataset} of {folder} is not used: {why}"));
         }
         Ok(path)
+    }
+
+    /// Why `<dir>/<dataset>.json`, which is there, may not be served ([`Self::is_current`]);
+    /// `None` when it may, or when it is not there at all (not read yet). A cache folder is
+    /// shared by every copy of the app on this computer (an installed release, its game-launch
+    /// hook, a test build): a dataset another one wrote with other extraction code is not used
+    /// here until it is read again. A file found not to be the one its stamp describes is
+    /// remembered by its and its stamp's size and modified time, so asking again (a screen
+    /// refresh) does not hash it again.
+    pub fn refused(&self, dir: &Path, dataset: &str) -> Option<Refusal> {
+        let file = dir.join(format!("{dataset}.json"));
+        let meta = std::fs::metadata(&file).ok().filter(|m| m.is_file())?;
+        let stamp_meta = std::fs::metadata(stamps::path(dir, dataset)).ok();
+        let seen = (
+            meta.len(),
+            meta.modified().ok(),
+            stamp_meta.as_ref().map(std::fs::Metadata::len),
+            stamp_meta.and_then(|m| m.modified().ok()),
+        );
+        if let Some((k, r)) = lock(&self.mem).refusals.get(&file)
+            && *k == seen
+        {
+            return Some(r.clone());
+        }
+        if self.is_current(dir, dataset) {
+            return None;
+        }
+        let Some(stamp) = stamps::read(dir, dataset) else {
+            return Some(Refusal::NoStamp);
+        };
+        if stamps::keyed(dir, dataset).is_none() {
+            return Some(Refusal::OtherCode);
+        }
+        if let Some(tag) = stamp.dump_tag() {
+            if !self.dumps_allowed() {
+                return Some(Refusal::PrebuiltOff);
+            }
+            if let Some(bad) = crate::prebuilt::known_bad(tag, dataset) {
+                return Some(Refusal::KnownBad {
+                    tag: tag.to_string(),
+                    why: bad.to_string(),
+                });
+            }
+        }
+        match stamps::current(dir, dataset) {
+            Err(why) => {
+                let r = Refusal::Changed(why);
+                lock(&self.mem).refusals.insert(file, (seen, r.clone()));
+                Some(r)
+            }
+            Ok(_) => Some(Refusal::Replacing),
+        }
     }
 
     /// A value derived from datasets, built once per build folder.
@@ -2068,8 +2498,9 @@ mod tests {
         std::fs::write(twin.join("game-ships.json"), "{}").unwrap();
         stamps::write(&twin, "game-ships", stamps::LOCAL, None).unwrap();
         let ago = |s| std::time::SystemTime::now() - std::time::Duration::from_secs(s);
-        set_dir_mtime(&older, ago(7200));
-        set_dir_mtime(&prev_copy, ago(5400));
+        set_dir_mtime(&older, ago(3 * 24 * 3600));
+        set_dir_mtime(&again, ago(7200));
+        set_dir_mtime(&prev_copy, ago(2 * 24 * 3600));
         set_dir_mtime(&prev, ago(3600));
         // The current folder: one current dataset, one of other code, one unstamped for
         // hours, one just written and not stamped yet, a lone stamp, the hints file.
@@ -2220,6 +2651,400 @@ mod tests {
                 .all(|n| kept.iter().any(|k| *n == format!("{k}{READING_LOCK}"))),
             "the removed folder's lock goes with it: {left:?}"
         );
+    }
+
+    /// "Clean up old game data caches" removes only what the user confirmed: a folder that
+    /// became old after the list was shown stays, and so does a listed one used since.
+    #[test]
+    fn only_the_confirmed_folders_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let cache = s.cfg.cache_dir.clone();
+        let l = s.channel_cache(live);
+        aged_build(&s.build_dir(live), 0);
+        aged_build(&l.join("4.10.199.1-0a0a0a0a"), 60);
+        let a = l.join("4.9.0.1-0b0b0b0b");
+        let b = l.join("4.8.0.1-0c0c0c0c");
+        aged_build(&a, 2 * DAY);
+        aged_build(&b, 3 * DAY);
+        let keep = s.keep();
+        let shown = old_caches(&cache, &keep, Sweep::Now, None);
+        assert_eq!(
+            names(&shown),
+            ["LIVE/4.8.0.1-0c0c0c0c", "LIVE/4.9.0.1-0b0b0b0b"]
+        );
+        // The user confirms only b (say the list showed b alone when it was made), plus a
+        // folder that is no longer old.
+        let confirmed = vec![
+            ("LIVE".to_string(), "4.8.0.1-0c0c0c0c".to_string()),
+            ("LIVE".to_string(), "4.10.199.1-0a0a0a0a".to_string()),
+        ];
+        let c = remove_confirmed(&cache, &keep, &confirmed);
+        assert_eq!(names(&c.removed), ["LIVE/4.8.0.1-0c0c0c0c"]);
+        assert_eq!(names(&c.unconfirmed), ["LIVE/4.9.0.1-0b0b0b0b"]);
+        assert_eq!(c.not_old, vec![confirmed[1].clone()]);
+        assert!(!b.exists() && a.is_dir());
+        assert!(l.join("4.10.199.1-0a0a0a0a").is_dir());
+        // Nothing confirmed: nothing goes.
+        let c = remove_confirmed(&cache, &keep, &[]);
+        assert!(c.removed.is_empty() && a.is_dir());
+    }
+
+    /// Every reason a cached dataset is refused, and that a changed file's verdict is kept
+    /// by its size and modified time (a screen asks on every refresh), not hashed again.
+    #[test]
+    fn each_refusal_says_why_and_what_to_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+        let d = dir.path().join("b");
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join("game-ships.json");
+        std::fs::write(&file, "{}").unwrap();
+        assert_eq!(s.refused(&d, "game-none"), None, "not there: not read");
+        assert_eq!(s.refused(&d, "game-ships"), Some(Refusal::NoStamp));
+        stamps::write(&d, "game-ships", stamps::LOCAL, None).unwrap();
+        assert_eq!(s.refused(&d, "game-ships"), None);
+        // Same size, other bytes: not the file the stamp describes.
+        std::fs::write(&file, "[]").unwrap();
+        let r = s.refused(&d, "game-ships").unwrap();
+        assert!(matches!(r, Refusal::Changed(_)), "{r:?}");
+        assert!(r.needs_reading());
+        assert!(
+            r.describe("game-ships")
+                .ends_with("read the game data again")
+        );
+        assert!(lock(&s.mem).refusals.contains_key(&file), "remembered");
+        // A new version of the file is judged again.
+        std::fs::write(&file, "{ }").unwrap();
+        stamps::write(&d, "game-ships", stamps::LOCAL, None).unwrap();
+        assert_eq!(s.refused(&d, "game-ships"), None);
+        // From a prebuilt dump: refused while that setting is off.
+        stamps::write(
+            &d,
+            "game-ships",
+            &stamps::dump_source("sc-4.1", "r3-1"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(s.refused(&d, "game-ships"), None);
+        s.cfg.serve_dumps = false;
+        assert_eq!(s.refused(&d, "game-ships"), Some(Refusal::PrebuiltOff));
+        assert!(!Refusal::Replacing.needs_reading());
+        for r in [Refusal::NoStamp, Refusal::OtherCode, Refusal::PrebuiltOff] {
+            assert!(
+                r.describe("game-ships")
+                    .contains("read the game data again"),
+                "{r:?}"
+            );
+        }
+    }
+
+    /// A build folder with one stamped dataset, last used `secs` ago.
+    fn aged_build(dir: &Path, secs: u64) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("game-ships.json"), "{}").unwrap();
+        stamps::write(dir, "game-ships", stamps::LOCAL, None).unwrap();
+        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            std::fs::File::options()
+                .write(true)
+                .open(e.path())
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        }
+        set_dir_mtime(dir, t);
+    }
+
+    const DAY: u64 = 24 * 3600;
+
+    fn names(v: &[OldCache]) -> Vec<String> {
+        let mut n: Vec<String> = v
+            .iter()
+            .map(|o| format!("{}/{}", o.channel, o.folder))
+            .collect();
+        n.sort();
+        n
+    }
+
+    #[test]
+    fn old_caches_follow_each_rule_and_keep_what_diff_needs() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let ptu = s.channel(Some("PTU")).unwrap();
+        let cache = s.cfg.cache_dir.clone();
+        let l = s.channel_cache(live);
+        let p = s.channel_cache(ptu);
+        let current = s.build_dir(live);
+        aged_build(&current, 0);
+        aged_build(&s.build_dir(ptu), 0);
+        // LIVE: the previous build (Diff), an older one, and two other copies of the current
+        // build: one used two hours ago, one not for 8 days.
+        let previous = l.join("4.10.199.1-0a0a0a0a");
+        let older = l.join("4.9.0.1-0b0b0b0b");
+        let twin_recent = l.join("4.10.200.58746-0c0c0c0c");
+        let twin_stale = l.join("4.10.200.58746-0d0d0d0d");
+        aged_build(&previous, 30 * DAY);
+        aged_build(&older, 40 * DAY);
+        aged_build(&twin_recent, 2 * 3600);
+        aged_build(&twin_stale, 8 * DAY);
+        // Unstamped and fresh: another process may be writing its first dataset there.
+        let filling = l.join("4.10.200.58746-0e0e0e0e");
+        std::fs::create_dir_all(&filling).unwrap();
+        // PTU: two older builds beside its current one.
+        let ptu_prev = p.join("4.0.0.2-0e0e0e0e");
+        let ptu_old = p.join("4.0.0.1-0f0f0f0f");
+        aged_build(&ptu_prev, DAY);
+        aged_build(&ptu_old, 2 * DAY);
+        // HOTFIX is not installed: one folder unused for 30 days, one for a day.
+        let hotfix = cache.join("HOTFIX");
+        let gone_old = hotfix.join("1.0.191.1-01010101");
+        let gone_new = hotfix.join("1.0.192.1-02020202");
+        aged_build(&gone_old, 30 * DAY);
+        aged_build(&gone_new, DAY);
+        // Never ours: UEX, online, odd names, files.
+        for d in [
+            cache.join("uex"),
+            cache.join("online/wiki"),
+            l.join("notes"),
+            cache.join("lower/1.0.0.1-03030303"),
+        ] {
+            aged_build(&d, 90 * DAY);
+        }
+        std::fs::write(cache.join("stray.json"), "{}").unwrap();
+
+        let keep = s.keep();
+        assert!(keep.installs_known);
+        let auto = old_caches(&cache, &keep, Sweep::Auto, None);
+        assert_eq!(
+            names(&auto),
+            [
+                "HOTFIX/1.0.191.1-01010101",
+                "LIVE/4.10.200.58746-0d0d0d0d",
+                "LIVE/4.9.0.1-0b0b0b0b",
+                "PTU/4.0.0.1-0f0f0f0f",
+            ]
+        );
+        let why = |n: &str| auto.iter().find(|o| o.folder == n).unwrap().why;
+        assert_eq!(
+            why("4.10.200.58746-0d0d0d0d"),
+            "another copy of this build, unused"
+        );
+        assert_eq!(why("4.9.0.1-0b0b0b0b"), "older than the previous build");
+        assert_eq!(why("1.0.191.1-01010101"), "channel no longer installed");
+        assert!(auto.iter().all(|o| o.bytes > 0), "{auto:?}");
+        // Asked for: no waiting, but the previous build and the current ones still stay.
+        let now = old_caches(&cache, &keep, Sweep::Now, None);
+        assert_eq!(
+            names(&now),
+            [
+                "HOTFIX/1.0.191.1-01010101",
+                "HOTFIX/1.0.192.1-02020202",
+                "LIVE/4.10.200.58746-0c0c0c0c",
+                "LIVE/4.10.200.58746-0d0d0d0d",
+                "LIVE/4.9.0.1-0b0b0b0b",
+                "PTU/4.0.0.1-0f0f0f0f",
+            ]
+        );
+        // Only published dumps known (no install): another channel's folders are not judged.
+        let dumps = Keep {
+            installs_known: false,
+            ..keep.clone()
+        };
+        assert!(
+            !names(&old_caches(&cache, &dumps, Sweep::Now, None))
+                .iter()
+                .any(|n| n.starts_with("HOTFIX/"))
+        );
+        // A channel whose build is not known is left alone.
+        let mut unknown = keep.clone();
+        unknown.current.insert("PTU".into(), vec![None]);
+        assert!(
+            !names(&old_caches(&cache, &unknown, Sweep::Now, None))
+                .iter()
+                .any(|n| n.starts_with("PTU/"))
+        );
+
+        let c = remove_old_caches(&cache, &keep, Sweep::Now, None);
+        assert_eq!(names(&c.removed), names(&now));
+        assert!(c.skipped.is_empty());
+        assert!(!hotfix.exists(), "the emptied channel folder goes too");
+        for d in [&current, &previous, &ptu_prev, &s.build_dir(ptu), &filling] {
+            assert!(d.is_dir(), "{}", d.display());
+        }
+        for d in [
+            "uex",
+            "online/wiki",
+            "LIVE/notes",
+            "lower/1.0.0.1-03030303",
+            "stray.json",
+        ] {
+            assert!(cache.join(d).exists(), "{d}");
+        }
+        // Diff still offers the previous build.
+        let diff: Vec<String> = s.older_builds(live).into_iter().map(|b| b.0).collect();
+        assert_eq!(
+            diff,
+            ["4.10.200.58746-0e0e0e0e", "4.10.199.1-0a0a0a0a", "notes"]
+        );
+    }
+
+    #[test]
+    fn a_folder_another_process_reads_is_never_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let cache = s.cfg.cache_dir.clone();
+        let l = s.channel_cache(live);
+        aged_build(&s.build_dir(live), 0);
+        aged_build(&l.join("4.10.199.1-0a0a0a0a"), DAY);
+        let older = l.join("4.9.0.1-0b0b0b0b");
+        let gone = cache.join("EPTU/4.11.0.1-01010101");
+        aged_build(&older, 2 * DAY);
+        aged_build(&gone, 60 * DAY);
+        // Another process reading: its shared lock, taken through a handle of its own.
+        let a = hold_build(&older).unwrap();
+        let b = hold_build(&gone).unwrap();
+        let keep = s.keep();
+        assert!(
+            old_caches(&cache, &keep, Sweep::Now, None).is_empty(),
+            "held folders are not offered"
+        );
+        let c = remove_old_caches(&cache, &keep, Sweep::Now, None);
+        assert!(c.removed.is_empty());
+        assert!(older.is_dir() && gone.is_dir());
+        assert!(reading_lock(&older).is_file(), "a held lock stays");
+        // Tidying leaves them too.
+        s.tidy(live, &s.build_dir(live));
+        assert!(older.is_dir() && gone.is_dir());
+        drop((a, b));
+        let c = remove_old_caches(&cache, &keep, Sweep::Now, None);
+        assert_eq!(
+            names(&c.removed),
+            ["EPTU/4.11.0.1-01010101", "LIVE/4.9.0.1-0b0b0b0b"]
+        );
+        assert!(!reading_lock(&older).exists(), "its lock goes with it");
+    }
+
+    #[test]
+    fn tidying_one_channel_judges_the_others_once_per_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let said = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = said.clone();
+        let s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))))
+            .with_notify(Arc::new(move |m| log.lock().unwrap().push(m)));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let ptu = s.channel(Some("PTU")).unwrap();
+        let cache = s.cfg.cache_dir.clone();
+        let p = s.channel_cache(ptu);
+        aged_build(&s.build_dir(live), 0);
+        aged_build(&p.join("4.0.0.2-0e0e0e0e"), DAY);
+        let ptu_old = p.join("4.0.0.1-0f0f0f0f");
+        aged_build(&ptu_old, 2 * DAY);
+        let gone_old = cache.join("HOTFIX/1.0.191.1-01010101");
+        let gone_new = cache.join("HOTFIX/1.0.192.1-02020202");
+        aged_build(&gone_old, 30 * DAY);
+        aged_build(&gone_new, DAY);
+        // Orphan locks: free with no folder goes; held with no folder stays; beside a
+        // folder stays.
+        let free = p.join("4.0.0.0-00000000.reading.lock");
+        std::fs::write(&free, "").unwrap();
+        let busy = p.join("3.0.0.0-00000000.reading.lock");
+        std::fs::write(&busy, "").unwrap();
+        let holder = starorg_core::lock::try_lock_shared(&busy).unwrap();
+        let beside = reading_lock(&p.join("4.0.0.2-0e0e0e0e"));
+        std::fs::write(&beside, "").unwrap();
+        let hot_lock = cache.join("HOTFIX/1.0.190.1-00000000.reading.lock");
+        std::fs::write(&hot_lock, "").unwrap();
+        s.tidy(live, &s.build_dir(live));
+        assert!(!ptu_old.exists(), "PTU's build older than its previous one");
+        assert!(p.join("4.0.0.2-0e0e0e0e").is_dir(), "PTU's previous build");
+        // A channel this store does not know may be another install's: left to "Clean up
+        // old game data caches", which knows every install.
+        assert!(gone_old.is_dir() && gone_new.is_dir());
+        assert!(!free.exists() && !hot_lock.exists());
+        assert!(busy.exists() && beside.exists());
+        {
+            let said = said.lock().unwrap();
+            assert!(
+                said.iter()
+                    .any(|m| m.contains("PTU 4.0.0.1-0f0f0f0f (older than the previous build)")),
+                "{said:?}"
+            );
+            assert!(!said.iter().any(|m| m.contains("HOTFIX")), "{said:?}");
+        }
+        // Once per run: a folder made since is judged at the next run.
+        let ptu_older = p.join("3.9.0.1-0a0a0a0a");
+        aged_build(&ptu_older, 30 * DAY);
+        lock(&s.mem).tidied.clear();
+        s.tidy(live, &s.build_dir(live));
+        assert!(ptu_older.is_dir());
+        drop(holder);
+    }
+
+    /// Two installs with LIVE at different builds (a second library not updated yet), or a
+    /// server started before a patch: one's tidying never removes a build folder the other
+    /// used or wrote in the last [`OLD_BUILD_UNUSED`], though it is older than the previous
+    /// build to it. Asked for, it goes once unused for [`RECENT_USE`].
+    #[test]
+    fn a_recently_used_older_build_is_not_tidied_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let l = s.channel_cache(live);
+        let current = s.build_dir(live);
+        aged_build(&current, 0);
+        let previous = l.join("4.10.199.1-0a0a0a0a");
+        let other_install = l.join("4.9.0.1-0b0b0b0b");
+        let stale = l.join("4.8.0.1-0c0c0c0c");
+        aged_build(&previous, 60);
+        aged_build(&other_install, 2 * 3600);
+        aged_build(&stale, 2 * DAY);
+        s.tidy(live, &current);
+        assert!(previous.is_dir() && other_install.is_dir(), "used recently");
+        assert!(!stale.exists(), "unused for two days");
+        let keep = s.keep();
+        assert_eq!(
+            names(&old_caches(&s.cfg.cache_dir, &keep, Sweep::Now, None)),
+            ["LIVE/4.9.0.1-0b0b0b0b"]
+        );
+    }
+
+    /// A link in the dataset cache (a channel folder or a build folder pointing elsewhere) is
+    /// never followed: neither it nor what it points at is listed or removed.
+    #[cfg(unix)]
+    #[test]
+    fn links_in_the_dataset_cache_are_never_followed() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+        let live = s.channel(Some("LIVE")).unwrap();
+        let cache = s.cfg.cache_dir.clone();
+        let l = s.channel_cache(live);
+        aged_build(&s.build_dir(live), 0);
+        aged_build(&l.join("4.10.199.1-0a0a0a0a"), DAY);
+        // Elsewhere: folders shaped like old builds, of a channel no longer installed too.
+        let outside = dir.path().join("elsewhere");
+        let target_build = outside.join("4.0.0.1-0b0b0b0b");
+        let target_chan = outside.join("EPTU");
+        aged_build(&target_build, 60 * DAY);
+        aged_build(&target_chan.join("4.11.0.1-01010101"), 60 * DAY);
+        symlink(&target_build, l.join("4.0.0.1-0b0b0b0b")).unwrap();
+        symlink(&target_chan, cache.join("EPTU")).unwrap();
+        let keep = s.keep();
+        assert!(keep.installs_known);
+        assert!(old_caches(&cache, &keep, Sweep::Now, None).is_empty());
+        let c = remove_old_caches(&cache, &keep, Sweep::Now, None);
+        assert!(c.removed.is_empty(), "{c:?}");
+        assert!(target_build.join("game-ships.json").is_file());
+        assert!(
+            target_chan
+                .join("4.11.0.1-01010101/game-ships.json")
+                .is_file()
+        );
+        assert!(l.join("4.0.0.1-0b0b0b0b").is_symlink() && cache.join("EPTU").is_symlink());
     }
 
     #[test]

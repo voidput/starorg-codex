@@ -3,7 +3,8 @@
 // cards and channel picker with the shared channel colours; collapsed groups and cards, the
 // Markers in game card, Enhancements → Blueprints (reached from that card), and "Added in" (sorted
 // newest first, the "New in 5.0" filter, a row's details, a Collection tile's chip, the Plan's
-// Missions list with "Mission new in 5.0"). Mock backend (?state=ready), dark and
+// Missions list with "Mission new in 5.0"), and the Plan's materials (summed, and before the game
+// data is read, and read in place). Mock backend (?state=ready), dark and
 // light, SIZES=WxH,... (default 1024x700,1280x800). Never opens a window.
 // Output: $RENDER_DIR/blueprints (default ../../.tmp/renders/blueprints).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -126,6 +127,38 @@ const shots = [
   ['enh-missions', 'enhancements', async (p) => {
     await p.getByRole('tab', { name: /^Missions/ }).click();
     await p.getByText('Open blueprint markers').waitFor();
+  }, ''],
+  // Plan, nothing selected: the materials of the list's not-owned blueprints (game data read on
+  // the Wikelo page first, as the mock keeps it per session), and before the data is read.
+  ['bp-plan-materials', 'wikelo', async (p) => {
+    await p.getByRole('button', { name: 'Read game data' }).click();
+    await p.getByRole('heading', { name: 'Everything you need' }).waitFor({ timeout: 15000 });
+    await p.getByRole('navigation').getByText('Blueprints', { exact: true }).first().click();
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByRole('heading', { name: 'Everything you need' }).waitFor();
+    // No notices over the card; the card at the top of the pane (the summary scrolls away).
+    const dismiss = p.getByRole('button', { name: 'Dismiss' });
+    for (let i = 0; i < 6 && (await dismiss.count()); i++) await dismiss.first().click({ timeout: 2000 }).catch(() => {});
+    await p.getByRole('heading', { name: 'Everything you need' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  }, ''],
+  ['bp-plan-materials-missing', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByText(/^Materials:/).first().waitFor();
+  }, ''],
+  // The same, after "Read game data" in place (no trip to another page).
+  ['bp-plan-materials-read', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByRole('region', { name: 'Materials for the list' }).getByRole('button', { name: 'Read game data' }).click();
+    await p.getByRole('heading', { name: 'Everything you need' }).waitFor({ timeout: 15000 });
+    const dismiss = p.getByRole('button', { name: 'Dismiss' });
+    for (let i = 0; i < 6 && (await dismiss.count()); i++) await dismiss.first().click({ timeout: 2000 }).catch(() => {});
+    await p.getByRole('heading', { name: 'Everything you need' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   }, ''],
   ['home-channels', 'home', async (p) => p.getByText('Other channels').waitFor(), ''],
 ];

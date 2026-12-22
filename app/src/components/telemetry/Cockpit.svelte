@@ -4,7 +4,9 @@
    * every state, so nothing below it remounts when the state changes. Three bodies:
    * - standby (`hero` set, no frame): what the screen waits for, one button at most, and the
    *   three setup steps (USER.cfg line, game running, spawned);
-   * - on foot: warnings, then Health and Oxygen large, heart rate, body temperature, gravity;
+   * - on foot: warnings, then Health and Oxygen large, heart rate, body temperature, gravity,
+   *   and with the buttons on the on-foot controls under them (FootPad: Mobiglas, Flashlight,
+   *   Helmet, Starmap, Visor wipe, Inventory, as equal lenses);
    * - in a ship: a header (ship, seat and operator mode, vehicle type and since when, where
    *   from the frame's place with armistice and CrimeStat badges), warnings, the game's ten
    *   lamps, a quantum strip while it has something to say, flight numbers (speed, vertical,
@@ -24,10 +26,30 @@
    * block below: a tall page (portrait window, under 860px) stacks into one column with larger
    * numbers and a taller standby block; a very wide one (1500px and up) gives the flight and
    * pilot columns more room and puts the four ship gauges in one row.
+   * The in-ship body ends with the "Ship model" card (`ShipModelCard`, page layout only): the
+   * current ship in 3D, closed by default, loading nothing until opened
+   * (docs/plans/specs/cockpit-ship-model.md).
    * `layout="strip"` (the telemetry display, a wide and short window such as 2560x720): at 1500px
    * and up the in-ship body is four columns side by side, so it fits the height: status (ship,
    * place, warnings, lamps, quantum), flight, ship (gauges 2x2, boost, faces), pilot and systems.
+   * Ship maker theme (docs/plans/specs/maker-theme.md): the card, the flight group and the gauges
+   * are `maker-frame`s placed left (flight), center (card, ship gauges) or right (pilot); the
+   * frames show only while the theme is on (styles/maker-borders.css).
+   * The flight readouts with buttons are one grid (`.ck-readouts-btn`): each pair in a row shares
+   * its top and height, labels on one baseline, a value beside a button centred on it.
+   * Cockpit buttons (`buttons`, docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5):
+   * the elements that own a switch press it directly (CockpitButton.svelte): the lamp lenses, the
+   * Shields gauge, "Turn on" after Shields off and G-safe off, NAV / SCM, the Gear cell and pill,
+   * the Lights pill, Peak G's Reset and the Weapons chip of the "Off:" line. One reason line says
+   * why none can press (Replay, Link stale, Away, Game actions off...), one `sr-only` status
+   * speaks the presses and answers, and the window's control states are read only while the
+   * buttons draw (`controls.hold`). Off: every element renders as before.
+   * Always: the G-load bar with its peak tick under G, LANDED / GEAR DOWN beside the speed, gear
+   * moving drawn as busy, the "Off:" switches as chips, a heading tape (page layout only), and a
+   * stale link (`stale`: no new frame for 3 s, or the phone lost its PC) mutes the figures and
+   * lamps and says so.
    */
+  import Ban from '@lucide/svelte/icons/ban';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Circle from '@lucide/svelte/icons/circle';
   import CircleDashed from '@lucide/svelte/icons/circle-dashed';
@@ -42,10 +64,16 @@
   import BigGauge from '@/components/telemetry/BigGauge.svelte';
   import LampStrip from '@/components/telemetry/LampStrip.svelte';
   import QuantumStrip from '@/components/telemetry/QuantumStrip.svelte';
+  import ShipModelCard from '@/components/telemetry/ShipModelCard.svelte';
   import WarningBand from '@/components/telemetry/WarningBand.svelte';
+  import CockpitButton from '@/components/telemetry/controls/CockpitButton.svelte';
+  import FootPad from '@/components/telemetry/controls/FootPad.svelte';
+  import { CockpitPress, setCockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
+  import { controls } from '@/lib/stores/controls.svelte';
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
-  import { altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
+  import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
@@ -63,6 +91,9 @@
     arena = null,
     onstats,
     dialNotes = true,
+    buttons = false,
+    replay = false,
+    stale = false,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -84,6 +115,12 @@
     /** This Arena Commander match (the missions fold's), for the header chip. */
     arena?: ArenaInfo | null;
     onstats?: () => void;
+    /** The elements press their game actions ("Cockpit buttons"; a phone: its "Allow actions"). */
+    buttons?: boolean;
+    /** A replay plays: nothing presses. */
+    replay?: boolean;
+    /** No new frame for 3 s (or the phone lost its PC): figures muted, nothing presses. */
+    stale?: boolean;
     class?: string;
   } = $props();
 
@@ -147,6 +184,83 @@
   /** The screen passes it only when it wins over the hero and the live body (`awayShown`); menu and loading never over a ship. */
   const awayNow = $derived(away && (away.kind === 'closed' || !ship) ? away : null);
   const chip = $derived(arenaChip(arena));
+  /** The record of the current ship's 3D model (the frame's class, else the context's); null: unknown. */
+  const modelWhat = $derived(shipModelWhat(ship?.class_name, context?.ship));
+
+  // ---- Function adds (data already in the frame) ----
+  const landed = $derived(sys.find((x) => x.id === 'landed')?.on ?? null);
+  const gearMoving = $derived(ship?.gear === 'DEPLOYING' || ship?.gear === 'RETRACTING');
+  /** Beside the speed: on the ground, or the gear down (or on its way) in flight. */
+  const groundPill = $derived(
+    landed === true
+      ? { text: 'LANDED', cls: 'border-success/50 text-success' }
+      : ship?.gear === 'DEPLOYED'
+        ? { text: 'GEAR DOWN', cls: 'border-warning/60 bg-warning/10 text-warning' }
+        : gearMoving
+          ? { text: 'GEAR MOVING', cls: 'border-primary border-dashed text-foreground' }
+          : null,
+  );
+  /** The G-load bar: |G| on 0..10 G, the session's peak as a tick. */
+  const G_SCALE = 10;
+  const gAbs = $derived(seen.g === null ? null : Math.min(G_SCALE, Math.abs(seen.g)));
+  const gPeakAt = $derived(ship?.g_peak === null || ship?.g_peak === undefined ? null : Math.min(G_SCALE, Math.abs(ship.g_peak)));
+  const offKeys = $derived(Array.isArray(ship?.power_off) ? ship.power_off : []);
+  /** The heading tape (page layout): ticks every 5° within 45° either side, labels every 30°. */
+  const tape = $derived.by(() => {
+    const h = seen.heading;
+    if (h === null || h === undefined || layout !== 'page') return null;
+    const out: { at: number; major: boolean; text: string | null }[] = [];
+    const first = Math.ceil((h - 45) / 5) * 5;
+    for (let d = first; d <= h + 45; d += 5) {
+      const n = ((d % 360) + 360) % 360;
+      const text = n % 30 === 0 ? ({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' } as Record<number, string>)[n] ?? String(n).padStart(3, '0') : null;
+      out.push({ at: ((d - h + 45) / 90) * 100, major: n % 30 === 0, text });
+    }
+    return out;
+  });
+
+  // ---- Cockpit buttons ----
+  const uid = $props.id();
+  const cp = setCockpitPress(new CockpitPress(() => ({ on: buttons && !!frame && !!ship && !awayNow && !hero, replay, data: !!frame, stale, away: !!awayNow, touch: layout === 'strip' }), uid));
+  const isNav = $derived(mode === 'NAVIGATION' || mode === 'NAV');
+  const isScm = $derived(mode === 'SCM');
+  // The window's control states, read only while the buttons draw (and not in a replay).
+  // (Primitives: a new frame must not let go and take hold again, which would clear the states.)
+  const buttonsOn = $derived(cp.on);
+  const polling = $derived(buttonsOn && !replay);
+  $effect(() => {
+    if (!polling) return;
+    return controls.hold();
+  });
+  // The cockpit speaks the answers (the quick bar's own sr-only line stays quiet meanwhile).
+  $effect(() => {
+    if (!buttonsOn) return;
+    return controls.ownStatus();
+  });
+  $effect(() => {
+    const s = controls.status;
+    if (cp.on) cp.answer(s);
+  });
+  /** The window's one reason line: why no button presses, and where it is fixed when it can be. */
+  const reasonLine = (r: string) =>
+    r === 'Link stale'
+      ? 'Link stale: no new data, the values are the last ones. Buttons off'
+      : r === 'Game actions off' && controls.kind === 'local'
+        ? 'Buttons off: choose "Metrics + actions" in Settings'
+        : r === 'No data'
+          ? 'Buttons off: no data from the game yet'
+          : r === 'Replay'
+            ? 'Buttons off: a replay is playing, nothing is sent to the game'
+            : r === 'Away'
+              ? 'Buttons off: not in the game world (menu or loading)'
+              : `Buttons off: ${r.charAt(0).toLowerCase()}${r.slice(1)}`;
+  const headLine = $derived(cp.on && cp.reason ? reasonLine(cp.reason) : stale && frame ? 'Link stale: no new data, the values are the last ones' : null);
+  const gsafe = $derived(cp.on ? cp.view('gsafe').choice : null);
+  /** On foot with the buttons on: the on-foot controls beside the vitals (FootPad). */
+  const footButtons = $derived(buttons && !replay && !!frame && !ship && !awayNow && !hero);
+  const modeButtons = $derived(cp.shows('mode_nav') || cp.shows('mode_scm'));
+  /** A readout's value row beside a button: as high as the button (44 px on touch). */
+  const valH = $derived(cp.on ? (cp.touch ? 'min-h-11' : 'min-h-8') : '');
 </script>
 
 {#snippet small(label: string, value: number | null, low: number, hue: string, quiet: boolean = false)}
@@ -162,11 +276,85 @@
   </div>
 {/snippet}
 
-{#snippet readout(label: string, text: string)}
-  <div class="min-w-0">
-    <div class="text-muted-foreground text-[11.5px]">{label}</div>
-    <div class="ck-rv mono text-[16px] font-semibold break-words">{text}</div>
+{#snippet readout(label: string, text: string, tall: boolean = false)}
+  <div class="ck-cell min-w-0">
+    <div class="ck-lab text-muted-foreground text-[11.5px]">{label}</div>
+    <!-- Beside a button (`tall`): the value sits in a row as high as the button, centred on it. -->
+    <div class={cn('ck-rv mono text-[16px] font-semibold break-words', tall && cn('flex items-center', valH))}>{text}</div>
   </div>
+{/snippet}
+
+{#snippet gReadout()}
+  <div class="ck-cell min-w-0">
+    <div class="ck-lab text-muted-foreground text-[11.5px]">G</div>
+    <div class="ck-rv mono text-[16px] font-semibold break-words">{gText}</div>
+    {#if gAbs !== null}
+      <div class="bg-muted relative mt-1 h-1.5 rounded-full" role="meter" aria-label="G-load" aria-valuemin={0} aria-valuemax={G_SCALE} aria-valuenow={Math.round(gAbs * 10) / 10} aria-valuetext="{gText} G{gPeakAt !== null ? `, peak ${gPeakText}` : ''}">
+        <div class={cn('h-full rounded-full', gAbs > 6 ? 'bg-warning' : 'bg-primary')} style="width: {(gAbs / G_SCALE) * 100}%"></div>
+        {#if gPeakAt !== null}<div class="bg-foreground absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full" style="left: calc({(gPeakAt / G_SCALE) * 100}% - 1px)" title="Peak {gPeakText} G"></div>{/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet peakReadout()}
+  {#if cp.shows('gpeak')}
+    <!-- The label over a row as high as the button: the value and Reset side by side, centred. -->
+    <div class="ck-cell min-w-0">
+      <div class="ck-lab text-muted-foreground text-[11.5px]">Peak G</div>
+      <div class={cn('flex min-w-0 items-center justify-between gap-2', valH)}>
+        <span class="ck-rv mono text-[16px] font-semibold whitespace-nowrap">{gPeakText}</span>
+        <CockpitButton control="gpeak" look="inline" label="Reset peak G" class="shrink-0">
+          {#snippet face(badge)}<span>Reset</span><span class="sr-only"> peak G</span>{@render badge()}{/snippet}
+        </CockpitButton>
+      </div>
+    </div>
+  {:else}
+    {@render readout('Peak G', gPeakText)}
+  {/if}
+{/snippet}
+
+{#snippet modeReadout()}
+  {#if cp.shows('mode_nav') || cp.shows('mode_scm')}
+    <div class="ck-cell min-w-0">
+      <div class="ck-lab text-muted-foreground text-[11.5px]" id="{uid}-mode">Mode</div>
+      <div class="grid grid-cols-2 gap-2" role="group" aria-labelledby="{uid}-mode">
+        <CockpitButton control="mode_nav" look="segment" label="NAV" pressed={isNav}>{#snippet face(badge)}<span>NAV</span>{@render badge()}{/snippet}</CockpitButton>
+        <CockpitButton control="mode_scm" look="segment" label="SCM" pressed={isScm}>{#snippet face(badge)}<span>SCM</span>{@render badge()}{/snippet}</CockpitButton>
+      </div>
+    </div>
+  {:else}
+    {@render readout('Mode', mode ?? '—')}
+  {/if}
+{/snippet}
+
+{#snippet gearReadout()}
+  {#if cp.shows('gear')}
+    <CockpitButton control="gear" look="cell" label="Gear" short="Gear" pressed={null} badge={false}>
+      {#snippet face(badge)}
+        <span class="flex items-center justify-between gap-1.5"><span class="text-muted-foreground text-[11.5px] font-semibold tracking-wider uppercase">Gear</span>{@render badge()}</span>
+        <span class="ck-cell-v mono flex min-h-5 items-center text-[15px] leading-tight font-semibold break-words">{gearText}</span>
+      {/snippet}
+    </CockpitButton>
+  {:else}
+    <div class="min-w-0" aria-busy={gearMoving || undefined}>
+      <div class="text-muted-foreground text-[11.5px]">Gear</div>
+      <div class={cn('ck-rv mono text-[16px] font-semibold break-words', gearMoving && 'decoration-primary underline decoration-dashed decoration-2 underline-offset-4')}>{gearText}</div>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet gsafeCell()}
+  {#if gsafe && cp.shows('gsafe')}
+    <!-- G-safe beside the G-load: a tap switches it on, a 0.6 s hold switches it off. -->
+    <CockpitButton control="gsafe" look="cell" label="G-safe" short="G-safe">
+      {#snippet face(badge)}
+        <span class="flex items-center justify-between gap-1.5"><span class="text-muted-foreground text-[11.5px] font-semibold tracking-wider uppercase">G-safe</span>{@render badge()}</span>
+        <!-- How to press it, only while it can be pressed (inert: the window's reason says why). -->
+        <span class="ck-cell-v text-muted-foreground flex min-h-5 items-center text-[12px] leading-tight">{cp.view('gsafe').disabled ? '' : gsafe.claim === 'on' ? 'Hold to switch off' : 'Tap to switch on'}</span>
+      {/snippet}
+    </CockpitButton>
+  {/if}
 {/snippet}
 
 {#snippet whereLine()}
@@ -196,7 +384,8 @@
   </div>
 {/snippet}
 
-<section aria-label="Cockpit" class={cn('bg-card text-card-foreground rounded-xl border', layout === 'strip' && 'ck-strip', className)}>
+<section aria-label="Cockpit" class={cn('maker-frame maker-card bg-card text-card-foreground rounded-xl border', layout === 'strip' && 'ck-strip', stale && frame && 'ck-stale', className)} data-maker-pos="center" data-stale={(stale && !!frame) || undefined}>
+  {#if cp.on}<p class="sr-only" role="status" aria-live="polite">{cp.status}</p>{/if}
   {#if awayNow}
     <!-- Away: the game closed, at the main menu or loading. -->
     <AwayCard kind={awayNow.kind} block={awayNow.block} {onstats} />
@@ -236,17 +425,18 @@
       <WarningBand items={warn} />
       <div class="ck-foot grid gap-3 @min-[860px]/tele:grid-cols-[2.2fr_1fr]">
         <div class="ck-foot-pilot grid content-start gap-3" aria-label="Pilot" role="group">
-          <div class="grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-2">
-            <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} size="xl" hue="em4" />
-            <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} size="xl" hue="em4" />
+          <div class="ck-foot-vitals grid grid-cols-1 gap-3 @min-[300px]/tele:grid-cols-2">
+            <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} size="xl" hue="em4" pos="left" />
+            <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} size="xl" hue="em4" pos="center" />
           </div>
           <div class="ck-foot-readouts grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-3">
             {@render readout('Heart rate', heartText)}
             {@render readout('Body temp', tempText)}
             {@render readout('Gravity', gravityText)}
           </div>
+          {#if footButtons}<FootPad class="ck-foot-pad" />{/if}
         </div>
-        <div class="bg-muted/40 grid content-start gap-2 rounded-lg border px-3 py-2.5">
+        <div class="maker-frame bg-muted/40 grid content-start gap-2 rounded-lg border px-3 py-2.5" data-maker-pos="right">
           <p class="text-muted-foreground max-w-prose text-[13px]">Not in a vehicle.</p>
           {#if placeLine || where || armistice || (crime !== null && crime >= 1)}<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] break-words"><span class="text-muted-foreground">Where:</span> {@render whereLine()}</p>{/if}
           {#if hunger !== null}{@render small('Food', hunger, 0.25, 'bg-em4')}{/if}
@@ -266,35 +456,52 @@
           {@render whereLine()}
         </div>
         {@render arenaLine()}
-        <WarningBand items={warn} />
-        <LampStrip lamps={ship.lamps ?? null} />
+        <WarningBand items={warn} noLamps={layout === 'strip' && Array.isArray(ship.lamps) && ship.lamps.length > 0} />
+        {#if headLine || (cp.on && Array.isArray(ship.lamps) && ship.lamps.length)}
+          <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            {#if cp.on && Array.isArray(ship.lamps) && ship.lamps.length}<span class="text-muted-foreground text-[11.5px] font-semibold tracking-wider uppercase">Cockpit lights</span>{/if}
+            {#if headLine}<span id={cp.reasonId} class="ck-why text-foreground inline-flex items-center gap-1.5 text-[13px] font-semibold">{#if cp.on && cp.reason}<Ban class="text-warning size-[1.05em] shrink-0" aria-hidden="true" />{:else}<TriangleAlert class="text-warning size-[1.05em] shrink-0" aria-hidden="true" />{/if}<span>{headLine}{#if cp.reason === 'Game actions off' && controls.kind === 'local'}<span class="sr-only"> &gt; Live telemetry</span>{/if}</span></span>{/if}
+          </div>
+        {/if}
+        <LampStrip lamps={ship.lamps ?? null} wide={layout === 'page'} />
         <QuantumStrip quantum={ship.quantum ?? null} />
       </div>
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
-        <div class="ck-flight grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight">
+        <div class="ck-flight maker-frame maker-pad grid min-w-0 content-start gap-3 rounded-lg @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight" data-maker-pos="left">
           <div>
             <div class="text-muted-foreground text-[12px]">Speed</div>
             <div class="flex flex-wrap items-baseline gap-1.5">
               <span class="ck-speed mono text-[44px] leading-none font-semibold break-words">{speedText}</span>
               <span class="text-muted-foreground text-[12px]">m/s</span>
+              {#if groundPill}<span class={cn('mono ml-auto self-center rounded-md border px-1.5 py-0.5 text-[11.5px] font-semibold tracking-wider', groundPill.cls)} aria-busy={groundPill.text === 'GEAR MOVING' || undefined}>{groundPill.text}</span>{/if}
             </div>
           </div>
-          <div class="ck-readouts grid grid-cols-2 gap-x-4 gap-y-2">
+          <div class={cn('ck-readouts grid grid-cols-2 gap-x-4 gap-y-2', cp.on && 'ck-readouts-btn')}>
             {@render readout('Vertical', vsiText)}
-            {@render readout('G', gText)}
-            {@render readout('Peak G', gPeakText)}
-            {@render readout('Heading', headingText_)}
-            {#if altText !== null}{@render readout('Altitude', altText)}{/if}
-            {@render readout('Mode', mode ?? '—')}
-            {@render readout('Gear', gearText)}
+            {@render gReadout()}
+            {@render peakReadout()}
+            {@render readout('Heading', headingText_, cp.shows('gpeak'))}
+            {#if altText !== null}{@render readout('Altitude', altText, modeButtons)}{:else if modeButtons}<div aria-hidden="true"></div>{/if}
+            {@render modeReadout()}
+            {@render gearReadout()}
+            {@render gsafeCell()}
           </div>
+          {#if tape}
+            <div class="ck-tape border-border relative h-7 overflow-hidden rounded-md border" role="img" aria-label="Heading {headingText_}">
+              {#each tape as t (t.at)}
+                <span class={cn('bg-muted-foreground absolute bottom-0 w-px', t.major ? 'h-2.5' : 'h-1.5')} style="left: {t.at}%"></span>
+                {#if t.text}<span class="mono text-muted-foreground absolute top-0.5 -translate-x-1/2 text-[11.5px] leading-none" style="left: {t.at}%">{t.text}</span>{/if}
+              {/each}
+              <span class="bg-primary absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2" aria-hidden="true"></span>
+            </div>
+          {/if}
           {#if seen.blind}<p class="text-muted-foreground max-w-prose text-[11.5px]">This seat does not get the pilot's instruments: fuel is unknown here, and so are speed, heading, vertical and G while they read 0.</p>{/if}
         </div>
 
         <div class="ck-shipgrp grid content-start gap-3 @min-[520px]/tele:order-last @min-[520px]/tele:col-span-2 @min-[860px]/tele:order-none @min-[860px]/tele:col-span-1" role="group" aria-label="Ship">
           <div class="ck-gauges grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-2">
             <BigGauge label="Hull" value={hull} text={pct(hull)} low={0.3} hue="accent-2" />
-            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" />
+            <BigGauge label="Shields" value={shield} text={shields.off ? 'Off' : pct(shield)} low={0.1} hue="primary" control="shields" />
             <BigGauge label="Hydrogen" value={hydrogen} text={fuelText(hydrogen)} low={0.15} hue="success" />
             <BigGauge label="Quantum" value={quantum} text={fuelText(quantum)} low={0.15} hue="info" />
           </div>
@@ -312,8 +519,8 @@
         </div>
 
         <div class="ck-pilot grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[200px]" role="group" aria-label="Pilot">
-          <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} hue="em4" />
-          <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} hue="em4" />
+          <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} hue="em4" pos="right" />
+          <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} hue="em4" pos="right" />
           {#if hunger !== null || thirst !== null}
             <div class="grid grid-cols-2 gap-x-3">
               {@render small('Food', hunger, 0.25, 'bg-em4')}
@@ -326,12 +533,24 @@
       {#if sys.length || powerOff !== null}
         <div class="ck-sys grid gap-3">
           {#if sys.length}
-            <ul aria-label="Systems" class="flex flex-wrap gap-1.5">
-              {#each sys as s (s.id)}
-                <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]">
-                  <span>{s.label}</span>
-                  <span class={cn('mono text-[11.5px]', s.on === true ? 'text-success' : s.on === false ? 'text-muted-foreground' : 'text-muted-foreground/60')}>{s.text ?? (s.on === null ? '—' : s.on ? 'ON' : 'OFF')}</span>
-                </li>
+            <ul aria-label="Systems" class={cn('flex flex-wrap items-center', cp.on ? 'gap-2' : 'gap-1.5')}>
+              {#each sys.filter((x) => !(cp.on && layout === 'strip' && ((x.id === 'landed' && landed !== null) || (x.id === 'gear' && cp.shows('gear'))))) as s (s.id)}
+                {@const ctl = s.id === 'lights' ? 'lights' : s.id === 'gear' ? 'gear' : null}
+                {@const word = s.text ?? (s.on === null ? '—' : s.on ? 'ON' : 'OFF')}
+                {@const wordCls = cn('mono text-[11.5px]', s.on === true ? 'text-success' : s.on === false ? 'text-muted-foreground' : 'text-muted-foreground/60')}
+                {#if ctl && cp.shows(ctl)}
+                  <li class="inline-flex">
+                    <CockpitButton control={ctl} look="pill" label={s.label} short={s.label} badge={false}>
+                      {#snippet face(badge)}<span>{s.label}</span><span class={wordCls}>{word}</span>{@render badge()}{/snippet}
+                    </CockpitButton>
+                  </li>
+                {:else}
+                  {@const moving = s.id === 'gear' && (s.text === 'DEPLOYING' || s.text === 'RETRACTING')}
+                  <li class={cn('inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]', moving && 'border-primary border-dashed')} aria-busy={moving || undefined}>
+                    <span>{s.label}</span>
+                    <span class={wordCls}>{word}</span>
+                  </li>
+                {/if}
               {/each}
               {#if cm?.decoy !== null && cm?.decoy !== undefined}
                 <li class="inline-flex items-center gap-2 rounded-full border px-2.5 py-0.5 text-[12px]"><span>Decoys</span><span class="mono text-[11.5px]">{cm.decoy}</span></li>
@@ -342,13 +561,29 @@
             </ul>
           {/if}
           {#if powerOff !== null}
-            <p class="text-[12px] break-words">
-              <span class="text-muted-foreground">Off:</span> <span class={cn(powerOff !== 'None' && 'font-medium')}>{powerOff}</span>
+            <div class="grid gap-1 text-[12px] break-words">
+              <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Off">
+                <span class="text-muted-foreground">Off:</span>
+                {#if !offKeys.length}
+                  <span>{powerOff}</span>
+                {:else}
+                  {#each offKeys as k (k)}
+                    {#if k === 'weapons' && cp.shows('weapons')}
+                      <CockpitButton control="weapons" look="pill" label="Weapons" short="Weapons" badge={false}>
+                        {#snippet face(badge)}<span class="font-medium">{POWER_LABEL[k]}</span><span class="text-muted-foreground mono text-[11.5px] tracking-wide uppercase">Turn on</span>{@render badge()}{/snippet}
+                      </CockpitButton>
+                    {:else}
+                      <span class="border-border rounded-full border px-2 py-0.5 font-medium">{POWER_LABEL[k] ?? humanName(k)}</span>
+                    {/if}
+                  {/each}
+                {/if}
+              </div>
               <span class="text-muted-foreground block text-[11.5px]">The game reports these as off. A ship without the part reads off too.</span>
-            </p>
+            </div>
           {/if}
         </div>
       {/if}
+      {#if layout === 'page'}<ShipModelCard what={modelWhat} name={shipName} />{/if}
     </div>
   {:else}
     <!-- No frame and no hero (the screen always passes one of them); kept so the block never collapses. -->
@@ -398,11 +633,11 @@
   }
 
   /*
-   * The telemetry display's strip (wide and short): four columns in a ship. `.ck-ship` gives its
+   * The telemetry display's strip (wide and short), from 1200 px wide (a 1280x360 panel too): four columns in a ship. `.ck-ship` gives its
    * three groups to the body's grid; the status block and the systems take the first and last
    * column. The gauges stay 2x2 and a little smaller, so the block fits 480 CSS px of height.
    */
-  @container tele (min-width: 1500px) {
+  @container tele (min-width: 1200px) {
     .ck-strip .ck-body {
       grid-template-columns: minmax(0, 1.25fr) minmax(13rem, 0.7fr) minmax(0, 1.45fr) minmax(0, 1.15fr);
       grid-template-rows: auto 1fr;
@@ -444,6 +679,55 @@
     }
   }
 
+  /*
+   * Flight readouts with buttons: one grid, each pair in a row shares its top and height. Every
+   * cell is its label over its value; a label is one line of the same size, so the pair's labels
+   * share a baseline; a value beside a button sits in a row as high as the button. The Gear and
+   * G-safe cells (buttons with their label inside) stretch to one height.
+   */
+  .ck-readouts-btn {
+    align-items: stretch;
+  }
+  .ck-readouts-btn .ck-cell {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    align-content: start;
+  }
+  .ck-readouts-btn .ck-lab {
+    line-height: 16px;
+    white-space: nowrap;
+  }
+
+  /* A stale link: the figures and lamps go quiet, so old values never read as live. By colour,
+     never by opacity: every word keeps 4.5:1 (muted on the card); lenses lose their tint and lit
+     edge; only the bars and the hatch fade. */
+  .ck-stale :global(:is(.mono, .gauge-value)) {
+    color: var(--muted-foreground);
+  }
+  .ck-stale :global(.lens),
+  .ck-stale :global(.lens span) {
+    color: var(--muted-foreground);
+  }
+  .ck-stale :global(.lens) {
+    background: transparent;
+    border-color: var(--border);
+  }
+  .ck-stale :global(:is([role='meter'], .lamp-hatch)) {
+    opacity: 0.55;
+    filter: grayscale(1);
+  }
+
+  /* A short window (a 1280x360 panel, a phone lying down): the on-foot controls first, above the
+     vitals, so they are on screen without scrolling; the vitals cards shorter. */
+  @media (max-height: 520px) {
+    .ck-foot-pilot :global(.ck-foot-pad) {
+      order: -1;
+    }
+    .ck-foot-vitals :global(.maker-frame) {
+      padding-block: 0.375rem;
+    }
+  }
+
   /* Very wide page: wider flight and pilot columns, the four ship gauges in one row. */
   @container tele (min-width: 1500px) {
     .ck-ship {
@@ -462,6 +746,18 @@
     }
     .ck-foot-readouts {
       grid-template-columns: minmax(0, 1fr);
+    }
+    /* The on-foot controls under the vitals, across the whole pilot block: six lenses in a row. */
+    .ck-foot-pilot :global(.ck-foot-pad) {
+      grid-column: 1 / -1;
+    }
+    .ck-foot-pilot :global(.ck-foot-pad .foot-lenses) {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    /* The strip has the height: bigger lenses and names. */
+    .ck-strip .ck-foot-pilot :global(.ck-foot-pad .ab-btn) {
+      min-height: 3.5rem;
+      font-size: 16px;
     }
   }
 </style>

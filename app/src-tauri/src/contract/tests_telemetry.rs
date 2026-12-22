@@ -1632,6 +1632,45 @@ fn the_bridge_stream_runs_with_the_screen_closed_only_while_both_switches_are_on
 }
 
 #[test]
+fn a_sync_asked_for_just_before_the_running_one_lets_go_is_still_acted_on() {
+    // The race: the running sync has taken the last request and not yet let go of the gate;
+    // the bridge is switched off then and that sync finds the gate held. Its pass must run.
+    let b = std::sync::Arc::new(MockBackend::default());
+    let host = b.telemetry_host().clone();
+    let free_port = |enabled| starorg_core::config::BridgePrefs {
+        enabled,
+        port: 0,
+        ..Default::default()
+    };
+    configure(&b, ptu(), on(false));
+    b.tele().bridge = free_port(true);
+    let other = std::sync::Arc::clone(&b);
+    let (seen_tx, seen_rx) = mpsc::channel();
+    let held = host.clone();
+    host.on_sync_release(move || {
+        let streamed = held.target();
+        other.tele().bridge = free_port(false);
+        let late = std::sync::Arc::clone(&other);
+        // Another thread, as a real caller: it must return at once, not wait for the gate.
+        let r = std::thread::spawn(move || late.telemetry_bridge_sync())
+            .join()
+            .unwrap();
+        let _ = seen_tx.send((streamed, r.is_ok()));
+    });
+    b.telemetry_bridge_sync().unwrap();
+    assert_eq!(
+        seen_rx.recv_timeout(Duration::from_secs(5)),
+        Ok((Some(ptu()), true)),
+        "the first pass started the stream; the late sync ran in the window and returned"
+    );
+    assert!(
+        host.target().is_none() && host.background().is_none(),
+        "the late request (bridge off) was acted on"
+    );
+    assert_eq!(b.telemetry_bridge_status().unwrap().listening_port, None);
+}
+
+#[test]
 fn without_the_bridge_closing_the_screen_stops_the_stream_and_the_hub_still_hears_it() {
     let b = MockBackend::default();
     let host = b.telemetry_host().clone();
@@ -2133,6 +2172,31 @@ fn a_typed_passphrase_is_memory_only_checked_and_forgotten_on_stop() {
 }
 
 #[test]
+fn a_typed_passphrase_stays_with_a_stream_kept_for_the_bridge_and_goes_when_it_stops() {
+    let b = MockBackend::default();
+    let host = b.telemetry_host().clone();
+    let k = crate::telemetry::TelemetryHost::channel_key(&ptu());
+    configure(&b, ptu(), on(false));
+    b.tele_set_bridge(bridge(true));
+    let (s, _rx) = sink();
+    b.telemetry_start(ptu(), s).unwrap();
+    b.telemetry_passphrase(TelemetryPassphraseRequest {
+        value: Some("ok-secret".into()),
+    })
+    .unwrap();
+    // The screen closes; the stream goes on for the bridge and still needs the passphrase for
+    // its next reconnect.
+    b.telemetry_stop().unwrap();
+    assert_eq!(host.target(), Some(ptu()));
+    assert!(!host.attached());
+    assert!(host.dial().has_typed(&k), "kept with the stream");
+    // The bridge off: the stream stops, and the passphrase goes with it.
+    b.tele_set_bridge(bridge(false));
+    assert!(host.target().is_none());
+    assert!(!host.dial().has_typed(&k));
+}
+
+#[test]
 fn remember_passphrase_is_opt_in_kept_in_the_store_and_forgotten_with_the_switch() {
     let b = MockBackend::default();
     configure(&b, ptu(), on(false));
@@ -2458,11 +2522,8 @@ fn stop_is_for_every_window_and_each_change_is_announced() {
     assert_eq!(r["streaming"], Value::Null);
     let d = invoke(&display, "telemetry_status", json!({}));
     assert_eq!(d["streaming"], Value::Null, "stopped for the display too");
-    invoke(
-        &display,
-        "telemetry_record",
-        json!({ "req": { "on": true } }),
-    );
+    // Recording is the main window's (the display may not call it: display.rs `guard`).
+    invoke(&main, "telemetry_record", json!({ "req": { "on": true } }));
     invoke(&display, "telemetry_release", json!({}));
     invoke(
         &main,
@@ -2478,7 +2539,7 @@ fn stop_is_for_every_window_and_each_change_is_announced() {
             "main",
             "telemetry-display",
             "main",
-            "telemetry-display",
+            "main",
             "telemetry-display",
             "main"
         ],
@@ -2634,6 +2695,98 @@ fn the_display_window_destroyed_releases_its_hold() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+#[test]
+fn the_display_mode_switches_the_open_window_and_tells_both() {
+    use tauri::Listener;
+    let (app, main, _display, _seen) = two_windows(on_ptu());
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let log = told.clone();
+    app.listen_any(crate::display::DISPLAY_EVENT, move |e| {
+        log.lock()
+            .unwrap()
+            .push(serde_json::from_str(e.payload()).unwrap());
+    });
+    // Fullscreen never reopens (only a frame change does, under Wayland): the same on any session.
+    let st = invoke(
+        &main,
+        "telemetry_display_mode",
+        json!({ "req": { "mode": "fullscreen" } }),
+    );
+    assert_eq!(st, json!({ "open": true, "mode": "fullscreen" }));
+    // (The mock runtime keeps no fullscreen state: the reply and the event are what is checked.)
+    assert_eq!(
+        told.lock().unwrap().last(),
+        Some(&json!({ "open": true, "mode": "fullscreen" }))
+    );
+    // With the saved state (a reopen's size), the same reply.
+    let st = invoke(
+        &main,
+        "telemetry_display_mode",
+        json!({ "req": { "mode": "fullscreen", "saved": { "width": 2560.0, "height": 720.0, "x": null, "y": null, "fullscreen": false, "monitor": null, "frame": "borderless" } } }),
+    );
+    assert_eq!(st["open"], json!(true));
+}
+
+/// The frame changes over IPC's backend: live (`set_decorations`) off Wayland, by reopening the
+/// window under Wayland, and a close by hand ends the reopen. The mock window is borderless
+/// (`is_decorated` false) and never really closes (its run loop is not running).
+#[test]
+fn the_display_frame_changes_live_or_by_reopening() {
+    use crate::display::{
+        DisplayFrame, DisplayMode, DisplayOpenRequest, reopen_phase, set_mode_on,
+    };
+    use tauri::{Listener, Manager};
+    let (app, _main, _display, _seen) = two_windows(on_ptu());
+    let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let log = told.clone();
+    app.listen_any(crate::display::DISPLAY_EVENT, move |e| {
+        log.lock()
+            .unwrap()
+            .push(serde_json::from_str(e.payload()).unwrap());
+    });
+    let h = app.app_handle();
+    let saved = DisplayOpenRequest {
+        width: Some(2560.0),
+        height: Some(720.0),
+        frame: Some(DisplayFrame::Borderless),
+        ..DisplayOpenRequest::default()
+    };
+    // Not Wayland: live, the new mode returned and told to both windows; no reopen.
+    let st = set_mode_on(h, DisplayMode::Windowed, &saved, false);
+    assert_eq!(
+        serde_json::to_value(st).unwrap(),
+        json!({ "open": true, "mode": "windowed" })
+    );
+    assert_eq!(
+        told.lock().unwrap().last(),
+        Some(&json!({ "open": true, "mode": "windowed" }))
+    );
+    assert_eq!(reopen_phase(h), "idle");
+    // Wayland: the window closes to open again windowed (the new open tells the windows).
+    told.lock().unwrap().clear();
+    let st = set_mode_on(h, DisplayMode::Windowed, &saved, true);
+    assert_eq!(
+        serde_json::to_value(st).unwrap(),
+        json!({ "open": true, "mode": "windowed" })
+    );
+    assert_eq!(reopen_phase(h), "closing");
+    assert!(
+        told.lock().unwrap().is_empty(),
+        "no event until the new window opens"
+    );
+    // The same frame: nothing to reopen.
+    let st = set_mode_on(h, DisplayMode::Borderless, &saved, true);
+    assert_eq!(
+        serde_json::to_value(st).unwrap(),
+        json!({ "open": true, "mode": "borderless" })
+    );
+    // Close by hand while it reopens: the reopen is dropped.
+    let _ = set_mode_on(h, DisplayMode::Windowed, &saved, true);
+    assert_eq!(reopen_phase(h), "closing");
+    let _ = crate::display::close(h);
+    assert_eq!(reopen_phase(h), "idle");
 }
 
 /// The sound library: imports are checked copies, read back by id only; deleting one makes

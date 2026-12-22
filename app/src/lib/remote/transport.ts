@@ -15,11 +15,19 @@
  * - `onTelemetry` reads `GET /api/events` as a stream (fetch, so the request can be signed)
  *   and reconnects after a drop, after 1, 2, 5, then every 10 s (`reconnectDelay`); `onLink`
  *   hears when the stream is up and when it dropped, for the page's reconnect banner.
+ * - `onTelemetryStatus` fires while the stream is up: 1 s after it comes up, then every
+ *   [`STATUS_POLL_MS`], so the page reads the status again (`lan_note`, set by the PC just
+ *   after the stream opened or later) and the PC sees the page is still there (it drops a
+ *   stream whose page sent nothing for 90 s, `STREAM_IDLE` in app/src-tauri/src/lan.rs).
  * - No jobs, no relay, no other window, no alert-settings or LAN events: those subscriptions
- *   never fire.
+ *   never fire. Alerts that come with an event also go to `onAlerts` (the page's banner).
+ * - Game actions (stage 5) are not `call`able: `call('telemetry_trigger')` is refused here like
+ *   every unserved command. Only the Actions page presses, through `actions` (`me`, `list`,
+ *   `press`), and the PC answers those only for a device it allows to press.
  */
 import type { Transport } from '../contract/client';
-import type { TelemetryEvent } from '../contract/telemetry';
+import type { TelemetryAlert, TelemetryEvent } from '../contract/telemetry';
+import { parseReady, type PressResult, type RemoteActionList, type RemoteActionsApi, type RemotePressAnswer } from './actions.ts';
 import type { AppError, ErrorCode } from '../contract/types';
 import { unhex, utf8 } from './hmac.ts';
 import { authorization, newNonce, openMac, sessionKey, type Paired } from './protocol.ts';
@@ -39,6 +47,14 @@ export const REMOTE_SERVED = [
 ] as const;
 
 const NOT_HERE = 'Not available on a paired device.';
+
+/** While the event stream is up, the page reads the status this often (see the header). */
+export const STATUS_POLL_MS = 5000;
+/** The first read after the stream came up: the PC sets `lan_note` just after it opened. */
+export const STATUS_FIRST_MS = 1000;
+
+/** The event the status poll fires: not another window's (`windowLabel`), so the store reads. */
+const FROM_PC = { from: 'pc' } as const;
 
 /** The shape of the client's `ContractError` (`code`, `message`, `detail`), without a runtime
  *  import of the client, so node tests can load this file. */
@@ -79,15 +95,36 @@ export interface RemoteOptions {
   onUnpaired: () => void;
   /** The event stream is up (`true`) or dropped and waiting to try again (`false`). */
   onLink?: (up: boolean) => void;
+  /** Alerts that came with an event (the page's banner; never a sound by itself). */
+  onAlerts?: (alerts: TelemetryAlert[]) => void;
   fetch?: typeof fetch;
 }
 
-export function createRemoteTransport(o: RemoteOptions): Transport {
+/** The PC's transport, with the Actions page's own three requests. */
+export type RemoteTransport = Transport & { actions: RemoteActionsApi };
+
+export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
   const f = o.fetch ?? globalThis.fetch.bind(globalThis);
   const kd = unhex(o.paired.key) as Uint8Array;
   let session: { sid: string; ks: Uint8Array; n: number } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   let gone = false;
+
+  // The status poll while the event stream is up.
+  const statusListeners = new Set<(e: { from: string }) => void>();
+  let pollFirst: ReturnType<typeof setTimeout> | null = null;
+  let pollEvery: ReturnType<typeof setInterval> | null = null;
+  const fireStatus = () => {
+    for (const cb of statusListeners) cb(FROM_PC);
+  };
+  function polling(up: boolean) {
+    if (pollFirst) clearTimeout(pollFirst);
+    if (pollEvery) clearInterval(pollEvery);
+    pollFirst = pollEvery = null;
+    if (!up) return;
+    pollFirst = setTimeout(fireStatus, STATUS_FIRST_MS);
+    pollEvery = setInterval(fireStatus, STATUS_POLL_MS);
+  }
 
   /** `false` only when the PC answers `/api/session` itself with `401`. */
   async function open(): Promise<boolean> {
@@ -138,8 +175,47 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
     return p;
   }
 
+  async function errorOf(r: Response): Promise<{ error?: string; reason?: string }> {
+    try {
+      return (await r.json()) as { error?: string; reason?: string };
+    } catch {
+      return {};
+    }
+  }
+
+  const actions: RemoteActionsApi = {
+    async me() {
+      const r = await signed('POST', '/api/me', '{}');
+      if (!r.ok) throw new RemoteError('internal', 'The PC could not answer this.');
+      const v = (await r.json()) as { name?: unknown; actions?: unknown };
+      return { name: typeof v.name === 'string' ? v.name : '', actions: parseReady(v.actions) };
+    },
+    async list() {
+      const r = await signed('POST', '/api/c/telemetry_actions', '{}');
+      if (r.status === 403) return null;
+      if (!r.ok) throw new RemoteError('internal', "The PC could not read the game's actions.");
+      const v = (await r.json()) as Partial<RemoteActionList>;
+      return { actions: Array.isArray(v.actions) ? v.actions : [], pc_only: Array.isArray(v.pc_only) ? v.pc_only : [] };
+    },
+    async press(action): Promise<PressResult> {
+      try {
+        const r = await signed('POST', '/api/c/telemetry_trigger', JSON.stringify({ action }));
+        if (r.ok) return { kind: 'answer', answer: (await r.json()) as RemotePressAnswer };
+        const e = await errorOf(r);
+        if (r.status === 403 && e.error === 'actions_off') return { kind: 'off', reason: parseReady(e.reason) };
+        if (r.status === 403 && e.error === 'pc_only') return { kind: 'pc_only' };
+        if (r.status === 429 && (e.error === 'rate_limited' || e.error === 'in_flight')) return { kind: 'limited', inFlight: e.error === 'in_flight' };
+        return { kind: 'failed' };
+      } catch {
+        // No answer, or one that is not JSON.
+        return { kind: 'failed' };
+      }
+    },
+  };
+
   return {
     kind: 'remote',
+    actions,
     async call(cmd, args) {
       if (!(REMOTE_SERVED as readonly string[]).includes(cmd)) {
         throw new RemoteError('not-implemented', NOT_HERE);
@@ -164,6 +240,7 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
             if (!r.ok || !r.body) throw new Error(String(r.status));
             attempt = 0;
             o.onLink?.(true);
+            polling(true);
             const reader = r.body.getReader();
             const dec = new TextDecoder();
             let buf = '';
@@ -176,7 +253,9 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
               for (const e of p.events) {
                 if (e.event !== 'telemetry') continue;
                 try {
-                  cb(JSON.parse(e.data) as TelemetryEvent);
+                  const ev = JSON.parse(e.data) as TelemetryEvent;
+                  if (o.onAlerts && Array.isArray(ev.alerts) && ev.alerts.length) o.onAlerts(ev.alerts);
+                  cb(ev);
                 } catch {
                   /* one bad event: the next one comes */
                 }
@@ -185,6 +264,7 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
           } catch {
             /* dropped: try again below */
           }
+          polling(false);
           if (stopped || gone) break;
           o.onLink?.(false);
           await new Promise((res) => setTimeout(res, reconnectDelay(attempt++)));
@@ -193,11 +273,15 @@ export function createRemoteTransport(o: RemoteOptions): Transport {
       void loop();
       return () => {
         stopped = true;
+        polling(false);
         ctl?.abort();
       };
     },
-    async onTelemetryStatus() {
-      return () => {};
+    async onTelemetryStatus(cb) {
+      statusListeners.add(cb);
+      return () => {
+        statusListeners.delete(cb);
+      };
     },
     async onTelemetryDisplay() {
       return () => {};

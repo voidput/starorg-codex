@@ -6,6 +6,8 @@
  */
 import { call } from './client';
 import type { ChannelRef, TokenStoreKind } from './types';
+import type { DisplayFrame, DisplayMode } from '../display';
+export type { DisplayFrame, DisplayMode };
 
 /** Event name of `TelemetryEvent`. */
 export const TELEMETRY_EVENT = 'telemetry';
@@ -40,11 +42,39 @@ export interface DisplayOpenRequest {
   y: number | null;
   fullscreen: boolean;
   monitor: string | null;
+  /** Its frame (display.rs `frame_for` decides when null: saved size borderless, nothing windowed). */
+  frame?: DisplayFrame | null;
 }
 
-/** Whether the telemetry display window is open (also the `telemetry-display` event's payload). */
+/** `telemetry_display_mode`: the mode wanted, and the display's saved state (a reopen while fullscreen opens at that size). */
+export interface DisplayModeRequest {
+  mode: DisplayMode;
+  saved: DisplayOpenRequest;
+}
+
+/** One monitor (display.rs `DisplayMonitor`): rectangle in physical px, its scale factor. */
+export interface DisplayMonitor {
+  /** On Linux the model, not the connector; null when it has none. */
+  name: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  primary: boolean;
+}
+
+/** `telemetry_display_monitors` (display.rs `DisplayMonitors`): `can_place` false under Wayland, where the desktop places windows. */
+export interface DisplayMonitors {
+  monitors: DisplayMonitor[];
+  can_place: boolean;
+}
+
+/** Whether the telemetry display window is open (also the `telemetry-display` event's payload), and its mode while open. */
 export interface DisplayStatus {
   open: boolean;
+  /** Null while closed. */
+  mode: DisplayMode | null;
 }
 
 export interface TelemetrySettings {
@@ -1059,6 +1089,12 @@ export interface TelemetryEvent {
   gamelog: GameLogView | null;
   /** The debounced game context of a live stream, on its frames and status changes; null in a replay. */
   context: TelemetryContext | null;
+  /**
+   * LAN view's projection only (app/src-tauri/src/lan/project.rs), never in the window's events:
+   * the ship maker theme as the PC applies it. null: the setting is Default; `none`: Auto with
+   * no ship now; else the maker id of the ship, or `other` (docs/plans/specs/maker-theme.md).
+   */
+  maker?: string | null;
 }
 
 /** What the player is doing (held 1.5 s before it changes, going offline 5 s). */
@@ -1377,9 +1413,11 @@ export interface TelemetryCommandMap {
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
   telemetry_release: [Record<string, never>, TelemetryStatus];
-  telemetry_display_open: [{ req: DisplayOpenRequest }, DisplayStatus];
+  telemetry_display_open: [{ req: DisplayOpenRequest; focus?: boolean }, DisplayStatus];
   telemetry_display_close: [Record<string, never>, DisplayStatus];
   telemetry_display_status: [Record<string, never>, DisplayStatus];
+  telemetry_display_mode: [{ req: DisplayModeRequest }, DisplayStatus];
+  telemetry_display_monitors: [Record<string, never>, DisplayMonitors];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -1426,6 +1464,8 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_display_open',
   'telemetry_display_close',
   'telemetry_display_status',
+  'telemetry_display_mode',
+  'telemetry_display_monitors',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -1440,10 +1480,17 @@ export const telemetryApi = {
   stop: () => call('telemetry_stop', none),
   /** This window's view closed: the stream stops only if no other window (the telemetry display) still holds it. */
   release: () => call('telemetry_release', none),
-  /** Open the telemetry display window (or bring it to the front) at its last size and place. */
-  displayOpen: (req: DisplayOpenRequest) => call('telemetry_display_open', { req }),
+  /**
+   * Open the telemetry display window (or bring it to the front) at its last size and place.
+   * `focus` false: opened without taking the focus (the open when the game starts; an open one is left as it is).
+   */
+  displayOpen: (req: DisplayOpenRequest, focus?: boolean) => call('telemetry_display_open', focus === undefined ? { req } : { req, focus }),
   displayClose: () => call('telemetry_display_close', none),
   displayStatus: () => call('telemetry_display_status', none),
+  /** Windowed, borderless or fullscreen for the open display (closed: nothing; display.rs `set_mode`). */
+  displayMode: (req: DisplayModeRequest) => call('telemetry_display_mode', { req }),
+  /** The monitors there are now, and whether the app may place the window (not under Wayland). */
+  displayMonitors: () => call('telemetry_display_monitors', none),
   actions: () => call('telemetry_actions', none),
   trigger: (req: TelemetryTriggerRequest) => call('telemetry_trigger', { req }),
   /** The graphs' history since the last answer (`epoch`/`since_ms` of it; null for all). */

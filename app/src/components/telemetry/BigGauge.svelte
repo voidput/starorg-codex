@@ -5,8 +5,16 @@
    * the fuels are told apart at a glance; under the threshold it says so with a "LOW" tag and
    * a red outline, never by colour alone and never by swapping the bar's hue. On a tall page
    * (portrait window, the screen's `tele` container under 860px) the number and bar are larger.
+   * With the ship maker theme on, its frame is the maker's (`maker-frame`, `pos`); the LOW
+   * outline stays red.
+   * `control` (the Shields gauge): with the cockpit's buttons on, the gauge presses that switch
+   * (CockpitButton.svelte over it: an accent outline and a corner badge with the switch word;
+   * Shields: a tap switches on, a 0.6 s hold switches off). The meter stays outside the button.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import CockpitButton from '@/components/telemetry/controls/CockpitButton.svelte';
+  import type { CockpitControl } from '@/lib/cockpit/cockpitControls';
+  import { cockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { barWidth, isLow } from '@/lib/telemetry';
   import { cn } from '@/lib/utils';
 
@@ -19,6 +27,8 @@
     low,
     size = 'lg',
     hue = 'primary',
+    pos = 'center',
+    control = null,
   }: {
     label: string;
     /** 0..1, null when the build does not send it. */
@@ -30,15 +40,23 @@
     size?: 'lg' | 'xl';
     /** The bar's fixed colour (a token of app.css). */
     hue?: Hue;
+    /** Where it sits in the cockpit, for the ship maker frame (styles/maker-borders.css). */
+    pos?: 'left' | 'center' | 'right';
+    /** The switch this gauge presses while the cockpit's buttons are on; null: none. */
+    control?: CockpitControl | null;
   } = $props();
+
+  const cp = cockpitPress();
+  const pressable = $derived(!!control && !!cp?.shows(control));
 
   const bar: Record<Hue, string> = { primary: 'bg-primary', em4: 'bg-em4', 'accent-2': 'bg-accent-2', success: 'bg-success', info: 'bg-info' };
   const isLowNow = $derived(isLow(value, low));
   const now = $derived(value === null ? undefined : Math.round(value * 100));
 </script>
 
-<div class={cn('grid min-w-0 gap-1.5 rounded-lg border px-3 py-2.5', isLowNow ? 'border-destructive' : 'border-border')}>
-  <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+<div class={cn('maker-frame @container/gauge grid min-w-0 gap-1.5 rounded-lg border px-3 py-2.5', isLowNow ? 'border-destructive' : 'border-border', pressable && 'relative')} data-maker-pos={pos} data-low={isLowNow || undefined}>
+  <!-- One header height in every card (a pressable one's badge, a LOW tag), so cards in a row line up. -->
+  <div class={cn('flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1', pressable && 'pr-32 @max-[15rem]/gauge:pr-16')}>
     <span class="text-muted-foreground text-[12px] font-medium">{label}</span>
     {#if isLowNow}
       <span class="gauge-low border-destructive/50 text-destructive inline-flex items-center gap-1 rounded-full border px-1.5 text-[10.5px] font-semibold tracking-wide">
@@ -50,6 +68,7 @@
   <div class="gauge-bar bg-muted h-2.5 overflow-hidden rounded-full" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now} aria-valuetext={isLowNow ? `${text}, low` : text}>
     <div class={cn('h-full rounded-full transition-[width] duration-100', bar[hue])} style="width: {barWidth(value)}"></div>
   </div>
+  {#if pressable && control}<CockpitButton {control} look="overlay" label="{label} switch" />{/if}
 </div>
 
 <style>

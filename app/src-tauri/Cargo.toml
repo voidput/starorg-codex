@@ -53,6 +53,9 @@ starorg-bridge.workspace = true
 # `lan` below). Only this crate may depend on it: the CLI and the MCP server never link it
 # (ci.yml cli-deps).
 starorg-lan.workspace = true
+# The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
+# Only with the `lan` feature below (and in tests); never in a shipped build.
+qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }
 # The `starorg-codex://relay/join` link (docs/plans/specs/telemetry-relay.md, src/deeplink.rs):
 # single-instance first, so a link opened while the app runs reaches the open window, and its
 # `deep-link` feature hands such a link to the deep-link plugin. Both are used from Rust only
@@ -126,12 +129,20 @@ relay = []
 # builds (crate::lan::LAN_AVAILABLE is false): no socket is opened, no device file or keyring
 # entry is read, and the window shows no LAN control. The code and its tests build and run
 # either way (tests use a loopback-only server through starorg-lan's `test-loopback`).
-lan = []
+lan = ["dep:qrcode"]
+# Stream overlay for OBS (src/overlay.rs, docs/plans/specs/obs-overlay.md). Off in default and
+# release builds (crate::overlay::OVERLAY_AVAILABLE is false): no socket is opened, no overlay
+# setting is read for a server, and the window shows the card as coming in a later release.
+# The code and its tests build and run either way (tests build hosts with availability set).
+# Bring it in a release by adding `overlay` to `default` above (stage 6 of the spec).
+overlay = []
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
 # A loopback-only LAN server for the LAN view tests; never in a shipped build.
 starorg-lan = { workspace = true, features = ["test-loopback"] }
+# The pairing QR code's tests in every build (the `lan` feature's dependency above).
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 # A local StarOrg Tools stand-in on 127.0.0.1 for the sync tests; never the real servers.
 starorg-net = { workspace = true, features = ["mock-server"] }
 # The apply-flow tests run on elevated Windows CI runners through this override

@@ -23,6 +23,7 @@
     ch,
     root,
     blocked = null,
+    queued = false,
     devOn = false,
     onaction,
     onpreview,
@@ -32,6 +33,8 @@
     ch: ChannelSummary;
     root: string;
     blocked?: string | null;
+    /** "Apply when game closes" is queued for this channel. */
+    queued?: boolean;
     devOn?: boolean;
     onaction: (a: BoxAction) => void;
     onpreview: () => void;
@@ -40,7 +43,7 @@
   } = $props();
 
   const s = $derived(statusView(ch.status, ch.set_up));
-  const boxes = $derived(homeBoxes(ch));
+  const boxes = $derived(homeBoxes(ch, queued));
   const badge = $derived(appliedBadge(ch));
   const fullBuild = (b: ChannelSummary['build']) => [b.branch, b.version, b.change].filter((x) => x != null).join(' · ');
 
