@@ -196,6 +196,8 @@ fn alert(rule: &str, text: &str) -> Alert {
         value: Some(0.2),
         at_ms: 1_700_000_000_123,
         test: false,
+        plan: None,
+        sound_only: false,
     }
 }
 
@@ -297,7 +299,7 @@ fn missions_serves_only_the_server_health_and_only_with_missions_on() {
             target: Some(target.clone()),
             settings: crate::contract::telemetry::TelemetrySettings {
                 enabled: true,
-                port: 50051,
+                port: 2942,
                 triggers: false,
                 record: false,
                 gamelog: true,
@@ -733,7 +735,7 @@ fn the_server_follows_the_switches_and_stops_for_good_at_quit() {
         }),
         settings: crate::contract::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: false,
             record: false,
             gamelog: false,
@@ -904,7 +906,7 @@ fn a_hand_edited_port_settings_would_refuse_shows_as_failed() {
         }),
         settings: crate::contract::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: false,
             record: false,
             gamelog: false,
@@ -915,7 +917,7 @@ fn a_hand_edited_port_settings_would_refuse_shows_as_failed() {
         replace_other: false,
     })
     .unwrap();
-    for (port, says) in [(80, "1024"), (50051, "Live telemetry gives the game")] {
+    for (port, says) in [(80, "1024"), (2942, "Live telemetry gives the game")] {
         b.tele_set_bridge(starorg_core::config::BridgePrefs {
             enabled: true,
             port,
@@ -938,7 +940,7 @@ fn a_hand_edited_port_settings_would_refuse_shows_as_failed() {
     b.tele_set_bridge(starorg_core::config::BridgePrefs::default());
     assert_eq!(bridge.status().error, None);
     assert_eq!(
-        crate::contract::telemetry::bridge_port_problem(8765, 50051),
+        crate::contract::telemetry::bridge_port_problem(8765, 2942),
         None
     );
 }
@@ -1036,7 +1038,7 @@ fn keys(s: &Served, game_actions: bool, allow: bool, approved: &[&str]) -> u16 {
         }),
         settings: crate::contract::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: game_actions,
             record: false,
             gamelog: false,
@@ -1381,4 +1383,59 @@ fn trigger_activity_line_names_only_a_valid_action() {
         trigger_line(Some("Bad Name <x>"), Some(5), "BAD_REQUEST", 400),
         "Telemetry bridge: key press ? (hold 5 ms): BAD_REQUEST (400)"
     );
+}
+
+#[test]
+fn root_page_is_static_and_lists_routes() {
+    let s = Served::new();
+    let a = get(s.port, "/");
+    assert_eq!(a.status, 200);
+    assert_eq!(
+        a.header("content-type").as_deref(),
+        Some("text/html; charset=utf-8")
+    );
+    assert_eq!(
+        a.header("content-security-policy").as_deref(),
+        Some(starorg_bridge::HTML_CSP)
+    );
+    assert_eq!(a.header("x-frame-options").as_deref(), Some("DENY"));
+    assert_eq!(a.body, ROOT_PAGE);
+    for bad in [
+        "<script", "<style", "style=", "<img", "<iframe", "<form", "<link",
+    ] {
+        assert!(!ROOT_PAGE.contains(bad), "{bad}");
+    }
+    // No inline event handler (onclick=, onload=, ...).
+    assert!(
+        !ROOT_PAGE
+            .split_whitespace()
+            .any(|w| w.starts_with("on") && w.contains('=')),
+        "an inline handler"
+    );
+    // Every route the router serves is named on the page (and nothing about the port).
+    let weak: BackendRef = Arc::downgrade(&s.b) as _;
+    let ctx = Arc::new(Ctx::new(s.hub(), weak));
+    let listed = routes(&ctx).routes();
+    assert!(listed.len() > 10);
+    for (method, path) in &listed {
+        if path == "/" {
+            continue;
+        }
+        assert!(
+            ROOT_PAGE.contains(path.as_str()),
+            "{method} {path} missing from the page"
+        );
+    }
+    assert!(!ROOT_PAGE.contains(&s.port.to_string()));
+    // No data: the same bytes after a frame with personal values arrives.
+    s.hub().push_frame(&secret_frame());
+    assert_eq!(get(s.port, "/").body, ROOT_PAGE);
+    // A query string changes nothing; other methods and other files are not served.
+    assert_eq!(get(s.port, "/?x=1").status, 200);
+    assert_eq!(request(s.port, "POST", "/", "").status, 405);
+    assert_eq!(get(s.port, "/favicon.ico").status, 404);
+    assert_eq!(get(s.port, "/index.html").status, 404);
+    // A cross-site page cannot load it.
+    let x = request(s.port, "GET", "/", "Sec-Fetch-Site: cross-site\r\n");
+    assert_eq!(x.status, 403);
 }

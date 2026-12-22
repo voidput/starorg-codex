@@ -5,6 +5,7 @@
 
 use super::types::*;
 use starorg_core::blueprints::finder::{self, Kind};
+use starorg_core::first_seen::{self, FirstSeen};
 
 pub fn kind(k: Kind) -> BlueprintKind {
     match k {
@@ -34,8 +35,27 @@ fn earn(e: finder::Earn<u32>) -> BlueprintEarn {
     }
 }
 
-fn mission(m: finder::Mission) -> BlueprintMission {
+/// A core [`first_seen::AddedIn`] in contract form.
+pub fn added(a: first_seen::AddedIn) -> AddedIn {
+    AddedIn {
+        version: a.version,
+        build: a.build,
+        at_or_before: a.at_or_before,
+        live: a.live,
+        ptu_only: a.ptu_only,
+        removed: a.removed,
+        earlier: a.earlier,
+        origin: match a.origin {
+            first_seen::Origin::Index => AddedOrigin::Index,
+            first_seen::Origin::Local => AddedOrigin::Local,
+        },
+    }
+}
+
+fn mission(m: finder::Mission, fs: &FirstSeen) -> BlueprintMission {
+    let ids = m.contract_ids.0.iter().map(String::as_str);
     BlueprintMission {
+        added: fs.earliest(first_seen::Kind::Contracts, ids).map(added),
         title: m.title,
         record: m.record,
         generator: m.generator,
@@ -45,6 +65,16 @@ fn mission(m: finder::Mission) -> BlueprintMission {
         kinds: m.kinds,
         requires: m.requires,
         contracts: m.contracts,
+        rep_changes: m
+            .rep_changes
+            .into_iter()
+            .map(|r| BlueprintRepChange {
+                faction: r.faction,
+                name: r.name,
+                amount: r.amount,
+                affinity: r.affinity,
+            })
+            .collect(),
     }
 }
 
@@ -59,7 +89,8 @@ fn owner(o: finder::Owner) -> BlueprintOwner {
     }
 }
 
-pub fn contract(f: finder::Finder) -> BlueprintFinder {
+/// The finder in contract form, each blueprint and mission with when it was added (`fs`).
+pub fn contract(f: finder::Finder, fs: &FirstSeen) -> BlueprintFinder {
     BlueprintFinder {
         channels: f
             .channels
@@ -86,6 +117,13 @@ pub fn contract(f: finder::Finder) -> BlueprintFinder {
             .rows
             .into_iter()
             .map(|r| BlueprintRow {
+                // Name rows match no single blueprint.
+                added: r
+                    .record
+                    .is_some()
+                    .then(|| fs.added(first_seen::Kind::Blueprints, &r.key))
+                    .flatten()
+                    .map(added),
                 key: r.key,
                 name: r.name,
                 record: r.record,
@@ -104,7 +142,8 @@ pub fn contract(f: finder::Finder) -> BlueprintFinder {
                 earn_read: r.earn_read,
             })
             .collect(),
-        missions: f.missions.into_iter().map(mission).collect(),
+        missions: f.missions.into_iter().map(|m| mission(m, fs)).collect(),
+        added_refreshing: false,
     }
 }
 

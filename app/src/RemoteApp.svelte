@@ -1,0 +1,342 @@
+<script lang="ts">
+  /**
+   * LAN view's paired page (docs/plans/specs/telemetry-lan-view.md): the telemetry display's
+   * pages on the player's own phone or tablet, read from the PC over the home network.
+   *
+   * - Not paired: the pairing screen (RemotePair.svelte). Paired: the display's pages
+   *   (DisplayShell.svelte) through the remote transport (lib/remote/transport.ts), which
+   *   calls only the read-only views the PC serves.
+   * - No Start, no window controls, no settings, no toast here (`quietAlerts`). Alerts show as
+   *   banners (RemoteAlerts.svelte), visual only until the player taps "Sound on this device".
+   * - Actions (stage 5, ActionsPad.svelte, shared with the PC's display window; `remotePad`): a tab only while the PC allows this device to
+   *   press (`/api/me`, asked every 4 s); the PC's switch, its "Allow game actions" and a
+   *   running game decide, and the page shows why a press cannot go through.
+   * - Quick bar (QuickBar.svelte) pinned under the pages while the PC allows this device to
+   *   press: this device's own bar (its own storage), dangerous actions inert ("On the PC only").
+   * - Cockpit buttons (stage 1.5): the Cockpit page's lamps, gauges and pills press while the PC
+   *   allows this device to press (its own "Allow actions", not the PC's "Cockpit buttons"); a
+   *   tap is always a tap here (no hold is sent), dangerous lamps read "On the PC only", and a
+   *   lost connection makes the cockpit read as stale (nothing presses).
+   * - "This device" (RemoteDevice.svelte): its name on the PC, the PC's address, "Sound on this
+   *   device" (there at any time, not only while a banner shows), and "Forget this device",
+   *   which deletes the key this browser keeps; removing the device on the PC ends it there,
+   *   and the page says so ("Removed on the PC") with a way back to pairing.
+   * - The PC dropped away: a banner says the page is trying again and the bar's link badge
+   *   reads "Reconnecting", so the last frame is not taken for live data.
+   * - Demo (`?backend=mock` only): `&link=lost` shows the banner, `&link=removed` the removed
+   *   screen, `&pair=refused&reason=<reason>&via=qr|code` a pairing refusal's sentence,
+   *   `&note=no_line|start_failed` the PC's reason for not streaming (lib/contract/mock.ts);
+   *   `&actions=ready|game_actions_off|not_running` a device allowed to press (none: not
+   *   allowed), `&view=actions|device` opens that view, `&alerts=1` shows alert banners.
+   */
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
+  import ActionsPad from '@/components/telemetry/display/ActionsPad.svelte';
+  import RemoteAlerts from '@/components/remote/RemoteAlerts.svelte';
+  import RemoteBar from '@/components/remote/RemoteBar.svelte';
+  import RemoteDevice from '@/components/remote/RemoteDevice.svelte';
+  import RemotePair from '@/components/remote/RemotePair.svelte';
+  import { setTransport } from '@/lib/contract/client';
+  import { telemetryApi, type TelemetryAlert } from '@/lib/contract/telemetry';
+  import { DISPLAY_PAGES, DISPLAY_PAGE_KEY, parsePage, type DisplayPage } from '@/lib/display';
+  import { remotePad } from '@/lib/actionsPad';
+  import { demoActionsApi, parseReady, showActionsTab, type ActionsReady, type RemoteActionsApi } from '@/lib/remote/actions';
+  import { forgetPaired, loadPaired, savePaired, secretFromHash, type Paired } from '@/lib/remote/protocol';
+  import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
+  import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
+  import { DEFAULT_PREFS, planOfAlert, playbackSteps } from '@/lib/soundPlan';
+  import { playSteps, unlock } from '@/lib/alertSound';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
+  import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
+  import { controls } from '@/lib/stores/controls.svelte';
+
+  telemetry.quietAlerts = true;
+  // The ship maker theme as the PC applies it (its events' `maker`).
+  useMakerTheme({ remote: true });
+
+  const params = new URLSearchParams(window.location.search);
+  const mock = params.get('backend') === 'mock';
+  const demoPair = mock ? params.get('pair') : null;
+  const demoLink = mock ? params.get('link') : null;
+  // `&pair=refused&reason=locked&via=code`: a refusal's sentence (renders only).
+  const demoReason = mock ? (params.get('reason') as import('@/lib/remote/view').PairReason | null) : null;
+  const demoVia = mock ? (params.get('via') === 'code' ? 'code' : params.get('via') === 'qr' ? 'qr' : null) : null;
+  const demoActions = mock && params.get('actions') ? parseReady(params.get('actions')) : null;
+  const demoView = mock ? params.get('view') : null;
+  const demoAlerts = mock && params.get('alerts') === '1';
+  const base = window.location.origin;
+  const storage = (() => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  })();
+
+  // The QR's secret: read at load, then taken out of the address bar (and so out of history).
+  // A QR link opened again while this tab is open (a new code from the PC) reaches it as a
+  // fragment change, without a reload: read it then too, or the page pairs with the old code.
+  const firstSecret = secretFromHash(window.location.hash);
+  let secret = $state(firstSecret);
+  if (firstSecret) history.replaceState(null, '', window.location.pathname + window.location.search);
+  function onHash() {
+    const s = secretFromHash(window.location.hash);
+    if (!s) return;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    secret = s;
+  }
+
+  let paired = $state<Paired | null>(mock ? (demoPair ? null : { device: '0011223344556677', key: '00'.repeat(32) }) : loadPaired(storage));
+  let ready = $state(false);
+  // The event stream dropped and is being tried again.
+  let lost = $state(demoLink === 'lost');
+  // The PC no longer knows this device (removed there): the key is forgotten already.
+  let removed = $state(demoLink === 'removed');
+  const onLink = (up: boolean) => (lost = !up);
+
+  // ---- alerts: banners, and a sound only after the player turned it on here ----------------
+  let banners = $state<AlertBanner[]>([]);
+  let sound = $state(false);
+  const onAlerts = (fired: TelemetryAlert[]) => {
+    banners = takeBanners(banners, fired, Date.now());
+    if (sound) for (const a of fired) play(a);
+  };
+  function play(a: TelemetryAlert) {
+    const p = planOfAlert(a);
+    // An own sound file stays on the PC: its severity's tone plays instead.
+    const plan = p ? { ...p, file: null, tone: p.tone ?? (p.file ? p.fallback_tone : null) } : null;
+    const { steps } = playbackSteps(plan, a.severity, DEFAULT_PREFS);
+    if (steps.length) void playSteps(steps, a.severity);
+  }
+  function setSound(on: boolean) {
+    if (on) unlock();
+    sound = on;
+  }
+  const dismiss = (rule: string) => (banners = banners.filter((b) => b.rule !== rule));
+  // Gone banners leave on their own.
+  $effect(() => {
+    if (!banners.length) return;
+    const next = Math.min(...banners.map((b) => b.until)) - Date.now();
+    const t = setTimeout(() => (banners = banners.filter((b) => b.until > Date.now())), Math.max(250, next));
+    return () => clearTimeout(t);
+  });
+
+  // Before anything can call: the PC's transport, or one that calls nothing (never the mock
+  // the client would pick outside the app window).
+  let remote: RemoteTransport | null = null;
+  const remoteFor = (p: Paired) => (remote = createRemoteTransport({ base, paired: p, onUnpaired: onRemoved, onLink, onAlerts }));
+  if (!mock) {
+    const p = untrack(() => paired);
+    setTransport(p ? remoteFor(p) : unpairedTransport());
+  }
+
+  // ---- this device and its actions ---------------------------------------------------------
+  let actionsApi = $state.raw<RemoteActionsApi | null>(null);
+  /** The Actions page's way to the PC: the signed API, never a confirmation. */
+  const pad = $derived(actionsApi ? remotePad(actionsApi) : null);
+  let deviceName = $state<string | null>(null);
+  let actions = $state<ActionsReady | null>(null);
+  /** Actions or "This device" in place of the display's pages; null: the pages. */
+  let extra = $state<'actions' | 'device' | null>(demoView === 'actions' || demoView === 'device' ? demoView : null);
+  const showActions = $derived(showActionsTab(actions));
+  // One list, poller and press book for the Actions page and the quick bar
+  // (lib/stores/controls.svelte.ts): the PC's signed API, never a confirmation; the list is read
+  // only while the PC says presses can go through.
+  $effect(() => {
+    const p = pad;
+    if (p) untrack(() => controls.configure({ transport: p, listWhen: 'ready', onOff: (r) => (actions = r) }));
+  });
+  $effect(() => {
+    const r = actions ?? 'device_off';
+    const up = !lost;
+    if (pad) untrack(() => controls.sync(r, up));
+  });
+  // The PC turned this device's actions off while the Actions page was open: back to the
+  // display's pages (the tab is gone, so nothing would be selected). Not before the PC answered.
+  $effect(() => {
+    if (actions === 'device_off' && extra === 'actions') extra = null;
+  });
+
+  // What the PC says about this device, every 4 s while the page is connected.
+  const connected = $derived(ready && !removed);
+  $effect(() => {
+    const api = actionsApi;
+    if (!connected || !api) return;
+    let alive = true;
+    const ask = () =>
+      api
+        .me()
+        .then((m) => {
+          if (!alive) return;
+          deviceName = m.name;
+          actions = m.actions;
+        })
+        .catch(() => {});
+    void ask();
+    const t = setInterval(ask, 4000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  });
+
+  function readPage(): DisplayPage {
+    try {
+      return parsePage(storage?.getItem(DISPLAY_PAGE_KEY), DISPLAY_PAGES);
+    } catch {
+      return 'cockpit';
+    }
+  }
+  let page = $state<DisplayPage>(readPage());
+  function selectTab(p: DisplayPage | 'actions') {
+    if (p === 'actions') {
+      extra = 'actions';
+      return;
+    }
+    selectPage(p);
+  }
+  function selectPage(p: DisplayPage) {
+    extra = null;
+    page = p;
+    try {
+      storage?.setItem(DISPLAY_PAGE_KEY, p);
+    } catch {
+      /* remembered while open only */
+    }
+  }
+
+  async function connect(p: Paired) {
+    if (mock) {
+      const { createMockTransport } = await import('@/lib/contract/mock');
+      // The mock reads its own query (`&telemetry=missions` and the rest).
+      setTransport(createMockTransport({ ready: true }));
+      actionsApi = await demoApi();
+      if (demoAlerts) onAlerts(DEMO_ALERTS);
+    } else {
+      const t = remoteFor(p);
+      setTransport(t);
+      actionsApi = t.actions;
+    }
+    ready = true;
+    telemetry.follow();
+    void telemetry.load();
+    void telemetry.loadSessions();
+    void telemetry.loadUsage();
+  }
+
+  function onPaired(p: Paired) {
+    savePaired(storage, p);
+    paired = p;
+    void connect(p);
+  }
+
+  function unpair() {
+    forgetPaired(storage);
+    // A fresh page: no store keeps the old device's data.
+    window.location.replace(window.location.pathname);
+  }
+
+  /** The PC answered the session open with 401: forget the key now, say why, then pair. */
+  function onRemoved() {
+    forgetPaired(storage);
+    removed = true;
+  }
+
+  /** The demo's PC (renders): the mock's own action list, or a few made-up ones. */
+  async function demoApi(): Promise<RemoteActionsApi> {
+    let list = { actions: [] as { action_name: string; category: string }[], pc_only: [] as string[] };
+    try {
+      const a = await telemetryApi.actions();
+      // As the PC serves it: the dangerous ones named, not offered.
+      const pcOnly = (n: string) => a.dangerous.includes(n);
+      list = {
+        actions: a.actions.filter((x) => !pcOnly(x.action_name)).map((x) => ({ action_name: x.action_name, category: x.category })),
+        pc_only: a.actions.filter((x) => pcOnly(x.action_name)).map((x) => x.action_name),
+      };
+    } catch {
+      /* the made-up list below */
+    }
+    if (!list.actions.length) {
+      list = {
+        actions: [
+          { action_name: 'v_lights', category: 'vehicle_general' },
+          { action_name: 'v_toggle_landing_system', category: 'vehicle_general' },
+          { action_name: 'v_toggle_quantum_mode', category: 'vehicle_quantum' },
+        ],
+        pc_only: ['v_self_destruct'],
+      };
+    }
+    return demoActionsApi('Test phone', demoActions ?? 'device_off', list);
+  }
+
+  const DEMO_ALERTS: TelemetryAlert[] = [
+    { rule: 'demo-fuel', severity: 'warn', text: 'Quantum fuel below 25 %', speech: null, sound: null, value: 24, at_ms: 0, test: false, plan: null, sound_only: false },
+    { rule: 'demo-shields', severity: 'critical', text: 'Shields down', speech: null, sound: null, value: 0, at_ms: 0, test: false, plan: null, sound_only: false },
+  ];
+
+  /** No context menu on a long press: nothing here offers one. */
+  const noMenu = (e: Event) => e.preventDefault();
+  onMount(() => {
+    window.addEventListener('hashchange', onHash);
+    if (paired) void connect(paired);
+    document.addEventListener('contextmenu', noMenu);
+  });
+  onDestroy(() => {
+    if (typeof document !== 'undefined') document.removeEventListener('contextmenu', noMenu);
+    if (typeof window !== 'undefined') window.removeEventListener('hashchange', onHash);
+  });
+</script>
+
+{#snippet bar(b: ShellBar)}
+  <RemoteBar page={extra ?? page} {showActions} bar={lost ? { ...b, link: { tone: 'warning', label: 'Reconnecting' } } : b} onpage={selectTab} ondevice={() => (extra = extra === 'device' ? null : 'device')} />
+  {#if lost}
+    <p class="bg-warning/15 text-foreground border-warning/40 border-b px-4 py-2 text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>
+  {/if}
+{/snippet}
+
+{#snippet alertsBand()}
+  <RemoteAlerts {banners} {sound} ondismiss={dismiss} onsound={setSound} />
+{/snippet}
+
+{#snippet actionsPage()}
+  <div id="td-panel-actions" role="tabpanel" aria-labelledby="td-tab-actions">
+    {#if pad}<ActionsPad />{/if}
+  </div>
+{/snippet}
+
+{#snippet quickBar()}
+  {#if pad && showActions}<QuickBar surface="phone" touch />{/if}
+{/snippet}
+
+{#snippet devicePage()}
+  <RemoteDevice name={deviceName} pc={base.replace(/^https?:\/\//, '')} {actions} {sound} onsound={setSound} onforget={unpair} onclose={() => (extra = null)} />
+{/snippet}
+
+<div class="remote-root bg-background text-foreground h-full">
+  {#if removed}
+    <div class="grid h-full place-items-center p-4">
+      <div class="grid max-w-[44ch] justify-items-center gap-3 text-center" role="alert">
+        <h1 class="text-[20px] font-semibold">Removed on the PC</h1>
+        <p class="text-muted-foreground text-[15px]">Your PC no longer knows this device. Pair it again to keep watching.</p>
+        <button type="button" class="bg-primary text-primary-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-5 text-[15px] font-medium outline-none focus-visible:ring-2" onclick={unpair}>Pair again</button>
+      </div>
+    </div>
+  {:else if !paired}
+    <RemotePair {base} {secret} onpaired={onPaired} demo={demoPair === 'waiting' ? 'waiting' : demoPair === 'refused' ? 'refused' : null} {demoReason} {demoVia} />
+  {:else if ready}
+    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions'} />
+  {:else}
+    <p class="text-muted-foreground p-4 text-[15px]" role="status">Connecting to your PC…</p>
+  {/if}
+</div>
+
+<style>
+  /* The whole visible height (dvh: a phone's browser bars come and go) and the notch's insets. */
+  .remote-root {
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+</style>

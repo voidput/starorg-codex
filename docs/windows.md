@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Windows
@@ -13,7 +13,7 @@ get it, from the same code:
 |---|---|---|
 | Files | `StarOrg.Codex_<v>_x64-setup.exe` (NSIS, per user), `..._x64_en-US.msi`, CLI `starorg-codex-v<v>-windows-x86_64.zip` | Store listing (the release also carries the `.msix` sent to the Store) |
 | Signed | Yes, with Azure Artifact Signing since 0.0.2: the app exe, both installers and the CLI exe ([Code signing](#code-signing)). Prereleases (`X.Y.Z-beta.1` ...) are unsigned | Signed by Microsoft when published |
-| Updates | In the app (Settings -> Online and privacy -> Check for updates, off by default), signed with the updater key ([updates](updates.md)) | Only through the Store. The app never checks GitHub and never installs an update ("Updates come from the Microsoft Store.") |
+| Updates | In the app (Settings -> Online and privacy -> Check for updates, off by default), signed with the updater key ([updates](updates.md)) | Only through the Store. The app never checks GitHub and never installs an update. With Check for updates on (off by default) it asks the Microsoft Store, through Windows, whether an update is waiting and offers **Open Microsoft Store** |
 | App data | `%APPDATA%\StarOrg Tools\Codex\` (config, data), `%LOCALAPPDATA%\StarOrg Tools\Codex\cache\` (extracted game text; the Developer mode asset cache in `assets\`, 1 GB by default or a folder you choose; MCP datasets in `mcp\`) | The same paths as the app sees them, but Windows redirects them into the package folder (`%LOCALAPPDATA%\Packages\<package>\LocalCache\...`), see [Store notes](#store-notes) |
 | CLI | In the zip | Not included |
 | Uninstall | Settings -> Apps. **Run Remove in the app first**: the uninstaller option that puts the game back to stock (spec 2) is not built yet | Settings -> Apps. **Run Remove in the app first**: a Store package cannot run code when it is uninstalled |
@@ -175,8 +175,16 @@ the Store app, use the in-app steps above.
 - **Direct download:** off until you turn on Settings -> Online and privacy -> Check for updates. Then the
   NSIS and MSI installs update in the app (download, signature check against our key, install,
   restart). The portable CLI is updated by downloading the new zip. Details: [updates](updates.md).
-- **Microsoft Store:** Settings shows "Updates come from the Microsoft Store." and nothing else;
-  the app makes no update request at all. The Store installs new versions.
+- **Microsoft Store:** the same **Check for updates** switch (off by default), but the app never
+  asks GitHub: it asks the Microsoft Store, through Windows, whether an update is waiting (at
+  most once a day plus **Check now**). An update waiting shows a banner and a Settings line, "An
+  update is waiting in the Microsoft Store.", with **Open Microsoft Store** (the Store app's
+  Downloads and updates page); none shows "Up to date (Microsoft Store)."; when the Store cannot
+  tell (offline, Store missing, or a `--features store` build run without its package) Settings
+  only says "Updates come from the Microsoft Store." The Store gives no version number, so none
+  is shown. The Store downloads and installs new versions; the app never does. Why not GitHub:
+  a GitHub release is usually out before the Store has certified it, so it would announce an
+  update the Store cannot deliver yet. Details: [updates](updates.md#microsoft-store-build).
 
 ## Store notes
 
@@ -196,6 +204,26 @@ the Store app, use the in-app steps above.
   **Not in this version:** release builds of this version leave sharing with a relay out. A
   portable or dev copy does not register the link when it starts, and the app ignores every
   such link (Activity says so), also when the installer or the Store package registered it.
+
+## Live telemetry on Windows
+
+Live telemetry (experimental) needs only the `USER.cfg` line the app writes; the game then
+serves on `127.0.0.1:2942` (or the next free port up to 2945) and names the address in
+`Game.log`, which the page reads ([details](user-guide.md#live-telemetry),
+[spec](plans/specs/telemetry-port-discovery.md)). No launcher variable is needed; pin a port
+with `setx GRPC_CLIENT_SERVER_PORT <free port>` (for example 2950) only when other programs
+hold 2942 to 2945 all.
+
+| Symptom on the Live telemetry page | What to do |
+|---|---|
+| "The game refused the passphrase" | The game runs. Open its Options > Comms and type the passphrase into the page's field (memory only until Stop), or restart the game so it saves it to the profile |
+| "The game has no passphrase yet" | The game runs. Open its Options > Comms (it makes one there), or wait; the page retries by itself |
+| "The game runs but its telemetry service does not answer" | Wait for the main menu. If it stays, read the notes under it (next rows) |
+| "has not started its telemetry service (yet)" | Shown after the game has run a minute. Another program may hold 2942 to 2945 (pin a free port as above), or try `setx GRPC_CLIENT_SERVER_ENABLED 1`; quit the launcher from the tray, start it and the game again |
+| "has not read the line" | Check the line in Settings, then restart the game |
+| Warning about `GRPC_CLIENT_SERVER_EXTERNAL` | Remove it: `reg delete HKCU\Environment /F /V GRPC_CLIENT_SERVER_EXTERNAL`, then restart the launcher |
+| "USER.cfg is read-only" | Clear the Read-only box in the file's Properties; the app does not change it |
+| "saved as UTF-16" | Open `USER.cfg` in Notepad and save it as UTF-8 |
 
 ## Troubleshooting
 
@@ -254,8 +282,9 @@ build may show the prompt for a while.
 
 ## Microsoft Store
 
-The Store build is the Cargo feature `store` of the app (`app/src-tauri/Cargo.toml`): no update
-check, no updater plugin, Settings says "Updates come from the Microsoft Store."
+The Store build is the Cargo feature `store` of the app (`app/src-tauri/Cargo.toml`): no GitHub
+update check, no updater plugin; with Check for updates on it asks the Microsoft Store whether
+an update is waiting (`app/src-tauri/src/update/store_probe.rs`, Windows only).
 release.yml's `store` job builds it with `tauri build --no-bundle --features store`, writes
 `AppxManifest.xml` (Windows.Desktop, full trust, logos from `app/src-tauri/icons`) with
 `app/scripts/msix.ts`, packs it with the Windows SDK's `makeappx` and uploads

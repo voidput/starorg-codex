@@ -18,7 +18,7 @@
   async function run() {
     const target = app.target;
     if (!target) return;
-    await app.write('remove', () => api.removeChanges({ target, allow_foreign: foreign }), { inline: true });
+    await app.write('remove', () => api.removeChanges({ target, allow_foreign: foreign }), { inline: true, target });
     ondone?.();
   }
 </script>

@@ -2,7 +2,7 @@
 exclude = ["fuzz"]
 resolver = "3"
 # app/src-tauri inherits [workspace.package], so the GUI carries the single workspace version.
-members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "app/src-tauri"]
+members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-bridge", "crates/starorg-lan", "app/src-tauri"]
 
 [workspace.package]
 version = "1.11.0"
@@ -24,6 +24,9 @@ starorg-telemetry = { path = "crates/starorg-telemetry" }
 starorg-relay = { path = "crates/starorg-relay" }
 # Telemetry bridge (loopback HTTP + SSE): the desktop app only, never the CLI or the MCP server.
 starorg-bridge = { path = "crates/starorg-bridge" }
+# LAN view (HTTP + SSE for paired devices on a private network): the desktop app only, never
+# the CLI or the MCP server. Not available in shipped builds yet (app feature `lan`).
+starorg-lan = { path = "crates/starorg-lan" }
 # StarBreaker: our mirror of diogotr7/StarBreaker (no changes of ours), pinned to the commit
 # tested in spec 3.3. Bump only together with STARBREAKER_COMMIT in starorg-data.
 starbreaker-p4k = { git = "https://github.com/voidput/StarBreaker", rev = "041e559215e18e1b13b124cab0e3ecb0f3aa50d4" }
@@ -90,3 +93,10 @@ opt-level = 2
 # (about 3 s per build unoptimised).
 [profile.dev.package.starorg-core]
 opt-level = 2
+
+# The CLI's clap tree: unoptimised, the derived `augment_subcommands` functions keep a
+# stack slot for every builder temporary of every argument (about 1 MB at startup with
+# clap_derive 4.6.9, over the 1 MB main-thread stack on Windows: "thread 'main' has
+# overflowed its stack" even for --version). opt-level 1 reuses the slots: about 100 KB.
+[profile.dev.package.starorg-cli]
+opt-level = 1

@@ -17,6 +17,7 @@ fn isolated(c: &mut Command) -> &mut Command {
     c.env("HOME", h)
         .env("XDG_CONFIG_HOME", h.join("config"))
         .env("XDG_DATA_HOME", h.join("data"))
+        .env_remove("STARORG_CACHE_DIR")
         .env("XDG_CACHE_HOME", h.join("cache"))
 }
 
@@ -84,6 +85,46 @@ fn channels_human_output() {
         s.contains("HOTFIX         sc-alpha-4.10.0-hotfix     4.10.0   12572603"),
         "{s}"
     );
+}
+
+/// STARORG_CACHE_DIR end to end: a new folder is taken (it gets the marker, and nothing is
+/// said); a relative value or a folder holding other files is ignored with a warning on stderr,
+/// and nothing is written into such a folder.
+#[test]
+fn starorg_cache_dir_is_honoured_or_said_to_be_ignored() {
+    let t = tempfile::tempdir().unwrap();
+    let game = t.path().join("game");
+    std::fs::create_dir_all(&game).unwrap();
+    let with = |v: &std::ffi::OsStr| {
+        isolated(&mut Command::new(BIN))
+            .args(["channels", "--game-dir", game.to_str().unwrap()])
+            .env("STARORG_CACHE_DIR", v)
+            .env_remove("WINEPREFIX")
+            .output()
+            .unwrap()
+    };
+    let own = t.path().join("test-build-cache");
+    let o = with(own.as_os_str());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(!err.contains("STARORG_CACHE_DIR"), "{err}");
+    assert!(own.join(".starorg-codex-cache").is_file());
+
+    let o = with("cache-test".as_ref());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(
+        err.contains("warning: STARORG_CACHE_DIR is set but ignored")
+            && err.contains("not an absolute path"),
+        "{err}"
+    );
+
+    let foreign = t.path().join("documents");
+    std::fs::create_dir_all(foreign.join("2024")).unwrap();
+    std::fs::write(foreign.join("2024/return.pdf"), "x").unwrap();
+    let o = with(foreign.as_os_str());
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("holds other files"), "{err}");
+    assert!(!foreign.join(".starorg-codex-cache").exists());
+    assert!(foreign.join("2024/return.pdf").is_file());
 }
 
 #[test]
@@ -417,6 +458,7 @@ fn xdg(home: &Path) -> impl Fn(&mut Command) -> &mut Command + '_ {
             .env("HOME", home)
             .env("XDG_CONFIG_HOME", home.join("config"))
             .env("XDG_DATA_HOME", home.join("data"))
+            .env_remove("STARORG_CACHE_DIR")
             .env("XDG_CACHE_HOME", home.join("cache"))
     }
 }

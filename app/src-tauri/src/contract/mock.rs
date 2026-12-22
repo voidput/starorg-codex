@@ -109,6 +109,38 @@ struct MockState {
     shop_read: BTreeSet<String>,
     /// Patch repos (mock_patch_repos.rs).
     repos: RepoMock,
+    /// "Clean up old game data caches" ran: nothing old is left.
+    old_caches_cleaned: bool,
+}
+
+/// The mock's old dataset cache folders (synthetic names and sizes).
+fn mock_old_caches() -> Vec<OldCacheRow> {
+    let row = |channel: &str, folder: &str, why: &str, bytes: u64| OldCacheRow {
+        channel: channel.into(),
+        folder: folder.into(),
+        why: why.into(),
+        bytes,
+    };
+    vec![
+        row(
+            "LIVE",
+            "4.9.0.100-0a1b2c3d",
+            "older than the previous build",
+            25_000_000,
+        ),
+        row(
+            "LIVE",
+            "4.10.200.58746-0badc0de",
+            "another copy of this build, unused",
+            44_000_000,
+        ),
+        row(
+            "HOTFIX",
+            "1.0.191.1-deadbeef",
+            "channel no longer installed",
+            12_000_000,
+        ),
+    ]
 }
 
 /// Synthetic, stateful backend. `delay` slows long jobs so progress can be seen in the UI;
@@ -217,6 +249,7 @@ fn channel(name: &str, build: Build, status: ApplyState) -> ChannelSummary {
         cache: CacheState::Missing,
         applied_build: None,
         last_apply: None,
+        change_key: None,
     }
 }
 
@@ -380,6 +413,7 @@ impl MockBackend {
             mock_channel(alt_live),
         );
         let state = MockState {
+            old_caches_cleaned: false,
             installs: vec![(install, names), (alt, vec!["LIVE".into()])],
             channels,
             settings: Settings {
@@ -390,6 +424,7 @@ impl MockBackend {
                     // Fixed, not per OS: the mock feeds samples.gen.json, which must match on every runner.
                     reduce_effects: true,
                     ui_scale: DEFAULT_UI_SCALE,
+                    maker_accent: MakerAccent::Default,
                 },
                 network: NetworkSettings {
                     check_updates: false,
@@ -404,6 +439,7 @@ impl MockBackend {
                 starorg: StarOrgSettings::default(),
                 patch_repos: PatchRepoSettings::default(),
                 show_older_channels: false,
+                auto_apply: false,
             },
             log: Vec::new(),
             starorg: StarOrgStatus {
@@ -493,6 +529,26 @@ impl MockBackend {
             available,
         );
         self.telemetry.set_relay_tap(self.relay.tap());
+        self
+    }
+
+    /// A new LAN view host (memory store, never listening until synced) with LAN view
+    /// available or not, whatever the build (`crate::lan::LAN_AVAILABLE` is the default).
+    /// Tests: both kinds in any build.
+    pub fn with_lan_available(mut self, available: bool) -> Self {
+        self.telemetry
+            .set_lan(crate::lan::LanHost::with_availability(available));
+        self
+    }
+
+    /// A new stream overlay host (never listening until synced) available or not, whatever
+    /// the build (`crate::overlay::OVERLAY_AVAILABLE` is the default). Tests: both kinds.
+    pub fn with_overlay_available(mut self, available: bool) -> Self {
+        let hub = self.telemetry.hub();
+        self.telemetry
+            .set_overlay(crate::overlay::OverlayHost::with_availability(
+                hub, available,
+            ));
         self
     }
 
@@ -1618,6 +1674,14 @@ impl Backend for MockBackend {
                 Some(&ch_name),
                 "Apply skipped: the game is running",
             );
+            if let Some(why) = req.auto {
+                self.log(
+                    LogLevel::Warn,
+                    None,
+                    Some(&ch_name),
+                    &why.activity(&ch_name, r.result, r.reason.as_deref()),
+                );
+            }
             return Ok(r);
         }
         for (i, label) in steps.iter().enumerate() {
@@ -1807,6 +1871,14 @@ impl Backend for MockBackend {
                 rep.warnings.len()
             ),
         );
+        if let Some(why) = req.auto {
+            self.log(
+                LogLevel::Info,
+                None,
+                Some(&ch_name),
+                &why.activity(&ch_name, rep.result, rep.reason.as_deref()),
+            );
+        }
         Ok(rep)
     }
 
@@ -1969,6 +2041,16 @@ impl Backend for MockBackend {
         Ok(())
     }
 
+    fn note_auto_apply(&self, req: AutoApplyNote) -> CmdResult<()> {
+        let name = self.with_channel(&req.target, |c, _| Ok(c.summary.channel.clone()))?;
+        let level = match req.kind {
+            AutoApplyNoteKind::NothingToApply => LogLevel::Info,
+            AutoApplyNoteKind::AnotherTool => LogLevel::Warn,
+        };
+        self.log(level, None, Some(&name), &req.trigger.note(&name, req.kind));
+        Ok(())
+    }
+
     fn build_preview(&self, req: PreviewRequest) -> CmdResult<Vec<PreviewItem>> {
         let profile = match (req.profile, req.preset) {
             (Some(p), _) => p,
@@ -2112,6 +2194,23 @@ impl Backend for MockBackend {
         } else {
             starorg_mcp::wikelo::missing_detail()
         })
+    }
+
+    /// Recipes made up for the mock blueprint catalogue (`mock_finder::materials`) once the
+    /// channel's game data was read: `missing` until then, and without a channel.
+    fn blueprint_materials(&self, req: BlueprintMaterialsRequest) -> CmdResult<BlueprintMaterials> {
+        let (_, read) = self.shop_state(req.target.as_ref());
+        Ok(
+            match req
+                .target
+                .as_ref()
+                .filter(|_| read)
+                .and_then(|t| super::mock_finder::materials(&t.channel))
+            {
+                Some(screen) => screen.plan_materials(&req.keys),
+                None => starorg_mcp::wikelo::missing_plan_materials(),
+            },
+        )
     }
 
     /// The synthetic shops of `mock_shops` once "Fetch now" ran (the sample user's folder
@@ -2659,14 +2758,20 @@ impl Backend for MockBackend {
                 "Pick one of the interface sizes.",
             ));
         }
-        let mut s = self.lock();
-        // Tokens are per environment: switching signs out (the UI asks first).
-        let env_changed = s.settings.starorg.environment != req.starorg.environment;
-        s.settings = req;
-        if !s.settings.network.starorg || env_changed {
-            mock_sign_out(&mut s);
-        }
-        Ok(s.settings.clone())
+        let maker_auto = req.appearance.maker_accent == MakerAccent::Auto;
+        let saved = {
+            let mut s = self.lock();
+            // Tokens are per environment: switching signs out (the UI asks first).
+            let env_changed = s.settings.starorg.environment != req.starorg.environment;
+            s.settings = req;
+            if !s.settings.network.starorg || env_changed {
+                mock_sign_out(&mut s);
+            }
+            s.settings.clone()
+        };
+        // Once saved, as the real backend does after save_app_file: LAN view's word follows.
+        self.telemetry.lan().set_maker_auto(maker_auto);
+        Ok(saved)
     }
 
     fn list_characters(&self, req: ChannelRef) -> CmdResult<CharactersView> {
@@ -2760,7 +2865,10 @@ impl Backend for MockBackend {
                 unreadable: 0,
             });
         }
-        Ok(super::finder::contract(finder::build(&inputs)))
+        Ok(super::finder::contract(
+            finder::build(&inputs),
+            &super::mock_finder::first_seen(),
+        ))
     }
 
     fn import_smart_citizen(&self, req: ImportRequest) -> CmdResult<ImportReport> {
@@ -3525,6 +3633,63 @@ impl Backend for MockBackend {
         Ok(self.storage_view())
     }
 
+    fn storage_old_caches(&self) -> CmdResult<OldCaches> {
+        let rows = if self.lock().old_caches_cleaned {
+            Vec::new()
+        } else {
+            mock_old_caches()
+        };
+        Ok(OldCaches {
+            bytes: rows.iter().map(|r| r.bytes).sum(),
+            rows,
+            installs_known: true,
+        })
+    }
+
+    fn storage_clean_old_caches(&self, req: CleanOldCachesRequest) -> CmdResult<OldCachesCleaned> {
+        let old = self.storage_old_caches()?;
+        let (gone, left): (Vec<OldCacheRow>, Vec<OldCacheRow>) =
+            old.rows.into_iter().partition(|r| {
+                req.folders
+                    .iter()
+                    .any(|f| f.channel == r.channel && f.folder == r.folder)
+            });
+        let not_old = req
+            .folders
+            .iter()
+            .filter(|f| {
+                !gone
+                    .iter()
+                    .any(|r| f.channel == r.channel && f.folder == r.folder)
+            })
+            .count();
+        // Like the real backend: what was not confirmed stays (the mock then lists nothing).
+        self.lock().old_caches_cleaned = true;
+        let bytes: u64 = gone.iter().map(|r| r.bytes).sum();
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &if gone.is_empty() {
+                "Clean up old game data caches: nothing to remove".to_string()
+            } else {
+                format!(
+                    "Clean up old game data caches: removed {} folder(s), {:.1} MB",
+                    gone.len(),
+                    bytes as f64 / (1024.0 * 1024.0)
+                )
+            },
+        );
+        Ok(OldCachesCleaned {
+            removed: gone.len() as u32,
+            bytes,
+            skipped: 0,
+            unconfirmed: left.len() as u32,
+            not_old: not_old as u32,
+            storage: self.storage_view(),
+        })
+    }
+
     fn window_settings(&self) -> CmdResult<WindowSettings> {
         let p = *self.window.lock().unwrap_or_else(|p| p.into_inner());
         Ok(WindowSettings::of(p, self.tray.available()))
@@ -3613,6 +3778,15 @@ impl MockBackend {
                 usage: Usage { bytes, files },
             },
         );
+        let (bytes, files) = self.mock_sounds_usage();
+        areas.insert(
+            areas.len() - 1,
+            AreaUsage {
+                area: Area::TelemetrySounds,
+                path: super::mock_telemetry::SOUNDS_DIR.into(),
+                usage: Usage { bytes, files },
+            },
+        );
         areas.insert(
             3,
             AreaUsage {
@@ -3635,6 +3809,7 @@ impl MockBackend {
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
+                        | Area::TelemetrySounds
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.bytes)
@@ -3648,6 +3823,7 @@ impl MockBackend {
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
                         | Area::TelemetryMissions
+                        | Area::TelemetrySounds
                 ) && (a.area != Area::AssetExports || !custom)
             })
             .map(|a| a.usage.files)
@@ -4037,8 +4213,14 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             let tag = if m.title_owned { "[BP Owned]" } else { "[BP]" };
             tt.push_str(&wrap(m.title_bp_em, tag));
         }
+        // A guild paying 100 and the company 150: each with `title_rep_factions`.
         if m.title_reputation {
-            tt.push_str(&wrap(m.title_rep_em, "[150 Rep]"));
+            let tag = if m.title_rep_factions {
+                "[100 / 150 Rep]"
+            } else {
+                "[150 Rep]"
+            };
+            tt.push_str(&wrap(m.title_rep_em, tag));
         }
     }
     out.push(PreviewItem {
@@ -4083,12 +4265,22 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             em(m.label_em, "Salvage target:")
         ));
     }
+    // The guild and the company of the title tag, guild first; the company's affinity under
+    // its line with `rep_affinity`.
     if p.missions && m.details {
-        body.push(format!(
-            "{}\\n{} 150",
+        let mut d = format!(
+            "{}\\n{} 100\\n{} 150",
             em(m.header_em, "MISSION DETAILS"),
-            em(m.label_em, "Reputation:")
-        ));
+            em(m.label_em, "Reputation (Sample Guild):"),
+            em(m.label_em, "Reputation (Sample Company):")
+        );
+        if m.rep_affinity {
+            d.push_str(&format!(
+                "\\n{} 50",
+                em(m.label_em, "Affinity (Sample Company):")
+            ));
+        }
+        body.push(d);
     }
     out.push(PreviewItem {
         key: "mission_DescSYN_Recovery".into(),

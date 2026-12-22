@@ -203,6 +203,17 @@ fn contracts_blueprints_reputation() {
     assert_eq!(intro.cooldown, None, "its handler has no personal cooldown");
     assert_eq!(easy.reputation_gain(), Some(150.0));
     assert_eq!(easy.failure_penalty(), Some(-1000.0));
+    // The scope of each entry, lower case; the second is the affinity track.
+    let scopes: Vec<Option<&str>> = easy.reputation.iter().map(|r| r.scope.as_deref()).collect();
+    assert_eq!(
+        scopes,
+        [
+            Some("reputationscope_test"),
+            Some("reputationscope_affinity"),
+            None
+        ]
+    );
+    assert!(easy.reputation[1].is_affinity() && !easy.reputation[0].is_affinity());
     assert_eq!(easy.blueprint_rewards[0].pool, "BP_MISSIONREWARD_TEST");
     assert_eq!(easy.blueprint_rewards[0].chance, Some(1.0));
     assert_eq!(easy.item_rewards[0].amount, 3.0);

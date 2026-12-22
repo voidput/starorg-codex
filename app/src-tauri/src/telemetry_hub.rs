@@ -327,6 +327,9 @@ pub fn status_of(link: &LinkStatus) -> String {
         LinkStatus::Connected => status::WAITING.into(),
         LinkStatus::GameNotRunning => "disconnected (UNAVAILABLE) - retrying".into(),
         LinkStatus::Unreachable { .. } => "disconnected (UNKNOWN) - retrying".into(),
+        LinkStatus::PassphraseRefused { .. } | LinkStatus::NoPassphraseYet => {
+            "disconnected (UNAUTHENTICATED) - retrying".into()
+        }
         // Not retried: the stream needs a schema first.
         LinkStatus::NoSchema { .. } => "error (no schema)".into(),
     }
@@ -363,7 +366,17 @@ pub fn log_event_parts(ev: &LogEvent) -> (String, Map<String, Value>) {
         Some(EventData::CorpseItems { count }) => {
             f.insert("count".into(), Value::from(*count));
         }
-        None => {}
+        // The station as `text` (sc-telemetry's own field name for it).
+        Some(EventData::RefineryDone { count, station }) => {
+            f.insert("count".into(), Value::from(*count));
+            f.insert("text".into(), Value::from(station.clone()));
+        }
+        // Package C's typed fields are for the session card only: the bridge's events stay as
+        // they were.
+        Some(EventData::Respawned { .. })
+        | Some(EventData::VehicleDestroyed { .. })
+        | Some(EventData::Arena { .. })
+        | None => {}
     }
     (kind, f)
 }
@@ -404,12 +417,13 @@ impl BridgeHub {
 
     /// Alerts the app delivered (none come while Notifications is Off): each gets the next id,
     /// joins the alert list and, as `ALERT`, the event list (sc-telemetry `_alert_event`).
+    /// A Game.log event's sound (`sound_only`) is not an alert and is left out.
     pub fn push_alerts(&self, alerts: &[Alert]) {
-        if alerts.is_empty() {
+        if alerts.iter().all(|a| a.sound_only) {
             return;
         }
         self.update(|s| {
-            for a in alerts {
+            for a in alerts.iter().filter(|a| !a.sound_only) {
                 s.alert_id += 1;
                 let t = round(a.at_ms as f64 / 1000.0, 3);
                 let mut f = Map::new();
@@ -532,6 +546,11 @@ impl BridgeHub {
                 s.add_event(kind, t, detail, fields);
             }
         });
+    }
+
+    /// The running stream's source (`grpc ...`, `mock`, `replay <name>`).
+    pub fn source(&self) -> String {
+        self.lock().source.clone()
     }
 
     /// The change counter: moves on every frame, link change and Game.log update.
@@ -709,8 +728,8 @@ mod tests {
     #[test]
     fn statuses_follow_the_link_and_the_first_frame() {
         let h = BridgeHub::default();
-        h.begin("grpc 127.0.0.1:50051", status::CONNECTING);
-        assert_eq!(h.snapshot(|_| None).source, "grpc 127.0.0.1:50051");
+        h.begin("grpc 127.0.0.1:2942", status::CONNECTING);
+        assert_eq!(h.snapshot(|_| None).source, "grpc 127.0.0.1:2942");
         h.set_link(&LinkStatus::Connected);
         assert_eq!(h.snapshot(|_| None).status, "connected, waiting for frames");
         h.push_frame(&frame(10.0, &[]));
@@ -841,6 +860,46 @@ mod tests {
         assert_eq!(j[1]["classes"], json!(["TEST_A", "TEST_B"]));
         assert_eq!(j[0]["kind"], json!("armistice"));
         assert!(j[3].get("class").is_none());
+        // A refinery notice: its count and the station as `text`, nothing else.
+        let (kind, f) = log_event_parts(&log_event(
+            5,
+            EventKind::RefineryDone,
+            Some(EventData::RefineryDone {
+                count: 2,
+                station: "Mock Station Two".into(),
+            }),
+        ));
+        assert_eq!(kind, "REFINERY_DONE");
+        assert_eq!(
+            Value::Object(f),
+            json!({"count": 2, "text": "Mock Station Two"})
+        );
+    }
+
+    #[test]
+    fn the_session_card_fields_do_not_reach_the_bridge_events() {
+        for (kind, data) in [
+            (EventKind::Respawned, EventData::Respawned { died: true }),
+            (
+                EventKind::VehicleDestroyed,
+                EventData::VehicleDestroyed {
+                    class: "TEST_Ship".into(),
+                    own: true,
+                    soft: false,
+                },
+            ),
+            (
+                EventKind::SessionSystem,
+                EventData::Arena {
+                    mode: "EA_TestMode".into(),
+                    map: Some("EA_TestMap".into()),
+                },
+            ),
+        ] {
+            let with = log_event_parts(&log_event(1, kind, Some(data)));
+            assert_eq!(with, log_event_parts(&log_event(1, kind, None)));
+            assert!(with.1.is_empty());
+        }
     }
 
     #[test]
@@ -923,6 +982,8 @@ mod tests {
             value: Some(0.123456),
             at_ms,
             test: false,
+            plan: None,
+            sound_only: false,
         };
         let h = BridgeHub::default();
         let boot = h.boot();

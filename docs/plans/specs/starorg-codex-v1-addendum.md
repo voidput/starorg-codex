@@ -142,6 +142,18 @@ tracked **per character**, never merged.
   re-read only moves the matching unattributed entries to the one UNSPECIFIED character: it
   records no other character again (a forgotten one stays forgotten), and a line a reset
   refuses stays unattributed and is not counted as credited.
+- Names can hold quotes (`Received Blueprint: Model-K2 "Dire Camo" Rifle: " [231] to queue`):
+  the name ends at the quote before the toast id and queue note (`" [<n>] to queue.`, the end
+  the mission parser needs too), not at its first quote; a name of only quotes is no name. A
+  store read by the older parser (`scan.json` without `parser`) is backed up and reads every
+  log again once the same way; up to the old offset only names with a quote are added (same
+  attribution rules, a forgotten character stays forgotten). The cut name the older read
+  stored for that line (same line time, log source only, not a favourite) is noted in
+  `scan.json` (`cut`) and removed by the first scan that has the build's blueprint names (an
+  import, or the app with the game data already loaded), unless it is a blueprint name itself
+  (`Venture Arms` of `Venture Arms "Rust Society"`: an entry keeps only its earliest time, so
+  a real line of that name, perhaps in a log gone since, may hide behind the cut one) or a
+  scan meanwhile read it whole from a line of its own.
 - Storage: one owned set per character (`blueprints/<geid>.json`), plus scan state per log
   file (path, size, mtime, last offset) so rescans are incremental and idempotent.
 - Which set drives `[Owned]` tags on apply: setting "active character" — default **auto** =

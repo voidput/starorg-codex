@@ -165,7 +165,7 @@
       const p = await api.saveProfile({ target, profile: $state.snapshot(draft) as Profile });
       draft = p;
       saved = JSON.stringify(p);
-      toast('success', `Saved settings for ${target.channel}`, andApply ? 'Applying now.' : 'Apply to write them into the game.');
+      toast('success', `Saved settings for ${target.channel}`, andApply ? (app.canQueue ? 'Applies once the game has closed.' : 'Applying now.') : 'Apply to write them into the game.');
       await app.refresh();
       if (andApply) await app.applyOrAsk();
       return true;
@@ -380,7 +380,7 @@
         <span class={cn('text-[12px] whitespace-nowrap', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
         <Button variant="ghost" size="sm" disabled={!dirty || saving} onclick={revert}><Undo2 aria-hidden="true" /> Revert</Button>
         <Button variant="outline" size="sm" disabled={!dirty || saving || !!headerError} onclick={() => save(false)}><Save aria-hidden="true" /> Save</Button>
-        <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={saving || !!app.blocked || !app.channel?.set_up || !!headerError} title={app.blocked ?? undefined} onclick={() => save(true)}><Check aria-hidden="true" /> Save &amp; apply</Button>
+        <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={saving || (!!app.blocked && !app.canQueue) || !app.channel?.set_up || !!headerError} title={app.canQueue ? 'Game running: saves now and applies once the game has closed' : (app.blocked ?? undefined)} onclick={() => save(true)}><Check aria-hidden="true" /> {app.canQueue ? 'Save & apply when game closes' : 'Save & apply'}</Button>
       </div>
     </div>
 
@@ -671,6 +671,9 @@
               <Card.Header><Card.Title>Mission titles</Card.Title><Card.Description>Tags after a contract's title in the mobiGlas list.</Card.Description></Card.Header>
               <Card.Content class="grid gap-1">
                 <SwitchRow id="m-rep" size="sm" disabled={off} label="Reputation reward, such as [150 Rep]" checked={d.mission.title_reputation} onchange={(v) => edit((p) => (p.mission.title_reputation = v))} />
+                <div class={cn("grid gap-1", NEST)}>
+                  <SwitchRow id="m-rep-factions" size="sm" disabled={off || !d.mission.title_reputation} label="Each faction's amount, such as [250 / 425 Rep]" hint="When a contract pays a guild and a company different amounts: guild first. Off: the largest. A title that would get long keeps the largest." checked={d.mission.title_rep_factions} onchange={(v) => edit((p) => (p.mission.title_rep_factions = v))} />
+                </div>
                 <SwitchRow id="m-em" size="sm" disabled={off} label="Highlight title tags" hint="Shows the reputation and blueprint tags in the colour picked below. Blue by default." checked={d.mission.title_em} onchange={(v) => edit((p) => (p.mission.title_em = v))} />
                 <div class={cn("grid gap-2 pt-1", NEST)}>
                   {@render emRow('title_rep_em', 'Reputation tag', off || !d.mission.title_em || !d.mission.title_reputation)}
@@ -684,6 +687,9 @@
                   <SwitchRow id="m-sec-items" size="sm" disabled={off} label="Item rewards" checked={d.mission.item_rewards} onchange={(v) => edit((p) => (p.mission.item_rewards = v))} />
                   <SwitchRow id="m-sec-spawns" size="sm" disabled={off} label="Spawns" checked={d.mission.spawns} onchange={(v) => edit((p) => (p.mission.spawns = v))} />
                   <SwitchRow id="m-sec-details" size="sm" disabled={off} label="Mission details" checked={d.mission.details} onchange={(v) => edit((p) => (p.mission.details = v))} />
+                </div>
+                <div class={cn("grid gap-1", NEST)}>
+                  <SwitchRow id="m-rep-affinity" size="sm" disabled={off} label="Affinity reputation, such as Affinity (Company): 50" hint="Many contracts also pay a faction's affinity, a second reputation track. On: its own line under the faction's reputation, which then counts the standing only (as does the title tag). Off: one line, as before." checked={d.mission.rep_affinity} onchange={(v) => edit((p) => (p.mission.rep_affinity = v))} />
                 </div>
               </Card.Content>
             </Card.Root>

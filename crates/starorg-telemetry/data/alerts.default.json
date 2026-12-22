@@ -269,6 +269,28 @@
       "verified": true
     },
     {
+      "id": "missile_lock",
+      "description": "Missile annunciator goes MINOR (read as a lock; never seen in a recording)",
+      "kind": "transition",
+      "path": "vehicle.state.annunciators.misl",
+      "to": [
+        "MINOR_ON",
+        "MINOR_FLASHING"
+      ],
+      "from": [
+        "NOMINAL",
+        "OFF"
+      ],
+      "severity": "warn",
+      "scope": "vehicle",
+      "cooldown_s": 10,
+      "debounce_s": 0,
+      "message": "Missile lock",
+      "speech": "Missile lock",
+      "sound": "warn",
+      "verified": false
+    },
+    {
       "id": "hit_warning",
       "description": "Hit annunciator goes MAJOR",
       "kind": "transition",
@@ -997,6 +1019,36 @@
       "sound": "info",
       "verified": true,
       "enabled": false
+    },
+    {
+      "id": "contract_ready",
+      "description": "Missions: a contract you farm is back after its cooldown (its latest time passed, or its earliest when no latest is known). Once per cooldown; never while no contract was touched on this server",
+      "kind": "event",
+      "event": [
+        "contract_ready"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 0,
+      "message": "Contract {text}: {detail}",
+      "speech": null,
+      "sound": "info",
+      "verified": false
+    },
+    {
+      "id": "refinery_done",
+      "description": "Game.log: refinery work is ready to collect (the HUD notice names the station, never the order)",
+      "kind": "event",
+      "event": [
+        "refinery_done"
+      ],
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 0,
+      "message": "{detail}",
+      "speech": "Refinery order ready",
+      "sound": "info",
+      "verified": false
     }
   ]
 }

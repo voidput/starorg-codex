@@ -21,7 +21,8 @@ D1 to D8.
 
 ## When it listens
 
-- **Off by default.** Settings -> Advanced -> Experimental -> **Telemetry bridge** turns it on. The switch
+- **Off by default.** Settings -> Live telemetry -> **Bridge** turns it on (the same switch is in
+  **Telemetry settings** on the Live telemetry page). The switch
   and the port are saved in `config.toml` (`[bridge] enabled`, `[bridge] port`).
 - It listens only while three things are true: the bridge switch is on, **Live telemetry** is
   on, and a game channel is set up for Live telemetry (the offered channel with the telemetry
@@ -63,6 +64,7 @@ D1 to D8.
 
 | Route | Returns |
 |---|---|
+| `/` | A short static HTML page for someone who opens the address in a browser: what the bridge is, where to turn it off, and the routes below. No data, no port, no script or style; `Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`. The `Host`, `Origin` and `Sec-Fetch-Site` checks above apply to it too, so a link from another site gets `403`. |
 | `/events` | `text/event-stream` at `200`. One unnamed `data:` event with the `/api/snapshot` body as soon as a client connects, then one on every change and at least one a second (OpenDeck reconnects after 5 s of silence). Named `event: alert` events carry `{"seq", "kind": "toast", "alert"}`, only while Notifications is not Off. No other named event. |
 | `/api/snapshot` | `{status, source, hz, frames_total, age_s, stale, events[], frame, sample, session, signals, people, capabilities, context, sentinels}`. `frame` is masked (below). `people` is always `null`. `session` and `signals` are the public views below. While Notifications is Off, `events` leaves out the `ALERT` events (they come back when it is turned on again). |
 | `/api/session` | `{session}`: channel, build, shard and region, star system, join time, queue, hub link, disconnect count and last cause, load and login seconds, `log_age_s`. Times are Unix seconds. `location_id` is `null`; `has_server_address` and `has_session_ids` are always `false`. `null` while Game.log is not read. |
@@ -75,12 +77,12 @@ D1 to D8.
 | `/api/ship` | `{class, capabilities: {class, caps} or null, gamedata: null}` for the current vehicle. |
 | `/api/ships` | `?class=CLASS` -> `{class, capabilities, gamedata: null}`, `404` when game data does not know the class. No query -> `{classes[], gamedata: null}`. |
 | `/api/alerts` | `{recent[], active[], rules[], boot, notifications}`: the last alerts, newest first (`?n=` up to 50), the ids of rules whose condition holds now, a summary of each rule, the id of this app run. While Notifications is Off, `recent` and `active` are empty. |
-| `/api/missions` | With Read Game.log events and Missions on: `{available: true, server: {health: {level, score, reasons[], inventory_fail_pct, inventory_requests, disconnects_1h, hub_down}}}`; `level` is `ok`, `degraded`, `bad` or `unknown`, `score` 0 to 100, up to three reasons. Otherwise `{available: false}`. When Game.log has been quiet for 5 minutes and no live frame comes, the game counts as closed and `level` reads `unknown` (unless a drop is in the last hour). Nothing else of the missions: no contract, run, cooldown, amount or shard name ([missions](telemetry-missions.md)). |
+| `/api/missions` | With Read Game.log events and Missions on: `{available: true, server: {health: {level, score, reasons[], inventory_fail_pct, inventory_requests, disconnects_1h, hub_down}}}`; `level` is `ok`, `degraded`, `bad` or `unknown`, `score` 0 to 100, up to three reasons. The score includes the game's debug ping, packet loss and server fps terms when a live frame carried them in the last 30 s (no new field). Otherwise `{available: false}`. When Game.log has been quiet for 5 minutes and no live frame comes, the game counts as closed and `level` reads `unknown` (unless a drop is in the last hour). Nothing else of the missions: no contract, run, cooldown, amount or shard name ([missions](telemetry-missions.md)). |
 
 ### Key presses: `POST /api/trigger`
 
-Refused unless **Allow key presses from the bridge** is on (Settings -> Advanced -> Experimental ->
-Telemetry bridge, off by default, `[bridge] allow_triggers`) on top of **Allow game actions**
+Refused unless **Allow key presses from the bridge** is on (Settings -> Live telemetry ->
+Bridge, off by default, `[bridge] allow_triggers`) on top of **Allow game actions**
 in Live telemetry. The body is `{"action_name", "hold_ms"?, "confirm"?}` as JSON, at most
 1024 bytes. Every answer is `{"status", "message"}`. Checked in this order:
 
@@ -139,7 +141,7 @@ These sc-telemetry routes answer `404` (a `POST` or `PUT` to them may answer `40
 
 | Route | Why not |
 |---|---|
-| `/`, `/missions`, `/stats`, `/favicon.ico` | The web dashboard pages stay in sc-telemetry. |
+| `/missions`, `/stats`, `/favicon.ico` | There are no web dashboard pages; the Live telemetry screen is the dashboard. |
 | `/api/session/private` | The server address, port and session ids are never read into the app. |
 | `/api/people`, `/api/people/settings`, `/api/people/cache` | Handles stay in the app's memory; there is no online org lookup. |
 | `/api/missions/ship`, `/api/stats` | Mission details and stats stay in the app; only the server health of `/api/missions` is served. |

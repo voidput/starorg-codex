@@ -20,7 +20,7 @@ pub const HISTORY_INTERVAL: Duration = Duration::from_secs(1);
 pub const HISTORY_LEN: usize = 600;
 
 /// The values graphed. Units as in [`Snapshot`]: health 0..100, oxygen and the ship's
-/// fractions 0..1, speed m/s, G.
+/// fractions 0..1, speed and vertical speed m/s, G, heart rate bpm, body temperature °C.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Sample {
     pub speed: Option<f64>,
@@ -31,6 +31,10 @@ pub struct Sample {
     pub shield: Option<f64>,
     pub health: Option<f64>,
     pub oxygen: Option<f64>,
+    pub heart_rate: Option<f64>,
+    pub body_temperature: Option<f64>,
+    pub boost: Option<f64>,
+    pub vsi: Option<f64>,
 }
 
 impl Sample {
@@ -45,6 +49,10 @@ impl Sample {
             shield: ship.and_then(|x| x.shield),
             health: s.vitals.health,
             oxygen: s.vitals.oxygen,
+            heart_rate: s.vitals.heart_rate,
+            body_temperature: s.vitals.body_temperature,
+            boost: ship.and_then(|x| x.boost),
+            vsi: ship.and_then(|x| x.vsi),
         }
     }
 }
@@ -60,6 +68,10 @@ pub struct Series {
     pub shield: Vec<Option<f64>>,
     pub health: Vec<Option<f64>>,
     pub oxygen: Vec<Option<f64>>,
+    pub heart_rate: Vec<Option<f64>>,
+    pub body_temperature: Vec<Option<f64>>,
+    pub boost: Vec<Option<f64>>,
+    pub vsi: Vec<Option<f64>>,
 }
 
 impl Series {
@@ -72,6 +84,10 @@ impl Series {
         self.shield.push(s.shield);
         self.health.push(s.health);
         self.oxygen.push(s.oxygen);
+        self.heart_rate.push(s.heart_rate);
+        self.body_temperature.push(s.body_temperature);
+        self.boost.push(s.boost);
+        self.vsi.push(s.vsi);
     }
 }
 
@@ -180,12 +196,17 @@ mod tests {
         Snapshot {
             vitals: Vitals {
                 health: Some(90.0),
+                heart_rate: Some(72.0),
+                body_temperature: Some(36.9),
                 ..Default::default()
             },
             ship: Some(Ship {
                 speed: Some(speed),
+                boost: Some(0.5),
+                vsi: Some(-2.5),
                 ..Default::default()
             }),
+            ..Default::default()
         }
     }
 
@@ -207,6 +228,11 @@ mod tests {
         assert_eq!(v.series.speed[0], Some(50.0));
         assert_eq!(v.series.health, [Some(90.0); 5]);
         assert_eq!(v.series.hull, [None; 5]);
+        // the four series added for the Now tab's groups
+        assert_eq!(v.series.heart_rate, [Some(72.0); 5]);
+        assert_eq!(v.series.body_temperature, [Some(36.9); 5]);
+        assert_eq!(v.series.boost, [Some(0.5); 5]);
+        assert_eq!(v.series.vsi, [Some(-2.5); 5]);
     }
 
     #[test]
@@ -249,6 +275,9 @@ mod tests {
         h.push(1, &Snapshot::default());
         let j = serde_json::to_value(h.since(None, None)).unwrap();
         assert_eq!(j["series"]["speed"], serde_json::json!([null]));
+        for k in ["heart_rate", "body_temperature", "boost", "vsi"] {
+            assert_eq!(j["series"][k], serde_json::json!([null]), "{k}");
+        }
         assert_eq!(j["interval_ms"], serde_json::json!(1000));
         assert_eq!(j["capacity"], serde_json::json!(600));
     }

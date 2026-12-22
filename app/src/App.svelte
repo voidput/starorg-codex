@@ -1,5 +1,7 @@
 <script lang="ts">
   import { jumpToSection } from '@/lib/scroll';
+  import { categoryOfSection } from '@/lib/settings';
+  import { revealSetting, settingsNav } from '@/lib/settingsNav.svelte';
   /**
    * App frame (spec 9.3): sidebar, header with channel switcher / status / Apply, footer bar,
    * toasts, command palette (Ctrl/Cmd+K), Alt+0..9 screen shortcuts, Ctrl+= / Ctrl+- / Ctrl+0
@@ -34,19 +36,27 @@
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { findNav, isCommoditiesScreen, isDevScreen, navItems, type ScreenId } from '@/lib/nav';
+  import { findNav, isCockpitScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type ScreenId } from '@/lib/nav';
   import ExplorerScreen from '@/components/screens/ExplorerScreen.svelte';
   import DatasetsScreen from '@/components/screens/DatasetsScreen.svelte';
   import DiffScreen from '@/components/screens/DiffScreen.svelte';
   import FilesScreen from '@/components/screens/FilesScreen.svelte';
   import TelemetryScreen from '@/components/screens/TelemetryScreen.svelte';
+  import SharingScreen from '@/components/screens/SharingScreen.svelte';
+  import DisplayWindowScreen from '@/components/screens/DisplayWindowScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
+  import { refinery } from '@/lib/stores/refinery.svelte';
   import { zoomKey, zoomTarget } from '@/lib/uiscale';
+  import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
+  import { useDisplayAutoOpen } from '@/lib/stores/displayAutoOpen.svelte';
+
+  // Appearance > Ship maker on Auto: the accent and cockpit frames follow the ship's maker.
+  useMakerTheme();
 
   const params = new URLSearchParams(window.location.search);
   let palette = $state(false);
@@ -55,9 +65,10 @@
   const telemetryOn = $derived(telemetry.enabled);
   /**
    * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. The
-   * same for Live telemetry while it is off (it waits for its state before falling back).
+   * same for the Cockpit pages while Live telemetry is off (they wait for its state before
+   * falling back).
    */
-  const screen = $derived<ScreenId>((isDevScreen(app.screen) && !devOn) || (app.screen === 'telemetry' && telemetry.status && !telemetryOn) ? 'home' : app.screen);
+  const screen = $derived<ScreenId>((isDevScreen(app.screen) && !devOn) || (isCockpitScreen(app.screen) && telemetry.status && !telemetryOn) ? 'home' : app.screen);
   const page = $derived(findNav(screen));
   /** Screens that work on one channel's files show "Set up <channel>" instead of an error. */
   const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships', 'backups'].includes(app.screen));
@@ -65,14 +76,25 @@
   function go(s: ScreenId) {
     app.go(s);
   }
+  /**
+   * A Settings section asked for by another screen: a card goes to the top with its title
+   * focused; a row inside a card (or a headerless card's section) is scrolled to, flashed and
+   * its control focused, following its fallbacks when it is not shown. False when nothing fits.
+   */
+  async function showSettingsSection(section: string): Promise<boolean> {
+    const el = document.getElementById(section);
+    if (el?.dataset.slot === 'card') return jumpToSection(section, 'instant');
+    return revealSetting(categoryOfSection(section) ?? settingsNav.cat, section);
+  }
+
   // Every navigation (sidebar, palette, Alt+n, links inside screens) moves focus to <main>, or
   // to a Settings section when one was asked for (footer Privacy -> Network settings).
   $effect(() => {
     if (app.navSeq === 0) return;
-    void tick().then(() => {
+    void tick().then(async () => {
       const section = app.settingsSection;
       app.settingsSection = null;
-      if (section && app.screen === 'settings' && jumpToSection(section, 'instant')) return;
+      if (section && app.screen === 'settings' && (await showSettingsSection(section))) return;
       main?.focus();
       main?.scrollTo({ top: 0 });
     });
@@ -112,6 +134,10 @@
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
   onMount(() => app.watchStatus());
+  // Cockpit > Display window "Open the display when the game starts": on each status read above.
+  useDisplayAutoOpen();
+  // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
+  onMount(() => refinery.watch());
 
   onMount(() => {
     void app.init().then(() => {
@@ -162,8 +188,13 @@
             <LootScreen />
           {:else if screen === 'wikelo'}
             <WikeloScreen />
-          {:else if screen === 'telemetry'}
-            {#if telemetry.status}<TelemetryScreen />{/if}
+          {:else if isTelemetryScreen(screen)}
+            <!-- Live telemetry and Missions & stats: one block, so switching between them keeps the screen (and its stream) mounted. -->
+            {#if telemetry.status}<TelemetryScreen page={screen === 'telemetry' ? 'live' : 'missions'} />{/if}
+          {:else if screen === 'tele-sharing'}
+            {#if telemetry.status}<SharingScreen />{/if}
+          {:else if screen === 'tele-display'}
+            {#if telemetry.status}<DisplayWindowScreen />{/if}
           {:else if screen === 'backups'}
             <BackupsScreen />
           {:else if screen === 'activity'}

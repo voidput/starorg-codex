@@ -1,12 +1,12 @@
 ---
 title: "Live telemetry missions: contracts, cooldowns, earnings, server health and stats"
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Live telemetry missions: contracts, cooldowns, earnings, server health and stats
 
-The **Missions** switch (Settings -> Advanced -> Experimental -> Live telemetry -> More from Live
+The **Missions** switch (Settings -> Live telemetry -> Data and recording -> More from Live
 telemetry, under **Read Game.log events**; `[experimental] telemetry_missions`, off by
 default) follows the contracts the channel's own `Game.log` names. It is a port of the
 missions part of `sc-telemetry` (`sctelemetry/missions.py`, commit `9d74f91`). Plan and build
@@ -75,17 +75,54 @@ times. `MissionsView.backfill_pending` counts the files left; the panel shows it
 
 ## The panels
 
-On the Live telemetry page (section `missions` of `sectionPlan`, after Events):
+On the Live telemetry page (section `missions` of `sectionPlan`, on the Missions and Session tabs):
 
-- **Missions** (`components/telemetry/MissionsPanel.svelte`): server and session (place,
-  health badge and reasons, counts), open contracts (tracked mark, details, rewards), cooldowns
+- **Missions** (`components/telemetry/MissionsPanel.svelte`): a one-line health badge with
+  its first reason and a button to the Session tab, open contracts (tracked mark, details with
+  respawn time, systems and item reward count, rewards), cooldowns
   (the latest time firm, the earliest marked as an estimate, never "available" before the
   latest; a timer with no latest, such as a `config.toml` entry with `cooldown_min` only,
-  shows the estimate only), earnings this session (no balance; payouts marked as estimates),
-  recent runs with payouts. Polled every 2 s while
+  shows the estimate only), recent runs with payouts. Polled every 2 s while
   on screen and the window is shown; the cooldowns when the view or the history changed, or
   every 15 s. Game data has no contract time limits yet (spec step M1), so an open contract
-  shows an end time only when the game tracks it.
+  shows an end time only when the game tracks it. Each cooldown row carries its stage ("May be
+  up" from the earliest time, "Up" from the latest; `readyStage`, the Rust
+  `cooldowns::ready_stage`) and a window bar from the last end to the latest time with a tick
+  at the earliest, with the same in words ("back between 14:05 and 14:20").
+- **Session tab** (package C; tab id `events`): `SessionPanel.svelte` (This session) and
+  `ServerPanel.svelte` (Server) above `EventsPanel.svelte`, fed by the screen's own
+  `telemetry_missions` poll (2 s on this tab). `MissionsView.summary`
+  (`gamelog::missions::summary`, memory only): `play_s` (to now, to the log's last line once
+  the game is closed, to the leave's log time while at the menu after a leave or
+  disconnect), `rate_h` (net per hour from 15 minutes), shards, disconnects, deaths
+  (a corpse list then your respawn: `EventData::Respawned { died }`), blueprints (toast
+  `Received Blueprint:`; names distinct, newest 3), own ships lost (level 2 or more) or
+  disabled (level 1) from `EventData::VehicleDestroyed`, the last `RequestLocationInventory`
+  place on a PU shard, an arena (`EventData::Arena` from the loading line's `EA_` rules: mode
+  and map in words, deaths, ships lost), and a timeline of up to 60 entries (wallet changes of
+  one kind within 2 s merged; accept and end only on a PU shard), sorted newest first.
+  `MissionsView.net` (`health::ServerNet`): the live frame's `game.debug` ping, packet loss and
+  server fps, kept from the last frame that carried them (about 4% of frames) for 30 s; they
+  add UNVERIFIED health terms (fps under 10 / 5, ping from 200 / 400 ms, loss from 2 / 5 %).
+  `Stint.instance`: SHA-256 of a `node_id=` uuid, first 12 hex digits (never the id), on the
+  stint open without a disconnect or the next join within 5 s; `shardVisits` in
+  `app/src/lib/session.ts` turns it into "Same server as ..." or "Replaced since your last
+  visit". The timeline's Highlights / All switch is `timelineRows`. Mock: `gamelog::mock::
+  summary_lines` and `arena_lines`; the browser preview's `?missions=bad` and `?missions=arena`.
+- **Farming now** (`components/telemetry/FarmPanel.svelte`, first on the right, only with a
+  row), from `telemetry_mission_cooldowns.farm` (`starorg_telemetry::gamelog::missions::farm`,
+  pure). The farm session: your own runs, newest back, while the idle gap from a run's end to
+  the next run's accept is at most 30 minutes (an open contract of yours keeps the newest gap
+  open). Its earnings: measured payouts, else the contract's median payout of this app run
+  ("includes estimates"), else unknown ("partial"); per hour from 15 minutes of session. A farm
+  row: a contract completed at least twice since the session began (the last 3 hours without
+  a session) that is open again or on cooldown; at most 4, most runs first; with the typical
+  payout ("from N payouts seen this session"), running since or stage and window bar, and the
+  last 5 runs. Memory only: no payout is written anywhere.
+- **Quiet mode**: off a Persistent Universe server, or joined with no contract accepted or
+  ended on this visit (`MissionSession.visit_touched`) and none open, the farm and the
+  cooldowns hide behind one line with a "Show them" button that holds for the visit. The
+  `contract_ready` alert ([alerts](telemetry-alerts.md)) never fires then.
 - **Mission stats** (`components/telemetry/MissionStatsPanel.svelte`, beside Sessions): worked
   out by `missionStats` in `app/src/lib/missions.ts` from `telemetry_sessions` and
   `telemetry_mission_history`, no database. Totals, the last 14 local days, your own contracts
@@ -102,13 +139,14 @@ reads (`server.health.level` and `.score`). Nothing else of the missions is serv
 ## Browser mock
 
 `npm run dev`, then `?screen=telemetry&telemetry=missions` (Game.log events, People, Shard
-history and Missions on), with `&missions=empty`, `busy` (48 synthetic runs in the history) or
-`bad` (a bad server health). The mock moves its contract times to now.
+history and Missions on), with `&missions=empty`, `busy` (48 synthetic runs in the history),
+`bad` (a bad server health) or `quiet` (no contract touched on this visit). The mock moves its
+contract times and its farm (a courier run farmed and running, a delivery run cooling) to now.
 
 ## Not built yet
 
 - Arena Commander sessions and seat time in the stats.
 - The `game.debug` health terms and the shard name beside the health.
-- Stats per shard or place; earnings per hour and typical payouts (need persisted payouts,
-  decision 15's second switch).
+- Stats per shard or place; earnings per hour and typical payouts across app runs (need
+  persisted payouts, decision 15's second switch). The farm's are of this app run only.
 - Contract time limits and the abandon cooldown from game data (spec step M1).

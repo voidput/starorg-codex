@@ -6,7 +6,9 @@
  *
  * URL switches: `?update=available` (switch on, already checked: banner shows),
  * `?update=failed` (switch on, a private mirror), `?update=skipped` (0.2.0 skipped),
- * `?update=store` (the Microsoft Store build: no switch, no check, no banner).
+ * `?update=store` (the Microsoft Store build, switch off; turning it on finds an update waiting),
+ * `?update=store-waiting` / `store-current` / `store-unknown` (Store build, switch on, the Store
+ * said: an update is waiting / none / could not tell). The Store build never asks GitHub.
  */
 import type { Args, Result } from './client';
 import { ContractError } from './client';
@@ -16,7 +18,19 @@ import type * as T from './types';
 type Cmd = 'update_status' | 'check_for_updates' | 'set_update_prefs' | 'skip_update' | 'open_release_page' | 'install_update';
 export type UpdateHandlers = { [K in Cmd]: (args: Args<K>) => Result<K> };
 
-const S = samples as unknown as { update_status: T.UpdateStatus; check_for_updates: T.UpdateStatus; check_for_updates_failed: T.UpdateStatus };
+const S = samples as unknown as {
+  update_status: T.UpdateStatus;
+  check_for_updates: T.UpdateStatus;
+  check_for_updates_failed: T.UpdateStatus;
+  check_for_updates_store: T.UpdateStatus;
+};
+/** What the mock Microsoft Store answers per `?update=` mode. */
+const STORE_ANSWER: Record<string, T.UpdateCheck> = {
+  store: { state: 'store-update' },
+  'store-waiting': { state: 'store-update' },
+  'store-current': { state: 'up-to-date' },
+  'store-unknown': { state: 'not-checked' },
+};
 const DEFAULT_REPO = S.update_status.prefs.repo;
 const clone = <X>(x: X): X => structuredClone(x);
 const fail = (code: T.ErrorCode, message: string): never => {
@@ -50,9 +64,19 @@ export function createUpdateMock(settings: () => T.Settings, params: URLSearchPa
     }
   };
   const mode = params.get('update');
-  if (mode === 'store') {
-    st.install = 'store';
-    st.install_note = 'Updates come from the Microsoft Store.';
+  const storeAnswer = mode ? STORE_ANSWER[mode] : undefined;
+  // The Store build: ask the (mock) Microsoft Store, never the release list.
+  const runStore = () => {
+    st.last_checked = S.check_for_updates_store.last_checked;
+    st.check = clone(storeAnswer ?? { state: 'not-checked' });
+  };
+  if (storeAnswer) {
+    st.install = S.check_for_updates_store.install;
+    st.install_note = S.check_for_updates_store.install_note;
+    if (mode !== 'store') {
+      settings().network.check_updates = true;
+      runStore();
+    }
   } else if (mode) {
     settings().network.check_updates = true;
     if (mode === 'failed') st.prefs.repo = 'someone/private-fork';
@@ -62,10 +86,9 @@ export function createUpdateMock(settings: () => T.Settings, params: URLSearchPa
   return {
     update_status: () => view(),
     check_for_updates: ({ req }) => {
-      if (st.install === 'store') return req.force ? fail('invalid', st.install_note) : view();
       const on = settings().network.check_updates;
       if (!on) return req.force ? fail('network-off', 'Turn on "Check for updates" under Settings -> Online and privacy first.') : view();
-      if (req.force || st.last_checked === null) run();
+      if (req.force || st.last_checked === null) (st.install === 'store' ? runStore : run)();
       return view();
     },
     set_update_prefs: ({ req }) => {

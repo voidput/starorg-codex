@@ -27,6 +27,7 @@
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { BlueprintFinder, BlueprintKind, ChannelRef } from '@/lib/contract/types';
   import { PREFS_KEY, earnFor, parsePrefs, query, revealPrefs, rowsInView, toggle, UNATTRIBUTED, type FacetId, type FinderPrefs, type OwnedFilter, type ViewCtx } from '@/lib/bpfinder';
+  import { ADDED_RETRY, askAgainForAdded } from '@/lib/addedin';
   import { clearFacets, filterCount, missionIndex } from '@/lib/bpdetail';
   import { missionKeys, missionList } from '@/lib/bpmissions';
   import { keepSelection, loadView, progress, saveView, type BpView, type FinderCtx } from '@/lib/bpviews';
@@ -115,7 +116,9 @@
   const scopeAll = $derived(prefs.scope === 'all' && channels.length > 1);
   /** Which install, channel and scope a payload is for (a reload after an import keeps it). */
   const dataKey = $derived(prefsFor === tkey ? `${tkey}/${scopeAll ? '*' : target.channel}` : '');
-  const fetchKey = $derived(dataKey ? `${dataKey}/${rev}/${retry}` : '');
+  // "Added in": a re-ask while the first-seen index downloads in the background (spec first-seen-version).
+  let addedRev = $state(0);
+  const fetchKey = $derived(dataKey ? `${dataKey}/${rev}/${retry}/${addedRev}` : '');
   let loadedFor = $state('');
   // Another channel's payload is never shown while this one loads (the skeleton shows).
   const data = $derived(loadedFor === dataKey ? loaded : null);
@@ -135,6 +138,21 @@
       })
       .catch((e) => !stale && (failed = toContractError(e)));
     return () => (stale = true);
+  });
+
+  // The answer says the index is still downloading: ask again shortly (the shown data stays until the
+  // new answer replaces it), a few times per channel and scope at most.
+  let addedTries = { at: '', n: 0 };
+  $effect(() => {
+    const d = data;
+    const key = untrack(() => dataKey);
+    if (addedTries.at !== key) addedTries = { at: key, n: 0 };
+    if (!askAgainForAdded(d, addedTries.n)) return;
+    const t = setTimeout(() => {
+      addedTries.n++;
+      addedRev++;
+    }, ADDED_RETRY.ms);
+    return () => clearTimeout(t);
   });
 
   const inView = $derived(scopeAll ? channels : [target.channel]);
@@ -190,7 +208,7 @@
   // list applies those two per mission.
   const byMission = $derived(view === 'plan' && prefs.plan === 'missions');
   const missions = $derived(
-    data && ctx && byMission ? missionList(data, query(data, { ...prefs, owned: 'all', search: '' }, qctx).rows, ctx, earnChans, prefs.search, prefs.owned) : [],
+    data && ctx && byMission ? missionList(data, query(data, { ...prefs, owned: 'all', search: '' }, qctx).rows, ctx, earnChans, prefs.search, prefs.owned, prefs.mission_added) : [],
   );
   const characters = $derived((data?.characters ?? []).filter((c) => c.channels.some((x) => inView.includes(x))).map((c) => ({ id: c.id, label: characterLabel(c, data?.characters ?? []) })));
 
@@ -351,6 +369,7 @@
   {:else}
     <BlueprintPlan
       bind:this={planRef}
+      {target}
       {ctx}
       {rows}
       inView={inViewRows}

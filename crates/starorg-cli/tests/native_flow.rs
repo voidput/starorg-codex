@@ -77,6 +77,7 @@ impl Native {
             .env("HOME", &home)
             .env("XDG_CONFIG_HOME", home.join("config"))
             .env("XDG_DATA_HOME", home.join("data"))
+            .env_remove("STARORG_CACHE_DIR")
             .env("XDG_CACHE_HOME", home.join("cache"))
             .env("APPDATA", home.join("AppData").join("Roaming"))
             .env("LOCALAPPDATA", home.join("AppData").join("Local"));

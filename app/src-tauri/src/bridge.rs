@@ -35,7 +35,8 @@
 //! ([`FRAME_SERVED_AS_SENT`]). The People roster is never served (`people` is always
 //! `null`). Not served, so `404`: see [`NOT_SERVED`] (the private session,
 //! People, `/api/missions/ship`, stats, the dashboard pages, shield faces and every
-//! alert-changing route).
+//! alert-changing route). `GET /` answers a short static page ([`ROOT_PAGE`]) that says what
+//! the bridge is and lists the routes programs use: no data, no script, a strict CSP.
 //!
 //! Nothing here writes a file or sends anything off this PC; the only requests noted in
 //! Activity are key presses.
@@ -129,7 +130,6 @@ pub const TRIGGER_PATH: &str = "/api/trigger";
 
 /// sc-telemetry routes that are not served here (they answer `404`).
 pub const NOT_SERVED: &[&str] = &[
-    "/",
     "/missions",
     "/stats",
     "/favicon.ico",
@@ -146,6 +146,34 @@ pub const NOT_SERVED: &[&str] = &[
     "/api/alerts/audio",
     "/api/alerts/audio-client",
 ];
+
+/// `GET /`: what someone who opens the bridge's address in a browser sees. Static text the app
+/// wrote (no port, no telemetry, no script or style), served with [`Reply::html`]'s strict
+/// headers. The test `root_page_is_static_and_lists_routes` keeps the route list in step with
+/// the router.
+pub const ROOT_PAGE: &str = r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarOrg Codex telemetry bridge</title>
+</head>
+<body>
+<h1>StarOrg Codex telemetry bridge</h1>
+<p>This is the StarOrg Codex telemetry bridge on this PC. It serves your Live telemetry to programs on this computer, such as Stream Deck keys and dashboards. There is nothing to use here in a browser, and this page shows no data.</p>
+<p>Only programs on this PC can reach it. It runs while Live telemetry and the bridge are both on: StarOrg Codex &rarr; Settings &rarr; Live telemetry &rarr; Bridge.</p>
+<h2>Endpoints programs use</h2>
+<ul>
+<li><code>GET /events</code>: live updates (server-sent events)</li>
+<li><code>GET /api/snapshot</code>: the latest state</li>
+<li><code>GET /api/session</code>, <code>/api/signals</code>, <code>/api/history</code>, <code>/api/actions</code>, <code>/api/action-states</code>, <code>/api/control-states</code>, <code>/api/context</code>, <code>/api/ship</code>, <code>/api/ships?class=</code>, <code>/api/alerts</code>, <code>/api/missions</code></li>
+<li><code>POST /api/trigger</code>: key presses, refused unless allowed in Settings</li>
+</ul>
+<p>Documentation: <a href="https://github.com/voidput/starorg-codex/blob/main/docs/telemetry-bridge.md">docs/telemetry-bridge.md</a></p>
+</body>
+</html>
+"#;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -344,6 +372,12 @@ impl RefusedLines {
     /// The summary line due at `now` (or at once with `force`, when the server stops). After
     /// a summary the window starts again, so a flood that goes on gives one line per window.
     pub fn flush(&mut self, now: Instant, force: bool) -> Option<String> {
+        self.flush_count(now, force).map(refused_summary)
+    }
+
+    /// [`RefusedLines::flush`]'s count only, for a caller that words its own summary (LAN
+    /// view's per-device lines).
+    pub fn flush_count(&mut self, now: Instant, force: bool) -> Option<u32> {
         let t = self.since?;
         if !force && now.saturating_duration_since(t) < REFUSED_WINDOW {
             return None;
@@ -354,7 +388,7 @@ impl RefusedLines {
             return None;
         }
         self.since = (!force).then_some(now);
-        Some(refused_summary(n))
+        Some(n)
     }
 }
 
@@ -872,6 +906,7 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
     let c = ctx.clone();
     let refused = move |r: &starorg_bridge::Refused| trigger_refused(&c, r);
     Router::new()
+        .get("/", |_| Reply::html(200, ROOT_PAGE))
         .sse("/events", events)
         .get_json("/api/snapshot", snapshot)
         .get_json("/api/session", session)

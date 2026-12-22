@@ -16,6 +16,7 @@ pub mod config;
 pub mod dev;
 pub mod discovery;
 pub mod enhance;
+pub mod first_seen;
 pub mod fleet;
 pub mod fsutil;
 pub mod groups;
@@ -81,4 +82,14 @@ pub mod validate;
 /// 17 = a stock value that is only `~mission(...)` placeholders (the game fills it in at run
 /// time, e.g. `Local_description`) is left as stock: no title tags, MISSION DETAILS or other
 /// text on it (blank Local mission titles and objectives in game).
-pub const OUTPUT_VERSION: u32 = 17;
+/// 18 = every faction's reputation in MISSION DETAILS: one `Reputation (Faction):` line per
+/// faction a contract pays (guild before company), on-success losses as `Reputation loss
+/// (Faction):`, one `Failure (Faction):` line each when several lose; the `[N Rep]` title tag
+/// shows the largest gain of any faction.
+/// 19 = two reputation settings, on by default (spec mission-rep-toggles): the `[N Rep]` title
+/// tag shows each faction's gain when they differ (`[250 / 425 Rep]`, guild first;
+/// `title_rep_factions`), and MISSION DETAILS gets an `Affinity (Faction):` line for the
+/// affinity scope, the reputation line and title tag counting the standing scope only
+/// (`rep_affinity`; a contract that gains no standing keeps its tag from the affinity). Both
+/// off: the text of 18.
+pub const OUTPUT_VERSION: u32 = 19;

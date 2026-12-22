@@ -246,7 +246,7 @@ fn the_mock_stream_is_never_shared() {
         target: Some(target.clone()),
         settings: super::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: false,
             record: false,
             gamelog: true,
@@ -416,7 +416,7 @@ fn a_relay_command_never_writes_the_live_telemetry_switch() {
         }),
         settings: super::telemetry::TelemetrySettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
             triggers: false,
             record: false,
             gamelog: false,

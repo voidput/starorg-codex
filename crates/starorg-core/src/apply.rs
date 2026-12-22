@@ -465,6 +465,35 @@ fn stale_reasons(a: &Applied, inp: &Inputs) -> Vec<String> {
     r
 }
 
+/// One short id of everything an apply would be made from: the game files (build, size and
+/// time of `Data.p4k`), the settings, the patches, the edits, the owned blueprints, the ship
+/// names and the generator version. Two equal keys mean the same apply would be made again;
+/// the app's "apply automatically" tries each key at most once, so a failing apply cannot
+/// loop. Not stored anywhere; not compared across app versions.
+pub fn change_key(inp: &Inputs) -> String {
+    let fp = inp.fingerprint.as_ref().map_or_else(String::new, |f| {
+        format!(
+            "{}:{}:{}",
+            f.change.map(|c| c.to_string()).unwrap_or_default(),
+            f.p4k_size,
+            f.p4k_mtime_ns
+        )
+    });
+    let parts = [
+        fp,
+        inp.profile_hash.clone(),
+        inp.patches.hash(),
+        inp.overrides_hash.clone(),
+        inp.owned.hash.clone(),
+        inp.ship_names_hash.clone(),
+        crate::OUTPUT_VERSION.to_string(),
+    ]
+    .join("\n");
+    let mut h = fsutil::sha256_hex(parts.as_bytes());
+    h.truncate(16);
+    h
+}
+
 /// In an `obtain-hints` warning: the lines it names were left for a later run (out of
 /// time, or the datasets not built yet), so the output goes stale with [`STALE_OBTAIN`].
 pub const OBTAIN_LATER: &str = "left for the next run";
@@ -1620,7 +1649,7 @@ fn update_user_cfg(
                     .cfg_dir()
                     .join(format!("{}.before.cfg", usercfg::path_hash(&cfg.real)));
                 if !p.exists() {
-                    fsutil::write_atomic(&p, before.as_bytes())?;
+                    fsutil::write_atomic(&p, usercfg::reference_text(before).as_bytes())?;
                 }
                 Some(p)
             } else {
@@ -1999,5 +2028,55 @@ mod tests {
         // Hints but a GameData without description keys (an old cache entry).
         let (_, w, _) = obtain_hints(&GameData::default(), &p, Some(&src), "LIVE");
         assert!(w[0].detail.contains("no description keys"), "{w:?}");
+    }
+
+    #[test]
+    fn change_key_follows_the_game_files_and_the_settings_only() {
+        use super::{Inputs, change_key};
+        use crate::discovery::Fingerprint;
+        use crate::fleet::store::{Effective, Scope};
+        let inp = Inputs {
+            fingerprint: Some(Fingerprint {
+                change: Some(10),
+                p4k_size: 100,
+                p4k_mtime_ns: 5,
+            }),
+            profile: Default::default(),
+            profile_hash: "p1".into(),
+            profile_legacy_hash: "legacy".into(),
+            patches: Default::default(),
+            overrides_bytes: Vec::new(),
+            overrides: Vec::new(),
+            overrides_bad: Vec::new(),
+            overrides_hash: "o1".into(),
+            owned: Default::default(),
+            owned_choice: None,
+            owned_setting: None,
+            ship_names: Effective {
+                scope: Scope::Shared,
+                settings: Default::default(),
+                warnings: Vec::new(),
+                invalid: false,
+            },
+            ship_names_hash: "s1".into(),
+            ship_names_legacy_hash: String::new(),
+        };
+        let k = change_key(&inp);
+        assert_eq!(k.len(), 16);
+        assert_eq!(k, change_key(&inp.clone()), "same inputs, same key");
+        // Information only (not what is written): same key.
+        let mut same = inp.clone();
+        same.profile_legacy_hash = "other".into();
+        assert_eq!(change_key(&same), k);
+        // A game update, a settings change, an edit: a new key each.
+        let mut patched = inp.clone();
+        patched.fingerprint.as_mut().unwrap().p4k_mtime_ns = 6;
+        let mut settings = inp.clone();
+        settings.profile_hash = "p2".into();
+        let mut edits = inp.clone();
+        edits.overrides_hash = "o2".into();
+        for other in [&patched, &settings, &edits] {
+            assert_ne!(change_key(other), k);
+        }
     }
 }

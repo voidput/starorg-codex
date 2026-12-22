@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-11-29
+updated: 2026-12-21
 ---
 
 # StarOrg Codex docs
@@ -42,6 +42,25 @@ updated: 2026-11-29
 - [Wikelo trades: what he wants, what he gives, what changed](plans/specs/wikelo-trades.md)
 - [Port sc-telemetry and its local bridge into the app](plans/specs/sc-telemetry-port.md)
 - [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
+- [Live telemetry page: more live info (ship, location, farm, session, long-term stats)](plans/specs/telemetry-xeon-port.md)
+- [Telemetry display: a second window for the Corsair Xeneon Edge](plans/specs/telemetry-display-window.md)
+- [LAN view: Live telemetry on your own phone or tablet (opt-in actions per device)](plans/specs/telemetry-lan-view.md)
+- [Interactive cockpit: stateful controls, panels, layouts, windows and sharing](plans/specs/telemetry-interactive-cockpit.md)
+- [Stream overlay: a local-only OBS view of Live telemetry](plans/specs/obs-overlay.md)
+- [Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks](plans/specs/telemetry-refinery-atc.md)
+- [Added in: the game version that added a blueprint or mission](plans/specs/first-seen-version.md)
+- [Live telemetry: the displayinfo line and this PC's fps](plans/specs/telemetry-displayinfo.md)
+- [Mission reputation: every faction a contract changes](plans/specs/mission-rep-all-factions.md)
+- [Live telemetry: find the game's port and passphrase (Windows: never sees the game)](plans/specs/telemetry-port-discovery.md)
+- [Settings tree, Live telemetry quick settings and the bridge's root page](plans/specs/settings-tree.md)
+- [Cockpit group in the sidebar](plans/specs/cockpit-group.md)
+- [Mission reputation: per-faction title tag and affinity](plans/specs/mission-rep-toggles.md)
+- [Cockpit: the current ship in 3D](plans/specs/cockpit-ship-model.md)
+- [Alert sounds: per-alert choice, volumes, own files and Game.log event sounds](plans/specs/alert-sounds.md)
+- [Refinery orders: your work orders with a countdown, marked READY from Game.log](plans/specs/refinery-orders.md)
+- [Blueprints Plan: summed materials](plans/specs/blueprint-plan-materials.md)
+- [Ship maker theme: the accent and cockpit frames follow your ship's maker](plans/specs/maker-theme.md)
+- [Apply when the game closes, and always apply automatically when needed](plans/specs/apply-on-game-close.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

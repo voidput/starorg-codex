@@ -123,6 +123,10 @@ pub struct RelaySignIn {
     pub token_relay: Option<String>,
     /// A browser sign-in is waiting (`relay_cancel_sign_in` stops it).
     pub in_progress: bool,
+    /// The keyring is being read for another step now (it may show an unlock prompt): the
+    /// sign-in and the room door are not known yet. Ask again shortly.
+    #[serde(default)]
+    pub checking: bool,
     /// Why the last sign-in or renewal failed.
     pub error: Option<String>,
 }
@@ -366,7 +370,7 @@ pub trait RelayBackend {
 
     /// The host. A relay command never writes the Live telemetry switch into it: a value read
     /// here could be older than a switch-off the telemetry settings command just gave the
-    /// host (`RelayHost::set_telemetry_on`, the only writer besides the start).
+    /// host (`RelayHost::sync_telemetry_on`, the only writer besides the start).
     fn relay(&self) -> &crate::relay::RelayHost {
         self.relay_host()
     }

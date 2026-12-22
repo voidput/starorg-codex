@@ -5,14 +5,81 @@
  * the user has turned it on (Settings > Advanced > Experimental); it is offered for 5.0+ builds only.
  */
 import { call } from './client';
-import type { ChannelRef } from './types';
+import type { ChannelRef, TokenStoreKind } from './types';
+import type { DisplayFrame, DisplayMode } from '../display';
+export type { DisplayFrame, DisplayMode };
 
 /** Event name of `TelemetryEvent`. */
 export const TELEMETRY_EVENT = 'telemetry';
+/**
+ * Event name of a status change made by one window's command (start, stop, release, replay,
+ * configure, record): the other windows read the status again (`TELEMETRY_STATUS_EVENT` in
+ * contract/telemetry.rs).
+ */
+export const TELEMETRY_STATUS_EVENT = 'telemetry-status';
+
+/**
+ * Event name of a change of the alert settings made by one window's command (configure, mute, a
+ * deleted sound): the other windows read them again, so who plays and Mute agree at once
+ * (`TELEMETRY_ALERTS_EVENT` in contract/telemetry.rs; payload `TelemetryStatusEvent`).
+ */
+export const TELEMETRY_ALERTS_EVENT = 'telemetry-alerts';
+
+/** `TELEMETRY_STATUS_EVENT`'s payload: the label of the window whose command changed it. */
+export interface TelemetryStatusEvent {
+  from: string;
+}
+
+/**
+ * `telemetry_display_open`: the telemetry display window's last state, as it saved it
+ * (display.rs `DisplayOpenRequest`). Size in logical px, position in physical px (null where
+ * the OS gives none, as on Wayland).
+ */
+export interface DisplayOpenRequest {
+  width: number | null;
+  height: number | null;
+  x: number | null;
+  y: number | null;
+  fullscreen: boolean;
+  monitor: string | null;
+  /** Its frame (display.rs `frame_for` decides when null: saved size borderless, nothing windowed). */
+  frame?: DisplayFrame | null;
+}
+
+/** `telemetry_display_mode`: the mode wanted, and the display's saved state (a reopen while fullscreen opens at that size). */
+export interface DisplayModeRequest {
+  mode: DisplayMode;
+  saved: DisplayOpenRequest;
+}
+
+/** One monitor (display.rs `DisplayMonitor`): rectangle in physical px, its scale factor. */
+export interface DisplayMonitor {
+  /** On Linux the model, not the connector; null when it has none. */
+  name: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  primary: boolean;
+}
+
+/** `telemetry_display_monitors` (display.rs `DisplayMonitors`): `can_place` false under Wayland, where the desktop places windows. */
+export interface DisplayMonitors {
+  monitors: DisplayMonitor[];
+  can_place: boolean;
+}
+
+/** Whether the telemetry display window is open (also the `telemetry-display` event's payload), and its mode while open. */
+export interface DisplayStatus {
+  open: boolean;
+  /** Null while closed. */
+  mode: DisplayMode | null;
+}
 
 export interface TelemetrySettings {
   enabled: boolean;
-  /** GRPC_CLIENT_SERVER_PORT, 1024-65535. */
+  /** telemetry_port: a dial candidate (the game's own Game.log line wins), 1024-65535. */
   port: number;
   /** The "Metrics + actions" choice; counts only with `enabled` on. */
   triggers: boolean;
@@ -46,6 +113,8 @@ export interface TelemetryChannel {
   user_cfg: string;
   telemetry_line: TelemetryCfgLine;
   triggers_line: TelemetryCfgLine;
+  /** `server.game.telemetry.debug.displayinfo = 1`: written with the telemetry line, never over the user's own value. */
+  displayinfo_line: TelemetryCfgLine;
   exe_found: boolean;
 }
 
@@ -58,7 +127,7 @@ export interface TelemetrySchemaInfo {
 
 export type HelpOs = 'windows' | 'linux';
 
-export type LinkState = 'disabled' | 'no_schema' | 'connecting' | 'connected' | 'game_not_running' | 'unreachable';
+export type LinkState = 'disabled' | 'no_schema' | 'connecting' | 'connected' | 'game_not_running' | 'passphrase_refused' | 'no_passphrase_yet' | 'unreachable';
 
 export type LinkStatus =
   | { state: 'disabled' }
@@ -66,15 +135,22 @@ export type LinkStatus =
   | { state: 'connecting' }
   | { state: 'connected' }
   | { state: 'game_not_running' }
+  /** The game answered and refused every passphrase tried (so it runs). `tried`: source names only ("typed", "remembered on this PC", "USER.cfg", "game profile"). */
+  | { state: 'passphrase_refused'; tried: string[] }
+  /** The game answered that it has not made its passphrase yet (so it runs). */
+  | { state: 'no_passphrase_yet' }
   | { state: 'unreachable'; reason: string };
 
 export interface TelemetryStatus {
   settings: TelemetrySettings;
   channels: TelemetryChannel[];
   help_os: HelpOs;
+  /** The optional "fix the port" note (launcher variables); not a requirement. */
   env_help: string;
-  /** Always 127.0.0.1:<port>. */
+  /** The address being dialled, else 127.0.0.1:2942. Always loopback. */
   endpoint: string;
+  /** How the running game stream finds the game (null: no game stream). */
+  discovery: TelemetryDiscovery | null;
   link: LinkStatus;
   streaming: ChannelRef | null;
   session: number;
@@ -89,6 +165,60 @@ export interface TelemetryStatus {
   recording: string | null;
   /** Why the last recording could not start or stopped early. */
   record_error: string | null;
+  /** "Remember passphrase on this PC" (opt-in; never a value). */
+  passphrase_memory: TelemetryPassphraseMemory;
+  /** "Keep <Settings port>" was answered for this log port (null: not chosen). */
+  port_kept_over: number | null;
+}
+
+/** "Remember passphrase on this PC": a typed passphrase kept in the OS keyring (or a private file in the app's folder when there is none). Never a value. */
+export interface TelemetryPassphraseMemory {
+  remember: boolean;
+  /** A passphrase is remembered for at least one channel. */
+  saved: boolean;
+  /** Where (null: nothing saved). */
+  store: TokenStoreKind | null;
+}
+
+/** The game's log names a port other than the one chosen in Settings: the page asks which. */
+export interface TelemetryPortNotice {
+  log_port: number;
+  settings_port: number;
+}
+
+/** `use_log`: save the log's port to Settings. `keep_settings`: keep the Settings port over the log while it names this port. */
+export type TelemetryPortChoice = 'use_log' | 'keep_settings';
+
+export interface TelemetryPortChoiceRequest {
+  choice: TelemetryPortChoice;
+  /** The log port the notice showed. */
+  log_port: number;
+}
+
+/** How the running game stream finds the game. Never a passphrase value. */
+export interface TelemetryDiscovery {
+  /** 127.0.0.1:<port> being dialled (null before the first attempt). */
+  dialling: string | null;
+  /** Where it came from in plain words ("from the game's log", "the game's default"...). */
+  dialling_from: string | null;
+  /** One plain line about GRPC_CLIENT_SERVER_PORT. */
+  launcher_var: string;
+  /** GRPC_CLIENT_SERVER_EXTERNAL is on somewhere. */
+  external_warning: string | null;
+  /** What the current Game.log says that needs acting on. */
+  notes: string[];
+  /** The passphrase sources the last refusal tried, by name (null: none since the last connection). */
+  refused_tried: string[] | null;
+  /** Sources holding a passphrase that cannot be sent ("USER.cfg: <reason>"). */
+  unusable: string[];
+  /** A typed passphrase is held for this channel (memory only). */
+  typed: boolean;
+  /** The source whose passphrase the game took on the last connection, by name ("game profile", "USER.cfg", "typed", "remembered on this PC", "none needed"); null: not connected since a refusal. */
+  worked_with: string | null;
+  /** A passphrase remembered on this PC is held for this channel (never its value). */
+  remembered: boolean;
+  /** The game's log names a port other than the one chosen in Settings, unanswered (until then the log's port is dialled). */
+  port_notice: TelemetryPortNotice | null;
 }
 
 export interface TelemetryReplayState {
@@ -105,7 +235,7 @@ export interface TelemetryReplayState {
   ended: boolean;
 }
 
-/** The graphs' series, one value a second (null: not sent then). Health 0-100, oxygen and the ship's fractions 0-1, speed m/s. */
+/** The graphs' series, one value a second (null: not sent then). Health 0-100, oxygen and the ship's fractions 0-1, speed and vertical speed m/s, heart rate bpm, body temperature °C. */
 export interface TelemetrySeries {
   speed: (number | null)[];
   g: (number | null)[];
@@ -115,6 +245,10 @@ export interface TelemetrySeries {
   shield: (number | null)[];
   health: (number | null)[];
   oxygen: (number | null)[];
+  heart_rate: (number | null)[];
+  body_temperature: (number | null)[];
+  boost: (number | null)[];
+  vsi: (number | null)[];
 }
 
 export type TelemetrySeriesKey = keyof TelemetrySeries;
@@ -175,7 +309,8 @@ export interface TelemetryConfigureRequest {
   replace_other: boolean;
 }
 
-export type LineOutcome = 'already-set' | 'written' | 'needs-decision' | 'not-ours' | 'still-used' | 'reverted' | 'changed-since';
+/** `failed`: an optional line (displayinfo) could not be written or taken out; the reason is in `warnings`. */
+export type LineOutcome = 'already-set' | 'written' | 'needs-decision' | 'not-ours' | 'still-used' | 'reverted' | 'changed-since' | 'failed';
 
 export interface TelemetryLineChange {
   line: string;
@@ -187,6 +322,7 @@ export interface TelemetryConfigureResult {
   status: TelemetryStatus;
   telemetry_line: TelemetryLineChange | null;
   triggers_line: TelemetryLineChange | null;
+  displayinfo_line: TelemetryLineChange | null;
   warnings: string[];
 }
 
@@ -242,6 +378,63 @@ export interface TelemetryVitals {
   /** °C. */
   body_temperature: number | null;
   gravity: number | null;
+  /** Food, 0-1 (current / max); 1 is full. */
+  hunger: number | null;
+  /** Drink, 0-1; 1 is full. */
+  thirst: number | null;
+}
+
+/** Mirrors `starorg_telemetry::frames::LampLevel`. */
+export type TelemetryLampLevel = 'off' | 'nominal' | 'minor' | 'major' | 'unknown';
+
+/** One cockpit warning light (`vehicle.state.annunciators.<key>`). */
+export interface TelemetryLamp {
+  /** pwr | wpn | thr | shld | cool | qdrv | radr | prox | hit | misl */
+  key: string;
+  level: TelemetryLampLevel;
+  flashing: boolean;
+}
+
+export interface TelemetryCountermeasures {
+  decoy: number | null;
+  noise: number | null;
+}
+
+/** Mirrors `starorg_telemetry::frames::QuantumState`. */
+export type TelemetryQuantumState = 'off' | 'idle' | 'aligning' | 'traveling' | 'cooldown';
+
+export interface TelemetryQuantum {
+  state: TelemetryQuantumState;
+  /** 0-1; missing in the frame is 0. */
+  spool: number;
+  calibration: number;
+  /** Not yet seen in a real frame: shown only when present. */
+  destination: string | null;
+  eta_s: number | null;
+  distance_m: number | null;
+}
+
+/** The player's seat and status (`actor.state`). */
+export interface TelemetryActor {
+  /** "Pilot", "Turret Top": the seat name without ship prefix, id and "Seat". */
+  seat: string | null;
+  /** flight | guns | quantum | scan | mining | salvage | refuel | missile | turret | inactive */
+  operator_mode: string | null;
+  /** seated | on_foot | eva ... (lower case) */
+  locomotion: string | null;
+  /** Assumed 0-5; not confirmed above 0. */
+  crime_stat: number | null;
+}
+
+/** Where the player is (`actor.state.location`); null on builds without it. */
+export interface TelemetryPlace {
+  /** Outer to inner: system, star, planet, station. */
+  path: string[];
+  /** The innermost name. */
+  name: string | null;
+  /** Not yet seen in a real frame. */
+  jurisdiction: string | null;
+  armistice: boolean | null;
 }
 
 export interface TelemetryShip {
@@ -262,11 +455,46 @@ export interface TelemetryShip {
   master_mode: string | null;
   gear: string | null;
   lights: boolean | null;
+  /** Whole degrees 0-359; null with no reference body. */
+  heading: number | null;
+  /** Metres; null in deep space. */
+  altitude: number | null;
+  /** The session's peak G, not a limit. */
+  g_peak: number | null;
+  g_safe: boolean | null;
+  /** ship | ground | gravlev | boat */
+  vehicle_type: string | null;
+  lamps: TelemetryLamp[];
+  /** The power switches that read off, in order. */
+  power_off: string[];
+  /** The frame reports at least one power switch. */
+  power_known: boolean;
+  countermeasures: TelemetryCountermeasures | null;
+  quantum: TelemetryQuantum | null;
+}
+
+/**
+ * The player's own game as it measures itself (`game.debug`): sent only with the displayinfo
+ * line in USER.cfg (read at game start). Not yet seen in a real frame. Each value is null when
+ * absent (a 0 is no value). `fps` is this PC's frame rate, not the server's.
+ */
+export interface TelemetryPerf {
+  fps: number | null;
+  frame_time_ms: number | null;
+  gpu_ms: number | null;
+  /** `game.debug.shard_id`, memory only; the Game.log reader's shard wins where both show. */
+  shard_id: string | null;
+  /** `USE1B · 010`. */
+  shard_short: string | null;
 }
 
 export interface TelemetrySnapshot {
   vitals: TelemetryVitals;
   ship: TelemetryShip | null;
+  actor: TelemetryActor;
+  place: TelemetryPlace | null;
+  /** Null on a frame without `game.debug`. */
+  perf: TelemetryPerf | null;
 }
 
 /** Any JSON value (the raw frame). */
@@ -280,7 +508,7 @@ export interface TelemetryFrame {
   raw: { [k: string]: TelemetryJson };
 }
 
-/** Mirrors `starorg_telemetry::gamelog::EventKind`. */
+/** Mirrors `starorg_telemetry::gamelog::EventKind`. `refinery_done`: refinery work ready to collect (a HUD notice naming the station, never the order). */
 export type GameLogEventKind =
   | 'log_started'
   | 'session_join'
@@ -300,14 +528,23 @@ export type GameLogEventKind =
   | 'vehicle_destroyed'
   | 'corpse_items'
   | 'spawned'
-  | 'respawned';
+  | 'respawned'
+  | 'refinery_done';
 
 /** Mirrors `starorg_telemetry::gamelog::EventData`: typed fields of some events (class names and counts only). */
 export type GameLogEventData =
   | { type: 'qt_arrived'; class: string; own: boolean }
   | { type: 'nearby_ship'; count: number; class: string | null; classes: string[] }
   | { type: 'zone'; kind: string }
-  | { type: 'corpse_items'; count: number };
+  | { type: 'corpse_items'; count: number }
+  /** A respawn; `died` when a corpse list near you came just before it. */
+  | { type: 'respawned'; died: boolean }
+  /** A vehicle destroyed: `own` = a ship you flew; `soft` = disabled (level 1), else lost. */
+  | { type: 'vehicle_destroyed'; class: string; own: boolean; soft: boolean }
+  /** An Arena Commander loading screen: the mode and map tokens as the log writes them. */
+  | { type: 'arena'; mode: string; map: string | null }
+  /** Refinery work ready: how many orders (1 for the singular notice) and the station. */
+  | { type: 'refinery_done'; count: number; station: string };
 
 /** One line of the Events panel; never carries an entity id, an address or a handle. */
 export interface GameLogEvent {
@@ -393,6 +630,8 @@ export interface GameLogSignals {
   deaths: number;
   respawns: number;
   vehicles_destroyed: number;
+  /** The ATC you last hailed, read from Game.log: a hint at the place near you, never the frame's place. Null when none or it ended. */
+  atc: { name: string; since_ms: number | null } | null;
 }
 
 export type PersonRelation = 'crew' | 'party' | 'party_likely' | 'nearby';
@@ -437,6 +676,8 @@ export interface GameLogView {
   stint: TelemetryStint | null;
   /** The join history's revision: when it moves, read `telemetry_sessions` again. */
   sessions_rev: number;
+  /** The long-term totals' revision: when it moves, read `telemetry_usage` again. */
+  usage_rev: number;
 }
 
 /** Mirrors `starorg_telemetry::gamelog::LeftReason`. */
@@ -459,6 +700,8 @@ export interface TelemetryStint {
   systems: string[];
   disconnects: number;
   dropped: boolean;
+  /** A short hash of the shard's node on this stint (absent: none read; unverified on 5.0). Never the node id itself. */
+  instance?: string;
 }
 
 /** The server and shard join history, newest first. */
@@ -470,6 +713,40 @@ export interface TelemetrySessions {
   revision: number;
   /** logbackups files still to read in while the reader runs. */
   backfill_pending: number;
+  error: string | null;
+}
+
+/** Time in one ship class, in one role and seat (mirrors `gamelog::usage::ShipUse`). */
+export interface ShipUse {
+  /** The game's class name (`MOCK_Fighter`). */
+  class: string;
+  /** pilot | gunner | crew */
+  role: string;
+  /** The seat's label (`Copilot`); null when the frame gave none. */
+  seat: string | null;
+  seconds: number;
+  /** Times you left the pilot seat of this class (pilot rows only). */
+  flights: number;
+}
+
+/** The long-term totals (mirrors `gamelog::usage::Usage`): no player name, balance, amount or shard id. */
+export interface TelemetryUsageTotals {
+  /** When counting started, or the last Clear (Unix ms); null before anything was counted. */
+  since_ms: number | null;
+  /** Game starts seen by the live reader. */
+  launches: number;
+  menu_s: number;
+  arena_s: number;
+  arena_matches: number;
+  ships: ShipUse[];
+}
+
+/** `telemetry_usage`: the totals kept beside the join history ("Shard history", same Clear). */
+export interface TelemetryUsage {
+  usage: TelemetryUsageTotals;
+  /** The file (null on the mock: memory only). */
+  path: string | null;
+  revision: number;
   error: string | null;
 }
 
@@ -510,8 +787,8 @@ export interface ContractDetails {
   respawn_min: MinutesRange | null;
   crime_stat: { min: number; max: number } | null;
   min_standing: { name: string; label: string | null; min_reputation: number | null } | null;
-  /** At most 3, largest first. */
-  reputation: { faction: string; label: string; amount: number }[];
+  /** At most 4, one per faction and track: gains before losses, guilds first, then record name; a faction's standing, then its affinity (`affinity` true). */
+  reputation: { faction: string; label: string; amount: number; affinity: boolean }[];
   once_only: boolean;
   systems: string[];
   item_rewards: number;
@@ -588,6 +865,8 @@ export interface MissionSession {
   start_ms: number | null;
   game_start_ms: number | null;
   counts: MissionCounts;
+  /** Contracts accepted or ended on this visit (reset by a join from outside the PU; a shard move keeps it): the farm's quiet mode. */
+  visit_touched: number;
 }
 
 /** The session's wallet changes from live frames and contract payouts (memory only). Never the balance itself. */
@@ -624,6 +903,56 @@ export interface ServerHealth {
   hub_down: boolean;
 }
 
+/** What a session timeline entry is about. */
+export type TimelineKind = 'join' | 'shard' | 'accept' | 'end' | 'income' | 'spend' | 'disconnect' | 'blueprint' | 'death' | 'ship' | 'arena' | 'refinery';
+
+/** One session timeline entry; `auec` only for income and spend (memory only, never the balance). */
+export interface TimelineEntry {
+  /** Log time (wall time for wallet changes), Unix ms. */
+  t_ms: number | null;
+  kind: TimelineKind;
+  text: string;
+  auec: number | null;
+}
+
+/** An Arena Commander match in progress. The log has no score, kills or wave for you. */
+export interface ArenaInfo {
+  mode: string | null;
+  map: string | null;
+  since_ms: number | null;
+  deaths: number;
+  ships_lost: number;
+}
+
+/** The session card (package C). Memory only. */
+export interface SessionSummary {
+  /** Seconds from the session's start to now (to the log's last line once the game is closed). */
+  play_s: number | null;
+  /** Net per hour; null under 15 minutes of play or without a net. */
+  rate_h: number | null;
+  shards: number;
+  /** Unexpected disconnects. */
+  disconnects: number;
+  deaths: number;
+  blueprints: number;
+  /** Newest first, at most 3. */
+  blueprint_names: string[];
+  ships_lost: number;
+  ships_disabled: number;
+  /** The last location inventory opened on this shard. */
+  last_place: string | null;
+  arena: ArenaInfo | null;
+  /** Newest first, at most 60. */
+  timeline: TimelineEntry[];
+}
+
+/** The live frame's `game.debug` values (unverified: never seen in a real frame). Each null when absent. */
+export interface ServerNet {
+  ping_ms: number | null;
+  packet_loss_pct: number | null;
+  server_fps: number | null;
+}
+
 /** `telemetry_missions`: the contracts Game.log names (the view is memory only; no mission id, handle or wallet balance). */
 export interface MissionsView {
   version: number;
@@ -641,8 +970,12 @@ export interface MissionsView {
   game_data: boolean;
   /** Wallet changes of this session and payouts (needs a live stream). */
   wallet: MissionWallet;
-  /** Server health from Game.log (also what the bridge's `/api/missions` serves). */
+  /** Server health from Game.log, with the debug terms when fresh ones came (also what the bridge's `/api/missions` serves). */
   health: ServerHealth;
+  /** The session card. */
+  summary: SessionSummary;
+  /** The live frame's debug values; null when none came in the last 30 s. */
+  net: ServerNet | null;
   /** The run history file's revision: read `telemetry_mission_history` again when it moves. */
   history_rev: number;
   /** `logbackups/` files still to read into the run history. */
@@ -678,6 +1011,59 @@ export interface MissionCooldown {
   basis: CooldownBasis;
 }
 
+/** How far a cooldown has run: `maybe` from its earliest time (an estimate: "May be up"), `up` from its latest (the firm bound). Not served: `readyStage` in lib/missions.ts works it out (the Rust `cooldowns::ready_stage`). */
+export type ReadyStage = 'maybe' | 'up';
+
+/** One completed run of a farm row. */
+export interface FarmRun {
+  ended_ms: number;
+  dur_s: number | null;
+  /** Its measured payout (memory only); null when none was seen. */
+  auec: number | null;
+}
+
+/** A contract you farm: completed at least twice since the farm session's start, and open again or on cooldown. */
+export interface FarmRow {
+  key: string;
+  contract: string;
+  title: string;
+  /** Completed, your own, since the farm session's start. */
+  runs: number;
+  /** Median of the payouts measured for it this app run. */
+  typical_auec: number | null;
+  /** How many payouts that median comes from. */
+  typical_samples: number;
+  /** Open again now: since its accept. */
+  running_since_ms: number | null;
+  /** On cooldown: its last end and the cooldown's bounds. */
+  last_end_ms: number | null;
+  earliest_ms: number | null;
+  latest_ms: number | null;
+  /** Newest first, at most 5. */
+  last_runs: FarmRun[];
+}
+
+/** The chain of your runs with idle gaps of at most 30 minutes that ends now. */
+export interface FarmSession {
+  start_ms: number;
+  runs: number;
+  /** Known values summed; null while no completed run has a value. */
+  earned: number | null;
+  /** Some completed run has no value at all. */
+  partial: boolean;
+  /** Some value is the contract's median payout, not a measured one. */
+  estimated: boolean;
+  /** aUEC per hour; null under 15 minutes of session or without earnings. */
+  rate_h: number | null;
+}
+
+/** The farm: its session, at most 4 rows, and quiet (not on a PU server, or nothing touched on this visit and nothing open). */
+export interface MissionFarm {
+  session: FarmSession | null;
+  rows: FarmRow[];
+  quiet: boolean;
+}
+
 /** `telemetry_mission_cooldowns`: soonest first, at most 8 (computed on each call; nothing stored). */
 export interface MissionCooldowns {
   items: MissionCooldown[];
@@ -687,6 +1073,8 @@ export interface MissionCooldowns {
   config_timers: number;
   /** Gaps an `observed` time needs. */
   observed_min_samples: number;
+  /** The contracts you farm and the farm session (memory only). */
+  farm: MissionFarm;
 }
 
 export interface TelemetryEvent {
@@ -701,6 +1089,12 @@ export interface TelemetryEvent {
   gamelog: GameLogView | null;
   /** The debounced game context of a live stream, on its frames and status changes; null in a replay. */
   context: TelemetryContext | null;
+  /**
+   * LAN view's projection only (app/src-tauri/src/lan/project.rs), never in the window's events:
+   * the ship maker theme as the PC applies it. null: the setting is Default; `none`: Auto with
+   * no ship now; else the maker id of the ship, or `other` (docs/plans/specs/maker-theme.md).
+   */
+  maker?: string | null;
 }
 
 /** What the player is doing (held 1.5 s before it changes, going offline 5 s). */
@@ -729,13 +1123,103 @@ export interface TelemetryAlert {
   rule: string;
   severity: AlertSeverity;
   text: string;
-  /** Set only with "In app + sound" and speech on. */
+  /** The words its sound plan speaks (mirrors `plan.speech`). */
   speech: string | null;
-  /** Tone id (info | warn | critical), set only with "In app + sound". */
+  /** The tone its sound plan plays (mirrors `plan.tone`). */
   sound: string | null;
   value: number | null;
   at_ms: number;
   test: boolean;
+  /** What to play, resolved on the PC from the user's sound choices; null: silent, or "In app + sound" is off. */
+  plan: TelemetrySoundPlan | null;
+  /** A Game.log event's sound (rule `event:<kind>`): no toast, no Alerts panel entry. */
+  sound_only: boolean;
+}
+
+/** One alert's sound (starorg_core::telemetry::sounds::SoundPlan): empty parts play nothing. */
+export interface TelemetrySoundPlan {
+  /** A built-in tone id. */
+  tone: string | null;
+  /** Words to speak, after the tone. */
+  speech: string | null;
+  /** A sound library id. */
+  file: string | null;
+  /** The severity's tone, played when the file cannot be read or decoded. */
+  fallback_tone: string;
+}
+
+/** What one alert or event plays (`config.toml`: silent, speech, tone:<id>, tone_speech:<id>, file:<id>). */
+export type TelemetrySoundChoice = { kind: 'silent' } | { kind: 'speech' } | { kind: 'tone'; tone: string } | { kind: 'tone_speech'; tone: string } | { kind: 'file'; file: string };
+
+/** Sound choices and this PC's playback preferences (docs/plans/specs/alert-sounds.md). */
+export interface TelemetrySoundSettings {
+  info: TelemetrySoundChoice;
+  warn: TelemetrySoundChoice;
+  critical: TelemetrySoundChoice;
+  /** A rule's own choice, by rule id (over its severity's). */
+  rules: { [rule: string]: TelemetrySoundChoice };
+  /** A Game.log event kind's choice (silent when absent). */
+  events: { [kind: string]: TelemetrySoundChoice };
+  /** 0-100. */
+  volume: number;
+  /** Tones and sound files, 0-100 of `volume`. */
+  tone_volume: number;
+  /** Spoken callouts, 0-100 of `volume`. */
+  speech_volume: number;
+  /** Nothing plays; toasts and the Alerts panel stay. */
+  muted: boolean;
+  critical_only: boolean;
+  /** The display window plays while it is open, instead of the main window. */
+  display: boolean;
+}
+
+export type TelemetrySoundFormat = 'wav' | 'ogg' | 'mp3';
+
+/** One of the user's own sounds, copied into the app's data folder. */
+export interface TelemetrySoundFile {
+  /** First 16 hex digits of the SHA-256. */
+  id: string;
+  name: string;
+  format: TelemetrySoundFormat;
+  bytes: number;
+  duration_ms: number;
+  sha256: string;
+}
+
+export interface TelemetrySoundLibrary {
+  files: TelemetrySoundFile[];
+  max_files: number;
+  max_bytes: number;
+  max_duration_ms: number;
+  /** The folder they are kept in. */
+  path: string;
+}
+
+export interface TelemetrySoundRef {
+  id: string;
+}
+
+export interface TelemetrySoundRename {
+  id: string;
+  name: string;
+}
+
+/** `telemetry_alerts_mute`: the quick Mute's new state (nothing else changes). */
+export interface TelemetryAlertsMute {
+  muted: boolean;
+}
+
+export interface TelemetrySoundData {
+  id: string;
+  mime: string;
+  /** Base64. */
+  data: string;
+}
+
+/** A Game.log event kind with a sound of its own (silent unless chosen). */
+export interface TelemetryEventSoundKind {
+  kind: string;
+  label: string;
 }
 
 /** The user's change to a default rule; null keeps the default. */
@@ -748,9 +1232,9 @@ export interface TelemetryRuleOverride {
 
 export interface TelemetryAlertSettings {
   notifications: TelemetryNotifications;
-  /** Spoken callouts (this computer's own voices only); counts only with in_app_sound. */
-  speech: boolean;
   overrides: { [rule: string]: TelemetryRuleOverride };
+  /** Count only with in_app_sound. */
+  sounds: TelemetrySoundSettings;
 }
 
 export interface TelemetryAlertRule {
@@ -790,6 +1274,10 @@ export interface TelemetryAlerts {
   active: string[];
   /** Saved overrides that no longer fit (skipped). */
   warnings: string[];
+  /** The built-in tone ids, in menu order. */
+  tones: string[];
+  /** The Game.log events that can have a sound of their own. */
+  event_sounds: TelemetryEventSoundKind[];
 }
 
 export interface TelemetryAlertTestRequest {
@@ -894,17 +1382,28 @@ export interface TelemetryCommandMap {
   telemetry_trigger: [{ req: TelemetryTriggerRequest }, TelemetryTriggerResult];
   telemetry_history: [{ req: TelemetryHistoryRequest }, TelemetryHistory];
   telemetry_record: [{ req: { on: boolean } }, TelemetryStatus];
+  telemetry_passphrase: [{ req: { value: string | null } }, TelemetryStatus];
+  telemetry_passphrase_remember: [{ req: { on: boolean } }, TelemetryStatus];
+  telemetry_passphrase_forget: [Record<string, never>, TelemetryStatus];
+  telemetry_port_choice: [{ req: TelemetryPortChoiceRequest }, TelemetryStatus];
   telemetry_recordings: [Record<string, never>, TelemetryRecordings];
   telemetry_recording_delete: [{ req: TelemetryRecordingRef }, TelemetryRecordings];
   telemetry_replay_start: [{ req: TelemetryRecordingRef }, TelemetryStatus];
   telemetry_replay_control: [{ req: TelemetryReplayControl }, TelemetryStatus];
   telemetry_alerts: [Record<string, never>, TelemetryAlerts];
   telemetry_alerts_configure: [{ req: TelemetryAlertSettings }, TelemetryAlerts];
+  telemetry_alerts_mute: [{ req: TelemetryAlertsMute }, TelemetryAlerts];
   telemetry_alert_test: [{ req: TelemetryAlertTestRequest }, TelemetryAlert];
+  telemetry_sounds: [Record<string, never>, TelemetrySoundLibrary];
+  telemetry_sound_import: [Record<string, never>, TelemetrySoundLibrary];
+  telemetry_sound_rename: [{ req: TelemetrySoundRename }, TelemetrySoundLibrary];
+  telemetry_sound_delete: [{ req: TelemetrySoundRef }, TelemetrySoundLibrary];
+  telemetry_sound_data: [{ req: TelemetrySoundRef }, TelemetrySoundData];
   telemetry_gamelog: [Record<string, never>, GameLogView | null];
   telemetry_people_clear: [Record<string, never>, GameLogView | null];
   telemetry_sessions: [Record<string, never>, TelemetrySessions];
   telemetry_sessions_clear: [Record<string, never>, TelemetrySessions];
+  telemetry_usage: [Record<string, never>, TelemetryUsage];
   telemetry_missions: [Record<string, never>, MissionsView | null];
   telemetry_mission_history: [Record<string, never>, TelemetryMissionHistory];
   telemetry_mission_history_clear: [Record<string, never>, TelemetryMissionHistory];
@@ -913,6 +1412,12 @@ export interface TelemetryCommandMap {
   telemetry_bridge_status: [Record<string, never>, TelemetryBridgeStatus];
   telemetry_bridge_configure: [{ req: TelemetryBridgeSettings }, TelemetryBridgeStatus];
   telemetry_bridge_triggers: [{ req: TelemetryBridgeTriggers }, TelemetryBridgeStatus];
+  telemetry_release: [Record<string, never>, TelemetryStatus];
+  telemetry_display_open: [{ req: DisplayOpenRequest; focus?: boolean }, DisplayStatus];
+  telemetry_display_close: [Record<string, never>, DisplayStatus];
+  telemetry_display_status: [Record<string, never>, DisplayStatus];
+  telemetry_display_mode: [{ req: DisplayModeRequest }, DisplayStatus];
+  telemetry_display_monitors: [Record<string, never>, DisplayMonitors];
 }
 
 /** Same order as `TELEMETRY_COMMAND_NAMES` in contract/telemetry.rs (a Rust test compares them). */
@@ -925,17 +1430,28 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_trigger',
   'telemetry_history',
   'telemetry_record',
+  'telemetry_passphrase',
+  'telemetry_passphrase_remember',
+  'telemetry_passphrase_forget',
+  'telemetry_port_choice',
   'telemetry_recordings',
   'telemetry_recording_delete',
   'telemetry_replay_start',
   'telemetry_replay_control',
   'telemetry_alerts',
   'telemetry_alerts_configure',
+  'telemetry_alerts_mute',
   'telemetry_alert_test',
+  'telemetry_sounds',
+  'telemetry_sound_import',
+  'telemetry_sound_rename',
+  'telemetry_sound_delete',
+  'telemetry_sound_data',
   'telemetry_gamelog',
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_usage',
   'telemetry_missions',
   'telemetry_mission_history',
   'telemetry_mission_history_clear',
@@ -944,6 +1460,12 @@ export const TELEMETRY_COMMANDS = [
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
+  'telemetry_release',
+  'telemetry_display_open',
+  'telemetry_display_close',
+  'telemetry_display_status',
+  'telemetry_display_mode',
+  'telemetry_display_monitors',
 ] as const satisfies readonly (keyof TelemetryCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -954,22 +1476,55 @@ export const telemetryApi = {
   configure: (req: TelemetryConfigureRequest) => call('telemetry_configure', { req }),
   /** Streams one channel; events arrive through `onTelemetry`. */
   start: (req: ChannelRef) => call('telemetry_start', { req }),
+  /** The explicit stop (Stop, Back to live): for every window. */
   stop: () => call('telemetry_stop', none),
+  /** This window's view closed: the stream stops only if no other window (the telemetry display) still holds it. */
+  release: () => call('telemetry_release', none),
+  /**
+   * Open the telemetry display window (or bring it to the front) at its last size and place.
+   * `focus` false: opened without taking the focus (the open when the game starts; an open one is left as it is).
+   */
+  displayOpen: (req: DisplayOpenRequest, focus?: boolean) => call('telemetry_display_open', focus === undefined ? { req } : { req, focus }),
+  displayClose: () => call('telemetry_display_close', none),
+  displayStatus: () => call('telemetry_display_status', none),
+  /** Windowed, borderless or fullscreen for the open display (closed: nothing; display.rs `set_mode`). */
+  displayMode: (req: DisplayModeRequest) => call('telemetry_display_mode', { req }),
+  /** The monitors there are now, and whether the app may place the window (not under Wayland). */
+  displayMonitors: () => call('telemetry_display_monitors', none),
   actions: () => call('telemetry_actions', none),
   trigger: (req: TelemetryTriggerRequest) => call('telemetry_trigger', { req }),
   /** The graphs' history since the last answer (`epoch`/`since_ms` of it; null for all). */
   history: (req: TelemetryHistoryRequest) => call('telemetry_history', { req }),
   /** "Record sessions" on or off (saved; off ends a recording in progress). */
   record: (on: boolean) => call('telemetry_record', { req: { on } }),
+  /** Hold a typed passphrase for the streamed channel (memory only, this app session); null forgets it. */
+  passphrase: (value: string | null) => call('telemetry_passphrase', { req: { value } }),
+  /** "Remember passphrase on this PC" on (a typed one held now is kept at once) or off (every remembered one forgotten). */
+  rememberPassphrase: (on: boolean) => call('telemetry_passphrase_remember', { req: { on } }),
+  /** Forget every remembered passphrase; the switch stays. */
+  forgetPassphrases: () => call('telemetry_passphrase_forget', none),
+  /** The answer to the port notice; the stream follows it at once. */
+  portChoice: (req: TelemetryPortChoiceRequest) => call('telemetry_port_choice', { req }),
   recordings: () => call('telemetry_recordings', none),
   deleteRecording: (name: string) => call('telemetry_recording_delete', { req: { name } }),
   /** Plays a recording into the screen in place of the stream; events arrive through `onTelemetry`. */
   replayStart: (name: string) => call('telemetry_replay_start', { req: { name } }),
   replayControl: (req: TelemetryReplayControl) => call('telemetry_replay_control', { req }),
   alerts: () => call('telemetry_alerts', none),
-  /** Notifications, speech and every rule override (a misfit refuses the whole request). */
+  /** Notifications, sounds and every rule override (a misfit refuses the whole request). */
   configureAlerts: (req: TelemetryAlertSettings) => call('telemetry_alerts_configure', { req }),
+  /** The quick Mute: only that switch, from what is saved now (never a window's older copy). */
+  muteAlerts: (muted: boolean) => call('telemetry_alerts_mute', { req: { muted } }),
+  /** A rule id, or `event:<kind>` for a Game.log event's sound. */
   testAlert: (req: TelemetryAlertTestRequest) => call('telemetry_alert_test', { req }),
+  /** The user's own alert sounds (copies in the app's data folder). */
+  sounds: () => call('telemetry_sounds', none),
+  /** Opens the file dialog on the Rust side and copies the pick in (`cancelled` when none). */
+  importSound: () => call('telemetry_sound_import', none),
+  renameSound: (req: TelemetrySoundRename) => call('telemetry_sound_rename', { req }),
+  deleteSound: (id: string) => call('telemetry_sound_delete', { req: { id } }),
+  /** A library sound's bytes by id (base64). */
+  soundData: (id: string) => call('telemetry_sound_data', { req: { id } }),
   /** The Game.log view now (null while the reader does not run). */
   gamelog: () => call('telemetry_gamelog', none),
   /** Forget every person the People panel lists. */
@@ -977,6 +1532,8 @@ export const telemetryApi = {
   /** The server and shard join history, newest first. */
   sessions: () => call('telemetry_sessions', none),
   clearSessions: () => call('telemetry_sessions_clear', none),
+  /** The long-term totals: menu and arena time, launches, seat time and flights per ship. */
+  usage: () => call('telemetry_usage', none),
   /** The contracts Game.log names (null while the reader does not run or "Missions" is off). */
   missions: () => call('telemetry_missions', none),
   /** The runs that ended, kept in the data folder, newest end first (works with the reader off). */

@@ -11,7 +11,7 @@
   import { api, toContractError } from '@/lib/contract/client';
   import type { ObtainStatus, UexTokenStatus } from '@/lib/contract/types';
   import { LINKS, openLink } from '@/lib/links';
-  import { uexFilesText, uexTokenText } from '@/lib/obtain';
+  import { uexFilesText, uexTokenFailTitle, uexTokenText } from '@/lib/obtain';
   import { toast } from '@/lib/stores/toast.svelte';
   import { fetchUexNow } from '@/lib/uex';
   import { cn } from '@/lib/utils';
@@ -48,7 +48,11 @@
       draft = '';
       toast('success', value ? uexTokenText(token) : 'UEX token removed');
     } catch (e) {
-      toast('error', value ? 'Token not saved' : 'Token not removed', toContractError(e).message);
+      // What the backend kept may have changed all the same (a removal it went through with but
+      // the keyring refused): the card shows what is saved now, and the title says what happened.
+      const after = await api.uexTokenStatus().catch(() => null);
+      if (after) token = after;
+      toast('error', uexTokenFailTitle(Boolean(value), after), toContractError(e).message);
     } finally {
       saving = false;
     }

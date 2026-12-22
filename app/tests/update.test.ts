@@ -3,12 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { applyUpdateSwitch, bannerRelease, bannerTitle, checkLine, requestHint, storeManaged } from '../src/lib/update.ts';
+import { applyUpdateSwitch, bannerRelease, bannerTitle, checkLine, requestHint, STORE_DISMISSED, STORE_REQUEST_HINT, storeBanner, storeManaged } from '../src/lib/update.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const available = samples.check_for_updates;
 const failed = samples.check_for_updates_failed;
 const off = samples.update_status;
+const storeWaiting = samples.check_for_updates_store;
 
 test('banner shows an available, not skipped version only while the switch is on', () => {
   const r = bannerRelease(available);
@@ -46,7 +47,7 @@ test('settings line: off, never, up to date, available, not visible', () => {
 
 test('the hint names the host and what is sent', () => {
   const h = requestHint('voidput/starorg-codex');
-  assert.match(h, /api\.github\.com/);
+  assert.match(h, /one request to api\.github\.com for the releases of voidput\/starorg-codex\./);
   assert.match(h, /StarOrg-Codex\/<version>/);
   assert.match(h, /no account, token or install id/);
 });
@@ -90,12 +91,46 @@ test('a failed save runs no check and no status read', async () => {
   }
 });
 
-test('Microsoft Store build: no banner even with a newer release, Settings shows the Store line', () => {
+test('Microsoft Store build: never a GitHub release banner; the Store banner only when the Store says so', () => {
   const store = { ...available, install: 'store', install_note: 'Updates come from the Microsoft Store.' };
   assert.equal(storeManaged(store), true);
-  assert.equal(bannerRelease(store), null, 'the Store updates this build');
+  assert.equal(bannerRelease(store), null, 'a GitHub release is never offered to the Store build');
   assert.equal(storeManaged(available), false);
   assert.equal(storeManaged({ ...available, install: 'download-only' }), false);
   assert.equal(storeManaged(null), false);
   assert.equal(bannerRelease({ ...available, install: 'download-only' })?.version, '0.2.0');
+  // From the Rust mock: the Store said an update is waiting.
+  assert.equal(storeWaiting.install, 'store');
+  assert.equal(storeWaiting.check.state, 'store-update');
+  assert.equal(storeBanner(storeWaiting), true);
+  assert.equal(bannerRelease(storeWaiting), null);
+  assert.equal(storeBanner({ ...storeWaiting, enabled: false }), false, 'switch off');
+  assert.equal(storeBanner(storeWaiting, STORE_DISMISSED), false, 'closed for this session');
+  assert.equal(storeBanner({ ...storeWaiting, check: { state: 'up-to-date' } }), false);
+  assert.equal(storeBanner({ ...storeWaiting, check: { state: 'not-checked' } }), false);
+  assert.equal(storeBanner({ ...available, check: { state: 'store-update' } }), false, 'only the Store build');
+  assert.equal(storeBanner(null), false);
+});
+
+test('Microsoft Store build: settings line for waiting, none and could not tell, never a version', () => {
+  const line = (check: object, enabled = true) => checkLine({ ...storeWaiting, enabled, check });
+  assert.deepEqual(line({ state: 'store-update' }), { tone: 'info', text: 'An update is waiting in the Microsoft Store.' });
+  assert.deepEqual(line({ state: 'up-to-date' }), { tone: 'success', text: 'Up to date (Microsoft Store).' });
+  assert.deepEqual(line({ state: 'not-checked' }), { tone: 'muted', text: 'Updates come from the Microsoft Store.' }, 'could not tell: the old note, no error');
+  assert.match(line({ state: 'store-update' }, false).text, /Nothing is requested/);
+  assert.doesNotMatch(line({ state: 'store-update' }).text, /\d+\.\d+/);
+  assert.match(STORE_REQUEST_HINT, /never contacts GitHub/);
+  // The version-change re-ask (check_store) is part of the cadence, so the hint names it.
+  assert.match(STORE_REQUEST_HINT, /at most once a day, and once more right after the app was updated/);
+});
+
+test('privacy texts name the Store re-ask after an update, not only "once a day"', () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const dialog = read('../src/components/shell/PrivacyDialog.svelte');
+  const policy = read('../../docs/privacy.md');
+  for (const text of [dialog, policy]) {
+    const row = text.split('\n').find((l) => l.includes('Microsoft Store has an update waiting for'));
+    assert.ok(row, 'Store update row present');
+    assert.match(row, /once more right after the app was updated/);
+  }
 });

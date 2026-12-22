@@ -32,6 +32,11 @@ pub struct MiningDirectory {
     /// Every body and belt with the resources that spawn there ("By place").
     #[serde(default)]
     pub places: Vec<PlaceSummary>,
+    /// Of the datasets above that were not read (spawns, spots, rock physics), one or more is
+    /// cached but this version of the app cannot use it (another version read it, say):
+    /// reading the game data again fixes it. Set by the caller.
+    #[serde(default)]
+    pub partial_outdated: bool,
 }
 
 /// `mining_detail`: one mineral, `None` when the id names none.
@@ -53,6 +58,7 @@ pub fn empty_directory(state: CommodityDataState) -> MiningDirectory {
         spawns_read: false,
         spots_read: false,
         places: Vec::new(),
+        partial_outdated: false,
     }
 }
 
@@ -68,6 +74,7 @@ pub fn directory(ix: &MiningIndex, build: Option<String>) -> MiningDirectory {
         spawns_read: ix.spawns_read,
         spots_read: ix.spots_read,
         places: places(ix),
+        partial_outdated: false,
     }
 }
 

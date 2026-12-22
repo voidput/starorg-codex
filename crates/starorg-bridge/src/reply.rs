@@ -15,6 +15,10 @@ pub struct Reply {
 
 pub(crate) const JSON: &str = "application/json";
 
+/// The policy of [`Reply::html`]: nothing loads, nothing frames it, no form goes anywhere.
+pub const HTML_CSP: &str =
+    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 impl Reply {
     pub fn new(status: u16) -> Self {
         Self {
@@ -62,6 +66,20 @@ impl Reply {
             Self::json(200, value)
         };
         base.header("ETag", tag).header("Cache-Control", "no-cache")
+    }
+
+    /// A static HTML page (the bridge's own `GET /`): no script, style, image, frame or form may
+    /// load (`Content-Security-Policy: default-src 'none'`), it cannot be framed, sends no
+    /// referrer and is not readable from another origin. Only for text the app wrote itself:
+    /// never for anything built from a request or from telemetry.
+    pub fn html(status: u16, body: &'static str) -> Self {
+        Self::new(status)
+            .header("Content-Type", "text/html; charset=utf-8")
+            .header("Content-Security-Policy", HTML_CSP)
+            .header("X-Frame-Options", "DENY")
+            .header("Referrer-Policy", "no-referrer")
+            .header("Cross-Origin-Resource-Policy", "same-origin")
+            .body(body)
     }
 
     /// A plain-text body.

@@ -14,6 +14,10 @@
    * refined, quality per place, rock physics and difficulty. Its list
    * loads the first time the tab opens, then stays for the build like the commodity list.
    *
+   * Under the Mining list and detail, the Refinery orders card (the player's own orders with a
+   * countdown, marked READY by Game.log refinery notices while Live telemetry runs). It needs no
+   * game data, so it shows in every state of the screen, as one instance below them all.
+   *
    * Lazy: nothing loads until this screen opens; the list call returns summaries only, and a
    * detail loads per pick (a slower one never blocks the list; an answer for a row no longer
    * picked is dropped). The backend builds both from the build's cached game data once per
@@ -39,6 +43,7 @@
   import CommodityDetailView from '@/components/commodities/CommodityDetailView.svelte';
   import MiningDetailView from '@/components/commodities/MiningDetailView.svelte';
   import MiningPlaceView from '@/components/commodities/MiningPlaceView.svelte';
+  import RefineryOrdersCard from '@/components/commodities/RefineryOrdersCard.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { CommodityDirectory, CommodityInfo, MiningDirectory, MiningInfo } from '@/lib/contract/types';
@@ -53,6 +58,7 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
+  import { OUTDATED_BODY, gameDataTitle } from '@/lib/dataState';
 
   let { tab = 'commodities' }: { tab?: CommoditiesTab } = $props();
 
@@ -398,9 +404,12 @@
   </div>
 {:else if dir.state === 'no-channel'}
   <FullEmpty icon={tab === 'mining' ? Gem : Boxes} title="No game channel yet">Set one up on Home first.</FullEmpty>
-{:else if dir.state === 'not-read'}
-  <FullEmpty icon={tab === 'mining' ? Gem : Boxes} title="Game data of {app.target?.channel ?? 'this channel'} not read yet">
-    Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target?.channel ?? 'the channel'} on Home first.{/if}
+{:else if dir.state === 'not-read' || dir.state === 'outdated'}
+  <FullEmpty
+    icon={tab === 'mining' ? Gem : Boxes}
+    title={gameDataTitle(app.target?.channel ?? 'this channel', dir.state === 'outdated')}
+  >
+    {#if dir.state === 'outdated'}{OUTDATED_BODY}{' '}{/if}Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target?.channel ?? 'the channel'} on Home first.{/if}
     {#snippet actions()}
       <Button disabled={reading || !app.channel?.set_up} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
@@ -441,7 +450,9 @@
           </span>
           <span><span aria-hidden="true">·{' '}</span>Quality shares and difficulty are estimates</span>
           {#if notRead.length}
-            <span class="text-warning"><span class="text-muted-foreground" aria-hidden="true">·{' '}</span>Not read yet: {notRead.join(', ')}</span>
+            <span class="text-warning"
+              ><span class="text-muted-foreground" aria-hidden="true">·{' '}</span>{mdir?.partial_outdated ? 'Needs reading again for this version' : 'Not read yet'}: {notRead.join(', ')}</span
+            >
             <Button variant="ghost" size="sm" class="ml-auto h-6" disabled={reading || !app.channel?.set_up} onclick={readGameData}>
               <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
               {reading ? 'Reading game data…' : 'Read game data'}
@@ -675,3 +686,6 @@
     </div>
   </div>
 {/if}
+<!-- Refinery orders need no game data: one instance below every state (loading, error, not read,
+     ready), so reading the game data or a failed list call never hides it or resets its form. -->
+{#if tab === 'mining'}<div class="mt-3"><RefineryOrdersCard /></div>{/if}

@@ -19,9 +19,12 @@ pub(crate) mod convert;
 mod dev;
 mod diag;
 pub mod dialogs;
+mod first_seen;
 pub mod jobfeed;
+mod lan;
 mod loot;
 mod memory;
+mod overlay;
 mod patch_repos;
 mod relay;
 mod starorg;
@@ -140,6 +143,14 @@ pub trait SourceFactory: Send + Sync {
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         None
     }
+    /// How the first-seen index ("Added in", spec first-seen-version) is downloaded while
+    /// the prebuilt game data switch is on: GitHub for the real worker, nothing for a test
+    /// source.
+    fn first_seen_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::first_seen::IndexTransport + Send>> {
+        None
+    }
 }
 
 /// The extraction worker: this binary, `extract-worker` subcommand.
@@ -174,6 +185,12 @@ impl SourceFactory for WorkerSource {
         &self,
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         Some(Arc::new(starorg_net::patch_repos::GitHubPatchRepos::new()))
+    }
+
+    fn first_seen_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::first_seen::IndexTransport + Send>> {
+        Some(Box::new(starorg_net::GitHubTransport::new()))
     }
 }
 
@@ -222,6 +239,10 @@ struct AppFile {
     /// Settings -> Game -> "Show older channels" (display only).
     #[serde(default)]
     show_older_channels: bool,
+    /// Settings -> Game -> "Always apply automatically when needed" (the app's own; the
+    /// launch hooks do not read it).
+    #[serde(default)]
+    auto_apply: bool,
     /// Per channel: characters ticked for a StarOrg push.
     #[serde(default)]
     sync: BTreeMap<String, Vec<String>>,
@@ -234,6 +255,12 @@ struct AppFile {
     /// Where the UEX token is (no token; see `uex`).
     #[serde(default)]
     uex_token: Option<TokenStoreKind>,
+    /// Live telemetry's "Remember passphrase on this PC" (off by default; stored as no key).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    telemetry_remember_passphrase: bool,
+    /// Where the remembered telemetry passphrases are (no value; see `telemetry_dial::remember`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    telemetry_passphrase: Option<TokenStoreKind>,
 }
 
 const APP_JSON: &str = "app.json";
@@ -471,6 +498,11 @@ pub struct RealBackend {
     tray: crate::tray::TraySlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
+    /// "Added in": the index refresh and the local record (real/first_seen.rs).
+    first_seen: first_seen::FirstSeenHost,
+    /// What the screens' dataset stores say (a dataset not used and why, cache folders
+    /// removed), on its way to Activity ([`Self::store_notify`]).
+    store_notes: Arc<Mutex<Vec<String>>>,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -642,7 +674,15 @@ impl RealBackend {
             cfg.ctx.dirs.config.join("starorg-tokens"),
         ));
         telemetry.set_relay_tap(relay.tap());
-        Self {
+        // LAN view (crate::lan): the device list beside config.toml, the one secret in the
+        // keyring. Neither is read in a build without LAN view.
+        telemetry.lan().set_store(
+            Some(cfg.ctx.dirs.config.join("lan-devices.json")),
+            Arc::new(crate::tokens::KeyringOrFile::new(
+                cfg.ctx.dirs.config.join("starorg-tokens"),
+            )),
+        );
+        let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
@@ -661,7 +701,16 @@ impl RealBackend {
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
             tray: crate::tray::TraySlot::default(),
             relay,
-        }
+            first_seen: first_seen::FirstSeenHost::default(),
+            store_notes: Arc::default(),
+        };
+        // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
+        let auto = b
+            .app_file()
+            .appearance
+            .is_some_and(|a| a.maker_accent == MakerAccent::Auto);
+        b.telemetry.lan().set_maker_auto(auto);
+        b
     }
 
     /// How long one patch repo check may take before it stops between two requests (tests:
@@ -1066,8 +1115,9 @@ impl RealBackend {
     fn summary(&self, f: &Found, ch: &Channel) -> ChannelSummary {
         self.migrate_profile(f, ch);
         let t = Target::new(&f.install, f.id.clone(), ch);
-        let st = apply::current_inputs(self.ctx(), &t, None, None)
-            .and_then(|inp| apply::status(self.ctx(), &t, &inp));
+        let inputs = apply::current_inputs(self.ctx(), &t, None, None);
+        let change_key = inputs.as_ref().ok().map(apply::change_key);
+        let st = inputs.and_then(|inp| apply::status(self.ctx(), &t, &inp));
         let (status, interrupted, applied) = match st {
             Ok(s) => (convert::state(&s.state), s.interrupted_apply, s.applied),
             Err(e) => {
@@ -1125,6 +1175,7 @@ impl RealBackend {
             cache: self.cache_state(f, ch),
             applied_build: applied.as_ref().map(convert::applied_build),
             last_apply,
+            change_key,
         }
     }
 
@@ -1216,6 +1267,7 @@ impl RealBackend {
             }
         };
         let d = Arc::new(LoadedData::new(key, l));
+        self.note_seen(ch, &d.game_data);
         // One build per channel in memory.
         self.mem().data.insert(slot, d.clone());
         Ok(d)
@@ -1597,6 +1649,7 @@ impl RealBackend {
                     palette: Palette::Void,
                     reduce_effects: false,
                     ui_scale: DEFAULT_UI_SCALE,
+                    maker_accent: MakerAccent::Default,
                 }),
             // published_dumps: Developer mode's Diff may download published LIVE builds
             // (addendum §1). An older app.json could only store it off.
@@ -1621,6 +1674,7 @@ impl RealBackend {
                 download: self.config().patch_repos.download,
             },
             show_older_channels: a.show_older_channels,
+            auto_apply: a.auto_apply,
         }
     }
 
@@ -1657,6 +1711,13 @@ impl RealBackend {
         let Ok(mut store) = Store::load(&data) else {
             return;
         };
+        if store.wants_known_names() {
+            // Cut names wait for the blueprint names: from this build's data when it is
+            // already in memory (never read just for this; an import gives them too).
+            let held = self.mem().data.get(&(id.clone(), ch.name.clone())).cloned();
+            store.known_names = held
+                .map(|d| blueprints::catalog::names(&GameDataCatalog::new(&d.game_data, &d.stock)));
+        }
         let r = logscan::scan_if(
             self.prefs().import_game_log,
             &ch.dir,
@@ -1721,6 +1782,33 @@ impl RealBackend {
                 ),
             );
         }
+        if r.backfilled > 0 {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &format!(
+                    "Read {} blueprint name{} with quotes whole (logs read again once)",
+                    r.backfilled,
+                    if r.backfilled == 1 { "" } else { "s" },
+                ),
+            );
+        }
+        if !r.dropped_cut.is_empty() {
+            self.log(
+                LogLevel::Info,
+                Some(JobKind::Import),
+                Some(&ch.name),
+                &format!(
+                    "Removed {} blueprint name{} an older version cut at a quote",
+                    r.dropped_cut.len(),
+                    if r.dropped_cut.len() == 1 { "" } else { "s" }
+                ),
+            );
+        }
+        if r.backfilled > 0 || !r.dropped_cut.is_empty() {
+            self.forget_tables(f, ch);
+        }
         if !r.new_blueprints.is_empty() {
             self.log(
                 LogLevel::Info,
@@ -1761,7 +1849,9 @@ impl RealBackend {
                     self.ctx().min_stock_keys,
                 )
                 .ok()?;
-                Arc::new(LoadedData::new(key.clone(), l))
+                let d = Arc::new(LoadedData::new(key.clone(), l));
+                self.note_seen(ch, &d.game_data);
+                d
             }
             None => return None,
         };
@@ -2579,6 +2669,15 @@ impl Backend for RealBackend {
             }
         }
         self.log(level, Some(JobKind::Apply), Some(&name), &msg);
+        if let Some(why) = req.auto {
+            // Its own line, with no job: the Backups timeline reads the apply line above.
+            self.log(
+                level,
+                None,
+                Some(&name),
+                &why.activity(&name, out.result, out.reason.as_deref()),
+            );
+        }
         let phase = if out.result == ApplyResult::Failed {
             JobPhase::Failed
         } else {
@@ -2769,6 +2868,17 @@ impl Backend for RealBackend {
         ))
     }
 
+    fn note_auto_apply(&self, req: AutoApplyNote) -> CmdResult<()> {
+        let f = self.resolve(&req.target)?;
+        let name = f.channel(&req.target.channel)?.name.clone();
+        let level = match req.kind {
+            AutoApplyNoteKind::NothingToApply => LogLevel::Info,
+            AutoApplyNoteKind::AnotherTool => LogLevel::Warn,
+        };
+        self.log(level, None, Some(&name), &req.trigger.note(&name, req.kind));
+        Ok(())
+    }
+
     fn build_preview(&self, req: PreviewRequest) -> CmdResult<Vec<PreviewItem>> {
         let f = self.resolve(&req.target)?;
         let ch = f.channel(&req.target.channel)?;
@@ -2929,6 +3039,13 @@ impl Backend for RealBackend {
         Ok(match self.loot_tools(req.target.as_ref()) {
             Some((tools, ch)) => tools.wikelo_detail(Some(&ch), &req.id),
             None => starorg_mcp::wikelo::missing_detail(),
+        })
+    }
+
+    fn blueprint_materials(&self, req: BlueprintMaterialsRequest) -> CmdResult<BlueprintMaterials> {
+        Ok(match self.loot_tools(req.target.as_ref()) {
+            Some((tools, ch)) => tools.plan_materials(Some(&ch), &req.keys),
+            None => starorg_mcp::wikelo::missing_plan_materials(),
         })
     }
 
@@ -3435,7 +3552,12 @@ impl Backend for RealBackend {
 
     fn activity(&self, limit: u32) -> CmdResult<Vec<LogEntry>> {
         self.mcp_to_log();
+        self.store_to_log();
         self.relay_to_log();
+        {
+            use crate::contract::telemetry::TelemetryBackend;
+            self.telemetry_dial_log();
+        }
         let m = self.mem();
         Ok(m.log.iter().rev().take(limit as usize).cloned().collect())
     }
@@ -3455,9 +3577,13 @@ impl Backend for RealBackend {
         a.network = Some(req.network.clone());
         a.safe_gpu = req.safe_gpu;
         a.show_older_channels = req.show_older_channels;
+        a.auto_apply = req.auto_apply;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
         a.dev.developer_mode = req.advanced.developer_mode;
         self.save_app_file(&a)?;
+        self.telemetry
+            .lan()
+            .set_maker_auto(req.appearance.maker_accent == MakerAccent::Auto);
         if dev_off {
             // Off: the explorer's memory is returned at once.
             self.dev.stop();
@@ -3471,9 +3597,11 @@ impl Backend for RealBackend {
         let prefs = starorg::prefs_of(&req.starorg);
         let old_env = starorg::contract_env(cfg.sync.environment);
         // Tokens are per environment: switching signs the old one out (the UI asks first),
-        // before the new environment is saved, so a failure leaves the old one chosen.
+        // before the new environment is saved, so a failure leaves the old one chosen. A token
+        // the keyring keeps (a failing or locked keyring) is never used again and is logged as
+        // a warning by `sign_out`; it never blocks the switch.
         if old_env != req.starorg.environment {
-            self.sign_out(old_env)?;
+            let _keyring_left = self.sign_out(old_env)?;
         }
         if cfg.default_channel != req.default_channel || cfg.sync != prefs {
             cfg.default_channel = req.default_channel.clone();
@@ -3570,7 +3698,10 @@ impl Backend for RealBackend {
                     .map(|ch| self.finder_input(&f, ch, single || self.is_listed(&f, ch)))
             })
             .collect::<CmdResult<Vec<_>>>()?;
-        Ok(crate::contract::finder::contract(bp_finder::build(&inputs)))
+        let mut out =
+            crate::contract::finder::contract(bp_finder::build(&inputs), &self.first_seen());
+        out.added_refreshing = self.first_seen_refreshing();
+        Ok(out)
     }
 
     fn import_smart_citizen(&self, req: ImportRequest) -> CmdResult<ImportReport> {
@@ -3627,6 +3758,9 @@ impl Backend for RealBackend {
             } else {
                 Store::default()
             };
+            if store.wants_known_names() {
+                store.known_names = Some(blueprints::catalog::names(&catalog));
+            }
             logscan::scan_if(
                 self.prefs().import_game_log,
                 &ch.dir,
@@ -4168,7 +4302,11 @@ impl Backend for RealBackend {
                 UpdateCheck::Available { release } => format!("{} is available", release.version),
                 UpdateCheck::UpToDate => "up to date".into(),
                 UpdateCheck::Failed { message, .. } => message.clone(),
+                UpdateCheck::NotChecked if s.install == UpdateInstall::Store => {
+                    crate::update::store_unknown_text(self.update.store_error_code())
+                }
                 UpdateCheck::NotChecked => "not checked".into(),
+                UpdateCheck::StoreUpdate => "an update is waiting in the Microsoft Store".into(),
             };
             self.log(LogLevel::Info, None, None, &format!("Update check: {what}"));
         }
@@ -4189,14 +4327,13 @@ impl Backend for RealBackend {
 
     fn open_link(&self, link: ExternalLink) -> CmdResult<()> {
         open::that_detached(link.url()).map_err(|e| {
-            AppError::new(ErrorCode::Internal, format!("cannot open the browser: {e}"))
+            let what = match link {
+                ExternalLink::StoreUpdates => "the Microsoft Store",
+                _ => "the browser",
+            };
+            AppError::new(ErrorCode::Internal, format!("cannot open {what}: {e}"))
         })?;
-        self.log(
-            LogLevel::Info,
-            None,
-            None,
-            &format!("Opened the {} link in the browser", link.label()),
-        );
+        self.log(LogLevel::Info, None, None, &link.opened_text());
         Ok(())
     }
 
@@ -4255,6 +4392,14 @@ impl Backend for RealBackend {
         self.storage_clear_asset_cache()
     }
 
+    fn storage_old_caches(&self) -> CmdResult<OldCaches> {
+        Ok(self.storage_old_cache_list())
+    }
+
+    fn storage_clean_old_caches(&self, req: CleanOldCachesRequest) -> CmdResult<OldCachesCleaned> {
+        Ok(self.storage_clean_old(&req))
+    }
+
     fn window_settings(&self) -> CmdResult<WindowSettings> {
         let cfg = Config::load(self.dirs()).unwrap_or_default();
         Ok(WindowSettings::of(
@@ -4279,6 +4424,30 @@ impl RealBackend {
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
+        }
+    }
+
+    /// A dataset store's notes go to Activity (taken there by [`Self::store_to_log`]): the
+    /// stores behind the screens are built without a window to talk to.
+    pub(super) fn store_notify(&self) -> starorg_mcp::store::Notify {
+        let notes = self.store_notes.clone();
+        Arc::new(move |m: String| {
+            notes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(m);
+        })
+    }
+
+    fn store_to_log(&self) {
+        let notes = std::mem::take(
+            &mut *self
+                .store_notes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        for msg in notes {
+            self.log(LogLevel::Info, None, None, &msg);
         }
     }
 

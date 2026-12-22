@@ -11,7 +11,7 @@
 //!
 //! The mock backend runs the same host on the synthetic generator ([`starorg_telemetry::mock`])
 //! instead of a game, so the screen works without one. Nothing here talks to anything but
-//! loopback ([`LoopbackAddr`]).
+//! loopback ([`starorg_telemetry::client::LoopbackAddr`]).
 //!
 //! Pressing a game input goes through a [`TriggerGate`]: off unless the user's
 //! "Allow game actions" switch is on, only actions the game lists as triggerable, a
@@ -53,27 +53,41 @@
 //! 128 MiB of a file at most). Each frame of a stream (never a replay)
 //! hands its wallet balance to the fold for the session's wallet changes and payouts
 //! ([`starorg_telemetry::gamelog::missions::wallet`], memory only); the balance goes no
-//! further.
+//! further. Every [`READY_EVERY`] the reader also works out the farm
+//! ([`starorg_telemetry::gamelog::missions::farm`]) and, through its `ReadyTracker`, fires the
+//! `contract_ready` alert once per stage of a farmed contract's cooldown (named by game data's
+//! title or the contract's debug name, never the toast's title); the cooldown timers and the
+//! titles it uses are the ones the backend last handed over ([`TelemetryHost::set_farm_inputs`]).
 //!
 //! The telemetry relay (crate::relay) gets its input through a [`RelayTap`]: the link state,
 //! the raw frames and the Game.log values of a live stream of the game only. The mock
 //! generator, its synthetic Game.log and a replay never reach the tap.
 
 use crate::contract::telemetry::{
-    TelemetryActions, TelemetryAlertRule, TelemetryAlerts, TelemetryEvent, TelemetryRecording,
-    TelemetryRefusal, TelemetryReplayState, TelemetrySchemaInfo, TelemetryTriggerResult,
+    TelemetryActions, TelemetryAlertRule, TelemetryAlerts, TelemetryEvent, TelemetryEventSoundKind,
+    TelemetryRecording, TelemetryRefusal, TelemetryReplayState, TelemetrySchemaInfo,
+    TelemetryTriggerResult,
 };
 use crate::contract::types::ChannelRef;
+use crate::telemetry_dial::{Conn, DialState, DialView, GameDialer, PortPrefs};
 use crate::telemetry_hub::{self, BridgeHub};
 use starorg_telemetry::alerts::EventInput;
-use starorg_telemetry::alerts::{self, Alert, AlertEngine, AlertSettings, Notifications, Trigger};
-use starorg_telemetry::client::{LoopbackAddr, Passphrase, TelemetryClient};
+use starorg_telemetry::alerts::{
+    self, Alert, AlertEngine, AlertSettings, Notifications, SoundSettings, Trigger,
+};
+#[cfg(test)]
+use starorg_telemetry::client::LoopbackAddr;
+use starorg_telemetry::client::TelemetryClient;
 use starorg_telemetry::context::{ContextTracker, FrameEvents};
 use starorg_telemetry::frames::{Frame, Snapshot, UI_INTERVAL};
 use starorg_telemetry::gamelog::missions::backfill::{self as mission_backfill, MissionBackfill};
+use starorg_telemetry::gamelog::missions::cooldowns::{self, CooldownTable, MissionCooldowns};
+use starorg_telemetry::gamelog::missions::details::MissionsIndex;
+use starorg_telemetry::gamelog::missions::farm::{self, ReadyStage, ReadyTracker};
 use starorg_telemetry::gamelog::missions::store::{self as mission_store, RunStore};
 use starorg_telemetry::gamelog::missions::{MissionRun, MissionsView, SharedMissions};
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
+use starorg_telemetry::gamelog::usage::{self, Store as UsageStore};
 use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
 use starorg_telemetry::history::{History, HistoryView};
 use starorg_telemetry::live::{self, LinkStatus, LiveEvent, LiveOptions};
@@ -82,7 +96,7 @@ use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
 use starorg_telemetry::schema::{Schema, SchemaOrigin};
 use starorg_telemetry::trigger::{DANGEROUS, TriggerGate, TriggerableAction};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -114,14 +128,32 @@ pub enum RelayFeed {
 /// preempted between its session check and its feed).
 pub type RelayTap = Arc<dyn Fn(u64, RelayFeed) + Send + Sync>;
 
+/// Hand an event to the window's sink (while one is attached) and to the LAN view's tap
+/// (crate::lan; while one is set). The one way an event leaves the host for a screen.
+fn deliver_event(lan: &Mutex<Option<crate::lan::LanTap>>, sink: Option<&Sink>, e: TelemetryEvent) {
+    let tap = lock(lan).clone();
+    if let Some(tap) = tap {
+        tap.offer(&e);
+    }
+    if let Some(sink) = sink {
+        sink(e);
+    }
+}
+
+/// Whether an event would reach anyone but a window: a LAN view device has a stream open
+/// (never in a shipped build, whose host does not listen).
+fn lan_on(lan: &Mutex<Option<crate::lan::LanTap>>) -> bool {
+    lock(lan).as_ref().is_some_and(crate::lan::LanTap::wants)
+}
+
 /// What the stream reads from.
 #[derive(Clone)]
 enum Source {
     Game {
         schema: Arc<Schema>,
-        addr: LoopbackAddr,
-        /// The game's passphrase (5.0.203+), read when the stream was started.
-        pass: Option<Passphrase>,
+        /// The address and passphrase the live loop last connected with (`None` until then):
+        /// they can change while the stream runs (`crate::telemetry_dial`).
+        conn: Conn,
     },
     /// The synthetic generator; trigger presses flip its state.
     Mock {
@@ -203,9 +235,10 @@ struct GameLogShared {
 }
 
 impl GameLogShared {
-    fn view(&self, sessions_rev: u64) -> GameLogView {
+    fn view(&self, sessions_rev: u64, usage_rev: u64) -> GameLogView {
         let mut v = self.log.view(self.source, self.found, self.rotations);
         v.sessions_rev = sessions_rev;
+        v.usage_rev = usage_rev;
         v
     }
 }
@@ -233,6 +266,79 @@ const GAMELOG_EMIT: Duration = Duration::from_millis(500);
 const GAMELOG_MOCK_EVERY: Duration = Duration::from_secs(4);
 /// The wait between two reads while a long Game.log is caught up.
 const GAMELOG_CATCH_UP: Duration = Duration::from_millis(200);
+/// The farm is worked out for the ready alert this often (package B).
+pub const READY_EVERY: Duration = Duration::from_secs(2);
+
+/// What the farm needs from the backend ([`TelemetryHost::set_farm_inputs`]): the cooldown
+/// timers (packaged, game data, the user's) and game data's titles. Before the first hand-over
+/// the packaged timers alone, and no titles.
+#[derive(Default)]
+struct FarmInputs {
+    table: Option<CooldownTable>,
+    index: Option<Arc<MissionsIndex>>,
+    /// Moves when the timers change (the ready alert stores again then).
+    generation: u64,
+}
+
+/// The cooldowns and the farm at `now` (wall ms) from the run history `history`, the fold's
+/// view `v` (its newest runs, its open contracts, place and visit) and its measured
+/// `payouts`: one run per key, the later end winning; titles from game data when `index` is
+/// given. Nothing is stored.
+pub fn mission_cooldowns_of(
+    history: Vec<MissionRun>,
+    v: &MissionsView,
+    payouts: &std::collections::BTreeMap<String, i64>,
+    table: &CooldownTable,
+    index: Option<&MissionsIndex>,
+    now: i64,
+) -> MissionCooldowns {
+    let mut runs: std::collections::HashMap<String, MissionRun> = std::collections::HashMap::new();
+    for r in history.into_iter().chain(v.recent.iter().cloned()) {
+        match runs.get(&r.key) {
+            Some(have) if have.ended_ms >= r.ended_ms => {}
+            _ => {
+                runs.insert(r.key.clone(), r);
+            }
+        }
+    }
+    let mut runs: Vec<MissionRun> = runs.into_values().collect();
+    if let Some(ix) = index {
+        ix.fill_titles(&mut runs);
+    }
+    let mut c = cooldowns::view(&runs, &v.active, table, now);
+    c.farm = farm::farm(
+        &runs,
+        &v.active,
+        &c.items,
+        payouts,
+        v.place,
+        v.session.visit_touched,
+        now,
+    );
+    c
+}
+
+/// The `contract_ready` event of one report: `detail` is game data's title of the contract,
+/// else its debug name (never the toast's title, which can name a player: recent alerts are
+/// served on the local bridge); `text` says how sure it is.
+pub fn ready_event(r: &farm::ReadyReport, index: Option<&MissionsIndex>) -> EventInput {
+    let detail = index
+        .and_then(|ix| ix.title_for(&r.contract))
+        .unwrap_or_else(|| r.contract.clone());
+    let (stage, text) = match r.stage {
+        ReadyStage::Up => ("up", "is back"),
+        ReadyStage::Maybe => ("maybe", "may be back (estimate)"),
+    };
+    let mut fields = serde_json::Map::new();
+    fields.insert("detail".into(), detail.into());
+    fields.insert("stage".into(), stage.into());
+    fields.insert("text".into(), text.into());
+    EventInput {
+        kind: "contract_ready".into(),
+        t_s: None,
+        fields,
+    }
+}
 
 struct Running {
     /// Bumped at every start and stop; events of an older stream are dropped.
@@ -254,11 +360,16 @@ struct Running {
     sink: Option<Sink>,
     gamelog: Option<GameLogTask>,
     context: LiveContext,
-    /// The channel the telemetry bridge wants streamed with the screen closed
-    /// ([`TelemetryHost::set_background`]); `None`: no stream without the screen.
+    /// The channel a background consumer (telemetry bridge, stream overlay, a held LAN view
+    /// device) wants streamed with the screen closed ([`TelemetryHost::set_background`]);
+    /// `None`: no stream without the screen.
     background: Option<ChannelRef>,
     /// The app is quitting: nothing starts or stays for the bridge any more.
     closed: bool,
+    /// What the running game stream's dialer shows (`None`: no game stream).
+    dial_view: Option<Arc<Mutex<DialView>>>,
+    /// The running game stream's redial signal (`None`: no game stream).
+    redial: Option<Arc<starorg_telemetry::live::Notify>>,
 }
 
 /// The live stream's game context ([`starorg_telemetry::context`]) and the frames' own game
@@ -278,7 +389,10 @@ const STALE_CHECK: Duration = Duration::from_millis(500);
 struct AlertHub {
     engine: AlertEngine,
     notifications: Notifications,
-    speech: bool,
+    /// The user's sound choices (each alert's [`Alert::plan`]).
+    sounds: SoundSettings,
+    /// When each Game.log event kind last sounded (engine clock, s): one a second at most.
+    event_sounded: HashMap<String, f64>,
     /// Newest first, at most [`RECENT_MAX`].
     recent: VecDeque<Alert>,
     /// The engine's clock.
@@ -290,23 +404,68 @@ impl Default for AlertHub {
         Self {
             engine: AlertEngine::default(),
             notifications: Notifications::Off,
-            speech: false,
+            sounds: SoundSettings::default(),
+            event_sounded: HashMap::new(),
             recent: VecDeque::new(),
             epoch: Instant::now(),
         }
     }
 }
 
-/// Only what the user asked for: no tone without sound, no speech without both.
-fn deliver(mut a: Alert, notifications: Notifications, speech: bool) -> Alert {
-    if notifications != Notifications::InAppSound {
-        a.sound = None;
-        a.speech = None;
-    } else if !speech {
-        a.speech = None;
-    }
+/// Only what the user asked for: no sound unless "In app + sound", then what the rule's sound
+/// choice says ([`SoundSettings::plan_rule`]; the rules file's tone, `a.sound`, says whether its
+/// severity's default applies). `sound` and `speech` mirror the plan for the bridge.
+fn deliver(mut a: Alert, notifications: Notifications, sounds: &SoundSettings) -> Alert {
+    let plan = if notifications != Notifications::InAppSound {
+        None
+    } else if a.sound_only {
+        sounds.plan_event(a.rule.strip_prefix("event:").unwrap_or(&a.rule), &a.text)
+    } else {
+        sounds.plan_rule(
+            &a.rule,
+            severity_name(a.severity),
+            a.sound.is_some(),
+            a.speech.as_deref(),
+            &a.text,
+        )
+    };
+    a.sound = plan.as_ref().and_then(|p| p.tone.clone());
+    a.speech = plan.as_ref().and_then(|p| p.speech.clone());
+    a.plan = plan;
     a
 }
+
+/// A severity's name as the rules file writes it.
+fn severity_name(s: alerts::Severity) -> &'static str {
+    match s {
+        alerts::Severity::Info => "info",
+        alerts::Severity::Warn => "warn",
+        alerts::Severity::Critical => "critical",
+    }
+}
+
+/// The plain name of a Game.log event kind with a sound of its own
+/// ([`alerts::EVENT_SOUND_KINDS`]): the Sounds settings row, and what a test or an event
+/// without a line speaks.
+pub fn event_label(kind: &str) -> String {
+    match kind {
+        "log_started" => "Game started",
+        "session_leave" => "Back at the main menu",
+        "session_system" => "Loading screen closed",
+        "session_disconnect" => "Disconnected",
+        "nearby_ship" => "Ships nearby",
+        "qt_route" => "Quantum route set",
+        "vehicle_released" => "Left the pilot seat",
+        "vehicle_destroyed" => "Vehicle destroyed nearby",
+        "spawned" => "Spawned",
+        "respawned" => "Respawned",
+        other => other,
+    }
+    .to_string()
+}
+
+/// Least seconds between two sounds of one Game.log event kind (a burst plays once).
+const EVENT_SOUND_GAP_S: f64 = 1.0;
 
 /// A test alert of `rule` with the user's settings, shaped as a real one would be. Refused
 /// while notifications are off.
@@ -318,14 +477,22 @@ pub fn alert_test(
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
-            "Turn on Notifications under Settings -> Advanced -> Experimental first.".into(),
+            "Turn on Notifications under Settings -> Live telemetry -> Alerts and sounds first."
+                .into(),
         ));
+    }
+    if let Some(kind) = rule.strip_prefix("event:") {
+        if !alerts::EVENT_SOUND_KINDS.contains(&kind) {
+            return Err((ErrorCode::NotFound, format!("No Game.log event {kind}")));
+        }
+        let t = alerts::event_sound(kind, &event_label(kind), now_ms(), true);
+        return Ok(deliver(t, a.notifications, &a.sounds));
     }
     let (rules, _) = alerts::apply_overrides(&alerts::defaults(), &a.overrides);
     let t = AlertEngine::new(rules)
         .test_alert(rule, now_ms())
         .ok_or_else(|| (ErrorCode::NotFound, format!("No alert rule {rule}")))?;
-    Ok(deliver(t, a.notifications, a.speech))
+    Ok(deliver(t, a.notifications, &a.sounds))
 }
 
 impl AlertHub {
@@ -346,7 +513,7 @@ impl AlertHub {
             .engine
             .evaluate(&f.raw, now, f.received_ms)
             .into_iter()
-            .map(|a| deliver(a, self.notifications, self.speech))
+            .map(|a| deliver(a, self.notifications, &self.sounds))
             .collect();
         for a in &fired {
             self.recent.push_front(a.clone());
@@ -361,17 +528,50 @@ impl AlertHub {
         if self.notifications == Notifications::Off {
             return Vec::new();
         }
-        let fired: Vec<Alert> = self
+        let mut fired: Vec<Alert> = self
             .engine
             .evaluate_event(ev, now, at_ms)
             .into_iter()
-            .map(|a| deliver(a, self.notifications, self.speech))
+            .map(|a| deliver(a, self.notifications, &self.sounds))
             .collect();
         for a in &fired {
             self.recent.push_front(a.clone());
         }
         self.recent.truncate(RECENT_MAX);
+        fired.extend(self.event_sound(ev, now, at_ms));
         fired
+    }
+
+    /// The sound of a Game.log event of a kind no rule watches, when the user gave it one: only
+    /// with "In app + sound", under the event rules' own guard (an event older than
+    /// [`alerts::EVENT_MAX_AGE_S`], of a log read from its start, plays nothing) made stricter:
+    /// a line without a time plays nothing either (its age is unknown), one a second per kind.
+    /// Never kept in the recent list.
+    fn event_sound(&mut self, ev: &EventInput, now: f64, at_ms: u64) -> Option<Alert> {
+        if self.notifications != Notifications::InAppSound
+            || !alerts::EVENT_SOUND_KINDS.contains(&ev.kind.as_str())
+            || !self.sounds.events.contains_key(&ev.kind)
+            || ev.t_s.is_none_or(|t| now - t > alerts::EVENT_MAX_AGE_S)
+            || self
+                .event_sounded
+                .get(&ev.kind)
+                .is_some_and(|t| (now - t).abs() < EVENT_SOUND_GAP_S)
+        {
+            return None;
+        }
+        let text = ev
+            .fields
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .filter(|d| !d.trim().is_empty())
+            .map_or_else(|| event_label(&ev.kind), str::to_string);
+        let a = deliver(
+            alerts::event_sound(&ev.kind, &text, at_ms, false),
+            self.notifications,
+            &self.sounds,
+        );
+        self.event_sounded.insert(ev.kind.clone(), now);
+        a.plan.is_some().then_some(a)
     }
 }
 
@@ -459,6 +659,8 @@ impl Default for Running {
             context: LiveContext::default(),
             background: None,
             closed: false,
+            dial_view: None,
+            redial: None,
         }
     }
 }
@@ -541,6 +743,8 @@ pub struct TelemetryHost {
     rec: Arc<Mutex<RecSlot>>,
     /// The server and shard join history (a file in the data folder; memory on the mock).
     sessions: Arc<Mutex<Store>>,
+    /// The long-term totals beside it (`usage.json`; same switch and Clear, package D).
+    usage: Arc<Mutex<UsageStore>>,
     /// The mission run history ("Missions"; a file in the data folder, memory on the mock).
     mission_runs: Arc<Mutex<RunStore>>,
     /// The latest frame (live or replay), when it came and the replay session it came from
@@ -553,7 +757,35 @@ pub struct TelemetryHost {
     hub: BridgeHub,
     /// The telemetry bridge's loopback server (crate::bridge), serving `hub`.
     bridge: crate::bridge::BridgeHost,
+    /// LAN view (crate::lan): its server, devices and sessions.
+    lan: crate::lan::LanHost,
+    /// LAN view's input: every event a window gets ([`deliver_event`]).
+    lan_tap: Arc<Mutex<Option<crate::lan::LanTap>>>,
+    /// The stream overlay (crate::overlay): its loopback server, reading `hub`.
+    overlay: crate::overlay::OverlayHost,
+    /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
+    farm_inputs: Arc<Mutex<FarmInputs>>,
+    /// The typed passphrase and what worked per channel (memory only).
+    dial: DialState,
+    /// Held while `TelemetryBackend::telemetry_bridge_sync` runs a pass: two passes (a setting
+    /// changed, LAN view's device stream opening or its release) never interleave, so the one
+    /// that decides last also acts last. Never waited for: a sync that finds it held leaves
+    /// [`Self::sync_pending`] set and returns at once (a slow start, such as reading the game
+    /// data for a schema, never freezes the PC's Stop or Settings); the holder, after letting
+    /// go of it, looks at [`Self::sync_pending`] again and runs another pass if it is set
+    /// ([`Self::release_sync_gate`]).
+    sync_gate: Arc<Mutex<()>>,
+    /// A sync was asked for since the last pass began.
+    sync_pending: Arc<AtomicBool>,
+    /// Tests: run once just before the sync gate is let go (the window in which a sync that
+    /// finds the gate held must still be acted on).
+    #[cfg(test)]
+    sync_release_hook: Arc<Mutex<Option<SyncHook>>>,
 }
+
+/// Tests: see `TelemetryHost::sync_release_hook`.
+#[cfg(test)]
+type SyncHook = Box<dyn FnOnce() + Send>;
 
 impl Default for TelemetryHost {
     /// No recordings folder: recordings stay in memory (the mock backend, tests).
@@ -654,6 +886,39 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
             out.overrides.insert(id.clone(), o);
         }
     }
+    let snd = &a.sounds;
+    for (what, c) in [
+        ("info", &snd.info),
+        ("warn", &snd.warn),
+        ("critical", &snd.critical),
+    ] {
+        if !c.is_valid() {
+            errors.push(format!("{what}: no such sound"));
+        }
+    }
+    for (id, c) in &snd.rules {
+        if !defaults.iter().any(|r| &r.id == id) {
+            errors.push(format!("{id}: no such alert rule"));
+        } else if !c.is_valid() {
+            errors.push(format!("{id}: no such sound"));
+        }
+    }
+    for (kind, c) in &snd.events {
+        if !alerts::EVENT_SOUND_KINDS.contains(&kind.as_str()) {
+            errors.push(format!("{kind}: no such Game.log event"));
+        } else if !c.is_valid() {
+            errors.push(format!("{kind}: no such sound"));
+        }
+    }
+    // An event's silent choice is its default: no entry.
+    out.sounds
+        .events
+        .retain(|_, c| *c != alerts::SoundChoice::Silent);
+    for v in [snd.volume, snd.tone_volume, snd.speech_volume] {
+        if v > 100 {
+            errors.push(format!("volume {v}: 0 to 100"));
+        }
+    }
     if errors.is_empty() {
         Ok(out)
     } else {
@@ -727,29 +992,44 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
             Vec::new()
         },
         warnings,
+        tones: starorg_core::telemetry::sounds::TONE_IDS
+            .iter()
+            .map(|t| (*t).to_string())
+            .collect(),
+        event_sounds: alerts::EVENT_SOUND_KINDS
+            .iter()
+            .map(|k| TelemetryEventSoundKind {
+                kind: (*k).to_string(),
+                label: event_label(k),
+            })
+            .collect(),
     }
 }
 
-/// The channel the telemetry bridge streams with the screen closed: an offered channel whose
-/// `USER.cfg` carries the telemetry line (the app keeps the line in one channel only),
-/// `running` first when it is one of them.
+/// The channel streamed with the screen closed (telemetry bridge, stream overlay, held LAN
+/// view device): `running` whenever it is an offered channel, whatever its `USER.cfg` line
+/// reads (the screen streams it, so it is the one the user wants; a screen's release then
+/// keeps it), else the first offered
+/// channel whose `USER.cfg` carries the telemetry line (the app keeps the line in one channel
+/// only). A channel that was never set up is never started from here.
 pub fn background_target(
     channels: &[crate::contract::telemetry::TelemetryChannel],
     running: Option<&ChannelRef>,
 ) -> Option<ChannelRef> {
     use crate::contract::telemetry::CvarState;
-    let ok: Vec<ChannelRef> = channels
-        .iter()
-        .filter(|c| c.offered && c.telemetry_line.state == CvarState::Set)
-        .map(|c| ChannelRef {
-            install: c.install.clone(),
-            channel: c.channel.clone(),
-        })
-        .collect();
+    let as_ref = |c: &crate::contract::telemetry::TelemetryChannel| ChannelRef {
+        install: c.install.clone(),
+        channel: c.channel.clone(),
+    };
+    let offered = || channels.iter().filter(|c| c.offered);
     running
-        .filter(|r| ok.contains(r))
+        .filter(|r| offered().any(|c| as_ref(c) == **r))
         .cloned()
-        .or_else(|| ok.into_iter().next())
+        .or_else(|| {
+            offered()
+                .find(|c| c.telemetry_line.state == CvarState::Set)
+                .map(as_ref)
+        })
 }
 
 /// The dangerous actions, sorted (they always need a confirmation).
@@ -773,17 +1053,64 @@ impl TelemetryHost {
         missions: Option<PathBuf>,
     ) -> Self {
         let hub = BridgeHub::default();
+        let lan = crate::lan::LanHost::default();
         Self {
             state: Arc::default(),
             history: Arc::default(),
             rec: Arc::new(Mutex::new(RecSlot::new(recordings))),
+            usage: Arc::new(Mutex::new(UsageStore::new(sessions.clone()))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
             mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
             relay: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
+            overlay: crate::overlay::OverlayHost::new(hub.clone()),
             hub,
+            lan_tap: Arc::new(Mutex::new(Some(lan.tap()))),
+            lan,
+            farm_inputs: Arc::default(),
+            dial: DialState::default(),
+            sync_gate: Arc::default(),
+            sync_pending: Arc::default(),
+            #[cfg(test)]
+            sync_release_hook: Arc::default(),
         }
+    }
+
+    /// The cooldown timers and game data's titles for the Game.log reader's ready alert
+    /// (the backend hands them over whenever it builds them; nothing is stored on disk).
+    pub fn set_farm_inputs(&self, table: CooldownTable, index: Option<Arc<MissionsIndex>>) {
+        let mut f = lock(&self.farm_inputs);
+        if f.table.as_ref() != Some(&table) {
+            f.generation += 1;
+            f.table = Some(table);
+        }
+        f.index = index;
+    }
+
+    /// `telemetry_mission_cooldowns` (`None` while the reader does not run or "Missions" is
+    /// off): the cooldowns and the farm with `table`'s timers and `index`'s titles.
+    pub fn mission_cooldowns(
+        &self,
+        table: &CooldownTable,
+        index: Option<&MissionsIndex>,
+    ) -> Option<MissionCooldowns> {
+        let v = self.missions_view()?;
+        let payouts = self.mission_fold()?.payouts();
+        Some(mission_cooldowns_of(
+            self.mission_runs(),
+            &v,
+            &payouts,
+            table,
+            index,
+            now_ms() as i64,
+        ))
+    }
+
+    /// The running missions fold, if any.
+    fn mission_fold(&self) -> Option<SharedMissions> {
+        let r = lock(&self.state);
+        r.gamelog.as_ref().and_then(|g| g.missions.clone())
     }
 
     /// The telemetry bridge's view of the streams (shared: a clone reads the same state).
@@ -794,6 +1121,77 @@ impl TelemetryHost {
     /// The telemetry bridge's server (shared: a clone drives the same one).
     pub fn bridge(&self) -> &crate::bridge::BridgeHost {
         &self.bridge
+    }
+
+    /// The stream overlay's host (shared: a clone drives the same one).
+    pub fn overlay(&self) -> &crate::overlay::OverlayHost {
+        &self.overlay
+    }
+
+    /// Swap the stream overlay's host (tests: an available one).
+    pub fn set_overlay(&mut self, o: crate::overlay::OverlayHost) {
+        self.overlay = o;
+    }
+
+    /// LAN view's host (shared: a clone drives the same one).
+    pub fn lan(&self) -> &crate::lan::LanHost {
+        &self.lan
+    }
+
+    /// Ask for a pass of the background stream's sync (see `sync_gate`).
+    pub fn sync_wanted(&self) {
+        self.sync_pending.store(true, Ordering::SeqCst);
+    }
+
+    /// The sync gate if it is free, never waiting (see `sync_gate`), and whether a pass is
+    /// still wanted (taken: the holder runs it). `None` while another sync holds it: that one
+    /// runs the pass asked for (it checks again once it lets go, [`Self::release_sync_gate`]).
+    pub fn try_sync_gate(&self) -> Option<(MutexGuard<'_, ()>, bool)> {
+        let g = match self.sync_gate.try_lock() {
+            Ok(g) => g,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        };
+        let wanted = self.sync_pending.swap(false, Ordering::SeqCst);
+        Some((g, wanted))
+    }
+
+    /// Let go of the sync gate, then say whether a sync was asked for meanwhile (the caller
+    /// then tries the gate again). A sync that found the gate held set the flag before its
+    /// try, so before this release: either the flag is still set here, or a later holder took
+    /// it and runs that pass. Either way the last request is acted on.
+    pub fn release_sync_gate(&self, gate: MutexGuard<'_, ()>) -> bool {
+        #[cfg(test)]
+        {
+            let hook = lock(&self.sync_release_hook).take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        drop(gate);
+        self.sync_pending.load(Ordering::SeqCst)
+    }
+
+    /// Tests: run `hook` once, the next time a sync is about to let go of its gate.
+    #[cfg(test)]
+    pub fn on_sync_release(&self, hook: impl FnOnce() + Send + 'static) {
+        *lock(&self.sync_release_hook) = Some(Box::new(hook));
+    }
+
+    /// Swap LAN view's host (tests: an available one on loopback); its tap replaces the old.
+    pub fn set_lan(&mut self, lan: crate::lan::LanHost) {
+        *lock(&self.lan_tap) = Some(lan.tap());
+        self.lan = lan;
+    }
+
+    /// What a screen gets when it joins the running stream (the link, the context and the
+    /// Game.log view now); `None` with no live stream (a replay sends its own events).
+    pub fn current_event(&self) -> Option<TelemetryEvent> {
+        let mut r = lock(&self.state);
+        if r.closed || r.replay.is_some() || r.source.is_none() {
+            return None;
+        }
+        Some(self.now_event(&mut r))
     }
 
     /// Where a live game stream's link state, frames and Game.log values go for the
@@ -866,6 +1264,16 @@ impl TelemetryHost {
         lock(&self.state).link.clone()
     }
 
+    /// A live stream (the game's or the synthetic one, not a replay) runs and is connected:
+    /// a press has a game to reach. LAN view's actions read it before each press.
+    pub fn game_running(&self) -> bool {
+        let r = lock(&self.state);
+        !r.closed
+            && r.replay.is_none()
+            && r.source.is_some()
+            && matches!(r.link, LinkStatus::Connected)
+    }
+
     /// The channel the stream runs for.
     pub fn target(&self) -> Option<ChannelRef> {
         lock(&self.state).target.clone()
@@ -896,7 +1304,7 @@ impl TelemetryHost {
         }
         h.engine.set_rules(rules);
         h.notifications = a.notifications;
-        h.speech = a.speech;
+        h.sounds = a.sounds.clone();
         warnings
     }
 
@@ -919,6 +1327,8 @@ impl TelemetryHost {
         // A new stream starts with a baseline, never with what the last one saw.
         r.alerts.engine.reset();
         r.context = LiveContext::default();
+        // The old stream's seat time is written; the next one starts its own clock.
+        lock(&self.usage).end_stream();
         if let Some(g) = r.gamelog.take() {
             g.stop();
         }
@@ -927,6 +1337,8 @@ impl TelemetryHost {
         self.hub.begin(hub_source, telemetry_hub::status::STARTING);
         r.target = target;
         r.source = None;
+        r.dial_view = None;
+        r.redial = None;
         r.replay = None;
         r.actions_error = None;
         // The allowlist belongs to the old stream's build: a new one starts empty, as on stop.
@@ -947,7 +1359,7 @@ impl TelemetryHost {
     /// also goes into the history, with "Record sessions" on and the screen attached the
     /// recording, and through the alerts (none while Notifications is Off).
     fn forward(&self, session: u64, ev: LiveEvent) -> bool {
-        let (meta, alerts, context, live_game, sink) = {
+        let meta = {
             let mut r = lock(&self.state);
             if r.session != session {
                 return false;
@@ -988,10 +1400,50 @@ impl TelemetryHost {
             {
                 m.on_balance(balance, now_ms() as i64);
             }
+            // The frame's `game.debug` values (UNVERIFIED) for the session card and the health
+            // score; a frame without that block changes nothing.
+            if let LiveEvent::Frame(f) = &ev
+                && let Some(m) = r.gamelog.as_ref().and_then(|g| g.missions.as_ref())
+                && let Some(net) =
+                    starorg_telemetry::gamelog::missions::health::ServerNet::of(&f.raw)
+            {
+                m.on_net(net, now_ms() as i64);
+            }
             let channel = r.target.as_ref().map(|t| t.channel.clone());
             let key = r.source.as_ref().map(|s| s.schema().key().to_owned());
-            ((channel, key), alerts, context, live_game, r.sink.clone())
+            // Seat time (package D): frames of the game itself with "Shard history" on; never
+            // the mock generator, never a replay (it does not come through here).
+            let seat = match &ev {
+                LiveEvent::Frame(f)
+                    if live_game && r.gamelog.as_ref().is_some_and(|g| g.sessions) =>
+                {
+                    Some((
+                        f.received_ms as i64,
+                        usage::seat_key(
+                            context.ship.as_deref(),
+                            context.mode.as_str(),
+                            f.snapshot.actor.seat.as_deref(),
+                        ),
+                    ))
+                }
+                _ => None,
+            };
+            (
+                (channel, key),
+                alerts,
+                context,
+                live_game,
+                r.sink.clone(),
+                seat,
+            )
         };
+        let (meta, alerts, context, live_game, sink, seat) = meta;
+        // Outside the state lock (the reader thread takes the usage lock on its own).
+        if let Some((at, key)) = seat {
+            let mut u = lock(&self.usage);
+            u.frame(at, key);
+            u.tick(now_ms() as i64);
+        }
         // Outside the state lock: a stop or a new stream may land before this feed; the relay
         // then drops it ([`RelayTap`]).
         if live_game {
@@ -1012,11 +1464,11 @@ impl TelemetryHost {
                 self.record_frame(session, &channel, &key, f);
             }
         }
-        if let Some(sink) = sink {
+        if sink.is_some() || lan_on(&self.lan_tap) {
             let mut e = TelemetryEvent::of(session, ev);
             e.alerts = alerts;
             e.context = Some(context);
-            sink(e);
+            deliver_event(&self.lan_tap, sink.as_ref(), e);
         }
         true
     }
@@ -1241,10 +1693,29 @@ impl TelemetryHost {
     }
 
     /// Forget the whole join history for good: no stint that joined before now comes back
-    /// when a log is read again (backups read stay read).
+    /// when a log is read again (backups read stay read). The long-term totals beside it go
+    /// too (they count again from now).
     pub fn clear_sessions(&self) -> crate::contract::telemetry::TelemetrySessions {
-        lock(&self.sessions).clear(now_ms() as i64);
+        let now = now_ms() as i64;
+        lock(&self.sessions).clear(now);
+        lock(&self.usage).clear(now);
         self.sessions_view()
+    }
+
+    /// Synthetic long-term totals (the mock backend; ignored with a folder).
+    pub fn seed_mock_usage(&self, u: usage::Usage) {
+        lock(&self.usage).seed(u);
+    }
+
+    /// The long-term totals (`telemetry_usage`; works with the reader off too).
+    pub fn usage_view(&self) -> crate::contract::telemetry::TelemetryUsage {
+        let mut u = lock(&self.usage);
+        crate::contract::telemetry::TelemetryUsage {
+            usage: u.usage(),
+            path: u.path().map(|p| p.display().to_string()),
+            revision: u.revision,
+            error: u.error.clone(),
+        }
     }
 
     /// The mission run history, newest end first (works with the reader off too).
@@ -1289,14 +1760,16 @@ impl TelemetryHost {
         lock(&self.mission_runs).usage()
     }
 
-    /// The history file and its size (the mock's Storage row).
+    /// The history file and the totals file beside it, and their size (the mock's Storage row).
     pub fn sessions_usage(&self) -> (u64, u64) {
-        let mut s = lock(&self.sessions);
-        let rows = s.rows();
-        if rows.is_empty() {
-            return (0, 0);
+        let rows = lock(&self.sessions).rows();
+        let totals = lock(&self.usage).bytes();
+        let (mut bytes, mut files) = (totals, u64::from(totals > 0));
+        if !rows.is_empty() {
+            bytes += serde_json::to_vec(&rows).map_or(0, |v| v.len() as u64);
+            files += 1;
         }
-        (serde_json::to_vec(&rows).map_or(0, |v| v.len() as u64), 1)
+        (bytes, files)
     }
 
     /// The graphs' history since the caller's last answer.
@@ -1315,33 +1788,113 @@ impl TelemetryHost {
         self.forward(session, ev);
     }
 
-    /// Stream the game's service at `addr` (Tauri's runtime).
+    /// Stream the game's service of `target` (Tauri's runtime). Where to dial and with which
+    /// passphrase is asked again on every attempt ([`GameDialer`]).
     pub fn start_game(
         &self,
         target: ChannelRef,
         schema: Arc<Schema>,
-        addr: LoopbackAddr,
-        pass: Option<Passphrase>,
+        channel_dir: PathBuf,
+        prefs: PortPrefs,
         sink: Sink,
     ) {
         let mut r = lock(&self.state);
         let key = Self::live_key(&target);
-        let session = self.begin(&mut r, Some(target), key, &sink, &format!("grpc {addr}"));
+        // A typed passphrase belongs to its channel only.
+        self.dial.keep_typed_for(&key);
+        self.dial.set_prefs(prefs);
+        let session = self.begin(
+            &mut r,
+            Some(target.clone()),
+            key.clone(),
+            &sink,
+            "grpc 127.0.0.1",
+        );
+        let conn: Conn = Arc::default();
+        let view: Arc<Mutex<DialView>> = Arc::default();
         r.source = Some(Source::Game {
             schema: schema.clone(),
-            addr,
-            pass: pass.clone(),
+            conn: conn.clone(),
         });
+        r.dial_view = Some(view.clone());
+        let redial: Arc<starorg_telemetry::live::Notify> = Arc::default();
+        r.redial = Some(redial.clone());
         r.link = LinkStatus::Connecting;
         let host = self.clone();
-        let opts = LiveOptions {
-            passphrase: pass,
-            ..LiveOptions::default()
-        };
-        let fut = live::run(schema, addr, opts, move |ev| host.forward(session, ev));
+        let dialer = Arc::new(GameDialer {
+            channel_key: key,
+            channel_name: target.channel.clone(),
+            channel_dir,
+            state: self.dial.clone(),
+            view,
+            conn,
+            game_since: Mutex::default(),
+            redial,
+        });
+        let fut = live::run_dial(schema, dialer, LiveOptions::default(), move |ev| {
+            host.forward(session, ev)
+        });
         r.task = Some(Task::Live(tauri::async_runtime::spawn(fut)));
         drop(r);
         self.watch_stale(session);
+    }
+
+    /// The typed passphrase and the per-channel memory of what worked.
+    pub fn dial(&self) -> &DialState {
+        &self.dial
+    }
+
+    /// What Settings says about the port changed (a port choice, a configure): the running
+    /// game stream, if any, follows it at once (a connection to another port is dropped and
+    /// the new choice dialled; never a loop: one signal, one redial).
+    pub fn set_port_prefs(&self, prefs: PortPrefs) {
+        let changed = self.dial.prefs() != prefs;
+        self.dial.set_prefs(prefs);
+        if changed && let Some(n) = lock(&self.state).redial.clone() {
+            n.notify_one();
+        }
+    }
+
+    /// The running game stream's dialling, for the page (`None`: no game stream).
+    pub fn dial_view(&self) -> Option<DialView> {
+        let v = lock(&self.state).dial_view.clone()?;
+        let out = lock(&v).clone();
+        Some(out)
+    }
+
+    /// Hold a typed passphrase for the streamed channel (memory only, this app session), or
+    /// forget it (`None`). The live loop uses it from its next attempt. Refused without a
+    /// stream target, or for a value the game's service cannot take (the reason names no part
+    /// of the value).
+    pub fn set_typed_passphrase(&self, value: Option<&str>) -> Result<(), String> {
+        let Some(t) = self.target() else {
+            return Err(
+                "Start Live telemetry for a channel first, then type the passphrase.".into(),
+            );
+        };
+        match value {
+            None => self.dial.clear_typed(),
+            Some(v) => {
+                let p = starorg_telemetry::client::Passphrase::parse(v)
+                    .map_err(|e| format!("Not used: {e}."))?;
+                self.dial.set_typed(&Self::live_key(&t), Some(p));
+            }
+        }
+        Ok(())
+    }
+
+    /// The page's view of the running game stream's dialling (`None`: no game stream).
+    pub fn discovery(&self) -> Option<crate::contract::telemetry::TelemetryDiscovery> {
+        let key = self.target().map(|t| Self::live_key(&t));
+        let typed = key.as_deref().is_some_and(|k| self.dial.has_typed(k));
+        let remembered = key.as_deref().is_some_and(|k| self.dial.has_remembered(k));
+        self.dial_view()
+            .map(|v| crate::contract::telemetry::TelemetryDiscovery::of(v, typed, remembered))
+    }
+
+    /// The channel key of a target, as the dial memory keys it.
+    pub fn channel_key(target: &ChannelRef) -> String {
+        Self::live_key(target)
     }
 
     /// While stream `session` runs: every [`STALE_CHECK`], a stream with no recent frame
@@ -1350,6 +1903,7 @@ impl TelemetryHost {
     /// session.
     fn watch_stale(&self, session: u64) {
         let state = self.state.clone();
+        let lan = self.lan_tap.clone();
         // Without the thread, reads (`alerts_view`) still empty `active_now`.
         let _ = std::thread::Builder::new()
             .name("starorg-telemetry-stale".into())
@@ -1377,16 +1931,22 @@ impl TelemetryHost {
                     }
                     sent = Some(ctx.clone());
                     // No screen attached: nothing to send (it gets the context on attach).
-                    let Some(sink) = sink else { continue };
-                    sink(TelemetryEvent {
-                        session,
-                        status: None,
-                        frame: None,
-                        replay: None,
-                        alerts: Vec::new(),
-                        gamelog: None,
-                        context: Some(ctx),
-                    });
+                    if sink.is_none() && !lan_on(&lan) {
+                        continue;
+                    }
+                    deliver_event(
+                        &lan,
+                        sink.as_ref(),
+                        TelemetryEvent {
+                            session,
+                            status: None,
+                            frame: None,
+                            replay: None,
+                            alerts: Vec::new(),
+                            gamelog: None,
+                            context: Some(ctx),
+                        },
+                    );
                 }
             });
     }
@@ -1448,11 +2008,13 @@ impl TelemetryHost {
     pub(crate) fn test_live_game(&self, target: ChannelRef, sink: &Sink) -> u64 {
         let mut r = lock(&self.state);
         let key = Self::live_key(&target);
-        let session = self.begin(&mut r, Some(target), key, sink, "grpc 127.0.0.1:50051");
+        let session = self.begin(&mut r, Some(target), key, sink, "grpc 127.0.0.1:2942");
         r.source = Some(Source::Game {
             schema: Arc::new(mock::schema()),
-            addr: LoopbackAddr::new("127.0.0.1", 50051).expect("loopback"),
-            pass: None,
+            conn: Arc::new(Mutex::new(Some((
+                LoopbackAddr::new("127.0.0.1", 2942).expect("loopback"),
+                None,
+            )))),
         });
         r.link = LinkStatus::Connecting;
         session
@@ -1465,14 +2027,17 @@ impl TelemetryHost {
     }
 
     /// Stop the stream or replay (if any). The gate keeps its switch; its action list goes.
-    /// The history stays for the same channel; a replay's goes.
+    /// The history stays for the same channel; a replay's goes. A typed passphrase is
+    /// forgotten whenever the stream ends, whoever stops it.
     pub fn stop(&self) {
+        self.dial.clear_typed();
         let mut r = lock(&self.state);
         if let Some(t) = r.task.take() {
             t.stop();
         }
         self.relay_feed(r.session, RelayFeed::Ended);
         lock(&self.rec).close(r.session);
+        lock(&self.usage).end_stream();
         if let Some(g) = r.gamelog.take() {
             g.stop();
         }
@@ -1486,6 +2051,8 @@ impl TelemetryHost {
         }
         r.target = None;
         r.source = None;
+        r.dial_view = None;
+        r.redial = None;
         r.link = LinkStatus::Disabled;
         r.actions_error = None;
         r.gate.clear_actions();
@@ -1496,7 +2063,8 @@ impl TelemetryHost {
         self.hub.end();
     }
 
-    /// The channel the telemetry bridge wants streamed with the screen closed (`None`: none).
+    /// The channel a background consumer (telemetry bridge, stream overlay, a held LAN view
+    /// device) wants streamed with the screen closed (`None`: none).
     /// Only records the wish: the backend starts or stops the stream
     /// (`TelemetryBackend::telemetry_bridge_sync`). Ignored once the app is quitting.
     pub fn set_background(&self, target: Option<ChannelRef>) {
@@ -1506,7 +2074,7 @@ impl TelemetryHost {
         }
     }
 
-    /// The channel the bridge wants streamed with the screen closed.
+    /// The channel a background consumer wants streamed with the screen closed.
     pub fn background(&self) -> Option<ChannelRef> {
         lock(&self.state).background.clone()
     }
@@ -1556,7 +2124,7 @@ impl TelemetryHost {
     /// state, the context and the Game.log view at once. False when no such stream runs (a
     /// stream without a schema is started again: the schema may be there now).
     pub fn attach(&self, target: &ChannelRef, sink: Sink) -> bool {
-        let (session, link, context, gamelog) = {
+        let ev = {
             let mut r = lock(&self.state);
             let ok = !r.closed
                 && r.sink.is_none()
@@ -1567,22 +2135,45 @@ impl TelemetryHost {
                 return false;
             }
             r.sink = Some(sink.clone());
-            let now = now_ms() as f64 / 1000.0;
-            let context = stale_context(&mut r, now).unwrap_or_else(|| r.context.tracker.view());
-            let rev = lock(&self.sessions).revision;
-            let gamelog = r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev));
-            (r.session, r.link.clone(), context, gamelog)
+            self.now_event(&mut r)
         };
-        sink(TelemetryEvent {
-            session,
-            status: Some(link),
+        deliver_event(&self.lan_tap, Some(&sink), ev);
+        true
+    }
+
+    /// Send the attached screen's sink the link state, the context and the Game.log view now,
+    /// as [`Self::attach`] does: a second window joined the running stream and gets what the
+    /// first one already has (both send only changes after that). False with no live stream
+    /// attached (a replay sends its own events).
+    pub fn resend(&self) -> bool {
+        let (ev, sink) = {
+            let mut r = lock(&self.state);
+            let ok = !r.closed && r.replay.is_none() && r.source.is_some();
+            let Some(sink) = r.sink.clone().filter(|_| ok) else {
+                return false;
+            };
+            (self.now_event(&mut r), sink)
+        };
+        deliver_event(&self.lan_tap, Some(&sink), ev);
+        true
+    }
+
+    /// The link state, context and Game.log view of the running stream, as one event.
+    fn now_event(&self, r: &mut Running) -> TelemetryEvent {
+        let now = now_ms() as f64 / 1000.0;
+        let context = stale_context(r, now).unwrap_or_else(|| r.context.tracker.view());
+        let rev = lock(&self.sessions).revision;
+        let urev = lock(&self.usage).revision;
+        let gamelog = r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev, urev));
+        TelemetryEvent {
+            session: r.session,
+            status: Some(r.link.clone()),
             frame: None,
             replay: None,
             alerts: Vec::new(),
             gamelog: gamelog.map(Box::new),
             context: Some(context),
-        });
-        true
+        }
     }
 
     /// The app quits: everything stops for good, the bridge's wish and its server included.
@@ -1593,6 +2184,8 @@ impl TelemetryHost {
             r.background = None;
         }
         self.bridge.shutdown();
+        self.lan.shutdown();
+        self.overlay.shutdown();
         self.stop();
     }
 
@@ -1608,6 +2201,8 @@ impl TelemetryHost {
         if !record::valid_name(name) {
             return Err(format!("{name} is not a recording"));
         }
+        // A replay replaces the game stream: its typed passphrase goes with it.
+        self.dial.clear_typed();
         let (dir, mock) = {
             let mut rec = lock(&self.rec);
             // The file being written is closed first, so the replay reads all of it.
@@ -1743,15 +2338,19 @@ impl TelemetryHost {
         if let Some(f) = &frame {
             self.hub.push_frame(&f.raw);
         }
-        sink(TelemetryEvent {
-            session,
-            status: None,
-            frame: frame.map(Box::new),
-            replay: Some(state),
-            alerts: Vec::new(),
-            gamelog: None,
-            context: None,
-        });
+        deliver_event(
+            &self.lan_tap,
+            Some(sink),
+            TelemetryEvent {
+                session,
+                status: None,
+                frame: frame.map(Box::new),
+                replay: Some(state),
+                alerts: Vec::new(),
+                gamelog: None,
+                context: None,
+            },
+        );
         true
     }
 
@@ -1907,6 +2506,24 @@ impl TelemetryHost {
         if let Some(m) = &fold {
             log.set_hook(Box::new(m.clone()));
         }
+        // The backups to read in are listed before the reader starts, so the views count them
+        // from the start: never "none left" (and a history revision taken as final) before
+        // the reader has looked. A listing only; the reader opens them.
+        let backfill = match &source {
+            GameLogSource::Channel(dir) if sessions => Backfill::plan(
+                stints::backups_dir(dir).as_deref(),
+                &mut lock(&self.sessions),
+            ),
+            _ => Backfill::default(),
+        };
+        // "Missions": the same backups into the mission run history (its own marks and Clear).
+        let mission_backfill = match &source {
+            GameLogSource::Channel(dir) if missions => MissionBackfill::plan(
+                stints::backups_dir(dir).as_deref(),
+                &mut lock(&self.mission_runs),
+            ),
+            _ => MissionBackfill::default(),
+        };
         let shared = Arc::new(Mutex::new(GameLogShared {
             log,
             source: match source {
@@ -1915,23 +2532,40 @@ impl TelemetryHost {
             },
             found: false,
             rotations: 0,
-            backfill_pending: 0,
-            missions_backfill_pending: 0,
+            backfill_pending: backfill.pending() as u32,
+            missions_backfill_pending: mission_backfill.pending() as u32,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let session = r.session;
         let state = self.state.clone();
         let store = self.sessions.clone();
+        let use_store = self.usage.clone();
         let runs = self.mission_runs.clone();
         let relay = self.relay.clone();
+        let lan = self.lan_tap.clone();
         let hub = self.hub.clone();
+        let inputs = self.farm_inputs.clone();
         let (sh, st, src, fl) = (shared.clone(), stop.clone(), source.clone(), fold.clone());
         let started = std::thread::Builder::new()
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
-                    &state, &sh, &st, session, src, people, sessions, fl, &store, &runs, &relay,
+                    &state,
+                    &sh,
+                    &st,
+                    session,
+                    src,
+                    people,
+                    sessions,
+                    fl,
+                    (backfill, mission_backfill),
+                    &store,
+                    &use_store,
+                    &runs,
+                    &relay,
+                    &lan,
                     &hub,
+                    &inputs,
                 )
             });
         if started.is_ok() {
@@ -1952,7 +2586,11 @@ impl TelemetryHost {
     /// ("Shard history" on), shard stints that end go to the join history, and one chunk of a
     /// `logbackups/` file is read in per poll until the newest backups are all in; without it
     /// nothing is written and no backup is opened. With `missions` (the fold, "Missions" on),
-    /// the runs that ended go to the mission run history `runs` once per poll.
+    /// the runs that ended go to the mission run history `runs` once per poll. With
+    /// `sessions` and the channel's own Game.log (never the synthetic lines), menu and arena
+    /// time, launches, matches and flights go to the long-term totals `usage` (written at most
+    /// once a minute, and when the reader stops). The two backup plans (join history, mission
+    /// run history) are listed by the caller before the thread starts.
     #[allow(clippy::too_many_arguments)]
     fn run_gamelog(
         state: &Mutex<Running>,
@@ -1963,28 +2601,27 @@ impl TelemetryHost {
         people: bool,
         sessions: bool,
         missions: Option<SharedMissions>,
+        (mut backfill, mut mission_backfill): (Backfill, MissionBackfill),
         store: &Mutex<Store>,
+        usage: &Mutex<UsageStore>,
         runs: &Mutex<RunStore>,
         relay: &Mutex<Option<RelayTap>>,
+        lan: &Mutex<Option<crate::lan::LanTap>>,
         hub: &BridgeHub,
+        inputs: &Mutex<FarmInputs>,
     ) {
         let now = || now_ms() as i64;
+        // However the reader ends, what the totals gained is written.
+        struct FlushUsage<'a>(&'a Mutex<UsageStore>);
+        impl Drop for FlushUsage<'_> {
+            fn drop(&mut self) {
+                lock(self.0).flush();
+            }
+        }
+        let _flush = FlushUsage(usage);
         let mut tail = match &source {
             GameLogSource::Channel(dir) => Some(gamelog::tail::Tail::for_channel(dir)),
             GameLogSource::Mock => None,
-        };
-        let mut backfill = match &source {
-            GameLogSource::Channel(dir) if sessions => {
-                Backfill::plan(stints::backups_dir(dir).as_deref(), &mut lock(store))
-            }
-            _ => Backfill::default(),
-        };
-        // "Missions": the same backups into the mission run history (its own marks and Clear).
-        let mut mission_backfill = match &source {
-            GameLogSource::Channel(dir) if missions.is_some() => {
-                MissionBackfill::plan(stints::backups_dir(dir).as_deref(), &mut lock(runs))
-            }
-            _ => MissionBackfill::default(),
         };
         if tail.is_none() {
             let mut g = lock(shared);
@@ -1992,19 +2629,26 @@ impl TelemetryHost {
                 g.log.fold_line(&l);
             }
             if missions.is_some() {
-                for l in gamelog::mock::mission_lines(now()) {
+                for l in gamelog::mock::mission_lines(now())
+                    .into_iter()
+                    .chain(gamelog::mock::summary_lines(now()))
+                {
                     g.log.fold_line(&l);
                 }
             }
             g.log.end_poll(now());
             g.found = true;
         }
-        let mut sent: Option<(u64, u64)> = None;
+        let mut sent: Option<(u64, u64, u64)> = None;
         // The newest event seen by the event rules.
         let mut last_seq = 0u64;
         let mut last_emit: Option<Instant> = None;
         let mut last_mock = Instant::now();
         let mut mock_i = 0u64;
+        // The farm's ready alert: each stage of each farmed cooldown once (the first check
+        // only stores what it sees).
+        let mut ready = ReadyTracker::default();
+        let mut last_ready: Option<Instant> = None;
         while !stop.load(Ordering::Relaxed) {
             let more = match &mut tail {
                 Some(t) => {
@@ -2028,6 +2672,13 @@ impl TelemetryHost {
                     false
                 }
             };
+            // The long-term totals (dropped with Shard history off, and for the mock's lines).
+            let pieces = lock(shared).log.drain_usage();
+            if sessions && matches!(source, GameLogSource::Channel(_)) {
+                let mut u = lock(usage);
+                u.apply(pieces, now());
+                u.tick(now());
+            }
             // Ended stints into the history (dropped with Shard history off); then one chunk of
             // a backup (file IO unlocked).
             let ended = lock(shared).log.drain_stints();
@@ -2068,13 +2719,35 @@ impl TelemetryHost {
                     }
                     lock(shared).missions_backfill_pending = mission_backfill.pending() as u32;
                 }
+                // A new Game.log (rotation) or new timers: the tracker stores again before it
+                // reports; nothing is checked while a long log or the backups are still read
+                // (rows that show up then are not "just back"). Every poll, so no catch-up
+                // step between two checks is missed.
+                let rotations = u64::from(lock(shared).rotations);
+                let generation = lock(inputs).generation;
+                let settled =
+                    ready.settle(rotations, generation, more || !mission_backfill.is_done());
+                if settled && last_ready.is_none_or(|t| t.elapsed() >= READY_EVERY) {
+                    last_ready = Some(Instant::now());
+                    let alerts = Self::ready_alerts(m, runs, inputs, &mut ready, state, session);
+                    if !alerts.is_empty() {
+                        hub.push_alerts(&alerts);
+                        let sink = lock(state).sink.clone();
+                        if sink.is_some() || lan_on(lan) {
+                            let mut e = TelemetryEvent::of_alerts(session);
+                            e.alerts = alerts;
+                            deliver_event(lan, sink.as_ref(), e);
+                        }
+                    }
+                }
             }
             let rev = lock(store).revision;
+            let urev = lock(usage).revision;
             let due = last_emit.is_none_or(|t| t.elapsed() >= GAMELOG_EMIT);
             let view = {
                 let g = lock(shared);
-                let v = (g.log.version(), rev);
-                (due && sent != Some(v)).then(|| (v, g.view(rev)))
+                let v = (g.log.version(), rev, urev);
+                (due && sent != Some(v)).then(|| (v, g.view(rev, urev)))
             };
             if let Some((v, view)) = view {
                 // New events through the event rules (an old one, of a log read from its
@@ -2118,10 +2791,10 @@ impl TelemetryHost {
                 });
                 sent = Some(v);
                 last_emit = Some(Instant::now());
-                if let Some(sink) = sink {
+                if sink.is_some() || lan_on(lan) {
                     let mut e = TelemetryEvent::gamelog(session, view);
                     e.alerts = alerts;
-                    sink(e);
+                    deliver_event(lan, sink.as_ref(), e);
                 }
                 if let Some(feed) = feed {
                     let tap = lock(relay).clone();
@@ -2145,11 +2818,58 @@ impl TelemetryHost {
         }
     }
 
+    /// The farm now and the `contract_ready` alerts it fires (none while notifications are
+    /// off, the farm is quiet, or on the tracker's first check), each kept in the recent list.
+    fn ready_alerts(
+        m: &SharedMissions,
+        runs: &Mutex<RunStore>,
+        inputs: &Mutex<FarmInputs>,
+        tracker: &mut ReadyTracker,
+        state: &Mutex<Running>,
+        session: u64,
+    ) -> Vec<Alert> {
+        let now = now_ms() as i64;
+        let v = m.view(now);
+        let history = lock(runs).rows();
+        let (c, index) = {
+            let f = lock(inputs);
+            let packaged;
+            let table = match &f.table {
+                Some(t) => t,
+                None => {
+                    packaged = CooldownTable::build(
+                        &cooldowns::packaged(),
+                        &Default::default(),
+                        &Default::default(),
+                    );
+                    &packaged
+                }
+            };
+            let c = mission_cooldowns_of(history, &v, &m.payouts(), table, f.index.as_deref(), now);
+            (c, f.index.clone())
+        };
+        let reports = tracker.check(&c.farm, now);
+        if reports.is_empty() {
+            return Vec::new();
+        }
+        let mut r = lock(state);
+        if r.session != session {
+            return Vec::new();
+        }
+        let at = now_ms();
+        reports
+            .iter()
+            .map(|rep| ready_event(rep, index.as_deref()))
+            .flat_map(|e| r.alerts.event(&e, at as f64 / 1000.0, at))
+            .collect()
+    }
+
     /// What the Game.log reader holds now (`None` while it does not run).
     pub fn gamelog_view(&self) -> Option<GameLogView> {
         let rev = lock(&self.sessions).revision;
+        let urev = lock(&self.usage).revision;
         let r = lock(&self.state);
-        r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev))
+        r.gamelog.as_ref().map(|g| lock(&g.shared).view(rev, urev))
     }
 
     /// What the missions fold holds now, its stale open contracts dropped first (`None` while
@@ -2225,11 +2945,12 @@ impl TelemetryHost {
     /// lines naming you are still not listed).
     pub fn clear_people(&self) -> Option<GameLogView> {
         let rev = lock(&self.sessions).revision;
+        let urev = lock(&self.usage).revision;
         let r = lock(&self.state);
         r.gamelog.as_ref().map(|g| {
             let mut s = lock(&g.shared);
             s.log.clear_people();
-            s.view(rev)
+            s.view(rev, urev)
         })
     }
 
@@ -2245,10 +2966,12 @@ impl TelemetryHost {
     /// Run `f` against the game with a fresh client (blocking; called on the blocking pool).
     fn with_client<T>(
         schema: Arc<Schema>,
-        addr: LoopbackAddr,
-        pass: Option<Passphrase>,
+        conn: &Conn,
         f: impl AsyncFnOnce(&mut TelemetryClient) -> Result<T, starorg_telemetry::client::ClientError>,
     ) -> Result<T, String> {
+        let Some((addr, pass)) = conn.lock().unwrap_or_else(PoisonError::into_inner).clone() else {
+            return Err("not connected to the game yet".into());
+        };
         tauri::async_runtime::block_on(async move {
             let mut c = TelemetryClient::connect(schema, addr)
                 .await
@@ -2265,10 +2988,8 @@ impl TelemetryHost {
         let (fresh, error, from) = match &source {
             None => (Vec::new(), None, "none"),
             Some(Source::Mock { game, .. }) => (lock(game).actions().to_vec(), None, "mock"),
-            Some(Source::Game { schema, addr, pass }) => {
-                match Self::with_client(schema.clone(), *addr, pass.clone(), async |c| {
-                    c.list_actions().await
-                }) {
+            Some(Source::Game { schema, conn }) => {
+                match Self::with_client(schema.clone(), conn, async |c| c.list_actions().await) {
                     Ok(a) => (a, None, "game"),
                     Err(e) => (Vec::new(), Some(e), "game"),
                 }
@@ -2353,9 +3074,9 @@ impl TelemetryHost {
             Some(Source::Mock { game, .. }) => {
                 Ok(lock(&game).trigger(action, hold_ms, Instant::now()))
             }
-            Some(Source::Game { schema, addr, pass }) => {
+            Some(Source::Game { schema, conn }) => {
                 let name = action.to_owned();
-                Self::with_client(schema, addr, pass, async move |c| {
+                Self::with_client(schema, &conn, async move |c| {
                     c.trigger(&name, hold_ms).await
                 })
             }
@@ -2389,6 +3110,29 @@ mod tests {
     }
 
     #[test]
+    fn no_event_is_built_for_lan_view_without_a_device_stream() {
+        // Every shipped build: a host that never listens.
+        let host = TelemetryHost::default();
+        assert!(!lan_on(&host.lan_tap));
+        // One that could listen, with no stream open.
+        let mut host = TelemetryHost::default();
+        host.set_lan(crate::lan::LanHost::loopback_for_tests());
+        assert!(!lan_on(&host.lan_tap));
+    }
+
+    #[test]
+    fn any_stop_forgets_a_typed_passphrase() {
+        // Not only the page's Stop: a host stop from elsewhere (the bridge sync) too.
+        let host = TelemetryHost::default();
+        host.start_mock(target("PTU"), quiet());
+        assert!(host.set_typed_passphrase(Some("typed-secret")).is_ok());
+        let k = TelemetryHost::channel_key(&target("PTU"));
+        assert!(host.dial().has_typed(&k));
+        host.stop();
+        assert!(!host.dial().has_typed(&k));
+    }
+
+    #[test]
     fn a_new_stream_starts_with_an_empty_allowlist() {
         let host = TelemetryHost::default();
         host.start_mock(target("PTU"), quiet());
@@ -2399,6 +3143,30 @@ mod tests {
         assert!(lock(&host.state).gate.actions().is_empty());
         assert!(host.actions(true).actions.is_empty());
         host.stop();
+    }
+
+    #[test]
+    fn the_farm_inputs_generation_moves_only_with_new_timers() {
+        let host = TelemetryHost::default();
+        let table = |o: &cooldowns::Overrides| {
+            CooldownTable::build(&cooldowns::packaged(), &Default::default(), o)
+        };
+        let gen_ = || lock(&host.farm_inputs).generation;
+        host.set_farm_inputs(table(&Default::default()), None);
+        assert_eq!(gen_(), 1, "the first timers");
+        // The same timers again (every cooldowns read hands them over): no move.
+        host.set_farm_inputs(table(&Default::default()), None);
+        assert_eq!(gen_(), 1);
+        let mut o = cooldowns::Overrides::default();
+        o.insert(
+            "Mock_Contract".into(),
+            cooldowns::Override {
+                earliest_min: 10.0,
+                latest_min: None,
+            },
+        );
+        host.set_farm_inputs(table(&o), None);
+        assert_eq!(gen_(), 2, "new timers");
     }
 
     /// A sink into a channel.
@@ -2759,6 +3527,88 @@ mod tests {
         host.stop();
     }
 
+    /// A frame of a fake ship with you in its pilot seat, `received_ms` as given.
+    fn seated(seq: u64, received_ms: u64) -> LiveEvent {
+        let raw = serde_json::json!({
+            "vehicle": {"state": {"class_name": "MOCK_Fighter", "type": "VEHICLE_TYPE_SPACESHIP"}},
+            "actor": {"state": {"crew_role": "ACTOR_CREW_ROLE_PILOT",
+                "seat_name": "MOCK_Fighter_Seat_Pilot_000000000001"}}
+        });
+        LiveEvent::Frame(Box::new(Frame {
+            seq,
+            received_ms,
+            snapshot: Snapshot::from_json(&raw),
+            raw,
+        }))
+    }
+
+    fn seat_seconds(host: &TelemetryHost) -> f64 {
+        host.usage_view()
+            .usage
+            .ships
+            .iter()
+            .map(|s| s.seconds)
+            .sum()
+    }
+
+    #[test]
+    fn seat_time_comes_from_the_games_own_frames_with_shard_history_on_only() {
+        let t0 = now_ms();
+        let host = TelemetryHost::default();
+        let sink = quiet();
+        let s = host.test_live_game(target("LIVE"), &sink);
+        // "Shard history" off: nothing is counted.
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, false);
+        for i in 0..4 {
+            assert!(host.test_forward(&sink, s, seated(i, t0 + i * 1000)));
+        }
+        host.stop();
+        assert_eq!(seat_seconds(&host), 0.0);
+        // On: each gap of a second goes to the pilot seat's row.
+        let s = host.test_live_game(target("LIVE"), &sink);
+        host.set_gamelog(Some(GameLogSource::Mock), false, true, false);
+        for i in 0..4 {
+            assert!(host.test_forward(&sink, s, seated(i, t0 + i * 1000)));
+        }
+        host.stop();
+        let u = host.usage_view().usage;
+        assert_eq!(u.ships.len(), 1, "{:?}", u.ships);
+        let row = &u.ships[0];
+        assert_eq!(
+            (row.class.as_str(), row.role.as_str(), row.seat.as_deref()),
+            ("MOCK_Fighter", "pilot", Some("Pilot"))
+        );
+        assert_eq!(row.seconds, 3.0);
+        assert!(host.usage_view().revision > 0, "the stream's end writes");
+        // The mock's synthetic Game.log adds no menu or arena time and no launch.
+        assert_eq!((u.launches, u.menu_s, u.arena_s), (0, 0.0, 0.0));
+        // A Clear empties it with the join history.
+        host.clear_sessions();
+        assert_eq!(seat_seconds(&host), 0.0);
+    }
+
+    #[test]
+    fn the_mock_stream_and_a_replay_add_no_seat_time() {
+        let host = TelemetryHost::default();
+        host.set_caps(fast_caps());
+        host.set_record(true);
+        host.start_mock(target("PTU"), quiet());
+        host.set_gamelog(Some(GameLogSource::Mock), false, true, false);
+        until("frames recorded", || {
+            host.recordings().first().and_then(|r| r.duration_ms) >= Some(300)
+        });
+        host.stop();
+        assert_eq!(seat_seconds(&host), 0.0, "the mock generator's time");
+        // A replay's frames never go through the live path.
+        let name = host.recordings()[0].name.clone();
+        let (sink, rx) = channel();
+        host.start_replay(&name, sink).unwrap();
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        host.stop();
+        assert_eq!(seat_seconds(&host), 0.0, "a replay's time");
+    }
+
     #[test]
     fn a_game_closed_without_a_leave_line_drops_the_open_contracts() {
         use starorg_telemetry::gamelog::missions::health::HealthLevel;
@@ -2888,8 +3738,10 @@ mod tests {
         // A game source on a closed loopback port: any request would come back as an error.
         lock(&host.state).source = Some(Source::Game {
             schema: Arc::new(mock::schema()),
-            addr: LoopbackAddr::localhost(1).unwrap(),
-            pass: None,
+            conn: Arc::new(Mutex::new(Some((
+                LoopbackAddr::localhost(1).unwrap(),
+                None,
+            )))),
         });
         let r = host.trigger("v_toggle_lights", None, true, false);
         assert!(r.refused.is_some(), "{:?}", r.error);
@@ -2921,7 +3773,7 @@ mod tests {
     fn hub(n: Notifications, speech: bool) -> AlertHub {
         AlertHub {
             notifications: n,
-            speech,
+            sounds: SoundSettings::migrated(speech),
             ..AlertHub::default()
         }
     }
@@ -2950,6 +3802,96 @@ mod tests {
         let mut h = hub(Notifications::InAppSound, true);
         let a = crossing(&mut h);
         assert_eq!(a[0].speech.as_deref(), Some("Boost twenty percent"));
+        let p = a[0].plan.as_ref().unwrap();
+        assert_eq!(p.tone.as_deref(), Some("warn"));
+        assert_eq!(p.speech.as_deref(), Some("Boost twenty percent"));
+
+        // A rule's own choice wins over its severity's; silent means no plan at all.
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .rules
+            .insert("boost_low".into(), alerts::SoundChoice::tone("siren"));
+        let a = crossing(&mut h);
+        assert_eq!(a[0].plan.as_ref().unwrap().tone.as_deref(), Some("siren"));
+        h.sounds
+            .rules
+            .insert("boost_low".into(), alerts::SoundChoice::Silent);
+        let mut h2 = AlertHub {
+            notifications: Notifications::InAppSound,
+            sounds: h.sounds.clone(),
+            ..AlertHub::default()
+        };
+        let a = crossing(&mut h2);
+        assert!(a[0].plan.is_none() && a[0].sound.is_none(), "{a:?}");
+        assert_eq!(h2.recent.len(), 1, "silent still lists it");
+    }
+
+    /// A Game.log event of a kind no rule watches sounds only when chosen, only with sound on,
+    /// never from an old line (a log read from its start), once a second, and never joins the
+    /// recent list or the bridge.
+    #[test]
+    fn event_sounds_follow_their_choice_and_the_event_guard() {
+        let ev = |kind: &str, t_s: Option<f64>| EventInput {
+            kind: kind.into(),
+            t_s,
+            fields: serde_json::Map::from_iter([(
+                "detail".to_string(),
+                serde_json::Value::from("Route to Mock Point"),
+            )]),
+        };
+        let mut h = hub(Notifications::InAppSound, false);
+        assert!(
+            h.event(&ev("qt_route", Some(1000.0)), 1000.0, 0).is_empty(),
+            "silent by default"
+        );
+        h.sounds.events.insert(
+            "qt_route".into(),
+            alerts::SoundChoice::ToneSpeech {
+                tone: "rise".into(),
+            },
+        );
+        let a = h.event(&ev("qt_route", Some(1000.0)), 1000.0, 7);
+        let [a] = a.as_slice() else { panic!("{a:?}") };
+        assert!(a.sound_only && a.rule == "event:qt_route");
+        let p = a.plan.as_ref().unwrap();
+        assert_eq!(p.tone.as_deref(), Some("rise"));
+        assert_eq!(p.speech.as_deref(), Some("Route to Mock Point"));
+        assert!(h.recent.is_empty(), "never in the Alerts panel");
+        assert!(
+            h.event(&ev("qt_route", Some(1000.5)), 1000.5, 0).is_empty(),
+            "one a second"
+        );
+        assert_eq!(h.event(&ev("qt_route", Some(1002.0)), 1002.0, 0).len(), 1);
+        assert!(
+            h.event(&ev("qt_route", Some(900.0)), 1010.0, 0).is_empty(),
+            "an old line (a log read from its start) plays nothing"
+        );
+        assert!(
+            h.event(&ev("qt_route", None), 1030.0, 0).is_empty(),
+            "a line without a time (age unknown) plays nothing"
+        );
+        // A kind an alert rule watches sounds through the rule only.
+        h.sounds
+            .events
+            .insert("refinery_done".into(), alerts::SoundChoice::tone("siren"));
+        let r = h.event(&ev("refinery_done", Some(1020.0)), 1020.0, 0);
+        assert!(r.iter().all(|a| !a.sound_only), "{r:?}");
+        let mut quiet = AlertHub {
+            notifications: Notifications::InApp,
+            sounds: h.sounds.clone(),
+            ..AlertHub::default()
+        };
+        assert!(
+            quiet.event(&ev("qt_route", Some(1.0)), 1.0, 0).is_empty(),
+            "In app only: no sound"
+        );
+        let bridge = BridgeHub::default();
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .events
+            .insert("spawned".into(), alerts::SoundChoice::Speech);
+        bridge.push_alerts(&h.event(&ev("spawned", None), 5.0, 0));
+        assert_eq!(bridge.alert_last_id(), 0, "the bridge serves alerts only");
     }
 
     #[test]
@@ -2997,6 +3939,52 @@ mod tests {
         };
         assert!(h.event(&ev, 2000.0, 0).is_empty());
         assert_eq!(h.event(&ev, 1001.0, 0)[0].text, "Disconnected: test");
+    }
+
+    #[test]
+    fn a_contract_ready_alert_names_the_contract_never_the_toast_and_obeys_notifications() {
+        use starorg_telemetry::gamelog::missions::farm::ReadyReport;
+        let rep = ReadyReport {
+            contract: "Mock_Courier_Run".into(),
+            stage: ReadyStage::Up,
+        };
+        // No game data: the debug name, whatever the toast said.
+        let ev = ready_event(&rep, None);
+        assert_eq!(ev.fields["detail"], "Mock_Courier_Run");
+        assert_eq!(ev.fields["stage"], "up");
+        let mut off = hub(Notifications::Off, false);
+        assert!(off.event(&ev, 1.0, 0).is_empty(), "Notifications off");
+        let mut h = hub(Notifications::InAppSound, false);
+        let a = h.event(&ev, 1.0, 0);
+        assert_eq!(a[0].text, "Contract is back: Mock_Courier_Run");
+        assert_eq!(a[0].sound.as_deref(), Some("info"));
+        assert_eq!(h.recent.len(), 1, "kept in the recent list");
+        let maybe = ready_event(
+            &ReadyReport {
+                stage: ReadyStage::Maybe,
+                ..rep
+            },
+            None,
+        );
+        assert_eq!(
+            h.event(&maybe, 2.0, 0)[0].text,
+            "Contract may be back (estimate): Mock_Courier_Run"
+        );
+        // Switched off in the rule list.
+        let mut o = std::collections::BTreeMap::new();
+        o.insert(
+            "contract_ready".to_owned(),
+            alerts::RuleOverride {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        );
+        let (rules, _) = alerts::apply_overrides(&alerts::defaults(), &o);
+        let mut h = AlertHub {
+            engine: AlertEngine::new(rules),
+            ..hub(Notifications::InApp, false)
+        };
+        assert!(h.event(&ev, 1.0, 0).is_empty(), "its switch off");
     }
 
     #[test]
@@ -3082,5 +4070,17 @@ mod tests {
             Some("warn")
         );
         assert!(alert_test(&a, "nope").is_err());
+        // An event's test plays its choice (nothing while silent).
+        assert!(alert_test(&a, "event:qt_route").unwrap().plan.is_none());
+        a.sounds
+            .events
+            .insert("qt_route".into(), alerts::SoundChoice::Speech);
+        let t = alert_test(&a, "event:qt_route").unwrap();
+        assert!(t.sound_only && t.test);
+        assert_eq!(
+            t.plan.unwrap().speech.as_deref(),
+            Some("TEST: Quantum route set")
+        );
+        assert!(alert_test(&a, "event:zone").is_err(), "a rule watches it");
     }
 }

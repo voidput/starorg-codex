@@ -7,18 +7,28 @@
    * switcher marks each channel's status) and the reason Apply is off becomes its warning icon
    * (words in the tooltip and for screen readers). When the row still does not fit (a job bar in
    * a narrow window) the controls move, as one row, under the title and the job bar shrinks.
+   *
+   * While the game of the channel runs, Apply is not greyed out: it is the yellow "Apply when game
+   * closes" toggle (spec apply-on-game-close); queued, it says "Will apply when LIVE closes" and a
+   * second click cancels. An apply the app started by itself says so beside the progress.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import AlarmClockCheck from '@lucide/svelte/icons/alarm-clock-check';
   import ChannelSwitcher from './ChannelSwitcher.svelte';
   import ApplyStatusPill from './ApplyStatusPill.svelte';
   import ApplyButton from './ApplyButton.svelte';
   import JobProgress from '@/components/common/JobProgress.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import { TRIGGER_WORDS } from '@/lib/applyQueue';
   import type { NavItem } from '@/lib/nav';
 
   let { page }: { page: NavItem } = $props();
   const ch = $derived(app.channel);
-  const why = $derived(ch?.game_running ? app.blocked : null);
+  // Set up: Apply stays usable ("Apply when game closes"), so only say that the game runs.
+  const why = $derived(ch?.game_running ? (ch.set_up && !app.busy ? `Game running on ${ch.channel}` : app.blocked) : null);
+  /** "Apply when game closes": the game runs, or the queue waits for the exit to settle. */
+  const waitMode = $derived(!!ch?.set_up && (ch.game_running || app.queued));
+  const auto = $derived(app.autoRun);
 </script>
 
 <header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-2 sm:px-6 sm:py-3">
@@ -35,18 +45,39 @@
       {/if}
       <!-- Also for a game data read or a market data download a screen started: those do
            not set `busy` (they do not block Apply's button themselves), and ran with no bar. -->
+      {#if auto}
+        <!-- The channel is always in the visible words: the automatic run may write a channel
+             other than the one selected (hidden older ones too). -->
+        <span id="apply-auto" role="status" class="text-warning flex shrink-0 items-center gap-1 text-[12px] whitespace-nowrap" title={`Applying to ${auto.channel} automatically (${TRIGGER_WORDS[auto.trigger]})`}>
+          <AlarmClockCheck class="size-3.5 shrink-0" aria-hidden="true" /><span class="sr-only">Applying to {auto.channel} automatically ({TRIGGER_WORDS[auto.trigger]})</span><span aria-hidden="true"><span class="max-lg:hidden">Automatic apply on{' '}</span>{auto.channel}<span class="max-lg:hidden">: {TRIGGER_WORDS[auto.trigger]}</span></span>
+        </span>
+      {/if}
       {#if app.job && (app.busy || app.job.kind === 'extract' || app.job.kind === 'uex')}
         <JobProgress job={app.job} compact class="min-w-28" />
       {/if}
-      <ApplyButton
-        label={`Apply to ${ch.channel}`}
-        class="shrink-0 whitespace-nowrap"
-        busy={app.busy}
-        disabled={!ch.set_up || !!app.blocked}
-        describedby={why ? 'apply-blocked' : undefined}
-        title={!ch.set_up ? `${ch.channel} is not set up` : (app.blocked ?? undefined)}
-        onclick={() => app.requestApply()}
-      />
+      {#if waitMode}
+        <ApplyButton
+          label={app.queued ? `Will apply when ${ch.channel} closes` : 'Apply when game closes'}
+          class="shrink-0 whitespace-nowrap"
+          tone="warning"
+          pressed={app.queued}
+          ariaLabel={`Apply when ${ch.channel} closes`}
+          disabled={app.busy && !app.queued}
+          describedby={why ? 'apply-blocked' : undefined}
+          title={app.queued ? `Queued: applies to ${ch.channel} once the game has closed. Click to cancel.` : `Apply to ${ch.channel} once the game has closed (click again to cancel)`}
+          onclick={() => app.toggleQueue()}
+        />
+      {:else}
+        <ApplyButton
+          label={auto && auto.channel !== ch.channel ? `Applying to ${auto.channel}` : `Apply to ${ch.channel}`}
+          class="shrink-0 whitespace-nowrap"
+          busy={app.busy}
+          disabled={!ch.set_up || !!app.blocked}
+          describedby={why ? 'apply-blocked' : undefined}
+          title={!ch.set_up ? `${ch.channel} is not set up` : (app.blocked ?? undefined)}
+          onclick={() => app.requestApply()}
+        />
+      {/if}
     </div>
   {/if}
 </header>

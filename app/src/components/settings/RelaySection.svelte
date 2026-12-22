@@ -33,7 +33,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { RelayGroup } from '@/lib/contract/relay';
-  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, needsText, previewBlocks, relaySteps, setupBlock, statusSentence } from '@/lib/relay';
+  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, expiryText, fieldParts, groupRows, keyringChecking, needsText, previewBlocks, relaySteps, setupBlock, statusSentence } from '@/lib/relay';
   import { entryLabel } from '@/lib/relaywizard';
   import { relay } from '@/lib/stores/relay.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -143,16 +143,19 @@
   const startBlock = $derived(st ? setupBlock(st.blocked_by) : null);
   const needs = $derived(st ? needsText(st.blocked_by) : null);
   const steps = $derived(relaySteps(st));
+  /** The sign-in and the door are being read from the keyring for another step: not known yet. */
+  const checking = $derived(keyringChecking(st));
   const sentCount = $derived(st ? `${st.frames_sent} ${st.frames_sent === 1 ? 'frame' : 'frames'} sent` : '');
 </script>
 
-{#snippet stepHead(n: number, done: boolean, title: string, id: string)}
+{#snippet stepHead(n: number, done: boolean | null, title: string, id: string)}
+  <!-- done null: not known while the keyring is being read; neither done nor to do. -->
   <h3 {id} class="flex items-center gap-2 text-[13px] font-semibold">
-    <span class={cn('mono grid size-[18px] place-items-center rounded-full text-[10.5px] font-semibold', done ? 'bg-success/20 text-success' : 'bg-secondary text-foreground/80 border')} aria-hidden="true">
+    <span class={cn('mono grid size-[18px] place-items-center rounded-full text-[10.5px] font-semibold', done ? 'bg-success/20 text-success' : done === null ? 'text-muted-foreground border border-dashed' : 'bg-secondary text-foreground/80 border')} aria-hidden="true">
       {#if done}<Check class="size-3" />{:else}{n}{/if}
     </span>
     {title}
-    {#if done}<span class="sr-only">(done)</span>{/if}
+    {#if done}<span class="sr-only">(done)</span>{:else if done === null}<span class="sr-only">(checking)</span>{/if}
   </h3>
 {/snippet}
 
@@ -257,7 +260,7 @@
             <Button size="sm" variant="outline" disabled={relay.busy || !password} onclick={() => void savePassword()}>Save password</Button>
           </div>
           <span class="text-muted-foreground">
-            <span id="{uid}-password-hint">{#if st.door === 'password'}A password for this room is kept in your system keyring.{:else if st.door === 'invite'}An invite for this room, from a join link, is kept in your system keyring.{:else}Kept in your system keyring, never in the settings file. Not needed when you join from an invite link.{/if}</span>
+            <span id="{uid}-password-hint">{#if st.door === 'password'}A password for this room is kept in your system keyring.{:else if st.door === 'invite'}An invite for this room, from a join link, is kept in your system keyring.{:else if checking}Checking your system keyring for a password or invite kept for this room. Type one only to replace it.{:else}Kept in your system keyring, never in the settings file. Not needed when you join from an invite link.{/if}</span>
             {#if st.door}{' '}<button type="button" class="text-primary rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-ring/60 focus-visible:ring-2 disabled:opacity-50" disabled={relay.busy} onclick={() => void removeDoor()}>Remove {st.door === 'invite' ? 'invite' : 'password'}</button>{/if}
           </span>
           {#if errors.password}<span class="text-destructive" role="alert">{errors.password}</span>{/if}
@@ -295,6 +298,8 @@
           </div>
         {:else if !st.origin}
           <p class="text-muted-foreground">Enter a valid relay address first.</p>
+        {:else if checking && !waiting}
+          <p class="text-muted-foreground" role="status">Checking the keyring for your sign-in… Answer its unlock prompt if one is open.</p>
         {:else}
           {#if otherRelay}<p class="text-warning">Your sign-in is for another relay ({st.sign_in.token_relay}). Sign in again for this one.</p>{/if}
           {#if waiting}

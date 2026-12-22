@@ -29,9 +29,16 @@
  * Memory limit: `&memory=1.5` (that limit in GB instead of the default).
  * Live telemetry: `&telemetry=on` (on for PTU, the mock's 5.0 channel), `&telemetry=triggers`
  * (game actions allowed too), `&telemetry=gamelog` or `&telemetry=missions` (Game.log events,
- * People, Shard history and Missions on too; `&missions=empty|busy|bad` picks a Missions panel
- * state); the stream is the synthetic generator (mock-telemetry.ts).
+ * People, Shard history and Missions on too; `&missions=empty|busy|bad|quiet|arena` picks a Missions panel
+ * state); the stream is the synthetic generator (mock-telemetry.ts). With it, `&port=notice` puts
+ * 2950 in Settings, so the Live telemetry page asks about the port the pretend game log names (2942).
+ * LAN view: `&lan=on` or `&lan=pairing` (a build with LAN view, a pairing window open with its
+ * QR code: the Settings > Live telemetry > LAN view card), `&lan=disabled` (the same build with
+ * LAN view turned off: the "Pair a device" drawer's "Turn on LAN view").
+ * Stream overlay: `&overlay=on` (a build with it, switched on and listening: the COCKPIT >
+ * Sharing card and Settings > Advanced > Experimental).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
+ * `&ship=SYN_Ship_003` sets the stream's ship class (the cockpit's Ship model card shows that mock record).
  * Older channels: `&older=PTU,...` makes those channels game 4.9.1 (older than LIVE, so hidden),
  * `&showolder=1` turns Settings > Game > "Show older channels" on.
  */
@@ -44,17 +51,21 @@ import { ContractError } from './client';
 import samples from './samples.gen.json';
 import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
+import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
-import { mockFinder, seedOwned } from './mock-finder';
+import { mockFinder, mockMaterials, seedOwned } from './mock-finder';
 import { createDevMock, type DevMockData } from './mock-dev';
 import devData from './mock-dev.gen.json';
 import { createAssetMock, type AssetMockData } from './mock-assets';
 import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
-import { createTelemetryMock, MISSIONS_DEMO_STATES, type MissionsDemo } from './mock-telemetry';
+import { fullActionList } from './mock-actions';
+import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
+import { createLanMock, lanMockFor } from './mock-lan';
+import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -66,11 +77,17 @@ const builtinRows = (): T.PatchView[] =>
     .map((x) => (x.replaces_builtin ? { ...clone(x), origin: 'built-in' as const, repo: null, replaces_builtin: false } : clone(x)));
 /** `?missions=<state>`: one of MISSIONS_DEMO_STATES, else none. */
 const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as MissionsDemo) : null;
+/** `?away=<state>`: one of AWAY_DEMO_STATES, else none. */
+const awayDemo = (p: string | null): AwayDemo | null => (AWAY_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as AwayDemo) : null;
+/** `?context=<state>`: one of CONTEXT_DEMO_STATES, else the sample's pilot seat. */
+const contextDemo = (p: string | null): ContextDemo | null => (CONTEXT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as ContextDemo) : null;
 const SAMPLES = samples as unknown as {
   overview_first_run: T.Overview;
   wikelo_list_missing: T.WikeloList;
   wikelo_list: T.WikeloList;
   wikelo_detail: T.WikeloDetail;
+  blueprint_materials_missing: T.BlueprintMaterials;
+  blueprint_materials: T.BlueprintMaterials;
   profile_schema: T.ProfileSchema;
   list_patches: T.PatchView[];
   get_settings: T.Settings;
@@ -93,6 +110,7 @@ const SAMPLES = samples as unknown as {
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
+  storage_old_caches: T.OldCaches;
   window_settings: T.WindowSettings;
   obtain_status: T.ObtainStatus;
   uex_token_status: T.UexTokenStatus;
@@ -124,6 +142,8 @@ const SAMPLES = samples as unknown as {
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_gamelog: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
+  /** Absent from samples written before the usage command. */
+  telemetry_usage?: T.TelemetryUsage;
   /** Absent from samples written before the missions command. */
   telemetry_missions?: T.MissionsView | null;
   /** The same with a tracked contract and game data joined (absent before that step). */
@@ -136,6 +156,14 @@ const SAMPLES = samples as unknown as {
   relay_status_sharing?: T.RelayStatus;
   /** Absent from samples written before the relay switch (a build without the relay). */
   relay_status_unavailable?: T.RelayStatus;
+  /** Absent from samples written before LAN view. */
+  lan_status_unavailable?: T.LanStatus;
+  lan_status?: T.LanStatus;
+  /** Absent from samples written before the pairing QR code. */
+  lan_pair_qr?: T.LanPairQr;
+  /** Absent from samples written before the stream overlay. */
+  overlay_status_unavailable?: T.OverlayStatus;
+  overlay_status?: T.OverlayStatus;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -285,11 +313,13 @@ function presetProfile(p: T.Preset): T.Profile {
     mission: {
       title_blueprint: true,
       title_reputation: true,
+      title_rep_factions: true,
       title_em: true,
       blueprints: true,
       item_rewards: true,
       spawns: true,
       details: true,
+      rep_affinity: true,
       bullet_tags: true,
       owned_marker: true,
       max_list: 25,
@@ -470,7 +500,8 @@ export function preview(p: T.Profile): T.PreviewItem[] {
     const wrap = (n: number, s: string) => ` ${em(m.title_em ? n : 0, s)}`;
     // With title_owned the title previews as a contract whose pool is all owned ([BP Owned]).
     if (m.title_blueprint) tt += wrap(m.title_bp_em, m.title_owned ? '[BP Owned]' : '[BP]');
-    if (m.title_reputation) tt += wrap(m.title_rep_em, '[150 Rep]');
+    // A guild paying 100 and the company 150: each with title_rep_factions.
+    if (m.title_reputation) tt += wrap(m.title_rep_em, m.title_rep_factions ? '[100 / 150 Rep]' : '[150 Rep]');
   }
   // The sample character owns the first blueprint of the list.
   const prose = 'Recover the synthetic cargo.';
@@ -486,7 +517,8 @@ export function preview(p: T.Profile): T.PreviewItem[] {
   }
   if (p.missions && m.item_rewards) body.push(`${em(m.header_em, 'ITEM REWARDS')}\\n- ${em(m.reward_em, 'Sample Scrip')} ×3`);
   if (p.missions && m.spawns) body.push(`${em(m.header_em, 'SPAWNS')}\\n${em(m.label_em, 'Salvage target:')} Sample Wreck (small, light damage)`);
-  if (p.missions && m.details) body.push(`${em(m.header_em, 'MISSION DETAILS')}\\n${em(m.label_em, 'Reputation:')} 150`);
+  // The guild and the company of the title tag, guild first; the company's affinity under its line with rep_affinity.
+  if (p.missions && m.details) body.push(`${em(m.header_em, 'MISSION DETAILS')}\\n${em(m.label_em, 'Reputation (Sample Guild):')} 100\\n${em(m.label_em, 'Reputation (Sample Company):')} 150${m.rep_affinity ? `\\n${em(m.label_em, 'Affinity (Sample Company):')} 50` : ''}`);
   const out: T.PreviewItem[] = [
     { key: 'vehicle_DescSYN_Fighter', label: 'Ship description', category: 'ships', original: shipProse, result: block(shipProse, lines) },
     { key: 'item_NameSYN_Cooler_S2', label: 'Component name', category: 'components', original: name, result: tagged },
@@ -571,14 +603,44 @@ function patchDetail(p: T.PatchView): T.PatchDetail {
 type Handler<K extends Command> = (args: Args<K>) => Result<K> | Promise<Result<K>>;
 type Handlers = { [K in Command]: Handler<K> };
 
+/** The Activity line of an apply the app started by itself (Rust `AutoApply::activity`). */
+function autoLine(channel: string, why: T.AutoApply, result: T.ApplyResult, reason: string | null): string {
+  const words = { 'game-closed': 'game closed', 'app-start': 'app started', 'game-updated': 'game updated' }[why];
+  if (result === 'applied') return `${channel}: Applied automatically (${words})`;
+  if (result === 'up-to-date' || result === 'nothing-to-do') return `${channel}: Nothing to apply automatically (${words}): already up to date`;
+  const word = { skipped: 'skipped', failed: 'failed', 'needs-setup': 'needs setup', 'needs-decision': 'needs a decision' }[result as string] ?? 'did not apply';
+  return `${channel}: Automatic apply (${words}) ${word}${reason ? `: ${reason}` : ''}${result === 'skipped' ? '' : '; not tried again for these changes while the app runs'}`;
+}
+
+/** Rust `AutoApply::note`: an automatic apply that did not run. */
+function autoNoteLine(channel: string, why: T.AutoApply, kind: T.AutoApplyNoteKind): string {
+  if (kind === 'nothing-to-apply') return autoLine(channel, why, 'up-to-date', null);
+  const words = { 'game-closed': 'game closed', 'app-start': 'app started', 'game-updated': 'game updated' }[why];
+  return `${channel}: Not applied automatically (${words}): another tool's text file is in place; use Apply to choose whether to replace it`;
+}
+
 export function createMockTransport(opts: { delay?: number; ready?: boolean } = {}): Transport {
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const delay = opts.delay ?? (params.has('delay') ? Number(params.getAll('delay').at(-1)) : 250);
   const startReady = opts.ready ?? params.get('state') === 'ready';
 
+  /** Every command this page called: the display renders check the display window's against
+   *  the commands Rust lets it call (src-tauri/display-commands.json). */
+  const called = new Set<string>();
+  if (typeof window !== 'undefined') (window as unknown as { __mockCalls?: Set<string> }).__mockCalls = called;
+  /** How many times each command was called (the display renders check it starts the stream once). */
+  const callCounts: Record<string, number> = {};
+  if (typeof window !== 'undefined') (window as unknown as { __mockCounts?: Record<string, number> }).__mockCounts = callCounts;
+  /** Every game press this page asked for, in order (the cockpit renders check that a cancelled
+   *  press sent nothing). */
+  const triggers: unknown[] = [];
+  if (typeof window !== 'undefined') (window as unknown as { __mockTriggers?: unknown[] }).__mockTriggers = triggers;
   const installs: T.InstallSummary[] = clone(SAMPLES.overview_first_run.installs);
   /** `&preview=nodata`: channels whose game data was read (plan_setup); build_preview is empty for the rest. */
   const previewNoData = params.get('preview') === 'nodata';
+  /** `&gamedata=outdated`: Commodities and Mining say "needs reading again for this version"
+   *  (cached, but read by another version of the app) instead of "not read yet" until read. */
+  const unread: T.CommodityDataState = params.get('gamedata') === 'outdated' ? 'outdated' : 'not-read';
   const dataRead = new Set<string>();
   const chans = new Map<string, Chan>();
   const id = (r: T.ChannelRef) => `${r.install}/${r.channel}`;
@@ -604,6 +666,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
   // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
   settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
+  // `&maker=<id>` (renders, docs/plans/specs/maker-theme.md): Appearance > Ship maker on Auto and
+  // the stream's ship one of that maker's (DEMO_CLASS; `other` and `unknown` too).
+  const makerParam = params.get('maker');
+  const makerDemo = makerParam && Object.hasOwn(DEMO_CLASS, makerParam) ? (makerParam as keyof typeof DEMO_CLASS) : null;
+  settings.appearance.maker_accent = makerDemo ? 'auto' : (settings.appearance.maker_accent ?? 'default');
   const repoMock = createRepoMock(params);
   const reposView = () => repoMock.view(settings.patch_repos.download);
   /** A channel's Patches list, as the Rust mock's `channel_patches`: built-in and own rows (the official copy of REPLACED in its built-in's row while the official repo is on), then repo patches. */
@@ -652,6 +719,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const sync = () => {
     for (const inst of installs) inst.channels = inst.channels.map((c) => chans.get(`${inst.id}/${c.channel}`)!.summary);
   };
+  /** The game starts or closes on a channel of the first install (headless renders and the
+   *  browser preview of "Apply when game closes"); the app sees it on its next status read. */
+  if (typeof window !== 'undefined') {
+    (window as unknown as { __mockSetGameRunning?: (channel: string, running: boolean) => void }).__mockSetGameRunning = (channel, running) => {
+      const c = chans.get(`${installs[0]!.id}/${channel}`);
+      if (!c) return;
+      c.summary.game_running = running;
+      sync();
+    };
+  }
   const table = () => (strings ??= syntheticStrings());
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const detail = (r: T.ChannelRef, key: string): T.StringDetail => {
@@ -876,6 +953,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     fail: (c, m) => fail(c, m),
   });
 
+  /** "Clean up old game data caches" ran: nothing old is left. */
+  let oldCachesCleaned = false;
   /** Settings > Storage and help: the samples' fixed areas, with the asset cache as it is now. */
   const storageView = (): T.StorageStatus => {
     const s = clone(SAMPLES.storage_status);
@@ -912,17 +991,92 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   });
 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
+  // `&ship=<class>` (e.g. SYN_Ship_003, a mock record with a model): the stream's ship class, for
+  // the cockpit's Ship model card (docs/plans/specs/cockpit-ship-model.md).
+  const shipDemo = (ev: typeof SAMPLES.telemetry_event_frame, cls: string | null, name?: string): typeof SAMPLES.telemetry_event_frame => {
+    if (!cls) return ev;
+    const e = clone(ev);
+    const vs = (e.frame?.raw as { vehicle?: { state?: Record<string, unknown> } } | undefined)?.vehicle?.state;
+    if (vs) vs.class_name = cls;
+    if (vs && name) vs.name = name;
+    if (e.frame?.snapshot.ship) e.frame.snapshot.ship.class_name = cls;
+    // `&maker=`: the ship's name too, so a render does not read "Mock Gladius" for a Drake.
+    if (e.frame?.snapshot.ship && name) e.frame.snapshot.ship.name = name;
+    if (e.context) e.context.ship = cls;
+    return e;
+  };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: SAMPLES.telemetry_event_frame, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')) },
-    { fail: (c, m) => fail(c, m), log: (m, ch) => addLog('info', null, ch, m) },
+    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
+    {
+      fail: (c, m) => fail(c, m),
+      log: (m, ch) => addLog('info', null, ch, m),
+      // The display page with the same mock parameters, in a popup of its last size.
+      openDisplay: (req) => {
+        if (typeof window === 'undefined' || typeof window.open !== 'function') return null;
+        const q = new URLSearchParams(window.location.search);
+        q.set('window', 'display');
+        q.delete('screen');
+        return window.open(`?${q}`, 'starorg-telemetry-display', `popup,width=${req.width ?? 1280},height=${req.height ?? 360}`);
+      },
+    },
   );
   // `&telemetry=missions` (or `gamelog`) also turns on Game.log events and Missions;
-  // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES).
+  // `&missions=<state>` picks a missions demo state (MISSIONS_DEMO_STATES), `&away=<state>` an
+  // away view on the Now tab (AWAY_DEMO_STATES).
   const teleParam = params.get('telemetry');
   if (teleParam === 'on' || teleParam === 'triggers' || teleParam === 'gamelog' || teleParam === 'missions') {
     const ptu = SAMPLES.telemetry_status.channels.find((c) => c.offered);
     const gamelog = teleParam === 'gamelog' || teleParam === 'missions';
-    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: 50051, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
+    if (ptu) void telemetry.handlers.telemetry_configure({ req: { target: { install: ptu.install, channel: ptu.channel }, settings: { enabled: true, port: params.get('port') === 'notice' ? 2950 : 2942, triggers: teleParam === 'triggers', record: false, gamelog, people: gamelog, sessions: gamelog, missions: gamelog }, replace_other: false } });
+    // The telemetry display page (`&window=display`) joins the stream the main window runs: in
+    // the preview its mock streams already, as if the main window had started it. LAN view's
+    // paired page (remote.html) only shows what the PC streams: the same. `&stream=stopped`:
+    // switched on but not started: the display opened alone (it starts the stream itself), the
+    // paired page's standby.
+    const shownElsewhere = params.get('stream') !== 'stopped' && (params.get('window') === 'display' || (typeof location !== 'undefined' && location.pathname.endsWith('/remote.html')));
+    if (ptu && shownElsewhere) void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
+    // `&feed=replay`: a recording plays instead (nothing presses); `&feed=stale` (above): the
+    // frames stop after 2 s with the link up, so the frame goes stale.
+    const first = SAMPLES.telemetry_recordings.items[0];
+    if (ptu && params.get('feed') === 'replay' && first) void telemetry.handlers.telemetry_replay_start({ req: { name: first.name } });
+  }
+  // LAN view's paired page: `&note=no_line` (or `start_failed`) is the PC's `lan_note`, why it
+  // does not stream for the device (the stopped standby says so).
+  const lanNote = params.get('note');
+  if (lanNote && typeof location !== 'undefined' && location.pathname.endsWith('/remote.html')) {
+    const plain = telemetry.handlers.telemetry_status;
+    telemetry.handlers.telemetry_status = ((a: Record<string, never>) => ({ ...plain(a), lan_note: lanNote }) as unknown as T.TelemetryStatus) as typeof plain;
+  }
+  // `&refuse=<action>,...`: the game (the Rust gate) refuses a press of these actions (REFUSED).
+  const refused = new Set((params.get('refuse') ?? '').split(',').filter(Boolean));
+  if (refused.size) {
+    const plain = telemetry.handlers.telemetry_trigger;
+    telemetry.handlers.telemetry_trigger = ((a: Parameters<typeof plain>[0]) =>
+      refused.has(a.req.action) ? { action: a.req.action, outcome: null, refused: { reason: 'not_listed', message: 'mock: refused' }, error: null } : plain(a)) as typeof plain;
+  }
+  // `&alerts=sound` (or `muted`): "In app + sound" with one own sound for critical alerts, a rule
+  // and a Game.log event with their own sound (docs/plans/specs/alert-sounds.md).
+  const alertsParam = params.get('alerts');
+  if (alertsParam === 'sound' || alertsParam === 'muted') {
+    void (async () => {
+      const lib = (await telemetry.handlers.telemetry_sound_import({})) as T.TelemetrySoundLibrary;
+      const file = lib.files[0]!.id;
+      const base = (telemetry.handlers.telemetry_alerts({}) as T.TelemetryAlerts).settings;
+      await telemetry.handlers.telemetry_alerts_configure({
+        req: {
+          ...base,
+          notifications: 'in_app_sound',
+          sounds: {
+            ...base.sounds,
+            critical: { kind: 'file', file },
+            rules: { g_load: { kind: 'tone_speech', tone: 'siren' } },
+            events: { qt_route: { kind: 'tone', tone: 'rise' } },
+            volume: 80,
+            muted: alertsParam === 'muted',
+          },
+        },
+      });
+    })();
   }
 
   // The telemetry relay (mock-relay.ts): settings and a pretend sign-in in memory; the
@@ -938,11 +1092,23 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
   );
 
+  // LAN view (mock-lan.ts): not available in this version, as in every shipped build;
+  // `?lan=pairing` and `&lan=on` answer a build with LAN view with a pairing window open, its
+  // QR code included (the Settings card, for renders).
+  const lanArgs = lanMockFor(params.get('lan'), SAMPLES);
+  const lan = createLanMock(lanArgs.sample, (c, m) => fail(c, m), lanArgs.demo);
+  // Stream overlay (mock-overlay.ts): not available, as in every shipped build; `&overlay=on`
+  // answers a build with it, switched on and listening (the Settings card, for renders).
+  const overlayArgs = overlayMockFor(params.get('overlay'), SAMPLES);
+  const overlayMock = createOverlayMock(overlayArgs.sample, (c, m) => fail(c, m), overlayArgs.demo);
+
   const h: Handlers = {
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
     ...relay.handlers,
+    ...lan.handlers,
+    ...overlayMock.handlers,
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -1022,7 +1188,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       if (!c.summary.set_up) fail('needs-decision', `${name} is not set up. Run setup for this channel first.`, `starorg-codex setup --channel ${name} --preset recommended --yes`);
       if (c.summary.game_running) {
         addLog('warn', 'apply', name, 'Apply skipped: the game is running');
-        return { ...emptyReport(c.summary, 'skipped'), reason: `Star Citizen is running on ${name}. Close the game, then apply.` };
+        const reason = `Star Citizen is running on ${name}. Close the game, then apply.`;
+        if (req.auto) addLog('warn', null, name, autoLine(name, req.auto, 'skipped', reason));
+        return { ...emptyReport(c.summary, 'skipped'), reason };
       }
       const job = `job-${++nextJob}`;
       const steps = ['Checking the game is not running', 'Reading game data', 'Building text', 'Validating', 'Backing up and writing'];
@@ -1080,6 +1248,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const done: T.JobProgress = { job, kind: 'apply', channel: name, phase: 'done', step: steps.length, steps: steps.length, label: req.dry_run ? 'Dry run finished' : `Applied to ${name}`, cancellable: false };
       listeners.forEach((l) => l(done));
       addLog(r.warnings.length ? 'warn' : 'info', 'apply', name, `${req.dry_run ? 'Dry run' : 'Applied'}: ${k.changed} strings changed, ${r.warnings.length} warning(s)`);
+      if (req.auto) addLog('info', null, name, autoLine(name, req.auto, r.result, r.reason));
       sync();
       return r;
     },
@@ -1141,6 +1310,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       cancelled.add(job);
       return null;
     },
+    note_auto_apply: ({ req }) => {
+      const name = chan(req.target).summary.channel;
+      addLog(req.kind === 'another-tool' ? 'warn' : 'info', null, name, autoNoteLine(name, req.trigger, req.kind));
+      return null;
+    },
     // Like the real backend: no game data read for the channel yet -> an empty list.
     build_preview: ({ req }) => (previewNoData && !dataRead.has(id(req.target)) ? [] : preview(req.profile ?? (req.preset ? presetWithPlacement(req.preset, req.component_tag_placement) : chan(req.target).profile))),
     // `&preview=nodata`: until this runs (or plan_setup), the preview stays empty.
@@ -1185,6 +1359,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const d = clone(SAMPLES.wikelo_detail);
       return d.trade?.summary.id === req.id ? d : { ...d, trade: null };
     },
+    // The Rust mock's made-up recipes once the channel's game data was read, for the target
+    // channel's own catalogue only (mockMaterials); a name row has no recipe.
+    blueprint_materials: async ({ req }) => {
+      await sleep(delay);
+      if (!req.target || !dataRead.has(id(req.target))) return clone(SAMPLES.blueprint_materials_missing);
+      return mockMaterials(SAMPLES.blueprint_finder, SAMPLES.blueprint_materials, req.target.channel, req.keys);
+    },
     loot_list: async ({ req }) => {
       await sleep(delay);
       return mockLootList(lootData as unknown as LootMockData, !!req.target && dataRead.has(id(req.target)), req.view);
@@ -1213,13 +1394,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // prices once the commodity prices are there. A detail takes a moment (the skeleton shows).
     commodity_list: ({ req }) => {
       if (!req.target) return { ...clone(SAMPLES.commodity_list_not_read), state: 'no-channel' as const };
-      if (!dataRead.has(id(req.target))) return clone(SAMPLES.commodity_list_not_read);
+      if (!dataRead.has(id(req.target))) return { ...clone(SAMPLES.commodity_list_not_read), state: unread };
       return clone(uex.prices_ready ? SAMPLES.commodity_list_priced : SAMPLES.commodity_list);
     },
     commodity_detail: async ({ req }) => {
       await sleep(Math.min(delay, 300));
       if (!req.target) return { state: 'no-channel' as const, commodity: null };
-      if (!dataRead.has(id(req.target))) return { state: 'not-read' as const, commodity: null };
+      if (!dataRead.has(id(req.target))) return { state: unread, commodity: null };
       const all = uex.prices_ready ? SAMPLES.commodity_details_all_priced : SAMPLES.commodity_details_all;
       const hit = all.find((c) => c.id.toLowerCase() === req.id.toLowerCase());
       return { state: 'ready' as const, commodity: hit ? clone(hit) : null };
@@ -1227,13 +1408,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // The Mining tab over the same synthetic data (rock physics and lasers included).
     mining_list: ({ req }) => {
       if (!req.target) return { ...clone(SAMPLES.mining_list_not_read), state: 'no-channel' as const };
-      if (!dataRead.has(id(req.target))) return clone(SAMPLES.mining_list_not_read);
+      if (!dataRead.has(id(req.target))) return { ...clone(SAMPLES.mining_list_not_read), state: unread };
       return clone(SAMPLES.mining_list);
     },
     mining_detail: async ({ req }) => {
       await sleep(Math.min(delay, 300));
       if (!req.target) return { state: 'no-channel' as const, mineral: null };
-      if (!dataRead.has(id(req.target))) return { state: 'not-read' as const, mineral: null };
+      if (!dataRead.has(id(req.target))) return { state: unread, mineral: null };
       const q = req.id.toLowerCase();
       const short = (s: string) => s.slice(s.lastIndexOf('.') + 1).toLowerCase();
       const all = SAMPLES.mining_details_all;
@@ -1818,6 +1999,17 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       addLog('info', 'dev', null, 'Asset cache cleared');
       return storageView();
     },
+    storage_old_caches: () => (oldCachesCleaned ? { rows: [], bytes: 0, installs_known: true } : clone(SAMPLES.storage_old_caches)),
+    storage_clean_old_caches: ({ req }) => {
+      const old = oldCachesCleaned ? { rows: [], bytes: 0, installs_known: true } : clone(SAMPLES.storage_old_caches);
+      // Only the confirmed rows go, as in the real backend.
+      const named = (r: { channel: string; folder: string }) => req.folders.some((f) => f.channel === r.channel && f.folder === r.folder);
+      const gone = old.rows.filter(named);
+      const bytes = gone.reduce((n, r) => n + r.bytes, 0);
+      oldCachesCleaned = true;
+      addLog('info', null, null, gone.length ? `Clean up old game data caches: removed ${gone.length} folder(s), ${(bytes / 1024 ** 2).toFixed(1)} MB` : 'Clean up old game data caches: nothing to remove');
+      return { removed: gone.length, bytes, skipped: 0, unconfirmed: old.rows.length - gone.length, not_old: req.folders.filter((f) => !gone.some((r) => r.channel === f.channel && r.folder === f.folder)).length, storage: storageView() };
+    },
     set_memory_limit: ({ req }) => {
       memory = memoryView(SAMPLES.memory_status, req.gb === null ? null : clampGb(req.gb, memory));
       addLog('info', 'dev', null, req.gb === null ? `Memory limit back to the default (${memory.default_gb} GB)` : `Memory limit for Developer mode and MCP workers: ${memory.limit_gb} GB`);
@@ -1825,7 +2017,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // No system browser in the mock: the activity log records the click.
     open_link: ({ link }) => {
-      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp' };
+      const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },
@@ -1906,6 +2098,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   each('nobackups', (c) => (c.backups = []));
   if (params.get('accent')) settings.appearance.accent = params.get('accent') as T.Accent;
   if (params.get('palette')) settings.appearance.palette = params.get('palette') as T.Palette;
+  // `?theme=light|dark` (headless renders): the saved theme too, so loading the settings keeps it.
+  if (params.get('theme') === 'light' || params.get('theme') === 'dark') settings.appearance.theme = params.get('theme') as T.Theme;
   each('interrupted', (c) => (c.summary.interrupted_apply = true));
   each('builderr', (c) => (c.summary.build_error = 'Data.p4k: Branch record not found (file is being written?)'));
   each('foreign', (c) => {
@@ -1924,6 +2118,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&older=PTU,...`: those channels' game is older than LIVE's (hidden unless `&showolder=1`).
   each('older', (c) => (c.summary.build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' }));
   if (params.get('showolder') === '1') settings.show_older_channels = true;
+  // `&autoapply=1`: Settings > Game > "Always apply automatically when needed" on.
+  settings.auto_apply = params.get('autoapply') === '1';
   if (params.get('installs') === '0') installs.length = 0;
   const failing = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
   // `&busy=<n>`: the first n plan_setup calls find another process reading (code busy).
@@ -1968,6 +2164,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   return {
     kind: 'mock',
     async call<K extends Command>(cmd: K, args: Args<K>): Promise<Result<K>> {
+      called.add(cmd);
+      callCounts[cmd] = (callCounts[cmd] ?? 0) + 1;
+      if (cmd === 'telemetry_trigger') triggers.push((args as Args<'telemetry_trigger'>).req);
       // Answer asynchronously like IPC does, so the UI's loading states are exercised.
       await sleep(0);
       // Reads of game data run one at a time, as in the real backend: a second plan_setup waits
@@ -1988,11 +2187,25 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onTelemetry(cb) {
       return telemetry.onTelemetry(cb);
     },
+    // One mock per page: no other window changes its status.
+    async onTelemetryStatus() {
+      return () => {};
+    },
+    async onTelemetryAlerts() {
+      return () => {};
+    },
+    async onTelemetryDisplay(cb) {
+      return telemetry.onDisplay(cb);
+    },
     async onRelay(cb) {
       return relay.onRelay(cb);
     },
     async onRelayLink(cb) {
       return relay.onRelayLink(cb);
+    },
+    // No LAN view in this version: no event ever.
+    async onLan() {
+      return () => {};
     },
   };
 }

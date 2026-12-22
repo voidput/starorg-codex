@@ -43,6 +43,19 @@ export function uexTokenText(t: UexTokenStatus | null): string {
 }
 
 /**
+ * The title of the error toast after a failed save (`saving`) or removal of the UEX token, given
+ * the status read again after it (`after`; null when that read failed too). A removal the backend
+ * went through with but could not finish (the keyring or the token file refused the delete) leaves
+ * the token unused: the title says so, never "not removed" over a message saying it is no longer
+ * used.
+ */
+export function uexTokenFailTitle(saving: boolean, after: UexTokenStatus | null): string {
+  if (saving) return 'Token not saved';
+  if (after && !after.set) return 'UEX token no longer used, but not removed everywhere';
+  return 'Token not removed';
+}
+
+/**
  * A price rounded to two significant digits with k / M, as the sell line writes it
  * (`starorg_core::enhance::obtain::rough_price`): `~6.2k`, `~12k`, `~1.5M`, `~850`.
  */

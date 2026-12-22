@@ -104,8 +104,9 @@ fn defaults_are_valid() {
         // Short and speakable.
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
-    // sc-telemetry's 46 rules (36 on frames, 10 on events), every kind used.
-    assert_eq!(rules.len(), 46);
+    // sc-telemetry's 47 rules (37 on frames, 10 on events), every kind used, and codex's
+    // own `contract_ready` (package B) and `refinery_done`.
+    assert_eq!(rules.len(), 49);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
     // Off by default only where sc-telemetry has it off: the corpse rule.
@@ -532,6 +533,87 @@ fn composite_not_at_the_top() {
     let bare =
         json!({"vehicle": {"state": {"name": "X", "flight": {"instruments": {"speed": 100.0}}}}});
     assert!(steps(&mut e, &[f(10.0, true), bare.clone(), bare]).is_empty());
+}
+
+/// sc-telemetry `test_missile_lock_minor_only_from_nominal`.
+#[test]
+fn default_missile_lock_minor_only_from_nominal() {
+    let ann = |s: &str| {
+        json!({"vehicle": {"state": {"name": "X",
+            "annunciators": {"misl": format!("ANNUNCIATOR_STATE_{s}")}}}})
+    };
+    let go = |states: &[&str]| -> Vec<String> {
+        let mut e = only0(&["missile_lock", "missile_warning"]);
+        let frames: Vec<Value> = states.iter().map(|s| ann(s)).collect();
+        steps(&mut e, &frames)
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect()
+    };
+    // ON -> FLASHING is one lock.
+    assert_eq!(
+        go(&["NOMINAL", "MINOR_ON", "MINOR_FLASHING", "NOMINAL"]),
+        ["missile_lock"]
+    );
+    assert_eq!(
+        go(&["NOMINAL", "MINOR_ON", "MAJOR_ON", "MINOR_ON", "NOMINAL"]),
+        ["missile_lock", "missile_warning"]
+    );
+    // Easing off MAJOR is not a new lock.
+    assert_eq!(
+        go(&["NOMINAL", "MAJOR_ON", "MINOR_FLASHING"]),
+        ["missile_warning"]
+    );
+    assert_eq!(go(&["OFF", "MINOR_ON"]), ["missile_lock"]);
+    // MINOR at baseline.
+    assert!(go(&["MINOR_ON", "MINOR_ON"]).is_empty());
+}
+
+#[test]
+fn transition_from_reads_the_last_value_outside_the_set() {
+    let mk = |from: Option<Value>| {
+        let mut v = json!({"id": "t", "kind": "transition", "severity": "warn",
+            "path": "vehicle.state.annunciators.x", "to": ["B"], "message": "t"});
+        if let Some(f) = from {
+            v["from"] = f;
+        }
+        AlertEngine::new(vec![rule(v)])
+    };
+    let x = |s: &str| json!({"vehicle": {"state": {"name": "X", "annunciators": {"x": s}}}});
+    let seq = [x("A"), x("C"), x("B"), x("A"), x("B"), x("C"), x("B")];
+    // Last outside value C (not in `from`): ignored; A then B: fires.
+    let mut e = mk(Some(json!(["A"])));
+    assert_eq!(steps(&mut e, &seq), fired(&[(4, "t")]));
+    // Without `from`, every entry into the set fires, as before.
+    let mut e = mk(None);
+    assert_eq!(steps(&mut e, &seq), fired(&[(2, "t"), (4, "t"), (6, "t")]));
+}
+
+#[test]
+fn transition_from_round_trips_and_defaults_list_it_non_empty() {
+    let r = defaults()
+        .into_iter()
+        .find(|r| r.id == "missile_lock")
+        .expect("missile_lock is a default rule");
+    assert!(!r.verified && r.enabled);
+    let Trigger::Transition { to, from, .. } = &r.trigger else {
+        panic!("missile_lock is a transition");
+    };
+    assert_eq!(to, &["MINOR_ON", "MINOR_FLASHING"]);
+    assert_eq!(
+        from.as_deref(),
+        Some(&["NOMINAL".to_owned(), "OFF".to_owned()][..])
+    );
+    let v = serde_json::to_value(&r).unwrap();
+    assert_eq!(v["from"], json!(["NOMINAL", "OFF"]));
+    assert_eq!(serde_json::from_value::<Rule>(v).unwrap(), r);
+    // Every default transition has a non-empty `to`, and a `from` (if any) is non-empty too.
+    for r in defaults() {
+        if let Trigger::Transition { to, from, .. } = &r.trigger {
+            assert!(!to.is_empty(), "{}", r.id);
+            assert!(from.as_ref().is_none_or(|f| !f.is_empty()), "{}", r.id);
+        }
+    }
 }
 
 #[test]
@@ -1075,4 +1157,196 @@ fn game_log_events_become_event_inputs() {
     );
     let mut e = AlertEngine::default();
     assert!(e.evaluate_event(&evs[1], now + 60.0, 0).is_empty());
+}
+
+#[test]
+fn contract_ready_fires_on_its_event_every_time_and_obeys_its_switch() {
+    let mut e = only(&["contract_ready"]);
+    let back = |t: f64, stage: &str, text: &str| {
+        event(
+            "contract_ready",
+            t,
+            json!({"detail": "Mock Courier Run", "stage": stage, "text": text}),
+        )
+    };
+    let a = e.evaluate_event(&back(100.0, "up", "is back"), 100.0, 7);
+    let [a] = a.as_slice() else { panic!("{a:?}") };
+    assert_eq!(a.text, "Contract is back: Mock Courier Run");
+    assert_eq!(
+        (a.severity, a.sound.as_deref()),
+        (Severity::Info, Some("info"))
+    );
+    // Cooldown 0: the tracker reports each stage once, the rule never holds one back.
+    let b = e.evaluate_event(&back(100.0, "maybe", "may be back (estimate)"), 100.0, 7);
+    assert_eq!(
+        b[0].text,
+        "Contract may be back (estimate): Mock Courier Run"
+    );
+    // Switched off by the user: nothing.
+    let mut o = BTreeMap::new();
+    o.insert(
+        "contract_ready".to_owned(),
+        RuleOverride {
+            enabled: Some(false),
+            ..RuleOverride::default()
+        },
+    );
+    let (rules, w) = apply_overrides(&defaults(), &o);
+    assert!(w.is_empty(), "{w:?}");
+    let mut off = AlertEngine::new(rules);
+    assert!(
+        off.evaluate_event(&back(100.0, "up", "is back"), 100.0, 7)
+            .is_empty()
+    );
+}
+
+#[test]
+fn refinery_done_toasts_the_station_from_a_game_log_notice() {
+    use crate::gamelog::GameLog;
+    use crate::gamelog::mock::iso;
+    let t0: i64 = 1_795_000_000_000;
+    let mut log = GameLog::new(false);
+    log.fold_line(&format!(
+        "<{}> [Notice] <SHUDEvent_OnNotification> Added notification \"A Refinery Work Order has been Completed at Mock Station Two: \" [3] to queue. New queue size: 1",
+        iso(t0)
+    ));
+    let v = log.view("game_log", true, 0);
+    let [ev] = v.events.as_slice() else {
+        panic!("{:?}", v.events)
+    };
+    let input = EventInput::from_log(ev);
+    assert_eq!(input.kind, "refinery_done");
+    assert_eq!(input.fields.get("count"), Some(&json!(1)));
+    assert_eq!(
+        input.fields.get("station"),
+        Some(&json!("Mock Station Two"))
+    );
+    let now = t0 as f64 / 1000.0 + 1.0;
+    let mut e = only(&["refinery_done"]);
+    let a = e.evaluate_event(&input, now, 7);
+    let [a] = a.as_slice() else { panic!("{a:?}") };
+    assert_eq!(a.text, "Refinery work order ready at Mock Station Two");
+    assert_eq!(a.speech.as_deref(), Some("Refinery order ready"));
+    assert_eq!(
+        (a.severity, a.sound.as_deref()),
+        (Severity::Info, Some("info"))
+    );
+    // Cooldown 0: orders ready at several stations arrive together at login, each toasts.
+    let mut other = input.clone();
+    other.fields.insert(
+        "detail".into(),
+        json!("Refinery work order ready at Mock Station Three"),
+    );
+    other
+        .fields
+        .insert("station".into(), json!("Mock Station Three"));
+    let b = e.evaluate_event(&other, now, 7);
+    let [b] = b.as_slice() else { panic!("{b:?}") };
+    assert_eq!(b.text, "Refinery work order ready at Mock Station Three");
+    // On by default; a notice read from an old log fires nothing.
+    assert!(
+        defaults()
+            .iter()
+            .any(|r| r.id == "refinery_done" && r.enabled && r.cooldown_s == 0.0)
+    );
+    let mut e = only(&["refinery_done"]);
+    assert!(e.evaluate_event(&input, now + 60.0, 7).is_empty());
+    // Switched off by the user: nothing.
+    let mut o = BTreeMap::new();
+    o.insert(
+        "refinery_done".to_owned(),
+        RuleOverride {
+            enabled: Some(false),
+            ..RuleOverride::default()
+        },
+    );
+    let (rules, w) = apply_overrides(&defaults(), &o);
+    assert!(w.is_empty(), "{w:?}");
+    assert!(
+        AlertEngine::new(rules)
+            .evaluate_event(&input, now, 7)
+            .is_empty()
+    );
+}
+
+/// Every Game.log event kind sounds once at most: through its alert rule when one watches it,
+/// else through its own event sound (docs/plans/specs/alert-sounds.md).
+#[test]
+fn event_sound_kinds_are_every_unwatched_log_event() {
+    use crate::gamelog::EventKind as K;
+    // Exhaustive: a new kind fails to compile here until it is sorted in.
+    let all = [
+        K::LogStarted,
+        K::SessionJoin,
+        K::SessionShardChange,
+        K::SessionLeave,
+        K::SessionSystem,
+        K::SessionQueue,
+        K::SessionHubDown,
+        K::SessionHubUp,
+        K::SessionDisconnect,
+        K::SessionDropped,
+        K::NearbyShip,
+        K::QtRoute,
+        K::QtArrived,
+        K::Zone,
+        K::VehicleReleased,
+        K::VehicleDestroyed,
+        K::CorpseItems,
+        K::Spawned,
+        K::Respawned,
+        K::RefineryDone,
+    ];
+    match all[0] {
+        K::LogStarted
+        | K::SessionJoin
+        | K::SessionShardChange
+        | K::SessionLeave
+        | K::SessionSystem
+        | K::SessionQueue
+        | K::SessionHubDown
+        | K::SessionHubUp
+        | K::SessionDisconnect
+        | K::SessionDropped
+        | K::NearbyShip
+        | K::QtRoute
+        | K::QtArrived
+        | K::Zone
+        | K::VehicleReleased
+        | K::VehicleDestroyed
+        | K::CorpseItems
+        | K::Spawned
+        | K::Respawned
+        | K::RefineryDone => {}
+    }
+    let watched: HashSet<String> = defaults()
+        .iter()
+        .filter_map(|r| match &r.trigger {
+            Trigger::Event { event, .. } => Some(event.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let mut unwatched: Vec<String> = all
+        .iter()
+        .map(|k| {
+            serde_json::to_value(k)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .filter(|k| !watched.contains(k))
+        .collect();
+    unwatched.sort();
+    let mut kinds: Vec<String> = EVENT_SOUND_KINDS.iter().map(|k| (*k).to_owned()).collect();
+    kinds.sort();
+    assert_eq!(kinds, unwatched);
+    assert!(
+        watched.contains("refinery_done"),
+        "refinery sounds as its rule"
+    );
+    let a = event_sound("qt_route", &"x".repeat(500), 5, false);
+    assert!(a.sound_only && a.plan.is_none() && a.text.chars().count() == TEXT_MAX);
+    assert_eq!(a.rule, "event:qt_route");
 }

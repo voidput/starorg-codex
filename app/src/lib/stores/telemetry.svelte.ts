@@ -11,6 +11,13 @@
  * of a recording comes through the same events, with its position in `replay`. The Game.log
  * view (Events, Sessions and People panels) comes through the same listener, at most twice a
  * second, also as one raw value.
+ *
+ * Two windows can show it (the main window's Live screen and the telemetry display): each has
+ * its own instance of this store over the one stream. A window's view `release`s the stream
+ * when it closes (it stops only when no other window holds it), and a status change made by
+ * the other window's command (`telemetry-status`) makes this one read the status again. Only
+ * the main window shows alerts (`quietAlerts` in the display, which may play their sounds instead:
+ * docs/plans/specs/alert-sounds.md).
  */
 import { api, toContractError } from '@/lib/contract/client';
 import {
@@ -21,15 +28,19 @@ import {
   type TelemetryConfigureResult,
   type TelemetryContext,
   type TelemetryFrame,
+  type TelemetryPerf,
   type TelemetryHistory,
   type TelemetryRecordings,
   type TelemetrySessions,
+  type TelemetryUsage,
   type TelemetryReplayControl,
   type TelemetryReplayState,
   type TelemetryStatus,
 } from '@/lib/contract/telemetry';
 import type { ChannelRef } from '@/lib/contract/types';
-import { Latest, mergeHistory, sessionStep, sessionsReload } from '@/lib/telemetry';
+import { Latest, mergeHistory, pinStep, sessionStep, sessionsReload } from '@/lib/telemetry';
+import { windowLabel } from '@/lib/display';
+import { StreamHolds, countsAsUserStop, type HoldReason } from '@/lib/streamHolds';
 import { toast } from './toast.svelte';
 import { telemetryAlerts } from './telemetryAlerts.svelte';
 
@@ -39,17 +50,28 @@ const SESSIONS_EVERY_MS = 1000;
 /** How often the graphs' history is asked for (they redraw at most this often). */
 export const HISTORY_POLL_MS = 1000;
 
+/** No new frame for this long: the frame is stale (as the Rust control states' `stale`). */
+export const FRAME_STALE_MS = 3000;
+
 class TelemetryState {
   status = $state<TelemetryStatus | null>(null);
   /** The latest frame of the running stream. */
   frame = $state.raw<TelemetryFrame | null>(null);
+  /** The last frame's `game.debug` values on this stream and when they came (the game may send them on some frames only). */
+  perf = $state.raw<{ v: TelemetryPerf; at: number } | null>(null);
   link = $state.raw<LinkStatus>({ state: 'disabled' });
   /** The Game.log reader's latest view ("Read Game.log events" on and the stream running). */
   gamelog = $state.raw<GameLogView | null>(null);
   /** The live stream's debounced game context (on foot, pilot...); null in a replay. */
   context = $state.raw<TelemetryContext | null>(null);
+  /** LAN view's paired page only: the PC's ship maker word (lib/makerTheme.ts `parseRemoteMaker`); undefined until an event has it. */
+  maker = $state<string | null | undefined>(undefined);
   /** Frames seen on this stream (the screen shows the rate). */
   count = $state(0);
+  /** No new frame for 3 s (`FRAME_STALE_MS`), from the frames' own arrival, so it holds whether
+   *  or not anything reads the control states. Meaningful only while `frame` is set. */
+  frameStale = $state(false);
+  private staleTimer: ReturnType<typeof setTimeout> | null = null;
   /** The first press of this app session was confirmed (the dialog asks once per session). */
   confirmed = $state(false);
   busy = $state(false);
@@ -57,6 +79,8 @@ class TelemetryState {
   starting = $state(false);
   /** The channel picked in Settings or on the screen (`<install>/<CHANNEL>`); kept while the app runs. */
   picked = $state<string | null>(null);
+  /** `picked` as a stopped stream pinned it ([`pinStep`]), until a pick or another stream changes it. */
+  private autoPin: string | null = null;
   /** The replay playing instead of the game, as of its latest event. */
   replay = $state.raw<TelemetryReplayState | null>(null);
   /** The graphs' history (one sample a second), replaced whole at each poll. */
@@ -65,13 +89,41 @@ class TelemetryState {
   recordings = $state.raw<TelemetryRecordings | null>(null);
   /** The server and shard join history, once asked for (read again when its revision moves). */
   sessions = $state.raw<TelemetrySessions | null>(null);
+  /** The long-term totals (menu and arena time, launches, seat time), once asked for (read again when `usage_rev` moves). */
+  usage = $state.raw<TelemetryUsage | null>(null);
 
   /** The feature is on: the sidebar shows the screen. */
   enabled = $derived(!!this.status?.settings.enabled);
   streaming = $derived(this.status?.streaming ?? null);
 
-  private session = 0;
+  /** This window does not play or toast alerts (the telemetry display; the main window does). */
+  quietAlerts = false;
+
+  /** The stream session the events belong to (read by the ship maker theme: a new one starts afresh). */
+  session = $state(0);
   private unlisten: Promise<() => void> | null = null;
+  private unlistenStatus: Promise<() => void> | null = null;
+
+  /** Read the status again when another window's command changed it (once per page). */
+  followOthers(): void {
+    if (typeof window === 'undefined') return;
+    const me = windowLabel(window.location.search);
+    this.unlistenStatus ??= api.onTelemetryStatus((e) => {
+      // `pc`: a paired device's periodic read (lib/remote/transport.ts): no toast for each
+      // failed one, the next read comes in a few seconds.
+      if (e.from !== me) void this.load(e.from === 'pc');
+    });
+  }
+
+  /**
+   * Take the stream's events from now on, whoever started it: the telemetry display shows a
+   * replay the main window plays, or a stream it has not joined yet (the main window starts
+   * listening with its own start).
+   */
+  follow(): void {
+    this.followOthers();
+    this.listen();
+  }
 
   private listen(): void {
     this.unlisten ??= api.onTelemetry((e) => {
@@ -80,6 +132,7 @@ class TelemetryState {
       if (step === 'new') {
         // A new stream (another channel): the old one's frame is not shown under it.
         this.frame = null;
+        this.perf = null;
         this.gamelog = null;
         this.context = null;
         this.count = 0;
@@ -90,19 +143,30 @@ class TelemetryState {
       if (e.replay) this.replay = e.replay;
       if (e.gamelog) this.gamelog = e.gamelog;
       if (e.context) this.context = e.context;
+      if (e.maker !== undefined) this.maker = e.maker;
       if (e.frame) {
         this.frame = e.frame;
+        if (this.frameStale) this.frameStale = false;
+        if (this.staleTimer) clearTimeout(this.staleTimer);
+        this.staleTimer = setTimeout(() => (this.frameStale = true), FRAME_STALE_MS);
+        if (e.frame.snapshot.perf) this.perf = { v: e.frame.snapshot.perf, at: e.frame.received_ms };
         this.count++;
       }
-      if (e.alerts?.length) telemetryAlerts.take(e.alerts);
+      // The display window takes them quiet: no toast or list, a sound only when it is the one that plays.
+      if (e.alerts?.length) telemetryAlerts.take(e.alerts, this.quietAlerts);
     });
   }
 
   private take(s: TelemetryStatus): TelemetryStatus {
+    // A stream that ended (here, or the display window's Stop) keeps its channel picked.
+    const pin = pinStep({ picked: this.picked, auto: this.autoPin }, this.status?.streaming, s.streaming);
+    this.picked = pin.picked;
+    this.autoPin = pin.auto;
     this.status = s;
     if (s.session > this.session) {
       this.session = s.session;
       this.frame = null;
+      this.perf = null;
       this.gamelog = null;
       this.context = null;
       this.count = 0;
@@ -119,11 +183,13 @@ class TelemetryState {
     return s;
   }
 
-  async load(): Promise<TelemetryStatus | null> {
+  /** Read the status; `quiet`: no toast when it fails. */
+  async load(quiet = false): Promise<TelemetryStatus | null> {
+    this.followOthers();
     try {
       return this.take(await telemetryApi.status());
     } catch (e) {
-      toast('error', 'Could not read the live telemetry state', toContractError(e).message);
+      if (!quiet) toast('error', 'Could not read the live telemetry state', toContractError(e).message);
       return null;
     }
   }
@@ -148,19 +214,30 @@ class TelemetryState {
     }
   }
 
-  /** A stream is wanted (the screen is open); a stop while a start is on its way wins. */
+  /** A stream is wanted (the screen is open); a stop or release while a start is on its way wins. */
   private wanted = false;
 
   /** A channel asked for while a start was on its way; started after it. */
   private queued: ChannelRef | null = null;
 
-  async start(target: ChannelRef): Promise<void> {
+  /** Why this window holds the stream ('view', 'background'): lib/streamHolds.ts. */
+  readonly holds = new StreamHolds();
+
+  /** Times the user stopped the live stream here (not a restart, not a replay): ends the display's background wait. */
+  userStops = $state(0);
+
+  /**
+   * Start (or join) the stream for `why`. Resolves true when a live stream runs after it. A
+   * 'background' start is quiet: no toast without a user action behind it.
+   */
+  async start(target: ChannelRef, why: HoldReason = 'view'): Promise<boolean> {
+    this.holds.add(why);
     // One start at a time: a second click must not run a second scan of the exe. Another
     // channel picked meanwhile starts once this one has answered.
     if (this.starting) {
       this.wanted = true;
       this.queued = target;
-      return;
+      return false;
     }
     this.wanted = true;
     this.starting = true;
@@ -169,12 +246,13 @@ class TelemetryState {
       await this.unlisten;
       const s = await telemetryApi.start(target);
       if (!this.wanted) {
-        this.take(await telemetryApi.stop());
-        return;
+        // The view closed meanwhile: let go (another window may hold the stream).
+        this.take(await telemetryApi.release());
+        return false;
       }
       this.take(s);
     } catch (e) {
-      toast('error', 'Live telemetry not started', toContractError(e).message);
+      if (why !== 'background') toast('error', 'Live telemetry not started', toContractError(e).message);
     } finally {
       this.starting = false;
     }
@@ -182,6 +260,7 @@ class TelemetryState {
     this.queued = null;
     const now = this.status?.streaming;
     if (next && this.wanted && (!now || now.install !== next.install || now.channel !== next.channel)) await this.start(next);
+    return !!this.status?.streaming && !this.status.replay;
   }
 
   /** The People panel's Clear: the host forgets everyone it listed. */
@@ -194,9 +273,11 @@ class TelemetryState {
     }
   }
 
-  async stop(): Promise<void> {
+  /** The explicit stop. `restart`: the stop half of a restart (the cockpit's Start, Back to live), not the user stopping. */
+  async stop(restart = false): Promise<void> {
     this.wanted = false;
     this.queued = null;
+    if (countsAsUserStop({ streaming: !!this.status?.streaming || this.starting, replay: !!this.status?.replay, restart })) this.userStops++;
     if (!this.status?.streaming && !this.status?.replay) return;
     try {
       this.take(await telemetryApi.stop());
@@ -204,6 +285,29 @@ class TelemetryState {
       this.replay = null;
       this.gamelog = null;
       this.link = { state: 'disabled' };
+    } catch (e) {
+      toast('error', 'Live telemetry not stopped', toContractError(e).message);
+    }
+  }
+
+  /**
+   * This window's view closed: let go of the stream. It stops (as `stop` does) only when no other
+   * window holds it; the telemetry display keeps it running. Always asked: this window's status
+   * may be older than the other window's last change.
+   */
+  async release(why: HoldReason = 'view'): Promise<void> {
+    // Another reason still needs the stream: keep the window's hold.
+    if (!this.holds.release(why)) return;
+    this.wanted = false;
+    this.queued = null;
+    try {
+      const s = this.take(await telemetryApi.release());
+      if (!s.streaming && !s.replay) {
+        this.frame = null;
+        this.replay = null;
+        this.gamelog = null;
+        this.link = { state: 'disabled' };
+      }
     } catch (e) {
       toast('error', 'Live telemetry not stopped', toContractError(e).message);
     }
@@ -251,13 +355,14 @@ class TelemetryState {
       }, r.waitMs);
   }
 
-  /** A list answered elsewhere (Settings > Storage and help's Clear): it is the newest. */
+  /** A list answered elsewhere (Settings > Storage and help's Clear): it is the newest. The totals went with it. */
   takeSessions(v: TelemetrySessions): void {
     this.sessionsReq.next();
     this.sessions = v;
+    void this.loadUsage();
   }
 
-  /** The Sessions panel's Clear: the whole join history goes. */
+  /** The Sessions panel's Clear: the whole join history goes, and the long-term totals beside it. */
   async clearSessions(): Promise<void> {
     const n = this.sessionsReq.next();
     try {
@@ -266,6 +371,39 @@ class TelemetryState {
     } catch (e) {
       toast('error', 'Session history not cleared', toContractError(e).message);
     }
+    void this.loadUsage();
+  }
+
+  private usageReq = new Latest();
+  private usageLoading = 0;
+  private usageAt = 0;
+  private usageTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Read the long-term totals (an answer overtaken by a newer read is dropped). */
+  async loadUsage(): Promise<void> {
+    const n = this.usageReq.next();
+    this.usageAt = Date.now();
+    this.usageLoading++;
+    try {
+      const v = await telemetryApi.usage();
+      if (this.usageReq.current(n)) this.usage = v;
+    } catch (e) {
+      if (this.usageReq.current(n)) toast('error', 'Could not read the play time totals', toContractError(e).message);
+    } finally {
+      this.usageLoading--;
+    }
+  }
+
+  /** The Game.log view's `usage_rev` moved (or a panel mounted): read again, at most once a second. */
+  usageChanged(rev: number | null): void {
+    if (this.usageTimer) return;
+    const r = sessionsReload(rev, this.usage?.revision ?? null, this.usageLoading > 0, Date.now() - this.usageAt, SESSIONS_EVERY_MS);
+    if (r.at === 'now') void this.loadUsage();
+    else if (r.at === 'later')
+      this.usageTimer = setTimeout(() => {
+        this.usageTimer = null;
+        void this.loadUsage();
+      }, r.waitMs);
   }
 
   async loadRecordings(): Promise<void> {

@@ -1,7 +1,10 @@
 // Headless renders of the Blueprints screen's finder (addendum §7.19): one channel, All channels
 // with channel badges, Missing for one character, grouped by category, a search, and the Home
 // cards and channel picker with the shared channel colours; collapsed groups and cards, the
-// Markers in game card, and Enhancements → Blueprints (reached from that card). Mock backend (?state=ready), dark and
+// Markers in game card, Enhancements → Blueprints (reached from that card), and "Added in" (sorted
+// newest first, the "New in 5.0" filter, a row's details, a Collection tile's chip, the Plan's
+// Missions list with "Mission new in 5.0"), and the Plan's materials (summed, and before the game
+// data is read, and read in place). Mock backend (?state=ready), dark and
 // light, SIZES=WxH,... (default 1024x700,1280x800). Never opens a window.
 // Output: $RENDER_DIR/blueprints (default ../../.tmp/renders/blueprints).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -10,7 +13,7 @@ const BASE = process.env.BASE_URL || 'http://127.0.0.1:4317/';
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 require('fs').mkdirSync(OUT, { recursive: true });
 
-const ready = async (p) => p.getByRole('search', { name: 'Find blueprints' }).waitFor();
+const ready = async (p) => p.getByRole('searchbox', { name: /^Search blueprints/ }).waitFor();
 const chip = (p, facet, name) => p.locator(`[aria-labelledby="bp-f-${facet}"]`).getByRole('button', { name: new RegExp(`^${name}`) });
 // [name, screen, prep, query]
 const shots = [
@@ -79,6 +82,43 @@ const shots = [
     await p.getByRole('searchbox', { name: 'Search blueprints' }).fill('armor');
     await p.getByText(/in collapsed groups/).waitFor();
   }, ''],
+  // "Added in" (spec first-seen-version): newest first, the "New in" filter, a row's details.
+  ['bp-added-sort', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.getByRole('combobox', { name: 'Sort by' }).click();
+    await p.getByRole('option', { name: 'Added in' }).click();
+  }, ''],
+  ['bp-new-in', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.getByRole('button', { name: /^More filters/ }).click();
+    await chip(p, 'added', '5\\.0').click();
+  }, ''],
+  // The compact chip in a Collection tile (beside the type line, inside the tile) and in the Plan's
+  // Missions list kept to the missions 5.0 added ("Mission new in").
+  ['bp-added-collection', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="collection"]').click();
+    await p.locator('[data-hint]').first().waitFor();
+  }, ''],
+  ['bp-mission-new-in', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByRole('radio', { name: 'Missions' }).click();
+    await p.getByRole('button', { name: /^More filters/ }).click();
+    await chip(p, 'mission_added', '5\\.0').click();
+  }, ''],
+  ['bp-added-detail', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.keyboard.press('/');
+    await p.keyboard.type('cooler s3');
+    await p.locator('#main table button[data-name]').first().click();
+    await p.getByText(/First seen in build/).first().waitFor();
+  }, ''],
   ['enh-blueprints', 'blueprints', async (p) => {
     await ready(p);
     await p.getByRole('button', { name: 'Edit blueprint markers' }).click();
@@ -87,6 +127,38 @@ const shots = [
   ['enh-missions', 'enhancements', async (p) => {
     await p.getByRole('tab', { name: /^Missions/ }).click();
     await p.getByText('Open blueprint markers').waitFor();
+  }, ''],
+  // Plan, nothing selected: the materials of the list's not-owned blueprints (game data read on
+  // the Wikelo page first, as the mock keeps it per session), and before the data is read.
+  ['bp-plan-materials', 'wikelo', async (p) => {
+    await p.getByRole('button', { name: 'Read game data' }).click();
+    await p.getByRole('heading', { name: 'Everything you need' }).waitFor({ timeout: 15000 });
+    await p.getByRole('navigation').getByText('Blueprints', { exact: true }).first().click();
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByRole('heading', { name: 'Everything you need' }).waitFor();
+    // No notices over the card; the card at the top of the pane (the summary scrolls away).
+    const dismiss = p.getByRole('button', { name: 'Dismiss' });
+    for (let i = 0; i < 6 && (await dismiss.count()); i++) await dismiss.first().click({ timeout: 2000 }).catch(() => {});
+    await p.getByRole('heading', { name: 'Everything you need' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  }, ''],
+  ['bp-plan-materials-missing', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByText(/^Materials:/).first().waitFor();
+  }, ''],
+  // The same, after "Read game data" in place (no trip to another page).
+  ['bp-plan-materials-read', 'blueprints', async (p) => {
+    await ready(p);
+    await p.getByRole('radio', { name: /^All \d/ }).click();
+    await p.locator('button[data-view="plan"]').click();
+    await p.getByRole('region', { name: 'Materials for the list' }).getByRole('button', { name: 'Read game data' }).click();
+    await p.getByRole('heading', { name: 'Everything you need' }).waitFor({ timeout: 15000 });
+    const dismiss = p.getByRole('button', { name: 'Dismiss' });
+    for (let i = 0; i < 6 && (await dismiss.count()); i++) await dismiss.first().click({ timeout: 2000 }).catch(() => {});
+    await p.getByRole('heading', { name: 'Everything you need' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   }, ''],
   ['home-channels', 'home', async (p) => p.getByText('Other channels').waitFor(), ''],
 ];

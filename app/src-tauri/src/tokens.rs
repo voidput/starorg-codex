@@ -1,6 +1,7 @@
 //! Where the app's secrets live: the StarOrg Tools sign-in token (addendum §5, one per
-//! environment), the user's UEX API token, and the telemetry relay's client token and room
-//! password or invite (crate::relay). The OS keyring (Windows Credential Manager,
+//! environment), the user's UEX API token, the telemetry relay's client token and room
+//! password or invite (crate::relay), and the game's telemetry passphrase when the user turned
+//! on "Remember passphrase on this PC" (crate::telemetry_dial::remember). The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
@@ -24,6 +25,12 @@ pub enum Slot {
     /// The way into the relay room: its password or an invite code, with the relay and room
     /// it belongs to (crate::relay).
     RelayDoor,
+    /// The game's telemetry passphrases the user chose to remember, per channel (opt-in;
+    /// crate::telemetry_dial::remember).
+    TelemetryPassphrase,
+    /// LAN view's master secret (32 random bytes, hex): every paired device's key is derived
+    /// from it (crate::lan::devices). "Remove all" replaces it.
+    LanMaster,
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -41,6 +48,8 @@ impl Slot {
             Self::Uex => "uex",
             Self::RelayToken => "relay",
             Self::RelayDoor => "relay-room",
+            Self::TelemetryPassphrase => "telemetry-passphrase",
+            Self::LanMaster => "lan-master",
         }
     }
 
@@ -50,6 +59,8 @@ impl Slot {
             Self::Uex => "uex".into(),
             Self::RelayToken => "relay-token".into(),
             Self::RelayDoor => "relay-room".into(),
+            Self::TelemetryPassphrase => "telemetry-passphrase".into(),
+            Self::LanMaster => "lan-master".into(),
         }
     }
 }
@@ -58,8 +69,75 @@ pub trait TokenStore: Send + Sync {
     fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String>;
     /// Returns where it was put.
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String>;
-    /// Gone from every place it could be.
-    fn delete(&self, slot: Slot) -> Result<(), String>;
+    /// Gone from every place it could be. Else where it may still be, and why.
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError>;
+}
+
+/// Where a failed [`TokenStore::delete`] may have left the secret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptIn {
+    /// The OS keyring.
+    Keyring,
+    /// The owner-only file in the app's config folder.
+    AppFolder,
+    /// Both.
+    KeyringAndAppFolder,
+    /// A store that does not say (tests, the browser mock): either.
+    Unknown,
+}
+
+impl KeptIn {
+    /// The place as the user is told it: `the keyring`, `the app folder`, ...
+    pub fn place(self) -> &'static str {
+        match self {
+            Self::Keyring => "the keyring",
+            Self::AppFolder => "the app folder",
+            Self::KeyringAndAppFolder => "the keyring and the app folder",
+            Self::Unknown => "the keyring or the app folder",
+        }
+    }
+}
+
+impl std::fmt::Display for KeptIn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.place())
+    }
+}
+
+/// A failed [`TokenStore::delete`]: where the secret may still be ([`KeptIn`], typed, never
+/// read back from the text) and what failed (`why`, never a secret).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteError {
+    pub kept_in: KeptIn,
+    pub why: String,
+}
+
+impl DeleteError {
+    pub fn new(kept_in: KeptIn, why: impl Into<String>) -> Self {
+        Self {
+            kept_in,
+            why: why.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for DeleteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
+/// A store that does not say where it failed: [`KeptIn::Unknown`].
+impl From<String> for DeleteError {
+    fn from(why: String) -> Self {
+        Self::new(KeptIn::Unknown, why)
+    }
+}
+
+impl From<&str> for DeleteError {
+    fn from(why: &str) -> Self {
+        Self::new(KeptIn::Unknown, why)
+    }
 }
 
 /// Owner-only files `<dir>/<slot>.token` (0600 in a 0700 folder on Unix; on Windows the
@@ -79,7 +157,7 @@ impl FileStore {
 }
 
 #[cfg(unix)]
-fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
     std::fs::DirBuilder::new()
@@ -101,7 +179,7 @@ fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(dir: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     starorg_core::fsutil::write_atomic(path, bytes)
 }
@@ -122,36 +200,144 @@ impl TokenStore for FileStore {
         Ok(TokenStoreKind::File)
     }
 
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError> {
         match std::fs::remove_file(self.path(slot)) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("token file: {e}")),
+            Err(e) => Err(DeleteError::new(
+                KeptIn::AppFolder,
+                format!("token file: {e}"),
+            )),
         }
     }
 }
 
-/// The OS keyring first, the file when the keyring cannot be used.
-pub struct KeyringOrFile {
-    file: FileStore,
+/// The OS keyring as [`KeyringOrFile`] uses it: one entry per slot ([`SERVICE`],
+/// [`Slot::keyring_user`]). [`OsKeyring`] in the app; tests a stand-in.
+pub trait Keyring: Send + Sync {
+    fn get(&self, slot: Slot) -> Result<String, keyring::Error>;
+    fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error>;
+    fn delete(&self, slot: Slot) -> Result<(), keyring::Error>;
+    /// Whether `err` says there is no keyring service on this system at all (nothing could
+    /// ever have been stored there), as opposed to one that refused or failed.
+    fn absent(&self, err: &keyring::Error) -> bool;
 }
 
-impl KeyringOrFile {
-    pub fn new(file_dir: impl Into<PathBuf>) -> Self {
-        Self {
-            file: FileStore::new(file_dir),
-        }
-    }
+/// The keyring of the `keyring` crate: Windows Credential Manager, the Secret Service on
+/// Linux (over libdbus, `dbus-secret-service`).
+pub struct OsKeyring;
 
+impl OsKeyring {
     fn entry(slot: Slot) -> Result<keyring::Entry, keyring::Error> {
         keyring::Entry::new(SERVICE, &slot.keyring_user())
     }
 }
 
+impl Keyring for OsKeyring {
+    fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
+        Self::entry(slot)?.get_password()
+    }
+
+    fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
+        Self::entry(slot)?.set_password(secret)
+    }
+
+    fn delete(&self, slot: Slot) -> Result<(), keyring::Error> {
+        match Self::entry(slot) {
+            Ok(e) => e.delete_credential(),
+            // No entry can be made for the slot: `set` could never have put it there.
+            Err(_) => Ok(()),
+        }
+    }
+
+    fn absent(&self, err: &keyring::Error) -> bool {
+        no_keyring_service(err)
+    }
+}
+
+/// The D-Bus error a bus answers when nobody owns a name and nothing can be started for it.
+#[cfg(target_os = "linux")]
+const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnknown";
+
+/// Whether `err`, from the `keyring` crate, says this system has no keyring service.
+///
+/// Linux (keyring 3.6.3 with `sync-secret-service`, over `dbus-secret-service` 4.1 and the
+/// `dbus` crate): every D-Bus failure, the connection included, is a `PlatformFailure`
+/// wrapping `dbus_secret_service::Error::Dbus(dbus::Error)`; a locked item or a dismissed
+/// unlock prompt is a `NoStorageAccess`, a hung or failing daemon a `PlatformFailure` with its
+/// own D-Bus name (`NoReply`, `Spawn.*` for one that cannot start, ...). No keyring service:
+/// the bus answered `ServiceUnknown` for the Secret Service (no daemon runs and none can be
+/// started), or there is no session bus at all (checked with a connection of our own; the
+/// error names of a failed connection are too varied to read).
+///
+/// Windows (`windows-native`): Credential Manager is part of the system; its failures are a
+/// refusal or an error, never "absent" (`ERROR_NO_SUCH_LOGON_SESSION`, a logon session without
+/// a credential store, is a `NoStorageAccess`: the user's vault, and a token in it, may still
+/// be there for another session). Other systems use the `keyring` crate's in-memory mock,
+/// which never fails.
+fn no_keyring_service(err: &keyring::Error) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        matches!(err, keyring::Error::PlatformFailure(_))
+            && (dbus_error_name(err) == Some(SERVICE_UNKNOWN) || !session_bus())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = err;
+        false
+    }
+}
+
+/// The name of the first `dbus::Error` in `err`'s source chain.
+#[cfg(target_os = "linux")]
+fn dbus_error_name<'a>(err: &'a (dyn std::error::Error + 'static)) -> Option<&'a str> {
+    let mut cur: Option<&'a (dyn std::error::Error + 'static)> = Some(err);
+    while let Some(e) = cur {
+        if let Some(d) = e.downcast_ref::<dbus::Error>() {
+            return d.name();
+        }
+        cur = e.source();
+    }
+    None
+}
+
+/// A session bus can be reached now.
+#[cfg(target_os = "linux")]
+fn session_bus() -> bool {
+    dbus::blocking::Connection::new_session().is_ok()
+}
+
+/// The OS keyring first, the file when the keyring cannot be used.
+pub struct KeyringOrFile {
+    keyring: std::sync::Arc<dyn Keyring>,
+    file: FileStore,
+}
+
+impl KeyringOrFile {
+    pub fn new(file_dir: impl Into<PathBuf>) -> Self {
+        Self::with_keyring(file_dir, std::sync::Arc::new(OsKeyring))
+    }
+
+    /// Over another keyring (tests: a stand-in that refuses, or is not there).
+    pub fn with_keyring(
+        file_dir: impl Into<PathBuf>,
+        keyring: std::sync::Arc<dyn Keyring>,
+    ) -> Self {
+        Self {
+            keyring,
+            file: FileStore::new(file_dir),
+        }
+    }
+
+    /// The owner-only file copy of `slot` (tests).
+    pub fn file_path(&self, slot: Slot) -> PathBuf {
+        self.file.path(slot)
+    }
+}
+
 impl TokenStore for KeyringOrFile {
     fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
-        if let Ok(e) = Self::entry(slot)
-            && let Ok(t) = e.get_password()
+        if let Ok(t) = self.keyring.get(slot)
             && !t.is_empty()
         {
             return Ok(Some((t, TokenStoreKind::Keyring)));
@@ -160,43 +346,81 @@ impl TokenStore for KeyringOrFile {
     }
 
     fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
-        if let Ok(e) = Self::entry(slot)
-            && e.set_password(token).is_ok()
+        if self.keyring.set(slot, token).is_ok()
             // Some Secret Service setups accept a write and lose it; read it back.
-            && e.get_password().is_ok_and(|t| t == token)
+            && self.keyring.get(slot).is_ok_and(|t| t == token)
         {
             let _ = self.file.delete(slot);
             return Ok(TokenStoreKind::Keyring);
         }
+        // The keyring did not take it. An older entry there is read before the file (`get`)
+        // and would win over this value: it goes first, and a keyring that still serves one
+        // after that is an error (nothing written), never a "saved" over a value that comes
+        // back at the next read.
+        let _ = self.keyring.delete(slot);
+        if self.keyring.get(slot).is_ok_and(|t| !t.is_empty()) {
+            return Err(
+                "keyring: it would not take the new value nor remove the older one \
+                        it holds; nothing was changed"
+                    .into(),
+            );
+        }
         self.file.set(slot, token)
     }
 
-    fn delete(&self, slot: Slot) -> Result<(), String> {
-        if let Ok(e) = Self::entry(slot) {
-            keyring_gone(e.delete_credential(), || e.get_password())?;
-        }
-        self.file.delete(slot)
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError> {
+        let k = &self.keyring;
+        delete_everywhere(
+            || keyring_gone(k.delete(slot), || k.get(slot), |e| k.absent(e)),
+            &self.file,
+            slot,
+        )
+    }
+}
+
+/// The delete of [`KeyringOrFile`]: the keyring entry (`keyring`), then the file, always both.
+/// A keyring that keeps the entry never leaves a fallback copy in the file behind. Every place
+/// that failed is named in the error, as [`KeptIn`] (from which delete failed, never from its
+/// text) and in its text (`keyring: ...`, `token file: ...`).
+fn delete_everywhere(
+    keyring: impl FnOnce() -> Result<(), String>,
+    file: &FileStore,
+    slot: Slot,
+) -> Result<(), DeleteError> {
+    let keyring = keyring();
+    let file = file.delete(slot);
+    match (keyring, file) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(k), Ok(())) => Err(DeleteError::new(KeptIn::Keyring, k)),
+        (Ok(()), Err(f)) => Err(DeleteError::new(KeptIn::AppFolder, f.why)),
+        (Err(k), Err(f)) => Err(DeleteError::new(
+            KeptIn::KeyringAndAppFolder,
+            format!("{k}; {}", f.why),
+        )),
     }
 }
 
 /// Whether a keyring entry is gone after `deleted`, the answer of its delete. Only a delete
 /// that worked or found nothing says so. A keyring that refused access (a locked item whose
 /// unlock prompt was dismissed) still holds it: an error, never "signed out" over a token that
-/// comes back at the next read. Any other platform failure is checked with one read
-/// (`probe`): no entry is gone; an entry, or a refused access, is not; a read that fails the
-/// same way means no usable keyring (none installed or running), where nothing can be kept.
+/// comes back at the next read. Any other failure is checked with one read (`probe`): "no
+/// entry" proves it gone, and so does a system with no keyring service at all (`absent` for
+/// both answers: nothing could ever have been stored there, the file copy is all there was).
+/// A read that fails otherwise (a keyring daemon there but not answering now) proves nothing:
+/// the entry may be back when the daemon is, so it is an error as well.
 fn keyring_gone(
     deleted: Result<(), keyring::Error>,
     probe: impl FnOnce() -> Result<String, keyring::Error>,
+    absent: impl Fn(&keyring::Error) -> bool,
 ) -> Result<(), String> {
     match deleted {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(err @ keyring::Error::NoStorageAccess(_)) => Err(format!("keyring: {err}")),
-        Err(err @ keyring::Error::PlatformFailure(_)) => match probe() {
-            Err(keyring::Error::NoEntry) | Err(keyring::Error::PlatformFailure(_)) => Ok(()),
+        Err(err) => match probe() {
+            Err(keyring::Error::NoEntry) => Ok(()),
+            Err(read) if absent(&err) && absent(&read) => Ok(()),
             Ok(_) | Err(_) => Err(format!("keyring: {err}")),
         },
-        Err(err) => Err(format!("keyring: {err}")),
     }
 }
 
@@ -222,12 +446,110 @@ impl TokenStore for MemoryStore {
         Ok(TokenStoreKind::Keyring)
     }
 
-    fn delete(&self, slot: Slot) -> Result<(), String> {
+    fn delete(&self, slot: Slot) -> Result<(), DeleteError> {
         self.0
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|(e, _)| *e != slot);
         Ok(())
+    }
+}
+
+/// A keyring stand-in: `there: false` is a system without a keyring service (every call
+/// fails the way no Secret Service on the bus does); `refuse` a keyring that holds its
+/// entries and refuses their delete (a locked item, a dismissed prompt). Writes are taken
+/// unless [`StandIn::writes`] says otherwise.
+#[cfg(test)]
+pub(crate) struct StandIn {
+    there: bool,
+    refuse: bool,
+    writes: Mutex<Writes>,
+    kept: Mutex<Vec<(String, String)>>,
+}
+
+/// What a [`StandIn`] does with a write.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Writes {
+    Take,
+    /// Refused (a locked collection).
+    Refuse,
+    /// Answered "done" and lost (some Secret Service setups).
+    Drop,
+}
+
+#[cfg(test)]
+impl StandIn {
+    pub(crate) fn new(there: bool, refuse: bool) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            there,
+            refuse,
+            writes: Mutex::new(Writes::Take),
+            kept: Mutex::default(),
+        })
+    }
+
+    /// From now on, writes do `w`.
+    pub(crate) fn writes(&self, w: Writes) {
+        *self.writes.lock().unwrap_or_else(|p| p.into_inner()) = w;
+    }
+
+    fn no_service() -> keyring::Error {
+        keyring::Error::PlatformFailure("no secret service (synthetic)".into())
+    }
+
+    fn kept(&self) -> std::sync::MutexGuard<'_, Vec<(String, String)>> {
+        self.kept.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+#[cfg(test)]
+impl Keyring for StandIn {
+    fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
+        if !self.there {
+            return Err(Self::no_service());
+        }
+        let user = slot.keyring_user();
+        self.kept()
+            .iter()
+            .find(|(u, _)| *u == user)
+            .map(|(_, v)| v.clone())
+            .ok_or(keyring::Error::NoEntry)
+    }
+    fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
+        if !self.there {
+            return Err(Self::no_service());
+        }
+        match *self.writes.lock().unwrap_or_else(|p| p.into_inner()) {
+            Writes::Take => {}
+            Writes::Refuse => {
+                return Err(keyring::Error::NoStorageAccess(
+                    "the collection is locked (synthetic)".into(),
+                ));
+            }
+            Writes::Drop => return Ok(()),
+        }
+        let user = slot.keyring_user();
+        let mut kept = self.kept();
+        kept.retain(|(u, _)| *u != user);
+        kept.push((user, secret.to_string()));
+        Ok(())
+    }
+    fn delete(&self, slot: Slot) -> Result<(), keyring::Error> {
+        if !self.there {
+            return Err(Self::no_service());
+        }
+        if self.refuse {
+            return Err(keyring::Error::NoStorageAccess(
+                "the item is locked (synthetic)".into(),
+            ));
+        }
+        let user = slot.keyring_user();
+        self.kept().retain(|(u, _)| *u != user);
+        Ok(())
+    }
+    fn absent(&self, err: &keyring::Error) -> bool {
+        !self.there && matches!(err, keyring::Error::PlatformFailure(_))
     }
 }
 
@@ -294,16 +616,203 @@ mod tests {
         let platform = || K::PlatformFailure("D-Bus: no reply".into());
         let locked = || K::NoStorageAccess("the item is locked".into());
         let unused = || -> Result<String, K> { panic!("no read needed") };
-        assert!(keyring_gone(Ok(()), unused).is_ok());
-        assert!(keyring_gone(Err(K::NoEntry), unused).is_ok());
+        let there = |_: &K| false;
+        assert!(keyring_gone(Ok(()), unused, there).is_ok());
+        assert!(keyring_gone(Err(K::NoEntry), unused, there).is_ok());
         // A locked item whose unlock prompt was dismissed: still there.
-        assert!(keyring_gone(Err(locked()), unused).is_err());
+        assert!(keyring_gone(Err(locked()), unused, there).is_err());
         // Another failure: one read decides.
-        assert!(keyring_gone(Err(platform()), || Ok("kept".into())).is_err());
-        assert!(keyring_gone(Err(platform()), || Err(locked())).is_err());
-        assert!(keyring_gone(Err(platform()), || Err(K::NoEntry)).is_ok());
-        // No usable keyring at all (none running): nothing can be kept there.
-        assert!(keyring_gone(Err(platform()), || Err(platform())).is_ok());
+        assert!(keyring_gone(Err(platform()), || Ok("kept".into()), there).is_err());
+        assert!(keyring_gone(Err(platform()), || Err(locked()), there).is_err());
+        assert!(keyring_gone(Err(platform()), || Err(K::NoEntry), there).is_ok());
+        // The daemon not answering the delete nor the read: nothing proves it gone (it may be
+        // back with the daemon, and the token with it).
+        assert!(keyring_gone(Err(platform()), || Err(platform()), there).is_err());
+        // No keyring service on this system: nothing was ever stored there.
+        let absent = |e: &K| matches!(e, K::PlatformFailure(_));
+        assert!(keyring_gone(Err(platform()), || Err(platform()), absent).is_ok());
+        // ... but only when both answers say so, and never over a refusal or a value read.
+        assert!(keyring_gone(Err(platform()), || Err(locked()), absent).is_err());
+        assert!(keyring_gone(Err(platform()), || Ok("kept".into()), absent).is_err());
+        assert!(keyring_gone(Err(locked()), unused, |_: &K| true).is_err());
+    }
+
+    /// A D-Bus error inside the `keyring` crate's error, the way `dbus-secret-service` wraps it
+    /// (its own error, whose source is the `dbus::Error`).
+    #[cfg(target_os = "linux")]
+    fn wrapped_dbus(name: &str) -> keyring::Error {
+        #[derive(Debug)]
+        struct Wrap(dbus::Error);
+        impl std::fmt::Display for Wrap {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "DBus error: {}", self.0)
+            }
+        }
+        impl std::error::Error for Wrap {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        keyring::Error::PlatformFailure(Box::new(Wrap(dbus::Error::new_custom(name, "synthetic"))))
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn no_secret_service_on_the_bus_reads_as_no_keyring_service() {
+        assert_eq!(
+            dbus_error_name(&wrapped_dbus(SERVICE_UNKNOWN)),
+            Some(SERVICE_UNKNOWN)
+        );
+        assert!(no_keyring_service(&wrapped_dbus(SERVICE_UNKNOWN)));
+        // A refusal is never "absent", whatever it wraps.
+        let locked = keyring::Error::NoStorageAccess(Box::new(dbus::Error::new_custom(
+            SERVICE_UNKNOWN,
+            "synthetic",
+        )));
+        assert!(!no_keyring_service(&locked));
+        // A daemon there that does not answer: absent only when no session bus can be reached
+        // at all (then nothing can hold a keyring entry for this session).
+        let hung = wrapped_dbus("org.freedesktop.DBus.Error.NoReply");
+        assert_eq!(no_keyring_service(&hung), !session_bus());
+    }
+
+    #[test]
+    fn without_a_keyring_service_the_file_copy_is_all_and_its_removal_is_done() {
+        let t = tempfile::tempdir().unwrap();
+        let none = StandIn::new(false, false);
+        let s = KeyringOrFile::with_keyring(t.path().join("starorg-tokens"), none);
+        for slot in [PROD, Slot::Uex, Slot::RelayToken] {
+            assert_eq!(
+                s.set(slot, "synthetic-value").unwrap(),
+                TokenStoreKind::File
+            );
+            assert!(s.file_path(slot).exists());
+            s.delete(slot)
+                .expect("no keyring service: the file was all there was");
+            assert!(!s.file_path(slot).exists());
+            assert_eq!(s.get(slot).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn a_keyring_that_refuses_the_delete_is_an_error_but_the_file_copy_goes() {
+        let t = tempfile::tempdir().unwrap();
+        let locked = StandIn::new(true, true);
+        locked.set(Slot::Uex, "synthetic-kept").unwrap();
+        let s = KeyringOrFile::with_keyring(t.path().join("starorg-tokens"), locked);
+        FileStore::new(t.path().join("starorg-tokens"))
+            .set(Slot::Uex, "synthetic-fallback")
+            .unwrap();
+        let e = s.delete(Slot::Uex).unwrap_err();
+        assert_eq!(e.kept_in, KeptIn::Keyring);
+        let e = e.why;
+        assert!(e.starts_with("keyring:"), "{e}");
+        assert!(
+            !e.contains("synthetic-kept") && !e.contains("synthetic-fallback"),
+            "a secret in the error"
+        );
+        assert!(
+            !s.file_path(Slot::Uex).exists(),
+            "the file copy was left behind"
+        );
+    }
+
+    #[test]
+    fn a_write_the_keyring_will_not_take_never_leaves_an_older_entry_there_to_win() {
+        for w in [Writes::Refuse, Writes::Drop] {
+            // The keyring lets its older entry go: the file holds the new value, read back.
+            let t = tempfile::tempdir().unwrap();
+            let k = StandIn::new(true, false);
+            let s = KeyringOrFile::with_keyring(t.path().join("tok"), k.clone());
+            assert_eq!(
+                s.set(Slot::Uex, "synthetic-old").unwrap(),
+                TokenStoreKind::Keyring
+            );
+            k.writes(w);
+            assert_eq!(
+                s.set(Slot::Uex, "synthetic-new").unwrap(),
+                TokenStoreKind::File
+            );
+            assert_eq!(
+                s.get(Slot::Uex).unwrap(),
+                Some(("synthetic-new".into(), TokenStoreKind::File)),
+                "{w:?}"
+            );
+            assert!(k.get(Slot::Uex).is_err(), "{w:?}: the older entry stayed");
+            // It keeps the older entry too: an error, nothing written, never a secret in it.
+            let t = tempfile::tempdir().unwrap();
+            let k = StandIn::new(true, true);
+            let s = KeyringOrFile::with_keyring(t.path().join("tok"), k.clone());
+            s.set(Slot::Uex, "synthetic-old").unwrap();
+            k.writes(w);
+            let e = s.set(Slot::Uex, "synthetic-new").unwrap_err();
+            assert!(e.starts_with("keyring:") && !e.contains("synthetic"), "{e}");
+            assert!(!s.file_path(Slot::Uex).exists(), "{w:?}");
+            assert_eq!(s.get(Slot::Uex).unwrap().unwrap().0, "synthetic-old");
+        }
+        // Nothing older there: a refused write goes to the file as before.
+        let t = tempfile::tempdir().unwrap();
+        let k = StandIn::new(true, true);
+        k.writes(Writes::Refuse);
+        let s = KeyringOrFile::with_keyring(t.path().join("tok"), k);
+        assert_eq!(
+            s.set(Slot::Uex, "synthetic-new").unwrap(),
+            TokenStoreKind::File
+        );
+        assert_eq!(s.get(Slot::Uex).unwrap().unwrap().0, "synthetic-new");
+    }
+
+    #[test]
+    fn a_keyring_that_keeps_the_entry_never_keeps_the_file_copy_too() {
+        let t = tempfile::tempdir().unwrap();
+        let file = FileStore::new(t.path().join("starorg-tokens"));
+        file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
+        let r = delete_everywhere(
+            || Err("keyring: the item is locked".into()),
+            &file,
+            Slot::RelayToken,
+        );
+        assert!(r.is_err(), "the keyring's refusal is reported");
+        assert!(
+            file.get(Slot::RelayToken).unwrap().is_none(),
+            "the file copy was left behind"
+        );
+        // The file refuses too: both are named.
+        std::fs::create_dir_all(file.path(Slot::RelayToken).join("busy")).unwrap();
+        let e = delete_everywhere(
+            || Err("keyring: the item is locked".into()),
+            &file,
+            Slot::RelayToken,
+        )
+        .unwrap_err();
+        assert!(
+            e.why.contains("keyring:") && e.why.contains("token file:"),
+            "a failure dropped: {e}"
+        );
+        assert_eq!(e.kept_in, KeptIn::KeyringAndAppFolder);
+        assert_eq!(e.kept_in.place(), "the keyring and the app folder");
+        let e = delete_everywhere(|| Ok(()), &file, Slot::RelayToken).unwrap_err();
+        assert_eq!(e.kept_in, KeptIn::AppFolder);
+        assert_eq!(e.kept_in.place(), "the app folder");
+        std::fs::remove_dir_all(file.path(Slot::RelayToken)).unwrap();
+        // The place comes from which delete failed, never from the words of its error: a
+        // keyring failure whose text happens to name a token file is the keyring alone.
+        let e = delete_everywhere(
+            || Err("keyring: the daemon said token file: busy".into()),
+            &file,
+            Slot::RelayToken,
+        )
+        .unwrap_err();
+        assert_eq!(e.kept_in, KeptIn::Keyring, "{e}");
+        assert_eq!(e.kept_in.place(), "the keyring");
+        assert_eq!(
+            DeleteError::from("refused").kept_in.place(),
+            "the keyring or the app folder"
+        );
+        // Both gone: done.
+        file.set(Slot::RelayToken, "synthetic-fallback").unwrap();
+        assert!(delete_everywhere(|| Ok(()), &file, Slot::RelayToken).is_ok());
+        assert!(file.get(Slot::RelayToken).unwrap().is_none());
     }
 
     #[test]
@@ -316,6 +825,16 @@ mod tests {
         );
         assert_eq!(Slot::RelayToken.keyring_user(), "relay-token");
         assert_eq!(Slot::RelayDoor.keyring_user(), "relay-room");
+        assert_eq!(
+            Slot::TelemetryPassphrase.keyring_user(),
+            "telemetry-passphrase"
+        );
+        assert_eq!(
+            s.path(Slot::TelemetryPassphrase),
+            t.path()
+                .join("starorg-tokens")
+                .join("telemetry-passphrase.token")
+        );
         s.set(Slot::RelayToken, "t").unwrap();
         s.set(Slot::RelayDoor, "d").unwrap();
         #[cfg(unix)]

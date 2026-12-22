@@ -16,7 +16,7 @@ Three ways to run it, same tools:
 
 | | Command line, stdio | Command line, HTTP | App |
 |---|---|---|---|
-| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Advanced -> Experimental -> **Local MCP server** |
+| Start | `starorg-codex mcp [--channel PTU]` | `starorg-codex mcp --http [--port 4100]` | Settings -> Advanced -> **Local MCP server** |
 | Transport | stdio (the client starts the process) | streamable HTTP on `127.0.0.1`; a free port unless `--port` | streamable HTTP on `127.0.0.1`, a free port |
 | Auth | none needed (only the client that started it can talk to it) | bearer token, new at every start unless `STARORG_MCP_TOKEN` gives one | bearer token, new at every start |
 | Stops | when the client closes stdin | Ctrl+C | when switched off, and when the app exits |
@@ -33,7 +33,7 @@ working; read [Fixed token](#a-fixed-token) first. It listens on `127.0.0.1` onl
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
 adds the server and confirms that it connected. It installs nothing. `starorg-codex mcp
---setup-prompt` prints the same text, and Settings -> Advanced -> Experimental -> Local MCP server has it
+--setup-prompt` prints the same text, and Settings -> Advanced -> Local MCP server has it
 under **Prompt for Claude Code**.
 
 ```text

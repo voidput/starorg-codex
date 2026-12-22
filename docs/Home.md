@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex
 tags: [docs]
-updated: 2026-11-29
+updated: 2026-12-21
 ---
 
 # StarOrg Codex
@@ -39,6 +39,25 @@ updated: 2026-11-29
 - [[plans/specs/wikelo-trades|Wikelo trades: what he wants, what he gives, what changed]] ([plain](plans/specs/wikelo-trades.md))
 - [[plans/specs/sc-telemetry-port|Port sc-telemetry and its local bridge into the app]] ([plain](plans/specs/sc-telemetry-port.md))
 - [[plans/specs/telemetry-relay|Telemetry relay: share chosen live data with a team's own relay]] ([plain](plans/specs/telemetry-relay.md))
+- [[plans/specs/telemetry-xeon-port|Live telemetry page: more live info (ship, location, farm, session, long-term stats)]] ([plain](plans/specs/telemetry-xeon-port.md))
+- [[plans/specs/telemetry-display-window|Telemetry display: a second window for the Corsair Xeneon Edge]] ([plain](plans/specs/telemetry-display-window.md))
+- [[plans/specs/telemetry-lan-view|LAN view: Live telemetry on your own phone or tablet (opt-in actions per device)]] ([plain](plans/specs/telemetry-lan-view.md))
+- [[plans/specs/telemetry-interactive-cockpit|Interactive cockpit: stateful controls, panels, layouts, windows and sharing]] ([plain](plans/specs/telemetry-interactive-cockpit.md))
+- [[plans/specs/obs-overlay|Stream overlay: a local-only OBS view of Live telemetry]] ([plain](plans/specs/obs-overlay.md))
+- [[plans/specs/telemetry-refinery-atc|Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks]] ([plain](plans/specs/telemetry-refinery-atc.md))
+- [[plans/specs/first-seen-version|Added in: the game version that added a blueprint or mission]] ([plain](plans/specs/first-seen-version.md))
+- [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))
+- [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
+- [[plans/specs/telemetry-port-discovery|Live telemetry: find the game's port and passphrase (Windows: never sees the game)]] ([plain](plans/specs/telemetry-port-discovery.md))
+- [[plans/specs/settings-tree|Settings tree, Live telemetry quick settings and the bridge's root page]] ([plain](plans/specs/settings-tree.md))
+- [[plans/specs/cockpit-group|Cockpit group in the sidebar]] ([plain](plans/specs/cockpit-group.md))
+- [[plans/specs/mission-rep-toggles|Mission reputation: per-faction title tag and affinity]] ([plain](plans/specs/mission-rep-toggles.md))
+- [[plans/specs/cockpit-ship-model|Cockpit: the current ship in 3D]] ([plain](plans/specs/cockpit-ship-model.md))
+- [[plans/specs/alert-sounds|Alert sounds: per-alert choice, volumes, own files and Game.log event sounds]] ([plain](plans/specs/alert-sounds.md))
+- [[plans/specs/refinery-orders|Refinery orders: your work orders with a countdown, marked READY from Game.log]] ([plain](plans/specs/refinery-orders.md))
+- [[plans/specs/blueprint-plan-materials|Blueprints Plan: summed materials]] ([plain](plans/specs/blueprint-plan-materials.md))
+- [[plans/specs/maker-theme|Ship maker theme: the accent and cockpit frames follow your ship's maker]] ([plain](plans/specs/maker-theme.md))
+- [[plans/specs/apply-on-game-close|Apply when the game closes, and always apply automatically when needed]] ([plain](plans/specs/apply-on-game-close.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)

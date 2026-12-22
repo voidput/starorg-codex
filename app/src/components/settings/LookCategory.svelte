@@ -1,12 +1,12 @@
 <script lang="ts">
-  /** Settings > Look and window: Appearance (theme, accent, palette, interface size, reduce effects) and Window (tray). */
+  /** Settings > Look and window: Appearance (theme, accent, ship maker accent, palette, interface size, reduce effects) and Window (tray). */
   import Check from '@lucide/svelte/icons/check';
   import * as Card from '@/components/ui/card';
   import Segmented from '@/components/common/Segmented.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import WindowCard from '@/components/settings/WindowCard.svelte';
-  import type { Accent, Palette, Theme } from '@/lib/contract/types';
+  import type { Accent, MakerAccent, Palette, Theme } from '@/lib/contract/types';
   import { patchSettings } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { DEFAULT_UI_SCALE, normalizeUiScale, UI_SCALES, uiScaleLabel } from '@/lib/uiscale';
@@ -57,6 +57,16 @@
               onkeydown={(e) => accentKey(e, i)}
             >{#if on}<Check class="size-3.5 text-black" strokeWidth={3} aria-hidden="true" />{/if}</button>
           {/each}
+        </div>
+        <span id="maker-accent-label">Ship maker</span>
+        <div id="set-maker-accent" class="grid justify-items-start gap-1">
+          <Segmented
+            ariaLabel="Ship maker accent"
+            options={[{ id: 'default', label: 'Default' }, { id: 'auto', label: 'Auto: ship maker' }] as { id: MakerAccent; label: string }[]}
+            value={s.appearance.maker_accent ?? 'default'}
+            onchange={(v) => patchSettings((x) => (x.appearance.maker_accent = v))}
+          />
+          <p class="text-muted-foreground text-xs">Auto: while Live telemetry knows your ship, the accent and the cockpit's frames take its maker's HUD colours and borders. Ten makers have one; other ships, on foot and no ship keep the accent above.</p>
         </div>
         <span>Palette</span>
         <div id="set-palette">

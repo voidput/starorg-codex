@@ -5,9 +5,12 @@
 //! - **Inputs**: the inventory request results of the last 5 minutes, the unexpected
 //!   disconnects of the last hour (the session fold's `SessionDropped`: never your own quit or
 //!   a move to the menu) and the backend hub link (`SessionHubDown` / `SessionHubUp`).
-//! - **Left out on purpose**: the `game.debug` terms (ping, packet loss, server frame time,
-//!   server fps). No real frame has carried `game.debug` yet, so they would score guesses. No
-//!   disconnect code or reason text is kept (decision 15), only the time.
+//! - **Debug terms** (package C, `BR health:942`): server fps, ping and packet loss from the
+//!   live frame's `game.debug` ([`ServerNet`]), each only when its value is there; a missing
+//!   value never lowers the score. UNVERIFIED: no real frame has carried `game.debug` yet (it
+//!   needs the game's debug display switch). The server frame time and hitch count are left
+//!   out (unknown meaning). No disconnect code or reason text is kept here (decision 15), only
+//!   the time.
 //! - It describes now; it predicts nothing. `unknown` while you are not on a Persistent
 //!   Universe server and no drop happened in the last hour.
 //!
@@ -30,6 +33,54 @@ pub const RECENT_DROP_MS: i64 = 600_000;
 const INVENTORY_CAP: usize = 600;
 /// Drop times kept.
 const DROPS_CAP: usize = 20;
+/// Server fps under this lowers the score by 15, under [`FPS_BAD`] by 30. UNVERIFIED: no real
+/// frame has carried game.debug.
+pub const FPS_LOW: f64 = 10.0;
+/// UNVERIFIED: no real frame has carried game.debug.
+pub const FPS_BAD: f64 = 5.0;
+/// Ping from this (ms) lowers the score by 8, from [`PING_BAD_MS`] by 15. UNVERIFIED: no real
+/// frame has carried game.debug.
+pub const PING_HIGH_MS: f64 = 200.0;
+/// UNVERIFIED: no real frame has carried game.debug.
+pub const PING_BAD_MS: f64 = 400.0;
+/// Packet loss from this (percent) lowers the score by 8, from [`LOSS_BAD_PCT`] by 15.
+/// UNVERIFIED: no real frame has carried game.debug.
+pub const LOSS_HIGH_PCT: f64 = 2.0;
+/// UNVERIFIED: no real frame has carried game.debug.
+pub const LOSS_BAD_PCT: f64 = 5.0;
+
+/// The live frame's `game.debug` network and server values (sc-telemetry `debug_net`). Each is
+/// `None` when absent; a ping of exactly 0 and an fps of 0 or less are "no value" (proto3
+/// writes an unset float as 0). UNVERIFIED: never seen in a real frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct ServerNet {
+    pub ping_ms: Option<f64>,
+    pub packet_loss_pct: Option<f64>,
+    pub server_fps: Option<f64>,
+}
+
+impl ServerNet {
+    /// `game.debug` of a frame: `None` when the frame has no `game.debug` block; inside one,
+    /// each value by the frame number rule (`frames::num`).
+    pub fn of(frame: &serde_json::Value) -> Option<Self> {
+        let dbg = frame.get("game")?.get("debug")?;
+        if !dbg.is_object() {
+            return None;
+        }
+        let n = |path: &[&str]| crate::frames::num(dbg, path);
+        Some(Self {
+            ping_ms: n(&["network", "ping_ms"]).filter(|v| *v > 0.0),
+            packet_loss_pct: n(&["network", "packet_loss_percent"]).filter(|v| *v >= 0.0),
+            server_fps: n(&["server", "fps"]).filter(|v| *v > 0.0),
+        })
+    }
+
+    /// At least one value is there.
+    pub fn any(&self) -> bool {
+        self.ping_ms.is_some() || self.packet_loss_pct.is_some() || self.server_fps.is_some()
+    }
+}
+
 /// At most this many reasons, each at most [`REASON_MAX`] characters.
 const REASONS: usize = 3;
 const REASON_MAX: usize = 60;
@@ -115,8 +166,9 @@ impl Health {
         i.max(d)
     }
 
-    /// The health at `now_ms`; `on_server`: on a Persistent Universe shard.
-    pub fn view(&self, now_ms: i64, on_server: bool) -> ServerHealth {
+    /// The health at `now_ms`; `on_server`: on a Persistent Universe shard; `net`: the live
+    /// frame's debug values, if any (a missing value never lowers the score).
+    pub fn view(&self, now_ms: i64, on_server: bool, net: Option<&ServerNet>) -> ServerHealth {
         let inv: Vec<bool> = self
             .inventory
             .iter()
@@ -157,6 +209,20 @@ impl Health {
                 "{n} dropped connection{} in the last hour",
                 if n == 1 { "" } else { "s" }
             ));
+        }
+        // The game.debug terms below are UNVERIFIED: no real frame has carried game.debug.
+        let net = net.copied().unwrap_or_default();
+        if let Some(fps) = net.server_fps.filter(|f| *f < FPS_LOW) {
+            score -= if fps < FPS_BAD { 30.0 } else { 15.0 };
+            reasons.push(format!("server at {fps:.0} fps"));
+        }
+        if let Some(ping) = net.ping_ms.filter(|p| *p >= PING_HIGH_MS) {
+            score -= if ping >= PING_BAD_MS { 15.0 } else { 8.0 };
+            reasons.push(format!("ping {ping:.0} ms"));
+        }
+        if let Some(loss) = net.packet_loss_pct.filter(|l| *l >= LOSS_HIGH_PCT) {
+            score -= if loss >= LOSS_BAD_PCT { 15.0 } else { 8.0 };
+            reasons.push(format!("packet loss {}", pct_text(loss)));
         }
         let score = score.max(0.0);
         let level = if !on_server && drops.is_empty() {

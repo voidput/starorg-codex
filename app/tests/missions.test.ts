@@ -4,10 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { auec, cooldownLine, dayOf, missionStats, netPath, objectivesText, relText, signed, waitText, HEALTH_VIEW, PAYOUT_RULE, RESULT_VIEW } from '../src/lib/missions.ts';
+import { auec, cooldownLine, dayOf, farmRowState, farmSessionText, missionStats, netPath, objectivesText, quietHidden, readyStage, relText, signed, typicalText, waitText, windowBar, HEALTH_VIEW, PAYOUT_RULE, QUIET_TEXT, RESULT_VIEW, STAGE_VIEW } from '../src/lib/missions.ts';
 import { sectionPlan } from '../src/lib/telemetry.ts';
 import { createTelemetryMock, demoRuns, MISSIONS_DEMO_STATES, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
-import type { MissionRun, MissionsView, TelemetryEvent, TelemetryStint } from '../src/lib/contract/telemetry.ts';
+import type { FarmRow, MissionCooldowns, MissionRun, MissionsView, TelemetryEvent, TelemetryStint } from '../src/lib/contract/telemetry.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const NOW = Date.UTC(2026, 10, 20, 12, 0, 0);
@@ -161,7 +161,7 @@ test('the missions section is a card only with Game.log events and Missions on',
 });
 
 const ptu = { install: 'inst-7f3a', channel: 'PTU' };
-const settings = (missions: boolean) => ({ enabled: true, port: 50051, triggers: false, record: false, gamelog: true, people: false, sessions: false, missions });
+const settings = (missions: boolean) => ({ enabled: true, port: 2942, triggers: false, record: false, gamelog: true, people: false, sessions: false, missions });
 
 async function demo(extra: Partial<TelemetryMockData>) {
   const frameEv = samples.telemetry_event_frame as TelemetryEvent;
@@ -183,13 +183,13 @@ test('the browser mock moves the missions to now and shows each demo state', asy
   const before = Date.now();
   const h = await demo({ missionsNow: true });
   const v = (await h.telemetry_missions({})) as MissionsView;
-  const latest = Math.max(...v.active.map((a) => a.accepted_ms ?? 0), ...v.recent.map((r) => r.ended_ms ?? 0));
+  const latest = Math.max(...v.active.map((a) => a.accepted_ms ?? 0), ...v.recent.map((r) => r.ended_ms ?? 0), ...v.summary.timeline.map((e) => e.t_ms ?? 0));
   assert.ok(latest >= before - 61_000 && latest <= Date.now(), 'the latest time a minute ago');
   const c = await h.telemetry_mission_cooldowns({});
   assert.ok(c && c.items.every((x) => x.last_end_ms > before - 3600_000), 'cooldowns moved too');
   assert.equal(v.history_rev, (await h.telemetry_mission_history({})).revision);
 
-  assert.deepEqual(MISSIONS_DEMO_STATES, ['empty', 'busy', 'bad']);
+  assert.deepEqual(MISSIONS_DEMO_STATES, ['empty', 'busy', 'bad', 'quiet', 'arena']);
   const empty = (await (await demo({ missionsDemo: 'empty' })).telemetry_missions({})) as MissionsView;
   assert.deepEqual([empty.active.length, empty.recent.length, empty.wallet.net], [0, 0, null]);
   const bad = (await (await demo({ missionsDemo: 'bad' })).telemetry_missions({})) as MissionsView;
@@ -229,4 +229,97 @@ test('the mock history keeps no toast title, the live view does', async () => {
   assert.ok(v.recent.some((r) => r.title !== null), 'in memory: the toast title');
   const hist = await h.telemetry_mission_history({});
   assert.ok(hist.items.length > 0 && hist.items.every((r) => r.title === null), 'never in the history');
+});
+
+// ---- package B: farm, stages, quiet ------------------------------------------------------
+
+test('readyStage has the Rust ready_stage vectors', () => {
+  // The same vectors as cooldowns/tests.rs `ready_stage_goes_maybe_at_the_earliest_and_up_at_the_latest`.
+  const B = Date.UTC(2026, 0, 1, 10);
+  const MIN = 60_000;
+  const [e, l] = [B + 12 * MIN, B + 18 * MIN];
+  assert.equal(readyStage(e, l, e - 1), null, 'before');
+  assert.equal(readyStage(e, l, e), 'maybe', 'at earliest');
+  assert.equal(readyStage(e, l, l - 1), 'maybe');
+  assert.equal(readyStage(e, l, l), 'up', 'at latest');
+  assert.equal(readyStage(e, null, l + 3_600_000), 'maybe', 'no latest: never up');
+  assert.equal(readyStage(null, l, l), null, 'no earliest: no stage');
+  assert.equal(readyStage(null, null, l), null);
+  // Never "available" from the earliest time alone.
+  assert.doesNotMatch(STAGE_VIEW.maybe.label + STAGE_VIEW.maybe.hint, /available/i);
+  assert.equal(STAGE_VIEW.maybe.label, 'May be up');
+  assert.equal(cooldownLine({ basis: 'gamedata', earliest_ms: e, latest_ms: l }, e + 1).stage, 'maybe');
+  assert.equal(cooldownLine({ basis: 'gamedata', earliest_ms: e, latest_ms: l }, l).stage, 'up');
+});
+
+test('the window bar runs from the last end to the latest time with a tick at the earliest', () => {
+  const end = Date.UTC(2026, 0, 1, 14, 0);
+  const MIN = 60_000;
+  const b = windowBar(end, end + 5 * MIN, end + 20 * MIN, end + 10 * MIN, 'UTC')!;
+  assert.equal(b.tick, 0.25);
+  assert.equal(b.now, 0.5);
+  assert.equal(b.text, 'back between 14:05 and 14:20');
+  // Clamped, and without a latest time the bar ends at the earliest (no tick).
+  const n = windowBar(end, end + 5 * MIN, null, end + 60 * MIN, 'UTC')!;
+  assert.deepEqual([n.now, n.tick], [1, null]);
+  assert.match(n.text, /about 14:05 \(an estimate\)/);
+  assert.equal(windowBar(end, null, null, end, 'UTC'), null, 'nothing to draw');
+  assert.equal(windowBar(end, end, null, end, 'UTC'), null, 'no span');
+});
+
+test('the farm session says when its total includes estimates or is partial', () => {
+  const start = Date.UTC(2026, 0, 1, 13, 30);
+  const t = farmSessionText({ start_ms: start, runs: 3, earned: 37_500, partial: false, estimated: true, rate_h: 62_000 }, 'UTC');
+  assert.equal(t.runs, '3 runs since 13:30');
+  assert.equal(t.earned, 'Earned about 37,500 aUEC (includes estimates)');
+  assert.equal(t.rate, 'about 62,000 aUEC per hour');
+  assert.equal(t.notes.length, 1);
+  assert.match(t.notes[0]!, /typical payout/);
+  const p = farmSessionText({ start_ms: start, runs: 1, earned: null, partial: true, estimated: false, rate_h: null }, 'UTC');
+  assert.deepEqual([p.runs, p.earned, p.rate], ['1 run since 13:30', 'Earned: not known yet', null]);
+  assert.match(p.notes[0]!, /^Partial/);
+  assert.equal(typicalText({ typical_auec: 12_500, typical_samples: 2 }), 'typical 12,500 aUEC, from 2 payouts seen this session');
+  assert.equal(typicalText({ typical_auec: null, typical_samples: 0 }), null);
+});
+
+test('a farm row is running, or cooling with a stage and a window', () => {
+  const end = Date.UTC(2026, 0, 1, 14, 0);
+  const MIN = 60_000;
+  const row: FarmRow = { key: 'k', contract: 'C', title: 'T', runs: 2, typical_auec: null, typical_samples: 0, running_since_ms: null, last_end_ms: end, earliest_ms: end + 5 * MIN, latest_ms: end + 20 * MIN, last_runs: [] };
+  const cooling = farmRowState(row, end + MIN, 'UTC');
+  assert.deepEqual([cooling.running, cooling.stage], [false, null]);
+  assert.match(cooling.text, /maybe in 4 min \(estimate\)/);
+  assert.equal(farmRowState(row, end + 6 * MIN, 'UTC').stage, 'maybe');
+  assert.equal(farmRowState(row, end + 20 * MIN, 'UTC').text, 'Back on the board');
+  const running = farmRowState({ ...row, running_since_ms: end + 30 * MIN }, end + 31 * MIN, 'UTC');
+  assert.deepEqual([running.running, running.stage, running.bar, running.text], [true, null, null, 'Running since 14:30']);
+});
+
+test('quiet hides the farm and timers until Show them, for this visit only', () => {
+  assert.equal(quietHidden({ quiet: false }, null, 5), false);
+  assert.equal(quietHidden(null, null, 5), false);
+  assert.equal(quietHidden({ quiet: true }, null, 5), true);
+  assert.equal(quietHidden({ quiet: true }, 5, 5), false, 'shown on this visit');
+  assert.equal(quietHidden({ quiet: true }, 5, 9), true, 'a new visit hides again');
+  assert.match(QUIET_TEXT, /Earlier timers are hidden/);
+});
+
+test('the mock serves the samples farm moved to now, and a quiet state', async () => {
+  const before = Date.now();
+  const h = await demo({ missionsNow: true });
+  const c = (await h.telemetry_mission_cooldowns({})) as MissionCooldowns;
+  const names = c.farm.rows.map((r) => [r.contract, r.runs, r.running_since_ms !== null]);
+  assert.deepEqual(names, [['Mock_Courier_Run', 3, true], ['Mock_Delivery_Easy', 2, false]]);
+  assert.ok(c.farm.session && c.farm.session.estimated && c.farm.session.rate_h !== null);
+  assert.ok(c.farm.session.start_ms > before - 2 * 3600_000, 'moved to now');
+  assert.ok(c.farm.rows.every((r) => r.last_runs.every((x) => x.ended_ms > before - 2 * 3600_000)));
+  assert.equal(c.farm.quiet, false);
+  const quiet = await demo({ missionsDemo: 'quiet' });
+  const q = (await quiet.telemetry_mission_cooldowns({})) as MissionCooldowns;
+  assert.equal(q.farm.quiet, true);
+  assert.equal(((await quiet.telemetry_missions({})) as MissionsView).session.visit_touched, 0);
+  // A Clear of the history empties the farm too.
+  await h.telemetry_mission_history_clear({});
+  const cleared = (await h.telemetry_mission_cooldowns({})) as MissionCooldowns;
+  assert.deepEqual([cleared.farm.rows.length, cleared.farm.session], [0, null]);
 });

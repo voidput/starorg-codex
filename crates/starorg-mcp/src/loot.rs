@@ -73,6 +73,9 @@ pub const PATH_SEP: &str = " › ";
 pub enum LootDataState {
     Ready,
     Missing,
+    /// Cached, but this version of the app cannot use it (another version read it, say:
+    /// `Store::refused`); reading the game data again fixes it.
+    Outdated,
 }
 
 /// Which list: loot areas, or items that drop in one.
@@ -1071,6 +1074,21 @@ fn cmp_path(a: &[String], b: &[String]) -> std::cmp::Ordering {
         }
     }
     a.len().cmp(&b.len())
+}
+
+/// `missing` turned "needs reading again" (the files are there but refused here).
+pub fn outdated_list(view: LootView) -> LootList {
+    LootList {
+        state: LootDataState::Outdated,
+        ..missing_list(view)
+    }
+}
+
+pub fn outdated_detail(view: LootView) -> LootDetail {
+    LootDetail {
+        state: LootDataState::Outdated,
+        ..missing_detail(view)
+    }
 }
 
 /// The lists while the loot data is not there.

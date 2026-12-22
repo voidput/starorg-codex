@@ -155,7 +155,7 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
         key ??= `name:${norm}`;
         let i = byKey.get(key);
         if (i === undefined) {
-          rows.push({ key, name: b.name, record: null, kind: 'other', type_label: null, class: null, manufacturer: null, manufacturer_name: null, size: null, grade: null, channels: [], candidates: [], owners: [], maybe: [], earn: [], earn_read: [] });
+          rows.push({ key, name: b.name, record: null, kind: 'other', type_label: null, class: null, manufacturer: null, manufacturer_name: null, size: null, grade: null, channels: [], candidates: [], owners: [], maybe: [], earn: [], earn_read: [], added: null });
           byKey.set(key, (i = rows.length - 1));
         }
         for (const c of candidates) if (!rows[i]!.candidates.includes(c)) rows[i]!.candidates.push(c);
@@ -185,7 +185,7 @@ export function mockFinder(sample: T.BlueprintFinder, chans: FinderChan[], chara
   const outChars = [...chars.values()].sort(
     (a, b) => Number(a.id === UNATTRIBUTED) - Number(b.id === UNATTRIBUTED) || byte(a.name.toLowerCase(), b.name.toLowerCase()) || byte(a.id, b.id),
   );
-  return { channels: outChans, characters: outChars, rows, missions };
+  return { channels: outChans, characters: outChars, rows, missions, added_refreshing: false };
 }
 
 const nullFirst = (a: string | null, b: string | null) => (a === null ? (b === null ? 0 : -1) : b === null ? 1 : byte(a, b));
@@ -207,7 +207,11 @@ function missionOrder(a: T.BlueprintMission, b: T.BlueprintMission): number {
     lists(a.systems, b.systems) ||
     lists(a.kinds, b.kinds) ||
     nullFirst(a.requires, b.requires) ||
-    a.contracts - b.contracts
+    a.contracts - b.contracts ||
+    lists(
+      a.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}\u0000${r.affinity ? 1 : 0}`),
+      b.rep_changes.map((r) => `${r.faction}\u0000${r.name}\u0000${r.amount}\u0000${r.affinity ? 1 : 0}`),
+    )
   );
 }
 
@@ -227,4 +231,23 @@ function missionTable(from: T.BlueprintMission[], rows: T.BlueprintRow[]): T.Blu
   const at = new Map(list.map((m, i) => [JSON.stringify(m), i]));
   for (const r of rows) r.earn = [...r.earn].sort((a, b) => earnOrder(a, b, from)).map((e) => ({ ...e, mission: at.get(JSON.stringify(from[e.mission])) ?? e.mission }));
   return structuredClone(list);
+}
+
+/**
+ * TS mock of `blueprint_materials` once `channel`'s game data was read (Rust
+ * `mock_finder::materials`): the recipes come from the LIVE sample, but only for a key in
+ * `channel`'s own catalogue (a blueprint of another channel has none), with that channel's
+ * build. The Rust mock makes a recipe from the item alone, so a blueprint in both channels has
+ * the same one; one only in another channel than LIVE has no recipe here (the sample lacks it).
+ */
+export function mockMaterials(finder: T.BlueprintFinder, live: T.BlueprintMaterials, channel: string, keys: string[]): T.BlueprintMaterials {
+  const cat = catalog(finder, channel);
+  if (!cat) return { state: 'missing', build: null, blueprints: [] };
+  const inCat = new Set(cat.map((r) => r.key));
+  const by = new Map(live.blueprints.map((b) => [b.key, b.need]));
+  return {
+    ...live,
+    build: `${channel} mock`,
+    blueprints: keys.map((key) => ({ key, need: inCat.has(key) ? structuredClone(by.get(key) ?? null) : null })),
+  };
 }

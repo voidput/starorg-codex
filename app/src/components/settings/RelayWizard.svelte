@@ -32,6 +32,7 @@
     WIZARD_STEPS,
     STEP_TITLE,
     closeText,
+    doorChecking,
     doorKept,
     entryLabel,
     finishLabel,
@@ -122,6 +123,7 @@
   const waiting = $derived(relay.signingIn || !!st?.sign_in.in_progress);
   const otherRelay = $derived(!!st && !st.sign_in.signed_in && !!st.sign_in.token_relay && st.sign_in.token_relay !== st.origin);
   const kept = $derived(st ? doorKept(st, draft) : false);
+  const checkingDoor = $derived(st ? doorChecking(st, draft) : false);
   const link = $derived(linkCheck ? joinModel(linkCheck.check) : null);
   const status = $derived(st ? statusSentence(st) : null);
 
@@ -376,7 +378,7 @@
               <label for="{uid}-password" class="font-medium">Room password</label>
               <Input id="{uid}-password" type="password" class="h-8 max-w-72 text-[12px]" autocomplete="off" bind:value={draft.password} aria-describedby="{uid}-password-hint" />
               <span id="{uid}-password-hint" class="text-muted-foreground">
-                {#if kept && st.door === 'password'}A password for this room is kept in your system keyring. Type a new one only to replace it.{:else}Kept in your system keyring, never in the settings file.{/if}
+                {#if kept && st.door === 'password'}A password for this room is kept in your system keyring. Type a new one only to replace it.{:else if checkingDoor}Checking your system keyring for a password or invite kept for this room. Type one only to replace it.{:else}Kept in your system keyring, never in the settings file.{/if}
               </span>
             </div>
           {/if}

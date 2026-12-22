@@ -190,6 +190,11 @@
         "contractResults": {"_Type_": "ContractResults", "contractResults": [
           {"_Type_": "ContractResult_LegacyReputation", "missionResults": [true, false, false, false, false],
            "contractResultReputationAmounts": {"_Type_": "SReputationAmountParams", "factionReputation": "file://./../../../libs/foundry/records/factions/factionreputation_test.json",
+             "reputationScope": "file://./../../../libs/foundry/records/reputation/scopes/reputationscope_test.json",
+             "reward": "file://./../../../libs/foundry/records/reputation/rewards/reputationrewardamount_positive_150.json"}},
+          {"_Type_": "ContractResult_LegacyReputation", "missionResults": [true, false, false, false, false],
+           "contractResultReputationAmounts": {"_Type_": "SReputationAmountParams", "factionReputation": "file://./../../../libs/foundry/records/factions/factionreputation_test.json",
+             "reputationScope": "file://./../../../libs/foundry/records/reputation/scopes/ReputationScope_Affinity.json",
              "reward": "file://./../../../libs/foundry/records/reputation/rewards/reputationrewardamount_positive_150.json"}},
           {"_Type_": "ContractResult_LegacyReputation", "missionResults": [false, true, false, false, false],
            "contractResultReputationAmounts": {"_Type_": "SReputationAmountParams", "reward": "file://./../../../libs/foundry/records/reputation/rewards/reputationrewardamount_negative_1000.json"}},

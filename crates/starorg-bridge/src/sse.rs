@@ -25,6 +25,11 @@ impl SseEvent {
         Self(format!(": {text}\n\n").into_bytes().into())
     }
 
+    /// A `retry:` line: how long a browser waits before it reconnects on its own (ms).
+    pub fn retry(ms: u32) -> Self {
+        Self(format!("retry: {ms}\n\n").into_bytes().into())
+    }
+
     fn build(event: Option<&str>, data: &str) -> Self {
         let mut out = String::new();
         if let Some(name) = event {

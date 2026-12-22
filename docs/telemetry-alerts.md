@@ -1,7 +1,7 @@
 ---
 title: Live telemetry alerts
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Live telemetry alerts
@@ -30,7 +30,8 @@ The game-context tracker the Live screen shows sits beside it in
 ## How a rule fires
 
 - `threshold` (`path op value`, with `rearm` hysteresis), `transition` (a value enters a set,
-  e.g. an annunciator going `MAJOR_*`), `edge` (a boolean flips), `composite` (`all`, `any`,
+  e.g. an annunciator going `MAJOR_*`; with `from`, only when the last value outside the set
+  is one of `from`), `edge` (a boolean flips), `composite` (`all`, `any`,
   `not` of conditions) and `event` (an event of a kind whose typed fields equal `match`).
 - Never spam: the first frame, the first 1.5 s after a vehicle appears or changes, the first
   frame after a gap of more than 3 s, stepping into a rule's scope and a guard (`when`) turning
@@ -52,7 +53,7 @@ The game-context tracker the Live screen shows sits beside it in
 
 ## Changing a rule
 
-Settings -> Advanced -> Experimental -> Live telemetry -> Notifications lists every rule. Per rule the user
+Settings -> Live telemetry -> Alerts and sounds lists every rule. Per rule the user
 can turn it off, change its cooldown and, for a threshold rule, its threshold (the re-arm point
 moves with it). The changes are saved in `config.toml`
 (`[experimental.telemetry_alerts.<id>]`: `enabled`, `cooldown_s`, `value`, `rearm`); a saved
@@ -61,7 +62,7 @@ user's own.
 
 ## Default rules
 
-46 rules: 36 on frames, 10 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
+49 rules: 37 on frames, 12 on events. Generated from `crates/starorg-telemetry/data/alerts.default.json`.
 Verified "no": the rule's data source has not been seen changing in a recording, so the trigger
 is a reasonable guess, not observed behaviour.
 
@@ -78,6 +79,7 @@ is a reasonable guess, not observed behaviour.
 | `hull_half` | `vehicle.state.health` ≤ 0.5 (re-arms at 0.6) | warn | vehicle | 30 s | on | no |
 | `hull_critical` | `vehicle.state.health` ≤ 0.25 (re-arms at 0.35); silences hull_half | critical | vehicle | 30 s | on | no |
 | `missile_warning` | `vehicle.state.annunciators.misl` enters MAJOR_ON, MAJOR_FLASHING | critical | vehicle | 5 s | on | yes |
+| `missile_lock` | `vehicle.state.annunciators.misl` enters MINOR_ON, MINOR_FLASHING from NOMINAL, OFF | warn | vehicle | 10 s | on | no |
 | `hit_warning` | `vehicle.state.annunciators.hit` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 15 s | on | yes |
 | `proximity_warning` | `vehicle.state.annunciators.prox` enters MAJOR_ON, MAJOR_FLASHING | warn | vehicle | 10 s | on | yes |
 | `oxygen_low` | `$oxygen` ≤ 0.25 (re-arms at 0.35) | critical | any | 30 s | on | no |
@@ -113,9 +115,16 @@ is a reasonable guess, not observed behaviour.
 | `you_died` | event `actor_dead` | critical | any | 30 s | on | no |
 | `you_down` | event `actor_downed` | critical | any | 30 s | on | no |
 | `corpse` | event `corpse_items` | info | any | 30 s | off | yes |
+| `contract_ready` | event `contract_ready` | info | any | 0 s | on | no |
+| `refinery_done` | event `refinery_done` | info | any | 0 s | on | no |
 
 Notes on the table:
 
+- `missile_lock` is unverified. In 20 local recordings `misl` only ever went NOMINAL ->
+  MAJOR_ON / MAJOR_FLASHING; MINOR was never observed, so "MINOR = being locked" is a guess. It
+  fires only when `misl` reaches MINOR from NOMINAL or OFF (the last value outside the MINOR
+  set): easing off MAJOR to MINOR is not a new lock. The game exposes no missile type, size,
+  tracking, count or shooter.
 - `server_fps_low`, `ping_high` and `packet_loss` read the `game.debug` block, which only a
   debug display setting fills. No real frame has carried it yet: unverified, silent without it.
 - `you_died` and `you_down` need the frames' own game events (`GAME_EVENT_TYPE_ACTOR_DEAD`,
@@ -125,6 +134,24 @@ Notes on the table:
   left or exiting an armistice zone), `qt_arrived` the arrival's `own` field (your ship) and
   `corpse` the item count. `corpse` is off by default: a corpse's item list is not a death
   signal (a kill nearby streams the victim's list too).
+- `contract_ready` is codex's own (not in sc-telemetry): the Game.log reader checks the farm
+  every 2 s ([missions](telemetry-missions.md)) and reports each farmed contract's cooldown
+  once when it is certainly back: past its latest time ("Contract is back: ..."), or past its
+  earliest when no latest is known ("Contract may be back (estimate): ..."). The first check
+  after the reader starts only takes note, and so does the first after a long Game.log or the
+  older logs have been read in, after a new Game.log and after new cooldown timers (so a
+  cooldown that ended long ago never fires); nothing fires while the farm is quiet. The
+  name is game data's title or the contract's debug name, never the toast's title.
+- `refinery_done` is codex's own too: the HUD notice `A Refinery Work Order has been Completed
+  at <station>` (seen in a real log) becomes a `refinery_done` event with `count` and
+  `station`; the toast is the event's text ("Refinery work order ready at <station>"). The
+  counted plural (`<n> Refinery Work Orders have been Completed at ...`) is read too but is
+  UNVERIFIED: a guess from the wording, never seen in a log. The notice names the station,
+  never the order, and the game often writes it only at login; an old one read at start is
+  past the 30 s event age and fires nothing. Cooldown 0: orders ready at several stations
+  arrive in the same second at login and each gets its toast (the game writes one
+  `Added notification` line per notice; its repeats are other lines, not read). Spec:
+  [telemetry-refinery-atc](plans/specs/telemetry-refinery-atc.md).
 
 ## Kept different from sc-telemetry on purpose
 

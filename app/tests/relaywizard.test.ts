@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   WIZARD_STEPS,
   closeText,
+  doorChecking,
   doorKept,
   entryLabel,
   finishLabel,
@@ -18,6 +19,7 @@ import {
   nextStep,
   prevStep,
   reviewRows,
+  KEYRING_CHECKING,
   sendingGroups,
   stepDone,
   stepLabel,
@@ -95,8 +97,27 @@ test('room: a password, or a kept password or invite for this relay and room', (
   assert.match(missingFor('room', invite, { ...d, room: 'bravo' })!, /password/);
 });
 
+test('room: while the keyring is being read for another caller, neither "kept" nor "enter the password"', () => {
+  const base: RelayStatus = { ...off, origin: 'https://relay.example.org', host: 'relay.example.org', settings: { ...off.settings, address: 'https://relay.example.org', room: 'alpha' } };
+  const checking: RelayStatus = { ...base, door: null, sign_in: { ...base.sign_in, checking: true } };
+  const d = { ...initialDraft(checking) };
+  assert.equal(doorChecking(checking, d), true);
+  const m = missingFor('room', checking, d)!;
+  assert.match(m, /Checking/);
+  assert.doesNotMatch(m, /Enter the room password/);
+  // A password typed: Next is allowed as always.
+  assert.equal(missingFor('room', checking, { ...d, password: 'synthetic-pass' }), null);
+  // Another room typed: nothing kept can belong to it, so the password is asked for.
+  assert.equal(doorChecking(checking, { ...d, room: 'bravo' }), false);
+  assert.match(missingFor('room', checking, { ...d, room: 'bravo' })!, /Enter the room password/);
+  // The check is over: as before.
+  assert.equal(doorChecking(base, d), false);
+  assert.match(missingFor('room', base, d)!, /Enter the room password/);
+});
+
 test('sign-in: waiting gates Next; the step is skipped forward when signed in, never backward', () => {
   assert.match(missingFor('sign_in', { ...sharing, sign_in: { ...sharing.sign_in, signed_in: false, in_progress: true } }, initialDraft(sharing))!, /browser/);
+  assert.match(missingFor('sign_in', { ...sharing, sign_in: { ...sharing.sign_in, signed_in: false, checking: true } }, initialDraft(sharing))!, /unlock prompt/);
   assert.equal(missingFor('sign_in', sharing, initialDraft(sharing)), null);
   assert.equal(nextStep('room', off), 'sign_in');
   assert.equal(nextStep('room', sharing), 'groups');
@@ -132,6 +153,18 @@ test('done marks come from what is saved; the review never says sharing is on be
   assert.equal(finishLabel(true), 'Keep sharing on');
   assert.match(closeText(false), /was not turned on/);
   assert.match(closeText(true), /stays on/);
+});
+
+test('the review never says "not signed in" or "no password" while the keyring is being read', () => {
+  const checking = { ...off, door: null, sign_in: { ...off.sign_in, signed_in: false, checking: true } };
+  const rows = reviewRows(checking);
+  assert.equal(rows.find((r) => r.label === 'Signed in as')!.value, KEYRING_CHECKING);
+  assert.equal(rows.find((r) => r.label === 'Entry')!.value, KEYRING_CHECKING);
+  assert.ok(!rows.some((r) => r.value === 'Not signed in' || r.value === 'No password or invite'));
+  // Known before: shown as known.
+  const known = reviewRows({ ...checking, door: 'password', sign_in: { ...checking.sign_in, signed_in: true, name: 'Test Pilot' } });
+  assert.equal(known.find((r) => r.label === 'Signed in as')!.value, 'Test Pilot');
+  assert.match(known.find((r) => r.label === 'Entry')!.value, /Room password/);
 });
 
 test('entry button words, join link detection and the mock switch', () => {

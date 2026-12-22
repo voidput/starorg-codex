@@ -1,6 +1,6 @@
 //! Settings > Storage and help in the real backend: sizes per area (`starorg_core::storage`), the
-//! cache folder's cap, "Clear asset cache", and the start-up housekeeping (leftover
-//! extraction folders, the cap).
+//! cache folder's cap, "Clear asset cache", "Clean up old game data caches", and the start-up
+//! housekeeping (leftover extraction folders, the cap).
 //!
 //! Measuring walks every folder, so the sizes are kept for the session ([`Sizes`]) and
 //! measured again only after something may have changed them: a job ended (apply, read,
@@ -16,11 +16,26 @@ use starorg_core::assetcache::{self, AssetCache, Usage};
 use starorg_core::config::Config;
 use starorg_core::source::local::{WORK_STALE, sweep_work};
 use starorg_core::storage;
+use starorg_mcp::store::{Keep, OldCache, Sweep, old_caches, remove_confirmed};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+
+fn row(o: OldCache) -> OldCacheRow {
+    OldCacheRow {
+        channel: o.channel,
+        folder: o.folder,
+        why: o.why.to_string(),
+        bytes: o.bytes,
+    }
+}
+
+/// "12.3 MB" for Activity.
+fn mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
 
 /// Sizes measured by another program (not this app) show after at most this long.
 pub const SIZES_TTL: Duration = Duration::from_secs(5 * 60);
@@ -143,13 +158,98 @@ impl RealBackend {
         let assets = assetcache::resolve(self.dirs(), &cfg, None);
         let r = self.storage_report(&assets);
         let inside = assets.root().starts_with(&self.dirs().cache);
-        StorageStatus::build(
+        let mut s = StorageStatus::build(
             &r,
             storage::configured_cap(&cfg),
             assets.max_bytes(),
             inside,
             self.asset_cache_busy(),
-        )
+        );
+        let o = starorg_core::appdirs::cache_override();
+        s.cache_overridden = o.used() == Some(self.dirs().cache.as_path());
+        s.cache_note = o.warning();
+        s
+    }
+
+    /// The dataset cache (`<cache>/mcp`) and what stays there: the current build folder of
+    /// every channel of every install found (the cache is shared by all of them).
+    fn dataset_cache_keep(&self) -> (PathBuf, Keep) {
+        let cache = self.dirs().cache.join("mcp");
+        let channels: Vec<_> = self
+            .installs()
+            .iter()
+            .flat_map(|f| starorg_mcp::channels_of(&f.install, self.dirs()))
+            .collect();
+        let keep = Keep::of(&cache, &channels);
+        (cache, keep)
+    }
+
+    pub(super) fn storage_old_cache_list(&self) -> OldCaches {
+        let (cache, keep) = self.dataset_cache_keep();
+        let rows: Vec<OldCacheRow> = old_caches(&cache, &keep, Sweep::Now, None)
+            .into_iter()
+            .map(row)
+            .collect();
+        OldCaches {
+            bytes: rows.iter().map(|r| r.bytes).sum(),
+            rows,
+            installs_known: keep.installs_known,
+        }
+    }
+
+    /// Removes only the folders in `req` (what the user saw and confirmed) that a fresh plan
+    /// still finds old: the list may be minutes old.
+    pub(super) fn storage_clean_old(&self, req: &CleanOldCachesRequest) -> OldCachesCleaned {
+        let (cache, keep) = self.dataset_cache_keep();
+        let confirmed: Vec<(String, String)> = req
+            .folders
+            .iter()
+            .map(|f| (f.channel.clone(), f.folder.clone()))
+            .collect();
+        let c = remove_confirmed(&cache, &keep, &confirmed);
+        self.sizes_changed();
+        let bytes: u64 = c.removed.iter().map(|o| o.bytes).sum();
+        let mut msg = if c.removed.is_empty() {
+            "Clean up old game data caches: nothing to remove".to_string()
+        } else {
+            format!(
+                "Clean up old game data caches: removed {} folder(s), {}: {}",
+                c.removed.len(),
+                mb(bytes),
+                c.removed
+                    .iter()
+                    .map(|o| format!("{} {} ({})", o.channel, o.folder, o.why))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        };
+        if !c.skipped.is_empty() {
+            msg.push_str(&format!(
+                "; {} in use by another program stay for now",
+                c.skipped.len()
+            ));
+        }
+        if !c.unconfirmed.is_empty() {
+            msg.push_str(&format!(
+                "; {} that became old after the list was shown stay until the next clean-up",
+                c.unconfirmed.len()
+            ));
+        }
+        if !c.not_old.is_empty() {
+            msg.push_str(&format!(
+                "; {} used since the list was shown stay",
+                c.not_old.len()
+            ));
+        }
+        self.log(LogLevel::Info, None, None, &msg);
+        OldCachesCleaned {
+            removed: c.removed.len() as u32,
+            bytes,
+            skipped: c.skipped.len() as u32,
+            unconfirmed: c.unconfirmed.len() as u32,
+            not_old: c.not_old.len() as u32,
+            storage: self.storage_view(),
+        }
     }
 
     pub(super) fn storage_clear_asset_cache(&self) -> CmdResult<StorageStatus> {
@@ -163,6 +263,10 @@ impl RealBackend {
     /// At start (off the UI thread): remove `work/starorg-extract-*` leftovers older than
     /// an hour that no running load holds, then bring the cache folder under its cap.
     pub fn storage_housekeeping(&self) {
+        // A cache folder set by STARORG_CACHE_DIR but not used says so (never silently).
+        if let Some(w) = starorg_core::appdirs::cache_override().warning() {
+            self.log(LogLevel::Warn, None, None, &w);
+        }
         let gone = sweep_work(&self.dirs().cache.join("work"), WORK_STALE);
         if !gone.is_empty() {
             self.log(

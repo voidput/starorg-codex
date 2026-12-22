@@ -67,8 +67,19 @@ jobs:
         run: |
           cargo clippy --all-targets --locked --features relay -- -D warnings
           cargo test --locked --features relay --lib relay
-      # Microsoft Store flavour (docs/windows.md): no release check, no updater, "Updates come
-      # from the Microsoft Store". Built by release.yml's store job for the .msix.
+      # LAN view (app/src-tauri/src/lan.rs, docs/plans/specs/telemetry-lan-view.md): not in any
+      # shipped build yet (the `lan` feature is not in `default`). This keeps the build that turns
+      # it on clean and its tests green.
+      - name: LAN view feature
+        if: hashFiles('app/src-tauri/Cargo.toml') != ''
+        working-directory: app/src-tauri
+        run: |
+          cargo clippy --all-targets --locked --features lan -- -D warnings
+          cargo test --locked --features lan --lib lan
+      # Microsoft Store flavour (docs/windows.md): never asks GitHub, no updater; with "Check for
+      # updates" on it asks the Microsoft Store through Windows. On windows-latest this compiles
+      # and lints the cfg(all(windows, feature = "store")) Store query (src/update/store_probe.rs).
+      # Built by release.yml's store job for the .msix.
       - name: Store flavour
         if: hashFiles('app/src-tauri/Cargo.toml') != ''
         working-directory: app/src-tauri
@@ -80,7 +91,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check
           arguments: --workspace
@@ -96,10 +107,10 @@ jobs:
       # Without the `online` feature (`mcp --online`) the CLI holds no HTTP client and no GUI
       # library; with it (the default, release builds) the only client is ureq, the one
       # starorg-net uses for the app, and still no GUI library. The CLI and the MCP server (its
-      # HTTP transport included) never carry the app's telemetry, relay or bridge code.
+      # HTTP transport included) never carry the app's telemetry, relay, bridge or LAN view code.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-telemetry|tungstenite|tokio-tungstenite) '
           for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
             # shellcheck disable=SC2086 # the spec is a package plus its flags
             tree=$(cargo tree -p $spec --locked -e normal --prefix none)
@@ -135,11 +146,12 @@ jobs:
           cargo check --release --locked -p starorg-cli --target x86_64-unknown-linux-musl
       # The test hooks (hidden CLI flags, STARORG_TEST_ALLOW_ELEVATED) come in only through
       # dev-dependencies; a release build of the CLI or the app must never carry them.
+      # The same for starorg-lan's `test-loopback` (a LAN view server on 127.0.0.1, tests only).
       - name: No test hooks in release builds
         run: |
           for p in starorg-cli starorg-codex-app; do
-            if cargo tree -p "$p" --locked -e normal,features --prefix none | grep -q 'test-hooks'; then
-              echo "::error::$p enables a test-hooks feature in its normal dependency tree"
+            if cargo tree -p "$p" --locked -e normal,features --prefix none | grep -qE 'test-hooks|test-loopback'; then
+              echo "::error::$p enables a test-hooks or test-loopback feature in its normal dependency tree"
               exit 1
             fi
           done
@@ -167,7 +179,7 @@ jobs:
         id: app
         run: |
           if [ -f app/package.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "app/ not present yet, skipping"; fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.app.outputs.present == 'true'
         with:
           node-version: 24
@@ -195,10 +207,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519 # v2.90.5
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: cargo-about@0.9.3
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm

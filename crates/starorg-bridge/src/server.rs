@@ -6,7 +6,7 @@ use crate::request::{self, Request};
 use crate::router::{Found, Handler, Refused, Router};
 use crate::sse::{SseEvent, SseSender};
 use std::io::{BufReader, ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -41,7 +41,29 @@ pub struct Config {
     pub write_timeout: Duration,
     /// Events queued per stream before new ones are dropped for that client.
     pub stream_queue: usize,
+    /// Headers added to every answer: route replies, the event-stream head and the answers
+    /// the server builds itself (`403`, `404`, `405`, `503`, ...). A header a route reply
+    /// already carries is not added twice. Empty by default (the bridge's bytes unchanged).
+    pub default_headers: Vec<(&'static str, String)>,
+    /// `Cache-Control` of the event-stream head (default `no-cache`).
+    pub stream_cache_control: &'static str,
+    /// The body of every answer the server builds itself ([`ErrorBody`]).
+    pub error_body: ErrorBody,
 }
+
+/// What the answers the server builds itself (refusals, `404`, `405`, `503`, `500`) carry.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ErrorBody {
+    /// The bridge's own bodies (JSON or plain text, as its clients read them).
+    #[default]
+    Default,
+    /// `text/html` with the body [`EMPTY_HTML`]: an empty page (transparent in a browser
+    /// source), so no refusal text can ever show where the page is drawn.
+    EmptyHtml,
+}
+
+/// The body of every server-built answer under [`ErrorBody::EmptyHtml`].
+pub const EMPTY_HTML: &str = "<!doctype html><title></title>";
 
 impl Config {
     pub fn new(port: u16) -> Self {
@@ -54,6 +76,9 @@ impl Config {
             request_timeout: Duration::from_secs(10),
             write_timeout: Duration::from_secs(10),
             stream_queue: 64,
+            default_headers: Vec::new(),
+            stream_cache_control: "no-cache",
+            error_body: ErrorBody::Default,
         }
     }
 }
@@ -97,6 +122,66 @@ struct Shared {
     open: AtomicUsize,
     streams: OpenStreams,
     next_id: AtomicU64,
+    /// The event-stream response head, built once at start from the config.
+    stream_head: Vec<u8>,
+}
+
+impl Shared {
+    /// A server-built answer (`error`: a refusal, 404, 405, 503, 500) in the configured
+    /// [`ErrorBody`], then the [`Config::default_headers`].
+    fn built(&self, reply: Reply) -> Reply {
+        let reply = match self.config.error_body {
+            ErrorBody::Default => reply,
+            ErrorBody::EmptyHtml => {
+                let mut r = Reply::new(reply.status())
+                    .header("Content-Type", "text/html; charset=utf-8")
+                    .body(EMPTY_HTML);
+                for k in ["Allow", "Retry-After"] {
+                    if let Some(v) = reply.get_header(k) {
+                        r = r.header(k, v);
+                    }
+                }
+                r
+            }
+        };
+        self.dressed(reply)
+    }
+
+    /// A reply with the [`Config::default_headers`] it does not carry yet.
+    fn dressed(&self, mut reply: Reply) -> Reply {
+        for (k, v) in &self.config.default_headers {
+            if reply.get_header(k).is_none() {
+                reply = reply.header(k, v);
+            }
+        }
+        reply
+    }
+}
+
+/// The event-stream head for `config`: the bridge's fixed bytes plus the default headers.
+fn stream_head(config: &Config) -> Vec<u8> {
+    let mut h = format!(
+        "HTTP/1.1 200 OK\r\n\
+Content-Type: text/event-stream\r\n\
+Cache-Control: {}\r\n\
+Connection: close\r\n\
+X-Accel-Buffering: no\r\n\
+X-Content-Type-Options: nosniff\r\n",
+        config.stream_cache_control
+    );
+    for (k, v) in &config.default_headers {
+        let clean =
+            |s: &str| -> String { s.chars().filter(|c| *c != '\r' && *c != '\n').collect() };
+        h.push_str(&format!("{}: {}\r\n", clean(k), clean(v)));
+    }
+    h.push_str("\r\n");
+    h.into_bytes()
+}
+
+/// Whether a connection from `ip` is served: loopback only (the listener is bound to
+/// 127.0.0.1, so this holds; checked anyway).
+pub fn peer_allowed(ip: IpAddr) -> bool {
+    ip.is_loopback()
 }
 
 /// The running bridge. [`BridgeServer::stop`] (or dropping it) stops accepting, ends every
@@ -121,6 +206,7 @@ impl BridgeServer {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(fail)?;
         listener.set_nonblocking(true).map_err(fail)?;
         let addr = listener.local_addr().map_err(fail)?;
+        let stream_head = stream_head(&config);
         let shared = Arc::new(Shared {
             router,
             config,
@@ -129,6 +215,7 @@ impl BridgeServer {
             open: AtomicUsize::new(0),
             streams: OpenStreams::default(),
             next_id: AtomicU64::new(1),
+            stream_head,
         });
         let s = shared.clone();
         let thread = std::thread::Builder::new()
@@ -215,7 +302,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
         match listener.accept() {
             Ok((stream, peer)) => {
                 // Bound to loopback, so this holds; checked anyway.
-                if !peer.ip().is_loopback() {
+                if !peer_allowed(peer.ip()) {
                     continue;
                 }
                 let _ = stream.set_nonblocking(false);
@@ -224,7 +311,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
                     // Through `finish`, not a bare write: the client's request is still
                     // unread, and closing over it resets the connection on Windows before
                     // the client has read the 503. `finish` waits at most a moment.
-                    finish(&stream, &busy());
+                    finish(&stream, &shared.built(busy()));
                     continue;
                 }
                 shared.open.fetch_add(1, Ordering::SeqCst);
@@ -260,8 +347,16 @@ fn connection(stream: &TcpStream, s: &Shared) {
     }
 }
 
+/// An answer from a route handler (`Ok`) or one the server built itself (`Err`).
+fn answer(s: &Shared, r: Result<Reply, Reply>) -> Outcome {
+    Outcome::Reply(match r {
+        Ok(reply) => s.dressed(reply),
+        Err(built) => s.built(built),
+    })
+}
+
 fn handle(r: &mut BufReader<request::Timed<'_>>, stream: &TcpStream, s: &Shared) -> Outcome {
-    let refuse = |(status, msg): request::Refusal| Outcome::Reply(Reply::text(status, msg));
+    let refuse = |(status, msg): request::Refusal| answer(s, Err(Reply::text(status, msg)));
     let head = match request::read_head(r, s.config.max_head) {
         Ok(Some(h)) => h,
         Ok(None) => return Outcome::Done,
@@ -284,18 +379,21 @@ fn handle(r: &mut BufReader<request::Timed<'_>>, stream: &TcpStream, s: &Shared)
     };
     if let Err(msg) = guard::check(s.port, seen) {
         report(403);
-        return Outcome::Reply(Reply::forbidden(&msg));
+        return answer(s, Err(Reply::forbidden(&msg)));
     }
     if s.stop.load(Ordering::SeqCst) {
-        return Outcome::Reply(busy());
+        return answer(s, Err(busy()));
     }
     let handler = match s.router.find(&head.method, &head.path) {
         Found::Route(h) => h.clone(),
-        Found::NoPath => return Outcome::Reply(Reply::not_found()),
+        Found::NoPath => return answer(s, Err(Reply::not_found())),
         Found::WrongMethod(allow) => {
-            return Outcome::Reply(
-                Reply::json(405, &serde_json::json!({"detail": "Method Not Allowed"}))
-                    .header("Allow", &allow),
+            return answer(
+                s,
+                Err(
+                    Reply::json(405, &serde_json::json!({"detail": "Method Not Allowed"}))
+                        .header("Allow", &allow),
+                ),
             );
         }
     };
@@ -303,7 +401,7 @@ fn handle(r: &mut BufReader<request::Timed<'_>>, stream: &TcpStream, s: &Shared)
     // (`{"status", "message"}`), and are reported.
     let refuse_post = |(status, msg): request::Refusal| {
         report(status);
-        Outcome::Reply(Reply::refusal(status, msg))
+        answer(s, Err(Reply::refusal(status, msg)))
     };
     if let Handler::Post {
         json_only: true, ..
@@ -322,7 +420,7 @@ fn handle(r: &mut BufReader<request::Timed<'_>>, stream: &TcpStream, s: &Shared)
             if declared.unwrap_or(0) > 0 {
                 return refuse((400, "a GET request has no body"));
             }
-            Outcome::Reply(run(&f, &head.into_request(Vec::new())))
+            answer(s, run(&f, &head.into_request(Vec::new())))
         }
         Handler::Post { max_body, f, .. } => {
             let Some(len) = declared else {
@@ -335,7 +433,7 @@ fn handle(r: &mut BufReader<request::Timed<'_>>, stream: &TcpStream, s: &Shared)
                 Ok(b) => b,
                 Err(e) => return refuse_post(e),
             };
-            Outcome::Reply(run(&f, &head.into_request(body)))
+            answer(s, run(&f, &head.into_request(body)))
         }
         Handler::Stream(open) => {
             if declared.unwrap_or(0) > 0 {
@@ -348,7 +446,7 @@ fn handle(r: &mut BufReader<request::Timed<'_>>, stream: &TcpStream, s: &Shared)
                 closed: closed.clone(),
             };
             if n > s.config.max_streams {
-                return Outcome::Reply(busy());
+                return answer(s, Err(busy()));
             }
             let (tx, rx) = sync_channel(s.config.stream_queue.max(1));
             let sender = SseSender {
@@ -364,8 +462,8 @@ fn handle(r: &mut BufReader<request::Timed<'_>>, stream: &TcpStream, s: &Shared)
                     let _ = stream.shutdown(Shutdown::Both);
                     Outcome::Done
                 }
-                Ok(Err(reply)) => Outcome::Reply(reply),
-                Err(_) => Outcome::Reply(Reply::text(500, "the bridge failed to answer")),
+                Ok(Err(reply)) => answer(s, Ok(reply)),
+                Err(_) => answer(s, Err(Reply::text(500, "the bridge failed to answer"))),
             }
         }
     }
@@ -382,9 +480,10 @@ fn is_json(content_type: Option<&str>) -> bool {
     })
 }
 
-fn run(f: &crate::router::Plain, req: &Request) -> Reply {
+/// The handler's reply (`Ok`), or the server's own 500 when it panicked (`Err`).
+fn run(f: &crate::router::Plain, req: &Request) -> Result<Reply, Reply> {
     catch_unwind(AssertUnwindSafe(|| f(req)))
-        .unwrap_or_else(|_| Reply::text(500, "the bridge failed to answer"))
+        .map_err(|_| Reply::text(500, "the bridge failed to answer"))
 }
 
 /// Writes the answer, then lets the client read it before the socket closes: unread request
@@ -410,18 +509,14 @@ fn finish(stream: &TcpStream, reply: &Reply) {
     }
 }
 
-const STREAM_HEAD: &[u8] = b"HTTP/1.1 200 OK\r\n\
-Content-Type: text/event-stream\r\n\
-Cache-Control: no-cache\r\n\
-Connection: close\r\n\
-X-Accel-Buffering: no\r\n\
-X-Content-Type-Options: nosniff\r\n\r\n";
-
 /// Streams events until the app drops every sender, the client goes away, a write fails or
 /// times out, or the server stops.
 fn stream_loop(stream: &TcpStream, s: &Shared, rx: Receiver<SseEvent>) {
     let mut w = stream;
-    if w.write_all(STREAM_HEAD).and_then(|()| w.flush()).is_err() {
+    if w.write_all(&s.stream_head)
+        .and_then(|()| w.flush())
+        .is_err()
+    {
         return;
     }
     let mut checked = Instant::now();

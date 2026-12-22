@@ -47,7 +47,8 @@ pub const SESSIONS_DIR: &str = "/synthetic/data/telemetry/sessions";
 pub const MISSIONS_DIR: &str = "/synthetic/data/telemetry/missions";
 
 /// Synthetic join history rows, oldest first (fixed times and fake shard ids, for the samples):
-/// a stint that dropped, a rejoin of the same shard, a shard change and a quit.
+/// a stint that dropped, a rejoin of the same shard, a shard change and a quit. The two stays
+/// on one shard carry instance hashes of fake node ids.
 pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
     use starorg_telemetry::gamelog::{LeftReason, Stint, session::parse_shard};
     let row = |channel: &str,
@@ -75,9 +76,10 @@ pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
                 LeftReason::Dropped | LeftReason::Disconnect
             )),
             dropped: reason == LeftReason::Dropped,
+            instance: None,
         }
     };
-    vec![
+    let mut rows = vec![
         row(
             "LIVE",
             "mock_euw1a_0_004",
@@ -110,14 +112,49 @@ pub fn seed_sessions() -> Vec<crate::contract::telemetry::TelemetryStint> {
             LeftReason::Disconnect,
             &["Pyro", "Stanton"],
         ),
-    ]
+    ];
+    // The shard instance (package C): the first stay on mock_use1b_0_001 was on another node
+    // than the rejoin, which is the node the mock lines name now ("same server").
+    use starorg_telemetry::gamelog::{mock::MOCK_NODE, stints::node_hash};
+    rows[1].instance = node_hash("node_id=4d4f434b-0000-4000-8000-0000000000ff");
+    rows[2].instance = node_hash(&format!("node_id={MOCK_NODE}"));
+    rows
 }
 
-/// The mock backend's host: recordings and the join history in memory, seeded.
+/// Synthetic long-term totals (fixed times, fake ship classes, for the samples): counted since
+/// 30 days before the last seeded stay, 14 launches, 2 h 5 m at the menu, 45 m of Arena
+/// Commander in 3 matches, and four seat rows.
+pub fn seed_usage() -> starorg_telemetry::gamelog::usage::Usage {
+    use starorg_telemetry::gamelog::usage::{ShipUse, Usage};
+    let row = |class: &str, role: &str, seat: Option<&str>, mins: f64, flights: u32| ShipUse {
+        class: class.into(),
+        role: role.into(),
+        seat: seat.map(str::to_owned),
+        seconds: mins * 60.0,
+        flights,
+    };
+    Usage {
+        since_ms: Some(1_795_006_600_000 - 30 * 86_400_000),
+        launches: 14,
+        menu_s: 125.0 * 60.0,
+        arena_s: 45.0 * 60.0,
+        arena_matches: 3,
+        ships: vec![
+            row("MOCK_Fighter", "pilot", Some("Pilot"), 370.0, 9),
+            row("MOCK_Hauler", "pilot", Some("Pilot"), 180.0, 2),
+            row("MOCK_Hauler", "crew", Some("Copilot"), 40.0, 0),
+            row("MOCK_Gunship", "gunner", Some("Turret Top"), 25.0, 0),
+        ],
+    }
+}
+
+/// The mock backend's host: recordings, the join history and the long-term totals in memory,
+/// seeded.
 pub fn mock_host() -> TelemetryHost {
     let h = TelemetryHost::default();
     h.seed_mock_recordings(seed_recordings());
     h.seed_mock_sessions(seed_sessions());
+    h.seed_mock_usage(seed_usage());
     h
 }
 
@@ -126,6 +163,7 @@ pub fn mock_host() -> TelemetryHost {
 pub struct MockLines {
     pub telemetry: bool,
     pub triggers: bool,
+    pub displayinfo: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -133,11 +171,51 @@ pub struct TelemetryMock {
     pub settings: TelemetrySettings,
     /// By `install/CHANNEL`.
     pub lines: BTreeMap<String, MockLines>,
-    /// Notifications, speech and rule overrides (in memory).
+    /// Notifications, sounds and rule overrides (in memory).
     pub alerts: TelemetryAlertSettings,
     /// `[bridge]` (in memory; off by default).
     pub bridge: starorg_core::config::BridgePrefs,
+    /// `[lan]` (in memory; off by default).
+    pub lan: starorg_core::config::LanPrefs,
+    /// `[overlay]` (the stream overlay; off by default).
+    pub overlay: starorg_core::config::OverlayPrefs,
+    /// The alert sound library (in memory): each import adds a synthetic WAV.
+    pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
+    /// "Keep <Settings port>" answered for this log port (in memory).
+    pub port_kept_over: Option<u16>,
+    /// "Remember passphrase on this PC" and where (in memory).
+    pub remember: TelemetryPassphraseMemory,
+    /// The remembered passphrases' store: memory only, never a keyring.
+    pub tokens: MockTokens,
+    /// Tests: runs first in `telemetry_start` (a slow start, or one that fails).
+    #[cfg(test)]
+    pub start_hook: StartHook,
 }
+
+/// Tests: what `telemetry_start` runs first; `Err(message)` makes the start fail.
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct StartHook(pub Option<std::sync::Arc<dyn Fn() -> Result<(), String> + Send + Sync>>);
+
+#[cfg(test)]
+impl std::fmt::Debug for StartHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StartHook(..)")
+    }
+}
+
+/// The mock's token store for remembered passphrases (memory only).
+#[derive(Clone, Default)]
+pub struct MockTokens(pub std::sync::Arc<crate::tokens::MemoryStore>);
+
+impl std::fmt::Debug for MockTokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("MockTokens(..)")
+    }
+}
+
+/// The port the mock's pretend game log names.
+pub const MOCK_LOG_PORT: u16 = starorg_core::telemetry::DEFAULT_PORT;
 
 impl Default for TelemetryMock {
     fn default() -> Self {
@@ -146,7 +224,29 @@ impl Default for TelemetryMock {
             lines: BTreeMap::new(),
             alerts: TelemetryAlertSettings::default(),
             bridge: starorg_core::config::BridgePrefs::default(),
+            lan: starorg_core::config::LanPrefs::default(),
+            overlay: starorg_core::config::OverlayPrefs::default(),
+            sounds: Vec::new(),
+            port_kept_over: None,
+            remember: TelemetryPassphraseMemory::default(),
+            tokens: MockTokens::default(),
+            #[cfg(test)]
+            start_hook: StartHook::default(),
         }
+    }
+}
+
+/// Where the mock says its sounds are kept.
+pub const SOUNDS_DIR: &str = "/synthetic/data/telemetry/sounds";
+
+fn mock_sound_view(sounds: &[(TelemetrySoundFile, Vec<u8>)]) -> TelemetrySoundLibrary {
+    use starorg_core::telemetry::sound_library as lib;
+    TelemetrySoundLibrary {
+        files: sounds.iter().map(|(f, _)| f.clone()).collect(),
+        max_files: lib::MAX_FILES as u32,
+        max_bytes: lib::MAX_BYTES,
+        max_duration_ms: lib::MAX_DURATION_MS,
+        path: SOUNDS_DIR.into(),
     }
 }
 
@@ -179,7 +279,16 @@ impl MockBackend {
         self.tele().settings.enabled
     }
 
-    fn tele(&self) -> MutexGuard<'_, TelemetryMock> {
+    /// The mock's sound library size (Settings > Storage).
+    pub(crate) fn mock_sounds_usage(&self) -> (u64, u64) {
+        let t = self.tele();
+        (
+            t.sounds.iter().map(|(f, _)| f.bytes).sum(),
+            t.sounds.len() as u64,
+        )
+    }
+
+    pub(crate) fn tele(&self) -> MutexGuard<'_, TelemetryMock> {
         self.telemetry_cfg.lock().unwrap_or_else(|p| p.into_inner())
     }
 
@@ -211,7 +320,7 @@ impl MockBackend {
     }
 
     fn tele_status(&self) -> TelemetryStatus {
-        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_TRIGGERS};
+        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
         let t = self.tele().clone();
         let channels = self
             .tele_channels()
@@ -223,6 +332,7 @@ impl MockBackend {
                     user_cfg: format!("{CFG_ROOT}/{}/USER.cfg", r.channel),
                     telemetry_line: cfg_line(lines.telemetry, &TELEMETRY),
                     triggers_line: cfg_line(lines.triggers, &TELEMETRY_TRIGGERS),
+                    displayinfo_line: cfg_line(lines.displayinfo, &TELEMETRY_DISPLAYINFO),
                     install: r.install,
                     channel: r.channel,
                     game_version: b.game_version,
@@ -234,12 +344,55 @@ impl MockBackend {
             .collect();
         // The samples show the Linux help on every machine.
         let os = HelpOs::Linux;
-        TelemetryStatus {
+        let mut st = TelemetryStatus {
             settings: t.settings,
             channels,
             help_os: os,
-            env_help: starorg_core::telemetry::env_help(os, t.settings.port),
-            endpoint: starorg_core::telemetry::endpoint(t.settings.port).to_string(),
+            env_help: starorg_core::telemetry::env_help(os, starorg_core::telemetry::DEFAULT_PORT),
+            // Filled in below from `discovery`, as the real backend does.
+            endpoint: String::new(),
+            discovery: self.telemetry.screen_target().map(|_| {
+                // The mock's pretend game log names 2942: a port of the user's own in Settings
+                // gets the notice until answered; "Keep" dials the Settings port.
+                let key = self
+                    .telemetry
+                    .target()
+                    .map(|t| crate::telemetry::TelemetryHost::channel_key(&t));
+                let notice = starorg_core::telemetry::discover::port_notice(
+                    Some(MOCK_LOG_PORT),
+                    t.settings.port,
+                    t.port_kept_over,
+                    // The mock's pretend game runs while a stream does.
+                    true,
+                );
+                let kept = t.port_kept_over == Some(MOCK_LOG_PORT)
+                    && starorg_core::telemetry::port_is_choice(t.settings.port);
+                let (port, from) = if kept {
+                    (t.settings.port, "from Settings")
+                } else {
+                    (MOCK_LOG_PORT, "from the game's log")
+                };
+                TelemetryDiscovery {
+                    dialling: Some(format!("127.0.0.1:{port}")),
+                    dialling_from: Some(from.into()),
+                    launcher_var: "Launcher port variable: not set (game default 2942).".into(),
+                    external_warning: None,
+                    notes: Vec::new(),
+                    refused_tried: None,
+                    unusable: Vec::new(),
+                    typed: key
+                        .as_deref()
+                        .is_some_and(|k| self.telemetry.dial().has_typed(k)),
+                    worked_with: None,
+                    remembered: key
+                        .as_deref()
+                        .is_some_and(|k| self.telemetry.dial().has_remembered(k)),
+                    port_notice: notice.map(|(log_port, settings_port)| TelemetryPortNotice {
+                        log_port,
+                        settings_port,
+                    }),
+                }
+            }),
             link: self.telemetry.screen_link(),
             streaming: self.telemetry.screen_target(),
             session: self.telemetry.session(),
@@ -250,7 +403,18 @@ impl MockBackend {
             replay: self.telemetry.replay_state(),
             recording: self.telemetry.recording(),
             record_error: self.telemetry.record_error(),
-        }
+            passphrase_memory: t.remember,
+            port_kept_over: t.port_kept_over,
+        };
+        // The address being dialled, else the game's default (the real backend's rule).
+        st.endpoint = st
+            .discovery
+            .as_ref()
+            .and_then(|d| d.dialling.clone())
+            .unwrap_or_else(|| {
+                starorg_core::telemetry::endpoint(starorg_core::telemetry::DEFAULT_PORT).to_string()
+            });
+        st
     }
 
     fn tele_offered(&self, r: &ChannelRef) -> CmdResult<()> {
@@ -313,7 +477,7 @@ impl TelemetryBackend for MockBackend {
         &self,
         req: TelemetryConfigureRequest,
     ) -> CmdResult<TelemetryConfigureResult> {
-        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_TRIGGERS};
+        use starorg_core::usercfg::{TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
         let s = req.settings;
         if s.port < starorg_core::telemetry::MIN_PORT {
             return Err(AppError::new(
@@ -340,13 +504,17 @@ impl TelemetryBackend for MockBackend {
             (false, true) => LineOutcome::Reverted,
             (false, false) => LineOutcome::NotOurs,
         };
-        let (tl, gl) = {
+        let (tl, gl, dl) = {
             let mut m = self.tele();
             // "Record sessions" has its own command: a configure keeps it.
             let s = TelemetrySettings {
                 record: m.settings.record,
                 ..s
             };
+            // A port typed in Settings is a new choice: "Keep" was about the old one.
+            if s.port != m.settings.port {
+                m.port_kept_over = None;
+            }
             m.settings = s;
             let was = req
                 .target
@@ -362,6 +530,7 @@ impl TelemetryBackend for MockBackend {
                     let now = MockLines {
                         telemetry: s.enabled,
                         triggers: s.triggers_active(),
+                        displayinfo: s.enabled,
                     };
                     m.lines.insert(key(t), now);
                     let line = |l: &str, o| TelemetryLineChange {
@@ -375,9 +544,13 @@ impl TelemetryBackend for MockBackend {
                             TELEMETRY_TRIGGERS.line,
                             change(now.triggers, was.triggers),
                         )),
+                        Some(line(
+                            TELEMETRY_DISPLAYINFO.line,
+                            change(now.displayinfo, was.displayinfo),
+                        )),
                     )
                 }
-                None => (None, None),
+                None => (None, None, None),
             }
         };
         if s.enabled {
@@ -416,18 +589,28 @@ impl TelemetryBackend for MockBackend {
             status: self.tele_status(),
             telemetry_line: tl,
             triggers_line: gl,
+            displayinfo_line: dl,
             warnings: Vec::new(),
         })
     }
 
     fn telemetry_start(&self, req: ChannelRef, sink: Sink) -> CmdResult<TelemetryStatus> {
+        #[cfg(test)]
+        {
+            // Taken out first: the hook may block, and must not hold the mock's settings.
+            let hook = self.tele().start_hook.0.clone();
+            if let Some(h) = hook {
+                h().map_err(|m| AppError::new(ErrorCode::Internal, m))?;
+            }
+        }
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         self.tele_offered(&req)?;
+        self.telemetry_load_remembered();
         let rec = self.tele().settings.record_active();
         self.telemetry.set_record(rec);
         let alerts = self.tele().alerts.clone();
@@ -443,12 +626,20 @@ impl TelemetryBackend for MockBackend {
             s.sessions_active(),
             s.missions_active(),
         );
+        if s.missions_active() {
+            self.telemetry_farm_inputs();
+        }
         Ok(self.tele_status())
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
-        // With the telemetry bridge on, its channel's stream goes on without the screen.
+        // With the telemetry bridge or the stream overlay on, or a LAN view device holding the
+        // stream, the channel the screen streams goes on without it (worked out again now: the
+        // wish may be older than this stream).
+        self.telemetry_background_refresh();
         if !self.telemetry.detach() {
+            // Forgotten only when the stream really stops (`stop` clears it too).
+            self.telemetry.dial().clear_typed();
             self.telemetry.stop();
             let _ = self.telemetry_bridge_sync();
         }
@@ -457,6 +648,21 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs {
         self.tele().bridge.clone()
+    }
+
+    fn telemetry_lan_sync(&self) {
+        crate::contract::lan::LanBackend::lan_sync(self);
+    }
+
+    fn telemetry_overlay_sync(&self) {
+        crate::contract::overlay::OverlayBackend::overlay_sync(self);
+    }
+
+    fn telemetry_overlay_wants(&self) -> bool {
+        crate::contract::overlay::overlay_wants_background(
+            &self.tele().overlay,
+            self.telemetry.overlay(),
+        )
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
@@ -496,6 +702,55 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_history(&self, req: TelemetryHistoryRequest) -> CmdResult<TelemetryHistory> {
         Ok(self.telemetry.history(req.epoch, req.since_ms))
+    }
+
+    fn telemetry_passphrase(&self, req: TelemetryPassphraseRequest) -> CmdResult<TelemetryStatus> {
+        self.telemetry
+            .set_typed_passphrase(req.value.as_deref())
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        // The mock's pretend game takes any passphrase at once (the real one: on the
+        // connection that used it, `GameDialer::worked`).
+        if req.value.is_some()
+            && let Some(t) = self.telemetry.target()
+        {
+            let dial = self.telemetry.dial();
+            dial.typed_taken(&crate::telemetry::TelemetryHost::channel_key(&t), None);
+            dial.take_typed_taken();
+        }
+        self.telemetry_remember_typed(req.value.is_some())?;
+        Ok(self.tele_status())
+    }
+
+    fn telemetry_tokens(&self) -> std::sync::Arc<dyn crate::tokens::TokenStore> {
+        self.tele().tokens.0.clone()
+    }
+
+    fn telemetry_remember_prefs(&self) -> TelemetryPassphraseMemory {
+        self.tele().remember
+    }
+
+    fn telemetry_remember_put(
+        &self,
+        remember: bool,
+        store: Option<TokenStoreKind>,
+    ) -> CmdResult<()> {
+        self.tele().remember = TelemetryPassphraseMemory {
+            remember,
+            saved: store.is_some(),
+            store,
+        };
+        Ok(())
+    }
+
+    fn telemetry_port_put(&self, port: u16, kept_over: Option<u16>) -> CmdResult<()> {
+        let mut m = self.tele();
+        m.settings.port = port;
+        m.port_kept_over = kept_over;
+        Ok(())
+    }
+
+    fn telemetry_port_kept_over(&self) -> Option<u16> {
+        self.tele().port_kept_over
     }
 
     fn telemetry_record(&self, req: TelemetryRecordRequest) -> CmdResult<TelemetryStatus> {
@@ -543,7 +798,7 @@ impl TelemetryBackend for MockBackend {
         if !self.tele().settings.enabled {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         self.telemetry
@@ -570,7 +825,20 @@ impl TelemetryBackend for MockBackend {
     ) -> CmdResult<TelemetryAlerts> {
         let a = crate::telemetry::alerts_normalize(&req)
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
-        self.tele().alerts = a.clone();
+        {
+            let mut t = self.tele();
+            if let Some(gone) = a
+                .sounds
+                .files()
+                .find(|id| !t.sounds.iter().any(|(f, _)| f.id == *id))
+            {
+                return Err(AppError::new(
+                    ErrorCode::Invalid,
+                    format!("The sound {gone} is not in the library (deleted?)."),
+                ));
+            }
+            t.alerts = a.clone();
+        }
         self.telemetry.set_alerts(&a);
         Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
@@ -578,5 +846,78 @@ impl TelemetryBackend for MockBackend {
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         let a = self.tele().alerts.clone();
         crate::telemetry::alert_test(&a, &req.rule).map_err(|(c, m)| AppError::new(c, m))
+    }
+
+    fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {
+        Ok(mock_sound_view(&self.tele().sounds))
+    }
+
+    /// No dialog: a short synthetic beep, a little longer each time (so never the same sound).
+    fn telemetry_sound_import(&self) -> CmdResult<TelemetrySoundLibrary> {
+        use starorg_core::telemetry::sound_library as lib;
+        let mut t = self.tele();
+        let n = t.sounds.len() as u32 + 1;
+        let bytes = lib::synth_wav(200 + 100 * n, 8000);
+        let refused = |e: lib::LibraryError| AppError::new(ErrorCode::Invalid, e.to_string());
+        let f = lib::check(&bytes, &format!("Mock beep {n}")).map_err(refused)?;
+        let files: Vec<_> = t.sounds.iter().map(|(f, _)| f.clone()).collect();
+        lib::room_for(&files, &f).map_err(refused)?;
+        t.sounds.push((f, bytes));
+        Ok(mock_sound_view(&t.sounds))
+    }
+
+    fn telemetry_sound_rename(
+        &self,
+        req: TelemetrySoundRename,
+    ) -> CmdResult<TelemetrySoundLibrary> {
+        let mut t = self.tele();
+        let name = starorg_core::telemetry::sound_library::clean_name(&req.name);
+        if name.is_empty() {
+            return Err(AppError::new(ErrorCode::Invalid, "A name is needed."));
+        }
+        let (f, _) = t
+            .sounds
+            .iter_mut()
+            .find(|(f, _)| f.id == req.id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("No sound {}", req.id)))?;
+        f.name = name;
+        Ok(mock_sound_view(&t.sounds))
+    }
+
+    fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary> {
+        let (view, alerts) = {
+            let mut t = self.tele();
+            let before = t.sounds.len();
+            t.sounds.retain(|(f, _)| f.id != req.id);
+            if t.sounds.len() == before {
+                return Err(AppError::new(
+                    ErrorCode::NotFound,
+                    format!("No sound {}", req.id),
+                ));
+            }
+            let changed = t.alerts.sounds.forget_file(&req.id);
+            (
+                mock_sound_view(&t.sounds),
+                changed.then(|| t.alerts.clone()),
+            )
+        };
+        if let Some(a) = alerts {
+            self.telemetry.set_alerts(&a);
+        }
+        Ok(view)
+    }
+
+    fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData> {
+        let t = self.tele();
+        let (f, bytes) = t
+            .sounds
+            .iter()
+            .find(|(f, _)| f.id == req.id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("No sound {}", req.id)))?;
+        Ok(TelemetrySoundData {
+            id: f.id.clone(),
+            mime: f.format.mime().into(),
+            data: starorg_core::assetcache::base64(bytes),
+        })
     }
 }

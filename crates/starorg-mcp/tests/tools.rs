@@ -1331,6 +1331,204 @@ fn commodities_for_the_app_read_only_cached_data_and_build_once() {
     assert!(!t.commodity_list(Some("LIVE")).market.loaded);
 }
 
+/// Stamp `dataset` of `dir` as made by other extraction code (another version of the app).
+fn stamp_other_code(dir: &std::path::Path, dataset: &str) {
+    let p = starorg_mcp::stamps::path(dir, dataset);
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+    v["code"] = json!("0000000000000000");
+    std::fs::write(&p, v.to_string()).unwrap();
+}
+
+/// The same shared-cache case on every other cached-data screen: Wikelo, Plan materials,
+/// Loot (and its NPC gear), the Shops note and the Mining tab's partial line say "needs
+/// reading again", not "not read yet", while the files are there.
+#[test]
+fn every_cached_data_screen_tells_outdated_from_not_read() {
+    use starorg_mcp::loot::{LootDataState, LootView};
+    use starorg_mcp::wikelo::WikeloState;
+    let w = World::new();
+    let fresh = || starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(w.config()));
+    let t = fresh();
+    let s = starorg_mcp::server(w.config(), None);
+    ok(&s, "where_found", json!({"item": "FS-9 LMG"}));
+    t.warm_wikelo("LIVE").unwrap();
+    t.warm_npc_gear("LIVE").unwrap();
+    t.warm_shop_links("LIVE").unwrap();
+    assert_eq!(t.wikelo_list(Some("LIVE")).state, WikeloState::Ready);
+    assert_eq!(
+        t.loot_list(Some("LIVE"), LootView::Areas).state,
+        LootDataState::Ready
+    );
+    assert!(t.shop_directory(Some("LIVE")).ship_items);
+    let store = starorg_mcp::store::Store::new(w.config());
+    let dir = store.build_dir(store.channel(Some("LIVE")).unwrap());
+    // Nothing refused yet: never outdated.
+    assert!(!fresh().shop_directory(Some("LIVE")).items_outdated);
+
+    for d in [
+        "game-wikelo-trades",
+        "game-blueprints",
+        "game-loot",
+        "game-ship-components",
+    ] {
+        stamp_other_code(&dir, d);
+    }
+    let t = fresh();
+    assert_eq!(t.wikelo_list(Some("LIVE")).state, WikeloState::Outdated);
+    assert_eq!(
+        t.wikelo_detail(Some("LIVE"), "x").state,
+        WikeloState::Outdated
+    );
+    assert_eq!(
+        t.plan_materials(Some("LIVE"), &["x".into()]).state,
+        WikeloState::Outdated
+    );
+    assert_eq!(
+        t.loot_list(Some("LIVE"), LootView::Items).state,
+        LootDataState::Outdated
+    );
+    let q = starorg_mcp::loot::DetailQuery::default();
+    assert_eq!(
+        t.loot_detail(Some("LIVE"), LootView::Areas, "caves/loot_caves", &q)
+            .state,
+        LootDataState::Outdated
+    );
+    let shops = t.shop_directory(Some("LIVE"));
+    assert!(!shops.ship_items && shops.items_outdated);
+
+    // Gone instead: not read, as before.
+    for d in [
+        "game-wikelo-trades",
+        "game-blueprints",
+        "game-loot",
+        "game-ship-components",
+    ] {
+        std::fs::remove_file(dir.join(format!("{d}.json"))).unwrap();
+    }
+    let t = fresh();
+    assert_eq!(t.wikelo_list(Some("LIVE")).state, WikeloState::Missing);
+    assert_eq!(
+        t.plan_materials(Some("LIVE"), &["x".into()]).state,
+        WikeloState::Missing
+    );
+    assert_eq!(
+        t.loot_list(Some("LIVE"), LootView::Items).state,
+        LootDataState::Missing
+    );
+    assert!(!t.shop_directory(Some("LIVE")).items_outdated);
+}
+
+/// The Mining tab's "Not read yet" line: a refused spawns dataset is outdated, not unread.
+#[test]
+fn mining_partial_datasets_refused_are_outdated() {
+    let w = World::new();
+    let fresh = || starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(w.config()));
+    fresh().obtain_hints("LIVE").unwrap();
+    let store = starorg_mcp::store::Store::new(w.config());
+    let dir = store.build_dir(store.channel(Some("LIVE")).unwrap());
+    let ds = "game-mining-spawns";
+    store
+        .file_in(store.channel(Some("LIVE")).unwrap(), &dir, ds, true)
+        .unwrap();
+    assert!(fresh().mining_list(Some("LIVE")).spawns_read);
+    assert!(!fresh().mining_list(Some("LIVE")).partial_outdated);
+    stamp_other_code(&dir, ds);
+    let m = fresh().mining_list(Some("LIVE"));
+    assert!(
+        !m.spawns_read && m.partial_outdated,
+        "{:?}",
+        (m.spawns_read, m.partial_outdated)
+    );
+}
+
+/// Owner report 2026-12-21: the Commodities and Mining tabs asked to "Read game data" while
+/// the data was cached. Every copy of the app on a computer (installed release, its
+/// game-launch hook, a test build) shares one cache folder; a dataset the other one wrote
+/// with other extraction code is refused here, and the screen said "not read". It says
+/// "outdated" now (cached but unusable, reading again fixes it), and the activity log says
+/// why, once.
+#[test]
+fn a_cached_dataset_this_version_cannot_use_is_outdated_not_unread() {
+    use starorg_mcp::commodities::CommodityDataState as S;
+    let w = World::new();
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let fresh = || {
+        let l = log.clone();
+        starorg_mcp::tools::Tools::new(
+            starorg_mcp::store::Store::new(w.config())
+                .with_notify(Arc::new(move |m| l.lock().unwrap().push(m))),
+        )
+    };
+    let t = fresh();
+    t.obtain_hints("LIVE").unwrap();
+    assert_eq!(t.commodity_list(Some("LIVE")).state, S::Ready);
+    let store = starorg_mcp::store::Store::new(w.config());
+    let dir = store.build_dir(store.channel(Some("LIVE")).unwrap());
+    let stamp_path = starorg_mcp::stamps::path(&dir, "game-commodities");
+    let ours = std::fs::read_to_string(&stamp_path).unwrap();
+    assert_eq!(store.refused(&dir, "game-commodities"), None);
+
+    // Another version of the app read it (its stamp names other code).
+    let mut other: Value = serde_json::from_str(&ours).unwrap();
+    other["code"] = json!("0000000000000000");
+    std::fs::write(&stamp_path, other.to_string()).unwrap();
+    let why = store.refused(&dir, "game-commodities").unwrap();
+    assert_eq!(why, starorg_mcp::store::Refusal::OtherCode);
+    assert!(why.describe("game-commodities").contains("another version"));
+    let runs = w.fake.runs.load(Ordering::SeqCst);
+    let t = fresh();
+    log.lock().unwrap().clear();
+    for _ in 0..3 {
+        assert_eq!(t.commodity_list(Some("LIVE")).state, S::Outdated);
+    }
+    assert_eq!(
+        t.commodity_detail(Some("LIVE"), "Laranite").state,
+        S::Outdated
+    );
+    assert_eq!(t.mining_list(Some("LIVE")).state, S::Outdated);
+    assert_eq!(t.mining_detail(Some("LIVE"), "Sadaryx").state, S::Outdated);
+    // Nothing extracted or overwritten for a screen; said once, not on every refresh.
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), runs);
+    let said: Vec<String> = log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|m| m.contains("game-commodities"))
+        .cloned()
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("another version of StarOrg Codex"),
+        "{said:?}"
+    );
+
+    // Stamped for this version but not loadable into its types (another shape): outdated too.
+    let file = dir.join("game-commodities.json");
+    std::fs::write(&file, r#"{"resources": 5}"#).unwrap();
+    starorg_mcp::stamps::write(&dir, "game-commodities", starorg_mcp::stamps::LOCAL, None).unwrap();
+    assert_eq!(store.refused(&dir, "game-commodities"), None);
+    let t = fresh();
+    log.lock().unwrap().clear();
+    assert_eq!(t.commodity_list(Some("LIVE")).state, S::Outdated);
+    assert_eq!(t.commodity_list(Some("LIVE")).state, S::Outdated);
+    let said = log.lock().unwrap().clone();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("cannot use its cached game-commodities"),
+        "{said:?}"
+    );
+
+    // Gone: not read (nothing to explain).
+    std::fs::remove_file(&file).unwrap();
+    let t = fresh();
+    assert_eq!(t.commodity_list(Some("LIVE")).state, S::NotRead);
+    assert_eq!(t.mining_list(Some("LIVE")).state, S::NotRead);
+
+    // Reading the game data again takes it for this version: ready.
+    t.obtain_hints("LIVE").unwrap();
+    assert_eq!(fresh().commodity_list(Some("LIVE")).state, S::Ready);
+}
+
 #[test]
 fn mining_tab_reads_cached_data_and_adds_physics_once_read() {
     use starorg_mcp::mining::{CommodityDataState as S, Grade, Tool};

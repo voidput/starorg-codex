@@ -1,0 +1,407 @@
+/**
+ * The telemetry display window (docs/plans/specs/telemetry-display-window.md): a second window
+ * for a touch panel such as the Corsair Xeneon Edge (2560x720, or 720x2560 upright). Pure
+ * helpers, unit-tested in tests/display.test.ts.
+ */
+
+/** The window's label (display.rs `DISPLAY_LABEL`). */
+export const DISPLAY_LABEL = 'telemetry-display';
+/** The main window's label (tauri.conf.json). */
+export const MAIN_LABEL = 'main';
+/** Event name of the display opening or closing (display.rs `DISPLAY_EVENT`). */
+export const DISPLAY_EVENT = 'telemetry-display';
+
+/** The display's telemetry pages, in order: always there (the LAN view's paired page has these). */
+export const DISPLAY_PAGES = ['cockpit', 'missions', 'session'] as const;
+/**
+ * Every page the display window can show: the telemetry pages, then Actions (big buttons that
+ * press game actions, ActionsPad.svelte), shown while "Actions page" is on ([`actionsPageOn`]).
+ */
+export const ALL_DISPLAY_PAGES = [...DISPLAY_PAGES, 'actions'] as const;
+export type DisplayPage = (typeof ALL_DISPLAY_PAGES)[number];
+export const DISPLAY_PAGE_LABELS: Record<DisplayPage, string> = { cockpit: 'Cockpit', missions: 'Missions', session: 'Session', actions: 'Actions' };
+
+/** The display window's pages in order: the telemetry pages, and Actions while it is shown. */
+export function pagesFor(actions: boolean): readonly DisplayPage[] {
+  return actions ? ALL_DISPLAY_PAGES : DISPLAY_PAGES;
+}
+
+/**
+ * "Actions page" on Cockpit > Display window (localStorage, '1' shown, '0' not; both windows).
+ * Shown by default: see [`actionsPageOn`].
+ */
+export const DISPLAY_ACTIONS_KEY = 'starorg.telemetry.display.actionsPage';
+
+/** The last page shown (localStorage). */
+export const DISPLAY_PAGE_KEY = 'starorg.telemetry.display.page';
+/**
+ * The page the open display shows right now (localStorage, written by the display only), which
+ * following can make differ from [`DISPLAY_PAGE_KEY`] (it does not save). Cockpit > Display
+ * window reads it while the display is open.
+ */
+export const DISPLAY_SHOWN_KEY = 'starorg.telemetry.display.shown';
+/** The window's last size, position, fullscreen and monitor (localStorage, shared by both windows). */
+export const DISPLAY_GEOMETRY_KEY = 'starorg.telemetry.display.window';
+
+/** The window's frame when not fullscreen (localStorage, shared by both windows; display.rs `DisplayFrame`). */
+export const DISPLAY_FRAME_KEY = 'starorg.telemetry.display.frame';
+
+/** The frame: the OS title bar and edges, or none (display.rs `DisplayFrame`). */
+export type DisplayFrame = 'windowed' | 'borderless';
+/** What the window shows: its frame, or fullscreen (display.rs `DisplayMode`). */
+export type DisplayMode = DisplayFrame | 'fullscreen';
+export const DISPLAY_MODES = ['windowed', 'borderless', 'fullscreen'] as const satisfies readonly DisplayMode[];
+export const DISPLAY_MODE_LABELS: Record<DisplayMode, string> = { windowed: 'Windowed', borderless: 'Borderless', fullscreen: 'Fullscreen' };
+
+/** A saved frame, or null. */
+export function parseFrame(v: string | null | undefined): DisplayFrame | null {
+  return v === 'windowed' || v === 'borderless' ? v : null;
+}
+
+/**
+ * The frame the display opens with (display.rs `frame_for`): the one saved; none saved but a
+ * saved size (a display used before modes existed, which was borderless) borderless; nothing
+ * saved (a first-ever open) windowed, so it can be sized with the OS's own edges first.
+ */
+export function frameFor(saved: DisplayFrame | null, geometry: DisplayGeometry | null): DisplayFrame {
+  return saved ?? (geometry ? 'borderless' : 'windowed');
+}
+
+/**
+ * The frame an open uses, written down the first time (`store` is localStorage): with nothing
+ * saved yet the frame `frameFor` picks is saved too, so a first-ever user stays windowed after
+ * the geometry of that first open is saved (`frameFor` would read a saved size with no frame as
+ * a display from before modes existed, and turn it borderless).
+ */
+export function openFrame(store: Pick<Storage, 'getItem' | 'setItem'>): DisplayFrame {
+  const saved = parseFrame(store.getItem(DISPLAY_FRAME_KEY));
+  const frame = frameFor(saved, parseGeometry(store.getItem(DISPLAY_GEOMETRY_KEY)));
+  if (!saved) store.setItem(DISPLAY_FRAME_KEY, frame);
+  return frame;
+}
+
+/** The mode of a window with this frame, fullscreen or not. */
+export function modeOf(frame: DisplayFrame, fullscreen: boolean): DisplayMode {
+  return fullscreen ? 'fullscreen' : frame;
+}
+
+/** The frame a mode keeps for when fullscreen is left (fullscreen keeps the current one). */
+export function frameOf(mode: DisplayMode, current: DisplayFrame): DisplayFrame {
+  return mode === 'fullscreen' ? current : mode;
+}
+
+/**
+ * What the bar shows in a mode: the drag handle and Close only where the OS gives none
+ * (borderless; fullscreen has no title bar either, so Close stays), the resize edges only
+ * borderless.
+ */
+export function barFor(mode: DisplayMode): { drag: boolean; close: boolean; edges: boolean } {
+  return { drag: mode === 'borderless', close: mode !== 'windowed', edges: mode === 'borderless' };
+}
+
+/** The display's resize edges and corners (Tauri's `ResizeDirection`) and their cursors. */
+export const RESIZE_EDGES = [
+  { dir: 'North', cursor: 'ns-resize' },
+  { dir: 'South', cursor: 'ns-resize' },
+  { dir: 'East', cursor: 'ew-resize' },
+  { dir: 'West', cursor: 'ew-resize' },
+  { dir: 'NorthEast', cursor: 'nesw-resize' },
+  { dir: 'SouthWest', cursor: 'nesw-resize' },
+  { dir: 'NorthWest', cursor: 'nwse-resize' },
+  { dir: 'SouthEast', cursor: 'nwse-resize' },
+] as const;
+export type ResizeDir = (typeof RESIZE_EDGES)[number]['dir'];
+/** The edges' thickness (CSS px). */
+export const RESIZE_EDGE_PX = 6;
+/**
+ * The corners' size along each side (CSS px): no more than the bar's padding (`px-2`, 8 px), so
+ * the top-right corner never covers the bar's Close button.
+ */
+export const RESIZE_CORNER_PX = 8;
+
+/**
+ * The resize edge or corner under a point of a `width` x `height` window, or null. A corner is
+ * within `RESIZE_CORNER_PX` of two sides, an edge within `RESIZE_EDGE_PX` of one.
+ */
+export function edgeAt(x: number, y: number, width: number, height: number): ResizeDir | null {
+  const C = RESIZE_CORNER_PX;
+  const E = RESIZE_EDGE_PX;
+  const n = y < C, s = y >= height - C, w = x < C, e = x >= width - C;
+  if (n && w) return 'NorthWest';
+  if (n && e) return 'NorthEast';
+  if (s && w) return 'SouthWest';
+  if (s && e) return 'SouthEast';
+  if (y < E) return 'North';
+  if (y >= height - E) return 'South';
+  if (x < E) return 'West';
+  if (x >= width - E) return 'East';
+  return null;
+}
+
+/** A press on a resize edge starts a resize: a mouse's main button or a pen, never a touch (a touch screen scrolls and taps as before). */
+export function resizeStarts(pointerType: string, button: number): boolean {
+  if (pointerType === 'touch') return false;
+  return pointerType !== 'mouse' || button === 0;
+}
+
+/** Size limits of the display window (logical px), as display.rs clamps them. */
+export const DISPLAY_MIN = { width: 640, height: 240 } as const;
+export const DISPLAY_MAX = { width: 7680, height: 4320 } as const;
+
+/** This page is the telemetry display window (`?window=display`). */
+export function isDisplayWindow(search: string): boolean {
+  try {
+    return new URLSearchParams(search).get('window') === 'display';
+  } catch {
+    return false;
+  }
+}
+
+/** The label of the window this page runs in, from its URL (the mock has no Tauri window). */
+export function windowLabel(search: string): string {
+  return isDisplayWindow(search) ? DISPLAY_LABEL : MAIN_LABEL;
+}
+
+/** A remembered page, or the first one; `pages`: the pages shown now (Actions may be hidden). */
+export function parsePage(v: string | null | undefined, pages: readonly DisplayPage[] = ALL_DISPLAY_PAGES): DisplayPage {
+  return (pages as readonly string[]).includes(v ?? '') ? (v as DisplayPage) : 'cockpit';
+}
+
+/**
+ * Whether the display shows its Actions page (`store` is localStorage). Saved: as saved. Nothing
+ * saved: on, for everyone (the owner's call: the display should have its actions without a
+ * switch to find first; presses still need "Allow game actions" and a running game). Only the
+ * switch in Cockpit > Display window writes the key.
+ */
+export function actionsPageOn(store: Pick<Storage, 'getItem'>): boolean {
+  return store.getItem(DISPLAY_ACTIONS_KEY) !== '0';
+}
+
+/**
+ * The page the display shows once "Actions page" changes: Actions turned off while shown goes
+ * back to the Cockpit; every other page stays. The saved page is not touched, so a saved Actions
+ * page opens again once Actions is back on.
+ */
+export const pageWithActions = (page: DisplayPage, actionsOn: boolean): DisplayPage => parsePage(page, pagesFor(actionsOn));
+
+/** A saved "Actions page" choice, or null when none is saved yet (the `storage` event's value). */
+export const parseActionsPage = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
+
+/**
+ * "Cockpit buttons" on Cockpit > Display window (localStorage, '1' on, '0' off): the cockpit's
+ * lamps, gauges and pills press their game actions (docs/plans/specs/telemetry-interactive-cockpit.md,
+ * stage 1.5). One switch for both PC windows (the display's Cockpit page and the Live telemetry
+ * page); a paired device follows its own "Allow actions". See [`cockpitButtonsOn`].
+ */
+export const DISPLAY_COCKPIT_BUTTONS_KEY = 'starorg.telemetry.display.cockpitButtons';
+
+/**
+ * Whether the cockpit's elements are buttons (`store` is localStorage). Nothing saved: on (the
+ * owner's call; presses still need "Allow game actions" and a running game). Only the switch in
+ * Cockpit > Display window writes the key.
+ */
+export function cockpitButtonsOn(store: Pick<Storage, 'getItem'>): boolean {
+  return store.getItem(DISPLAY_COCKPIT_BUTTONS_KEY) !== '0';
+}
+
+/** A saved "Cockpit buttons" choice, or null when none is saved yet (the `storage` event's value). */
+export const parseCockpitButtons = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
+
+/**
+ * Cockpit > Display window's "Page it shows": what the open display shows (following included),
+ * else the saved page it opens on.
+ */
+export const pageShownOf = (open: boolean, shown: DisplayPage | null, saved: DisplayPage): DisplayPage => (open && shown ? shown : saved);
+
+/**
+ * Save a page picked in the main window so the open display switches to it. The display follows
+ * the `storage` event, which does not fire for an unchanged value: when the saved page is already
+ * `p` (following moved the display elsewhere without saving) it is cleared first, so the display
+ * still hears of the pick. Throws when storage is blocked.
+ */
+export function writePage(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, p: DisplayPage): void {
+  if (store.getItem(DISPLAY_PAGE_KEY) === p) store.removeItem(DISPLAY_PAGE_KEY);
+  store.setItem(DISPLAY_PAGE_KEY, p);
+}
+
+/**
+ * The page `step` away from `page` among `pages` (the ones shown), clamped to the ends
+ * (Left/Right on the tabs, no wrap past Home/End).
+ */
+export function stepPage(page: DisplayPage, step: number, pages: readonly DisplayPage[] = DISPLAY_PAGES): DisplayPage {
+  const i = Math.max(0, pages.indexOf(page));
+  const n = Math.min(pages.length - 1, Math.max(0, i + Math.trunc(step)));
+  return pages[n]!;
+}
+
+/** The page whose slot is nearest to a horizontal scroll position (the swipe strip of `pages`). */
+export function pageAt(scrollLeft: number, pageWidth: number, pages: readonly DisplayPage[] = DISPLAY_PAGES): DisplayPage {
+  if (!(pageWidth > 0) || !Number.isFinite(scrollLeft)) return 'cockpit';
+  const i = Math.round(scrollLeft / pageWidth);
+  return pages[Math.min(pages.length - 1, Math.max(0, i))]!;
+}
+
+/** What the bar's Start / Stop telemetry button does now (the display window only). */
+export type TelemetryToggle = { kind: 'start' | 'stop'; label: string; busy: boolean; disabled: boolean } | null;
+
+/**
+ * The bar's Start / Stop telemetry, the same choice as the cockpit's: Start (the cockpit's own
+ * Start, `startFresh`) whenever the cockpit offers it (`offersStart`: no stream, or a stream that
+ * is set but not reading, such as a build it cannot read; a stream set is stopped first), and
+ * disabled with a reason while no 5.0 channel is there to start; Stop (for both windows, like
+ * the main window's Stop) while a stream is set and the cockpit offers no Start (reading,
+ * connecting, retrying); nothing while a replay plays (the main window controls it) or while
+ * Live telemetry is off.
+ */
+export function telemetryToggle(o: { enabled: boolean; streaming: boolean; replay: boolean; starting: boolean; canStart: boolean; offersStart?: boolean }): TelemetryToggle {
+  if (!o.enabled || o.replay) return null;
+  if (o.streaming && !o.offersStart && !o.starting) return { kind: 'stop', label: 'Stop telemetry', busy: false, disabled: false };
+  if (o.starting) return { kind: 'start', label: 'Starting…', busy: true, disabled: true };
+  return { kind: 'start', label: 'Start telemetry', busy: false, disabled: !o.canStart };
+}
+
+/** Why the bar's Start is disabled (shown and read out with it), or null. */
+export const toggleReason = (t: TelemetryToggle): string | null => (t && t.kind === 'start' && t.disabled && !t.busy ? 'No 5.0 channel to start' : null);
+
+/** The display window's remembered geometry: size in logical px, `x`/`y` (outer position) in physical px, null when unknown (Wayland). */
+export interface DisplayGeometry {
+  width: number;
+  height: number;
+  x: number | null;
+  y: number | null;
+  fullscreen: boolean;
+  /** The monitor's name as the OS reports it; fullscreen is restored only on that monitor. */
+  monitor: string | null;
+}
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Read the remembered geometry: finite numbers within the size limits, else null (never throws). */
+export function parseGeometry(json: string | null | undefined): DisplayGeometry | null {
+  if (!json) return null;
+  let o: unknown;
+  try {
+    o = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!o || typeof o !== 'object') return null;
+  const g = o as Record<string, unknown>;
+  if (!finite(g.width) || !finite(g.height)) return null;
+  if (g.width < DISPLAY_MIN.width || g.width > DISPLAY_MAX.width || g.height < DISPLAY_MIN.height || g.height > DISPLAY_MAX.height) return null;
+  const pos = finite(g.x) && finite(g.y);
+  return {
+    width: Math.round(g.width),
+    height: Math.round(g.height),
+    x: pos ? Math.round(g.x as number) : null,
+    y: pos ? Math.round(g.y as number) : null,
+    fullscreen: g.fullscreen === true,
+    monitor: typeof g.monitor === 'string' && g.monitor.length > 0 && g.monitor.length <= 256 ? g.monitor : null,
+  };
+}
+
+/** Landscape (wider than tall, the Edge lying down) or portrait (upright). */
+export function orientationOf(width: number, height: number): 'landscape' | 'portrait' {
+  return width >= height ? 'landscape' : 'portrait';
+}
+
+/**
+ * The webview zoom display.rs sets for a window of this logical size: the short side over 480,
+ * from 1 to 3, in steps of 0.05 (2560x720 and 720x2560 give 1.5). Mirrors `display::zoom_for`.
+ */
+export function zoomFor(width: number, height: number): number {
+  const short = Math.min(width, height);
+  if (!(short > 0)) return 1;
+  const z = Math.min(3, Math.max(1, short / 480));
+  return Math.round(z * 20) / 20;
+}
+
+/** A channel as the stream names it (`ChannelRef`). */
+export interface StreamRef {
+  install: string;
+  channel: string;
+}
+
+/**
+ * The display joins the stream the main window runs, and the channel it switches to, once per
+ * channel: `joined` is the channel key it last joined ('' for none). No stream (a Stop, a replay)
+ * forgets it and never starts one; the same channel again is not joined twice.
+ */
+export function joinStep(joined: string, streaming: StreamRef | null | undefined): { joined: string; join: StreamRef | null } {
+  if (!streaming) return { joined: '', join: null };
+  const key = `${streaming.install}/${streaming.channel}`;
+  if (key === joined) return { joined, join: null };
+  return { joined: key, join: { install: streaming.install, channel: streaming.channel } };
+}
+
+/**
+ * Whether the display window starts the stream itself (docs/plans/specs/telemetry-display-window.md,
+ * "Shared stream"): opened alone (the main window on another page, or hidden to the tray) it
+ * starts the chosen channel and holds it, as the Live screen does when it opens. Once per channel:
+ * `started` is the channel key it last started or found streaming ('' for none), so a Stop in
+ * either window (no stream, the same channel) never starts it again. Never on a paired device
+ * (`canStart` false), never while a replay plays (the replay's window owns it; a display opened
+ * during a replay starts once it ends), never with telemetry off or no channel offered. A
+ * stream already running is joined (`joinStep`), not restarted.
+ */
+export function displayStartStep(o: { canStart: boolean; enabled: boolean; target: string; streaming: string; replay: boolean; started: string }): { started: string; start: boolean } {
+  if (!o.canStart || !o.enabled || !o.target || o.replay) return { started: o.started, start: false };
+  if (o.streaming) return { started: o.streaming, start: false };
+  if (o.started === o.target) return { started: o.started, start: false };
+  return { started: o.target, start: true };
+}
+
+// ---- The monitor choice (Cockpit > Display window; docs/plans/specs/cockpit-group.md) ---------
+
+/** One monitor as `telemetry_display_monitors` lists it (physical px; contract/telemetry.ts `DisplayMonitor`). */
+export interface MonitorInfo {
+  name: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  primary: boolean;
+}
+
+/** The size a window never moved opens at (display.rs `DEFAULT_SIZE`), logical px. */
+export const DISPLAY_DEFAULT = { width: 1920, height: 540 } as const;
+
+/** "MOCK-EDGE, 2560 x 720 (main)": the name (or "Monitor n"), its size in physical px, primary. */
+export function monitorLabel(m: MonitorInfo, i: number): string {
+  return `${m.name ?? `Monitor ${i + 1}`}, ${Math.round(m.width)} x ${Math.round(m.height)}${m.primary ? ' (main)' : ''}`;
+}
+
+/**
+ * The monitor the saved geometry opens on: the one holding its position, else the only one with
+ * its name; null for none (never moved, or that monitor is gone: the desktop decides).
+ */
+export function monitorOf(g: DisplayGeometry | null, list: readonly MonitorInfo[]): number | null {
+  if (!g || !Array.isArray(list)) return null;
+  if (g.x !== null && g.y !== null) {
+    const at = list.findIndex((m) => g.x! >= m.x && g.y! >= m.y && g.x! < m.x + m.width && g.y! < m.y + m.height);
+    if (at >= 0) return at;
+  }
+  if (g.monitor === null) return null;
+  const named = list.flatMap((m, i) => (m.name === g.monitor ? [i] : []));
+  return named.length === 1 ? named[0]! : null;
+}
+
+/**
+ * The saved geometry moved onto monitor `m`: the saved size (or the default), no larger than the
+ * monitor, centred on it (position in physical px, as Rust keeps it); fullscreen as saved, on `m`.
+ */
+export function placeOnMonitor(g: DisplayGeometry | null, m: MonitorInfo): DisplayGeometry {
+  const scale = Number.isFinite(m.scale) && m.scale > 0 ? m.scale : 1;
+  const fit = (want: number, room: number, min: number) => Math.max(min, Math.min(want, Math.floor(room / scale)));
+  const width = fit(g?.width ?? DISPLAY_DEFAULT.width, m.width, DISPLAY_MIN.width);
+  const height = fit(g?.height ?? DISPLAY_DEFAULT.height, m.height, DISPLAY_MIN.height);
+  return {
+    width,
+    height,
+    x: Math.round(m.x + Math.max(0, (m.width - width * scale) / 2)),
+    y: Math.round(m.y + Math.max(0, (m.height - height * scale) / 2)),
+    fullscreen: g?.fullscreen ?? false,
+    monitor: m.name,
+  };
+}

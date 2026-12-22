@@ -9,19 +9,29 @@
 import type * as T from './types';
 import type { DevCommandMap } from './dev';
 import type { AssetCommandMap } from './assets';
-import type { TelemetryCommandMap, TelemetryEvent } from './telemetry';
+import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
 import type { RelayCommandMap, RelayEvent } from './relay';
+import type { LanCommandMap, LanEvent } from './lan';
+import type { OverlayCommandMap } from './overlay';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
 
 /** Event name of live telemetry (telemetry.ts has it too; kept here so the transport needs no runtime import of it). */
 const TELEMETRY_EVENT = 'telemetry';
+/** Event name of a telemetry status change made by one window (telemetry.ts has it too). */
+const TELEMETRY_STATUS_EVENT = 'telemetry-status';
+/** Event name of an alert settings change made by one window (telemetry.ts has it too). */
+const TELEMETRY_ALERTS_EVENT = 'telemetry-alerts';
+/** Event name of the telemetry display window opening or closing (display.ts has it too). */
+const DISPLAY_EVENT = 'telemetry-display';
 /** Event name of the telemetry relay's connection (relay.ts has it too). */
 const RELAY_EVENT = 'relay';
 /** Event name of "a join link is waiting" (relay.ts has it too). */
 const RELAY_LINK_EVENT = 'relay-link';
+/** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
+const LAN_EVENT = 'lan';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -36,6 +46,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   backup_now: [{ req: T.ChannelRef }, T.BackupView];
   delete_backup: [{ req: T.BackupRef }, T.BackupList];
   cancel_job: [{ job: string }, null];
+  note_auto_apply: [{ req: T.AutoApplyNote }, null];
   build_preview: [{ req: T.PreviewRequest }, T.PreviewItem[]];
   read_game_data: [{ req: T.ReadGameDataRequest }, T.ChannelSummary];
   profile_schema: [Record<string, never>, T.ProfileSchema];
@@ -47,6 +58,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   loot_detail: [{ req: T.LootDetailRequest }, T.LootDetail];
   wikelo_list: [{ req: { target: T.ChannelRef | null } }, T.WikeloList];
   wikelo_detail: [{ req: { target: T.ChannelRef | null; id: string } }, T.WikeloDetail];
+  blueprint_materials: [{ req: T.BlueprintMaterialsRequest }, T.BlueprintMaterials];
   shop_inventory: [{ req: T.ShopInventoryRequest }, T.ShopDirectory];
   shop_items: [{ req: T.ShopItemsRequest }, T.ShopItems];
   shop_item_search: [{ req: T.ShopItemSearchRequest }, T.ShopItemSearch];
@@ -127,6 +139,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   storage_status: [Record<string, never>, T.StorageStatus];
   storage_measure: [Record<string, never>, T.StorageStatus];
   storage_clear_assets: [Record<string, never>, T.StorageStatus];
+  storage_old_caches: [Record<string, never>, T.OldCaches];
+  storage_clean_old_caches: [{ req: T.CleanOldCachesRequest }, T.OldCachesCleaned];
   window_settings: [Record<string, never>, T.WindowSettings];
   set_window_settings: [{ req: T.WindowSettingsRequest }, T.WindowSettings];
 }
@@ -151,6 +165,7 @@ export const COMMANDS = [
   'backup_now',
   'delete_backup',
   'cancel_job',
+  'note_auto_apply',
   'build_preview',
   'read_game_data',
   'profile_schema',
@@ -162,6 +177,7 @@ export const COMMANDS = [
   'loot_detail',
   'wikelo_list',
   'wikelo_detail',
+  'blueprint_materials',
   'shop_inventory',
   'shop_items',
   'shop_item_search',
@@ -294,6 +310,8 @@ export const COMMANDS = [
   'storage_status',
   'storage_measure',
   'storage_clear_assets',
+  'storage_old_caches',
+  'storage_clean_old_caches',
   'window_settings',
   'set_window_settings',
   'telemetry_status',
@@ -304,17 +322,28 @@ export const COMMANDS = [
   'telemetry_trigger',
   'telemetry_history',
   'telemetry_record',
+  'telemetry_passphrase',
+  'telemetry_passphrase_remember',
+  'telemetry_passphrase_forget',
+  'telemetry_port_choice',
   'telemetry_recordings',
   'telemetry_recording_delete',
   'telemetry_replay_start',
   'telemetry_replay_control',
   'telemetry_alerts',
   'telemetry_alerts_configure',
+  'telemetry_alerts_mute',
   'telemetry_alert_test',
+  'telemetry_sounds',
+  'telemetry_sound_import',
+  'telemetry_sound_rename',
+  'telemetry_sound_delete',
+  'telemetry_sound_data',
   'telemetry_gamelog',
   'telemetry_people_clear',
   'telemetry_sessions',
   'telemetry_sessions_clear',
+  'telemetry_usage',
   'telemetry_missions',
   'telemetry_mission_history',
   'telemetry_mission_history_clear',
@@ -323,6 +352,12 @@ export const COMMANDS = [
   'telemetry_bridge_status',
   'telemetry_bridge_configure',
   'telemetry_bridge_triggers',
+  'telemetry_release',
+  'telemetry_display_open',
+  'telemetry_display_close',
+  'telemetry_display_status',
+  'telemetry_display_mode',
+  'telemetry_display_monitors',
   'relay_status',
   'set_relay_settings',
   'relay_sign_in',
@@ -334,6 +369,25 @@ export const COMMANDS = [
   'relay_accept_join',
   'relay_pending_link',
   'relay_dismiss_link',
+  'lan_status',
+  'lan_configure',
+  'lan_pair_begin',
+  'lan_pair_renew',
+  'lan_pair_qr',
+  'lan_pair_cancel',
+  'lan_pair_decide',
+  'lan_device_update',
+  'lan_device_remove',
+  'lan_devices_clear',
+  'overlay_status',
+  'overlay_configure',
+  'overlay_views',
+  'overlay_view_update',
+  'overlay_view_duplicate',
+  'overlay_view_reset',
+  'overlay_url',
+  'overlay_sample',
+  'overlay_test_alert',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -342,16 +396,25 @@ const _allListed: _Missing extends never ? true : _Missing = true;
 void _allListed;
 
 export interface Transport {
-  readonly kind: 'tauri' | 'mock';
+  /** `remote`: LAN view's paired page (lib/remote/transport.ts), read-only views over signed HTTP. */
+  readonly kind: 'tauri' | 'mock' | 'remote';
   call<K extends Command>(cmd: K, args: Args<K>): Promise<Result<K>>;
   /** Subscribe to job progress; returns the unsubscribe function. */
   onJob(cb: (p: T.JobProgress) => void): Promise<() => void>;
   /** Subscribe to live telemetry events (status changes and frames); returns the unsubscribe function. */
   onTelemetry(cb: (e: TelemetryEvent) => void): Promise<() => void>;
+  /** Subscribe to telemetry status changes made by a window's command (the mock has one window: never). */
+  onTelemetryStatus(cb: (e: TelemetryStatusEvent) => void): Promise<() => void>;
+  /** Subscribe to alert settings changes made by a window's command (the mock has one window: never). */
+  onTelemetryAlerts(cb: (e: TelemetryStatusEvent) => void): Promise<() => void>;
+  /** Subscribe to the telemetry display window opening and closing. */
+  onTelemetryDisplay(cb: (e: DisplayStatus) => void): Promise<() => void>;
   /** Subscribe to the telemetry relay's connection events; returns the unsubscribe function. */
   onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
   /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
   onRelayLink(cb: () => void): Promise<() => void>;
+  /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
+  onLan(cb: (e: LanEvent) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -393,11 +456,23 @@ async function tauriTransport(): Promise<Transport> {
     async onTelemetry(cb) {
       return listen<TelemetryEvent>(TELEMETRY_EVENT, (ev) => cb(ev.payload));
     },
+    async onTelemetryStatus(cb) {
+      return listen<TelemetryStatusEvent>(TELEMETRY_STATUS_EVENT, (ev) => cb(ev.payload));
+    },
+    async onTelemetryAlerts(cb) {
+      return listen<TelemetryStatusEvent>(TELEMETRY_ALERTS_EVENT, (ev) => cb(ev.payload));
+    },
+    async onTelemetryDisplay(cb) {
+      return listen<DisplayStatus>(DISPLAY_EVENT, (ev) => cb(ev.payload));
+    },
     async onRelay(cb) {
       return listen<RelayEvent>(RELAY_EVENT, (ev) => cb(ev.payload));
     },
     async onRelayLink(cb) {
       return listen<null>(RELAY_LINK_EVENT, () => cb());
+    },
+    async onLan(cb) {
+      return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
     },
   };
 }
@@ -457,6 +532,7 @@ export const api = {
   backupNow: (req: T.ChannelRef) => call('backup_now', { req }),
   deleteBackup: (req: T.BackupRef) => call('delete_backup', { req }),
   cancelJob: (job: string) => call('cancel_job', { job }),
+  noteAutoApply: (req: T.AutoApplyNote) => call('note_auto_apply', { req }),
   buildPreview: (req: T.PreviewRequest) => call('build_preview', { req }),
   /** Extract the channel's game data (and Where to get datasets) so the preview has examples; a job. */
   readGameData: async (target: T.ChannelRef) => {
@@ -477,6 +553,8 @@ export const api = {
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
   wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
   wikeloDetail: (target: T.ChannelRef | null, id: string) => call('wikelo_detail', { req: { target, id } }),
+  /** One craft of each listed blueprint down to raw materials, for the Blueprints Plan list (`missing` until the game data is read). */
+  blueprintMaterials: (target: T.ChannelRef | null, keys: string[]) => call('blueprint_materials', { req: { target, keys } }),
   lootList: (target: T.ChannelRef | null, view: T.LootView) => call('loot_list', { req: { target, view } }),
   /** One area's items or one item's areas, likeliest first (rough odds per spawned box). */
   lootDetail: (target: T.ChannelRef | null, view: T.LootView, id: string, filter: string | null = null, group_by: T.LootGroupBy | null = null, groups: string[] | null = null) =>
@@ -580,14 +658,26 @@ export const api = {
   storageMeasure: () => call('storage_measure', none),
   /** "Clear asset cache"; `busy` while an asset job runs. */
   storageClearAssets: () => call('storage_clear_assets', none),
+  /** "Clean up old game data caches", before it runs: what it would remove. */
+  storageOldCaches: () => call('storage_old_caches', none),
+  /** "Clean up old game data caches": remove the confirmed folders that are still old (written to Activity). */
+  storageCleanOldCaches: (req: T.CleanOldCachesRequest) => call('storage_clean_old_caches', { req }),
   /** Settings > Look and window: the tray switches and whether this desktop has a tray. */
   windowSettings: () => call('window_settings', none),
   setWindowSettings: (req: T.WindowSettingsRequest) => call('set_window_settings', { req }),
   onJob: async (cb: (p: T.JobProgress) => void) => (await getTransport()).onJob(cb),
   /** Live telemetry events of the running stream (Settings > Advanced > Experimental). */
   onTelemetry: async (cb: (e: TelemetryEvent) => void) => (await getTransport()).onTelemetry(cb),
+  /** A window's command changed the telemetry status (another window reads it again). */
+  onTelemetryStatus: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryStatus(cb),
+  /** A window's command changed the alert settings (configure, mute, a deleted sound): read them again. */
+  onTelemetryAlerts: async (cb: (e: TelemetryStatusEvent) => void) => (await getTransport()).onTelemetryAlerts(cb),
+  /** The telemetry display window opened or closed (the Live page's button). */
+  onTelemetryDisplay: async (cb: (e: DisplayStatus) => void) => (await getTransport()).onTelemetryDisplay(cb),
   /** The telemetry relay's connection (Settings > Live telemetry > Share with a relay). */
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
   /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
+  /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
+  onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
 };

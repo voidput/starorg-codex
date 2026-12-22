@@ -59,6 +59,9 @@ export interface ChannelSummary {
   /** Build the file in place was made for (applied manifest); compare with `build`. */
   applied_build: Build | null;
   last_apply: LastApply | null;
+  /** What an apply would be made from now (game files, settings, patches, edits), as a short
+   *  id; null when unknown. "Apply automatically" tries one key at most once. */
+  change_key?: string | null;
 }
 
 export interface LastApply {
@@ -233,6 +236,22 @@ export interface ApplyReport {
 export interface ApplyRequest {
   target: ChannelRef;
   dry_run: boolean;
+  /** Set when the app started the apply by itself (spec apply-on-game-close): the same apply,
+   *  plus one Activity line ("Applied automatically (game closed)"). Missing = a click. */
+  auto?: AutoApply | null;
+}
+
+/** Why the app applied by itself. */
+export type AutoApply = 'game-closed' | 'app-start' | 'game-updated';
+
+/** Why an automatic apply did not run (the app decided before calling apply). */
+export type AutoApplyNoteKind = 'nothing-to-apply' | 'another-tool';
+
+/** `note_auto_apply`: one Activity line for an automatic apply that did not run. */
+export interface AutoApplyNote {
+  target: ChannelRef;
+  trigger: AutoApply;
+  kind: AutoApplyNoteKind;
 }
 
 /** Without `allow_foreign`, another tool's loose file is kept and the report is needs-decision. */
@@ -345,11 +364,15 @@ export interface MissionSettings {
   /** [BP], or [BP?] when only some variants can reward one. */
   title_blueprint: boolean;
   title_reputation: boolean;
+  /** [250 / 425 Rep]: each faction's amount when a title's factions pay different amounts (guild first); off: the largest. */
+  title_rep_factions: boolean;
   title_em: boolean;
   blueprints: boolean;
   item_rewards: boolean;
   spawns: boolean;
   details: boolean;
+  /** MISSION DETAILS: an `Affinity (Faction):` line for the affinity scope; the reputation line and title tag count the standing scope only. */
+  rep_affinity: boolean;
   bullet_tags: boolean;
   owned_marker: boolean;
   max_list: number;
@@ -442,8 +465,8 @@ export interface UexTokenRequest {
   token: string | null;
 }
 
-/** `missing`: the channel's loot data is not cached yet (Read game data). */
-export type LootDataState = 'ready' | 'missing';
+/** `missing`: the channel's loot data is not cached yet (Read game data); `outdated`: cached, but this version cannot use it (read it again). */
+export type LootDataState = 'ready' | 'missing' | 'outdated';
 
 /** Which Loot list: loot areas, or items that drop in one. */
 export type LootView = 'areas' | 'items';
@@ -494,7 +517,8 @@ export interface LootSummary {
 
 // Wikelo ---------------------------------------------------------------------------------
 
-export type WikeloState = 'ready' | 'missing';
+/** `outdated`: cached, but this version cannot use it (another version read it; read it again). */
+export type WikeloState = 'ready' | 'missing' | 'outdated';
 
 /** One Wikelo trade in the list. */
 export interface WikeloSummary {
@@ -572,6 +596,25 @@ export interface WikeloBlueprintAward {
   pool: string;
   blueprints: string[];
   chance: number | null;
+}
+
+/** The Blueprints page's Plan materials: one craft of each listed blueprint (`blueprint_materials`). */
+export interface BlueprintMaterials {
+  /** `missing` until "Read game data". */
+  state: WikeloState;
+  build: string | null;
+  blueprints: BlueprintCost[];
+}
+
+/** One listed blueprint; `need: null` when this build has no recipe for it. */
+export interface BlueprintCost {
+  key: string;
+  need: WikeloNeed | null;
+}
+
+export interface BlueprintMaterialsRequest {
+  target: ChannelRef | null;
+  keys: string[];
 }
 
 export interface WikeloRepAward {
@@ -741,6 +784,8 @@ export interface ShopDirectory {
   linked: string | null;
   /** Ship guns, missiles and components (game-ship-components) link too; false until the channel's game data is read. */
   ship_items: boolean;
+  /** The item data is cached but this version cannot use it (another version read it): read it again. */
+  items_outdated: boolean;
 }
 
 /** The game record a row is: the Explorer opens it by GUID. */
@@ -828,8 +873,12 @@ export interface ShopItemSearch {
 // The Commodities screen (`commodity_list`, `commodity_detail`), typed in
 // `starorg_mcp::commodities`: list rows only, one resource in full from a second call.
 
-/** `not-read`: the channel's game data was not read yet; `no-channel`: no install known. */
-export type CommodityDataState = 'ready' | 'not-read' | 'no-channel';
+/**
+ * `not-read`: the channel's game data was not read yet; `outdated`: it is cached but this
+ * version of the app cannot use it (another version read it, or it does not load; why is in
+ * Activity), reading it again fixes that; `no-channel`: no install known.
+ */
+export type CommodityDataState = 'ready' | 'not-read' | 'outdated' | 'no-channel';
 
 export interface CommodityListRequest {
   target: ChannelRef | null;
@@ -1006,6 +1055,8 @@ export interface MiningDirectory {
   spots_read: boolean;
   /** Every body and belt with the resources that spawn there ("By place"). */
   places?: PlaceSummary[];
+  /** One of the datasets not read above is cached, but this version cannot use it: read it again. */
+  partial_outdated?: boolean;
 }
 
 /** One body or belt and every resource that spawns there. */
@@ -1583,6 +1634,8 @@ export interface LogEntry {
 export type Theme = 'system' | 'dark' | 'light';
 export type Accent = 'cyan' | 'green' | 'amber' | 'orange' | 'rose' | 'violet';
 export type Palette = 'void' | 'black';
+/** Appearance > Ship maker: the normal accent, or the ship maker's while telemetry knows a ship (lib/makerTheme.ts). */
+export type MakerAccent = 'default' | 'auto';
 
 export interface Appearance {
   theme: Theme;
@@ -1591,6 +1644,8 @@ export interface Appearance {
   reduce_effects: boolean;
   /** Interface size in percent: 80, 90, 100, 110, 125, 150, 175 or 200 (lib/uiscale.ts). */
   ui_scale: number;
+  /** Ship maker theme (docs/plans/specs/maker-theme.md). Missing in older saved settings = default. */
+  maker_accent: MakerAccent;
 }
 
 export interface NetworkSettings {
@@ -1616,6 +1671,8 @@ export interface Settings {
   patch_repos: PatchRepoSettings;
   /** Settings -> Game -> "Show older channels". Off hides non-LIVE channels older than LIVE (display only, lib/channelvis.ts). */
   show_older_channels: boolean;
+  /** Settings -> Game -> "Always apply automatically when needed" (off by default; spec apply-on-game-close). */
+  auto_apply: boolean;
 }
 
 /** On by default (covers the official repo only until another is added). Off: no request; pinned patches keep applying. */
@@ -1764,6 +1821,30 @@ export interface BlueprintRow {
   earn: BlueprintEarn[];
   /** Channels whose build's contracts were read for it: elsewhere its missions are not known (name rows: none). */
   earn_read: string[];
+  /** When it was added to the game; null = not known (name rows: always). */
+  added: AddedIn | null;
+}
+
+/** Where an `AddedIn` comes from: the published first-seen index, or this install's own record. */
+export type AddedOrigin = 'index' | 'local';
+
+/** When a blueprint or a mission was added to the game (spec first-seen-version). App views only. */
+export interface AddedIn {
+  /** Short game version for the headline (`5.0`); with `at_or_before`, the version it was there in or before. */
+  version: string;
+  /** First build it was seen in (`5.0.100.1`). */
+  build: string;
+  /** Already in the oldest build known: only "`version` or earlier". */
+  at_or_before: boolean;
+  /** First LIVE build with it, when known (never with `at_or_before`, nor when a build between the first sighting and it has no channel). */
+  live: string | null;
+  /** Not on a LIVE build yet (PTU and other test channels only so far). */
+  ptu_only: boolean;
+  /** Gone since: the first build without it, or `after <build>` (its last build) when the builds after that one were not published for it. A mission: only when all its contracts are gone. */
+  removed: string | null;
+  /** Earlier builds were not published for it: it may date from this build on. */
+  earlier: string | null;
+  origin: AddedOrigin;
 }
 
 /** A mission (the contracts sharing one title) that can award blueprints. */
@@ -1774,7 +1855,7 @@ export interface BlueprintMission {
   record: string;
   /** Contract generator record short name (an Explorer search finds it). */
   generator: string;
-  /** Faction reputation records its success rewards pay, first seen first. */
+  /** Faction reputation records its success rewards pay, guilds first, then by record. */
   factions: string[];
   /** Those factions readable (one per `factions` entry): the game's name, else the record in words. */
   reputation: string[];
@@ -1786,6 +1867,22 @@ export interface BlueprintMission {
   requires: string | null;
   /** Contracts with this title. */
   contracts: number;
+  /** When the first of its contracts was added; null = not known. */
+  added: AddedIn | null;
+  /** Every reputation change on success, one per faction and track in the MISSION DETAILS order: gains (guilds first), then losses with rival factions; a faction's affinity right after its standing. */
+  rep_changes: BlueprintRepChange[];
+}
+
+/** One faction's reputation change on a mission's success, over its contracts. */
+export interface BlueprintRepChange {
+  /** Faction reputation record (`factionreputation_x`), lower case. */
+  faction: string;
+  /** Readable: the game's name, else the record in words. */
+  name: string;
+  /** Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`. */
+  amount: string;
+  /** The faction's affinity scope; `false`: its standing. */
+  affinity: boolean;
 }
 
 /** How sure one blueprint is from one mission: a sure pool of just it, a sure pool of several, or by chance (some variants only included). */
@@ -1814,6 +1911,8 @@ export interface BlueprintFinder {
   rows: BlueprintRow[];
   /** Every mission the rows' `earn` names, each once (rows refer to them by index). */
   missions: BlueprintMission[];
+  /** A download of the first-seen index is in flight: ask again shortly for fresher "Added in" (spec first-seen-version). */
+  added_refreshing: boolean;
 }
 
 export interface ImportRequest {
@@ -2196,7 +2295,8 @@ export interface UpdatePrefs {
   include_prereleases: boolean;
 }
 
-/** `store`: the Microsoft Store build; the Store updates it, the app never checks or installs. */
+/** `store`: the Microsoft Store build; the Store installs updates. It never asks GitHub: with the
+ *  switch on it asks the Microsoft Store, through Windows, whether an update is waiting. */
 export type UpdateInstall = 'in-app' | 'download-only' | 'store';
 
 export type UpdateProblem = 'not-visible' | 'rate-limited' | 'offline' | 'bad-response';
@@ -2224,9 +2324,11 @@ export type UpdateCheck =
   | { state: 'not-checked' }
   | { state: 'up-to-date' }
   | { state: 'available'; release: ReleaseView }
-  | { state: 'failed'; problem: UpdateProblem; message: string };
+  | { state: 'failed'; problem: UpdateProblem; message: string }
+  /** Store build only: the Store says an update is waiting. It gives no version number. */
+  | { state: 'store-update' };
 
-export type UpdateCheckState = 'not-checked' | 'up-to-date' | 'available' | 'failed';
+export type UpdateCheckState = 'not-checked' | 'up-to-date' | 'available' | 'failed' | 'store-update';
 
 export interface UpdateStatus {
   enabled: boolean;
@@ -2243,14 +2345,17 @@ export interface UpdateCheckRequest {
   force: boolean;
 }
 
-/** Footer / About links; the URL for each lives in Rust (`ExternalLink::url`). */
-export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex';
+/** Footer / About links, and the Store's Downloads and updates page (Store build); the URL for
+ *  each lives in Rust (`ExternalLink::url`). */
+export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates';
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
 export type * from './assets';
 export type * from './telemetry';
 export type * from './relay';
+export type * from './lan';
+export type * from './overlay';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
 /** One HTTP request the local MCP server answered. */
@@ -2326,7 +2431,7 @@ export interface MemoryLimitRequest {
   gb: number | null;
 }
 
-export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'backups';
+export type StorageAreaId = 'game-data' | 'where-to-get' | 'uex' | 'asset-exports' | 'temporary' | 'telemetry' | 'telemetry-recordings' | 'telemetry-sessions' | 'telemetry-missions' | 'telemetry-sounds' | 'backups';
 
 export interface StorageArea {
   id: StorageAreaId;
@@ -2367,4 +2472,51 @@ export interface StorageStatus {
   backup_keep_builds: number;
   /** Why "Clear asset cache" is refused right now, else null. */
   asset_busy: string | null;
+  /** The cache folder was set at launch by STARORG_CACHE_DIR, not the default one. */
+  cache_overridden: boolean;
+  /** STARORG_CACHE_DIR is set but ignored, and why; else null. */
+  cache_note: string | null;
+}
+
+/** One dataset cache folder "Clean up old game data caches" would remove. */
+export interface OldCacheRow {
+  /** LIVE, PTU, ... */
+  channel: string;
+  /** `<game build>-<fingerprint>`. */
+  folder: string;
+  /** "older than the previous build", "another copy of this build, unused", "channel no longer installed". */
+  why: string;
+  bytes: number;
+}
+
+/** What "Clean up old game data caches" would remove now, shown before it runs. */
+export interface OldCaches {
+  rows: OldCacheRow[];
+  bytes: number;
+  /** A game install was found: without one nothing is judged, so nothing is listed. */
+  installs_known: boolean;
+}
+
+/** One folder the user confirmed for removal (a row of OldCaches). */
+export interface OldCacheRef {
+  channel: string;
+  folder: string;
+}
+
+/** "Clean up old game data caches" with the rows the user saw: only those go, while still old. */
+export interface CleanOldCachesRequest {
+  folders: OldCacheRef[];
+}
+
+/** What "Clean up old game data caches" removed (also said in Activity). */
+export interface OldCachesCleaned {
+  removed: number;
+  bytes: number;
+  /** Old folders another program started reading meanwhile: they stay for now. */
+  skipped: number;
+  /** Folders that became old after the list was shown: not confirmed, so they stay. */
+  unconfirmed: number;
+  /** Confirmed folders that are no longer old (used since): they stay. */
+  not_old: number;
+  storage: StorageStatus;
 }

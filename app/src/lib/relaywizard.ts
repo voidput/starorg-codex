@@ -66,6 +66,15 @@ export function doorKept(s: WizardStatus, d: WizardDraft): boolean {
   return !!s.door && d.room.trim() === s.settings.room && d.address.trim() === s.settings.address;
 }
 
+/**
+ * The saved relay and room are in the draft, and whether a password or invite is kept for them
+ * is not known yet: the backend is reading the keyring for another caller (`sign_in.checking`,
+ * maybe behind an unlock prompt). Neither "kept" nor "missing" can be said then.
+ */
+export function doorChecking(s: WizardStatus, d: WizardDraft): boolean {
+  return !!s.sign_in.checking && !s.door && d.room.trim() === s.settings.room && d.address.trim() === s.settings.address;
+}
+
 /** A pasted `starorg-codex://` join link rather than an address (the address field sends it to the link check). */
 export function looksLikeJoinLink(text: string): boolean {
   return /^starorg-codex:/i.test(text.trim());
@@ -85,10 +94,12 @@ export function missingFor(step: WizardStep, s: WizardStatus | null, d: WizardDr
     case 'room':
       if (!s.origin) return 'Go back and enter a relay address that works first.';
       if (!d.room.trim()) return 'Enter the room name.';
+      if (!d.password && doorChecking(s, d)) return 'Checking for a kept room password or invite: answer the keyring\'s unlock prompt if one is open.';
       if (!d.password && !doorKept(s, d)) return 'Enter the room password, or go back and use a join link with an invite.';
       return null;
     case 'sign_in':
       if (s.sign_in.in_progress) return 'Finish signing in in your browser, or cancel it.';
+      if (s.sign_in.checking) return 'Checking the sign-in: answer the keyring\'s unlock prompt if one is open.';
       if (!s.sign_in.signed_in) return 'Sign in to this relay, with Discord or a pasted token.';
       return null;
     case 'groups':
@@ -140,6 +151,9 @@ export function entryLabel(s: Pick<RelayStatus, 'origin' | 'settings'> | null): 
   return isSetUp(s) ? 'Change relay setup' : 'Set up relay sharing';
 }
 
+/** A review value while the keyring is being read (`sign_in.checking`): not known yet. */
+export const KEYRING_CHECKING = 'Checking the keyring…';
+
 export interface ReviewRow {
   label: string;
   value: string;
@@ -150,12 +164,18 @@ export interface ReviewRow {
 /** The review step's summary, from what is saved. */
 export function reviewRows(s: WizardStatus): ReviewRow[] {
   const sending = sendingGroups(s.groups, s.settings.groups);
+  // The sign-in and the door are not known while the keyring is read for another step.
+  const checking = !!s.sign_in.checking;
   return [
     { label: 'Relay', value: s.host ?? 'Not set', step: 'relay' },
     { label: 'Room', value: s.settings.room || 'Not set', step: 'room' },
-    { label: 'Entry', value: s.door === 'invite' ? 'Invite from a join link' : s.door === 'password' ? 'Room password, kept in your system keyring' : 'No password or invite', step: 'room' },
+    {
+      label: 'Entry',
+      value: s.door === 'invite' ? 'Invite from a join link' : s.door === 'password' ? 'Room password, kept in your system keyring' : checking ? KEYRING_CHECKING : 'No password or invite',
+      step: 'room',
+    },
     { label: 'Your name in the room', value: s.settings.member_name ?? 'The name from your sign-in', step: 'room' },
-    { label: 'Signed in as', value: s.sign_in.signed_in ? (s.sign_in.name ?? 'unknown') : 'Not signed in', step: 'sign_in' },
+    { label: 'Signed in as', value: s.sign_in.signed_in ? (s.sign_in.name ?? 'unknown') : checking ? KEYRING_CHECKING : 'Not signed in', step: 'sign_in' },
     { label: 'Sent', value: sending.length ? sending.map((g) => GROUP_LABEL[g] ?? g).join(', ') : 'Nothing', step: 'groups' },
   ];
 }

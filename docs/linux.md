@@ -1,7 +1,7 @@
 ---
 title: Linux
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-21
 ---
 
 # Linux
@@ -399,6 +399,10 @@ is not on your `PATH` it prints the exact line to add for your shell (bash, zsh,
 | "refusing to run as root or elevated", or the app says it does not run as root | Run it as your normal user, without sudo |
 | "the game is running for LIVE" | Quit the game fully (also check for a leftover `StarCitizen.exe` with `pgrep -af StarCitizen`), then apply again |
 | A duplicate-case error (`data` and `Data`) | Two folders differ only in case inside the game folder; Wine may use either. Merge them by hand, then apply again. `starorg-codex doctor` reports casing problems |
+| Telemetry display opens on the wrong screen, or not where you left it (Wayland) | Wayland does not let an app place its own windows, so it opens windowed at the saved size where the compositor puts it, and never fullscreen by itself (the compositor would pick the screen, maybe the game's). Move it to the touch panel: KDE Plasma Meta+Shift+Left/Right, or Alt+F3 -> Move to Screen; then tap Fullscreen. To have it land there every time, add a KWin window rule (System Settings -> Window Management -> Window Rules) matching the title `StarOrg Codex telemetry display` with Screen set to the panel (and, if you like, Fullscreen). GNOME: Super+Shift+Left/Right. On X11 the saved place is used |
+| Telemetry display blinks when you switch Windowed and Borderless (Wayland) | Expected: under Wayland the app cannot add or remove a window's title bar while it is open (GTK keeps the borderless window's empty title bar), so it closes the window and opens it again at its size, in the new mode. On X11 the switch is in place. A borderless window resizes from its outer edges with the mouse; Windowed has the desktop's own edges |
+| Telemetry display: dragging by touch does nothing (Wayland) | Some compositors start a window move only from a mouse button. Drag the handle with the mouse once, or use the keyboard shortcuts above; Fullscreen and Close work by touch |
+| Touches on the Xeneon Edge land on the main monitor | Map the touch panel to its output: KDE Plasma System Settings -> Touchscreen -> pick the device -> Target display; GNOME and X11 map it with `xinput map-to-output <device> <output>` (X11) or the panel's display settings. This is a desktop setting, not the app's |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. On some older WebKitGTK builds, `--safe-gpu` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn it off: try the app without them (and unset the variable). Otherwise check that the GPU driver is installed and working. "Export .glb" works either way; open the file in Blender |
 | Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage cannot play sounds on most distros (it bundles GStreamer 1.20 without plugins and cannot use the system's): use the .deb, .rpm or a source build. Exporting the sound works everywhere |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |

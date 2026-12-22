@@ -417,6 +417,40 @@ fn a_log_restart_clears_open_contracts_but_not_history() {
 }
 
 #[test]
+fn visit_touched_counts_accepts_and_ends_of_this_visit_only() {
+    let (mut log, m) = reader();
+    fold(&mut log, &join(0));
+    assert_eq!(
+        m.view(at(5)).session.visit_touched,
+        0,
+        "joined, nothing touched"
+    );
+    fold(&mut log, &accept(10, M1));
+    assert_eq!(m.view(at(15)).session.visit_touched, 1, "accept");
+    fold(&mut log, &end(20, M1, "Complete"));
+    assert_eq!(m.view(at(25)).session.visit_touched, 2, "end");
+    fold(&mut log, &shard_move(30));
+    assert_eq!(
+        m.view(at(35)).session.visit_touched,
+        2,
+        "a shard move keeps it"
+    );
+    fold(
+        &mut log,
+        &[format!(
+            "{}Loading screen for Frontend_Main : SC_Frontend closed after 2.0 seconds",
+            ts(40)
+        )],
+    );
+    fold(&mut log, &join(100));
+    assert_eq!(
+        m.view(at(105)).session.visit_touched,
+        0,
+        "the menu and a rejoin start a new visit"
+    );
+}
+
+#[test]
 fn leaving_the_pu_drops_open_contracts_but_a_shard_move_keeps_them() {
     let (mut log, m) = reader();
     fold(&mut log, &[join(0), accept(10, M1)].concat());
@@ -664,7 +698,89 @@ fn the_mock_lines_fill_every_part_of_the_view() {
     assert!(!json.contains("-4000-8000-"), "no mission id: {json}");
 }
 
+#[test]
+fn the_mock_lines_farm_the_courier_run_and_the_delivery_run() {
+    use super::cooldowns::{CooldownTable, Overrides, Timer, view};
+    let (mut log, m) = reader();
+    let now = BASE + 3_600_000;
+    fold(&mut log, &crate::gamelog::mock::session_lines(now, false));
+    fold(&mut log, &crate::gamelog::mock::mission_lines(now));
+    let v = m.view(now);
+    let timer = Timer {
+        basis: super::cooldowns::CooldownBasis::Gamedata,
+        earliest_min: 12.0,
+        latest_min: Some(18.0),
+        abandon_min: None,
+        abandon_latest_min: None,
+        once_only: false,
+    };
+    let t = CooldownTable::build(
+        &Overrides::new(),
+        &[("Mock_Delivery_Easy".to_owned(), timer)]
+            .into_iter()
+            .collect(),
+        &Overrides::new(),
+    );
+    let runs: Vec<MissionRun> = v.recent.clone();
+    let c = view(&runs, &v.active, &t, now);
+    let f = farm::farm(
+        &runs,
+        &v.active,
+        &c.items,
+        &m.payouts(),
+        v.place,
+        v.session.visit_touched,
+        now,
+    );
+    assert!(!f.quiet);
+    let names: Vec<(&str, u32)> = f
+        .rows
+        .iter()
+        .map(|r| (r.contract.as_str(), r.runs))
+        .collect();
+    // Three own courier runs (the shared one does not count), running again; the delivery
+    // run twice, cooling.
+    assert_eq!(names, [("Mock_Courier_Run", 3), ("Mock_Delivery_Easy", 2)]);
+    assert!(f.rows[0].running_since_ms.is_some());
+    assert!(f.rows[1].running_since_ms.is_none() && f.rows[1].latest_ms.is_some());
+    let s = f.session.unwrap();
+    assert_eq!(
+        s.start_ms,
+        now - 2_300_000,
+        "from the first delivery accept"
+    );
+}
+
 // ---- review fixes ---------------------------------------------------------------------------
+
+/// Contract titles and objectives can hold quotes: read up to the quote before the toast id.
+#[test]
+fn titles_with_quotes_are_read_whole() {
+    let line = |prefix: &str, title: &str| {
+        format!(
+            "{}[Notice] <SHUDEvent_OnNotification> Added notification \"{prefix} {title}: \" [3] to queue. New queue size: 1, MissionId: [{M1}], ObjectiveId: [] [Team_X][Missions]",
+            ts(0)
+        )
+    };
+    assert_eq!(
+        parse(body(&line(
+            "Contract Accepted:",
+            "Escort \"Mock Star\" Convoy"
+        ))),
+        Some(Line::Accept {
+            mid: M1.to_owned(),
+            title: "Escort \"Mock Star\" Convoy".into(),
+            blueprint: false
+        })
+    );
+    assert_eq!(
+        parse(body(&line("New Objective:", "Reach \"Mock Point\""))),
+        Some(Line::Objective {
+            mid: M1.to_owned(),
+            title: "Reach \"Mock Point\"".into(),
+        })
+    );
+}
 
 #[test]
 fn a_huge_markup_title_is_read_in_linear_time_and_tags_still_go() {

@@ -66,6 +66,12 @@ const MINING_DATASETS: &[&str] = &[
     "game-bodies",
 ];
 
+/// The Wikelo screen cannot be built without this one (the rest it reads are optional).
+const WIKELO_TRADES: &str = "game-wikelo-trades";
+
+/// The datasets the Loot screen cannot be built without.
+const LOOT_DATASETS: &[&str] = &["game-item-tags", "game-loot", "game-item-sources"];
+
 /// The UEX commodity kiosk prices (`starorg_net::uex::COMMODITY_PRICES_FILE`).
 pub const COMMODITY_PRICES_FILE: &str = "uex-commodity-prices.json";
 
@@ -2416,10 +2422,13 @@ impl Tools {
     /// channel's cached item data only.
     pub fn shop_directory(&self, channel: Option<&str>) -> ShopDirectory {
         let ctx = self.cached_ctx(channel);
-        match self.shop_index(ctx.as_ref()) {
+        let mut d = match self.shop_index(ctx.as_ref()) {
             Some(ix) => ix.directory(self.uex_folder()),
             None => crate::shops::missing_directory(self.uex_folder()),
-        }
+        };
+        d.items_outdated =
+            !d.ship_items && self.outdated(channel, &["game-item-tags", "game-ship-components"]);
+        d
     }
 
     /// Extract what the Shops screen links rows with, for the channel's current build:
@@ -2471,18 +2480,43 @@ impl Tools {
         }
     }
 
-    /// The build's commodities as the browser reads them, parsed once per build; `None`
-    /// while `game-commodities` is not cached (nothing is extracted here).
+    /// The build's commodities as the browser reads them, parsed once per build (nothing is
+    /// extracted here). Else the screen's state: `NotRead` while `game-commodities` is not
+    /// cached, `Outdated` when it is but cannot be used (another version of the app read it,
+    /// or it does not load into this version's types; said once in the activity log).
     fn commodity_data(
         &self,
         ctx: &Ctx<'_>,
-    ) -> Option<Arc<starorg_gamedata::query::commodities::CommodityData>> {
+    ) -> Result<
+        Arc<starorg_gamedata::query::commodities::CommodityData>,
+        starorg_gamedata::query::commodities::CommodityDataState,
+    > {
+        use starorg_gamedata::query::commodities::CommodityDataState;
+        const DATASET: &str = "game-commodities";
         ctx.store
             .typed(&ctx.dir, "commodity-data", || {
-                serde_json::from_value((*ctx.json("game-commodities")?).clone())
-                    .map_err(|e| ToolError(format!("game-commodities: {e}")))
+                serde_json::from_value((*ctx.json(DATASET)?).clone())
+                    .map_err(|e| ToolError(format!("{DATASET}: {e}")))
             })
-            .ok()
+            .map_err(|e| {
+                if !ctx.dir.join(format!("{DATASET}.json")).is_file() {
+                    return CommodityDataState::NotRead;
+                }
+                // A refused file is said by the store already (asking again costs no hashing:
+                // the store remembers the verdict); one being written now is not outdated; a
+                // file that does not load is said here, once per folder and error.
+                match ctx.store.refused(&ctx.dir, DATASET) {
+                    Some(r) if !r.needs_reading() => CommodityDataState::NotRead,
+                    Some(_) => CommodityDataState::Outdated,
+                    None => {
+                        ctx.store.say_once(
+                            format!("unloadable:{}:{DATASET}:{}", ctx.dir.display(), e.0),
+                            format!("MCP: {} cannot use its cached {}", ctx.ch.name, e.0),
+                        );
+                        CommodityDataState::Outdated
+                    }
+                }
+            })
     }
 
     /// The app's Commodities screen: every tradable resource of the channel's build, as
@@ -2493,8 +2527,9 @@ impl Tools {
         let Some(ctx) = channel.and_then(|c| self.cached_ctx(Some(c))) else {
             return empty_directory(CommodityDataState::NoChannel, market);
         };
-        let Some(data) = self.commodity_data(&ctx) else {
-            return empty_directory(CommodityDataState::NotRead, market);
+        let data = match self.commodity_data(&ctx) {
+            Ok(d) => d,
+            Err(state) => return empty_directory(state, market),
         };
         let rows = ctx
             .store
@@ -2528,11 +2563,14 @@ impl Tools {
                 commodity: None,
             };
         };
-        let Some(data) = self.commodity_data(&ctx) else {
-            return CommodityInfo {
-                state: CommodityDataState::NotRead,
-                commodity: None,
-            };
+        let data = match self.commodity_data(&ctx) {
+            Ok(d) => d,
+            Err(state) => {
+                return CommodityInfo {
+                    state,
+                    commodity: None,
+                };
+            }
         };
         let kiosks = ctx
             .store
@@ -2581,13 +2619,14 @@ impl Tools {
 
     /// The build's Mining tab index, built once per build and again whenever one of
     /// [`MINING_DATASETS`] appears or changes on disk ("Read game data" adds them). Cached
-    /// data only; `None` while `game-commodities` is not cached. Missing mining spawns or loot
+    /// data only; else the state [`Self::commodity_data`] gives. Missing mining spawns or loot
     /// areas leave the places or spots empty and the index says they are not read.
     fn mining_index(
         &self,
         ctx: &Ctx<'_>,
-    ) -> Option<Arc<starorg_gamedata::query::mining::MiningIndex>> {
-        use crate::mining::{ElementIn, WeaponIn, build_index, rows};
+    ) -> Result<Arc<starorg_gamedata::query::mining::MiningIndex>, crate::mining::CommodityDataState>
+    {
+        use crate::mining::{CommodityDataState, ElementIn, WeaponIn, build_index, rows};
         let data = self.commodity_data(ctx)?;
         ctx.store
             .typed_files(&ctx.dir, "mining-index", MINING_DATASETS, || {
@@ -2617,7 +2656,13 @@ impl Tools {
                     bodies.as_deref(),
                 ))
             })
-            .ok()
+            .map_err(|e| {
+                ctx.store.say_once(
+                    format!("unloadable:{}:mining-index:{}", ctx.dir.display(), e.0),
+                    format!("MCP: {} cannot build its Mining tab: {}", ctx.ch.name, e.0),
+                );
+                CommodityDataState::Outdated
+            })
     }
 
     /// The app's Mining tab: every mineable resource of the channel's build, as list rows.
@@ -2627,17 +2672,28 @@ impl Tools {
         let Some(ctx) = channel.and_then(|c| self.cached_ctx(Some(c))) else {
             return empty_directory(CommodityDataState::NoChannel);
         };
-        let Some(ix) = self.mining_index(&ctx) else {
-            return empty_directory(CommodityDataState::NotRead);
+        let ix = match self.mining_index(&ctx) {
+            Ok(ix) => ix,
+            Err(state) => return empty_directory(state),
         };
-        directory(
+        let mut d = directory(
             &ix,
             Some(format!(
                 "{} {}",
                 ctx.ch.name,
                 ctx.ch.build.as_deref().unwrap_or("unknown build")
             )),
-        )
+        );
+        let missing: Vec<&str> = [
+            (!d.spawns_read, "game-mining-spawns"),
+            (!d.spots_read, "game-item-sources"),
+            (!d.physics, "game-mining"),
+        ]
+        .into_iter()
+        .filter_map(|(m, ds)| m.then_some(ds))
+        .collect();
+        d.partial_outdated = !missing.is_empty() && self.outdated(channel, &missing);
+        d
     }
 
     /// One mineral in full for the Mining tab: places with their quality, rock profile,
@@ -2651,12 +2707,12 @@ impl Tools {
             };
         };
         match self.mining_index(&ctx) {
-            Some(ix) => MiningInfo {
+            Ok(ix) => MiningInfo {
                 state: CommodityDataState::Ready,
                 mineral: ix.detail(id).cloned(),
             },
-            None => MiningInfo {
-                state: CommodityDataState::NotRead,
+            Err(state) => MiningInfo {
+                state,
                 mineral: None,
             },
         }
@@ -2728,16 +2784,82 @@ impl Tools {
             .ok()
     }
 
-    /// The app's Wikelo screen: every trade (`missing` while the trades are not cached).
+    /// Some of `datasets` is cached for the channel's current build but refused here
+    /// ([`Store::refused`]: another version of the app read it, say): a screen says "needs
+    /// reading again", not "not read yet". Costs no hashing on a refresh (the store keeps the
+    /// verdict).
+    fn outdated(&self, channel: Option<&str>, datasets: &[&str]) -> bool {
+        self.cached_ctx(channel).is_some_and(|ctx| {
+            datasets.iter().any(|d| {
+                ctx.store
+                    .refused(&ctx.dir, d)
+                    .is_some_and(|r| r.needs_reading())
+            })
+        })
+    }
+
+    /// The app's Wikelo screen: every trade (`missing` while the trades are not cached,
+    /// `outdated` while they are but cannot be used).
     pub fn wikelo_list(&self, channel: Option<&str>) -> crate::wikelo::WikeloList {
-        self.wikelo_screen(channel)
-            .map_or_else(crate::wikelo::missing_list, |s| s.list())
+        match self.wikelo_screen(channel) {
+            Some(s) => s.list(),
+            None if self.outdated(channel, &[WIKELO_TRADES]) => crate::wikelo::outdated_list(),
+            None => crate::wikelo::missing_list(),
+        }
     }
 
     /// One trade: rewards, hand-ins expanded through their blueprints, raw totals.
     pub fn wikelo_detail(&self, channel: Option<&str>, id: &str) -> crate::wikelo::WikeloDetail {
-        self.wikelo_screen(channel)
-            .map_or_else(crate::wikelo::missing_detail, |s| s.detail(id))
+        match self.wikelo_screen(channel) {
+            Some(s) => s.detail(id),
+            None if self.outdated(channel, &[WIKELO_TRADES]) => crate::wikelo::outdated_detail(),
+            None => crate::wikelo::missing_detail(),
+        }
+    }
+
+    /// The Blueprints page's Plan materials index for the channel's current build (cached
+    /// data only): the blueprints with item names, no trades. `None` while the blueprints
+    /// are not cached.
+    fn plan_screen(&self, channel: Option<&str>) -> Option<Arc<crate::wikelo::WikeloScreen>> {
+        let ctx = self.cached_ctx(channel)?;
+        ctx.store
+            .typed_files(
+                &ctx.dir,
+                "plan-materials",
+                crate::wikelo::PLAN_DATASETS,
+                || {
+                    let blueprints = ctx.json("game-blueprints")?;
+                    let label = format!(
+                        "{} {}",
+                        ctx.ch.name,
+                        ctx.ch.build.as_deref().unwrap_or("unknown build")
+                    );
+                    Ok(crate::wikelo::WikeloScreen::build(
+                        &Value::Null,
+                        Some(&*blueprints),
+                        ctx.json("game-item-tags").ok().as_deref(),
+                        ctx.json(starorg_gamedata::strings::NAME).ok().as_deref(),
+                        Some(label),
+                    ))
+                },
+            )
+            .ok()
+    }
+
+    /// One craft of each blueprint `keys` names (finder keys), expanded down to raw
+    /// materials, for the Blueprints page's Plan list (`missing` while not cached).
+    pub fn plan_materials(
+        &self,
+        channel: Option<&str>,
+        keys: &[String],
+    ) -> crate::wikelo::PlanMaterials {
+        match self.plan_screen(channel) {
+            Some(s) => s.plan_materials(keys),
+            None if self.outdated(channel, &["game-blueprints"]) => {
+                crate::wikelo::outdated_plan_materials()
+            }
+            None => crate::wikelo::missing_plan_materials(),
+        }
     }
 
     /// Extract what the Wikelo screen reads for the channel's current build: the trades,
@@ -2769,7 +2891,16 @@ impl Tools {
         view: crate::loot::LootView,
     ) -> crate::loot::LootList {
         match self.loot_screen(channel) {
-            Some(s) => s.list(view),
+            Some(s) => {
+                let mut l = s.list(view);
+                if l.gear == crate::loot::LootDataState::Missing
+                    && self.outdated(channel, &[crate::loot::GEAR_DATASET])
+                {
+                    l.gear = crate::loot::LootDataState::Outdated;
+                }
+                l
+            }
+            None if self.outdated(channel, LOOT_DATASETS) => crate::loot::outdated_list(view),
             None => crate::loot::missing_list(view),
         }
     }
@@ -2786,6 +2917,7 @@ impl Tools {
     ) -> crate::loot::LootDetail {
         match self.loot_screen(channel) {
             Some(s) => s.detail(view, id, q),
+            None if self.outdated(channel, LOOT_DATASETS) => crate::loot::outdated_detail(view),
             None => crate::loot::missing_detail(view),
         }
     }

@@ -179,22 +179,78 @@ must be checked before anything ships, because the relay already emits this name
   `Slot::RelayToken`, `Slot::RelayDoor`), each a JSON record bound to the relay origin (and
   room). Stopping sharing keeps the token and the door; Sign out deletes the token (a renewal
   or sign-in exchange in flight is kept only if the token slot did not change meanwhile). A
-  keyring that refuses the delete (a locked item whose unlock prompt was dismissed) makes Sign
-  out fail instead of reporting a sign-out over a token that comes back at the next read.
+  keyring that refuses or does not answer the delete (a locked item whose unlock prompt was
+  dismissed, a Secret Service daemon that is there but fails) makes Sign out report that the
+  token could not be removed instead of a clean sign-out; only `Ok`, `NoEntry`, a read proving
+  `NoEntry`, or a system with no keyring service at all (`tokens::Keyring::absent`: the bus
+  answers `ServiceUnknown` for the Secret Service, or there is no session bus) count as gone,
+  and the fallback file is deleted whatever the keyring answers. Sign out first writes a
+  signed-out mark per relay origin (`RelayDeps::signed_out`, `relay-signed-out.json` in the
+  data folder, origins only), before the delete: the relay in Settings, and the kept token's
+  relay when it is positively known; whenever it is not (`RelayHost::forget_token`: the token
+  was never read, read as nothing, is not a record, or was read from or written to the
+  fallback file, which `KeyringOrFile::get` answers with when the keyring is empty or does not
+  answer while the keyring may still hold a token for another relay), `*`, every let-in
+  dropped (changed 2026-12-19). While a mark is set a token for that relay found in the
+  keyring is ignored and its delete is tried again at each keyring read (Retry, the next start; never at each
+  status poll), and only when the marks were read: marks that cannot be read ignore the token
+  and leave it. Only a new sign-in or pasted token clears it, for its own relay only, a renewal
+  never: a `*` mark (also what marks that cannot be read count as) stays, with that relay let
+  out of it (`!origin`), so every other relay stays signed out. A mark that cannot be saved
+  in the data folder goes to a second copy beside the token files (`SignedOutFile::backup`,
+  config folder; sign-outs only, never a let-in; read with the first, a mark for every relay
+  there dropping every let-in; removed by the next save of the first, so a sign-in needs the
+  first written; unreadable counts as every relay signed out; changed 2026-12-19). A mark that
+  cannot be saved in either: Sign out is never reported as done, also when the token is gone
+  as far as the session can tell (a keyring it cannot reach, another session's or one counted
+  absent without a session bus, may still hold it; changed 2026-12-19); when the keyring keeps
+  it, Sign out says the sign-in may be used again after a restart and to remove it by hand.
+  Its errors name the places that kept the token (`tokens::DeleteError::kept_in`, a typed
+  `tokens::KeptIn`: the keyring, the app folder or both, never read back from the error text;
+  `delete_everywhere` reports every failed place).
+  Sharing stops either way (changed 2026-12-19). The UI says "signed out, but the sign-in may
+  still be on this computer" for such an answer, and while `sign_in.checking` is set it shows the
+  sign-in and the door as being checked, never as missing.
 - `app/src-tauri/src/relay.rs` `RelayHost`: starts the publisher only when Live telemetry is
   on, a live game stream is connected, the switch is on, the address is valid, a room and its
   door are kept, a token for that relay is kept and a sending group is on. The room door was
   added as a condition: the relay refuses every hello without a password or invite. A lost link
   keeps sharing for 15 s; a stopped stream, a replay or the mock stops it at once (the mock and
   replays never reach the host). One renewal on `needs_sign_in` or 5 min before expiry.
-  Every stream feed carries its telemetry session; anything of a session already ended is
+  The watcher thread is started before the publisher (`apply_locked`, which consumes its epoch
+  as soon as it starts); when it cannot start, no publisher is made at all (no connection is
+  tried, nothing is logged as shared), the status is off with a warning, and sharing is tried
+  again at the next change, Retry included (changed 2026-12-19). Every stream feed carries its telemetry session; anything of a session already ended is
   dropped under the host's lock. Shutdown at app exit is terminal, and a publisher stopped
-  while connecting never sends its hello. Each write of `config.toml` or the relay keyring
+  while connecting never sends its hello: dropping the publisher closes its hello gate and
+  waits (at most 2 s) for a hello already on its way; one still stuck in its send then is cut
+  off (the task is aborted, never polled again), so once the drop returns no hello is still to
+  go out (changed 2026-12-19). A pasted token or a browser sign-in of another account stops a
+  running publisher before its keyring write, and unless a publisher runs as the same account
+  it holds every start until the write is done (a reconcile in flight starts none as the old
+  account meanwhile), and the Live telemetry switch is read back from
+  `config.toml` one caller at a time (`RelayHost::sync_telemetry_on`), so racing telemetry
+  configures never leave the host on with the switch saved off (changed 2026-12-19). Each write of `config.toml` or the relay keyring
   entries runs with its reconcile as one step under the host's reconciling lock (a reconcile in
   flight never acts on a token or switch it read before the write). Stop sharing, Sign out, a
   save with no group or without the door, and Live telemetry off drop the publisher at once,
-  before they wait for a reconcile in flight (which may sit in a keyring unlock prompt). The
-  end of the link's grace time stops before a token renewal runs.
+  before they wait for a reconcile in flight (which may sit in a keyring unlock prompt). So do
+  the changes of where or what is shared (changed 2026-12-19): a save that changes the address,
+  the room, the name in the room or the room password, or turns a group off, and a join link
+  accepted while sharing is on (it replaces the door, and may turn sharing off); the publisher
+  never keeps sending under the old values while the prompt is open, and the change's own
+  reconcile starts it again on the new ones. The end of the link's grace time is a stop under
+  the state lock in the watcher, never queued behind a reconcile. The status poll does not wait
+  for a keyring read in flight either: it reports `sign_in.checking` (the sign-in and door
+  unknown for now) instead. A command's own answer (save, sign-in, pasted token, join link,
+  Sign out, Retry) waits for the secrets and is never `checking` (changed 2026-12-19). The end
+  of the link's grace time stops before a token renewal runs, and a renewal runs on its own
+  thread (`starorg-relay-renew`), so one that hangs up to the HTTP timeout never keeps the
+  watcher from stopping the publisher when the grace time ends; what it brings back is kept
+  only through the token compare-and-store. A renewal sends nothing once its publisher is gone
+  (checked at the thread's start); one that outlives its publisher hands the new token to the
+  publisher running on the old one (a settings change restarted it), and touches the sign-in
+  state (its one try, the error) only then. Never two renewals at once.
 - Contract: `relay_status`, `set_relay_settings`, `relay_sign_in`, `relay_cancel_sign_in`,
   `relay_paste_token`, `relay_sign_out`, `relay_retry`, `relay_parse_link`,
   `relay_accept_join`, event `relay` (`app/src-tauri/src/contract/relay.rs`,

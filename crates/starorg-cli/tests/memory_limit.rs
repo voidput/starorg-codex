@@ -17,6 +17,7 @@ fn run(home: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("XDG_DATA_HOME", home.join("data"))
+        .env_remove("STARORG_CACHE_DIR")
         .env("XDG_CACHE_HOME", home.join("cache"))
         .env("APPDATA", home.join("appdata"))
         .env("LOCALAPPDATA", home.join("localappdata"));

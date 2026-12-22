@@ -299,6 +299,10 @@ pub struct ShopDirectory {
     /// item-tags lacks) linked rows too. False: most of those rows keep UEX's name, unlinked,
     /// until the channel's game data is read (`read_game_data`).
     pub ship_items: bool,
+    /// The item data is cached but this version of the app cannot use it (another version
+    /// read it, say): reading the game data again links the rows. Set by the caller.
+    #[serde(default)]
+    pub items_outdated: bool,
 }
 
 /// `shop_items`: one shop's rows.
@@ -819,6 +823,7 @@ impl ShopIndex {
             item_count: self.rows,
             linked: self.linked.clone(),
             ship_items: self.ship_items,
+            items_outdated: false,
         }
     }
 
@@ -982,6 +987,7 @@ pub fn missing_directory(folder: Option<String>) -> ShopDirectory {
         item_count: 0,
         linked: None,
         ship_items: false,
+        items_outdated: false,
     }
 }
 

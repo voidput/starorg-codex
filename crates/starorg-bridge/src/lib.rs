@@ -21,11 +21,16 @@
 //!   `Content-Type: application/json` (`415`). Refusals before a handler runs (guard, media
 //!   type, size) are reported to [`Router::on_refused`] for the app's own log.
 //! - `GET` routes answer JSON, optionally with an `ETag` and `304 Not Modified`
-//!   ([`etag_of`], [`Reply::json_etag`]).
+//!   ([`etag_of`], [`Reply::json_etag`]), or a static page the app wrote ([`Reply::html`]:
+//!   a strict `Content-Security-Policy`, no framing, no referrer).
 //! - Event-stream routes stay open: the app gets an [`SseSender`] per client to push events,
 //!   sees when the client went away ([`SseSender::is_closed`]), and ends the stream by dropping
 //!   the sender. [`BridgeServer::open_streams`] counts the clients.
 //! - Every answer closes its connection (`Connection: close`).
+//! - Per server: [`Config::default_headers`] on every answer (the event-stream head and the
+//!   server's own refusals included), the stream head's `Cache-Control`
+//!   ([`Config::stream_cache_control`]) and the body of the server's own refusals
+//!   ([`ErrorBody`]); the bridge keeps the defaults, the stream overlay sets all three.
 
 mod etag;
 mod guard;
@@ -36,10 +41,12 @@ mod server;
 mod sse;
 
 pub use etag::{canonical_json, etag_matches, etag_of};
-pub use reply::Reply;
+pub use reply::{HTML_CSP, Reply};
 pub use request::Request;
 pub use router::{MAX_POST_BODY, Refused, Router};
-pub use server::{BridgeError, BridgeServer, Config, OpenStreams};
+pub use server::{
+    BridgeError, BridgeServer, Config, EMPTY_HTML, ErrorBody, OpenStreams, peer_allowed,
+};
 pub use sse::{SseClosed, SseEvent, SseSender};
 
 /// The port both bridge clients (the OpenDeck plugin and Edge Dash) look for by default.

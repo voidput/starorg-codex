@@ -119,6 +119,11 @@ pub fn index(catalog: &dyn BlueprintCatalog) -> BTreeMap<String, Vec<String>> {
     m
 }
 
+/// Normalised blueprint names of a catalog, for [`super::logscan::Store::known_names`].
+pub fn names(catalog: &dyn BlueprintCatalog) -> std::collections::BTreeSet<String> {
+    index(catalog).into_keys().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

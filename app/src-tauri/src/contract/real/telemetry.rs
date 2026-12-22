@@ -28,15 +28,53 @@ use crate::telemetry::GameLogSource;
 use starorg_core::apply::Target;
 use starorg_core::config::Config;
 use starorg_core::discovery::Channel;
+use starorg_core::telemetry::sound_library::{self, Library, LibraryError};
 use starorg_core::telemetry::{self as gate, Settings};
-use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_TRIGGERS};
-use starorg_telemetry::client::{LoopbackAddr, Passphrase};
+use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
+use starorg_telemetry::client::LoopbackAddr;
 use starorg_telemetry::schema::{self, CacheKey};
 use std::sync::Arc;
+
+/// The sound file dialog's filter (the content decides, not the extension).
+const SOUND_FILTER: super::FileFilter = super::FileFilter {
+    name: "Sound (WAV, Ogg, MP3)",
+    extensions: &["wav", "ogg", "oga", "opus", "mp3"],
+};
+
+fn sound_err(e: LibraryError) -> AppError {
+    match e {
+        LibraryError::NotFound(m) => err(ErrorCode::NotFound, format!("No sound {m}")),
+        LibraryError::Refused(m) => err(ErrorCode::Invalid, m),
+        LibraryError::Io(e) => io(e),
+    }
+}
+
+/// The library as the settings show it.
+pub(crate) fn sound_view(lib: &Library) -> TelemetrySoundLibrary {
+    TelemetrySoundLibrary {
+        files: lib.list(),
+        max_files: sound_library::MAX_FILES as u32,
+        max_bytes: sound_library::MAX_BYTES,
+        max_duration_ms: sound_library::MAX_DURATION_MS,
+        path: path_text(lib.dir()),
+    }
+}
 
 /// How long the owned blueprints the missions view joins are reused before they are read from
 /// disk again.
 pub const MISSION_OWNED_TTL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// A displayinfo line that could not be written or taken out, as a warning (the other lines
+/// went on; the switch is not refused for an optional line).
+fn displayinfo_warning(channel: &str, c: &gate::CfgChange) -> Option<String> {
+    match &c.displayinfo {
+        gate::LineChange::Failed { reason } => Some(format!(
+            "{channel}: USER.cfg not changed for {}: {reason}",
+            TELEMETRY_DISPLAYINFO.line
+        )),
+        _ => None,
+    }
+}
 
 impl RealBackend {
     /// The owned blueprints as Apply picks them for `data` (the channel's character setting
@@ -71,6 +109,11 @@ impl RealBackend {
         gate::alert_settings(&self.config())
     }
 
+    /// The user's own alert sounds (`<data>/telemetry/sounds/`).
+    fn sound_library(&self) -> Library {
+        Library::new(starorg_core::storage::telemetry_sounds_dir(self.dirs()))
+    }
+
     fn telemetry_channel(f: &Found, ch: &Channel) -> TelemetryChannel {
         let cfg = usercfg::locate(&ch.dir).ok();
         let text = cfg.as_ref().and_then(|t| usercfg::read(t).ok()).flatten();
@@ -90,11 +133,14 @@ impl RealBackend {
                 .unwrap_or_else(|| path_text(&ch.dir.join("USER.cfg"))),
             telemetry_line: TelemetryCfgLine::of(text.as_deref(), &TELEMETRY),
             triggers_line: TelemetryCfgLine::of(text.as_deref(), &TELEMETRY_TRIGGERS),
+            displayinfo_line: TelemetryCfgLine::of(text.as_deref(), &TELEMETRY_DISPLAYINFO),
             exe_found: gate::game_exe(ch).ok().flatten().is_some(),
         }
     }
 
     fn telemetry_view(&self) -> TelemetryStatus {
+        // The port mismatch the dialer noted goes to Activity (ports only).
+        self.telemetry_dial_log();
         let s: TelemetrySettings = self.telemetry_settings().into();
         let channels = self
             .installs()
@@ -107,12 +153,17 @@ impl RealBackend {
             })
             .collect();
         let os = gate::HelpOs::current();
+        let discovery = self.telemetry.discovery();
         TelemetryStatus {
             settings: s,
             channels,
             help_os: os,
-            env_help: gate::env_help(os, s.port),
-            endpoint: gate::endpoint(s.port).to_string(),
+            env_help: gate::env_help(os, gate::DEFAULT_PORT),
+            endpoint: discovery
+                .as_ref()
+                .and_then(|d| d.dialling.clone())
+                .unwrap_or_else(|| gate::endpoint(gate::DEFAULT_PORT).to_string()),
+            discovery,
             link: self.telemetry.screen_link(),
             streaming: self.telemetry.screen_target(),
             session: self.telemetry.session(),
@@ -123,6 +174,8 @@ impl RealBackend {
             replay: self.telemetry.replay_state(),
             recording: self.telemetry.recording(),
             record_error: self.telemetry.record_error(),
+            passphrase_memory: self.telemetry_remember_prefs(),
+            port_kept_over: gate::port_pin(&self.config()),
         }
     }
 
@@ -143,7 +196,7 @@ impl RealBackend {
         Ok((f, ch))
     }
 
-    /// Release both lines of every registered channel but `keep` (`<install-id>/<CHANNEL>`):
+    /// Release the lines of every registered channel but `keep` (`<install-id>/<CHANNEL>`):
     /// all of them when switching off, the others when the lines move to `keep`. Only one
     /// channel carries the lines, so neither line stays in a USER.cfg the app no longer
     /// streams from. Failures become warnings.
@@ -163,8 +216,9 @@ impl RealBackend {
                 if keep == Some(me.as_str()) {
                     continue;
                 }
-                if let Err(e) = gate::configure_user_cfg(self.dirs(), &ch.dir, &me, &off, false) {
-                    warnings.push(format!("{}: USER.cfg not changed: {e}", ch.name));
+                match gate::configure_user_cfg(self.dirs(), &ch.dir, &me, &off, false) {
+                    Ok(c) => warnings.extend(displayinfo_warning(&ch.name, &c)),
+                    Err(e) => warnings.push(format!("{}: USER.cfg not changed: {e}", ch.name)),
                 }
             }
         }
@@ -199,6 +253,10 @@ impl RealBackend {
             s.sessions_active(),
             s.missions_active(),
         );
+        if s.missions_active() {
+            // The farm's ready alert uses the same timers and titles as the panel.
+            self.telemetry_farm_inputs();
+        }
     }
 
     /// The build's schema: from `<cache>/telemetry/` when there, else scanned from the exe.
@@ -389,8 +447,11 @@ impl TelemetryBackend for RealBackend {
             record: before.record,
             ..s
         };
+        // A port typed in Settings is a new choice: "Keep" was an answer about the old one.
+        let kept_over = gate::port_pin(&cfg).filter(|_| s.port == before.port);
         gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
-        let (mut tl, mut gl) = (None, None);
+        gate::set_port_pin(&mut cfg, kept_over);
+        let (mut tl, mut gl, mut dl) = (None, None, None);
         let warnings = if s.enabled {
             let Some((mut f, ch)) = target else {
                 unreachable!("refused above without a target");
@@ -404,6 +465,7 @@ impl TelemetryBackend for RealBackend {
                 self.register(&mut f)?;
                 cfg = Config::load(self.dirs()).map_err(io)?;
                 gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
+                gate::set_port_pin(&mut cfg, kept_over);
             }
             let me = Target::new(&f.install, f.id.clone(), &ch).channel_ref();
             let c = gate::configure_user_cfg(self.dirs(), &ch.dir, &me, &s, req.replace_other)
@@ -420,9 +482,15 @@ impl TelemetryBackend for RealBackend {
                 TELEMETRY_TRIGGERS.line,
                 &c.triggers,
             ));
+            dl = Some(TelemetryLineChange::of(
+                TELEMETRY_DISPLAYINFO.line,
+                &c.displayinfo,
+            ));
+            let mut warnings: Vec<String> = displayinfo_warning(&ch.name, &c).into_iter().collect();
             // The lines live in the target's USER.cfg only: a changed channel must not
             // leave them (the triggers line above all) in another one.
-            self.telemetry_release_others(Some(&me))
+            warnings.extend(self.telemetry_release_others(Some(&me)));
+            warnings
         } else {
             // Off is saved first and always wins: the stream and the trigger gate read
             // `config.toml`, and a USER.cfg that cannot be changed is only a warning.
@@ -443,6 +511,11 @@ impl TelemetryBackend for RealBackend {
                             TELEMETRY_TRIGGERS.line,
                             &c.triggers,
                         ));
+                        dl = Some(TelemetryLineChange::of(
+                            TELEMETRY_DISPLAYINFO.line,
+                            &c.displayinfo,
+                        ));
+                        warnings.extend(displayinfo_warning(&ch.name, &c));
                     }
                     Err(e) => warnings.push(format!("{}: USER.cfg not changed: {e}", ch.name)),
                 }
@@ -454,10 +527,19 @@ impl TelemetryBackend for RealBackend {
         if s.enabled {
             self.telemetry_gamelog_sync(&s);
         }
-        // The telemetry relay counts only while Live telemetry is on.
+        // A running stream follows a changed port at once.
+        self.telemetry
+            .set_port_prefs(crate::telemetry_dial::PortPrefs {
+                settings_port: s.port,
+                kept_over,
+            });
+        // The telemetry relay counts only while Live telemetry is on: as saved now, read with
+        // the host's switch lock, so a configure racing this one never leaves it on over a
+        // switch saved off.
         {
             use crate::contract::relay::RelayBackend;
-            self.relay_host().set_telemetry_on(s.enabled);
+            self.relay_host()
+                .sync_telemetry_on(|| self.relay_telemetry_on());
         }
         let channel = req.target.as_ref().map(|t| t.channel.as_str());
         self.log(
@@ -502,6 +584,7 @@ impl TelemetryBackend for RealBackend {
             status: self.telemetry_view(),
             telemetry_line: tl,
             triggers_line: gl,
+            displayinfo_line: dl,
             warnings,
         })
     }
@@ -511,11 +594,12 @@ impl TelemetryBackend for RealBackend {
         if !s.enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         let (_, ch) = self.telemetry_target(&req)?;
-        let addr = LoopbackAddr::from_socket_addr(gate::endpoint(s.port))
+        // Loopback only, always (the dialer refuses any other host too).
+        LoopbackAddr::from_socket_addr(gate::endpoint(s.port))
             .map_err(|e| err(ErrorCode::Invalid, e.to_string()))?;
         self.telemetry.set_record(s.record_active());
         for w in self.telemetry.set_alerts(&self.telemetry_alert_settings()) {
@@ -539,16 +623,20 @@ impl TelemetryBackend for RealBackend {
                     None,
                     Some(&ch.name),
                     &format!(
-                        "Live telemetry: reading 127.0.0.1:{} (schema {})",
-                        s.port,
+                        "Live telemetry: looking for the game on this PC (schema {})",
                         schema.key()
                     ),
                 );
-                // The game's own passphrase (5.0.203+): read now, sent only to the loopback
-                // service, never logged.
-                let pass = gate::passphrase(&ch).and_then(|p| Passphrase::new(&p));
+                // Where the game listens and its passphrase (5.0.203+) are found on every
+                // attempt (crate::telemetry_dial); the passphrase goes only to the game's
+                // loopback service and is never logged.
+                self.telemetry_load_remembered();
+                let prefs = crate::telemetry_dial::PortPrefs {
+                    settings_port: s.port,
+                    kept_over: gate::port_pin(&self.config()),
+                };
                 self.telemetry
-                    .start_game(req, Arc::new(schema), addr, pass, sink);
+                    .start_game(req, Arc::new(schema), ch.dir.clone(), prefs, sink);
             }
             Err(reason) => {
                 self.log(
@@ -568,6 +656,9 @@ impl TelemetryBackend for RealBackend {
                 s.sessions_active(),
                 s.missions_active(),
             );
+            if s.missions_active() {
+                self.telemetry_farm_inputs();
+            }
             self.log(
                 LogLevel::Info,
                 None,
@@ -578,12 +669,65 @@ impl TelemetryBackend for RealBackend {
         Ok(self.telemetry_view())
     }
 
+    fn telemetry_passphrase(&self, req: TelemetryPassphraseRequest) -> CmdResult<TelemetryStatus> {
+        self.telemetry
+            .set_typed_passphrase(req.value.as_deref())
+            .map_err(|m| err(ErrorCode::Invalid, m))?;
+        self.telemetry_remember_typed(req.value.is_some())?;
+        Ok(self.telemetry_view())
+    }
+
+    fn telemetry_tokens(&self) -> Arc<dyn crate::tokens::TokenStore> {
+        self.starorg.tokens.clone()
+    }
+
+    fn telemetry_remember_prefs(&self) -> TelemetryPassphraseMemory {
+        let a = self.app_file();
+        TelemetryPassphraseMemory {
+            remember: a.telemetry_remember_passphrase,
+            saved: a.telemetry_passphrase.is_some(),
+            store: a.telemetry_passphrase,
+        }
+    }
+
+    fn telemetry_remember_put(
+        &self,
+        remember: bool,
+        store: Option<TokenStoreKind>,
+    ) -> CmdResult<()> {
+        let mut a = self.app_file();
+        a.telemetry_remember_passphrase = remember;
+        a.telemetry_passphrase = store;
+        self.save_app_file(&a)
+    }
+
+    fn telemetry_port_put(&self, port: u16, kept_over: Option<u16>) -> CmdResult<()> {
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let s = Settings {
+            port,
+            ..gate::settings(&cfg)
+        };
+        gate::set_settings(&mut cfg, &s).map_err(|m| err(ErrorCode::Invalid, m))?;
+        gate::set_port_pin(&mut cfg, kept_over);
+        cfg.save(self.dirs()).map_err(io)
+    }
+
+    fn telemetry_port_kept_over(&self) -> Option<u16> {
+        gate::port_pin(&self.config())
+    }
+
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
-        // With the telemetry bridge on, its channel's stream goes on without the screen.
+        // With the telemetry bridge or the stream overlay on, or a LAN view device holding the
+        // stream, the channel the screen streams goes on without it (worked out again now: the
+        // wish may be older than this stream).
+        self.telemetry_background_refresh();
         if self.telemetry.detach() {
             self.sizes_changed();
             return Ok(self.telemetry_view());
         }
+        // A typed passphrase is forgotten when the stream really stops (a kept stream still
+        // needs it for its next reconnect).
+        self.telemetry.dial().clear_typed();
         if let Some(t) = self.telemetry.target() {
             self.log(
                 LogLevel::Info,
@@ -624,6 +768,39 @@ impl TelemetryBackend for RealBackend {
             };
             self.log(level, None, None, &c.activity_line());
         }
+    }
+
+    fn telemetry_lan_sync(&self) {
+        crate::contract::lan::LanBackend::lan_sync(self);
+    }
+
+    fn telemetry_overlay_sync(&self) {
+        crate::contract::overlay::OverlayBackend::overlay_sync(self);
+    }
+
+    fn telemetry_overlay_wants(&self) -> bool {
+        crate::contract::overlay::overlay_wants_background(
+            &starorg_core::config::overlay_prefs(&self.config()),
+            self.telemetry.overlay(),
+        )
+    }
+
+    /// Same source as [`Self::telemetry_ship_caps`]: loaded or cached game data only.
+    fn telemetry_ship_display_name(&self, class_name: &str) -> Option<String> {
+        use starorg_telemetry::shipcaps::class_of;
+        let target = self.telemetry.target()?;
+        let (f, ch) = self.telemetry_target(&target).ok()?;
+        let d = self.loaded(&f, &ch, false).ok()?;
+        let s = d
+            .game_data
+            .ships
+            .iter()
+            .find(|s| class_of(&s.record_name) == Some(class_name))?;
+        let key = starorg_core::model::loc_key(s.loc.name.as_deref()?)?;
+        d.stock
+            .value(key)
+            .map(str::to_owned)
+            .filter(|n| !n.trim().is_empty())
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
@@ -715,7 +892,7 @@ impl TelemetryBackend for RealBackend {
         if !self.telemetry_settings().enabled {
             return Err(err(
                 ErrorCode::Invalid,
-                "Turn on Live telemetry under Settings -> Advanced -> Experimental first.",
+                "Turn on Live telemetry under Settings -> Live telemetry first.",
             ));
         }
         self.telemetry
@@ -750,28 +927,109 @@ impl TelemetryBackend for RealBackend {
         req: TelemetryAlertSettings,
     ) -> CmdResult<TelemetryAlerts> {
         let a = crate::telemetry::alerts_normalize(&req).map_err(|m| err(ErrorCode::Invalid, m))?;
+        let files = self.sound_library().list();
+        if let Some(gone) = a
+            .sounds
+            .files()
+            .find(|id| !files.iter().any(|f| f.id == *id))
+        {
+            return Err(err(
+                ErrorCode::Invalid,
+                format!("The sound {gone} is not in the library (deleted?)."),
+            ));
+        }
         let mut cfg = Config::load(self.dirs()).map_err(io)?;
         let before = gate::alert_settings(&cfg);
         gate::set_alert_settings(&mut cfg, &a);
         cfg.save(self.dirs()).map_err(io)?;
         self.telemetry.set_alerts(&a);
-        if before.notifications != a.notifications || before.speech != a.speech {
+        if before.notifications != a.notifications {
             self.log(
                 LogLevel::Info,
                 None,
                 None,
-                &format!(
-                    "Live telemetry notifications: {} (speech {})",
-                    a.notifications.as_str(),
-                    if a.speech { "on" } else { "off" }
-                ),
+                &format!("Live telemetry notifications: {}", a.notifications.as_str()),
             );
         }
+        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
+    }
+
+    /// Only the switch, in `config.toml` as saved now (not through `alerts_normalize`: an
+    /// override that a newer rules file skips never blocks Mute).
+    fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let mut a = gate::alert_settings(&cfg);
+        a.sounds.muted = req.muted;
+        gate::set_alert_settings(&mut cfg, &a);
+        cfg.save(self.dirs()).map_err(io)?;
+        self.telemetry.set_alerts(&a);
         Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
     }
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {
         crate::telemetry::alert_test(&self.telemetry_alert_settings(), &req.rule)
             .map_err(|(code, m)| err(code, m))
+    }
+
+    fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary> {
+        Ok(sound_view(&self.sound_library()))
+    }
+
+    fn telemetry_sound_import(&self) -> CmdResult<TelemetrySoundLibrary> {
+        let d = self
+            .cfg
+            .dialogs
+            .get()
+            .ok_or_else(|| err(ErrorCode::Cancelled, "no file chosen"))?;
+        let file = d
+            .pick_file("Add an alert sound (WAV, Ogg or MP3)", SOUND_FILTER)
+            .ok_or_else(|| err(ErrorCode::Cancelled, "no file chosen"))?;
+        let lib = self.sound_library();
+        let f = lib.import(&file, "").map_err(sound_err)?;
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            // No name: it comes from the picked file's name, which may carry a person's.
+            &format!(
+                "Added an alert sound ({} bytes, {} ms)",
+                f.bytes, f.duration_ms
+            ),
+        );
+        Ok(sound_view(&lib))
+    }
+
+    fn telemetry_sound_rename(
+        &self,
+        req: TelemetrySoundRename,
+    ) -> CmdResult<TelemetrySoundLibrary> {
+        let lib = self.sound_library();
+        lib.rename(&req.id, &req.name).map_err(sound_err)?;
+        Ok(sound_view(&lib))
+    }
+
+    fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary> {
+        let lib = self.sound_library();
+        if !lib.delete(&req.id).map_err(sound_err)? {
+            return Err(err(ErrorCode::NotFound, format!("No sound {}", req.id)));
+        }
+        // Every choice that named it falls back, saved, so no alert waits for a gone file.
+        let mut cfg = Config::load(self.dirs()).map_err(io)?;
+        let mut a = gate::alert_settings(&cfg);
+        if a.sounds.forget_file(&req.id) {
+            gate::set_alert_settings(&mut cfg, &a);
+            cfg.save(self.dirs()).map_err(io)?;
+            self.telemetry.set_alerts(&a);
+        }
+        Ok(sound_view(&lib))
+    }
+
+    fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData> {
+        let (f, bytes) = self.sound_library().read(&req.id).map_err(sound_err)?;
+        Ok(TelemetrySoundData {
+            id: f.id,
+            mime: f.format.mime().into(),
+            data: starorg_core::assetcache::base64(&bytes),
+        })
     }
 }

@@ -12,6 +12,7 @@ use starorg_codex_app::contract::real::{
     DialogSlot, Dialogs, FileFilter, RealBackend, RealConfig, SourceFactory, StarOrgDeps, UexDeps,
 };
 use starorg_codex_app::contract::types::*;
+use starorg_codex_app::tokens::{Keyring, KeyringOrFile, Slot, TokenStore};
 use starorg_codex_app::update::{ReleaseFetch, Updater};
 use starorg_core::appdirs::AppDirs;
 use starorg_core::apply::Ctx;
@@ -100,12 +101,48 @@ impl GameSource for TestSource {
     }
 }
 
+/// `.2`: a first-seen index served from memory (counts its requests); `None` = none.
 #[derive(Clone, Default)]
-struct TestSources(u64, Arc<std::sync::atomic::AtomicUsize>);
+struct TestSources(
+    u64,
+    Arc<std::sync::atomic::AtomicUsize>,
+    Option<Arc<IndexServer>>,
+);
 
 impl SourceFactory for TestSources {
     fn source(&self, _: &AppDirs) -> Result<Box<dyn GameSource>, String> {
         Ok(Box::new(TestSource(self.0, self.1.clone())))
+    }
+
+    fn first_seen_transport(
+        &self,
+    ) -> Option<Box<dyn starorg_core::first_seen::IndexTransport + Send>> {
+        self.2.clone().map(|s| {
+            Box::new(IndexHandle(s)) as Box<dyn starorg_core::first_seen::IndexTransport + Send>
+        })
+    }
+}
+
+/// A synthetic first-seen index in memory: the test blueprint added in 5.0.
+#[derive(Default)]
+struct IndexServer {
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+const FIRST_SEEN: &str = r#"{"_schema": "first-seen@1", "builds": [
+  {"build": "4.10.100.1", "version": "4.10", "channel": "LIVE", "patch": null},
+  {"build": "5.0.100.2", "version": "5.0", "channel": "LIVE", "patch": null}],
+  "kinds": {"blueprints": {"builds": [0, 1], "baseline": 0, "entries": {"bp-fake-rifle": [1, 1]}}}}"#;
+
+/// The transport the backend gets: a handle on the shared [`IndexServer`].
+struct IndexHandle(Arc<IndexServer>);
+
+impl starorg_core::first_seen::IndexTransport for IndexHandle {
+    fn index(&self, _max: u64) -> Result<Vec<u8>, SourceError> {
+        self.0
+            .asked
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(FIRST_SEEN.as_bytes().to_vec())
     }
 }
 
@@ -141,6 +178,15 @@ impl Fake {
     }
 
     fn with(starorg_base: &str, sources: TestSources) -> Self {
+        Self::with_tokens(starorg_base, sources, None)
+    }
+
+    /// With the StarOrg and UEX tokens in `tokens` (default: in memory).
+    fn with_tokens(
+        starorg_base: &str,
+        sources: TestSources,
+        tokens: Option<Arc<dyn TokenStore>>,
+    ) -> Self {
         let t = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(t.path()).unwrap();
         let prefix = base.join("prefix");
@@ -194,10 +240,16 @@ impl Fake {
             dirs.data.join(UPDATE_JSON),
             Box::new(FakeGitHub::default()),
         ))
-        .with_starorg(StarOrgDeps::local(
-            starorg_base,
-            Arc::new(starorg_net::starorg::mock::fake_browser),
-        ));
+        .with_starorg({
+            let local = StarOrgDeps::local(
+                starorg_base,
+                Arc::new(starorg_net::starorg::mock::fake_browser),
+            );
+            match tokens {
+                Some(tokens) => StarOrgDeps { tokens, ..local },
+                None => local,
+            }
+        });
         let uex = Arc::new(FakeUex::default());
         let backend = backend.with_uex(UexDeps::with(uex.clone()));
         Self {
@@ -260,6 +312,7 @@ impl Fake {
                 ApplyRequest {
                     target: self.live(),
                     dry_run,
+                    auto: None,
                 },
                 &|p| seen.lock().unwrap().push(p),
             )
@@ -598,6 +651,211 @@ fn setup_plan_apply_status_remove_round_trip() {
     );
 }
 
+/// "Apply automatically" (spec apply-on-game-close): the channel's change key moves with the
+/// settings and stays put otherwise, and an apply the app started by itself is the same apply
+/// plus one Activity line with no job (the Backups timeline reads the apply line).
+#[test]
+fn change_key_follows_the_settings_and_an_automatic_apply_says_so() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    f.setup_live();
+    let key = || f.backend.channel_status(f.live()).unwrap().change_key;
+    let first = key();
+    assert!(first.is_some());
+    assert_eq!(key(), first, "nothing changed: same key");
+    let mut p = f.backend.get_profile(f.live()).unwrap();
+    p.ships = !p.ships;
+    f.backend
+        .save_profile(SaveProfileRequest {
+            target: f.live(),
+            profile: p,
+        })
+        .unwrap();
+    let second = key();
+    assert!(
+        second.is_some() && second != first,
+        "a settings change: a new key"
+    );
+
+    let r = f
+        .backend
+        .apply(
+            ApplyRequest {
+                target: f.live(),
+                dry_run: false,
+                auto: Some(AutoApply::GameClosed),
+            },
+            &|_| {},
+        )
+        .unwrap();
+    assert_eq!(r.result, ApplyResult::Applied, "{r:?}");
+    assert!(f.ini("LIVE").exists());
+    assert_eq!(
+        key(),
+        second,
+        "applying does not change what it is made from"
+    );
+    let log = f.backend.activity(10).unwrap();
+    let line = log
+        .iter()
+        .find(|e| e.message == "LIVE: Applied automatically (game closed)")
+        .unwrap_or_else(|| panic!("{log:?}"));
+    assert_eq!(line.job, None);
+    assert!(
+        log.iter()
+            .any(|e| e.job == Some(JobKind::Apply) && e.message.starts_with("LIVE: applied")),
+        "the usual apply line is kept: {log:?}"
+    );
+}
+
+/// A dataset build folder holding one stamped dataset, last used `secs` ago.
+fn aged_dataset_folder(dir: &std::path::Path, secs: u64) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("game-ships.json"), "{}").unwrap();
+    starorg_mcp::stamps::write(dir, "game-ships", starorg_mcp::stamps::LOCAL, None).unwrap();
+    let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        std::fs::File::options()
+            .write(true)
+            .open(e.path())
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
+    }
+    let mut o = std::fs::File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        o.write(true).custom_flags(0x0200_0000);
+    }
+    #[cfg(not(windows))]
+    o.read(true);
+    o.open(dir).unwrap().set_modified(t).unwrap();
+}
+
+/// "Clean up old game data caches" in the real backend: what stays is judged from every
+/// channel of the install found (LIVE and PTU here, set up or not), and only the folders
+/// the user confirmed go; the result is said once in Activity.
+#[test]
+fn old_game_data_caches_go_only_when_confirmed() {
+    let f = Fake::new();
+    let cache = f.dirs.cache.join("mcp");
+    let ch = |name: &str, build: &str| starorg_mcp::store::ChannelSource {
+        name: name.into(),
+        p4k: f.lib.join(name).join("Data.p4k"),
+        build: Some(build.into()),
+        dir: f.lib.join(name),
+        data_dir: None,
+        dump_only: false,
+    };
+    const DAY: u64 = 24 * 3600;
+    let live = starorg_mcp::store::build_dir_in(&cache, &ch("LIVE", "4.10.200.58746"));
+    let ptu = starorg_mcp::store::build_dir_in(&cache, &ch("PTU", "5.0.0.1"));
+    aged_dataset_folder(&live, 0);
+    aged_dataset_folder(&ptu, 30 * DAY);
+    let previous = cache.join("LIVE/4.10.199.1-0a0a0a0a");
+    let older = cache.join("LIVE/4.9.0.1-0b0b0b0b");
+    let gone = cache.join("HOTFIX/1.0.0.1-01010101");
+    aged_dataset_folder(&previous, DAY);
+    aged_dataset_folder(&older, 2 * DAY);
+    aged_dataset_folder(&gone, 30 * DAY);
+    let listed = f.backend.storage_old_caches().unwrap();
+    assert!(listed.installs_known);
+    let mut names: Vec<String> = listed
+        .rows
+        .iter()
+        .map(|r| format!("{}/{}", r.channel, r.folder))
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["HOTFIX/1.0.0.1-01010101", "LIVE/4.9.0.1-0b0b0b0b"],
+        "PTU (installed, not set up) and LIVE's previous build stay"
+    );
+    // The user confirmed LIVE's row only (the list showed only that, say).
+    let c = f
+        .backend
+        .storage_clean_old_caches(CleanOldCachesRequest {
+            folders: vec![OldCacheRef {
+                channel: "LIVE".into(),
+                folder: "4.9.0.1-0b0b0b0b".into(),
+            }],
+        })
+        .unwrap();
+    assert_eq!((c.removed, c.unconfirmed, c.not_old), (1, 1, 0));
+    assert!(!older.exists());
+    for d in [&live, &ptu, &previous, &gone] {
+        assert!(d.is_dir(), "{}", d.display());
+    }
+    let said: Vec<String> = f
+        .backend
+        .activity(50)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.starts_with("Clean up old game data caches"))
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("removed 1 folder(s)") && said[0].contains("LIVE 4.9.0.1-0b0b0b0b"),
+        "{said:?}"
+    );
+}
+
+/// The Commodities screen says "needs reading again" for a dataset another version of the
+/// app read, and Activity says why, once (the screen asks on every refresh).
+#[test]
+fn a_refused_dataset_is_outdated_and_activity_says_why() {
+    let f = Fake::new();
+    let cache = f.dirs.cache.join("mcp");
+    let live = starorg_mcp::store::build_dir_in(
+        &cache,
+        &starorg_mcp::store::ChannelSource {
+            name: "LIVE".into(),
+            p4k: f.lib.join("LIVE/Data.p4k"),
+            build: Some("4.10.200.58746".into()),
+            dir: f.lib.join("LIVE"),
+            data_dir: None,
+            dump_only: false,
+        },
+    );
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(live.join("game-commodities.json"), "{}").unwrap();
+    let mut stamp =
+        starorg_mcp::stamps::write(&live, "game-commodities", starorg_mcp::stamps::LOCAL, None)
+            .unwrap();
+    stamp.code = "0000000000000000".into();
+    std::fs::write(
+        starorg_mcp::stamps::path(&live, "game-commodities"),
+        serde_json::to_vec(&stamp).unwrap(),
+    )
+    .unwrap();
+    for _ in 0..3 {
+        let d = f
+            .backend
+            .commodity_list(CommodityListRequest {
+                target: Some(f.live()),
+            })
+            .unwrap();
+        assert_eq!(serde_json::json!(d.state), "outdated");
+    }
+    let said: Vec<String> = f
+        .backend
+        .activity(50)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.contains("game-commodities"))
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("another version of StarOrg Codex"),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn apply_while_the_channel_lock_is_held_is_skipped_with_a_reason() {
     if elevated() {
@@ -730,7 +988,7 @@ fn concurrent_plan_setup_waits_for_the_running_read() {
     if elevated() {
         return;
     }
-    let src = TestSources(400, Arc::default());
+    let src = TestSources(400, Arc::default(), None);
     let f = Arc::new(Fake::with("http://127.0.0.1:9", src.clone()));
     let req = {
         let id = f.install_id();
@@ -886,6 +1144,16 @@ fn smart_citizen_import_dry_run_reports_and_writes_nothing() {
         .find(|r| r.name == "Fake Rifle Kestrel")
         .unwrap();
     assert_eq!(rifle.record.as_deref(), Some("bp_fake_rifle"));
+    // The first build this install reads is only a baseline in its own record: "or earlier",
+    // never "added in" (no index here: a test source downloads nothing).
+    let added = rifle.added.as_ref().expect("recorded locally");
+    assert!(added.at_or_before);
+    assert_eq!(
+        (added.version.as_str(), added.origin),
+        ("4.10", AddedOrigin::Local)
+    );
+    assert!(f.dirs.data.join("first-seen-local.json").is_file());
+    assert!(!f.dirs.cache.join("first-seen").exists(), "nothing fetched");
     // Reading creates nothing for channels without blueprint data.
     for c in all.channels.iter().filter(|c| c.channel != "LIVE") {
         let d = f
@@ -1298,7 +1566,12 @@ fn set_sync(f: &Fake, on: bool, edit: impl FnOnce(&mut StarOrgSettings)) -> Sett
 
 /// Test_Pilot received the rifle and one blueprint StarOrg does not know.
 fn starorg_fake(m: &MockServer) -> Fake {
-    let f = Fake::with_starorg(&m.base);
+    starorg_fake_with(m, None)
+}
+
+/// [`starorg_fake`] with the tokens in `tokens`.
+fn starorg_fake_with(m: &MockServer, tokens: Option<Arc<dyn TokenStore>>) -> Fake {
+    let f = Fake::with_tokens(&m.base, TestSources::default(), tokens);
     std::fs::write(
         f.lib.join("LIVE/Game.log"),
         format!(
@@ -1946,6 +2219,73 @@ fn prebuilt_game_data_is_on_by_default_and_its_switch_is_shared_through_config_t
     assert!(f.backend.save_settings(on).unwrap().data.prebuilt_dumps);
     let cfg = starorg_core::config::Config::load(&f.dirs).unwrap();
     assert!(starorg_core::config::prebuilt_dumps(&cfg));
+}
+
+/// "Added in" (spec first-seen-version): with the prebuilt game data switch off the index is
+/// neither requested nor used, even when a copy is cached; on, it is downloaded in the
+/// background and the finder says so until it lands, then answers from it.
+#[test]
+fn first_seen_index_follows_the_prebuilt_switch() {
+    if elevated() {
+        return;
+    }
+    let server = Arc::new(IndexServer::default());
+    let f = Fake::with(
+        "http://127.0.0.1:9",
+        TestSources(0, Arc::default(), Some(server.clone())),
+    );
+    f.setup_live();
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let mut s = f.backend.get_settings().unwrap();
+    s.data.prebuilt_dumps = false;
+    f.backend.save_settings(s).unwrap();
+    // A good copy in the cache from before the switch went off.
+    let cached = f.dirs.cache.join("first-seen").join("first-seen.json");
+    std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    std::fs::write(&cached, FIRST_SEEN).unwrap();
+    let ask = || {
+        f.backend
+            .blueprint_finder(BlueprintFinderRequest {
+                install: f.live().install,
+                channels: vec!["LIVE".into()],
+            })
+            .unwrap()
+    };
+    let rifle = |b: &BlueprintFinder| {
+        b.rows
+            .iter()
+            .find(|r| r.name == "Fake Rifle Kestrel")
+            .and_then(|r| r.added.clone())
+    };
+    let off = ask();
+    assert!(!off.added_refreshing);
+    assert_eq!(server.asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(
+        rifle(&off).unwrap().origin,
+        AddedOrigin::Local,
+        "cached copy unused"
+    );
+
+    let mut s = f.backend.get_settings().unwrap();
+    s.data.prebuilt_dumps = true;
+    f.backend.save_settings(s).unwrap();
+    // Cached copy present but never checked: the first call starts a background refresh.
+    let first = ask();
+    assert_eq!(rifle(&first).unwrap().origin, AddedOrigin::Index);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while ask().added_refreshing {
+        assert!(std::time::Instant::now() < deadline, "refresh never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(server.asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let on = ask();
+    assert!(!on.added_refreshing);
+    let a = rifle(&on).unwrap();
+    assert_eq!((a.version.as_str(), a.at_or_before), ("5.0", false));
+    // Checked a moment ago: not asked again.
+    assert_eq!(server.asked.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
 struct NoWorker;
@@ -3258,4 +3598,277 @@ fn read_game_data_reports_its_steps_to_the_window() {
     assert!(reads.iter().any(|p| p.label == "Reading mining data"));
     assert_eq!(reads.last().unwrap().phase, JobPhase::Done);
     assert_eq!(reads.last().unwrap().detail, None);
+}
+
+// ---------------------------------------------------------------------------------------
+// Sign-out and token removal over a keyring that refuses, or a system without one
+// ---------------------------------------------------------------------------------------
+
+/// A keyring stand-in. `there: false`: a system without any keyring service (every call fails
+/// the way no Secret Service on the session bus does). `refuse`: a keyring that holds the
+/// entry and refuses its delete (a locked item, a dismissed unlock prompt).
+struct StandInKeyring {
+    there: bool,
+    refuse: bool,
+    /// A keyring service there that fails every call (a hung daemon, `NoReply`): never absent.
+    failing: bool,
+    kept: Mutex<Vec<(String, String)>>,
+}
+
+impl StandInKeyring {
+    fn new(there: bool, refuse: bool) -> Arc<Self> {
+        Arc::new(Self {
+            there,
+            refuse,
+            failing: false,
+            kept: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// A Secret Service on the bus that answers every call with a failure.
+    fn failing() -> Arc<Self> {
+        Arc::new(Self {
+            there: true,
+            refuse: false,
+            failing: true,
+            kept: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn check(&self) -> Result<(), keyring::Error> {
+        if !self.there {
+            return Err(Self::no_service());
+        }
+        if self.failing {
+            return Err(keyring::Error::PlatformFailure(
+                "D-Bus: no reply (synthetic)".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn no_service() -> keyring::Error {
+        keyring::Error::PlatformFailure("no secret service (synthetic)".into())
+    }
+}
+
+impl Keyring for StandInKeyring {
+    fn get(&self, slot: Slot) -> Result<String, keyring::Error> {
+        self.check()?;
+        let key = format!("{slot:?}");
+        self.kept
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+            .ok_or(keyring::Error::NoEntry)
+    }
+    fn set(&self, slot: Slot, secret: &str) -> Result<(), keyring::Error> {
+        self.check()?;
+        let key = format!("{slot:?}");
+        let mut kept = self.kept.lock().unwrap();
+        kept.retain(|(k, _)| *k != key);
+        kept.push((key, secret.to_string()));
+        Ok(())
+    }
+    fn delete(&self, slot: Slot) -> Result<(), keyring::Error> {
+        self.check()?;
+        if self.refuse {
+            return Err(keyring::Error::NoStorageAccess(
+                "the item is locked (synthetic)".into(),
+            ));
+        }
+        let key = format!("{slot:?}");
+        self.kept.lock().unwrap().retain(|(k, _)| *k != key);
+        Ok(())
+    }
+    fn absent(&self, err: &keyring::Error) -> bool {
+        !self.there && matches!(err, keyring::Error::PlatformFailure(_))
+    }
+}
+
+/// Tokens over `keyring`, with the file copies in a temp folder.
+fn tokens_over(keyring: Arc<StandInKeyring>) -> (tempfile::TempDir, Arc<KeyringOrFile>) {
+    let t = tempfile::tempdir().unwrap();
+    let store = Arc::new(KeyringOrFile::with_keyring(
+        t.path().join("starorg-tokens"),
+        keyring,
+    ));
+    (t, store)
+}
+
+fn app_json(f: &Fake) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(f.dirs.config.join("app.json")).unwrap()).unwrap()
+}
+
+/// A stale file copy next to whatever the keyring holds (an earlier run without a keyring).
+fn file_copy(store: &KeyringOrFile, slot: Slot) {
+    let p = store.file_path(slot);
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(&p, "synthetic-file-copy").unwrap();
+}
+
+#[test]
+fn starorg_sign_out_without_any_keyring_service_signs_out_and_removes_the_file_copy() {
+    let m = starorg_server();
+    let (_t, store) = tokens_over(StandInKeyring::new(false, false));
+    let f = starorg_fake_with(&m, Some(store.clone()));
+    set_sync(&f, true, |_| {});
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected);
+    let slot = Slot::StarOrg(st.environment);
+    assert!(store.file_path(slot).exists(), "kept in the file");
+    let st = f.backend.starorg_logout("LIVE".into()).unwrap();
+    assert!(!st.connected && st.user.is_none(), "{st:?}");
+    assert!(!store.file_path(slot).exists(), "the file copy stayed");
+    assert!(store.get(slot).unwrap().is_none());
+    assert!(
+        app_json(&f)["starorg"]
+            .as_object()
+            .is_none_or(|o| o.is_empty()),
+        "the account card stayed"
+    );
+}
+
+#[test]
+fn starorg_sign_out_over_a_refusing_keyring_says_so_and_still_clears_the_app() {
+    let m = starorg_server();
+    let (_t, store) = tokens_over(StandInKeyring::new(true, true));
+    let f = starorg_fake_with(&m, Some(store.clone()));
+    set_sync(&f, true, |_| {});
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected);
+    let slot = Slot::StarOrg(st.environment);
+    file_copy(&store, slot);
+    let e = f.backend.starorg_logout("LIVE".into()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(
+        e.message.contains("could not be removed from the keyring"),
+        "{}",
+        e.message
+    );
+    assert!(!store.file_path(slot).exists(), "the file copy stayed");
+    // The app is signed out all the same: no account card, nothing sent with the kept token.
+    assert!(
+        app_json(&f)["starorg"]
+            .as_object()
+            .is_none_or(|o| o.is_empty()),
+        "the account card stayed"
+    );
+    let st = f.backend.starorg_status("LIVE".into()).unwrap();
+    assert!(!st.connected && st.user.is_none(), "{st:?}");
+    let log = f.backend.activity(50).unwrap();
+    assert!(
+        log.iter()
+            .any(|l| l.message.contains("could not be removed from the keyring")),
+        "{log:?}"
+    );
+}
+
+#[test]
+fn starorg_environment_switch_goes_on_over_a_failing_keyring_and_warns() {
+    let m = starorg_server();
+    let (_t, store) = tokens_over(StandInKeyring::failing());
+    let f = starorg_fake_with(&m, Some(store.clone()));
+    // Never signed in: the switch, and back, and again.
+    for env in [StarOrgEnv::Dev, StarOrgEnv::Production, StarOrgEnv::Dev] {
+        let mut s = f.backend.get_settings().unwrap();
+        s.starorg.environment = env;
+        let s = f
+            .backend
+            .save_settings(s)
+            .expect("a keyring that fails never blocks the environment switch");
+        assert_eq!(s.starorg.environment, env);
+    }
+    // Signed in (the token in the file, the keyring failing): the switch signs it out.
+    set_sync(&f, true, |_| {});
+    let st = f.backend.starorg_login("LIVE".into()).unwrap();
+    assert!(st.connected);
+    let slot = Slot::StarOrg(st.environment);
+    assert!(store.file_path(slot).exists(), "kept in the file");
+    let s = set_sync(&f, true, |s| s.environment = StarOrgEnv::Production);
+    assert_eq!(s.starorg.environment, StarOrgEnv::Production);
+    assert!(!store.file_path(slot).exists(), "the file copy stayed");
+    let st = f.backend.starorg_status("LIVE".into()).unwrap();
+    assert!(!st.connected && st.user.is_none(), "{st:?}");
+    let log = f.backend.activity(50).unwrap();
+    assert!(
+        log.iter()
+            .any(|l| l.message.contains("could not be removed from the keyring")),
+        "no warning in the log: {log:?}"
+    );
+}
+
+fn uex_on(f: &Fake) {
+    let mut s = f.backend.get_settings().unwrap();
+    s.network.uex = true;
+    f.backend.save_settings(s).unwrap();
+}
+
+#[test]
+fn uex_token_removal_without_any_keyring_service_is_done() {
+    let (_t, store) = tokens_over(StandInKeyring::new(false, false));
+    let f = Fake::with_tokens(
+        "http://127.0.0.1:9",
+        TestSources::default(),
+        Some(store.clone()),
+    );
+    uex_on(&f);
+    let t = f
+        .backend
+        .set_uex_token(UexTokenRequest {
+            token: Some("uex-test-secret-5151".into()),
+        })
+        .unwrap();
+    assert!(t.set);
+    assert!(store.file_path(Slot::Uex).exists());
+    let t = f
+        .backend
+        .set_uex_token(UexTokenRequest { token: None })
+        .unwrap();
+    assert!(!t.set && t.store.is_none());
+    assert!(!store.file_path(Slot::Uex).exists());
+    assert!(app_json(&f)["uex_token"].is_null());
+}
+
+#[test]
+fn uex_token_removal_over_a_refusing_keyring_says_so_and_never_sends_it_again() {
+    let secret = "uex-test-secret-6262";
+    let (_t, store) = tokens_over(StandInKeyring::new(true, true));
+    let f = Fake::with_tokens(
+        "http://127.0.0.1:9",
+        TestSources::default(),
+        Some(store.clone()),
+    );
+    uex_on(&f);
+    f.backend
+        .set_uex_token(UexTokenRequest {
+            token: Some(secret.into()),
+        })
+        .unwrap();
+    file_copy(&store, Slot::Uex);
+    let e = f
+        .backend
+        .set_uex_token(UexTokenRequest { token: None })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Internal);
+    assert!(
+        e.message.contains("could not be removed from the keyring"),
+        "{}",
+        e.message
+    );
+    assert!(!e.message.contains(secret), "a secret in the error");
+    assert!(!store.file_path(Slot::Uex).exists(), "the file copy stayed");
+    assert!(
+        app_json(&f)["uex_token"].is_null(),
+        "the app file still names it"
+    );
+    assert!(!f.backend.uex_token_status().unwrap().set);
+    f.backend.fetch_uex().unwrap();
+    assert_eq!(
+        f.uex.tokens.lock().unwrap().last().unwrap(),
+        &None,
+        "sent after removal"
+    );
 }

@@ -135,12 +135,38 @@ export function needsText(blocked: RelayBlock[] | null | undefined): string | nu
   return n.length ? `Still needed: ${n.map((b) => NEED_WORD[b]).join(', ')}.` : null;
 }
 
-/** The drawer's three steps, each done or not: join (address, room, password or invite), sign in, data chosen. */
-export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean; signIn: boolean; data: boolean } {
+/**
+ * The toast for a Sign out the backend answered with an error. With the relay in this build, the
+ * backend answers an error only after it signed out and stopped sharing: the sign-in could not be
+ * removed from the keyring or the app folder, or the sign-out mark could not be saved (then a
+ * keyring this session cannot reach may still hold it). The message says which. Only "not
+ * available" is no sign-out.
+ */
+export function signOutFailure(e: { code: string; message: string }): { tone: 'warning' | 'error'; title: string; detail: string } {
+  if (e.code === 'not-implemented') return { tone: 'error', title: 'Not signed out', detail: e.message };
+  return { tone: 'warning', title: 'Signed out, but the sign-in may still be on this computer', detail: e.message };
+}
+
+/**
+ * The sign-in and the room's password or invite are not known yet: the backend is reading the
+ * keyring for another step (`sign_in.checking`; an unlock prompt may be open). Nothing may say
+ * "not signed in" or "no password" meanwhile.
+ */
+export function keyringChecking(s: Pick<RelayStatus, 'sign_in'> | null | undefined): boolean {
+  return !!s?.sign_in.checking;
+}
+
+/**
+ * The drawer's three steps, each done or not: join (address, room, password or invite), sign in,
+ * data chosen. `null`: not known while the keyring is being read ([`keyringChecking`]).
+ */
+export function relaySteps(s: Pick<RelayStatus, 'origin' | 'settings' | 'door' | 'sign_in' | 'groups'> | null): { join: boolean | null; signIn: boolean | null; data: boolean } {
   if (!s) return { join: false, signIn: false, data: false };
+  const checking = keyringChecking(s);
+  const placed = !!s.origin && !!s.settings.room;
   return {
-    join: !!s.origin && !!s.settings.room && !!s.door,
-    signIn: !!s.sign_in.signed_in,
+    join: placed && !!s.door ? true : placed && checking ? null : false,
+    signIn: s.sign_in.signed_in ? true : checking ? null : false,
     data: Array.isArray(s.groups) && s.groups.some((g) => g.sends),
   };
 }

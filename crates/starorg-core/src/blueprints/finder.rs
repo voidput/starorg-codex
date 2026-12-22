@@ -12,12 +12,14 @@
 
 use super::{Characters, OwnedSet, normalize};
 use crate::enhance::format::{int, pct};
-use crate::enhance::missions::{Odds, groups as title_groups, odds_by, record_label, usable};
+use crate::enhance::missions::{
+    Odds, groups as title_groups, odds_by, record_label, rep_factions, usable,
+};
 use crate::enhance::stock_name;
 use crate::enhance::tags::grade_letter;
 use crate::groups::GroupIndex;
 use crate::ini::{StockIni, fold_key};
-use crate::model::{Blueprint, Contract, GameData, ItemIdentity, is_placeholder_name};
+use crate::model::{Blueprint, Contract, GameData, ItemIdentity, RepTrack, is_placeholder_name};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -87,7 +89,7 @@ pub struct Mission {
     /// Contract generator record short name of the first contract (an Explorer search).
     pub generator: String,
     /// Faction reputation records its contracts' success rewards pay
-    /// (`factionreputation_x`), in first-seen order.
+    /// (`factionreputation_x`), guilds first, then by record ([`crate::model::rep_order`]).
     pub factions: Vec<String>,
     /// Those factions readable, one per entry of `factions`: the game's own name when the
     /// record has one, else the record name in words.
@@ -101,6 +103,66 @@ pub struct Mission {
     pub requires: Option<String>,
     /// Contracts with this title.
     pub contracts: u32,
+    /// Every reputation change on success, one per faction and track in the MISSION DETAILS
+    /// order: gains (guilds first), then losses with rival factions; a faction's affinity
+    /// right after its standing.
+    pub rep_changes: Vec<RepChange>,
+    /// Their contract ids (for when they were added, spec first-seen-version). They never make
+    /// two missions different: the same mission on two channels joins its ids.
+    #[serde(skip)]
+    pub contract_ids: Ids,
+}
+
+/// One faction's reputation change on a mission's success, over its contracts.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct RepChange {
+    /// Faction reputation record (`factionreputation_x`), lower case.
+    pub faction: String,
+    /// Readable: the game's name, else the record in words.
+    pub name: String,
+    /// Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`.
+    pub amount: String,
+    /// The affinity scope (spec mission-rep-toggles); `false`: the faction's standing.
+    pub affinity: bool,
+}
+
+/// Ids that ride along with a value without taking part in its comparisons, order or hash.
+#[derive(Debug, Clone, Default)]
+pub struct Ids(pub Vec<String>);
+
+impl PartialEq for Ids {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Ids {}
+
+impl PartialOrd for Ids {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ids {
+    fn cmp(&self, _: &Self) -> std::cmp::Ordering {
+        std::cmp::Ordering::Equal
+    }
+}
+
+impl std::hash::Hash for Ids {
+    fn hash<H: std::hash::Hasher>(&self, _: &mut H) {}
+}
+
+impl Ids {
+    /// Add the ids `other` has and this one lacks.
+    fn join(&mut self, other: &Ids) {
+        for id in &other.0 {
+            if !self.0.contains(id) {
+                self.0.push(id.clone());
+            }
+        }
+    }
 }
 
 /// How sure one blueprint is from one mission.
@@ -544,6 +606,26 @@ fn pool_odds(
     (size, pick)
 }
 
+/// Reputation amounts over a mission's contracts, signed: `+150`, `+100–300`, `−190,500`
+/// (losses largest first: `−400–190,500` would look like a minus range), `−50 to +100`.
+fn signed_range(amounts: &[f64]) -> Option<String> {
+    let lo = amounts.iter().copied().reduce(f64::min)?;
+    let hi = amounts.iter().copied().reduce(f64::max)?;
+    let signed = |a: f64| match a < 0.0 {
+        true => format!("−{}", int(-a)),
+        false => format!("+{}", int(a)),
+    };
+    Some(if int(lo) == int(hi) {
+        signed(hi)
+    } else if hi < 0.0 {
+        format!("−{}–{}", int(-hi), int(-lo))
+    } else if lo < 0.0 {
+        format!("{} to {}", signed(lo), signed(hi))
+    } else {
+        format!("+{}–{}", int(lo), int(hi))
+    })
+}
+
 /// The missions that can award each blueprint, by blueprint record short name (lower case),
 /// guaranteed rewards first. Computed once per build with the catalogue (and cached with
 /// it). `None` when the build's contracts were not read.
@@ -611,22 +693,33 @@ pub fn earn_index(gd: &GameData, stock: &StockIni) -> Option<HashMap<String, Vec
         if held.is_empty() {
             continue;
         }
-        // Every faction the title's success rewards pay, with the game's name when known.
-        let mut factions: Vec<(String, Option<String>)> = Vec::new();
-        for r in group
-            .iter()
-            .flat_map(|c| &c.reputation)
-            .filter(|r| r.on_success && r.amount > 0.0)
-        {
-            let Some(f) = &r.faction else { continue };
-            let name = stock_name(stock, r.faction_name_key.as_deref()).map(str::to_string);
-            match factions.iter_mut().find(|(x, _)| x == f) {
-                Some((_, n)) => {
-                    if n.is_none() {
-                        *n = name;
-                    }
+        // Every faction the title's success rewards change, in the MISSION DETAILS order, with
+        // the game's name when known. Factions (the facet) are the ones it pays.
+        let mut factions: Vec<(String, String)> = Vec::new();
+        let mut rep_changes: Vec<RepChange> = Vec::new();
+        // Both tracks, whatever the text setting: the finder is not the game text and spans
+        // channels (spec mission-rep-toggles).
+        for f in rep_factions(group, stock, true) {
+            let name = f
+                .name
+                .map(str::to_string)
+                .unwrap_or_else(|| f.words.clone());
+            if !f.loss {
+                factions.push((f.key.clone(), name.clone()));
+            }
+            for track in [RepTrack::Standing, RepTrack::Affinity] {
+                let amounts: Vec<f64> = group
+                    .iter()
+                    .filter_map(|c| c.reputation_in(&f.key, true, track))
+                    .collect();
+                if let Some(amount) = signed_range(&amounts) {
+                    rep_changes.push(RepChange {
+                        faction: f.key.clone(),
+                        name: name.clone(),
+                        amount,
+                        affinity: track == RepTrack::Affinity,
+                    });
                 }
-                None => factions.push((f.clone(), name)),
             }
         }
         let mut kinds = Vec::new();
@@ -650,15 +743,18 @@ pub fn earn_index(gd: &GameData, stock: &StockIni) -> Option<HashMap<String, Vec
             title: title.clone(),
             record: record_label(group),
             generator: group[0].generator.clone(),
-            reputation: factions
-                .iter()
-                .map(|(f, n)| n.clone().unwrap_or_else(|| faction_label(f)))
-                .collect(),
+            reputation: factions.iter().map(|(_, n)| n.clone()).collect(),
             factions: factions.into_iter().map(|(f, _)| f).collect(),
             systems: systems.into_iter().map(str::to_string).collect(),
             kinds,
             requires,
             contracts: group.len() as u32,
+            contract_ids: Ids(group
+                .iter()
+                .filter(|c| !c.id.is_empty())
+                .map(|c| c.id.to_ascii_lowercase())
+                .collect()),
+            rep_changes,
         };
         for (bp, in_pools) in held {
             let chance_of = |c: &Contract| {
@@ -834,6 +930,7 @@ struct MissionTable {
 impl MissionTable {
     fn intern(&mut self, m: &Mission) -> u32 {
         if let Some(&i) = self.index.get(m) {
+            self.list[i as usize].contract_ids.join(&m.contract_ids);
             return i;
         }
         let i = self.list.len() as u32;

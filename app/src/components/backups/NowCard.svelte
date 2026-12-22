@@ -16,6 +16,7 @@
     offers: o,
     undoBackup,
     blocked,
+    queued = false,
     onundo,
     onremove,
     onundohover,
@@ -24,6 +25,8 @@
     offers: RestoreOffers;
     undoBackup: BackupView | null;
     blocked: string | null;
+    /** "Apply when game closes" is queued (the header's toggle): said under the title. */
+    queued?: boolean;
     onundo: () => void;
     onremove: () => void;
     /** Hover or focus on Undo: the timeline marks the backup it goes back to. */
@@ -81,6 +84,7 @@
         <p class={cn('eyebrow m-0', tone === 'success' ? 'text-success' : tone === 'warning' ? 'text-warning' : 'text-muted-foreground')}>On {ch.channel} now</p>
         <h3 id="now-title" class="m-0 mt-1 text-[14.5px] font-semibold">{view.title}</h3>
         <p class="text-muted-foreground m-0 text-[12px]">{view.line}</p>
+        {#if queued}<p class="text-warning m-0 mt-0.5 text-[12px]" data-testid="now-queued">Apply is queued: it runs when the game on {ch.channel} has closed (cancel at the top right).</p>{/if}
       </div>
       <div class="flex flex-wrap gap-2">
         <Button

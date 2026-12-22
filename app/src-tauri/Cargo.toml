@@ -48,6 +48,14 @@ starorg-relay.workspace = true
 # a std::net HTTP server on 127.0.0.1 only for local key-deck clients. Only this crate may
 # depend on it: the CLI and the MCP server never link it (ci.yml cli-deps).
 starorg-bridge.workspace = true
+# LAN view (docs/plans/specs/telemetry-lan-view.md, src/lan.rs): a std::net HTTP server on a
+# private address for the player's paired devices. Not available in shipped builds (feature
+# `lan` below). Only this crate may depend on it: the CLI and the MCP server never link it
+# (ci.yml cli-deps).
+starorg-lan.workspace = true
+# The pairing QR code on the LAN card (stage 4, src/lan/qr.rs): SVG only, no image crate.
+# Only with the `lan` feature below (and in tests); never in a shipped build.
+qrcode = { version = "0.15", default-features = false, features = ["svg"], optional = true }
 # The `starorg-codex://relay/join` link (docs/plans/specs/telemetry-relay.md, src/deeplink.rs):
 # single-instance first, so a link opened while the app runs reaches the open window, and its
 # `deep-link` feature hands such a link to the deep-link plugin. Both are used from Rust only
@@ -86,6 +94,16 @@ dbus = "0.9"
 # plugin uses to register it.
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
+# The Store build's update check (src/update/store_probe.rs, only with the `store` feature):
+# asks the Microsoft Store whether an update is waiting. The same windows 0.62 Tauri already
+# links; only the bindings that call needs.
+windows = { version = "0.62", optional = true, features = [
+  "ApplicationModel",
+  "Foundation_Collections",
+  "Services_Store",
+  "Win32_Foundation",
+  "Win32_UI_Shell",
+] }
 
 [features]
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
@@ -94,9 +112,11 @@ windows-registry = "0.6"
 default = []
 mock-backend = []
 # The Microsoft Store build (docs/windows.md): the Store installs and updates the app, so
-# this flavour never checks GitHub for releases and never installs an update itself; Settings
-# says "Updates come from the Microsoft Store". release.yml builds it for the .msix.
-store = []
+# this flavour never checks GitHub for releases and never installs an update itself. With
+# "Check for updates" on it asks the Microsoft Store, through Windows, whether an update is
+# waiting (src/update/store_probe.rs) and offers "Open Microsoft Store". release.yml builds it
+# for the .msix.
+store = ["dep:windows"]
 # Sharing with a relay (src/relay.rs, docs/plans/specs/telemetry-relay.md). Off in default and
 # release builds (crate::relay::RELAY_AVAILABLE is false): the host spawns no publisher, makes
 # no relay or sign-in request, never reads the relay keyring entries and refuses the
@@ -105,9 +125,24 @@ store = []
 # Bring it back in a release by adding `relay` to `default` above and dropping the "Not in this
 # version" sentences from docs/user-guide.md, docs/privacy.md, docs/linux.md and docs/windows.md.
 relay = []
+# LAN view (src/lan.rs, docs/plans/specs/telemetry-lan-view.md). Off in default and release
+# builds (crate::lan::LAN_AVAILABLE is false): no socket is opened, no device file or keyring
+# entry is read, and the window shows no LAN control. The code and its tests build and run
+# either way (tests use a loopback-only server through starorg-lan's `test-loopback`).
+lan = ["dep:qrcode"]
+# Stream overlay for OBS (src/overlay.rs, docs/plans/specs/obs-overlay.md). Off in default and
+# release builds (crate::overlay::OVERLAY_AVAILABLE is false): no socket is opened, no overlay
+# setting is read for a server, and the window shows the card as coming in a later release.
+# The code and its tests build and run either way (tests build hosts with availability set).
+# Bring it in a release by adding `overlay` to `default` above (stage 6 of the spec).
+overlay = []
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
+# A loopback-only LAN server for the LAN view tests; never in a shipped build.
+starorg-lan = { workspace = true, features = ["test-loopback"] }
+# The pairing QR code's tests in every build (the `lan` feature's dependency above).
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 # A local StarOrg Tools stand-in on 127.0.0.1 for the sync tests; never the real servers.
 starorg-net = { workspace = true, features = ["mock-server"] }
 # The apply-flow tests run on elevated Windows CI runners through this override
@@ -117,9 +152,11 @@ starorg-core = { workspace = true, features = ["test-hooks"] }
 starorg-data = { workspace = true, features = ["synthetic-dcb"] }
 tempfile.workspace = true
 
-# Not `[lints] workspace = true`: the workspace forbids unsafe code, and this crate needs one
-# `unsafe` block, `std::env::set_var` for the WebKitGTK workaround before any thread starts
-# (spec 10.4). Same lints otherwise, with unsafe denied and allowed on that one function.
+# Not `[lints] workspace = true`: the workspace forbids unsafe code, and this crate needs two
+# `unsafe` blocks: `std::env::set_var` for the WebKitGTK workaround before any thread starts
+# (spec 10.4), and the Store build's `IInitializeWithWindow` call (src/update/store_probe.rs,
+# Windows + `store` only). Same lints otherwise, with unsafe denied and allowed on those two
+# functions.
 [lints.rust]
 unsafe_code = "deny"
 

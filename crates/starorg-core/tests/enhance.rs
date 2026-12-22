@@ -945,6 +945,7 @@ mod variants {
                 amount: rep,
                 on_success: true,
                 on_failure: false,
+                scope: None,
             }],
             ..Default::default()
         }
@@ -982,6 +983,7 @@ mod variants {
             "var_rt_desc,P=~mission(Description)",
             "var_rt_desc2=~mission(Title)~mission(Item)",
             "var_mixed_title=~mission(Contractor|FillerTitle) - ~mission(Reward)",
+            "var_long_title=Filler Salvage Needed (Med. Special Order of Filler Parts and Pieces)",
         ] {
             bytes.extend_from_slice(format!("{l}\r\n").as_bytes());
         }
@@ -1097,6 +1099,7 @@ mod variants {
             amount: -500.0,
             on_success: false,
             on_failure: true,
+            scope: None,
         });
         let (g, stock) = run_with(vec![e, h]);
         let b = added(&g, &stock, "var_shared");
@@ -1107,6 +1110,424 @@ mod variants {
         );
         assert!(
             b.contains("<EM4>Requires:</EM4> Filler Junior, 1,000 rep (Easy) · Filler Senior, 9,000 rep (Hard)\\n"),
+            "{b}"
+        );
+    }
+
+    fn rep(faction: &str, key: Option<&str>, amount: f64, on_success: bool) -> ReputationReward {
+        ReputationReward {
+            faction: Some(faction.into()),
+            faction_name_key: key.map(str::to_string),
+            amount,
+            on_success,
+            on_failure: !on_success,
+            scope: None,
+        }
+    }
+
+    /// A career-board style group: the company listed first in the record, the guild second,
+    /// amounts that differ on the higher tier.
+    fn board(name: &str, company: f64, guild: f64) -> Contract {
+        let mut c = contract(name, "var_shared", company);
+        c.reputation.push(rep(
+            "factionreputation_guild_var",
+            Some("@var_faction2"),
+            guild,
+            true,
+        ));
+        c
+    }
+
+    /// Recommended with both reputation settings of spec mission-rep-toggles off: the text
+    /// of before.
+    fn legacy() -> Profile {
+        let mut p = Profile::default();
+        p.mission.title_rep_factions = false;
+        p.mission.rep_affinity = false;
+        p
+    }
+
+    #[test]
+    fn every_faction_gets_a_line_guild_first_and_the_title_shows_the_largest() {
+        let (g, stock) = run_full(
+            vec![
+                board("Var_Board_Easy", 100.0, 100.0),
+                board("Var_Board_Hard", 175.0, 150.0),
+            ],
+            &legacy(),
+            |_| {},
+        );
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains(
+                "<EM4>Reputation (Filler Union):</EM4> 100 (Easy) · 150 (Hard)\\n\
+                 <EM4>Reputation (Filler Holdings):</EM4> 100 (Easy) · 175 (Hard)\\n"
+            ),
+            "{b}"
+        );
+        // One tag, the largest gain of any faction: never longer than before.
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[100–175 Rep]</EM4>");
+    }
+
+    #[test]
+    fn equal_gains_keep_the_title_and_one_gain_keeps_the_line() {
+        let (g, stock) = run_with(vec![board("Var_Board_Easy", 50.0, 50.0)]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[50 Rep]</EM4>");
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains("<EM4>Reputation (Filler Union):</EM4> 50\\n<EM4>Reputation (Filler Holdings):</EM4> 50"),
+            "{b}"
+        );
+    }
+
+    #[test]
+    fn a_rival_loss_on_success_reads_as_a_loss_after_the_gains() {
+        let mut a = contract("Var_Hunt_Easy", "var_shared", 400.0);
+        a.reputation.insert(
+            0,
+            rep(
+                "factionreputation_unlawful_var_rival",
+                None,
+                -190_500.0,
+                true,
+            ),
+        );
+        let (g, stock) = run_with(vec![a]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains(
+                "<EM4>Reputation (Filler Holdings):</EM4> 400\\n\
+                 <EM4>Reputation loss (Var Rival):</EM4> 190,500"
+            ),
+            "{b}"
+        );
+        // A loss never makes the title tag.
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[400 Rep]</EM4>");
+    }
+
+    #[test]
+    fn the_title_shows_the_larger_gain_listed_second() {
+        // The guild's gain is the larger and comes second in the record.
+        let (g, stock) = run_full(
+            vec![board("Var_Board_Easy", 200.0, 400.0)],
+            &legacy(),
+            |_| {},
+        );
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[400 Rep]</EM4>");
+    }
+
+    #[test]
+    fn title_rep_factions_shows_each_faction_guild_first() {
+        let cs = || {
+            vec![
+                board("Var_Board_Easy", 100.0, 100.0),
+                board("Var_Board_Hard", 175.0, 150.0),
+            ]
+        };
+        // Each faction's own range over the variants, the guild (listed second) first.
+        let (g, stock) = run_with(cs());
+        assert_eq!(
+            added(&g, &stock, "var_title"),
+            " <EM4>[100–150 / 100–175 Rep]</EM4>"
+        );
+        // Off: the largest, as before; the descriptions do not depend on it.
+        let mut p = Profile::default();
+        p.mission.title_rep_factions = false;
+        let (g2, stock2) = run_full(cs(), &p, |_| {});
+        assert_eq!(
+            added(&g2, &stock2, "var_title"),
+            " <EM4>[100–175 Rep]</EM4>"
+        );
+        assert_eq!(
+            added(&g, &stock, "var_shared"),
+            added(&g2, &stock2, "var_shared")
+        );
+        // One contract, guild paying the larger amount second in the record.
+        let (g, stock) = run_with(vec![board("Var_Board_Easy", 200.0, 400.0)]);
+        assert_eq!(
+            added(&g, &stock, "var_title"),
+            " <EM4>[400 / 200 Rep]</EM4>"
+        );
+    }
+
+    #[test]
+    fn title_rep_factions_equal_one_or_many_factions_read_as_before() {
+        // Equal amounts collapse; one faction is the tag of before.
+        let (g, stock) = run_with(vec![board("Var_Board_Easy", 50.0, 50.0)]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[50 Rep]</EM4>");
+        let (g, stock) = run_with(vec![
+            contract("Var_Hunt_Easy", "var_shared", 100.0),
+            contract("Var_Hunt_Hard", "var_shared", 300.0),
+        ]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[100–300 Rep]</EM4>");
+        // Three factions that differ: the largest (TITLE_REP_FACTIONS_MAX is 2). A loss
+        // never counts.
+        let mut c = board("Var_Board_Easy", 100.0, 200.0);
+        c.reputation
+            .push(rep("factionreputation_lawful_var_third", None, 300.0, true));
+        c.reputation.push(rep(
+            "factionreputation_unlawful_var_rival",
+            None,
+            -900.0,
+            true,
+        ));
+        let (g, stock) = run_with(vec![c]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[300 Rep]</EM4>");
+        let mut c = board("Var_Board_Easy", 100.0, 200.0);
+        c.reputation.push(rep(
+            "factionreputation_unlawful_var_rival",
+            None,
+            -900.0,
+            true,
+        ));
+        let (g, stock) = run_with(vec![c]);
+        assert_eq!(
+            added(&g, &stock, "var_title"),
+            " <EM4>[200 / 100 Rep]</EM4>"
+        );
+    }
+
+    #[test]
+    fn title_rep_factions_three_paying_factions_read_as_the_largest() {
+        // Counted by factions, not by distinct amounts: three paying factions with two
+        // amounts (equal ones next to each other or not after sorting) show the largest.
+        let third = |company: f64, guild: f64, third: f64| {
+            let mut c = board("Var_Board_Easy", company, guild);
+            c.reputation
+                .push(rep("factionreputation_lawful_var_third", None, third, true));
+            c
+        };
+        for (company, guild, t, want) in [
+            (100.0, 100.0, 300.0, " <EM4>[300 Rep]</EM4>"),
+            (100.0, 300.0, 100.0, " <EM4>[300 Rep]</EM4>"),
+            (300.0, 100.0, 100.0, " <EM4>[300 Rep]</EM4>"),
+            (100.0, 100.0, 100.0, " <EM4>[100 Rep]</EM4>"),
+        ] {
+            let (g, stock) = run_with(vec![third(company, guild, t)]);
+            assert_eq!(
+                added(&g, &stock, "var_title"),
+                want,
+                "{company} {guild} {t}"
+            );
+        }
+    }
+
+    #[test]
+    fn title_rep_factions_range_leaves_a_loss_out() {
+        // The company gains on one variant and loses on the other: its part is the gain
+        // alone, never a range down to the loss.
+        let (g, stock) = run_with(vec![
+            board("Var_Board_Easy", 100.0, 200.0),
+            board("Var_Board_Hard", -50.0, 300.0),
+        ]);
+        assert_eq!(
+            added(&g, &stock, "var_title"),
+            " <EM4>[200–300 / 100 Rep]</EM4>"
+        );
+    }
+
+    #[test]
+    fn title_rep_factions_keeps_a_long_title_short() {
+        use starorg_core::enhance::missions::TITLE_SPLIT_MAX_CHARS;
+        let long = |c: Contract| Contract {
+            title_key: Some("@var_long_title".into()),
+            ..c
+        };
+        let stock_title = "Filler Salvage Needed (Med. Special Order of Filler Parts and Pieces)";
+        // The tags as written, EM tags left out: ` [175 / 400 Rep]` would pass the cap.
+        assert!(stock_title.len() + " [175 / 400 Rep]".len() > TITLE_SPLIT_MAX_CHARS);
+        assert!(stock_title.len() + " [400 Rep]".len() <= TITLE_SPLIT_MAX_CHARS);
+        let (g, stock) = run_with(vec![long(board("Var_Board_Easy", 400.0, 175.0))]);
+        assert_eq!(added(&g, &stock, "var_long_title"), " <EM4>[400 Rep]</EM4>");
+    }
+
+    fn scoped(faction: &str, key: Option<&str>, amount: f64, scope: &str) -> ReputationReward {
+        ReputationReward {
+            scope: Some(scope.into()),
+            ..rep(faction, key, amount, true)
+        }
+    }
+
+    #[test]
+    fn rep_affinity_gets_its_own_line_and_the_standing_counts() {
+        // The affinity entry listed before the standing (the record order is no rule), on
+        // two variants that differ.
+        let mk = |name: &str, aff: f64, standing: f64| {
+            let mut c = contract(name, "var_shared", 0.0);
+            c.reputation = vec![
+                scoped(
+                    "f_var",
+                    Some("@var_faction"),
+                    aff,
+                    "reputationscope_affinity",
+                ),
+                scoped(
+                    "f_var",
+                    Some("@var_faction"),
+                    standing,
+                    "reputationscope_test",
+                ),
+            ];
+            c
+        };
+        let cs = || {
+            vec![
+                mk("Var_Hunt_Easy", 50.0, 100.0),
+                mk("Var_Hunt_Hard", 100.0, 400.0),
+            ]
+        };
+        let (g, stock) = run_with(cs());
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains(
+                "<EM4>Reputation (Filler Holdings):</EM4> 100 (Easy) · 400 (Hard)\\n\
+                 <EM4>Affinity (Filler Holdings):</EM4> 50 (Easy) · 100 (Hard)\\n"
+            ),
+            "{b}"
+        );
+        // The title counts the standing only.
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[100–400 Rep]</EM4>");
+        // Off: the first entry of the faction, whatever its scope, as before.
+        let (g, stock) = run_full(cs(), &legacy(), |_| {});
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains("<EM4>Reputation (Filler Holdings):</EM4> 50 (Easy) · 100 (Hard)\\n"),
+            "{b}"
+        );
+        assert!(!b.contains("Affinity"), "{b}");
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[50–100 Rep]</EM4>");
+    }
+
+    #[test]
+    fn rep_affinity_only_and_unnamed_faction_lines() {
+        // A board contract whose company pays only affinity: no reputation line for it and no
+        // part of the title; one unnamed faction keeps the plain labels.
+        let mut c = board("Var_Board_Easy", 0.0, 150.0);
+        c.reputation[0] = scoped(
+            "f_var",
+            Some("@var_faction"),
+            75.0,
+            "reputationscope_affinity",
+        );
+        let (g, stock) = run_with(vec![c]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains(
+                "<EM4>Reputation (Filler Union):</EM4> 150\\n<EM4>Affinity (Filler Holdings):</EM4> 75"
+            ),
+            "{b}"
+        );
+        assert!(!b.contains("Reputation (Filler Holdings)"), "{b}");
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[150 Rep]</EM4>");
+        // A contract that gains no standing at all keeps its tag from the affinity (a
+        // mission-giver contract), the same tag as with the setting off; a contract with a
+        // standing gain next to it still counts only that.
+        let aff_only = |name: &str, aff: f64| {
+            let mut c = contract(name, "var_shared", 0.0);
+            c.reputation = vec![scoped(
+                "f_var",
+                Some("@var_faction"),
+                aff,
+                "reputationscope_affinity",
+            )];
+            c
+        };
+        let (g, stock) = run_with(vec![aff_only("Var_Hunt_Easy", 500.0)]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[500 Rep]</EM4>");
+        let (g2, stock2) = run_full(vec![aff_only("Var_Hunt_Easy", 500.0)], &legacy(), |_| {});
+        assert_eq!(
+            added(&g, &stock, "var_title"),
+            added(&g2, &stock2, "var_title")
+        );
+        let mut both = contract("Var_Hunt_Hard", "var_shared", 0.0);
+        both.reputation = vec![
+            scoped(
+                "f_var",
+                Some("@var_faction"),
+                900.0,
+                "reputationscope_affinity",
+            ),
+            scoped("f_var", Some("@var_faction"), 200.0, "reputationscope_test"),
+        ];
+        let (g, stock) = run_with(vec![aff_only("Var_Hunt_Easy", 500.0), both]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[200–500 Rep]</EM4>");
+        let mut u = contract("Var_Hunt_Easy", "var_shared", 0.0);
+        u.reputation = vec![
+            scoped("f_anon", None, 200.0, "reputationscope_test"),
+            scoped("f_anon", None, 40.0, "reputationscope_affinity"),
+        ];
+        let (g, stock) = run_with(vec![u]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains("<EM4>Reputation:</EM4> 200\\n<EM4>Affinity:</EM4> 40"),
+            "{b}"
+        );
+    }
+
+    #[test]
+    fn one_faction_with_two_entries_keeps_the_first() {
+        // Two scopes of one faction: the first entry, as before (no change for one faction).
+        let mut a = contract("Var_Hunt_Easy", "var_shared", 25.0);
+        a.reputation
+            .push(rep("f_var", Some("@var_faction"), 50.0, true));
+        let (g, stock) = run_with(vec![a]);
+        assert_eq!(added(&g, &stock, "var_title"), " <EM4>[25 Rep]</EM4>");
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.ends_with("<EM4>Reputation (Filler Holdings):</EM4> 25"),
+            "{b}"
+        );
+    }
+
+    #[test]
+    fn a_loss_comes_after_the_gains_whatever_its_name() {
+        // `f_a_rival` sorts before `f_var` by name; the loss still comes last.
+        let mut a = contract("Var_Hunt_Easy", "var_shared", 400.0);
+        a.reputation
+            .insert(0, rep("f_a_rival", Some("@var_faction2"), -500.0, true));
+        let (g, stock) = run_with(vec![a]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains(
+                "<EM4>Reputation (Filler Holdings):</EM4> 400\\n\
+                 <EM4>Reputation loss (Filler Union):</EM4> 500"
+            ),
+            "{b}"
+        );
+    }
+
+    #[test]
+    fn a_faction_that_some_variants_pay_is_not_a_loss() {
+        // Easy pays the faction, Hard takes from it: a signed line, not `Reputation loss`.
+        let (g, stock) = run_with(vec![
+            contract("Var_Hunt_Easy", "var_shared", 100.0),
+            contract("Var_Hunt_Hard", "var_shared", -50.0),
+        ]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(!b.contains("Reputation loss"), "{b}");
+        assert!(
+            b.contains("<EM4>Reputation (Filler Holdings):</EM4> 100 (Easy) · -50 (Hard)"),
+            "{b}"
+        );
+    }
+
+    #[test]
+    fn failure_losses_with_several_factions_get_a_line_each() {
+        let mut a = board("Var_Board_Easy", 100.0, 100.0);
+        a.reputation
+            .push(rep("f_var", Some("@var_faction"), -300.0, false));
+        a.reputation.push(rep(
+            "factionreputation_guild_var",
+            Some("@var_faction2"),
+            -200.0,
+            false,
+        ));
+        let (g, stock) = run_with(vec![a]);
+        let b = added(&g, &stock, "var_shared");
+        assert!(
+            b.contains(
+                "<EM4>Failure (Filler Union):</EM4> -200\\n<EM4>Failure (Filler Holdings):</EM4> -300"
+            ),
             "{b}"
         );
     }

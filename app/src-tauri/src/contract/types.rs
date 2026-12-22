@@ -126,6 +126,11 @@ pub struct ChannelSummary {
     /// Build the file in place was made for (M1 applied manifest); compare with `build`.
     pub applied_build: Option<Build>,
     pub last_apply: Option<LastApply>,
+    /// Short id of what an apply would be made from now (game files, settings, patches,
+    /// edits: `starorg_core::apply::change_key`); `None` when the inputs cannot be read. The
+    /// app's "apply automatically" tries one key at most once. Missing in older samples = none.
+    #[serde(default)]
+    pub change_key: Option<String>,
 }
 
 /// The last apply recorded in the applied manifest (spec 7.5).
@@ -422,6 +427,98 @@ pub struct ApplyReport {
 pub struct ApplyRequest {
     pub target: ChannelRef,
     pub dry_run: bool,
+    /// Set when the app started this apply by itself ("Apply when game closes", "Always apply
+    /// automatically"): the same apply, plus one Activity line saying why it ran. Missing = a
+    /// click.
+    #[serde(default)]
+    pub auto: Option<AutoApply>,
+}
+
+/// Why the app applied by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AutoApply {
+    /// The game of the channel closed.
+    GameClosed,
+    /// The app started and the channel needed a re-apply.
+    AppStart,
+    /// The launcher updated the game while the app ran.
+    GameUpdated,
+}
+
+impl AutoApply {
+    /// In Activity: "Applied automatically (game closed)".
+    pub fn words(self) -> &'static str {
+        match self {
+            AutoApply::GameClosed => "game closed",
+            AutoApply::AppStart => "app started",
+            AutoApply::GameUpdated => "game updated",
+        }
+    }
+
+    /// The Activity line of an apply the app started by itself, after the usual apply line:
+    /// "LIVE: Applied automatically (game closed)", or why it did not apply. A skip (a safety
+    /// check that passes: the game came back, the launcher installs, the channel lock) does not
+    /// use up the attempt: "Always" tries again at the next trigger. Any other failure is not
+    /// tried again for the same change set while the app runs, so a failing apply cannot loop.
+    pub fn activity(self, channel: &str, result: ApplyResult, reason: Option<&str>) -> String {
+        let why = self.words();
+        match result {
+            ApplyResult::Applied => format!("{channel}: Applied automatically ({why})"),
+            ApplyResult::UpToDate | ApplyResult::NothingToDo => {
+                format!("{channel}: Nothing to apply automatically ({why}): already up to date")
+            }
+            other => {
+                let word = match other {
+                    ApplyResult::Skipped => "skipped",
+                    ApplyResult::Failed => "failed",
+                    ApplyResult::NeedsSetup => "needs setup",
+                    ApplyResult::NeedsDecision => "needs a decision",
+                    _ => "did not apply",
+                };
+                let reason = reason.map(|r| format!(": {r}")).unwrap_or_default();
+                let tail = if other == ApplyResult::Skipped {
+                    ""
+                } else {
+                    "; not tried again for these changes while the app runs"
+                };
+                format!("{channel}: Automatic apply ({why}) {word}{reason}{tail}")
+            }
+        }
+    }
+
+    /// The Activity line of an automatic apply that did not run at all (`note_auto_apply`):
+    /// the app checked the channel at that moment and wrote nothing.
+    pub fn note(self, channel: &str, kind: AutoApplyNoteKind) -> String {
+        let why = self.words();
+        match kind {
+            AutoApplyNoteKind::NothingToApply => {
+                self.activity(channel, ApplyResult::UpToDate, None)
+            }
+            AutoApplyNoteKind::AnotherTool => format!(
+                "{channel}: Not applied automatically ({why}): another tool's text file is in place; use Apply to choose whether to replace it"
+            ),
+        }
+    }
+}
+
+/// Why an automatic apply did not run (the app decided before calling `apply`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AutoApplyNoteKind {
+    /// The game text already matched the settings: nothing to write.
+    NothingToApply,
+    /// Another tool's text file is in place: only Apply by hand (with its confirm) replaces it.
+    AnotherTool,
+}
+
+/// `note_auto_apply`: one Activity line for an automatic apply that did not run, so a queue the
+/// person set (or "Always") leaves a trace even when the toast was missed (app in the tray).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoApplyNote {
+    pub target: ChannelRef,
+    pub trigger: AutoApply,
+    pub kind: AutoApplyNoteKind,
 }
 
 /// M1 `remove(ctx, t, yes)`: without `allow_foreign`, a loose file that belongs to another
@@ -640,6 +737,9 @@ pub struct MissionSettings {
     /// `[BP]`, or `[BP?]` when only some variants can reward one: one switch in core.
     pub title_blueprint: bool,
     pub title_reputation: bool,
+    /// `[250 / 425 Rep]`: each faction's amount when a title's factions pay different
+    /// amounts (guild first); off: the largest.
+    pub title_rep_factions: bool,
     /// Wrap title tags in `<EM4>`.
     pub title_em: bool,
     pub blueprints: bool,
@@ -647,6 +747,9 @@ pub struct MissionSettings {
     /// SPAWNS section: ships the contract spawns.
     pub spawns: bool,
     pub details: bool,
+    /// MISSION DETAILS: an `Affinity (Faction):` line for the affinity scope, and the
+    /// reputation line and title tag count the standing scope only.
+    pub rep_affinity: bool,
     /// Name tags on blueprint bullets.
     pub bullet_tags: bool,
     /// `[Owned]` on bullets of blueprints the active character owns.
@@ -795,6 +898,19 @@ pub struct WikeloListRequest {
 pub struct WikeloDetailRequest {
     pub target: Option<ChannelRef>,
     pub id: String,
+}
+
+// The Blueprints page's Plan materials (`blueprint_materials`): one craft of each listed
+// blueprint down to raw materials, read the Wikelo way (`starorg_mcp::wikelo`); the app sums
+// them. Reuses the Wikelo need, recipe and part shapes.
+pub use starorg_mcp::wikelo::{PlanCost as BlueprintCost, PlanMaterials as BlueprintMaterials};
+
+/// The recipes of the blueprints `keys` names ([`BlueprintRow::key`]), in the target
+/// channel's cached data (`None`: `missing`). Nothing is extracted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintMaterialsRequest {
+    pub target: Option<ChannelRef>,
+    pub keys: Vec<String>,
 }
 
 // The Loot screen (`loot_list`, `loot_detail`): every loot area with what drops there and
@@ -1628,6 +1744,17 @@ pub enum Palette {
     Black,
 }
 
+/// Appearance > Ship maker (docs/plans/specs/maker-theme.md): the normal accent, or the ship
+/// maker's while telemetry knows a ship (the window does it; LAN view gets the maker in its
+/// events, [`crate::lan::project::remote_event`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MakerAccent {
+    #[default]
+    Default,
+    Auto,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Appearance {
     pub theme: Theme,
@@ -1638,6 +1765,9 @@ pub struct Appearance {
     /// older saved settings = 100.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: u32,
+    /// Missing in older saved settings = default.
+    #[serde(default)]
+    pub maker_accent: MakerAccent,
 }
 
 /// The steps of Settings -> Appearance -> Interface size, in percent.
@@ -1696,6 +1826,12 @@ pub struct Settings {
     /// decides, see `lib/channelvis.ts`). Missing in older saved settings = off.
     #[serde(default)]
     pub show_older_channels: bool,
+    /// Settings -> Game -> "Always apply automatically when needed": while the app runs, a
+    /// channel that needs a re-apply is applied when its game closes, when the app starts and
+    /// when the launcher updated the game (never while the game runs; one try per build and
+    /// change set). Off by default; missing in older saved settings = off.
+    #[serde(default)]
+    pub auto_apply: bool,
 }
 
 /// The patch repos' master switch (spec patch-repos). On by default: it then covers only the
@@ -1947,6 +2083,43 @@ pub struct BlueprintRow {
     /// Channels whose build's contracts were read for it: elsewhere its missions are not
     /// known (name rows: none).
     pub earn_read: Vec<String>,
+    /// When it was added to the game; `None` = not known (name rows: always).
+    pub added: Option<AddedIn>,
+}
+
+/// Where an [`AddedIn`] comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AddedOrigin {
+    /// The published first-seen index (with Settings -> Game -> prebuilt game data on).
+    Index,
+    /// This install's own record of the builds it read.
+    Local,
+}
+
+/// When a blueprint or a mission was added to the game (spec first-seen-version). Shown in
+/// the app only, never in the game's text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddedIn {
+    /// Short game version for the headline (`5.0`); with `at_or_before`, the version it was
+    /// there in or before.
+    pub version: String,
+    /// First build it was seen in (`5.0.100.1`).
+    pub build: String,
+    /// Already in the oldest build known: only "`version` or earlier".
+    pub at_or_before: bool,
+    /// First LIVE build with it, when known (never with `at_or_before`, nor when a build
+    /// between the first sighting and it has no channel).
+    pub live: Option<String>,
+    /// Not on a LIVE build yet (PTU and other test channels only so far).
+    pub ptu_only: bool,
+    /// Gone since: the first build without it, or `after <build>` (its last build) when the
+    /// builds after that one were not published for it. A mission: only when all its
+    /// contracts are gone.
+    pub removed: Option<String>,
+    /// Earlier builds were not published for it: it may date from this build on.
+    pub earlier: Option<String>,
+    pub origin: AddedOrigin,
 }
 
 /// A mission (the contracts sharing one title) that can award blueprints.
@@ -1958,7 +2131,7 @@ pub struct BlueprintMission {
     pub record: String,
     /// Contract generator record short name (an Explorer search finds it).
     pub generator: String,
-    /// Faction reputation records its success rewards pay, first seen first.
+    /// Faction reputation records its success rewards pay, guilds first, then by record.
     pub factions: Vec<String>,
     /// Those factions readable (one per `factions` entry): the game's name, else the record
     /// in words.
@@ -1971,6 +2144,25 @@ pub struct BlueprintMission {
     pub requires: Option<String>,
     /// Contracts with this title.
     pub contracts: u32,
+    /// When the first of its contracts was added; `None` = not known.
+    pub added: Option<AddedIn>,
+    /// Every reputation change on success, one per faction and track in the MISSION DETAILS
+    /// order: gains (guilds first), then losses with rival factions; a faction's affinity
+    /// right after its standing.
+    pub rep_changes: Vec<BlueprintRepChange>,
+}
+
+/// One faction's reputation change on a mission's success, over its contracts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlueprintRepChange {
+    /// Faction reputation record (`factionreputation_x`), lower case.
+    pub faction: String,
+    /// Readable: the game's name, else the record in words.
+    pub name: String,
+    /// Signed, over the contracts that change it: `+150`, `+100–300`, `−190,500`.
+    pub amount: String,
+    /// The faction's affinity scope; `false`: its standing.
+    pub affinity: bool,
 }
 
 /// How sure one blueprint is from one mission.
@@ -2012,6 +2204,9 @@ pub struct BlueprintFinder {
     pub rows: Vec<BlueprintRow>,
     /// Every mission the rows' `earn` names, each once (rows refer to them by index).
     pub missions: Vec<BlueprintMission>,
+    /// A download of the first-seen index is in flight: ask again shortly for fresher
+    /// "Added in" (spec first-seen-version).
+    pub added_refreshing: bool,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -2584,7 +2779,9 @@ pub enum UpdateInstall {
     InApp,
     /// deb, rpm, portable or a build without a key: the app only links to the release.
     DownloadOnly,
-    /// The Microsoft Store build: the Store updates it. No release check, no install.
+    /// The Microsoft Store build: the Store installs its updates. It never asks GitHub; with
+    /// "Check for updates" on it asks the Microsoft Store, through Windows, whether an update
+    /// is waiting ([`UpdateCheck::StoreUpdate`]). The app installs nothing itself.
     Store,
 }
 
@@ -2648,6 +2845,10 @@ pub enum UpdateCheck {
         problem: UpdateProblem,
         message: String,
     },
+    /// Microsoft Store build only: the Store says an update for this app is waiting. The
+    /// Store gives no version number, so none is shown. "Could not tell" (no Store package,
+    /// offline, Store unavailable) is [`UpdateCheck::NotChecked`]: no error is shown.
+    StoreUpdate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2684,6 +2885,8 @@ pub enum ExternalLink {
     Patreon,
     /// UEX Corp, where a UEX API token is made (My Apps).
     Uex,
+    /// The Microsoft Store's Downloads and updates page (Store build, an update is waiting).
+    StoreUpdates,
 }
 
 impl ExternalLink {
@@ -2693,6 +2896,7 @@ impl ExternalLink {
             Self::Donate => "https://buymeacoffee.com/zedwil",
             Self::Patreon => "https://www.patreon.com/cw/StarOrgTools",
             Self::Uex => "https://uexcorp.space",
+            Self::StoreUpdates => STORE_UPDATES_URL,
         }
     }
 
@@ -2702,9 +2906,24 @@ impl ExternalLink {
             Self::Donate => "Buy me a coffee",
             Self::Patreon => "Patreon",
             Self::Uex => "UEX Corp",
+            Self::StoreUpdates => "Microsoft Store",
+        }
+    }
+
+    /// The Activity line after opening it: web links open in the browser, the Store link in
+    /// the Microsoft Store app.
+    pub fn opened_text(self) -> String {
+        match self {
+            Self::StoreUpdates => "Opened the Microsoft Store app".into(),
+            _ => format!("Opened the {} link in the browser", self.label()),
         }
     }
 }
+
+/// The Microsoft Store app's "Downloads and updates" page (the documented
+/// `ms-windows-store:` launch scheme). Needs no product id, so it works for any Store
+/// listing; Windows opens it in the Store app, not in a browser.
+pub const STORE_UPDATES_URL: &str = "ms-windows-store://downloadsandupdates";
 
 // ---------------------------------------------------------------------------------------
 // Experimental: local MCP server (docs/mcp.md)
@@ -2951,6 +3170,9 @@ pub enum StorageAreaId {
     /// Live telemetry (experimental): the finished contracts from Game.log
     /// (`<data>/telemetry/missions/`; not in the cache, bounded by its writer).
     TelemetryMissions,
+    /// Live telemetry (experimental): the user's own alert sounds, copied in when picked
+    /// (`<data>/telemetry/sounds/`; not in the cache, bounded by its writer).
+    TelemetrySounds,
     /// `global.ini` backups (app data folder; not in the cache, not under its cap).
     Backups,
 }
@@ -2980,7 +3202,7 @@ pub struct StorageStatus {
     pub total_bytes: u64,
     /// In a fixed order: game data, WHERE TO GET, UEX, asset exports, temporary, live
     /// telemetry schemas, live telemetry recordings, live telemetry session history, live
-    /// telemetry mission history, backups.
+    /// telemetry mission history, live telemetry alert sounds, backups.
     pub areas: Vec<StorageArea>,
     /// The asset cache's own cap.
     pub asset_cap_bytes: u64,
@@ -2990,6 +3212,65 @@ pub struct StorageStatus {
     pub backup_keep_builds: u32,
     /// Why "Clear asset cache" is refused right now (an asset job is running), else `None`.
     pub asset_busy: Option<String>,
+    /// The cache folder was set at launch by `STARORG_CACHE_DIR`
+    /// (`starorg_core::appdirs::CACHE_ENV`), not the default one.
+    pub cache_overridden: bool,
+    /// `STARORG_CACHE_DIR` is set but ignored, and why
+    /// (`starorg_core::appdirs::CacheOverride::warning`); else `None`.
+    pub cache_note: Option<String>,
+}
+
+/// One dataset cache folder "Clean up old game data caches" would remove
+/// (`starorg_mcp::store::old_caches`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCacheRow {
+    /// `LIVE`, `PTU`, ...
+    pub channel: String,
+    /// `<game build>-<fingerprint>`.
+    pub folder: String,
+    /// "older than the previous build", "another copy of this build, unused", "channel no
+    /// longer installed", ...
+    pub why: String,
+    pub bytes: u64,
+}
+
+/// What "Clean up old game data caches" would remove now: shown before it runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCaches {
+    pub rows: Vec<OldCacheRow>,
+    /// All of them.
+    pub bytes: u64,
+    /// A game install was found: without one no channel is judged, so nothing is listed.
+    pub installs_known: bool,
+}
+
+/// One folder the user confirmed for removal (a row of [`OldCaches`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCacheRef {
+    pub channel: String,
+    pub folder: String,
+}
+
+/// "Clean up old game data caches" with the rows the user saw and confirmed: only those go
+/// (and only while they are still old).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CleanOldCachesRequest {
+    pub folders: Vec<OldCacheRef>,
+}
+
+/// What "Clean up old game data caches" removed (also said in Activity).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCachesCleaned {
+    pub removed: u32,
+    pub bytes: u64,
+    /// Old folders another program started reading meanwhile: they stay for now.
+    pub skipped: u32,
+    /// Folders that became old after the list was shown: not confirmed, so they stay.
+    pub unconfirmed: u32,
+    /// Confirmed folders that are no longer old (used since): they stay.
+    pub not_old: u32,
+    /// The Storage card measured again.
+    pub storage: StorageStatus,
 }
 
 impl StorageStatus {
@@ -3025,6 +3306,10 @@ impl StorageStatus {
                         StorageAreaId::TelemetryMissions,
                         "Live telemetry mission history",
                     ),
+                    Area::TelemetrySounds => (
+                        StorageAreaId::TelemetrySounds,
+                        "Live telemetry alert sounds",
+                    ),
                     Area::Backups => (StorageAreaId::Backups, "global.ini backups"),
                 };
                 StorageArea {
@@ -3037,7 +3322,8 @@ impl StorageStatus {
                         Area::Backups
                         | Area::TelemetryRecordings
                         | Area::TelemetrySessions
-                        | Area::TelemetryMissions => false,
+                        | Area::TelemetryMissions
+                        | Area::TelemetrySounds => false,
                         Area::AssetExports => assets_inside_cache,
                         _ => true,
                     },
@@ -3054,6 +3340,8 @@ impl StorageStatus {
             backup_keep_newest: starorg_core::backup::KEEP_NEWEST as u32,
             backup_keep_builds: starorg_core::backup::KEEP_BUILDS as u32,
             asset_busy,
+            cache_overridden: false,
+            cache_note: None,
         }
     }
 }

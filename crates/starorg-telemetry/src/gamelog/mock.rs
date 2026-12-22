@@ -34,6 +34,9 @@ const NAV: &str = "[Notice] <Local Route Guard - Server Rerouted> [ItemNavigatio
 const HUD: &str = "[Notice] <SHUDEvent_OnNotification> Added notification \"{t}: \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]";
 const TAIL: &str = ": \" [1] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]";
 
+/// The mock shard's node id (fake): only its hash is kept ([`super::stints::node_hash`]).
+pub const MOCK_NODE: &str = "4d4f434b-0000-4000-8000-000000000001";
+
 fn nav(e: &str) -> String {
     NAV.replace("{e}", e)
 }
@@ -42,42 +45,51 @@ fn hud(t: &str) -> String {
     HUD.replace("{t}", t)
 }
 
-/// A whole synthetic session, the last line `now_ms`: (seconds before now, body).
+/// A whole synthetic session, the last line `now_ms`: (seconds before now, body). The join
+/// comes before every line of [`mission_lines`] (its first is 2300 s before now), so "this
+/// session" covers the farm runs and their payouts as a real log would.
 fn script(people: bool) -> Vec<(i64, String)> {
     let mut v: Vec<(i64, String)> = vec![
-        (900, "Log started on Mon Nov 23 10:00:00 2026".into()),
-        (900, "FileVersion: 0.0.0.0".into()),
+        (2500, "Log started on Mon Nov 23 10:00:00 2026".into()),
+        (2500, "FileVersion: 0.0.0.0".into()),
         (
-            900,
+            2500,
             "Executable: C:\\Program Files\\Roberts Space Industries\\StarCitizen\\PTU\\Bin64\\StarCitizen.exe"
                 .into(),
         ),
         (
-            890,
+            2490,
             "[Notice] <CHubClient> connected - status[0] [Team_GameServices][Login]".into(),
         ),
         (
-            885,
+            2485,
             "[Notice] <CHubClient> [LegacyLoginQueue] {READY} LoginQueue[0] [Team_GameServices][Login]"
                 .into(),
         ),
         (
-            882,
+            2482,
             "[Notice] <CLoginSession> [CompleteAuthentication] {success} Fully authenticated : handle[TestPilot_Self] hub[1] in 3.25s [Team_GameServices][Login]"
                 .into(),
         ),
         (
-            880,
+            2480,
             "[Notice] <Legacy login response> [CIG-net] User Login Success - Handle[TestPilot_Self] - Time[1] [Team_GameServices][Login]"
                 .into(),
         ),
         (
-            860,
+            2460,
             "[Notice] <Join PU> address[203.0.113.10] port[64000] shard[mock_use1b_0_001] locationId[0] [Team_GameServices][Login]"
                 .into(),
         ),
-        (840, "Loading screen for Stanton : Mock closed after 12.0 seconds".into()),
-        (830, "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into()),
+        // The shard's node (sc-telemetry's test line shape; a fake uuid): kept as a hash only.
+        (
+            2458,
+            format!(
+                "[Notice] <ContextEstablisher Remote Change State Success> x node_id={MOCK_NODE} playerGEID=1 [Team_Network][Network]"
+            ),
+        ),
+        (2440, "Loading screen for Stanton : Mock closed after 12.0 seconds".into()),
+        (2430, "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into()),
         // Into the seat and out again at the pad: Game.log's own-ship source (route lines are
         // only a hint for the telemetry vehicle).
         (
@@ -140,6 +152,16 @@ fn script(people: bool) -> Vec<(i64, String)> {
         "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into(),
     ));
     v.push((30, nav("RSI_Constellation_Andromeda_000000000015")));
+    // A refinery notice and an ATC call (the real line shapes; a fake station, module and ids).
+    v.push((
+        90,
+        hud("A Refinery Work Order has been Completed at Mock Refinery Station"),
+    ));
+    v.push((
+        60,
+        "[Notice] <Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: Update bubble created for communication connection '000000000071' on channel '0' for TestPilot_Self [000000000072] to track their communication partner AImodule_ATC_MockPortATC01_000000000073 [000000000073] [Team_CoreGameplayFeatures][Comms]"
+            .into(),
+    ));
     if people {
         let note = "[Notice] <SHUDEvent_OnNotification> Added notification \"";
         v.extend([
@@ -203,11 +225,20 @@ pub fn ambient_line(i: u64, now_ms: i64) -> String {
 
 /// Synthetic mission lines for the missions fold (`[experimental] telemetry_missions`), the
 /// last one at `now_ms`, to fold after [`session_lines`]: one contract completed, one shared
-/// by someone else and completed, one still open. Fake mission ids and handles only.
+/// by someone else and completed, one still open. For the farm (package B): the delivery run
+/// done twice, a courier run done three times 6 minutes apart and accepted a fourth time, and
+/// one courier run someone else shared (it must not count). Fake mission ids and handles only.
 pub fn mission_lines(now_ms: i64) -> Vec<String> {
     const A: &str = "00000000-0000-4000-8000-00000000000a";
     const B: &str = "00000000-0000-4000-8000-00000000000b";
     const C: &str = "00000000-0000-4000-8000-00000000000c";
+    // The farm: an earlier delivery run, a shared courier run, four courier runs.
+    const D: &str = "00000000-0000-4000-8000-00000000000d";
+    const S: &str = "00000000-0000-4000-8000-00000000000e";
+    const E1: &str = "00000000-0000-4000-8000-00000000000f";
+    const E2: &str = "00000000-0000-4000-8000-000000000010";
+    const E3: &str = "00000000-0000-4000-8000-000000000011";
+    const E4: &str = "00000000-0000-4000-8000-000000000012";
     let toast = |text: &str, mid: &str, oid: &str| {
         format!(
             "[Notice] <SHUDEvent_OnNotification> Added notification \"{text}: \" [3] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [{oid}] [Team_CoreGameplayFeatures][Missions]"
@@ -238,7 +269,27 @@ pub fn mission_lines(now_ms: i64) -> Vec<String> {
             "[Notice] <Player Inventory Request Complete> Request[1] for 'TestPilot_Self' [1] Type[Store] Result[{result}] Item[0] [Team_CoreGameplayFeatures][Inventory]"
         )
     };
-    let v: Vec<(i64, String)> = vec![
+    let courier = |ago: i64, mid: &str| {
+        vec![
+            (ago, toast("Contract Accepted:  Mock Courier Run", mid, "")),
+            (ago, marker(mid, "Mock_Courier_Run_1")),
+            (ago, comms(mid, "Hauler", "Delivery")),
+        ]
+    };
+    let mut v: Vec<(i64, String)> = vec![
+        (2300, toast("Contract Accepted:  Mock Delivery Run", D, "")),
+        (2300, marker(D, "Mock_Delivery_Easy_2")),
+        (2300, comms(D, "Hauler", "Delivery")),
+        (2000, end(D, "Complete")),
+        (1900, toast("Contract Shared:  Mock Courier Run", S, "")),
+    ];
+    v.extend(courier(1895, S));
+    v.push((1700, end(S, "Complete")));
+    for (acc, done, mid) in [(1620, 1500, E1), (1260, 1140, E2), (900, 780, E3)] {
+        v.extend(courier(acc, mid));
+        v.push((done, end(mid, "Complete")));
+    }
+    v.extend([
         (700, toast("Contract Accepted:  Mock Delivery Run", A, "")),
         (700, marker(A, "Mock_Delivery_Easy_3")),
         (700, comms(A, "Hauler", "Delivery")),
@@ -268,8 +319,57 @@ pub fn mission_lines(now_ms: i64) -> Vec<String> {
         (190, toast("New Objective: Reach the wreck", C, "mock_o3")),
         (190, upsert(C, "mock_o3", "INPROGRESS")),
         (120, inventory("Failed")),
+    ]);
+    // The fourth courier run, still open (between the bounty's accept and its end).
+    let fourth = courier(420, E4);
+    let at = v.iter().position(|(ago, _)| *ago < 420).unwrap_or(v.len());
+    v.splice(at..at, fourth);
+    v.into_iter()
+        .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
+        .collect()
+}
+
+/// Synthetic lines for the session summary (package C), the last one at `now_ms`, to fold
+/// after [`mission_lines`]: two blueprint toasts of one name, a location inventory and your
+/// own ship disabled then destroyed. Fake names and ids only.
+pub fn summary_lines(now_ms: i64) -> Vec<String> {
+    let blueprint = |name: &str| {
+        format!(
+            "[Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: {name}: \" [3] to queue. New queue size: 1, MissionId: [], ObjectiveId: [] [Team_CoreGameplayFeatures][UI]"
+        )
+    };
+    let destroyed = |a: u32, b: u32| {
+        format!(
+            "[Notice] <Vehicle Destroyed> Vehicle 'AEGS_Gladius_000000000001' [000000000001] class 'AEGS_Gladius' (owner player [000000000040], driver [0]) destroyed: reason [Combat] level [{a}] -> [{b}] flags [0] killer 'TestPilot_D' [000000000042] authority [0] [Team_X][Vehicle]"
+        )
+    };
+    let v: Vec<(i64, String)> = vec![
+        (
+            480,
+            "[Notice] <RequestLocationInventory> Player[TestPilot_Self] requested inventory for Location[Mock_Outpost] [Team_CoreGameplayFeatures][Inventory]".into(),
+        ),
+        (290, blueprint("Mock Blueprint A")),
+        (288, blueprint("Mock Blueprint A")),
+        (236, destroyed(0, 1)),
+        (234, destroyed(1, 2)),
     ];
     v.into_iter()
         .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
         .collect()
+}
+
+/// A second scene: an Arena Commander match (its loading screen names the mode and the map),
+/// the last line at `now_ms`. Fake mode and map names.
+pub fn arena_lines(now_ms: i64) -> Vec<String> {
+    [
+        (60, "Log started on Mon Nov 23 11:00:00 2026".to_owned()),
+        (
+            30,
+            "Loading screen for EA_MockArena_MockMode : EA_MockMode closed after 3.2 seconds"
+                .into(),
+        ),
+    ]
+    .into_iter()
+    .map(|(ago, body)| format!("<{}> {body}", iso(now_ms - ago * 1000)))
+    .collect()
 }

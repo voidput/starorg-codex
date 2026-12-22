@@ -218,7 +218,7 @@ test('earn it: missions facet, reputation facet, and the shared mission table', 
     ['unknown', 'Not known', 1],
   ]);
   // The game's faction name when it has one; else the record without its lawful marker.
-  assert.deepEqual(v.facets.faction.map((x) => [x.label, x.count]), [['Synthetic Security Bureau', 4], ['Test CDS', 4], ['No reputation', 3]]);
+  assert.deepEqual(v.facets.faction.map((x) => [x.label, x.count]), [['Guild Synthetic Mercenary', 4], ['Synthetic Security Bureau', 4], ['Test CDS', 4], ['No reputation', 3]]);
   const g = view(P({ owned: 'all', earn: ['pool'], faction: ['factionreputation_unlawful_test_cds'] }));
   assert.deepEqual(names(g.rows), ['Synthetic Rifle Mk2']);
   // The reputation numbers follow the missions pick, and the other way round.

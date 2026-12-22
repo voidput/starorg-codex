@@ -101,11 +101,19 @@ impl RealBackend {
                 );
             }
             None => {
-                tokens
-                    .delete(Slot::Uex)
-                    .map_err(|e| err(ErrorCode::Internal, format!("UEX token not removed: {e}")))?;
+                // The app file forgets it even when the keyring refuses the delete: the token
+                // is never read or sent again. The failure is reported after.
+                let removed = tokens.delete(Slot::Uex);
                 a.uex_token = None;
                 self.save_app_file(&a)?;
+                if let Err(e) = removed {
+                    let place = e.kept_in.place();
+                    let msg = format!(
+                        "UEX token no longer used, but it could not be removed from {place} ({e}); remove it there by hand"
+                    );
+                    self.log(LogLevel::Warn, Some(JobKind::Uex), None, &msg);
+                    return Err(err(ErrorCode::Internal, msg));
+                }
                 self.log(
                     LogLevel::Info,
                     Some(JobKind::Uex),
@@ -202,7 +210,8 @@ impl RealBackend {
                     None,
                     self.dirs(),
                     Arc::new(NoExtract),
-                )),
+                ))
+                .with_notify(self.store_notify()),
             ))
         });
         (tools.clone(), None)

@@ -50,7 +50,7 @@ test('filters narrow what each mission lists; a mission with nothing left drops 
 });
 
 // Synthetic rows: maybe owned, search by mission and by blueprint.
-const mission = (title: string, over: Partial<BlueprintMission> = {}): BlueprintMission => ({ title, record: title.replace(/ /g, '_'), generator: `gen_${title.replace(/ /g, '_')}`, factions: [], reputation: [], systems: [], kinds: [], requires: null, contracts: 1, ...over });
+const mission = (title: string, over: Partial<BlueprintMission> = {}): BlueprintMission => ({ title, record: title.replace(/ /g, '_'), generator: `gen_${title.replace(/ /g, '_')}`, factions: [], reputation: [], systems: [], kinds: [], requires: null, contracts: 1, rep_changes: [], ...over });
 const earn = (m: number, over: Partial<BlueprintEarn> = {}): BlueprintEarn => ({ mission: m, award: 'chance', odds: '25%', variants: 1, pool: '4', pick: null, channels: ['LIVE'], ...over });
 const owner = (character: string): BlueprintOwner => ({ channel: 'LIVE', character, sources: ['log'], acquired: '2026-01-01T00:00:00Z', favorite: false, ambiguous: false });
 const mk = (name: string, over: Partial<BlueprintRow> = {}): BlueprintRow => ({
@@ -85,6 +85,7 @@ test('maybe owned counts as missing (and is told apart); the surest entry of a m
   assert.equal(m!.awards[0]!.earn.award, 'guaranteed');
   assert.equal(m!.awards[0]!.chance, 1);
   assert.equal(missionWhere(m!.mission), 'Mock Guild · Nyx');
+  assert.equal(missionWhere({ ...m!.mission, reputation: ['Mock Guild', 'Mock Company'] }), 'Mock Guild, Mock Company · Nyx');
   assert.deepEqual(missionSummary([m!]), { missions: 1, withMissing: 1, missing: 2 });
   // Owned only by a character not counted: missing.
   const [n] = missionList(data, data.rows, { ownerChans: LIVE, chars: ['q'] }, LIVE, '', 'all');

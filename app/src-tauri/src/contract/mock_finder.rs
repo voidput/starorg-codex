@@ -401,7 +401,7 @@ const PTU_ONLY: &str = "PTU Prototype Shield";
 fn item(i: usize, x: &Item) -> CatalogItem {
     let (name, kind, ty, class, maker, size, grade) = *x;
     CatalogItem {
-        id: format!("00000000-0000-4000-8000-{:012x}", 0xb0 + i),
+        id: bp_id(i),
         record: format!(
             "BP_CRAFT_SYN_{}{}",
             name.replace([' ', '\''], "_"),
@@ -423,6 +423,89 @@ fn item(i: usize, x: &Item) -> CatalogItem {
         grade: grade.map(str::to_string),
         earn: None,
     }
+}
+
+/// Id of mock blueprint `i` (as [`item`] gives it).
+fn bp_id(i: usize) -> String {
+    format!("00000000-0000-4000-8000-{:012x}", 0xb0 + i)
+}
+
+/// Id of the `n`th mock contract (in [`earn`]'s order).
+fn contract_id(n: usize) -> String {
+    format!("00000000-0000-4000-9000-{:012x}", 0xc0 + n)
+}
+
+/// Index of the mock blueprint called `name`.
+fn bp_index(name: &str) -> usize {
+    ITEMS.iter().position(|x| x.0 == name).unwrap_or_default()
+}
+
+/// When the mock blueprints and missions were added (spec first-seen-version): a synthetic
+/// published index (an untrusted oldest build, 4.10, 5.0 PTU then LIVE, 5.1 PTU; contracts
+/// not published for the first 5.0 PTU build) and a local record for one blueprint the index
+/// does not have yet. Builds and ids are made up.
+pub fn first_seen() -> starorg_core::first_seen::FirstSeen {
+    use serde_json::{Value, json};
+    use starorg_core::first_seen::{FirstSeen, Index, Kind, Local, LocalBuild};
+    let mut bps = serde_json::Map::new();
+    for (i, x) in ITEMS.iter().enumerate() {
+        let e = match x.0 {
+            "Synthetic Cooler S3" | "Synthetic Rifle Mk2" => json!([2, 3]),
+            "Synthetic Cannon S3" => json!([3, 3]),
+            PTU_ONLY => json!([4, null]),
+            LIVE_ONLY => json!([1, 1, 3]),
+            // Newer than the index: the local record has it.
+            "Synthetic Rifle Mk1" => continue,
+            _ => json!([0, 1]),
+        };
+        bps.insert(bp_id(i), e);
+    }
+    let contracts = json!({
+        contract_id(0): [1, 1],
+        contract_id(1): [1, 1],
+        contract_id(2): [3, 3],
+        contract_id(3): [1, 1],
+        contract_id(4): [1, 1],
+        contract_id(6): [4, null],
+    });
+    let index = json!({
+        "_schema": starorg_core::first_seen::SCHEMA,
+        "builds": [
+            {"build": "1.0.10.1", "version": "1.0", "channel": null, "patch": null},
+            {"build": "4.10.100.1", "version": "4.10", "channel": "LIVE", "patch": "4.10.0"},
+            {"build": "5.0.110.2", "version": "5.0", "channel": "PTU", "patch": "5.0.0"},
+            {"build": "5.0.111.3", "version": "5.0", "channel": "LIVE", "patch": "5.0.0"},
+            {"build": "5.1.120.4", "version": "5.1", "channel": "PTU", "patch": "5.1.0"},
+        ],
+        "kinds": {
+            "blueprints": {"builds": [0, 1, 2, 3, 4], "baseline": 0, "entries": Value::Object(bps)},
+            "contracts": {"builds": [1, 3, 4], "baseline": 1, "entries": contracts},
+        },
+    });
+    let index = Index::parse(index.to_string().as_bytes()).ok().flatten();
+    let mut local = Local::default();
+    let build = |b: &str, v: &str, c: &str| LocalBuild {
+        build: b.into(),
+        version: Some(v.into()),
+        channel: c.into(),
+    };
+    let all: Vec<String> = (0..ITEMS.len()).map(bp_id).collect();
+    let mk1 = bp_id(bp_index("Synthetic Rifle Mk1"));
+    // Two LIVE builds without it (a build change: the record is past its baseline), then
+    // the PTU build with it.
+    for b in ["5.0.111.3", "5.0.112.4"] {
+        local.record(
+            Kind::Blueprints,
+            &build(b, "5.0", "LIVE"),
+            all.iter().map(String::as_str).filter(|i| *i != mk1),
+        );
+    }
+    local.record(
+        Kind::Blueprints,
+        &build("5.2.130.5", "5.2", "PTU"),
+        all.iter().map(String::as_str),
+    );
+    FirstSeen { index, local }
 }
 
 /// Record short name of a mock blueprint (as [`item`] names it).
@@ -463,6 +546,7 @@ fn earn(channel: &str) -> HashMap<String, Vec<Earn<Mission>>> {
         amount: 250.0,
         on_success: true,
         on_failure: false,
+        scope: None,
     };
     let mut easy = contract(
         "SYN_Bounty_Easy",
@@ -483,6 +567,24 @@ fn earn(channel: &str) -> HashMap<String, Vec<Earn<Mission>>> {
         "factionreputation_lawful_synthetic_security",
         Some("@syn_faction_security"),
     ));
+    // Career-board style: a guild paid next to the company (a larger amount on this tier),
+    // the company's affinity scope and a rival faction's loss on success.
+    hard.reputation.push(ReputationReward {
+        amount: 50.0,
+        scope: Some(starorg_core::model::AFFINITY_SCOPE.into()),
+        ..rep(
+            "factionreputation_lawful_synthetic_security",
+            Some("@syn_faction_security"),
+        )
+    });
+    hard.reputation.push(ReputationReward {
+        amount: 300.0,
+        ..rep("factionreputation_guild_synthetic_mercenary", None)
+    });
+    hard.reputation.push(ReputationReward {
+        amount: -900.0,
+        ..rep("factionreputation_unlawful_synthetic_rival", None)
+    });
     hard.systems = vec!["Pyro".into()];
     let mut salvage = contract(
         "SYN_Salvage",
@@ -554,6 +656,9 @@ fn earn(channel: &str) -> HashMap<String, Vec<Earn<Mission>>> {
         ));
         gd.blueprint_pools
             .push(pool("BP_MOCK_TRIAL", &[("Synthetic Rifle Mk1", Some(1.0))]));
+    }
+    for (n, c) in gd.contracts.iter_mut().enumerate() {
+        c.id = contract_id(n);
     }
     let stock = StockIni::parse(
         b"syn_mission_bounty=Eliminate the Sample Warlord\n\
@@ -670,4 +775,51 @@ pub fn seed(channel: &str, chars: &[&str; 3]) -> HashMap<String, Vec<OwnedBluepr
         .map(str::to_string)
         .zip(sets)
         .collect()
+}
+
+/// Made-up recipes for the mock catalogue of `channel` (one tier each, by kind and size: ship
+/// parts in SCU with a choice on shields, armour with a crafted-free item), as the Plan
+/// materials read them; `None` for a channel whose build is not read. All names made up.
+pub fn materials(channel: &str) -> Option<starorg_mcp::wikelo::WikeloScreen> {
+    use serde_json::{Value, json};
+    let res = |r: &str, scu: f64| json!({"kind": "resource", "resource": r, "scu": scu});
+    let rows: Vec<Value> = catalog(channel)?
+        .iter()
+        .map(|c| {
+            let s = f64::from(c.size.unwrap_or(1));
+            let mut costs = match c.kind {
+                Kind::ShipComponent => vec![res("Iron", 0.5 * s), {
+                    let mut x = res("Copper", 0.25 * s);
+                    if c.grade.as_deref() == Some("A") {
+                        x["minQuality"] = json!(500);
+                    }
+                    x
+                }],
+                Kind::ShipWeapon => vec![res("Titanium", 0.75 * s), res("Tungsten", 0.25 * s)],
+                Kind::FpsWeapon => vec![res("Aluminum", 0.1), res("Titanium", 0.05)],
+                Kind::Armor => vec![
+                    res("Aluminum", 0.08),
+                    json!({"kind": "item", "item": "mock_fibre", "quantity": 2}),
+                ],
+                _ => vec![res("Iron", 0.02)],
+            };
+            if c.type_label.as_deref() == Some("Shield") {
+                costs.push(json!({"kind": "choice", "count": 1, "label": "FIELD EMITTER",
+                    "options": [res("Quartz", 0.4 * s), res("Tin", 0.6 * s)]}));
+            }
+            json!({
+                "name": c.record, "recordName": format!("CraftingBlueprintRecord.{}", c.record),
+                "id": c.id, "displayName": c.name, "produces": format!("mock_{}", c.record.to_ascii_lowercase()),
+                "tiers": [{"craftTimeSeconds": 60.0 * s, "costs": costs}],
+            })
+        })
+        .collect();
+    let items = json!({"items": [{"className": "mock_fibre", "name": "Synthetic Fibre"}]});
+    Some(starorg_mcp::wikelo::WikeloScreen::build(
+        &Value::Null,
+        Some(&json!({ "blueprints": rows })),
+        Some(&items),
+        None,
+        Some(format!("{channel} mock")),
+    ))
 }

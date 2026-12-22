@@ -106,6 +106,7 @@ fn samples() -> Value {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &record,
         )
@@ -115,6 +116,7 @@ fn samples() -> Value {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -166,6 +168,7 @@ fn samples() -> Value {
                     ..live()
                 },
                 dry_run: false,
+                auto: None,
             },
             &noop,
         )
@@ -279,6 +282,7 @@ fn samples() -> Value {
     v["update_status"] = json!(off);
     v["check_for_updates"] = json!(available);
     v["check_for_updates_failed"] = json!(failed);
+    v["check_for_updates_store"] = json!(store_update_sample());
     for (k, x) in super::tests_dev::dev_samples() {
         v[k] = x;
     }
@@ -310,7 +314,10 @@ fn samples() -> Value {
         .into_iter()
         .chain(super::tests_loot::loot_samples())
         .chain(super::tests_loot::wikelo_samples())
+        .chain(super::tests_loot::plan_materials_samples())
         .chain(super::tests_relay::relay_samples())
+        .chain(super::tests_lan::lan_samples())
+        .chain(super::tests_overlay::overlay_samples())
     {
         v[k] = x;
     }
@@ -323,6 +330,10 @@ fn samples() -> Value {
     let (storage, cleared) = storage_samples();
     v["storage_status"] = json!(storage);
     v["storage_clear_assets"] = json!(cleared);
+    let o = MockBackend::default();
+    let listed = o.storage_old_caches().unwrap();
+    v["storage_old_caches"] = json!(listed);
+    v["storage_clean_old_caches"] = json!(o.storage_clean_old_caches(confirm(&listed)).unwrap());
     for (k, x) in patch_repo_samples() {
         v[k] = x;
     }
@@ -509,6 +520,54 @@ fn storage_samples() -> (StorageStatus, StorageStatus) {
     (before, after)
 }
 
+/// "Clean up old game data caches" with every listed row confirmed.
+fn confirm(o: &OldCaches) -> CleanOldCachesRequest {
+    CleanOldCachesRequest {
+        folders: o
+            .rows
+            .iter()
+            .map(|r| OldCacheRef {
+                channel: r.channel.clone(),
+                folder: r.folder.clone(),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn old_caches_on_the_mock_are_listed_then_cleaned_into_activity() {
+    let m = MockBackend::default();
+    let before = m.storage_old_caches().unwrap();
+    assert_eq!(before.rows.len(), 3);
+    assert!(before.installs_known);
+    assert_eq!(
+        before.bytes,
+        before.rows.iter().map(|r| r.bytes).sum::<u64>()
+    );
+    // Only what was confirmed goes.
+    let mut two = confirm(&before);
+    two.folders.pop();
+    two.folders.push(OldCacheRef {
+        channel: "LIVE".into(),
+        folder: "4.10.200.58746-00000000".into(),
+    });
+    let partial = MockBackend::default()
+        .storage_clean_old_caches(two)
+        .unwrap();
+    assert_eq!(
+        (partial.removed, partial.unconfirmed, partial.not_old),
+        (2, 1, 1)
+    );
+    let c = m.storage_clean_old_caches(confirm(&before)).unwrap();
+    assert_eq!((c.removed, c.bytes, c.skipped), (3, before.bytes, 0));
+    assert!(!c.storage.cache_overridden);
+    assert!(m.storage_old_caches().unwrap().rows.is_empty());
+    assert!(m.activity(50).unwrap().iter().any(|e| {
+        e.message
+            .starts_with("Clean up old game data caches: removed 3")
+    }));
+}
+
 #[test]
 fn storage_on_the_mock_lists_every_area_and_clears_assets() {
     let (s, c) = storage_samples();
@@ -525,6 +584,7 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
             StorageAreaId::TelemetryRecordings,
             StorageAreaId::TelemetrySessions,
             StorageAreaId::TelemetryMissions,
+            StorageAreaId::TelemetrySounds,
             StorageAreaId::Backups,
         ]
     );
@@ -558,7 +618,10 @@ fn storage_on_the_mock_lists_every_area_and_clears_assets() {
         .iter()
         .find(|a| a.id == StorageAreaId::TelemetrySessions)
         .unwrap();
-    assert!(!sessions.in_cache && sessions.files == 1);
+    assert!(
+        !sessions.in_cache && sessions.files == 2,
+        "the join history and the long-term totals beside it"
+    );
     let missions = s
         .areas
         .iter()
@@ -804,6 +867,17 @@ fn update_samples() -> (UpdateStatus, UpdateStatus, UpdateStatus) {
         .check_for_updates(UpdateCheckRequest { force: true })
         .unwrap();
     (off, available, failed)
+}
+
+/// The Microsoft Store build after the Store said an update is waiting (the other Store
+/// states are the plain `update_status` with `install: "store"`).
+fn store_update_sample() -> UpdateStatus {
+    use crate::update::{StoreAnswer, mock::store_updater};
+    let s = store_updater(StoreAnswer::Waiting)
+        .check(true, false)
+        .unwrap();
+    assert_eq!(s.check, UpdateCheck::StoreUpdate);
+    s
 }
 
 /// `samples.gen.json` is what the TS types are checked against (`samples.check.ts`).
@@ -1134,6 +1208,7 @@ fn ts_unions_list_every_variant() {
             names(&[
                 CommodityDataState::Ready,
                 CommodityDataState::NotRead,
+                CommodityDataState::Outdated,
                 CommodityDataState::NoChannel,
             ]),
         ),
@@ -1190,6 +1265,10 @@ fn ts_unions_list_every_variant() {
                 BlueprintKind::MissionItem,
                 BlueprintKind::Other,
             ]),
+        ),
+        (
+            "AddedOrigin",
+            names(&[AddedOrigin::Index, AddedOrigin::Local]),
         ),
         (
             "CharacterMode",
@@ -1326,6 +1405,7 @@ fn ts_unions_list_every_variant() {
             message: String::new(),
         })
         .unwrap(),
+        serde_json::to_value(UpdateCheck::StoreUpdate).unwrap(),
     ]);
     assert_eq!(ts_union(&ts, "UpdateCheckState"), update_states);
 }
@@ -1587,7 +1667,9 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::dev::{name},"))
                 || src.contains(&format!("$crate::contract::assets::{name},"))
                 || src.contains(&format!("$crate::contract::telemetry::{name},"))
-                || src.contains(&format!("$crate::contract::relay::{name},")),
+                || src.contains(&format!("$crate::contract::relay::{name},"))
+                || src.contains(&format!("$crate::contract::lan::{name},"))
+                || src.contains(&format!("$crate::contract::overlay::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -1703,6 +1785,7 @@ fn first_apply_pins_the_foreign_file_and_restore_needs_a_mismatch_flag() {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &noop,
         )
@@ -1736,6 +1819,7 @@ fn first_apply_pins_the_foreign_file_and_restore_needs_a_mismatch_flag() {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -1744,6 +1828,7 @@ fn first_apply_pins_the_foreign_file_and_restore_needs_a_mismatch_flag() {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -1766,6 +1851,7 @@ fn apply_reports_progress_steps_in_order() {
         ApplyRequest {
             target: live(),
             dry_run: true,
+            auto: None,
         },
         &|p| seen.lock().unwrap().push((p.step, p.phase)),
     )
@@ -2725,6 +2811,43 @@ fn preview_title_shows_bp_owned_when_it_is_on() {
     assert!(t.contains("[BP Owned]") && !t.contains("[BP]"), "{t}");
 }
 
+/// The preview's per-faction title tag and its MISSION DETAILS name the same two factions,
+/// guild first, and the affinity line sits under the company that is paid it.
+#[test]
+fn preview_rep_title_and_details_agree() {
+    let b = MockBackend::default();
+    let mut p = b.preset_profile(Preset::Recommended).unwrap();
+    let item = |p: &Profile, key: &str| {
+        b.build_preview(PreviewRequest {
+            target: live(),
+            profile: Some(p.clone()),
+            preset: None,
+            component_tag_placement: TagPlacement::Prefix,
+        })
+        .unwrap()
+        .into_iter()
+        .find(|i| i.key == key)
+        .unwrap()
+        .result
+    };
+    p.mission.title_reputation = true;
+    p.mission.title_rep_factions = true;
+    p.mission.rep_affinity = true;
+    assert!(item(&p, "mission_TitleSYN_Recovery").contains("[100 / 150 Rep]"));
+    let d = item(&p, "mission_DescSYN_Recovery");
+    assert!(
+        d.contains(
+            "Reputation (Sample Guild):</EM4> 100\\n<EM4>Reputation (Sample Company):</EM4> 150\\n\
+             <EM4>Affinity (Sample Company):</EM4> 50"
+        ),
+        "{d}"
+    );
+    p.mission.title_rep_factions = false;
+    p.mission.rep_affinity = false;
+    assert!(item(&p, "mission_TitleSYN_Recovery").contains("[150 Rep]"));
+    assert!(!item(&p, "mission_DescSYN_Recovery").contains("Affinity"));
+}
+
 #[test]
 fn starorg_pull_and_push_need_a_connection_and_respect_q22() {
     let b = MockBackend::default();
@@ -2861,6 +2984,7 @@ fn apply_records_the_applied_build_and_last_apply() {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -2880,6 +3004,131 @@ fn apply_records_the_applied_build_and_last_apply() {
     assert!(!d.examples.is_empty());
 }
 
+/// Apply when the game closes (spec apply-on-game-close): the overview follows the mock's
+/// running flag (what the app watches), an automatic apply keeps the game-running guard, and
+/// once the game is gone it is the usual apply plus "Applied automatically (game closed)".
+#[test]
+fn automatic_apply_waits_for_the_game_and_says_why_it_ran() {
+    let b = MockBackend::default();
+    set_up(&b);
+    let running = |b: &MockBackend| {
+        b.overview().unwrap().installs[0]
+            .channels
+            .iter()
+            .find(|c| c.channel == "LIVE")
+            .unwrap()
+            .game_running
+    };
+    let auto = |b: &MockBackend| {
+        b.apply(
+            ApplyRequest {
+                target: live(),
+                dry_run: false,
+                auto: Some(AutoApply::GameClosed),
+            },
+            &noop,
+        )
+        .unwrap()
+    };
+    b.set_game_running(&live(), true);
+    assert!(running(&b));
+    let r = auto(&b);
+    assert_eq!(r.result, ApplyResult::Skipped, "never while the game runs");
+    assert!(b.channel_status(live()).unwrap().last_apply.is_none());
+    let log = b.activity(5).unwrap();
+    assert!(
+        log.iter().any(|e| e.job.is_none()
+            && e.message
+                .starts_with("LIVE: Automatic apply (game closed) skipped")),
+        "{log:?}"
+    );
+
+    b.set_game_running(&live(), false);
+    assert!(!running(&b));
+    let r = auto(&b);
+    assert_eq!(r.result, ApplyResult::Applied);
+    let log = b.activity(5).unwrap();
+    let line = log
+        .iter()
+        .find(|e| e.message == "LIVE: Applied automatically (game closed)")
+        .unwrap_or_else(|| panic!("{log:?}"));
+    assert_eq!(line.job, None, "not a second apply row in Backups");
+
+    // A queued apply that does not run still leaves one Activity line (no job, nothing written).
+    let before = b.channel_status(live()).unwrap();
+    b.note_auto_apply(AutoApplyNote {
+        target: live(),
+        trigger: AutoApply::GameClosed,
+        kind: AutoApplyNoteKind::NothingToApply,
+    })
+    .unwrap();
+    let e = &b.activity(1).unwrap()[0];
+    assert_eq!(
+        e.message,
+        "LIVE: Nothing to apply automatically (game closed): already up to date"
+    );
+    assert_eq!(e.job, None);
+    assert_eq!(b.channel_status(live()).unwrap(), before, "nothing written");
+    let v = ipc(
+        "note_auto_apply",
+        json!({ "req": { "target": live(), "trigger": "game-closed", "kind": "another-tool" } }),
+    )
+    .unwrap();
+    assert!(v.is_null(), "over IPC too");
+    assert!(
+        b.note_auto_apply(AutoApplyNote {
+            target: ChannelRef {
+                install: live().install,
+                channel: "NOPE".into()
+            },
+            trigger: AutoApply::GameClosed,
+            kind: AutoApplyNoteKind::AnotherTool,
+        })
+        .is_err(),
+        "an unknown channel is refused"
+    );
+}
+
+#[test]
+fn auto_apply_words_say_what_happened() {
+    assert_eq!(
+        AutoApply::AppStart.activity("PTU", ApplyResult::UpToDate, None),
+        "PTU: Nothing to apply automatically (app started): already up to date"
+    );
+    assert_eq!(
+        AutoApply::GameUpdated.activity("LIVE", ApplyResult::Failed, Some("disk full")),
+        "LIVE: Automatic apply (game updated) failed: disk full; not tried again for these changes while the app runs"
+    );
+    // A skip is not an attempt: the app tries again at the next trigger, so no "not again".
+    assert_eq!(
+        AutoApply::GameClosed.activity(
+            "LIVE",
+            ApplyResult::Skipped,
+            Some("the launcher is installing")
+        ),
+        "LIVE: Automatic apply (game closed) skipped: the launcher is installing"
+    );
+    assert_eq!(
+        AutoApply::GameClosed.note("LIVE", AutoApplyNoteKind::NothingToApply),
+        "LIVE: Nothing to apply automatically (game closed): already up to date"
+    );
+    assert!(
+        AutoApply::AppStart
+            .note("PTU", AutoApplyNoteKind::AnotherTool)
+            .starts_with("PTU: Not applied automatically (app started): another tool's text file")
+    );
+    let s: Settings = serde_json::from_value({
+        let mut v = serde_json::to_value(MockBackend::default().get_settings().unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("auto_apply");
+        v
+    })
+    .unwrap();
+    assert!(!s.auto_apply, "missing in older settings = off");
+    let r: ApplyRequest =
+        serde_json::from_value(json!({ "target": live(), "dry_run": false })).unwrap();
+    assert_eq!(r.auto, None, "missing = a click");
+}
+
 #[test]
 fn apply_skips_while_the_game_runs_and_says_why() {
     let b = MockBackend::default();
@@ -2890,6 +3139,7 @@ fn apply_skips_while_the_game_runs_and_says_why() {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &noop,
         )
@@ -2938,6 +3188,7 @@ fn cancel_stops_an_apply_before_it_writes() {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &move |p: JobProgress| {
                 if p.step == 2 && p.phase == JobPhase::Running {
@@ -3258,13 +3509,31 @@ fn open_link_takes_only_allowlisted_links() {
         "https://www.patreon.com/cw/StarOrgTools"
     );
     assert_eq!(ExternalLink::Uex.url(), "https://uexcorp.space");
+    // The one non-web link: the Store app's fixed Downloads and updates page.
+    assert_eq!(
+        ExternalLink::StoreUpdates.url(),
+        "ms-windows-store://downloadsandupdates"
+    );
+    // Activity says where it opened: the Store app is not a browser.
+    assert_eq!(
+        ExternalLink::StoreUpdates.opened_text(),
+        "Opened the Microsoft Store app"
+    );
+    assert_eq!(
+        ExternalLink::Support.opened_text(),
+        "Opened the Support link in the browser"
+    );
     for l in [
         ExternalLink::Support,
         ExternalLink::Donate,
         ExternalLink::Patreon,
         ExternalLink::Uex,
+        ExternalLink::StoreUpdates,
     ] {
-        assert!(l.url().starts_with("https://"));
+        assert!(
+            l.url().starts_with("https://") || l == ExternalLink::StoreUpdates,
+            "{l:?}"
+        );
         assert!(
             ts.contains(&format!("url: '{}'", l.url())),
             "{l:?} not in links.ts"
@@ -3284,6 +3553,10 @@ fn open_link_takes_only_allowlisted_links() {
     );
     assert_eq!(
         ipc("open_link", json!({ "link": "uex" })).unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        ipc("open_link", json!({ "link": "store-updates" })).unwrap(),
         Value::Null
     );
     // Never a URL, never an unknown name.
@@ -3428,9 +3701,25 @@ fn blueprint_finder_merges_channels_with_their_own_owners() {
         ("30%", BlueprintAward::Chance)
     );
     assert_eq!(mk2.earn[0].channels, vec!["LIVE", "PTU"]);
+    // Every faction the mission changes, guild first, the rival's loss last.
+    let bounty = &all.missions[mk2.earn[0].mission as usize];
     assert_eq!(
-        all.missions[mk2.earn[0].mission as usize].reputation,
-        vec!["Synthetic Security Bureau"]
+        bounty.reputation,
+        vec!["Guild Synthetic Mercenary", "Synthetic Security Bureau"]
+    );
+    let changes: Vec<(&str, &str, bool)> = bounty
+        .rep_changes
+        .iter()
+        .map(|r| (r.name.as_str(), r.amount.as_str(), r.affinity))
+        .collect();
+    assert_eq!(
+        changes,
+        vec![
+            ("Guild Synthetic Mercenary", "+300", false),
+            ("Synthetic Security Bureau", "+250", false),
+            ("Synthetic Security Bureau", "+50", true),
+            ("Synthetic Rival", "−900", false),
+        ]
     );
     // LIVE's missions do not award the Mk1; PTU's trial does (a pool of one).
     let mk1 = row(&all, "Synthetic Rifle Mk1");

@@ -1,7 +1,7 @@
 ---
 title: Windows test checklist (real install)
 tags: [docs]
-updated: 2026-12-19
+updated: 2026-12-20
 ---
 
 # Windows test checklist (real install)
@@ -40,10 +40,11 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
 - [ ] Steps "Game data source" and "Pick enhancements": keep the defaults (Recommended).
 - [ ] Step "Preferences": "Check for updates automatically" and "Connect StarOrg Tools" are
       **off**; the update hint names `api.github.com` and at most once a day. In the Microsoft
-      Store build there is no update switch, only a line that the Store updates the app.
+      Store build the same switch is there, its hint names the Microsoft Store (through
+      Windows), not GitHub.
       Choosing Dark or Light changes the window at once; keep the defaults.
-- [ ] Step "Review" lists Updates (not in the Store build), Appearance and StarOrg Tools as
-      chosen.
+- [ ] Step "Review" lists Updates (in the Store build: "asks the Microsoft Store through
+      Windows"), Appearance and StarOrg Tools as chosen.
 
 ## 3. Dry run (Review step)
 
@@ -104,11 +105,90 @@ Tick each box; when something differs, write down what you saw (a screenshot hel
       each shows what changes before Confirm. After Confirm, Overview offers a re-apply ("owned
       blueprints"), and missions list blueprints you own with [Owned].
 
+## 8b. Live telemetry (5.0 channel; skip if not offered)
+
+- [ ] Note which build is under test: Microsoft Store or the installer.
+- [ ] With the game closed, open Live telemetry: within a few seconds it says "Game not
+      running" (not a long "Connecting").
+- [ ] Settings -> Live telemetry: choose Metrics for the 5.0
+      channel. Set no launcher variables. Start the game.
+- [ ] In the channel's `Game.log`, near the top: `[User CFG ] server.game.telemetry.enabled=true`
+      and a line `[sc.game.telemetry.v1.GameTelemetryService]: 127.0.0.1:<port> [Insecure]`.
+      Note the port, the line number of that line (the app reads the first 1 MiB) and any
+      `[Env Var  ] GRPC_CLIENT_SERVER_` lines.
+- [ ] Open Live telemetry: it says "Dialling 127.0.0.1:<port> (from the game's log)" and
+      "Launcher port variable: ..." matching what Game.log showed, then connects. Note the line
+      "Passphrase that worked: ..." (USER.cfg, game profile, typed or none needed).
+- [ ] If it says "The game refused the passphrase": the "Game running" step shows running.
+      Type the passphrase from the game's Options > Comms into the field (the field stays put
+      while the page retries), press Use: it connects within about 10 s. Press Stop then
+      Start: the typed one is gone.
+- [ ] Remember passphrase: under the passphrase field (or Settings -> Live telemetry -> More
+      from Live telemetry) turn on "Remember passphrase on this PC" and type a wrong
+      passphrase first: it is refused and nothing is remembered (no Credential Manager entry).
+      Type the right one: once it connects it says "Remembered in the system keyring". Windows Credential Manager -> Windows
+      Credentials lists a `starorg-codex` entry named `telemetry-passphrase` (do not open or
+      copy its value). Quit the app, start it, open Live telemetry: it connects without typing,
+      and "Passphrase that worked" says "remembered on this PC". The Activity log and a
+      diagnostics report hold no passphrase. Press Forget in Settings: the entry is gone from
+      Credential Manager. Turn the switch off: nothing is kept.
+- [ ] Port notice: in Settings set the Port to a free port such as 2950 (the game still
+      serves on its own port). Open Live telemetry: it says "Game is listening on port <port>
+      (from its log). Settings says 2950." with Use <port> and Keep 2950, and still connects
+      on the game's port; the Activity log notes the two ports once. Press Keep 2950: the
+      notice goes, the page dials 2950 (no answer: that is expected), Settings says "Kept over
+      port <port>". Type 2942 back in Settings (or press Use <port> after setting 2950 again):
+      it connects on the game's port and the notice does not come back. Quit the game with
+      2950 set again: the notice goes away (a closed game's log is never offered).
+- [ ] Which passphrase the game honours: put a deliberately different
+      `server.game.telemetry.passphrase = something-else` line in `USER.cfg`, restart the game,
+      and note which source the page says worked. Take the line out again.
+- [ ] Fresh profile (or a channel never started with telemetry on): before the game has saved
+      a passphrase, the page names no source it found and says where to find the passphrase
+      (Options > Comms), or "The game has no passphrase yet". After the first game exit,
+      `user\client\0\Profiles\default\attributes.xml` holds a `GameTelemetryPassphrase`
+      attribute (do not copy its value into the report).
+- [ ] Stay at the main menu for more than 5 minutes with the page open: it never calls the game
+      closed.
+- [ ] Launcher variable detection: in PowerShell run `setx GRPC_CLIENT_SERVER_PORT 2943`.
+      Open Live telemetry (game running, launcher not restarted): it says "Launcher port
+      variable: set to 2943 (in your Windows user environment, takes effect once the RSI
+      Launcher is restarted)" and "This page is dialling 2942, not 2943". Quit the launcher from
+      the tray, start it and the game again: it says "set to 2943 (seen in the game's log)" and
+      dials 2943. Undo: `reg delete HKCU\Environment /F /V GRPC_CLIENT_SERVER_PORT`, restart the
+      launcher.
+- [ ] **Close the game first** (the app refuses USER.cfg changes while it runs). Make
+      `USER.cfg` read-only (Properties), then choose Off: the error names the Read-only
+      attribute and the file is unchanged. Clear it again.
+
 ## 9. Odds and ends
 
 - [ ] Settings -> Online and privacy: everything is off by default except "Download patches from patch
       repositories". Turning on "Check for updates" and pressing Check now gives a result (or a
       clear "can't see releases" message).
+- [ ] **Microsoft Store build only** (installed from the Store; the app never asks GitHub, see
+      [updates](updates.md#microsoft-store-build)):
+  - [ ] Packaged, an update pending (an older Store version installed while a newer one is
+        published): turn on "Check for updates". Within seconds a banner and the Settings line
+        say "An update is waiting in the Microsoft Store." with no version number. **Open
+        Microsoft Store** opens the Store app on Downloads and updates, showing the update. No
+        Windows dialog appeared, the app downloaded nothing; install it from the Store, reopen
+        the app: no banner, and the first start asks again. (Windows answers at most one real
+        check per 30 minutes with the last known status: if the banner is still there after a
+        quick reinstall, wait 30 minutes and press Check now before reporting a bug.)
+        If only "Updates come from the Microsoft Store." shows instead of the banner, copy the
+        Activity line "Update check: the Microsoft Store could not tell (Windows error ...)"
+        into the report: `0x80070578` means the Store query needs the UI thread or the owner
+        window (see [updates](updates.md#microsoft-store-build)).
+  - [ ] Packaged, up to date: Check now says "Up to date (Microsoft Store)." and no banner.
+  - [ ] Offline (Wi-Fi off / network unplugged), Check now: only "Updates come from the
+        Microsoft Store.", no error toast, no banner.
+  - [ ] Switch off: nothing changes on Check now (the button is gone), Activity logs no
+        "Update check" line.
+  - [ ] Unpackaged (a `--features store` build started directly, not from the Store): turning the
+        switch on shows "Updates come from the Microsoft Store." and nothing else; the app does
+        not crash; Activity says "Update check: the Microsoft Store could not tell", followed by
+        a Windows error code such as "(Windows error 0x80073D54)" (no package identity).
 - [ ] Activity -> Diagnostics: export a report. Open it: your Windows user name does not appear.
 - [ ] Close and reopen the app: it does not ask to set up again; LIVE state is as you left it.
 - [ ] Uninstall from Settings -> Apps, after Remove: the game folder has no `global.ini` from us.
@@ -136,6 +216,7 @@ Other tools installed (Smart Citizen, ...):
 7 Restore:            pass / fail  notes:
 8 Smart Citizen:      pass / fail / skipped  notes:
 9 Odds and ends:      notes:
+  Store update check: pending / up to date / offline / unpackaged  Activity error code:  notes:
 
 Anything else that looked wrong or confusing:
 ```

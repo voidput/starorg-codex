@@ -1,19 +1,28 @@
 <script lang="ts">
   /**
-   * Live telemetry -> Events (Settings > Advanced > Experimental > "Read Game.log events"): what the
-   * channel's own Game.log says that the telemetry API does not: session, where you are,
-   * quantum travel, nearby ships, deaths and respawns. The view arrives at most twice a second
-   * as one value; the list shows the newest 100 (the host keeps 200).
+   * Live telemetry -> Session -> Events (Settings > Advanced > Experimental > "Read Game.log
+   * events"): what the channel's own Game.log says that the telemetry API does not: session,
+   * where you are, quantum travel, nearby ships, deaths and respawns. The view arrives at most
+   * twice a second as one value. The timeline has two views: Highlights (the session timeline
+   * of the missions fold, with Missions on) and All log events (the newest 100; the host keeps
+   * 200). Without a summary only All shows.
    */
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import * as Card from '@/components/ui/card';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import type { GameLogView } from '@/lib/contract/telemetry';
-  import { clock, durationText, eventLabel, eventTone, GAMELOG_LOCAL, recentEvents, whereText } from '@/lib/telemetry';
+  import Segmented from '@/components/common/Segmented.svelte';
+  import type { GameLogView, SessionSummary } from '@/lib/contract/telemetry';
+  import { auec } from '@/lib/missions';
+  import { TIMELINE_MODES, timelineRows, type TimelineMode } from '@/lib/session';
+  import { clock, durationText, gamelogNote, whereText } from '@/lib/telemetry';
+  import { lan } from '@/lib/stores/lan.svelte';
 
-  let { view }: { view: GameLogView | null } = $props();
+  let { view, summary = null }: { view: GameLogView | null; summary?: SessionSummary | null } = $props();
 
-  const events = $derived(recentEvents(view));
+  let picked = $state<TimelineMode>('highlights');
+  /** Highlights only with a summary (Missions on). */
+  const mode = $derived<TimelineMode>(summary ? picked : 'all');
+  const rows = $derived(timelineRows(mode, summary, view));
   const s = $derived(view?.signals ?? null);
   const nearby = $derived(Array.isArray(s?.nearby) ? s.nearby.slice(0, 8) : []);
   const session = $derived(view?.session ?? null);
@@ -36,7 +45,7 @@
 <Card.Root aria-labelledby="tele-events">
   <Card.Header>
     <Card.Title id="tele-events" class="flex items-center gap-2"><ScrollText class="size-4" aria-hidden="true" /> Events</Card.Title>
-    <Card.Description class="text-[12px]">From this channel's Game.log. {GAMELOG_LOCAL} Unofficial debug lines: a game patch can change or drop them.</Card.Description>
+    <Card.Description class="text-[12px]">From this channel's Game.log. {gamelogNote(lan.sharing)} Unofficial debug lines: a game patch can change or drop them.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     {#if !view}
@@ -110,18 +119,23 @@
         </div>
       {/if}
 
-      {#if events.length}
-        <ol class="grid max-h-80 gap-1 overflow-auto text-[12px]" aria-label="Game.log events, newest first">
-          {#each events as e (e.seq)}
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="text-[13px] font-medium">Timeline</h3>
+        {#if summary}<Segmented size="sm" ariaLabel="Timeline view" options={[...TIMELINE_MODES]} value={picked} onchange={(v) => (picked = v)} />{/if}
+      </div>
+      {#if rows.length}
+        <ol class="grid max-h-80 gap-1 overflow-auto text-[12px]" aria-label={mode === 'highlights' ? 'Session highlights, newest first' : 'Game.log events, newest first'}>
+          {#each rows as r (r.key)}
             <li class="flex items-baseline gap-2">
-              <span class="mono text-muted-foreground w-16 shrink-0">{clock(e.t_ms)}</span>
-              <ToneBadge tone={eventTone(e.kind)} label={eventLabel(e.kind)} />
-              <span class="min-w-0 break-words">{e.detail}</span>
+              <span class="mono text-muted-foreground w-16 shrink-0">{clock(r.t_ms)}</span>
+              <ToneBadge tone={r.tone} label={r.label} />
+              <span class="min-w-0 flex-1 break-words">{r.text}</span>
+              {#if r.auec !== null}<span class="mono shrink-0 {r.tone === 'success' ? 'text-success' : 'text-muted-foreground'}">{auec(r.auec, true)}</span>{/if}
             </li>
           {/each}
         </ol>
       {:else}
-        <p class="text-muted-foreground text-[12px]">No events yet.</p>
+        <p class="text-muted-foreground text-[12px]">{mode === 'highlights' ? 'Nothing yet this session. Joins, contracts, money, blueprints, deaths and ships show here.' : 'No events yet.'}</p>
       {/if}
     {/if}
   </Card.Content>

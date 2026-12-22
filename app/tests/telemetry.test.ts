@@ -97,8 +97,9 @@ test('readouts: percent, fixed, bars and face labels', () => {
   assert.equal(barWidth(-1), '0.0%');
   assert.deepEqual(faceLabels(1), ['ALL']);
   assert.deepEqual(faceLabels(4), ['F1', 'F2', 'F3', 'F4']);
-  assert.equal(humanName('v_power_toggle_shields'), 'Power toggle shields');
-  assert.equal(humanName('spaceship_power'), 'Spaceship power');
+  assert.equal(humanName('v_power_toggle_shields'), 'Shields');
+  assert.equal(humanName('spaceship_power'), 'Power');
+  assert.equal(humanName('spaceship_unknown_thing'), 'Spaceship unknown thing');
 });
 
 test('every link state has words, and a stopped stream says so', () => {
@@ -115,7 +116,8 @@ test('systems and annunciators come from the frame', () => {
   const sys = Object.fromEntries(systems(frame.raw).map((s) => [s.id, s]));
   assert.equal(sys.lights!.on, true);
   assert.equal(sys.gear!.text, 'UP');
-  assert.equal(sys.engines!.on, true);
+  // power switches moved to the "Off:" list
+  assert.equal(sys.engines, undefined);
   assert.equal(systems({}).every((s) => s.on === null), true, 'a build without the fields shows dashes');
   const low = structuredClone(frame);
   low.snapshot.ship!.hydrogen_fuel = 0.05;
@@ -240,7 +242,7 @@ function mock(extra: Partial<TelemetryMockData> = {}) {
 
 const ptu = { install: 'inst-7f3a', channel: 'PTU' };
 const live = { install: 'inst-7f3a', channel: 'LIVE' };
-const on = (triggers: boolean, gamelog = false, people = false, sessions = false, missions = false) => ({ enabled: true, port: 50051, triggers, record: false, gamelog, people, sessions, missions });
+const on = (triggers: boolean, gamelog = false, people = false, sessions = false, missions = false) => ({ enabled: true, port: 2942, triggers, record: false, gamelog, people, sessions, missions });
 
 test('the TS mock starts off, offers PTU only and answers like the Rust mock', async () => {
   const { h } = mock();
@@ -282,8 +284,15 @@ test('the TS mock streams synthetic frames, and presses flip the lights', async 
   assert.equal(press('toggle_flashlight', true, 500).refused?.reason, 'hold_not_allowed');
   tick();
   assert.equal(events.at(-1)!.frame!.snapshot.ship!.lights, false);
+  // The mock's control states follow its presses (lights, gear, shields), so the buttons confirm.
+  const lightsNow = async () => (await h.telemetry_control_states({})).controls.filter((c) => c.group === 'lights').map((c) => [c.action_name, c.text, c.on, c.lit]);
+  assert.deepEqual(await lightsNow(), [
+    ['v_lights', 'OFF', false, false],
+    ['v_lights_on', 'OFF', false, false],
+    ['v_lights_off', 'OFF', false, true],
+  ]);
   // Off stops the stream and releases the lines.
-  const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 50051, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false }, replace_other: false } });
+  const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 2942, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false }, replace_other: false } });
   assert.equal(off.status.streaming, null);
   assert.equal(ticks.length, 0);
 });
@@ -332,7 +341,7 @@ function more(h: TelemetryHistory, t: number[], speed: number[]): TelemetryHisto
     ...h,
     reset: false,
     t_ms: t,
-    series: { speed, g: nulls, hydrogen_fuel: nulls, quantum_fuel: nulls, hull: nulls, shield: nulls, health: nulls, oxygen: nulls },
+    series: { speed, g: nulls, hydrogen_fuel: nulls, quantum_fuel: nulls, hull: nulls, shield: nulls, health: nulls, oxygen: nulls, heart_rate: nulls, body_temperature: nulls, boost: nulls, vsi: nulls },
   };
 }
 
@@ -348,6 +357,7 @@ test('history answers merge: new samples appended, a reset or another epoch repl
   assert.equal(m.t_ms.length, hist.t_ms.length + 2);
   assert.deepEqual(m.series.speed.slice(-2), [1, 2]);
   assert.equal(m.series.health.length, m.t_ms.length);
+  for (const k of ['heart_rate', 'body_temperature', 'boost', 'vsi'] as const) assert.equal(m.series[k].length, m.t_ms.length, k);
   // An overlapping answer adds only what is newer.
   const again = mergeHistory(m, more(hist, [last + 2000, last + 3000], [2, 3]));
   assert.deepEqual(again.series.speed.slice(-3), [1, 2, 3]);
@@ -507,7 +517,16 @@ test('Game.log events: newest first, tones, labels, where and the people groups'
   assert.equal(eventLabel('respawned'), 'Respawn');
   assert.equal(clock(Date.UTC(2026, 10, 23, 14, 3, 27), 'UTC'), '14:03:27');
   assert.equal(clock(null), '—');
-  assert.match(whereText(gamelog), /^Stanton · Mock Planet One · /);
+  assert.match(whereText(gamelog), /^Stanton · Mock Planet One · near Mock Port \(ATC, from Game\.log\) · /);
+  // Without the ATC hint the line is as before; the hint is labelled as from the log.
+  const noAtc = structuredClone(gamelog);
+  noAtc.signals.atc = null;
+  assert.doesNotMatch(whereText(noAtc), /ATC/);
+  assert.equal(eventLabel('refinery_done'), 'Refinery');
+  assert.equal(eventTone('refinery_done'), 'success');
+  const refinery = gamelog.events.find((e) => e.kind === 'refinery_done');
+  assert.equal(refinery?.detail, 'Refinery work order ready at Mock Refinery Station');
+  assert.deepEqual(refinery?.data, { type: 'refinery_done', count: 1, station: 'Mock Refinery Station' });
   const g = groupPeople(gamelog.people!.people);
   assert.deepEqual(
     g.map((x) => x.relation),
@@ -599,6 +618,7 @@ test('the TS mock answers mission cooldowns with missions on, and a Clear emptie
     gamedata_timers: 2,
     config_timers: 2,
     observed_min_samples: 3,
+    farm: { session: null, rows: [], quiet: false },
   };
   const { h } = mock({ missionCooldowns: cooldowns });
   assert.equal(await h.telemetry_mission_cooldowns({}), null, 'no reader');
@@ -681,6 +701,8 @@ const BY_LINK: Record<LinkStatus['state'], PagePhase> = {
   connecting: 'connecting',
   connected: 'no_frames',
   game_not_running: 'waiting',
+  passphrase_refused: 'refused',
+  no_passphrase_yet: 'no_passphrase',
   unreachable: 'unreachable',
   no_schema: 'no_schema',
 };
@@ -870,4 +892,24 @@ test('contextWord: one short word for the strip, only while connected', () => {
   assert.equal(contextWord(null, true), null);
   assert.deepEqual(contextWord({ mode: 'onfoot', vehicle_type: null, ship: null, master: null, since: null }, true), { word: 'On foot', hint: 'On foot' });
   assert.equal(contextWord({ ...c, mode: 'eva', ship: null, master: null }, true)?.word, 'EVA');
+});
+
+test('the TS mock: a release is the last window out (one mock, one window) and stops the stream', async () => {
+  const { h } = mock();
+  await h.telemetry_configure({ req: { target: ptu, settings: on(false), replace_other: false } });
+  const st = await h.telemetry_start({ req: ptu });
+  assert.deepEqual(st.streaming, ptu);
+  const r = await h.telemetry_release({});
+  assert.equal(r.streaming, null);
+});
+
+test('the Live screen releases the stream on close and the store follows the other window', () => {
+  const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /onDestroy\(\(\) => void telemetry\.release\(\)\)/);
+  assert.doesNotMatch(screen, /onDestroy\(\(\) => void telemetry\.stop\(\)\)/);
+  const store = readFileSync(new URL('../src/lib/stores/telemetry.svelte.ts', import.meta.url), 'utf8');
+  // (`pc`: a paired device's periodic read, quiet.)
+  assert.match(store, /onTelemetryStatus\(\(e\) => \{[^}]*if \(e\.from !== me\) void this\.load\(e\.from === 'pc'\);/);
+  // The display window takes alerts quiet: no toast or list, a sound only when it is the one that plays.
+  assert.match(store, /if \(e\.alerts\?\.length\) telemetryAlerts\.take\(e\.alerts, this\.quietAlerts\)/);
 });

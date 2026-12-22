@@ -7,6 +7,7 @@
  */
 import type { BlueprintAward, BlueprintEarn, BlueprintFinder, BlueprintMission, BlueprintRow } from './contract/types.ts';
 import { FACETS, earnFor, fold, kindLabel, makerLabel, missionFold, missionOf, missionTitle, ownText, perRun, type FacetId, type FinderPrefs } from './bpfinder.ts';
+import { addedFact } from './addedin.ts';
 
 // Filters ---------------------------------------------------------------------------------------
 
@@ -24,7 +25,7 @@ export function filterCount(p: FinderPrefs, allChannels: boolean, facets: readon
 
 /** Every filtering facet back to empty; the mode, the search, the Ownership pick, sort and scope stay. */
 export function clearFacets(p: FinderPrefs): FinderPrefs {
-  return { ...p, kind: [], type: [], manufacturer: [], size: [], source: [], missing: [], channel: [], earn: [], faction: [] };
+  return { ...p, kind: [], type: [], manufacturer: [], size: [], source: [], missing: [], channel: [], earn: [], faction: [], added: [], mission_added: [] };
 }
 
 /** "FPS weapon · Rifle · S2 · Mock Dynamics": what a list row says under the name. */
@@ -103,13 +104,22 @@ export function oddsText(e: BlueprintEarn, contracts: number): string {
     .join(' · ');
 }
 
+/** Every faction a mission's success changes reputation with, in the MISSION DETAILS order: `Guild +150, Company +175, Company affinity +50, Rival −900`; the paid factions' names when amounts are absent. */
+export function repText(m: BlueprintMission): string {
+  const changes = Array.isArray(m.rep_changes) ? m.rep_changes : [];
+  if (changes.length) return changes.map((r) => `${r.name}${r.affinity ? ' affinity' : ''} ${r.amount}`).join(', ');
+  return Array.isArray(m.reputation) ? m.reputation.join(', ') : '';
+}
+
 /** What the data says about a mission, as label / value pairs (only what it has). */
 export function missionFacts(m: BlueprintMission): { label: string; value: string }[] {
+  const rep = repText(m);
   return [
-    m.reputation.length ? { label: 'Faction', value: m.reputation.join(', ') } : null,
+    rep ? { label: 'Reputation', value: rep } : null,
     { label: 'System', value: m.systems.length ? m.systems.join(', ') : 'not known' },
     m.kinds.length ? { label: 'Type', value: m.kinds.join(', ') } : null,
     m.requires ? { label: 'Requires', value: m.requires } : null,
+    m.added ? { label: 'Added', value: addedFact(m.added) } : null,
   ].filter((x): x is { label: string; value: string } => x !== null);
 }
 

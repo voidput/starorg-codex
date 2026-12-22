@@ -2,7 +2,9 @@
   /**
    * "StarOrg Codex X.Y.Z is available" (docs/updates.md): non-modal, above the screen, only
    * when "Check for updates" is on and the version is not skipped. Release notes arrive as
-   * plain text blocks (sanitised in Rust) and are shown as text, never as HTML.
+   * plain text blocks (sanitised in Rust) and are shown as text, never as HTML. The Microsoft
+   * Store build shows "An update is waiting in the Microsoft Store." instead (no version: the
+   * Store gives none) with "Open Microsoft Store"; the Store installs it.
    */
   import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -11,17 +13,33 @@
   import X from '@lucide/svelte/icons/x';
   import { Button } from '@/components/ui/button';
   import { updates } from '@/lib/stores/update.svelte';
-  import { bannerRelease, bannerTitle } from '@/lib/update';
+  import { bannerRelease, bannerTitle, STORE_DISMISSED, STORE_WAITING, storeBanner } from '@/lib/update';
+  import { openLink } from '@/lib/links';
   import { fmtDate } from '@/lib/format';
   import { cn } from '@/lib/utils';
 
   const params = new URLSearchParams(window.location.search);
   const release = $derived(bannerRelease(updates.status, updates.dismissed));
+  const store = $derived(storeBanner(updates.status, updates.dismissed));
   const inApp = $derived(updates.status?.install === 'in-app');
   let open = $state(params.get('notes') === '1');
 </script>
 
-{#if release}
+{#if store}
+  <section aria-labelledby="update-title" class="border-primary/40 bg-primary/8 mb-4 rounded-lg border px-3 py-2.5 text-sm">
+    <div class="flex items-start gap-2.5">
+      <CircleArrowUp class="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div class="grid min-w-0 flex-1 gap-0.5">
+        <h2 id="update-title" class="font-medium">{STORE_WAITING}</h2>
+        <p class="text-muted-foreground text-[12px]">You have {updates.status?.current_version} · the Microsoft Store downloads and installs it</p>
+      </div>
+      <Button variant="ghost" size="icon-xs" aria-label="Hide until next start" title="Hide until next start" onclick={() => (updates.dismissed = STORE_DISMISSED)}><X aria-hidden="true" /></Button>
+    </div>
+    <div class="mt-2 flex flex-wrap items-center gap-1.5 pl-6.5">
+      <Button size="sm" onclick={() => openLink('store-updates')}><ExternalLink aria-hidden="true" /> Open Microsoft Store</Button>
+    </div>
+  </section>
+{:else if release}
   <section aria-labelledby="update-title" class="border-primary/40 bg-primary/8 mb-4 rounded-lg border px-3 py-2.5 text-sm">
     <div class="flex items-start gap-2.5">
       <CircleArrowUp class="text-primary mt-0.5 size-4 shrink-0" aria-hidden="true" />

@@ -185,6 +185,18 @@ pub fn ship_class_of(vs: &Value) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
+/// `vehicle.state.type` as `ship`, `ground`, `gravlev` or `boat` (OXE `_VEHICLE_TYPES`).
+pub fn vehicle_type_of(vs: &Value) -> Option<String> {
+    let t = match tail(vs.get("type"), "VEHICLE_TYPE_") {
+        "SPACESHIP" => "ship",
+        "GROUND" => "ground",
+        "GRAVLEV" => "gravlev",
+        "BOAT" => "boat",
+        _ => return None,
+    };
+    Some(t.to_owned())
+}
+
 /// One frame read as a context. `memo`: the role carried from the previous frame, used while
 /// the same vehicle stays present.
 pub fn context_of(frame: Option<&Value>, live: bool, memo: &Memo) -> Reading {
@@ -237,16 +249,7 @@ pub fn context_of(frame: Option<&Value>, live: bool, memo: &Memo) -> Reading {
         let role = role.unwrap_or(Mode::Crew);
         let ctx = Context {
             mode: role,
-            vehicle_type: vs.and_then(|v| {
-                let t = match tail(v.get("type"), "VEHICLE_TYPE_") {
-                    "SPACESHIP" => "ship",
-                    "GROUND" => "ground",
-                    "GRAVLEV" => "gravlev",
-                    "BOAT" => "boat",
-                    _ => return None,
-                };
-                Some(t.to_owned())
-            }),
+            vehicle_type: vs.and_then(vehicle_type_of),
             ship: vs.and_then(ship_class_of),
             master: vs.and_then(|v| {
                 let m = match tail(get(v, "master_mode.mode"), "VEHICLE_MASTER_MODE_") {

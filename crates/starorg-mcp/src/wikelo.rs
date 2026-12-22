@@ -12,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// The datasets the screen reads; the index is built again when one changes.
 pub const DATASETS: &[&str] = &[
@@ -30,6 +31,9 @@ pub enum WikeloState {
     Ready,
     /// The trades are not cached for this build ("Read game data").
     Missing,
+    /// They are cached, but this version of the app cannot use them (another version read
+    /// them, say: `Store::refused`); reading the game data again fixes it.
+    Outdated,
 }
 
 /// One trade in the list.
@@ -166,6 +170,33 @@ pub struct WikeloTrade {
     pub record: Option<String>,
 }
 
+/// The Blueprints page's Plan materials (ours): each listed blueprint's recipe, for the app
+/// to sum the raw materials (the same walk as a trade's crafted hand-ins).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanMaterials {
+    /// `missing` while the channel's blueprints are not cached ("Read game data").
+    pub state: WikeloState,
+    pub build: Option<String>,
+    pub blueprints: Vec<PlanCost>,
+}
+
+/// One listed blueprint: one craft of it, expanded down to raw materials.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlanCost {
+    /// The finder key asked for: the lower-case record id, or the record short name of a
+    /// blueprint without one.
+    pub key: String,
+    /// `None`: this build has no recipe for it (a name row, another channel's blueprint).
+    pub need: Option<Need>,
+}
+
+/// The datasets the Plan materials read; the index is built again when one changes.
+pub const PLAN_DATASETS: &[&str] = &[
+    "game-blueprints",
+    "game-item-tags",
+    starorg_gamedata::strings::NAME,
+];
+
 // ---------------------------------------------------------------------------------------
 // Inputs
 
@@ -222,6 +253,8 @@ struct RepIn {
 #[serde(rename_all = "camelCase", default)]
 struct BlueprintIn {
     name: String,
+    /// Record GUID: the blueprint finder's key (lower case).
+    id: String,
     record_name: Option<String>,
     display_name: Option<String>,
     produces: Option<String>,
@@ -254,7 +287,10 @@ pub struct WikeloScreen {
     build: Option<String>,
     trades: Vec<TradeIn>,
     /// Blueprints by what they make (lower-case class).
-    makes: HashMap<String, Vec<BlueprintIn>>,
+    makes: HashMap<String, Vec<Arc<BlueprintIn>>>,
+    /// Blueprints by finder key (lower-case record id, or record short name without one), for
+    /// the Blueprints page's Plan materials; shares each blueprint with `makes`, no copy.
+    by_id: HashMap<String, Arc<BlueprintIn>>,
     pools: HashMap<String, Vec<String>>,
     /// Item names by lower-case class.
     items: HashMap<String, String>,
@@ -292,7 +328,7 @@ impl WikeloScreen {
         let bps: Vec<BlueprintIn> = blueprints
             .map(|b| field(b, "blueprints"))
             .unwrap_or_default();
-        let mut makes: HashMap<String, Vec<BlueprintIn>> = HashMap::new();
+        let mut makes: HashMap<String, Vec<Arc<BlueprintIn>>> = HashMap::new();
         let mut blueprint_names = HashMap::new();
         for b in &bps {
             let short = b
@@ -306,7 +342,20 @@ impl WikeloScreen {
                 b.display_name.clone().unwrap_or_else(|| b.name.clone()),
             );
         }
+        let mut by_id = HashMap::new();
         for b in bps {
+            let b = Arc::new(b);
+            if !b.id.is_empty() {
+                by_id.insert(b.id.to_lowercase(), Arc::clone(&b));
+            }
+            // The finder keys a blueprint without a GUID by its record short name.
+            let short = b
+                .record_name
+                .as_deref()
+                .and_then(|r| r.split_once('.').map(|x| x.1))
+                .unwrap_or(&b.name)
+                .to_lowercase();
+            by_id.entry(short).or_insert_with(|| Arc::clone(&b));
             if let Some(p) = b.produces.clone() {
                 makes.entry(p.to_lowercase()).or_default().push(b);
             }
@@ -360,6 +409,7 @@ impl WikeloScreen {
             build,
             trades: trades.into_iter().filter(|t| !t.not_for_release).collect(),
             makes,
+            by_id,
             pools,
             items: item_names,
             strings,
@@ -532,25 +582,72 @@ impl WikeloScreen {
         let recipe = (depth < MAX_DEPTH && seen.insert(key.clone()))
             .then(|| self.makes.get(&key))
             .flatten()
-            .and_then(|bps| {
-                let b = bps.first()?;
-                let tier = b.tiers.first()?;
-                let parts = tier
-                    .costs
-                    .iter()
-                    .flat_map(|c| self.parts(c, None, amount, depth, seen))
-                    .collect();
-                Some(Recipe {
-                    blueprint: b.display_name.clone().unwrap_or_else(|| b.name.clone()),
-                    crafts: amount,
-                    seconds: tier.craft_time_seconds.map(|s| s * amount),
-                    parts,
-                    more_tiers: b.tiers.len() > 1,
-                    other_blueprints: bps.len() - 1,
-                })
-            });
+            .and_then(|bps| self.recipe(bps.first()?, bps.len() - 1, amount, depth, seen));
         seen.remove(&key);
         Need { what, recipe }
+    }
+
+    /// `crafts` crafts of blueprint `b` (its first tier); `others`: how many other
+    /// blueprints make the same thing.
+    fn recipe(
+        &self,
+        b: &BlueprintIn,
+        others: usize,
+        crafts: f64,
+        depth: usize,
+        seen: &mut HashSet<String>,
+    ) -> Option<Recipe> {
+        let tier = b.tiers.first()?;
+        let parts = tier
+            .costs
+            .iter()
+            .flat_map(|c| self.parts(c, None, crafts, depth, seen))
+            .collect();
+        Some(Recipe {
+            blueprint: b.display_name.clone().unwrap_or_else(|| b.name.clone()),
+            crafts,
+            seconds: tier.craft_time_seconds.map(|s| s * crafts),
+            parts,
+            more_tiers: b.tiers.len() > 1,
+            other_blueprints: others,
+        })
+    }
+
+    /// One craft of the blueprint with record id `id` (any case), expanded like a crafted
+    /// hand-in: what it makes, with this blueprint's recipe. `None` when this build has no
+    /// such blueprint, or it has no tier.
+    pub fn blueprint_need(&self, id: &str) -> Option<Need> {
+        let b = self.by_id.get(&id.to_lowercase())?;
+        let key = b.produces.as_deref().unwrap_or(&b.name).to_lowercase();
+        let mut seen = HashSet::from([key.clone()]);
+        let recipe = self.recipe(b, 0, 1.0, 0, &mut seen)?;
+        Some(Need {
+            what: Amount {
+                key,
+                name: b.display_name.clone().unwrap_or_else(|| b.name.clone()),
+                amount: 1.0,
+                unit: "x".into(),
+                min_quality: None,
+            },
+            recipe: Some(recipe),
+        })
+    }
+
+    /// The Blueprints page's Plan materials: one craft of each blueprint `keys` names
+    /// (finder keys, record ids), in that order; a key this build has no recipe for has
+    /// `need: None`.
+    pub fn plan_materials(&self, keys: &[String]) -> PlanMaterials {
+        PlanMaterials {
+            state: WikeloState::Ready,
+            build: self.build.clone(),
+            blueprints: keys
+                .iter()
+                .map(|k| PlanCost {
+                    key: k.clone(),
+                    need: self.blueprint_need(k),
+                })
+                .collect(),
+        }
     }
 
     /// A cost node for `crafts` crafts, as slots. A choice of all its options is spread
@@ -753,12 +850,43 @@ fn num(x: f64) -> String {
     }
 }
 
+/// `missing` turned "needs reading again" (the files are there but refused here).
+pub fn outdated_list() -> WikeloList {
+    WikeloList {
+        state: WikeloState::Outdated,
+        ..missing_list()
+    }
+}
+
+pub fn outdated_plan_materials() -> PlanMaterials {
+    PlanMaterials {
+        state: WikeloState::Outdated,
+        ..missing_plan_materials()
+    }
+}
+
+pub fn outdated_detail() -> WikeloDetail {
+    WikeloDetail {
+        state: WikeloState::Outdated,
+        ..missing_detail()
+    }
+}
+
 /// The list while the trades are not cached.
 pub fn missing_list() -> WikeloList {
     WikeloList {
         state: WikeloState::Missing,
         build: None,
         trades: Vec::new(),
+    }
+}
+
+/// The Plan materials while the blueprints are not cached.
+pub fn missing_plan_materials() -> PlanMaterials {
+    PlanMaterials {
+        state: WikeloState::Missing,
+        build: None,
+        blueprints: Vec::new(),
     }
 }
 
@@ -792,13 +920,13 @@ pub fn sample() -> WikeloScreen {
         {"id": "t-test", "name": "CollectorBlueprintFlowTest", "notForRelease": true, "handIns": []}
     ]});
     let blueprints = json!({"blueprints": [
-        {"name": "Metamaterial Test #173", "recordName": "CraftingBlueprintRecord.BP_CRAFT_M3",
+        {"name": "Metamaterial Test #173", "recordName": "CraftingBlueprintRecord.BP_CRAFT_M3", "id": "0000-M3",
          "displayName": "Metamaterial Test #173", "produces": "carryable_2h_cy_collectormaterial_003",
          "tiers": [{"craftTimeSeconds": 70, "costs": [{"kind": "choice", "count": 3, "label": "ASPECTS", "options": [
             {"kind": "choice", "count": 1, "label": "SUBSTRATE", "options": [{"kind": "resource", "resource": "Savrilium", "scu": 10, "minQuality": 600}]},
             {"kind": "choice", "count": 1, "label": "LATTICE", "options": [{"kind": "resource", "resource": "Widow", "scu": 8}]},
             {"kind": "choice", "count": 1, "label": "FILAMENT COATING", "options": [{"kind": "item", "item": "harvestable_pouchweed", "quantity": 4}]}]}]}]},
-        {"name": "Metamaterial Test #188", "recordName": "CraftingBlueprintRecord.BP_CRAFT_M6",
+        {"name": "Metamaterial Test #188", "recordName": "CraftingBlueprintRecord.BP_CRAFT_M6", "id": "0000-M6",
          "displayName": "Metamaterial Test #188", "produces": "carryable_2h_cy_collectormaterial_006",
          "tiers": [{"craftTimeSeconds": 70, "costs": [{"kind": "choice", "count": 2, "label": "ASPECTS", "options": [
             {"kind": "choice", "count": 1, "label": "SUBSTRATE", "options": [{"kind": "item", "item": "harvestable_mineral_1h_carinitepure", "quantity": 1}]},
@@ -861,6 +989,56 @@ mod tests {
         );
         assert_eq!(old.title, "Vehicles Polaris");
         assert_eq!(old.source, "template");
+    }
+
+    #[test]
+    fn plan_materials_expand_one_craft_of_each_listed_blueprint() {
+        let s = screen();
+        let p = s.plan_materials(&["0000-m3".into(), "0000-m6".into(), "name:nothing".into()]);
+        assert_eq!(p.state, WikeloState::Ready);
+        assert_eq!(p.build.as_deref(), Some("PTU 5.0"));
+        let keys: Vec<&str> = p.blueprints.iter().map(|b| b.key.as_str()).collect();
+        assert_eq!(keys, ["0000-m3", "0000-m6", "name:nothing"]);
+        assert!(p.blueprints[2].need.is_none(), "no such blueprint");
+        let m3 = p.blueprints[0].need.as_ref().unwrap();
+        assert_eq!(
+            (m3.what.name.as_str(), m3.what.key.as_str(), m3.what.amount),
+            (
+                "Metamaterial Test #173",
+                "carryable_2h_cy_collectormaterial_003",
+                1.0
+            )
+        );
+        let r = m3.recipe.as_ref().unwrap();
+        assert_eq!(
+            (r.crafts, r.seconds, r.other_blueprints),
+            (1.0, Some(70.0), 0)
+        );
+        // The same walk as a trade's hand-in, for one craft: 10 SCU Savrilium, not 110.
+        let t = totals(std::slice::from_ref(m3));
+        let sav = t.fixed.iter().find(|a| a.key == "Savrilium").unwrap();
+        assert_eq!((sav.amount, sav.min_quality), (10.0, Some(600.0)));
+        // A slot with a choice stays a choice.
+        let m6 = p.blueprints[1].need.as_ref().unwrap();
+        let lattice = &m6.recipe.as_ref().unwrap().parts[1];
+        assert_eq!((lattice.pick, lattice.options.len()), (1, 2));
+        assert_eq!(missing_plan_materials().state, WikeloState::Missing);
+    }
+
+    #[test]
+    fn plan_index_shares_the_blueprints_and_keys_by_short_name_too() {
+        let s = screen();
+        // One blueprint, no copy: the record id, the short name and `makes` hold the same one.
+        let by_guid = &s.by_id["0000-m3"];
+        assert!(Arc::ptr_eq(by_guid, &s.by_id["bp_craft_m3"]));
+        assert!(Arc::ptr_eq(
+            by_guid,
+            &s.makes["carryable_2h_cy_collectormaterial_003"][0]
+        ));
+        // The finder's key for a blueprint without a record id is its record short name.
+        let p = s.plan_materials(&["BP_CRAFT_M6".into()]);
+        let m6 = p.blueprints[0].need.as_ref().expect("keyed by short name");
+        assert_eq!(m6.what.name, "Metamaterial Test #188");
     }
 
     #[test]

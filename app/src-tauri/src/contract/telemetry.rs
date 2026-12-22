@@ -11,6 +11,10 @@
 //!   off releases the lines everywhere and stops the stream.
 //! - `telemetry_start` streams one channel and sends [`TELEMETRY_EVENT`]s (status changes, and
 //!   frames at most [`starorg_telemetry::frames::UI_HZ`] a second); `telemetry_stop` ends it.
+//!   Events go to every window. Windows hold the stream ([`ScreenHolds`]): a second window
+//!   joins a running stream of the same channel, `telemetry_release` lets go and the last
+//!   window out stops it; [`TELEMETRY_STATUS_EVENT`] tells the other windows a command changed
+//!   the state (docs/plans/specs/telemetry-display-window.md).
 //! - `telemetry_trigger` presses an action the game lists as triggerable, refused unless
 //!   "Allow game actions" is on; dangerous ones need `confirmed`, and the UI asks before the
 //!   first press of each session.
@@ -23,13 +27,22 @@
 //!   (events carry [`TelemetryReplayState`]); `telemetry_stop` ends a replay too.
 //! - `telemetry_alerts`, `telemetry_alerts_configure` and `telemetry_alert_test`: alerts over
 //!   the frames (`starorg_telemetry::alerts`), behind their own Notifications choice (Off by
-//!   default, independent of Metrics and actions). Alerts come with the frame event.
+//!   default, independent of Metrics and actions). Alerts come with the frame event, each with
+//!   its sound plan (docs/plans/specs/alert-sounds.md); a Game.log event's own sound comes as a
+//!   `sound_only` alert. `telemetry_sounds`, `telemetry_sound_import`, `telemetry_sound_rename`,
+//!   `telemetry_sound_delete` and `telemetry_sound_data` keep the user's own sound files: copies
+//!   in the data folder, read back by id only. `telemetry_alerts_mute` is the quick Mute (that
+//!   one switch, nothing else). A change of the alert settings (configure, mute, a deleted
+//!   sound) tells every window ([`TELEMETRY_ALERTS_EVENT`]), so the main and display windows
+//!   agree on who plays and on Mute at once.
 //! - "Read Game.log events" (its own switch, off) follows the channel's `Game.log` while the
 //!   stream runs: the view goes out in the same event ([`TelemetryEvent::gamelog`]), at most
 //!   twice a second. "People" (another switch, off) adds the handles Game.log names, memory
 //!   only; `telemetry_people_clear` forgets them. "Shard history" (another switch, off) keeps
 //!   the shards joined in a file in the data folder and reads `logbackups/` in;
-//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good.
+//!   `telemetry_sessions` lists it, `telemetry_sessions_clear` empties it for good. Beside it,
+//!   `telemetry_usage` serves the long-term totals (menu and arena time, launches, seat time
+//!   and flights per ship; package D), kept with the same switch and emptied by the same Clear.
 //!   "Missions" (another switch, off) follows the contracts Game.log names;
 //!   `telemetry_missions` reads them (no mission id, handle or wallet balance in it; with a
 //!   live stream it carries the session's wallet changes and contract payouts, memory only).
@@ -215,6 +228,9 @@ pub struct TelemetryChannel {
     pub user_cfg: String,
     pub telemetry_line: TelemetryCfgLine,
     pub triggers_line: TelemetryCfgLine,
+    /// `server.game.telemetry.debug.displayinfo = 1`: written with the telemetry line (never
+    /// over the user's own value); the game reads it at start.
+    pub displayinfo_line: TelemetryCfgLine,
     /// `Bin64/StarCitizen.exe` is there to read the schema from.
     pub exe_found: bool,
 }
@@ -236,12 +252,16 @@ pub struct TelemetryStatus {
     /// Every channel of every install, offered or not.
     pub channels: Vec<TelemetryChannel>,
     pub help_os: HelpOs,
-    /// How to give the RSI Launcher the two variables (`starorg_core::telemetry::env_help`).
+    /// The optional "fix the port" note: how to give the RSI Launcher
+    /// `GRPC_CLIENT_SERVER_PORT` (`starorg_core::telemetry::env_help`). Not a requirement.
     pub env_help: String,
-    /// Where the game's service is read: always `127.0.0.1:<port>`.
+    /// Where the game's service is read: the address being dialled, else
+    /// `127.0.0.1:<the game's default port>`. Always loopback.
     pub endpoint: String,
+    /// How the running game stream finds the game (`None`: no game stream).
+    pub discovery: Option<TelemetryDiscovery>,
     /// `{"state": "disabled" | "no_schema" | "connecting" | "connected" | "game_not_running" |
-    /// "unreachable", "reason"?}`.
+    /// "passphrase_refused" | "unreachable", "reason"?, "tried"?}`.
     pub link: LinkStatus,
     /// The channel the stream runs for.
     pub streaming: Option<ChannelRef>,
@@ -260,6 +280,126 @@ pub struct TelemetryStatus {
     pub recording: Option<String>,
     /// Why the last recording could not be started or stopped early, if it did.
     pub record_error: Option<String>,
+    /// "Remember passphrase on this PC" (opt-in; never a value).
+    pub passphrase_memory: TelemetryPassphraseMemory,
+    /// "Keep <Settings port>" was answered for this log port: the Settings port wins over the
+    /// game's log while the log names it (`telemetry_port_pinned`). `None`: not chosen.
+    pub port_kept_over: Option<u16>,
+}
+
+/// "Remember passphrase on this PC" (Live telemetry, off by default): a typed passphrase is
+/// kept in the OS keyring, or in an owner-only file in the app's config folder when there is
+/// no keyring, and tried right after a typed one. Never a value.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryPassphraseMemory {
+    /// The switch.
+    pub remember: bool,
+    /// A passphrase is remembered for at least one channel.
+    pub saved: bool,
+    /// Where (`None`: nothing saved).
+    pub store: Option<TokenStoreKind>,
+}
+
+/// The game's log names a port other than the one chosen in Settings: the page asks which.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryPortNotice {
+    pub log_port: u16,
+    pub settings_port: u16,
+}
+
+/// The answer to [`TelemetryPortNotice`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetryPortChoice {
+    /// "Use <log port>": saved to Settings, dialled at once.
+    UseLog,
+    /// "Keep <Settings port>": the Settings port wins over the log while it names this port.
+    KeepSettings,
+}
+
+/// `telemetry_port_choice`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct TelemetryPortChoiceRequest {
+    pub choice: TelemetryPortChoice,
+    /// The log port the notice showed.
+    pub log_port: u16,
+}
+
+/// `telemetry_passphrase_remember`: the switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct TelemetryPassphraseRememberRequest {
+    pub on: bool,
+}
+
+/// How the running game stream finds the game: the address dialled and where it came from,
+/// the launcher port variable, what Game.log says, and the passphrase sources a refusal tried
+/// (`docs/plans/specs/telemetry-port-discovery.md`). Never a passphrase value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryDiscovery {
+    /// The address being dialled, `127.0.0.1:<port>` (`None` before the first attempt).
+    pub dialling: Option<String>,
+    /// Where it came from, in plain words ("from the game's log", "the game's default"...).
+    pub dialling_from: Option<String>,
+    /// One plain line about `GRPC_CLIENT_SERVER_PORT` ("Launcher port variable: ...").
+    pub launcher_var: String,
+    /// `GRPC_CLIENT_SERVER_EXTERNAL` is on somewhere: the warning.
+    pub external_warning: Option<String>,
+    /// What the head of the current Game.log says that needs acting on.
+    pub notes: Vec<String>,
+    /// The passphrase sources the last refusal tried, by name ("typed", "USER.cfg", "game
+    /// profile"); `None`: no refusal since the last connection.
+    pub refused_tried: Option<Vec<String>>,
+    /// Sources that hold a passphrase that cannot be sent ("USER.cfg: <reason>").
+    pub unusable: Vec<String>,
+    /// A typed passphrase is held for this channel (memory only; never its value).
+    pub typed: bool,
+    /// The source whose passphrase the game took on the last connection, by name ("game
+    /// profile", "USER.cfg", "typed", "none needed"); `None`: not connected since a refusal.
+    pub worked_with: Option<String>,
+    /// A passphrase remembered on this PC is held for this channel (never its value).
+    pub remembered: bool,
+    /// The game's log names a port other than the one chosen in Settings, unanswered: the
+    /// notice (until answered, the log's port is the one dialled).
+    pub port_notice: Option<TelemetryPortNotice>,
+}
+
+impl TelemetryDiscovery {
+    pub fn of(v: crate::telemetry_dial::DialView, typed: bool, remembered: bool) -> Self {
+        let (dialling, from) = v
+            .dialling
+            .map_or((None, None), |(a, o)| (Some(a), Some(o.label().to_owned())));
+        Self {
+            dialling,
+            dialling_from: from,
+            launcher_var: v.launcher_var,
+            external_warning: v.external_warning,
+            notes: v.notes,
+            refused_tried: v.refused_tried,
+            unusable: v.unusable,
+            typed,
+            worked_with: v.worked_with,
+            remembered,
+            port_notice: v
+                .port_notice
+                .map(|(log_port, settings_port)| TelemetryPortNotice {
+                    log_port,
+                    settings_port,
+                }),
+        }
+    }
+}
+
+/// `telemetry_passphrase`: a passphrase typed on the page, for the streamed channel, held in
+/// memory for this app session only (`None`: forget it). Never stored, logged or echoed.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+pub struct TelemetryPassphraseRequest {
+    pub value: Option<String>,
+}
+
+impl std::fmt::Debug for TelemetryPassphraseRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TelemetryPassphraseRequest(..)")
+    }
 }
 
 /// A replay as the screen shows it (in status and on every replayed event).
@@ -310,6 +450,19 @@ pub struct TelemetrySessions {
     pub revision: u64,
     /// `logbackups/` files still to read in while the reader runs.
     pub backfill_pending: u32,
+    /// The file could not be read or written.
+    pub error: Option<String>,
+}
+
+/// The long-term totals ("Shard history"; `usage.json` beside the join history): no player
+/// name, balance, amount or shard id.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TelemetryUsage {
+    pub usage: starorg_telemetry::gamelog::usage::Usage,
+    /// The file (shown only; `None` on the mock: memory only).
+    pub path: Option<String>,
+    /// Bumped at every write and Clear (the Game.log view carries it as `usage_rev`).
+    pub revision: u64,
     /// The file could not be read or written.
     pub error: Option<String>,
 }
@@ -380,6 +533,9 @@ pub enum LineOutcome {
     Reverted,
     /// Changed by someone since we wrote it; left alone.
     ChangedSince,
+    /// An optional line (displayinfo) could not be written or taken out; the reason is in
+    /// `warnings`, the other lines went on.
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,6 +572,7 @@ impl TelemetryLineChange {
             L::Released {
                 outcome: U::ChangedSince,
             } => (LineOutcome::ChangedSince, None),
+            L::Failed { .. } => (LineOutcome::Failed, None),
         };
         Self {
             line: line.into(),
@@ -431,6 +588,7 @@ pub struct TelemetryConfigureResult {
     /// The target channel's lines (none without a target).
     pub telemetry_line: Option<TelemetryLineChange>,
     pub triggers_line: Option<TelemetryLineChange>,
+    pub displayinfo_line: Option<TelemetryLineChange>,
     /// Channels whose `USER.cfg` could not be changed while switching off, with the reason.
     pub warnings: Vec<String>,
 }
@@ -534,6 +692,19 @@ impl TelemetryEvent {
         }
     }
 
+    /// Alerts only (the farm's `contract_ready`, fired by the Game.log reader between views).
+    pub fn of_alerts(session: u64) -> Self {
+        Self {
+            session,
+            status: None,
+            frame: None,
+            replay: None,
+            alerts: Vec::new(),
+            gamelog: None,
+            context: None,
+        }
+    }
+
     pub fn gamelog(session: u64, view: GameLogView) -> Self {
         Self {
             session,
@@ -557,7 +728,8 @@ pub type TelemetryAlertSettings = starorg_core::telemetry::AlertSettings;
 
 pub use starorg_telemetry::alerts::{
     Notifications as TelemetryNotifications, RuleOverride as TelemetryRuleOverride,
-    Scope as AlertScope, Severity as AlertSeverity,
+    Scope as AlertScope, Severity as AlertSeverity, SoundChoice as TelemetrySoundChoice,
+    SoundPlan as TelemetrySoundPlan, SoundSettings as TelemetrySoundSettings,
 };
 
 /// One alert rule as the user has it, with its defaults.
@@ -608,11 +780,65 @@ pub struct TelemetryAlerts {
     pub active: Vec<String>,
     /// Saved overrides that no longer fit a rule (skipped).
     pub warnings: Vec<String>,
+    /// The built-in tone ids, in menu order (`starorg_core::telemetry::sounds::TONE_IDS`).
+    pub tones: Vec<String>,
+    /// The Game.log events that can have a sound of their own (silent unless chosen).
+    pub event_sounds: Vec<TelemetryEventSoundKind>,
 }
 
+/// A Game.log event kind with a sound of its own (`starorg_telemetry::alerts::EVENT_SOUND_KINDS`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetryEventSoundKind {
+    pub kind: String,
+    pub label: String,
+}
+
+/// `telemetry_alert_test`: a rule id, or `event:<kind>` for a Game.log event's sound.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetryAlertTestRequest {
     pub rule: String,
+}
+
+/// One of the user's own alert sounds (`starorg_core::telemetry::sound_library`).
+pub type TelemetrySoundFile = starorg_core::telemetry::sound_library::SoundFile;
+pub use starorg_core::telemetry::sound_library::SoundFormat as TelemetrySoundFormat;
+
+/// The user's own alert sounds: copies in the app's data folder, and the caps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetrySoundLibrary {
+    /// In import order.
+    pub files: Vec<TelemetrySoundFile>,
+    pub max_files: u32,
+    pub max_bytes: u64,
+    pub max_duration_ms: u64,
+    /// The folder they are kept in (shown, never sent back).
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetrySoundRef {
+    pub id: String,
+}
+
+/// `telemetry_alerts_mute`: the quick Mute's new state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryAlertsMute {
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetrySoundRename {
+    pub id: String,
+    pub name: String,
+}
+
+/// A library sound's bytes, for the webview to decode and play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TelemetrySoundData {
+    pub id: String,
+    pub mime: String,
+    /// Base64.
+    pub data: String,
 }
 
 /// `telemetry_bridge_configure`: the telemetry bridge's switch and port (`[bridge]` in
@@ -733,6 +959,64 @@ pub fn approved_dangerous(approved: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Where a remembered passphrase went, in the user's words.
+pub fn store_words(kind: TokenStoreKind) -> &'static str {
+    match kind {
+        TokenStoreKind::Keyring => "in the system keyring",
+        TokenStoreKind::File => {
+            "in a private file in the app's folder: this system has no keyring the app can use"
+        }
+    }
+}
+
+/// The end of a forget: logged, and an error when the store kept a copy. With the switch off
+/// (`remember: false`) a kept copy is never read again; with it on, it is read again at the
+/// next stream start, and the message says so (Forget stays offered: `saved` follows what the
+/// store still holds).
+fn forgot<B: TelemetryBackend + ?Sized>(
+    b: &B,
+    gone: Result<(), crate::tokens::DeleteError>,
+    remember: bool,
+) -> CmdResult<()> {
+    match gone {
+        Ok(()) => {
+            b.telemetry_bridge_activity("Live telemetry: remembered passphrase forgotten", false);
+            Ok(())
+        }
+        Err(e) => {
+            let msg = forget_failed(&e, remember);
+            b.telemetry_bridge_activity(&msg, true);
+            Err(AppError::new(ErrorCode::Internal, msg))
+        }
+    }
+}
+
+/// What a forget the store refused says, with the switch as it stays (never a value: `e` is
+/// the store's own words).
+pub fn forget_failed(e: &crate::tokens::DeleteError, remember: bool) -> String {
+    let place = e.kept_in.place();
+    if remember {
+        format!(
+            "The remembered passphrase could not be removed from {place} ({e}). While Remember \
+             passphrase on this PC is on it is read from there again at the next start: press \
+             Forget again, turn the switch off, or remove it there by hand"
+        )
+    } else {
+        format!(
+            "Remembered passphrase no longer used, but it could not be removed from {place} \
+             ({e}); remove it there by hand"
+        )
+    }
+}
+
+/// Where the remembered passphrases are now, as read back (`None`: nothing left, or nothing
+/// that can be read).
+fn still_stored(tokens: &dyn crate::tokens::TokenStore) -> Option<TokenStoreKind> {
+    crate::telemetry_dial::remember::load(tokens)
+        .ok()
+        .and_then(|(all, k)| k.filter(|_| !all.is_empty()))
+}
+
 /// `ok` when the build of `version` is offered, else the reason.
 pub fn offer(version: Option<starorg_core::build::GameVersion>) -> Result<(), String> {
     starorg_core::telemetry::eligible_version(version).map_err(|e| e.to_string())
@@ -758,6 +1042,205 @@ pub trait TelemetryBackend {
     fn telemetry_history(&self, req: TelemetryHistoryRequest) -> CmdResult<TelemetryHistory>;
     /// "Record sessions" on or off (saved; a recording in progress ends when off).
     fn telemetry_record(&self, req: TelemetryRecordRequest) -> CmdResult<TelemetryStatus>;
+    /// Hold a typed passphrase for the streamed channel (memory only), or forget it. Refused
+    /// (`invalid`) without a game stream, or for a value the game's service cannot take. With
+    /// "Remember passphrase on this PC" on, it is kept in the token store too ([`Self::telemetry_remember_typed`]);
+    /// forgetting it forgets that channel's remembered one too.
+    fn telemetry_passphrase(&self, req: TelemetryPassphraseRequest) -> CmdResult<TelemetryStatus>;
+    /// Where "Remember passphrase on this PC" keeps its passphrases (the app's token store).
+    fn telemetry_tokens(&self) -> std::sync::Arc<dyn crate::tokens::TokenStore>;
+    /// The switch and where the passphrases were put, as saved.
+    fn telemetry_remember_prefs(&self) -> TelemetryPassphraseMemory;
+    /// Save the switch and where the passphrases are (`store: None`: none kept).
+    fn telemetry_remember_put(
+        &self,
+        remember: bool,
+        store: Option<TokenStoreKind>,
+    ) -> CmdResult<()>;
+    /// Save `telemetry_port` and the pin (`kept_over`; `None` drops it).
+    fn telemetry_port_put(&self, port: u16, kept_over: Option<u16>) -> CmdResult<()>;
+    /// The saved pin (`starorg_core::telemetry::port_pin`).
+    fn telemetry_port_kept_over(&self) -> Option<u16>;
+
+    /// The answer to the port notice. "Use <log port>": saved to Settings (the pin dropped).
+    /// "Keep <Settings port>": pinned for this log port. The running stream follows at once
+    /// (a connection to the other port is dropped and the choice dialled), and Activity notes
+    /// it (ports only).
+    fn telemetry_port_choice(&self, req: TelemetryPortChoiceRequest) -> CmdResult<TelemetryStatus> {
+        use starorg_core::telemetry::{MIN_PORT, port_is_choice};
+        if req.log_port < MIN_PORT {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                format!(
+                    "Port {} is not one the game can use (1024 to 65535).",
+                    req.log_port
+                ),
+            ));
+        }
+        let settings_port = self.telemetry_status()?.settings.port;
+        let (port, kept_over, line) = match req.choice {
+            TelemetryPortChoice::UseLog => (
+                req.log_port,
+                None,
+                format!(
+                    "Live telemetry: port {} from the game's log saved to Settings (was {settings_port})",
+                    req.log_port
+                ),
+            ),
+            TelemetryPortChoice::KeepSettings => {
+                if !port_is_choice(settings_port) || settings_port == req.log_port {
+                    return Err(AppError::new(
+                        ErrorCode::Invalid,
+                        "Settings holds no port of your own to keep; the game's log port is used.",
+                    ));
+                }
+                (
+                    settings_port,
+                    Some(req.log_port),
+                    format!(
+                        "Live telemetry: keeping port {settings_port} from Settings over port {} from the game's log",
+                        req.log_port
+                    ),
+                )
+            }
+        };
+        self.telemetry_port_put(port, kept_over)?;
+        self.telemetry_host()
+            .set_port_prefs(crate::telemetry_dial::PortPrefs {
+                settings_port: port,
+                kept_over,
+            });
+        self.telemetry_bridge_activity(&line, false);
+        self.telemetry_status()
+    }
+
+    /// The passphrases remembered on this PC into memory, when the switch is on (once per
+    /// stream start: one read of the keyring, never one per attempt). A store that cannot be
+    /// read is a warning in Activity (no value in it).
+    fn telemetry_load_remembered(&self) {
+        let dial = self.telemetry_host().dial();
+        if !self.telemetry_remember_prefs().remember {
+            dial.forget_remembered(None);
+            return;
+        }
+        match crate::telemetry_dial::remember::load(&*self.telemetry_tokens()) {
+            Ok((all, _)) => dial.set_remembered(all),
+            Err(e) => self.telemetry_bridge_activity(
+                &format!("Live telemetry: the remembered passphrase could not be read ({e})"),
+                true,
+            ),
+        }
+    }
+
+    /// After [`Self::telemetry_passphrase`]: a typed one is kept too when the switch is on and
+    /// the game has taken it (a typo is never kept: until the game takes it this does nothing,
+    /// and [`Self::telemetry_dial_log`] calls it again once it does); a forgotten one
+    /// (`typed: false`) takes the channel's remembered one with it.
+    fn telemetry_remember_typed(&self, typed: bool) -> CmdResult<()> {
+        let host = self.telemetry_host();
+        let Some(t) = host.target() else {
+            return Ok(());
+        };
+        let key = crate::telemetry::TelemetryHost::channel_key(&t);
+        let prefs = self.telemetry_remember_prefs();
+        let tokens = self.telemetry_tokens();
+        if typed {
+            let Some(p) = host.dial().typed_taken_for(&key).filter(|_| prefs.remember) else {
+                return Ok(());
+            };
+            let kind = crate::telemetry_dial::remember::save(&*tokens, &key, &p).map_err(|e| {
+                AppError::new(
+                    ErrorCode::Internal,
+                    format!("Used for this session, but not remembered: {e}"),
+                )
+            })?;
+            host.dial().put_remembered(&key, p);
+            self.telemetry_remember_put(true, Some(kind))?;
+            self.telemetry_bridge_activity(
+                &format!(
+                    "Live telemetry: passphrase remembered on this PC ({})",
+                    store_words(kind)
+                ),
+                false,
+            );
+            return Ok(());
+        }
+        if !host.dial().has_remembered(&key) && prefs.store.is_none() {
+            return Ok(());
+        }
+        host.dial().forget_remembered(Some(&key));
+        let gone = crate::telemetry_dial::remember::forget(&*tokens, Some(&key));
+        self.telemetry_remember_put(prefs.remember, still_stored(&*tokens))?;
+        forgot(self, gone, prefs.remember)
+    }
+
+    /// "Remember passphrase on this PC" on (a passphrase typed for the streamed channel now is
+    /// kept at once) or off (every remembered one is forgotten, from memory and the store).
+    fn telemetry_passphrase_remember(
+        &self,
+        req: TelemetryPassphraseRememberRequest,
+    ) -> CmdResult<TelemetryStatus> {
+        if !req.on {
+            return self.telemetry_forget_remembered(false);
+        }
+        let prefs = self.telemetry_remember_prefs();
+        self.telemetry_remember_put(true, prefs.store)?;
+        if !prefs.remember {
+            self.telemetry_bridge_activity(
+                "Live telemetry: Remember passphrase on this PC turned on",
+                false,
+            );
+        }
+        self.telemetry_load_remembered();
+        self.telemetry_remember_typed(true)?;
+        self.telemetry_status()
+    }
+
+    /// Forget every remembered passphrase; the switch stays as it is.
+    fn telemetry_passphrase_forget(&self) -> CmdResult<TelemetryStatus> {
+        let on = self.telemetry_remember_prefs().remember;
+        self.telemetry_forget_remembered(on)
+    }
+
+    /// Every remembered passphrase gone (memory, keyring, file); `remember` saved as given.
+    /// When the store refuses the delete: an error naming where it may still be (like the UEX
+    /// token's removal), and `saved` stays on while the store still holds it, so Forget can be
+    /// pressed again; with the switch on it is read again at the next start (said so).
+    fn telemetry_forget_remembered(&self, remember: bool) -> CmdResult<TelemetryStatus> {
+        let was = self.telemetry_remember_prefs();
+        self.telemetry_host().dial().forget_remembered(None);
+        let tokens = self.telemetry_tokens();
+        let gone = crate::telemetry_dial::remember::forget(&*tokens, None);
+        let left = if gone.is_ok() {
+            None
+        } else {
+            still_stored(&*tokens)
+        };
+        self.telemetry_remember_put(remember, left)?;
+        if was.remember && !remember {
+            self.telemetry_bridge_activity(
+                "Live telemetry: Remember passphrase on this PC turned off",
+                false,
+            );
+        }
+        forgot(self, gone, remember)?;
+        self.telemetry_status()
+    }
+
+    /// The port mismatches the dialer noted, into Activity (ports only); a typed passphrase
+    /// the game just took is remembered now when the switch is on (a failure is a warning in
+    /// Activity, never a value).
+    fn telemetry_dial_log(&self) {
+        let dial = self.telemetry_host().dial();
+        for line in dial.take_log() {
+            self.telemetry_bridge_activity(&line, false);
+        }
+        if dial.take_typed_taken()
+            && let Err(e) = self.telemetry_remember_typed(true)
+        {
+            self.telemetry_bridge_activity(&format!("Live telemetry: {}", e.message), true);
+        }
+    }
     fn telemetry_recordings(&self) -> CmdResult<TelemetryRecordings>;
     /// Refused (`busy`) for the recording being written or played.
     fn telemetry_recording_delete(
@@ -773,13 +1256,32 @@ pub trait TelemetryBackend {
     fn telemetry_replay_control(&self, req: TelemetryReplayControl) -> CmdResult<TelemetryStatus>;
     /// The alert rules, the user's choices and the recent alerts.
     fn telemetry_alerts(&self) -> CmdResult<TelemetryAlerts>;
-    /// Save the Notifications choice, speech and the rule overrides (all of them; an override
+    /// Save the Notifications choice, the sounds and the rule overrides (all of them; an override
     /// that does not fit its rule refuses the whole request). Works with telemetry off too.
     fn telemetry_alerts_configure(&self, req: TelemetryAlertSettings)
     -> CmdResult<TelemetryAlerts>;
+    /// The quick Mute: only `sounds.muted` changes, read from what is saved now (a window's
+    /// older copy of the other settings never goes back over a newer change).
+    fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
+        let mut s = self.telemetry_alerts()?.settings;
+        s.sounds.muted = req.muted;
+        self.telemetry_alerts_configure(s)
+    }
     /// A test alert of one rule, shaped as a real one would be. Refused while notifications
     /// are off.
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert>;
+    /// The user's own alert sounds.
+    fn telemetry_sounds(&self) -> CmdResult<TelemetrySoundLibrary>;
+    /// Pick a sound file (the native dialog, on the Rust side) and copy it into the library.
+    /// `cancelled` when nothing was picked; `invalid` with the reason when it is refused.
+    fn telemetry_sound_import(&self) -> CmdResult<TelemetrySoundLibrary>;
+    fn telemetry_sound_rename(&self, req: TelemetrySoundRename)
+    -> CmdResult<TelemetrySoundLibrary>;
+    /// Delete a sound; every choice naming it falls back (a severity to its tone, a rule or
+    /// an event to its default) and is saved.
+    fn telemetry_sound_delete(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundLibrary>;
+    /// A library sound's bytes by id (never a path).
+    fn telemetry_sound_data(&self, req: TelemetrySoundRef) -> CmdResult<TelemetrySoundData>;
     /// The Game.log view now (`None` while the reader does not run).
     fn telemetry_gamelog(&self) -> CmdResult<Option<GameLogView>> {
         Ok(self.telemetry_host().gamelog_view())
@@ -800,6 +1302,11 @@ pub trait TelemetryBackend {
     }
     /// After a Clear: Settings > Storage and help measures again, Activity notes it (real backend).
     fn telemetry_sessions_cleared(&self) {}
+    /// The long-term totals (works with the reader off too; counted only with "Shard history"
+    /// on, from the game's own Game.log and live frames).
+    fn telemetry_usage(&self) -> CmdResult<TelemetryUsage> {
+        Ok(self.telemetry_host().usage_view())
+    }
     /// The contracts Game.log names, open and finished (`None` while the reader does not run
     /// or "Missions" is off). The view is memory only; open contracts with no end line for 12 hours are
     /// dropped on read. Its `wallet` holds the session's wallet changes and payouts from live
@@ -856,38 +1363,36 @@ pub trait TelemetryBackend {
     /// (docs/plans/specs/sc-telemetry-port.md, M5; `None` while the reader does not run or
     /// "Missions" is off). Computed on each call from the run history, the open contracts, the
     /// streamed channel's game data, the packaged timers and `[mission_cooldowns]` in
-    /// `config.toml`; nothing is stored or sent anywhere.
+    /// `config.toml`; nothing is stored or sent anywhere. Its `farm` (package B): the contracts
+    /// you farm, the farm session and the quiet flag, from the same runs and the payouts the
+    /// fold measured this app run (memory only).
     fn telemetry_mission_cooldowns(&self) -> CmdResult<Option<MissionCooldowns>> {
-        use starorg_telemetry::gamelog::missions::cooldowns;
         let host = self.telemetry_host();
-        let Some(missions) = host.missions_view() else {
+        if host.missions_view().is_none() {
             return Ok(None);
-        };
-        // The history file, and the fold's newest runs not written yet (one row per key,
-        // the later end wins).
-        let mut runs: std::collections::HashMap<String, MissionRun> =
-            std::collections::HashMap::new();
-        for r in host.mission_runs().into_iter().chain(missions.recent) {
-            match runs.get(&r.key) {
-                Some(have) if have.ended_ms >= r.ended_ms => {}
-                _ => {
-                    runs.insert(r.key.clone(), r);
-                }
-            }
         }
-        let mut runs: Vec<MissionRun> = runs.into_values().collect();
-        if let Some(ix) = self.telemetry_missions_index() {
-            ix.fill_titles(&mut runs);
-        }
+        let (table, index) = self.telemetry_farm_inputs();
+        Ok(host.mission_cooldowns(&table, index.as_deref()))
+    }
+    /// The cooldown table (packaged, game data, `[mission_cooldowns]`) and game data's titles,
+    /// built now and handed to the host too, so the Game.log reader's ready alert uses the same
+    /// timers and names ([`crate::telemetry::TelemetryHost::set_farm_inputs`]).
+    fn telemetry_farm_inputs(
+        &self,
+    ) -> (
+        starorg_telemetry::gamelog::missions::cooldowns::CooldownTable,
+        Option<std::sync::Arc<MissionsIndex>>,
+    ) {
+        use starorg_telemetry::gamelog::missions::cooldowns;
         let table = cooldowns::CooldownTable::build(
             &cooldowns::packaged(),
             &self.telemetry_contract_timers(),
             &self.telemetry_cooldown_overrides(),
         );
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
-        Ok(Some(cooldowns::view(&runs, &missions.active, &table, now)))
+        let index = self.telemetry_missions_index();
+        self.telemetry_host()
+            .set_farm_inputs(table.clone(), index.clone());
+        (table, index)
     }
     /// Contract timers from the streamed channel's game data, in process (empty while none
     /// is loaded).
@@ -924,10 +1429,18 @@ pub trait TelemetryBackend {
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
     /// `[bridge]`: the telemetry bridge's switches (off by default).
     fn telemetry_bridge_prefs(&self) -> starorg_core::config::BridgePrefs;
-    /// Start, keep or stop the stream the telemetry bridge wants with the Live telemetry
-    /// screen closed (docs/plans/specs/sc-telemetry-port.md, D3): only while Live telemetry
-    /// and the bridge switch are both on, for the offered channel that carries the telemetry
-    /// line (the one streaming now first). A stream the screen holds is left alone: its stop
+    /// Start, keep or stop the stream the telemetry bridge, LAN view while a paired device
+    /// has its event stream open, or the stream overlay wants with the Live telemetry screen
+    /// closed (docs/plans/specs/sc-telemetry-port.md, D3; telemetry-lan-view.md;
+    /// obs-overlay.md): only while Live telemetry and the bridge switch (or LAN view's device,
+    /// or the overlay's connected page) are both on ([`background_wanted`]), for the offered
+    /// channel that carries the telemetry line (the one streaming now first). Passes run one
+    /// at a time and never wait for each other
+    /// ([`crate::telemetry::TelemetryHost::try_sync_gate`]): while one runs (a start can be
+    /// slow), another call only marks a pass as wanted and returns `Ok` at once; the running
+    /// one, after letting go of the gate, finds the mark
+    /// ([`crate::telemetry::TelemetryHost::release_sync_gate`]) and makes another pass, so the
+    /// last change is always acted on and the PC's Stop or Settings never freezes behind it. A stream the screen holds is left alone: its stop
     /// hands it over ([`crate::telemetry::TelemetryHost::detach`]). The bridge's loopback
     /// server ([`crate::bridge`]) listens on the `[bridge]` port under the same conditions
     /// and stops otherwise. Called after every change of either switch, after a stop and at
@@ -937,46 +1450,61 @@ pub trait TelemetryBackend {
         if host.closed() {
             return Ok(());
         }
-        let st = self.telemetry_status()?;
-        let prefs = self.telemetry_bridge_prefs();
-        // A port Settings would refuse (only a hand-edited `config.toml` has one): the
-        // bridge shows as failed with the reason, and no stream runs for it. `0` never comes
-        // from `config.toml` (it reads as the default port); tests pass it so the system
-        // picks a free port.
-        let bad_port = (prefs.port != 0)
-            .then(|| bridge_port_problem(prefs.port, st.settings.port))
-            .flatten();
-        let want = st.settings.enabled && prefs.enabled;
-        let target = (want && bad_port.is_none())
-            .then(|| crate::telemetry::background_target(&st.channels, host.target().as_ref()))
-            .flatten();
-        host.set_background(target.clone());
-        let changes = match &bad_port {
-            Some(reason) if want => host.bridge().refuse(reason),
-            _ => host.bridge().sync(target.as_ref().map(|_| prefs.port)),
-        };
-        if !changes.is_empty() {
-            self.telemetry_bridge_changed(&changes);
-        }
-        if host.attached() {
-            return Ok(());
-        }
-        let running = host.target();
-        match target {
-            // A stream run for the bridge alone goes once the bridge no longer wants it.
-            None if running.is_some() => host.stop(),
-            None => {}
-            // The bridge's channel already streams (with a schema): kept, no gap.
-            Some(t) if running.as_ref() == Some(&t) && host.schema().is_some() => {}
-            Some(t) => {
-                self.telemetry_start(t, std::sync::Arc::new(|_| {}))?;
-                if !host.detach() {
-                    // Not the stream wanted after all (a switch changed meanwhile).
-                    host.stop();
-                }
+        host.sync_wanted();
+        let mut out = Ok(());
+        // A sync that finds the gate held has marked its pass as wanted before trying, so
+        // before the holder lets go: the holder looks again after letting go and, finding the
+        // mark, tries again (a `None` then means yet another holder took the gate after the
+        // mark and runs that pass).
+        while let Some((gate, wanted)) = host.try_sync_gate() {
+            if wanted {
+                out = bridge_sync_pass(self);
+            }
+            if !host.release_sync_gate(gate) {
+                break;
             }
         }
-        Ok(())
+        out
+    }
+    /// Work out again which channel a background consumer wants (the stream overlay, the
+    /// telemetry bridge, a held LAN view device) from the switches and the channel streaming now, without starting or
+    /// stopping anything. Both backends' `telemetry_stop` run it before
+    /// [`crate::telemetry::TelemetryHost::detach`], so a screen's release keeps the channel
+    /// it streams whenever a consumer wants a stream (it was recorded only at start-up and on
+    /// a switch change before, and a page on another channel than that lost its stream).
+    fn telemetry_background_refresh(&self) {
+        let host = self.telemetry_host();
+        if host.closed() {
+            return;
+        }
+        let Ok(st) = self.telemetry_status() else {
+            return;
+        };
+        let prefs = self.telemetry_bridge_prefs();
+        host.set_background(background_choice(self, &st, &prefs).target);
+    }
+    /// LAN view's server follows the switches (`crate::contract::lan::LanBackend::lan_sync`).
+    fn telemetry_lan_sync(&self) {}
+    /// The stream overlay's server follows the switches
+    /// (`crate::contract::overlay::OverlayBackend::overlay_sync`).
+    fn telemetry_overlay_sync(&self) {}
+    /// The stream overlay wants the stream with the Live page closed (its switch is on in a
+    /// build with it, and an OBS page is connected:
+    /// `crate::contract::overlay::overlay_wants_background`).
+    fn telemetry_overlay_wants(&self) -> bool {
+        false
+    }
+    /// A ship class's display name from the streamed channel's game data (`None`: not
+    /// loaded, or not a known class). The stream overlay shows it instead of the ship's own
+    /// name.
+    fn telemetry_ship_display_name(&self, _class_name: &str) -> Option<String> {
+        None
+    }
+    /// Place names from game data, for the stream overlay's redaction of mission text with
+    /// Location off. `None`: no list (the overlay then serves no mission text that could
+    /// name a place: it fails closed).
+    fn telemetry_place_names(&self) -> Option<Vec<String>> {
+        None
     }
     /// The bridge server started, stopped or failed to start (the real backend notes it in
     /// Activity; nothing per request or stream tick).
@@ -1073,6 +1601,19 @@ pub trait TelemetryBackend {
         self.telemetry_host()
             .trigger(action, hold_ms, confirmed, on)
     }
+    /// One press from a paired LAN view device whose "Allow actions" is on
+    /// (`crate::lan::actions`), through the same gate as the Live telemetry screen's Actions
+    /// tab (switch, allowlist, in flight, debounce). Never a hold and never confirmed: a
+    /// dangerous action is refused here too (LAN view refuses it before this, `pc_only`).
+    fn telemetry_lan_press(&self, action: &str) -> TelemetryTriggerResult {
+        let on = self.telemetry_triggers_active();
+        self.telemetry_host().trigger(action, None, false, on)
+    }
+    /// One Activity line from LAN view's actions (a device's press, refusals included). The
+    /// device's name and the action only: never a key, session or address.
+    fn telemetry_lan_activity(&self, line: &str, warn: bool) {
+        self.telemetry_bridge_activity(line, warn);
+    }
     /// Save the bridge's switch and port, then start, move or stop the server to match.
     /// "Allow key presses from the bridge" stays as saved.
     fn telemetry_bridge_configure(
@@ -1095,6 +1636,133 @@ pub trait TelemetryBackend {
     /// The app quits: the stream stops for good and the bridge starts nothing any more.
     fn telemetry_shutdown(&self) {
         self.telemetry_host().shutdown();
+    }
+}
+
+/// Whether a stream should run with the Live telemetry screen closed: Live telemetry is on
+/// and at least one consumer that serves it in the background wants it (the telemetry
+/// bridge, LAN view, the stream overlay). One function for every sync path.
+pub fn background_wanted(telemetry_on: bool, bridge: bool, lan: bool, overlay: bool) -> bool {
+    telemetry_on && (bridge || lan || overlay)
+}
+
+/// A game channel streams now, or an offered one carries the telemetry line, so a background
+/// consumer has something to stream with the Live page closed (the stream overlay's card says
+/// so when not, `OverlayStatus::no_channel`).
+pub fn has_stream_channel<B: TelemetryBackend + ?Sized>(b: &B) -> bool {
+    b.telemetry_host().target().is_some()
+        || b.telemetry_status()
+            .is_ok_and(|st| crate::telemetry::background_target(&st.channels, None).is_some())
+}
+
+/// One pass of `TelemetryBackend::telemetry_bridge_sync`, under the sync gate: what it reads is
+/// what it acts on.
+fn bridge_sync_pass<B: TelemetryBackend + ?Sized>(b: &B) -> CmdResult<()> {
+    let host = b.telemetry_host();
+    // LAN view and the stream overlay follow the same switches (crate::lan, crate::overlay;
+    // nothing in a build without them).
+    b.telemetry_lan_sync();
+    b.telemetry_overlay_sync();
+    let st = b.telemetry_status()?;
+    let prefs = b.telemetry_bridge_prefs();
+    let BackgroundChoice {
+        bad_port,
+        want,
+        bridge_ok,
+        lan_want,
+        target,
+    } = background_choice(b, &st, &prefs);
+    host.set_background(target.clone());
+    let changes = match &bad_port {
+        Some(reason) if want => host.bridge().refuse(reason),
+        _ => host
+            .bridge()
+            .sync(target.as_ref().filter(|_| bridge_ok).map(|_| prefs.port)),
+    };
+    if !changes.is_empty() {
+        b.telemetry_bridge_changed(&changes);
+    }
+    // What the paired page says when the PC cannot stream for it by itself.
+    let note = |n: Option<&'static str>| host.lan().set_stream_note(n.filter(|_| lan_want));
+    note(target.is_none().then_some(LAN_NOTE_NO_LINE));
+    if host.attached() {
+        return Ok(());
+    }
+    let running = host.target();
+    match target {
+        // A stream run for the bridge, LAN view or the stream overlay alone goes once none of
+        // them wants it.
+        None if running.is_some() => host.stop(),
+        None => {}
+        // The wanted channel already streams (with a schema): kept, no gap.
+        Some(t) if running.as_ref() == Some(&t) && host.schema().is_some() => {}
+        Some(t) => {
+            if let Err(e) = b.telemetry_start(t, std::sync::Arc::new(|_| {})) {
+                note(Some(LAN_NOTE_START_FAILED));
+                return Err(e);
+            }
+            if !host.detach() {
+                // Not the stream wanted after all (a switch changed meanwhile).
+                host.stop();
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What the background stream should be now ([`background_choice`]).
+struct BackgroundChoice {
+    /// Why the bridge's port cannot be used (a hand-edited `config.toml`).
+    bad_port: Option<String>,
+    /// Live telemetry and the bridge switch are both on.
+    want: bool,
+    /// ... and the bridge's port is usable.
+    bridge_ok: bool,
+    /// Live telemetry is on and LAN view holds the stream for a paired device
+    /// (crate::lan::LanHost::wants_stream).
+    lan_want: bool,
+    /// The channel to stream with the screen closed (`None`: no stream without it).
+    target: Option<crate::contract::telemetry::ChannelRef>,
+}
+
+/// One rule for the background stream's channel, for the sync and for a screen's release
+/// (`TelemetryBackend::telemetry_background_refresh`): only while Live telemetry is on and a
+/// consumer (the bridge, a held LAN view device, the stream overlay) wants it, the channel
+/// streaming now when it is offered, else the offered channel carrying the telemetry line
+/// ([`crate::telemetry::background_target`]).
+fn background_choice<B: TelemetryBackend + ?Sized>(
+    b: &B,
+    st: &TelemetryStatus,
+    prefs: &starorg_core::config::BridgePrefs,
+) -> BackgroundChoice {
+    // A port Settings would refuse (only a hand-edited `config.toml` has one): the bridge
+    // shows as failed with the reason, and no stream runs for it. `0` never comes from
+    // `config.toml` (it reads as the default port); tests pass it so the system picks a free
+    // port.
+    let bad_port = (prefs.port != 0)
+        .then(|| bridge_port_problem(prefs.port, st.settings.port))
+        .flatten();
+    let want = st.settings.enabled && prefs.enabled;
+    let bridge_ok = want && bad_port.is_none();
+    let host = b.telemetry_host();
+    // LAN view holds the stream by the same rule while a paired device has its event stream
+    // open (crate::lan::LanHost::wants_stream); never with Live telemetry off.
+    let lan_want = st.settings.enabled && host.lan().wants_stream();
+    let running = host.target();
+    let target = background_wanted(
+        st.settings.enabled,
+        bridge_ok,
+        lan_want,
+        b.telemetry_overlay_wants(),
+    )
+    .then(|| crate::telemetry::background_target(&st.channels, running.as_ref()))
+    .flatten();
+    BackgroundChoice {
+        bad_port,
+        want,
+        bridge_ok,
+        lan_want,
+        target,
     }
 }
 
@@ -1131,22 +1799,22 @@ macro_rules! telemetry_commands {
 
 telemetry_commands! {
     telemetry_status() -> TelemetryStatus;
-    telemetry_configure(req: TelemetryConfigureRequest) -> TelemetryConfigureResult;
-    telemetry_stop() -> TelemetryStatus;
     telemetry_actions() -> TelemetryActions;
     telemetry_trigger(req: TelemetryTriggerRequest) -> TelemetryTriggerResult;
     telemetry_history(req: TelemetryHistoryRequest) -> TelemetryHistory;
-    telemetry_record(req: TelemetryRecordRequest) -> TelemetryStatus;
     telemetry_recordings() -> TelemetryRecordings;
     telemetry_recording_delete(req: TelemetryRecordingRef) -> TelemetryRecordings;
-    telemetry_replay_control(req: TelemetryReplayControl) -> TelemetryStatus;
     telemetry_alerts() -> TelemetryAlerts;
-    telemetry_alerts_configure(req: TelemetryAlertSettings) -> TelemetryAlerts;
     telemetry_alert_test(req: TelemetryAlertTestRequest) -> TelemetryAlert;
+    telemetry_sounds() -> TelemetrySoundLibrary;
+    telemetry_sound_import() -> TelemetrySoundLibrary;
+    telemetry_sound_rename(req: TelemetrySoundRename) -> TelemetrySoundLibrary;
+    telemetry_sound_data(req: TelemetrySoundRef) -> TelemetrySoundData;
     telemetry_gamelog() -> Option<GameLogView>;
     telemetry_people_clear() -> Option<GameLogView>;
     telemetry_sessions() -> TelemetrySessions;
     telemetry_sessions_clear() -> TelemetrySessions;
+    telemetry_usage() -> TelemetryUsage;
     telemetry_missions() -> Option<MissionsView>;
     telemetry_mission_history() -> TelemetryMissionHistory;
     telemetry_mission_history_clear() -> TelemetryMissionHistory;
@@ -1157,36 +1825,407 @@ telemetry_commands! {
     telemetry_bridge_triggers(req: TelemetryBridgeTriggers) -> TelemetryBridgeStatus;
 }
 
-/// The stream's events go to the window as [`TELEMETRY_EVENT`].
-#[tauri::command(rename_all = "snake_case")]
-pub async fn telemetry_start<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    state: tauri::State<'_, BackendState>,
+/// LAN view's note to a paired device (`lan_note` in its `telemetry_status`): no offered game
+/// channel has the telemetry line in `USER.cfg`, so the PC has nothing to stream by itself.
+pub const LAN_NOTE_NO_LINE: &str = "no_line";
+/// LAN view's note: the PC tried to start the stream for the device and could not.
+pub const LAN_NOTE_START_FAILED: &str = "start_failed";
+
+/// Event name of [`TelemetryStatusEvent`]: the stream's state changed through a command of
+/// one window (start, stop, release, replay, configure, record); the other windows read the
+/// status again.
+pub const TELEMETRY_STATUS_EVENT: &str = "telemetry-status";
+
+/// [`TELEMETRY_STATUS_EVENT`]'s payload: the label of the window whose command changed it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TelemetryStatusEvent {
+    pub from: String,
+}
+
+/// The windows that want the live stream (managed state, labels): the main window's Live
+/// screen and the telemetry display (`crate::display`). The stream is shared: a window that
+/// joins a stream another window already runs for the same channel does not restart it, and
+/// the stream stops only when the last of them lets go ([`release_for`]). `telemetry_stop`
+/// stays the explicit stop for every window.
+#[derive(Debug, Clone, Default)]
+pub struct ScreenHolds(std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>);
+
+impl ScreenHolds {
+    fn set(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeSet<String>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn hold(&self, label: &str) {
+        self.set().insert(label.to_owned());
+    }
+
+    /// Lets go for `label`; true when no window holds the stream any more.
+    pub fn release(&self, label: &str) -> bool {
+        let mut s = self.set();
+        s.remove(label);
+        s.is_empty()
+    }
+
+    /// `label` alone holds it (a replay: the window that plays it).
+    pub fn only(&self, label: &str) {
+        let mut s = self.set();
+        s.clear();
+        s.insert(label.to_owned());
+    }
+
+    /// Another window than `label` holds the stream.
+    pub fn others(&self, label: &str) -> bool {
+        self.set().iter().any(|l| l != label)
+    }
+
+    /// The labels holding the stream, sorted.
+    pub fn labels(&self) -> Vec<String> {
+        self.set().iter().cloned().collect()
+    }
+}
+
+/// `telemetry_start` for the window `label`: joins the stream when another window already
+/// streams that channel (same session, no second reader), otherwise starts it as before. A
+/// replay is never joined: its status has no `streaming`. The joiner gets the link state,
+/// context and Game.log view at once ([`crate::telemetry::TelemetryHost::resend`]): the stream
+/// sends only their changes, and the first window already has them.
+pub fn start_for(
+    b: &dyn super::Backend,
+    holds: &ScreenHolds,
+    label: &str,
     req: ChannelRef,
+    sink: Sink,
 ) -> CmdResult<TelemetryStatus> {
-    run(&state, move |b| {
-        let sink: Sink = std::sync::Arc::new(move |ev: TelemetryEvent| {
-            let _ = app.emit(TELEMETRY_EVENT, ev);
-        });
-        b.telemetry_start(req, sink)
+    if holds.others(label) {
+        let st = b.telemetry_status()?;
+        if st.streaming.as_ref() == Some(&req) {
+            holds.hold(label);
+            b.telemetry_host().resend();
+            return Ok(st);
+        }
+    }
+    let st = b.telemetry_start(req, sink)?;
+    holds.hold(label);
+    Ok(st)
+}
+
+/// `telemetry_release` for the window `label`: the last window out stops the stream (or
+/// replay) as the screen's close did before; with another window still holding it, nothing
+/// changes. Also run for a telemetry display window that was closed (`crate::display`).
+pub fn release_for(
+    b: &dyn super::Backend,
+    holds: &ScreenHolds,
+    label: &str,
+) -> CmdResult<TelemetryStatus> {
+    if !holds.release(label) {
+        return b.telemetry_status();
+    }
+    let st = b.telemetry_status()?;
+    if st.streaming.is_some() || st.replay.is_some() {
+        b.telemetry_stop()
+    } else {
+        Ok(st)
+    }
+}
+
+/// `telemetry_replay_start` for the window `label`: the replay replaces the stream for every
+/// window, and only the window that plays it holds it, so its close (or leaving the Live page)
+/// stops the replay as before. The display joins no replay (spec: two windows).
+pub fn replay_for(
+    b: &dyn super::Backend,
+    holds: &ScreenHolds,
+    label: &str,
+    req: TelemetryRecordingRef,
+    sink: Sink,
+) -> CmdResult<TelemetryStatus> {
+    let st = b.telemetry_replay_start(req, sink)?;
+    holds.only(label);
+    Ok(st)
+}
+
+/// Tell every window that the stream's state changed through `from`'s command.
+pub fn status_changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>, from: &str) {
+    let _ = app.emit(
+        TELEMETRY_STATUS_EVENT,
+        TelemetryStatusEvent {
+            from: from.to_owned(),
+        },
+    );
+}
+
+/// Event name of [`TelemetryStatusEvent`] for the alert settings: one window's command changed
+/// them (configure, mute, a deleted sound); the other windows read them again.
+pub const TELEMETRY_ALERTS_EVENT: &str = "telemetry-alerts";
+
+/// A command that changes the alert settings: run it, then tell every window.
+async fn alerts_changing<R: tauri::Runtime, T: Send + 'static>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+    state: &BackendState,
+    f: impl FnOnce(&dyn super::Backend) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    let r = run(state, f).await;
+    if r.is_ok() {
+        let _ = app.emit(
+            TELEMETRY_ALERTS_EVENT,
+            TelemetryStatusEvent {
+                from: window.label().to_owned(),
+            },
+        );
+    }
+    r
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_alerts_configure<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryAlertSettings,
+) -> CmdResult<TelemetryAlerts> {
+    alerts_changing(&app, &window, &state, move |b| {
+        b.telemetry_alerts_configure(req)
     })
     .await
 }
 
-/// A replay's events go to the window as [`TELEMETRY_EVENT`], like a stream's.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_alerts_mute<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryAlertsMute,
+) -> CmdResult<TelemetryAlerts> {
+    alerts_changing(&app, &window, &state, move |b| b.telemetry_alerts_mute(req)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_sound_delete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetrySoundRef,
+) -> CmdResult<TelemetrySoundLibrary> {
+    alerts_changing(&app, &window, &state, move |b| {
+        b.telemetry_sound_delete(req)
+    })
+    .await
+}
+
+/// A command that changes the stream's state for every window: run it, then tell the others.
+async fn changing<R: tauri::Runtime, T: Send + 'static>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+    state: &BackendState,
+    f: impl FnOnce(&dyn super::Backend) -> CmdResult<T> + Send + 'static,
+) -> CmdResult<T> {
+    let r = run(state, f).await;
+    if r.is_ok() {
+        status_changed(app, window.label());
+    }
+    r
+}
+
+/// The stream's events go to every window as [`TELEMETRY_EVENT`]; the caller holds the stream.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_start<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    holds: tauri::State<'_, ScreenHolds>,
+    req: ChannelRef,
+) -> CmdResult<TelemetryStatus> {
+    let holds = holds.inner().clone();
+    let label = window.label().to_owned();
+    let to = app.clone();
+    changing(&app, &window, &state, move |b| {
+        let sink: Sink = std::sync::Arc::new(move |ev: TelemetryEvent| {
+            let _ = to.emit(TELEMETRY_EVENT, ev);
+        });
+        start_for(b, &holds, &label, req, sink)
+    })
+    .await
+}
+
+/// The explicit stop (Stop, Back to live, the cockpit's Start): for every window.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_stop<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, |b| b.telemetry_stop()).await
+}
+
+/// The caller's view closed: it lets go of the stream ([`release_for`]).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_release<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    holds: tauri::State<'_, ScreenHolds>,
+) -> CmdResult<TelemetryStatus> {
+    let holds = holds.inner().clone();
+    let label = window.label().to_owned();
+    changing(&app, &window, &state, move |b| {
+        release_for(b, &holds, &label)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_configure<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryConfigureRequest,
+) -> CmdResult<TelemetryConfigureResult> {
+    changing(&app, &window, &state, move |b| b.telemetry_configure(req)).await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_record<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryRecordRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| b.telemetry_record(req)).await
+}
+
+/// A typed passphrase changes the status every window shows (`discovery.typed`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_passphrase<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryPassphraseRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| b.telemetry_passphrase(req)).await
+}
+
+/// "Remember passphrase on this PC" changes the status every window shows.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_passphrase_remember<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryPassphraseRememberRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| {
+        b.telemetry_passphrase_remember(req)
+    })
+    .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_passphrase_forget<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| {
+        b.telemetry_passphrase_forget()
+    })
+    .await
+}
+
+/// The answer to the port notice: saved, and the stream follows it at once.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_port_choice<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryPortChoiceRequest,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| b.telemetry_port_choice(req)).await
+}
+
+/// A replay's events go to every window as [`TELEMETRY_EVENT`], like a stream's; the caller
+/// holds it.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_replay_start<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
     state: tauri::State<'_, BackendState>,
+    holds: tauri::State<'_, ScreenHolds>,
     req: TelemetryRecordingRef,
 ) -> CmdResult<TelemetryStatus> {
-    run(&state, move |b| {
+    let holds = holds.inner().clone();
+    let label = window.label().to_owned();
+    let to = app.clone();
+    changing(&app, &window, &state, move |b| {
         let sink: Sink = std::sync::Arc::new(move |ev: TelemetryEvent| {
-            let _ = app.emit(TELEMETRY_EVENT, ev);
+            let _ = to.emit(TELEMETRY_EVENT, ev);
         });
-        b.telemetry_replay_start(req, sink)
+        replay_for(b, &holds, &label, req, sink)
     })
     .await
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_replay_control<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::Window<R>,
+    state: tauri::State<'_, BackendState>,
+    req: TelemetryReplayControl,
+) -> CmdResult<TelemetryStatus> {
+    changing(&app, &window, &state, move |b| {
+        b.telemetry_replay_control(req)
+    })
+    .await
+}
+
+/// Open the telemetry display window, or bring it to the front (`crate::display`). Async:
+/// a window built from a sync command deadlocks on Windows. `focus` false (left out: true):
+/// opened without taking the focus, for the open when the game starts.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_open<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    req: crate::display::DisplayOpenRequest,
+    focus: Option<bool>,
+) -> CmdResult<crate::display::DisplayStatus> {
+    crate::display::open(&app, &req, focus.unwrap_or(true)).map_err(|e| {
+        AppError::new(
+            ErrorCode::Internal,
+            format!("The telemetry display did not open: {e}"),
+        )
+    })
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_close<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::close(&app))
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_status<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::status(&app))
+}
+
+/// Windowed, borderless or fullscreen, for the open display (its bar, or Settings in the main
+/// window); closed, nothing (`crate::display::set_mode`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_mode<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    req: crate::display::DisplayModeRequest,
+) -> CmdResult<crate::display::DisplayStatus> {
+    Ok(crate::display::set_mode(&app, req.mode, &req.saved))
+}
+
+/// The monitors there are now, for the display window's monitor choice (Cockpit > Display
+/// window); `can_place` false under Wayland (`crate::display::monitors_now`).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn telemetry_display_monitors<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> CmdResult<crate::display::DisplayMonitors> {
+    Ok(crate::display::monitors_now(&app))
 }
 
 /// Command names, in handler order (the TS client's `TELEMETRY_COMMANDS` matches).
@@ -1199,17 +2238,28 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_trigger",
     "telemetry_history",
     "telemetry_record",
+    "telemetry_passphrase",
+    "telemetry_passphrase_remember",
+    "telemetry_passphrase_forget",
+    "telemetry_port_choice",
     "telemetry_recordings",
     "telemetry_recording_delete",
     "telemetry_replay_start",
     "telemetry_replay_control",
     "telemetry_alerts",
     "telemetry_alerts_configure",
+    "telemetry_alerts_mute",
     "telemetry_alert_test",
+    "telemetry_sounds",
+    "telemetry_sound_import",
+    "telemetry_sound_rename",
+    "telemetry_sound_delete",
+    "telemetry_sound_data",
     "telemetry_gamelog",
     "telemetry_people_clear",
     "telemetry_sessions",
     "telemetry_sessions_clear",
+    "telemetry_usage",
     "telemetry_missions",
     "telemetry_mission_history",
     "telemetry_mission_history_clear",
@@ -1218,4 +2268,10 @@ pub const TELEMETRY_COMMAND_NAMES: &[&str] = &[
     "telemetry_bridge_status",
     "telemetry_bridge_configure",
     "telemetry_bridge_triggers",
+    "telemetry_release",
+    "telemetry_display_open",
+    "telemetry_display_close",
+    "telemetry_display_status",
+    "telemetry_display_mode",
+    "telemetry_display_monitors",
 ];

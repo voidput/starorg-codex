@@ -37,6 +37,8 @@ interface Samples {
   wikelo_list_missing: T.WikeloList;
   wikelo_list: T.WikeloList;
   wikelo_detail: T.WikeloDetail;
+  blueprint_materials_missing: T.BlueprintMaterials;
+  blueprint_materials: T.BlueprintMaterials;
   shop_inventory: T.ShopDirectory;
   shop_inventory_missing: T.ShopDirectory;
   shop_inventory_linked: T.ShopDirectory;
@@ -105,6 +107,7 @@ interface Samples {
   update_status: T.UpdateStatus;
   check_for_updates: T.UpdateStatus;
   check_for_updates_failed: T.UpdateStatus;
+  check_for_updates_store: T.UpdateStatus;
   dev_status: T.DevStatus;
   dev_open: T.DevStatus;
   dev_types: T.TypeCount[];
@@ -222,6 +225,8 @@ interface Samples {
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
   storage_clear_assets: T.StorageStatus;
+  storage_old_caches: T.OldCaches;
+  storage_clean_old_caches: T.OldCachesCleaned;
   window_settings: T.WindowSettings;
   set_window_settings: T.WindowSettings;
   open_link: null;
@@ -238,6 +243,12 @@ interface Samples {
   telemetry_event_replay: T.TelemetryEvent;
   telemetry_history: T.TelemetryHistory;
   telemetry_record: T.TelemetryStatus;
+  telemetry_passphrase: T.TelemetryStatus;
+  telemetry_no_passphrase_yet: T.TelemetryStatus;
+  telemetry_passphrase_remember: T.TelemetryStatus;
+  telemetry_passphrase_forget: T.TelemetryStatus;
+  telemetry_port_notice: T.TelemetryStatus;
+  telemetry_port_choice: T.TelemetryStatus;
   telemetry_recordings: T.TelemetryRecordings;
   telemetry_recording_delete: T.TelemetryRecordings;
   telemetry_replay_start: T.TelemetryStatus;
@@ -245,11 +256,18 @@ interface Samples {
   telemetry_event_alert: T.TelemetryEvent;
   telemetry_alerts: T.TelemetryAlerts;
   telemetry_alerts_configure: T.TelemetryAlerts;
+  telemetry_alerts_mute: T.TelemetryAlerts;
   telemetry_alert_test: T.TelemetryAlert;
+  telemetry_alert_test_event: T.TelemetryAlert;
+  telemetry_sounds: T.TelemetrySoundLibrary;
+  telemetry_sound_import: T.TelemetrySoundLibrary;
+  telemetry_sound_rename: T.TelemetrySoundLibrary;
+  telemetry_sound_data: T.TelemetrySoundData;
   telemetry_gamelog: T.GameLogView | null;
   telemetry_people_clear: T.GameLogView | null;
   telemetry_sessions: T.TelemetrySessions;
   telemetry_sessions_clear: T.TelemetrySessions;
+  telemetry_usage: T.TelemetryUsage;
   telemetry_missions: T.MissionsView | null;
   telemetry_missions_joined: T.MissionsView | null;
   telemetry_mission_history: T.TelemetryMissionHistory;
@@ -279,6 +297,22 @@ interface Samples {
   relay_pending_link: T.RelayPendingLink | null;
   relay_pending_link_none: T.RelayPendingLink | null;
   relay_dismiss_link: null;
+  lan_event: string;
+  lan_status: T.LanStatus;
+  lan_status_unavailable: T.LanStatus;
+  lan_status_port_in_use: T.LanStatus;
+  lan_status_not_private: T.LanStatus;
+  lan_status_manual: T.LanStatus;
+  lan_status_pair_expired: T.LanStatus;
+  lan_event_request: T.LanEvent;
+  lan_pair_qr: T.LanPairQr;
+  lan_pair_qr_closed: T.LanPairQr | null;
+  overlay_event: T.OverlayEvent;
+  overlay_status_unavailable: T.OverlayStatus;
+  overlay_status_waiting: T.OverlayStatus;
+  overlay_status: T.OverlayStatus;
+  overlay_status_no_page: T.OverlayStatus;
+  overlay_status_port_in_use: T.OverlayStatus;
 }
 
 /** String unions become `string` (JSON imports infer `string`), structure stays. */

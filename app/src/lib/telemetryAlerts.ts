@@ -1,18 +1,37 @@
 /**
  * Live telemetry alerts (experimental) in the webview: pure helpers, no DOM, so node tests load
  * them. The backend evaluates the rules (starorg_telemetry::alerts) and sends what fired with
- * the frame; it already strips the tone and the speech text unless the user chose sound (and
- * speech). Here: the audio queue (one alert at a time, priority, critical first), the tone
- * patterns, the recent list and how a rule's threshold reads.
+ * the frame, each with its sound plan (soundPlan.ts; none unless the user chose sound). Here: the
+ * audio queue (one alert at a time, priority, critical first), the recent list and how a rule's
+ * threshold reads. The tone patterns live in alertTones.ts.
  */
 import type { StatusTone } from './format';
-import type { AlertSeverity, TelemetryAlert, TelemetryAlertRule, TelemetryAlertSettings, TelemetryRuleOverride } from './contract/telemetry';
+import type { AlertSeverity, TelemetryAlert, TelemetryAlertRule, TelemetryAlertSettings, TelemetryNotifications, TelemetryRuleOverride } from './contract/telemetry';
+import { hasSound } from './soundPlan.ts';
+
+export { TONES, tonePattern, type TonePattern } from './alertTones.ts';
+
+/** The notifications choice (Settings -> Live telemetry -> Alerts and sounds, and the Live page's quick settings). */
+export const NOTIFICATION_MODES: { id: TelemetryNotifications; label: string; hint: string }[] = [
+  { id: 'off', label: 'Off', hint: 'No alerts are checked.' },
+  { id: 'in_app', label: 'In app', hint: 'A toast and the Alerts panel on the Live telemetry screen. Silent.' },
+  { id: 'in_app_sound', label: 'In app + sound', hint: 'Also a sound: a tone made by the app, a spoken callout or your own file, chosen under Sounds.' },
+];
 
 const RANK: Record<AlertSeverity, number> = { info: 0, warn: 1, critical: 2 };
 
-/** Rough playback length of an alert (tone plus speech), ms. */
+/** Rough length of an alert's callout, ms. */
+function speechMs(a: TelemetryAlert): number {
+  const speech = a.plan ? a.plan.speech : a.speech;
+  return 75 * (speech?.length ?? 0);
+}
+
+/**
+ * Rough playback length of an alert (tone or own file, plus speech), ms, until it starts. An own
+ * file's real length is known once it is decoded: `AlertAudioQueue.played` replaces the guess.
+ */
 export function estDuration(a: TelemetryAlert): number {
-  return 600 + 75 * (a.speech?.length ?? 0);
+  return (a.plan?.file ? 3000 : 600) + speechMs(a);
 }
 
 export interface Queued {
@@ -30,7 +49,7 @@ export interface Queued {
 export class AlertAudioQueue {
   private queue: Queued[] = [];
   private lastStart = -Infinity;
-  private playing: { severity: AlertSeverity; until: number } | null = null;
+  private playing: { alert: TelemetryAlert; severity: AlertSeverity; until: number } | null = null;
 
   readonly gapMs: number;
   readonly max: number;
@@ -47,7 +66,7 @@ export class AlertAudioQueue {
   }
 
   submit(alert: TelemetryAlert, now: number): void {
-    if (!alert.sound && !alert.speech) return;
+    if (!hasSound(alert)) return;
     this.queue = this.queue.filter((q) => q.alert.rule !== alert.rule);
     this.queue.push({ alert, t: now });
     while (this.queue.length > this.max) {
@@ -84,8 +103,18 @@ export class AlertAudioQueue {
     } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev)) return null;
     this.queue = this.queue.filter((q) => q !== top);
     this.lastStart = now;
-    this.playing = { severity: top.alert.severity, until: now + estDuration(top.alert) };
+    this.playing = { alert: top.alert, severity: top.alert.severity, until: now + estDuration(top.alert) };
     return { alert: top.alert, preempt };
+  }
+
+  /**
+   * How long `alert`, started at `startedAt`, really plays (`ms` of tone or file; its callout is
+   * added): an own file of 8 s holds the next alert back for 8 s, not the 3 s guessed. Ignored
+   * when another alert has started since.
+   */
+  played(alert: TelemetryAlert, startedAt: number, ms: number): void {
+    if (this.playing?.alert !== alert) return;
+    this.playing.until = startedAt + ms + speechMs(alert);
   }
 
   /** When `next` may have something again (ms), or null when nothing waits. */
@@ -93,26 +122,6 @@ export class AlertAudioQueue {
     if (this.queue.length === 0) return null;
     return Math.max(now + 50, this.lastStart + this.gapMs, this.playing?.until ?? 0);
   }
-}
-
-/** A short tone per sound id, made in the app (WebAudio): no audio file, nothing from the game. */
-export interface TonePattern {
-  freq: number;
-  beeps: number;
-  beepMs: number;
-  gapMs: number;
-  wave: 'sine' | 'square' | 'triangle';
-}
-
-export const TONES: Record<string, TonePattern> = {
-  info: { freq: 880, beeps: 1, beepMs: 140, gapMs: 0, wave: 'sine' },
-  warn: { freq: 660, beeps: 2, beepMs: 130, gapMs: 90, wave: 'triangle' },
-  critical: { freq: 990, beeps: 3, beepMs: 110, gapMs: 60, wave: 'square' },
-};
-
-export function tonePattern(sound: string | null, severity: AlertSeverity): TonePattern | null {
-  if (!sound) return null;
-  return TONES[sound] ?? TONES[severity === 'critical' ? 'critical' : severity === 'warn' ? 'warn' : 'info']!;
 }
 
 export function severityTone(s: AlertSeverity): StatusTone {
@@ -181,4 +190,21 @@ export function withOverride(s: TelemetryAlertSettings, rule: TelemetryAlertRule
 /** "14:03:07" in the user's locale. */
 export function clockText(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+const SEVERITY_RANK: Record<AlertSeverity, number> = { critical: 0, warn: 1, info: 2 };
+
+/**
+ * The rules whose condition holds in the latest frame (`active`), as the Now tab's "Holding
+ * now" chips: the rule's description (`text` without its note in brackets, `description`
+ * whole) and severity, the most severe first, unknown ids left out.
+ */
+export function heldRules(view: { rules: readonly TelemetryAlertRule[]; active: readonly string[] } | null | undefined): { id: string; text: string; description: string; severity: AlertSeverity }[] {
+  if (!view || !Array.isArray(view.active) || !Array.isArray(view.rules)) return [];
+  const by = new Map((view.rules as readonly TelemetryAlertRule[]).map((r) => [r.id, r]));
+  return (view.active as readonly string[])
+    .map((id) => by.get(id))
+    .filter((r): r is TelemetryAlertRule => !!r)
+    .map((r) => ({ id: r.id, text: r.description.split(' (')[0]!.trim() || r.description, description: r.description, severity: r.severity }))
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
 }

@@ -599,7 +599,9 @@ impl RealBackend {
         // Each dataset it downloads or extracts shows under the running job's bar.
         let feed = self.feed.clone();
         let t = Arc::new(starorg_mcp::tools::Tools::new(
-            starorg_mcp::store::Store::new(cfg).with_on_read(Arc::new(move |ev| feed.dataset(&ev))),
+            starorg_mcp::store::Store::new(cfg)
+                .with_on_read(Arc::new(move |ev| feed.dataset(&ev)))
+                .with_notify(self.store_notify()),
         ));
         *g = Some((id, t.clone()));
         Ok(t)

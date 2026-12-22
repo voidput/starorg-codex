@@ -16,13 +16,14 @@ use super::MissionsView;
 use serde::Serialize;
 use starorg_core::enhance::owned::{BlueprintRef, Owned, OwnedBlueprints, normalize_name};
 use starorg_core::ini::StockIni;
-use starorg_core::model::{Contract, GameData, Wait};
+use starorg_core::model::{Contract, GameData, RepTrack, Wait, faction_key, rep_order};
 use std::collections::{HashMap, HashSet};
 
 /// Names of missing blueprints listed per contract.
 pub const MISSING_NAMES: usize = 6;
-/// Reputation rewards listed per contract (largest first).
-pub const REPUTATION_ROWS: usize = 3;
+/// Reputation changes listed per contract (one per faction and track, in MISSION DETAILS
+/// order): a guild, a company and its affinity, a rival.
+pub const REPUTATION_ROWS: usize = 4;
 
 /// A wait in minutes: the game rolls it within plus or minus its variation, so `max` is the
 /// firm bound and `min` an estimate (decision 15).
@@ -58,6 +59,8 @@ pub struct ReputationGain {
     /// Its display name (stock strings), else a readable form of the record name.
     pub label: String,
     pub amount: f64,
+    /// Paid in the affinity scope (spec mission-rep-toggles); `false`: the faction's standing.
+    pub affinity: bool,
 }
 
 /// What a player plans around, from the contract's game data. Empty fields: game data has
@@ -70,7 +73,9 @@ pub struct ContractDetails {
     pub respawn_min: Option<MinutesRange>,
     pub crime_stat: Option<CrimeStatRange>,
     pub min_standing: Option<StandingNeed>,
-    /// At most [`REPUTATION_ROWS`], largest first.
+    /// At most [`REPUTATION_ROWS`], one per faction and track: gains before losses, guilds
+    /// first, then record name (`rep_order`), each faction's standing then its affinity, as
+    /// MISSION DETAILS shows them with the affinity setting on.
     pub reputation: Vec<ReputationGain>,
     pub once_only: bool,
     pub systems: Vec<String>,
@@ -293,24 +298,40 @@ impl MissionsIndex {
         standings: &HashMap<String, (Option<f64>, Option<&str>)>,
         text: &dyn Fn(Option<&str>) -> Option<String>,
     ) -> ContractDetails {
-        let mut rep: Vec<ReputationGain> = c
-            .reputation
-            .iter()
-            .filter(|r| r.on_success && r.amount.is_finite() && r.amount != 0.0)
-            .map(|r| {
+        // One row per faction and track, the amounts and order as in MISSION DETAILS (spec
+        // mission-rep-all-factions, mission-rep-toggles): gains before losses, guilds first,
+        // then record name; a faction's standing, then its affinity. Both tracks whatever the
+        // text setting: this view is not the game text.
+        let mut keyed: Vec<(String, f64)> = c
+            .reputation_factions(true)
+            .into_iter()
+            .filter_map(|k| c.reputation_with(&k, true).map(|a| (k, a)))
+            .collect();
+        keyed.sort_by_key(|(k, a)| rep_order(k, *a < 0.0));
+        let rep: Vec<ReputationGain> = keyed
+            .into_iter()
+            .flat_map(|(key, _)| {
+                [RepTrack::Standing, RepTrack::Affinity]
+                    .into_iter()
+                    .filter_map(move |t| {
+                        c.reputation_in(&key, true, t).map(|a| (key.clone(), t, a))
+                    })
+            })
+            .take(REPUTATION_ROWS)
+            .filter_map(|(key, track, amount)| {
+                let r = c.reputation.iter().find(|r| faction_key(r) == key)?;
                 let record = r.faction.as_deref().unwrap_or_default();
                 let faction = starorg_core::model::short_name(record).to_ascii_lowercase();
                 let label = text(r.faction_name_key.as_deref())
                     .unwrap_or_else(|| starorg_core::blueprints::finder::faction_label(&faction));
-                ReputationGain {
+                Some(ReputationGain {
                     faction,
                     label,
-                    amount: r.amount,
-                }
+                    amount,
+                    affinity: track == RepTrack::Affinity,
+                })
             })
             .collect();
-        rep.sort_by(|a, b| b.amount.abs().total_cmp(&a.amount.abs()));
-        rep.truncate(REPUTATION_ROWS);
         let min_standing = c
             .min_standing
             .as_deref()

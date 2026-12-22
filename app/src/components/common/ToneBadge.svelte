@@ -28,7 +28,7 @@
   } as const;
 </script>
 
-<span class={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded-full border px-2 text-[11.5px] font-medium whitespace-nowrap', cls[tone], className)} title={hint}>
+<span class={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded-full border px-2 text-[11.5px] font-medium whitespace-nowrap', cls[tone], className)} title={hint} data-hint={hint}>
   {#if Icon}<Icon class="size-3" aria-hidden="true" />{/if}
   {label}
 </span>

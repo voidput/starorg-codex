@@ -41,7 +41,23 @@ fn fake() -> Fake {
     fake_with(&[LIVE_4_10, PTU_5_0])
 }
 
+/// Never dial a real game that may be listening on this PC (2942 to 2945, 50051): the fixed
+/// candidates become closed ports of our own.
+fn hermetic_ports() {
+    let closed: Vec<u16> = (0..5)
+        .map(|_| {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .port()
+        })
+        .collect();
+    starorg_core::telemetry::discover::test_set_fixed_ports(Some(closed));
+}
+
 fn fake_with(channels: &[FakeChannel]) -> Fake {
+    hermetic_ports();
     let t = tempfile::tempdir().unwrap();
     let base = std::fs::canonicalize(t.path()).unwrap();
     let lib = base.join("games/StarCitizen");
@@ -118,7 +134,7 @@ fn on(port: u16, triggers: bool) -> TelemetrySettings {
 fn off() -> TelemetrySettings {
     TelemetrySettings {
         enabled: false,
-        ..on(50051, false)
+        ..on(2942, false)
     }
 }
 
@@ -127,7 +143,7 @@ fn offered_for_the_5_0_channel_only_and_off_by_default() {
     let f = fake();
     let s = f.backend.telemetry_status().unwrap();
     assert!(!s.settings.enabled);
-    assert_eq!(s.settings.port, 50051);
+    assert_eq!(s.settings.port, 2942);
     assert!(!s.mock);
     let ch = |n: &str| s.channels.iter().find(|c| c.channel == n).unwrap().clone();
     assert!(ch("PTU").offered);
@@ -142,7 +158,7 @@ fn offered_for_the_5_0_channel_only_and_off_by_default() {
 #[test]
 fn switching_on_writes_config_and_user_cfg_and_off_takes_them_out() {
     let f = fake();
-    let e = f.configure(Some("LIVE"), on(50051, false)).unwrap_err();
+    let e = f.configure(Some("LIVE"), on(2942, false)).unwrap_err();
     assert_eq!(e.code, ErrorCode::Invalid);
     assert!(!f.dirs.config_toml().exists(), "nothing saved for LIVE");
     assert_eq!(f.cfg("LIVE"), CFG);
@@ -156,17 +172,34 @@ fn switching_on_writes_config_and_user_cfg_and_off_takes_them_out() {
         r.triggers_line.as_ref().unwrap().outcome,
         LineOutcome::NotOurs
     );
+    assert_eq!(
+        r.displayinfo_line.as_ref().unwrap().outcome,
+        LineOutcome::Written
+    );
     let cfg = f.cfg("PTU");
     assert!(cfg.starts_with(CFG), "other lines stay: {cfg:?}");
     assert!(cfg.contains("server.game.telemetry.enabled = 1"));
+    assert!(cfg.contains("server.game.telemetry.debug.displayinfo = 1\r\n"));
     assert!(!cfg.contains("trigger.actions"));
+    let ptu = |s: &TelemetryStatus| {
+        s.channels
+            .iter()
+            .find(|c| c.channel == "PTU")
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(ptu(&r.status).displayinfo_line.state, CvarState::Set);
     let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
     assert!(
         toml.contains("[experimental]") && toml.contains("telemetry_port = 50123"),
         "{toml}"
     );
-    assert_eq!(r.status.endpoint, "127.0.0.1:50123");
-    assert!(r.status.env_help.contains("50123"));
+    // Not streaming: the game's default address; the stored port is one dial candidate.
+    assert_eq!(r.status.endpoint, "127.0.0.1:2942");
+    assert!(
+        r.status.env_help.contains("GRPC_CLIENT_SERVER_PORT 2942")
+            || r.status.env_help.contains("GRPC_CLIENT_SERVER_PORT=2942")
+    );
 
     let r = f.configure(Some("PTU"), on(50123, true)).unwrap();
     assert_eq!(r.triggers_line.unwrap().outcome, LineOutcome::Written);
@@ -177,8 +210,75 @@ fn switching_on_writes_config_and_user_cfg_and_off_takes_them_out() {
 
     let r = f.configure(None, off()).unwrap();
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
-    assert_eq!(f.cfg("PTU"), CFG, "both lines taken out again");
+    assert_eq!(f.cfg("PTU"), CFG, "all three lines taken out again");
     assert!(!f.backend.telemetry_status().unwrap().settings.enabled);
+}
+
+/// Telemetry already on from a build without the displayinfo line: the status shows it
+/// missing, and the next configure under the same switch (any save in Settings) adds it
+/// without a switch off and on. The user's own `= 0` is never replaced, not even with
+/// "Replace". A passphrase line in USER.cfg never shows in a status or result.
+#[test]
+fn the_displayinfo_line_is_added_to_an_existing_setup_and_never_over_the_users_value() {
+    let f = fake();
+    // The state an older build left: the two older lines and their ledgers, no displayinfo
+    // line and no ledger for it.
+    use starorg_core::usercfg::{self, TELEMETRY_DISPLAYINFO};
+    f.configure(Some("PTU"), on(50051, true)).unwrap();
+    let real = usercfg::locate(&f.lib.join("PTU")).unwrap().real;
+    usercfg::delete_ledger_for(&f.dirs, &real, &TELEMETRY_DISPLAYINFO).unwrap();
+    let older = f
+        .cfg("PTU")
+        .replace(&format!("{}\r\n", TELEMETRY_DISPLAYINFO.line), "");
+    std::fs::write(f.lib.join("PTU/USER.cfg"), &older).unwrap();
+    let ptu = |s: &TelemetryStatus| {
+        s.channels
+            .iter()
+            .find(|c| c.channel == "PTU")
+            .unwrap()
+            .clone()
+    };
+    let st = f.backend.telemetry_status().unwrap();
+    assert_eq!(ptu(&st).telemetry_line.state, CvarState::Set);
+    assert_eq!(ptu(&st).displayinfo_line.state, CvarState::Missing);
+    let r = f.configure(Some("PTU"), on(50051, true)).unwrap();
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    assert_eq!(r.telemetry_line.unwrap().outcome, LineOutcome::AlreadySet);
+    assert_eq!(r.triggers_line.unwrap().outcome, LineOutcome::AlreadySet);
+    assert_eq!(r.displayinfo_line.unwrap().outcome, LineOutcome::Written);
+    assert_eq!(ptu(&r.status).displayinfo_line.state, CvarState::Set);
+    // Game actions off: displayinfo stays.
+    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    assert!(f.cfg("PTU").contains("debug.displayinfo = 1"));
+    f.configure(None, off()).unwrap();
+    assert_eq!(f.cfg("PTU"), CFG);
+
+    // The user's own value, and a passphrase line (synthetic).
+    let theirs = format!(
+        "{CFG}server.game.telemetry.debug.displayinfo = 0\r\nserver.game.telemetry.passphrase = synthetic-not-a-secret\r\n"
+    );
+    std::fs::write(f.lib.join("PTU/USER.cfg"), &theirs).unwrap();
+    for replace in [false, true] {
+        let r = f
+            .backend
+            .telemetry_configure(TelemetryConfigureRequest {
+                target: Some(f.r("PTU")),
+                settings: on(50051, false),
+                replace_other: replace,
+            })
+            .unwrap();
+        let d = r.displayinfo_line.clone().unwrap();
+        assert_eq!(d.outcome, LineOutcome::NeedsDecision);
+        assert_eq!(d.value.as_deref(), Some("0"));
+        let l = ptu(&r.status).displayinfo_line;
+        assert_eq!((l.state, l.value.as_deref()), (CvarState::Other, Some("0")));
+        let json = serde_json::to_string(&r).unwrap();
+        assert!(!json.contains("synthetic-not-a-secret"), "{json}");
+    }
+    assert!(f.cfg("PTU").contains("debug.displayinfo = 0\r\n"));
+    assert!(!f.cfg("PTU").contains("debug.displayinfo = 1"));
+    f.configure(None, off()).unwrap();
+    assert_eq!(f.cfg("PTU"), theirs, "their lines stay as they were");
 }
 
 #[test]
@@ -189,7 +289,7 @@ fn an_explicit_other_value_is_replaced_only_after_asking() {
         format!("{CFG}server.game.telemetry.enabled = 0\r\n"),
     )
     .unwrap();
-    let r = f.configure(Some("PTU"), on(50051, false)).unwrap();
+    let r = f.configure(Some("PTU"), on(2942, false)).unwrap();
     let l = r.telemetry_line.unwrap();
     assert_eq!(l.outcome, LineOutcome::NeedsDecision);
     assert_eq!(l.value.as_deref(), Some("0"));
@@ -198,7 +298,7 @@ fn an_explicit_other_value_is_replaced_only_after_asking() {
         .backend
         .telemetry_configure(TelemetryConfigureRequest {
             target: Some(f.r("PTU")),
-            settings: on(50051, false),
+            settings: on(2942, false),
             replace_other: true,
         })
         .unwrap();
@@ -215,11 +315,11 @@ fn an_explicit_other_value_is_replaced_only_after_asking() {
 fn the_lines_follow_the_target_channel_and_triggers_off_takes_them_out_everywhere() {
     // LIVE and PTU both on 5.0: the lines are only ever in the target's USER.cfg.
     let f = fake_with(&[("LIVE", "sc-alpha-5.0.0", 13165946, "5.0.0.2"), PTU_5_0]);
-    f.configure(Some("PTU"), on(50051, true)).unwrap();
+    f.configure(Some("PTU"), on(2942, true)).unwrap();
     assert!(f.cfg("PTU").contains("trigger.actions.enabled = 1"));
 
     // Another channel, game actions off: PTU keeps neither line.
-    let r = f.configure(Some("LIVE"), on(50051, false)).unwrap();
+    let r = f.configure(Some("LIVE"), on(2942, false)).unwrap();
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
     assert_eq!(f.cfg("PTU"), CFG, "both lines left PTU");
     let live = f.cfg("LIVE");
@@ -227,8 +327,8 @@ fn the_lines_follow_the_target_channel_and_triggers_off_takes_them_out_everywher
     assert!(!live.contains("trigger.actions"), "{live:?}");
 
     // Game actions on for LIVE, then back to PTU with them still on: LIVE is clean.
-    f.configure(Some("LIVE"), on(50051, true)).unwrap();
-    f.configure(Some("PTU"), on(50051, true)).unwrap();
+    f.configure(Some("LIVE"), on(2942, true)).unwrap();
+    f.configure(Some("PTU"), on(2942, true)).unwrap();
     assert_eq!(f.cfg("LIVE"), CFG);
     assert!(f.cfg("PTU").contains("trigger.actions.enabled = 1"));
 
@@ -245,7 +345,7 @@ fn a_user_cfg_that_cannot_be_changed_leaves_the_switches_as_they_were() {
     let pad = "; padding\r\n".repeat(120_000);
     let big = format!("{CFG}{pad}");
     std::fs::write(f.lib.join("PTU/USER.cfg"), &big).unwrap();
-    let e = f.configure(Some("PTU"), on(50051, true)).unwrap_err();
+    let e = f.configure(Some("PTU"), on(2942, true)).unwrap_err();
     assert_eq!(e.code, ErrorCode::Busy);
     assert!(e.message.contains("USER.cfg not changed"), "{}", e.message);
     assert!(
@@ -256,10 +356,10 @@ fn a_user_cfg_that_cannot_be_changed_leaves_the_switches_as_they_were() {
 
     // On already, then game actions refused: telemetry stays on, game actions stay off.
     std::fs::write(f.lib.join("PTU/USER.cfg"), CFG).unwrap();
-    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    f.configure(Some("PTU"), on(2942, false)).unwrap();
     let grown = format!("{}{pad}", f.cfg("PTU"));
     std::fs::write(f.lib.join("PTU/USER.cfg"), &grown).unwrap();
-    assert!(f.configure(Some("PTU"), on(50051, true)).is_err());
+    assert!(f.configure(Some("PTU"), on(2942, true)).is_err());
     let s = f.backend.telemetry_status().unwrap().settings;
     assert!(s.enabled && !s.triggers, "{s:?}");
     assert_eq!(f.cfg("PTU"), grown);
@@ -295,7 +395,7 @@ fn without_an_exe_or_a_cached_schema_the_stream_says_no_schema() {
         ErrorCode::Invalid,
         "off by default"
     );
-    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    f.configure(Some("PTU"), on(2942, false)).unwrap();
     let st = f.backend.telemetry_start(f.r("PTU"), s).unwrap();
     assert_eq!(
         serde_json::to_value(&st.link).unwrap()["state"],
@@ -366,7 +466,7 @@ fn a_cached_schema_streams_loopback_and_reports_the_game_not_running() {
 #[test]
 fn recordings_are_listed_replayed_deleted_and_counted_by_storage() {
     let f = fake();
-    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    f.configure(Some("PTU"), on(2942, false)).unwrap();
     // "Record sessions": its own switch, saved in config.toml, off by default.
     assert!(!f.backend.telemetry_status().unwrap().settings.record);
     let st = f
@@ -481,7 +581,7 @@ fn game_log_events_follow_the_channel_log_and_handles_stay_out_of_activity_and_d
         ),
     )
     .unwrap();
-    let mut s = on(50051, false);
+    let mut s = on(2942, false);
     s.gamelog = true;
     s.people = true;
     f.configure(Some("PTU"), s).unwrap();
@@ -590,7 +690,7 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     .unwrap();
     let dir = starorg_core::storage::telemetry_sessions_dir(&f.dirs);
     // Game.log events alone: the Events panel, but no history written and no backup read.
-    let mut s = on(50051, false);
+    let mut s = on(2942, false);
     s.gamelog = true;
     f.configure(Some("PTU"), s).unwrap();
     let (s0, rx0) = sink();
@@ -602,6 +702,11 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     assert!(v.items.is_empty() && v.backfill_pending == 0, "{v:?}");
     assert!(!dir.join("history.json").exists());
     f.backend.telemetry_stop().unwrap();
+    // Nor the long-term totals beside it (package D): they follow the same switch.
+    assert!(!dir.join("usage.json").exists());
+    let u = f.backend.telemetry_usage().unwrap();
+    assert_eq!(u.usage.launches, 0);
+    assert!(u.path.as_deref().is_some_and(|p| p.ends_with("usage.json")));
     // "Shard history", its own switch.
     s.sessions = true;
     f.configure(Some("PTU"), s).unwrap();
@@ -653,6 +758,16 @@ fn shard_stints_from_game_log_and_its_backups_go_to_the_history_file_once() {
     );
     assert!(area(&f).bytes < a.bytes);
     assert!(f.backend.telemetry_sessions().unwrap().items.is_empty());
+    // The same Clear empties the totals and writes when they count from.
+    let u = f.backend.telemetry_usage().unwrap();
+    assert!(
+        u.usage.ships.is_empty() && u.usage.since_ms.is_some(),
+        "{u:?}"
+    );
+    let text = std::fs::read_to_string(dir.join("usage.json")).unwrap();
+    for bad in ["203.0.113", "ptu_euw1a", "TestPilot"] {
+        assert!(!text.contains(bad), "{bad} in {text}");
+    }
     // And stays cleared: the reader starts again and folds the same Game.log from its start,
     // and the backup shows up again under another name (as the live log does once rotated).
     std::fs::copy(
@@ -732,7 +847,7 @@ fn mission_runs_from_game_log_and_its_backups_go_to_the_run_history_once_and_a_c
     .unwrap();
     let dir = starorg_core::storage::telemetry_missions_dir(&f.dirs);
     // Game.log events alone: no mission history written, no backup read for it.
-    let mut s = on(50051, false);
+    let mut s = on(2942, false);
     s.gamelog = true;
     f.configure(Some("PTU"), s).unwrap();
     let (s0, rx0) = sink();
@@ -749,9 +864,15 @@ fn mission_runs_from_game_log_and_its_backups_go_to_the_run_history_once_and_a_c
     f.backend.telemetry_start(f.r("PTU"), s1).unwrap();
     let end = std::time::Instant::now() + Duration::from_secs(10);
     let v = loop {
-        let m = f.backend.telemetry_missions().unwrap();
+        // The two views at one history revision: the history read before and after the
+        // missions view, and read again when the reader wrote in between.
         let h = f.backend.telemetry_mission_history().unwrap();
-        if h.items.len() >= 2 && m.as_ref().is_some_and(|m| m.backfill_pending == 0) {
+        let m = f.backend.telemetry_missions().unwrap();
+        let again = f.backend.telemetry_mission_history().unwrap().revision;
+        if again == h.revision
+            && h.items.len() >= 2
+            && m.as_ref().is_some_and(|m| m.backfill_pending == 0)
+        {
             assert_eq!(m.unwrap().history_rev, h.revision);
             break h;
         }
@@ -830,7 +951,7 @@ fn the_bridge_switch_and_port_are_saved_in_config_and_off_by_default() {
         .backend
         .telemetry_bridge_configure(TelemetryBridgeSettings {
             enabled: true,
-            port: 50051,
+            port: 2942,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Invalid, "Live telemetry's own port");
@@ -912,4 +1033,459 @@ fn bridge_key_presses_and_approvals_are_saved_in_config_and_noted() {
         .unwrap();
     let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
     assert!(!toml.contains("[bridge]"), "defaults are no key: {toml}");
+}
+
+/// `Dialogs` that always picks one file.
+struct PickOne(PathBuf);
+impl starorg_codex_app::contract::real::Dialogs for PickOne {
+    fn pick_folder(&self, _: &str) -> Option<PathBuf> {
+        None
+    }
+    fn pick_file(
+        &self,
+        _: &str,
+        _: starorg_codex_app::contract::real::FileFilter,
+    ) -> Option<PathBuf> {
+        Some(self.0.clone())
+    }
+    fn save_file(
+        &self,
+        _: &str,
+        _: &str,
+        _: starorg_codex_app::contract::real::FileFilter,
+    ) -> Option<PathBuf> {
+        None
+    }
+}
+
+/// Alert sounds (docs/plans/specs/alert-sounds.md): a picked file is checked and copied into the
+/// data folder, read back by id only, chosen in config.toml, and deleting it puts the choice
+/// back to the default. The sound is a tiny wav made in code; no audio file is in the repo.
+#[test]
+fn an_imported_sound_is_copied_read_by_id_and_deleting_it_restores_the_default() {
+    use starorg_core::telemetry::sound_library::synth_wav;
+    let t = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(t.path()).unwrap();
+    let src = base.join("Klaxon.wav");
+    std::fs::write(&src, synth_wav(250, 8000)).unwrap();
+    let dirs = AppDirs::under(&base.join("app"));
+    let slot = DialogSlot::default();
+    slot.set(PickOne(src.clone()));
+    let b = RealBackend::new(RealConfig {
+        ctx: Ctx::new(dirs.clone(), "0.0.0-test", "test"),
+        discovery: DiscoveryRequest {
+            game_dir: None,
+            prefix: None,
+        },
+        env: DiscoveryEnv::from_process(),
+        source: Arc::new(NoSource),
+        dialogs: slot,
+    });
+    assert!(b.telemetry_sounds().unwrap().files.is_empty());
+    let lib = b.telemetry_sound_import().unwrap();
+    let f = lib.files[0].clone();
+    assert_eq!(
+        (f.name.as_str(), f.format, f.duration_ms),
+        ("Klaxon", TelemetrySoundFormat::Wav, 250)
+    );
+    // A copy: the original can go.
+    std::fs::remove_file(&src).unwrap();
+    let copy = starorg_core::storage::telemetry_sounds_dir(&dirs).join(format!("{}.wav", f.id));
+    assert!(copy.is_file(), "{}", copy.display());
+    let d = b
+        .telemetry_sound_data(TelemetrySoundRef { id: f.id.clone() })
+        .unwrap();
+    assert_eq!(d.mime, "audio/wav");
+    for bad in ["../config", "Klaxon", "", "0000000000000000"] {
+        let e = b
+            .telemetry_sound_data(TelemetrySoundRef { id: bad.into() })
+            .unwrap_err();
+        assert!(
+            matches!(e.code, ErrorCode::NotFound | ErrorCode::Invalid),
+            "{bad}: {:?}",
+            e.code
+        );
+    }
+    // The same file again is refused, not copied twice.
+    std::fs::write(&src, synth_wav(250, 8000)).unwrap();
+    assert!(b.telemetry_sound_import().is_err());
+    // Renamed, then chosen for critical alerts.
+    let lib = b
+        .telemetry_sound_rename(TelemetrySoundRename {
+            id: f.id.clone(),
+            name: "  Horn  ".into(),
+        })
+        .unwrap();
+    assert_eq!(lib.files[0].name, "Horn");
+    let mut a = b.telemetry_alerts().unwrap().settings;
+    a.notifications = TelemetryNotifications::InAppSound;
+    a.sounds.critical = TelemetrySoundChoice::File { file: f.id.clone() };
+    let saved = b.telemetry_alerts_configure(a).unwrap().settings;
+    // The quick Mute writes that switch only, from what is saved (not a window's copy).
+    let m = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: true })
+        .unwrap()
+        .settings;
+    assert!(m.sounds.muted);
+    assert!(
+        std::fs::read_to_string(dirs.config_toml())
+            .unwrap()
+            .contains("muted")
+    );
+    let m = b
+        .telemetry_alerts_mute(TelemetryAlertsMute { muted: false })
+        .unwrap()
+        .settings;
+    assert_eq!(m, saved);
+    let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
+    assert!(
+        toml.contains(&format!("telemetry_sound_critical = \"file:{}\"", f.id)),
+        "{toml}"
+    );
+    assert!(
+        !toml.contains("telemetry_sound_warn"),
+        "defaults are no key: {toml}"
+    );
+    // Deleting it: gone from the folder, and critical back to its tone.
+    let lib = b
+        .telemetry_sound_delete(TelemetrySoundRef { id: f.id.clone() })
+        .unwrap();
+    assert!(lib.files.is_empty());
+    assert!(!copy.exists());
+    let s = b.telemetry_alerts().unwrap().settings.sounds;
+    assert_eq!(
+        s.critical,
+        TelemetrySoundChoice::Tone {
+            tone: "critical".into()
+        }
+    );
+    let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
+    assert!(!toml.contains("telemetry_sound_critical"), "{toml}");
+}
+
+/// The real backend's own side of the port choice (`config.toml`): "Keep" pins the Settings
+/// port for one log port, a configure with the same port keeps the pin, a new port typed in
+/// Settings drops it (a pinned wrong port is undone from Settings), and "Use" saves the log's
+/// port with no pin. No stream runs: nothing is dialled.
+#[test]
+fn the_port_pin_is_saved_in_config_and_a_new_settings_port_drops_it() {
+    let f = fake();
+    let toml = || std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    let keep = |log_port| {
+        f.backend
+            .telemetry_port_choice(TelemetryPortChoiceRequest {
+                choice: TelemetryPortChoice::KeepSettings,
+                log_port,
+            })
+            .unwrap()
+    };
+    f.configure(Some("PTU"), on(2950, false)).unwrap();
+    assert_eq!(f.backend.telemetry_port_kept_over(), None);
+    assert!(!toml().contains("telemetry_port_pinned"), "{}", toml());
+
+    let s = keep(43123);
+    assert_eq!((s.settings.port, s.port_kept_over), (2950, Some(43123)));
+    assert_eq!(f.backend.telemetry_port_kept_over(), Some(43123));
+    assert!(
+        toml().contains("telemetry_port_pinned = true")
+            && toml().contains("telemetry_port_dismissed = 43123")
+            && toml().contains("telemetry_port = 2950"),
+        "{}",
+        toml()
+    );
+    // The same port saved again (another switch changed): the pin stays.
+    let r = f
+        .configure(
+            Some("PTU"),
+            TelemetrySettings {
+                gamelog: true,
+                ..on(2950, false)
+            },
+        )
+        .unwrap();
+    assert_eq!(r.status.port_kept_over, Some(43123));
+    assert_eq!(f.backend.telemetry_port_kept_over(), Some(43123));
+    // A new port typed in Settings: a new choice, the pin goes.
+    let r = f.configure(Some("PTU"), on(2960, false)).unwrap();
+    assert_eq!(
+        (r.status.settings.port, r.status.port_kept_over),
+        (2960, None)
+    );
+    assert_eq!(f.backend.telemetry_port_kept_over(), None);
+    assert!(!toml().contains("telemetry_port_pinned"), "{}", toml());
+
+    // "Use 43123": saved to Settings, no pin.
+    keep(43123);
+    let s = f
+        .backend
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::UseLog,
+            log_port: 43123,
+        })
+        .unwrap();
+    assert_eq!((s.settings.port, s.port_kept_over), (43123, None));
+    assert!(
+        toml().contains("telemetry_port = 43123") && !toml().contains("telemetry_port_pinned"),
+        "{}",
+        toml()
+    );
+    // Nothing of the user's own to keep (the app's earlier default): refused, nothing saved.
+    f.configure(Some("PTU"), on(50051, false)).unwrap();
+    let e = f
+        .backend
+        .telemetry_port_choice(TelemetryPortChoiceRequest {
+            choice: TelemetryPortChoice::KeepSettings,
+            log_port: 43123,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+    assert_eq!(f.backend.telemetry_port_kept_over(), None);
+}
+
+/// A token store whose delete can be refused (a locked keyring item), in memory: never the
+/// real keyring of the PC running the tests.
+#[derive(Default)]
+struct Refusing {
+    inner: starorg_codex_app::tokens::MemoryStore,
+    refuse: std::sync::atomic::AtomicBool,
+}
+
+impl starorg_codex_app::tokens::TokenStore for Refusing {
+    fn get(
+        &self,
+        slot: starorg_codex_app::tokens::Slot,
+    ) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(
+        &self,
+        slot: starorg_codex_app::tokens::Slot,
+        token: &str,
+    ) -> Result<TokenStoreKind, String> {
+        self.inner.set(slot, token)
+    }
+    fn delete(
+        &self,
+        slot: starorg_codex_app::tokens::Slot,
+    ) -> Result<(), starorg_codex_app::tokens::DeleteError> {
+        if self.refuse.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(starorg_codex_app::tokens::DeleteError::new(
+                starorg_codex_app::tokens::KeptIn::Keyring,
+                "keyring: the item is locked (synthetic)",
+            ));
+        }
+        self.inner.delete(slot)
+    }
+}
+
+/// "Remember passphrase on this PC" on the real backend: the switch and where the passphrases
+/// are go to `app.json` (no key while off or empty), never a value; a Forget the store refuses
+/// keeps Forget offered (`saved`) and says the passphrase comes back while the switch is on.
+#[test]
+fn remember_passphrase_is_saved_in_app_json_without_a_value_and_a_refused_forget_can_be_retried() {
+    use starorg_codex_app::contract::real::StarOrgDeps;
+    use starorg_codex_app::tokens::TokenStore;
+    let Fake {
+        _t,
+        lib,
+        dirs,
+        backend,
+    } = fake();
+    let store = Arc::new(Refusing::default());
+    let backend = backend.with_starorg(StarOrgDeps {
+        tokens: store.clone(),
+        ..StarOrgDeps::local(
+            "http://127.0.0.1:9",
+            Arc::new(|_: &str| Err("no browser in these tests".to_string())),
+        )
+    });
+    let f = Fake {
+        _t,
+        lib,
+        dirs,
+        backend,
+    };
+    let app_json = || std::fs::read_to_string(f.dirs.config.join("app.json")).unwrap_or_default();
+    const SECRET: &str = "synthetic-remembered-secret";
+    let memory = || f.backend.telemetry_status().unwrap().passphrase_memory;
+    assert_eq!(memory(), TelemetryPassphraseMemory::default());
+
+    let s = f
+        .backend
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: true })
+        .unwrap();
+    assert!(s.passphrase_memory.remember && !s.passphrase_memory.saved);
+    let key = |k: &str| -> Option<serde_json::Value> {
+        serde_json::from_str::<serde_json::Value>(&app_json())
+            .ok()
+            .and_then(|v| v.get(k).cloned())
+    };
+    assert_eq!(
+        key("telemetry_remember_passphrase"),
+        Some(serde_json::json!(true))
+    );
+    assert_eq!(key("telemetry_passphrase"), None);
+
+    // A passphrase remembered earlier (the store holds it; app.json only says where).
+    starorg_codex_app::telemetry_dial::remember::save(
+        &*store,
+        "inst/PTU",
+        &starorg_telemetry::client::Passphrase::new(SECRET).unwrap(),
+    )
+    .unwrap();
+    f.backend
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: true })
+        .unwrap();
+
+    // The store refuses the delete: an error saying it comes back while the switch is on, and
+    // Forget stays offered.
+    store
+        .refuse
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let e = f.backend.telemetry_passphrase_forget().unwrap_err();
+    assert!(
+        e.message.contains("the keyring") && e.message.contains("read from there again"),
+        "{}",
+        e.message
+    );
+    let m = memory();
+    assert!(m.remember);
+    assert!(m.saved);
+    assert_eq!(m.store, Some(TokenStoreKind::Keyring));
+    assert_eq!(
+        key("telemetry_passphrase"),
+        Some(serde_json::json!("keyring"))
+    );
+    // Retried once the store lets it go: gone, and no key left in app.json.
+    store
+        .refuse
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    f.backend.telemetry_passphrase_forget().unwrap();
+    let m = memory();
+    assert!(m.remember);
+    assert!(!m.saved);
+    assert!(m.store.is_none());
+    assert!(
+        store
+            .get(starorg_codex_app::tokens::Slot::TelemetryPassphrase)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(key("telemetry_passphrase"), None);
+
+    // Off: stored as no key.
+    f.backend
+        .telemetry_passphrase_remember(TelemetryPassphraseRememberRequest { on: false })
+        .unwrap();
+    assert_eq!(memory(), TelemetryPassphraseMemory::default());
+    assert_eq!(key("telemetry_remember_passphrase"), None);
+    // Never a value in app.json, config.toml or Activity.
+    let toml = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    let log = f.backend.activity(500).unwrap();
+    assert!(!app_json().contains(SECRET) && !toml.contains(SECRET));
+    assert!(log.iter().all(|l| !l.message.contains(SECRET)));
+}
+
+/// The Live page's stream of a channel whose telemetry line the app does not read as set goes
+/// on for the stream overlay when the page closes (it was stopped before: the overlay's wish
+/// was only ever "the channel with the line", so the page's stream did not match it), and no
+/// stream starts for a channel that was never set up. The overlay holds it only while an OBS
+/// page is connected. Real backend, with the overlay built in.
+#[cfg(feature = "overlay")]
+#[test]
+fn the_overlay_keeps_the_pages_stream_when_the_screen_lets_go() {
+    use starorg_codex_app::contract::overlay::{
+        OverlayBackend, OverlayConfigureRequest, OverlayState,
+    };
+    let f = fake_with(&[PTU_5_0]);
+    // A closed port on 127.0.0.1: nothing listens there (no game is dialled).
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    f.configure(Some("PTU"), on(port, false)).unwrap();
+    let dir = starorg_core::storage::telemetry_dir(&f.dirs);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(format!("sc-alpha-5.0.0-ptu-{PTU_CHANGE}.fds")),
+        starorg_telemetry::mock::schema().to_set_bytes(),
+    )
+    .unwrap();
+    // The telemetry line taken out of USER.cfg by hand: no channel is set up.
+    std::fs::write(f.lib.join("PTU").join("USER.cfg"), CFG).unwrap();
+    // The overlay on a free port of our own (never the default one a running app may hold).
+    let overlay_port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let s = f
+        .backend
+        .overlay_configure(OverlayConfigureRequest {
+            enabled: true,
+            port: overlay_port,
+        })
+        .unwrap();
+    assert_eq!(s.state, OverlayState::Listening, "{s:?}");
+    let host = f.backend.telemetry_host();
+    // Nothing starts for the overlay alone, and its card says why.
+    assert!(
+        host.target().is_none(),
+        "never a channel that is not set up"
+    );
+    assert!(f.backend.overlay_status().unwrap().no_channel);
+    // An OBS page of the overlay: its event stream open (the head read).
+    let mut page = std::net::TcpStream::connect(("127.0.0.1", overlay_port)).unwrap();
+    page.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    {
+        use std::io::{Read, Write};
+        write!(
+            page,
+            "GET /o/ship-bar/events HTTP/1.1\r\nHost: 127.0.0.1:{overlay_port}\r\n\r\n"
+        )
+        .unwrap();
+        let mut buf = [0u8; 256];
+        assert!(page.read(&mut buf).unwrap() > 0);
+    }
+    let t0 = std::time::Instant::now();
+    while f.backend.overlay_status().unwrap().streams == 0 {
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(5),
+            "the page is counted"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // The sync the page's hold runs, here and now: what it does is done before looking.
+    f.backend.telemetry_bridge_sync().unwrap();
+    assert!(
+        host.target().is_none(),
+        "still none for a channel not set up"
+    );
+    // The Live page streams PTU anyway, then closes: the stream goes on for the overlay's page.
+    let (s, _rx) = sink();
+    let st = f.backend.telemetry_start(f.r("PTU"), s).unwrap();
+    assert_eq!(st.streaming, Some(f.r("PTU")));
+    let st = f.backend.telemetry_stop().unwrap();
+    assert!(st.streaming.is_none(), "no screen any more");
+    assert_eq!(host.target(), Some(f.r("PTU")), "kept for the overlay");
+    assert!(!host.attached());
+    assert!(!f.backend.overlay_status().unwrap().no_channel);
+    let activity = f.backend.activity(500).unwrap();
+    assert!(
+        activity
+            .iter()
+            .all(|e| e.message != "Live telemetry: stopped"),
+        "{activity:?}"
+    );
+    // The overlay off: the stream run for it alone stops.
+    f.backend
+        .overlay_configure(OverlayConfigureRequest {
+            enabled: false,
+            port: overlay_port,
+        })
+        .unwrap();
+    assert!(host.target().is_none());
+    drop(page);
 }
