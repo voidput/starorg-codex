@@ -247,11 +247,24 @@ export interface ButtonView {
   note: string | null;
 }
 
+/** State words shown in other words on a button ("Guns · NOT GUNS" reads "Guns · OFF"). */
+const SHOWN_STATE: Readonly<Record<string, string>> = { 'NOT GUNS': 'OFF' };
+
+/** Why an unverified switch shows no state: its button's title and description, never a mark. */
+export const UNREPORTED = 'The game does not report this state.';
+
 export function buttonView(i: ButtonInput): ButtonView {
   const chip = controlChip(i.control, i.group, i.parked);
   const name = i.control ? (CONTROL_GROUP_LABEL[i.control.group] ?? humanName(i.control.group)) : humanName(i.action);
-  const state0 = i.control ? (i.parked ? 'N/A' : i.control.text) : null;
-  const predicted = !!i.pending?.predicted;
+  // A state word only where the game confirms it (a verified group), or says the control is not
+  // there now (N/A, NO SHIP): an unverified switch shows its name alone, never a guessed word.
+  const confirmed = !!i.control && (i.control.verified || !i.control.available);
+  const state0 = i.control ? (i.parked ? 'N/A' : confirmed ? (SHOWN_STATE[i.control.text] ?? i.control.text) : null) : null;
+  /** The state is not shown (an unverified switch): nothing of it is claimed, not its lit edge,
+   *  its tone or "on now"; the button reads as the action's own words, so the on, off and
+   *  toggle buttons of one group stay told apart. */
+  const hidden = !!i.control && !confirmed && !i.parked;
+  const predicted = !!i.pending?.predicted && confirmed;
   const state = predicted ? i.pending!.predicted : state0;
   const pcOnly = i.kind === 'remote' && (!!i.pcOnly || i.dangerous);
   const notReady = readyWord(i.ready, i.kind);
@@ -264,11 +277,11 @@ export function buttonView(i: ButtonInput): ButtonView {
   return {
     name,
     state,
-    label: state ? `${name} · ${state}` : name,
-    variant,
-    tone: chip?.tone ?? 'muted',
+    label: state ? `${name} · ${state}` : hidden ? humanName(i.action) : name,
+    variant: hidden ? null : variant,
+    tone: hidden ? 'muted' : (chip?.tone ?? 'muted'),
     unverified: !!chip?.unverified,
-    lit: !!i.control?.lit && !i.parked,
+    lit: confirmed && !!i.control?.lit && !i.parked,
     pending: !!i.pending,
     phase: i.pending ? (i.pending.okAt === null ? 'sending' : 'waiting') : null,
     predicted,
@@ -276,7 +289,7 @@ export function buttonView(i: ButtonInput): ButtonView {
     dangerous: i.dangerous,
     disabled,
     inert,
-    note: chip?.note ?? null,
+    note: [chip?.unverified && i.control?.available ? UNREPORTED : null, chip?.note ?? null].filter(Boolean).join(' ') || null,
   };
 }
 

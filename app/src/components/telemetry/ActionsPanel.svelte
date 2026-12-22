@@ -10,7 +10,7 @@
    * ("Gear · DOWN"), resolved in Rust from the latest frame and sc-telemetry's action-state map
    * (`telemetry_control_states`, asked about once a second while a button is on screen, never
    * with each frame). The text is always there; the colour marks a state the pilot does not want
-   * (caution), not on/off. "?" marks a group whose field was never seen changing in game; an
+   * (caution), not on/off. A group whose field was never seen changing in game shows no state; an
    * unknown state reads N/A, neutral. A mode game data says the ship lacks reads e.g. NO MINING
    * and stays pressable. A press goes pending at once and shows its answer for 1.5 s; FAILED on a
    * group with a known issue reads UNSUPPORTED and that group stays N/A for this ship class until
@@ -99,7 +99,7 @@
     {#if controls.loadError}<p class="text-warning text-[12px]">The game did not answer: {controls.loadError}</p>{:else if list?.error}<p class="text-warning text-[12px]">The game did not answer: {list.error}</p>{/if}
     {#if states && count > 0}
       <p id="tele-actions-legend" class="text-muted-foreground text-[12px]">
-        States come from the game's live data. Amber marks a state you usually do not want; "?" marks one not yet seen changing in game (inferred from the action's name).{states.stale ? ' No recent frame: states read NO DATA.' : ''}{states.caps_known ? '' : ' No game data for this ship yet, so modes it lacks are not labelled.'}
+        States come from the game's live data. Amber marks a state you usually do not want; a state the game does not report is not shown (the button's tooltip says so).{states.stale ? ' No recent frame: states read NO DATA.' : ''}{states.caps_known ? '' : ' No game data for this ship yet, so modes it lacks are not labelled.'}
       </p>
     {/if}
     {#if count === 0}

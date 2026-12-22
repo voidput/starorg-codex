@@ -5,9 +5,11 @@
    * Everything it shows comes from the window's controls store (lib/stores/controls.svelte.ts,
    * `view`): no state of its own.
    *
-   * - Text: "Group · STATE" ("Gear · DOWN"), "?" after an unverified state; a stateless action
-   *   its name. Never a custom label or icon. The action's own name under it when the label
-   *   alone does not say what a press does ("Lights on").
+   * - Text: "Group · STATE" ("Gear · DOWN") where the game confirms the state; an unverified one
+   *   the action's own words ("Open doors": why in its title and description, never a mark, and
+   *   no lit edge, tone or "on now" from a guessed state); a stateless action its name. Never a
+   *   custom label. Where the label alone does not say what a press does, the action is the bold
+   *   line and the state the small one ("Lights off", "now ON").
    * - Tones as the Actions tab's chips, never colour alone: caution, warn and crit carry the
    *   warning icon, lit a heavier border and "on" for screen readers (`aria-pressed` in a row),
    *   N/A a dashed border. Dangerous: red outline and "Asks first" on the PC.
@@ -18,11 +20,13 @@
    * - Inert while it cannot be pressed: `aria-disabled` (focus stays), a dashed border, the reason
    *   as readable text on the button (game actions off, game not running, on the PC only, not
    *   available now; the Actions tab says the window's readiness once, in its card).
+   * - The raw game name is the tooltip; the shown name is always words (`humanName`, or `text`).
    * - A held key's repeats are dropped (`isKeyRepeat`): one tap is one press. Holding (a hold's
    *   length, arming a dangerous action) is the cockpit's own buttons' (CockpitButton.svelte,
    *   stage 1.5) and the Actions tab's Hold button; here a dangerous action always asks first.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import type { Component } from 'svelte';
   import type { TelemetryControlTone } from '@/lib/contract/telemetry';
   import { CONTROL_GROUP_LABEL, humanName } from '@/lib/telemetry';
   import { SET_WORD_OF, setGroupOf, type ButtonCell } from '@/lib/cockpit/controlSets';
@@ -35,15 +39,24 @@
     size = 'pad',
     showName = false,
     hold = null,
+    text: own = null,
+    icon = null,
     class: klass = '',
   }: {
     cell: ButtonCell;
-    /** `pad`: the Actions page (big touch buttons); `bar`: the quick bar; `tab`: the main window's Actions tab. */
-    size?: 'pad' | 'bar' | 'tab';
+    /** `pad`: the Actions page (big touch buttons); `bar`: the quick bar; `tab`: the main window's
+     *  Actions tab; `lens`: the on-foot block (the cockpit's lens look: name with its icon at the
+     *  top left, the answer under it). */
+    size?: 'pad' | 'bar' | 'tab' | 'lens';
     /** Always show the action's own name (the Actions tab lists every variant of a group). */
     showName?: boolean;
     /** The Actions tab's hold length for its Hold button (holdable actions only); null: no Hold. */
     hold?: number | null;
+    /** A stateless action's shorter name where its group says the rest (an emote without
+     *  "Emote:"); the full name stays the tooltip. A state ("Gear · DOWN") always wins. */
+    text?: string | null;
+    /** An icon before the name (the on-foot block). */
+    icon?: Component<{ class?: string; 'aria-hidden'?: 'true' | boolean }> | null;
     class?: string;
   } = $props();
 
@@ -59,8 +72,9 @@
   };
 
   const sizeClass = {
-    pad: 'min-h-16 px-3 py-2 text-[16px]',
-    bar: 'min-h-11 px-3 py-1 text-[14px] whitespace-nowrap',
+    pad: 'min-h-14 px-2.5 py-1.5 text-[14px]',
+    lens: 'min-h-11 justify-items-start rounded-md px-2.5 py-1 text-left text-[14px]',
+    bar: 'min-h-11 flex-auto px-3 py-1 text-[14px] whitespace-nowrap',
     tab: 'min-h-9 px-2.5 py-1 text-[13px]',
   } as const;
 
@@ -69,6 +83,9 @@
     if (isKeyRepeat(e)) e.preventDefault();
   }
 
+  /** A long touch opens no menu (and selects nothing) on a button. */
+  const noMenu = (e: Event) => e.preventDefault();
+
   function press(action: string, e: MouseEvent, holdMs: number | null = null) {
     if (e.currentTarget instanceof HTMLElement) controls.opener = e.currentTarget;
     const v = controls.view(action);
@@ -76,7 +93,8 @@
     controls.tap(action, holdMs);
   }
 
-  /** The action's own name above the label, when it says more than the label does. */
+  /** The action's own name, when it says more than the label does: then it is the bold line
+   *  and the state the small one under it ("Lights off", "now ON"). */
   function nameLine(action: string, v: ButtonView): string | null {
     if (!v.state) return null;
     // A set action alone names its target ("Set SCM"), also where every name shows.
@@ -91,7 +109,8 @@
   function sub(v: ButtonView): { text: string; cls: string } | null {
     if (v.word) return { text: v.word.text, cls: v.word.ok ? 'text-success' : 'text-warning' };
     if (v.disabled && !(size === 'tab' && v.inert === 'ready')) return { text: v.disabled, cls: 'text-foreground/85' };
-    if (v.dangerous && controls.kind === 'local') return { text: 'Asks first', cls: 'text-destructive' };
+    // On the pad the cell holds two lines: "Asks first" is the corner mark there (see `face`).
+    if (v.dangerous && controls.kind === 'local' && size !== 'pad') return { text: 'Asks first', cls: 'text-destructive' };
     if (v.phase === 'sending') return { text: 'Sending…', cls: 'text-foreground/85' };
     if (v.phase === 'waiting') return { text: 'Waiting…', cls: 'text-foreground/85' };
     return null;
@@ -100,15 +119,18 @@
   const subSize = $derived(size === 'pad' ? 'text-[max(13px,0.8em)]' : 'text-[max(12px,0.8em)]');
 </script>
 
-{#snippet face(v: ButtonView, text: string, name: string | null)}
-  {#if name}<span class={cn('text-muted-foreground text-[0.8em] leading-tight font-normal [overflow-wrap:anywhere]', v.disabled && 'opacity-70')}>{name}</span>{/if}
-  <span class={cn('inline-flex items-center gap-1 leading-tight [overflow-wrap:anywhere]', v.pending && v.predicted && 'italic', v.disabled && 'opacity-60')}>
-    {#if warnTone(v.tone)}<TriangleAlert class="size-[1em] shrink-0" aria-hidden="true" />{/if}
+{#snippet face(v: ButtonView, text: string, now: string | null, Icon: Component<{ class?: string; 'aria-hidden'?: 'true' | boolean }> | null = null)}
+  <span class={cn('ab-text inline-flex items-center gap-1 leading-tight [overflow-wrap:anywhere]', !now && v.pending && v.predicted && 'italic', v.disabled && 'opacity-60')}>
+    {#if warnTone(v.tone)}<TriangleAlert class="size-[1em] shrink-0" aria-hidden="true" />{:else if Icon}<Icon class="text-muted-foreground size-[1.1em] shrink-0" aria-hidden="true" />{/if}
     <span>{text}</span>
-    {#if v.unverified && v.state}<span class="text-muted-foreground" data-unverified aria-label="(not verified in game)">?</span>{/if}
     {#if v.lit}<span class="sr-only">(on now)</span>{/if}
   </span>
+  <!-- A variant ("Lights off"): the action is the bold line, the group's state the small one. -->
+  {#if now}<span class={cn('text-muted-foreground text-[max(12px,0.8em)] leading-tight font-normal', v.pending && v.predicted && 'italic', v.disabled && 'opacity-70')}>now {now}</span>{/if}
   <!-- No live region here: the window's one status line speaks the answer (ActionsPad, ActionsPanel, QuickBar). -->
+  {#if size === 'pad' && v.dangerous && controls.kind === 'local' && !v.word && !v.disabled}
+    <span class="text-destructive absolute top-[3px] right-[5px] inline-flex" title="Asks first"><TriangleAlert class="size-3" aria-hidden="true" /><span class="sr-only">Asks first</span></span>
+  {/if}
   {#if sub(v)}
     {@const s = sub(v)!}
     <span class={cn('mono leading-tight font-semibold', subSize, s.cls)} data-sub>{s.text}</span>
@@ -118,7 +140,8 @@
 {#if cell.kind === 'one'}
   {@const v = controls.view(cell.action)}
   {@const holdable = hold !== null && !!controls.list?.holdable?.includes(cell.action)}
-  <span class={cn('relative inline-flex min-w-0 items-stretch gap-1', klass)}>
+  {@const n = nameLine(cell.action, v)}
+  <span class={cn('relative inline-flex min-w-0 items-stretch gap-1', size === 'bar' && 'shrink-0', klass)}>
     <button
       type="button"
       data-action-btn
@@ -130,14 +153,16 @@
         v.pending && 'border-primary ring-primary/50 border-2 ring-2 ring-inset',
         v.disabled && 'border-dashed',
       )}
-      title={v.note ?? undefined}
+      title={v.note ? `${v.note} (${cell.action})` : cell.action}
       aria-disabled={v.disabled || v.pending ? 'true' : undefined}
       aria-busy={v.pending || undefined}
       aria-describedby={v.note ? `${uid}-note` : undefined}
+      data-action={cell.action}
       onkeydown={noRepeat}
+      oncontextmenu={noMenu}
       onclick={(e) => press(cell.action, e)}
     >
-      {@render face(v, v.label, nameLine(cell.action, v))}
+      {@render face(v, n ?? (own && !v.state ? own : v.label), n ? v.state : null, icon)}
     </button>
     {#if holdable}
       <button
@@ -156,9 +181,9 @@
   {@const groupName = CONTROL_GROUP_LABEL[cell.group] ?? humanName(cell.group)}
   <div class={cn('ab-row relative grid min-w-0 gap-1', klass)} role="group" aria-label={first.state ? `${groupName} · ${first.state}` : groupName}>
     {#if size !== 'bar'}
-      <span class="text-muted-foreground text-[12px] leading-tight">{groupName}{first.state ? ` · ${first.state}` : ''}{#if first.unverified && first.state}<span data-unverified aria-label="(not verified in game)"> ?</span>{/if}</span>
+      <span class="ab-caption text-muted-foreground text-[12px] leading-tight">{groupName}{first.state ? ` · ${first.state}` : ''}</span>
     {/if}
-    <span class="flex min-w-0 items-stretch gap-1">
+    <span class="ab-segs flex min-w-0 items-stretch gap-1">
       {#each cell.actions as a (a)}
         {@const v = controls.view(a)}
         <button
@@ -172,11 +197,13 @@
             v.pending && 'border-primary ring-primary/50 border-2 ring-2 ring-inset',
             v.disabled && 'border-dashed',
           )}
-          aria-pressed={v.lit}
+          aria-pressed={v.unverified && v.state === null ? undefined : v.lit}
           aria-disabled={v.disabled || v.pending ? 'true' : undefined}
           aria-busy={v.pending || undefined}
-          title={v.note ?? undefined}
+          title={v.note ? `${v.note} (${a})` : a}
+          data-action={a}
           onkeydown={noRepeat}
+          oncontextmenu={noMenu}
           onclick={(e) => press(a, e)}
         >
           <!-- aria-pressed says "on" here: no "(on now)" as well. -->
@@ -188,6 +215,14 @@
 {/if}
 
 <style>
+  /* A tap that does not move always presses; a drag scrolls the page (never sideways out of it:
+     the display's pages strip takes a sideways swipe). */
+  :global(.ab-btn) {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
   @media (prefers-reduced-motion: reduce) {
     .ab-btn {
       transition: none;

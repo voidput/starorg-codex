@@ -9,7 +9,7 @@
  *   toggle when that set action is not listed by the game now or the state is unknown. So
  *   switching power or thrusters on is a plain tap (`v_power_set_on` is not dangerous); only the
  *   off and toggle actions arm. Unverified groups (PWR, PROX, RADR, QDRV) choose the same way,
- *   but never claim a state: their badge reads "?", never ON or OFF.
+ *   but never claim a state: their badge shows no state word (the mark alone), never ON or OFF.
  * - Shields and G-safe: a tap switches on, a 600 ms hold switches off (`tap_on_hold_off`), so a
  *   hand brushing the shield gauge never drops the shields. While on, a tap sends nothing.
  * - The press: `arm` for a dangerous action (hold 1 s, release to send, confirmed), `holdable`
@@ -131,7 +131,7 @@ export interface CockpitChoice {
   /** `aria-pressed`: verified two-state switches only. */
   pressed: boolean | null;
   /** The badge CockpitButton draws: a one-shot action's word (PING; QDRV none: its triangle says it arms), else the state
-   *  word (ON, OFF: verified only), "?" (a state never seen changing in game), "–" (not reported). */
+   *  word (ON, OFF: verified only), none (a state the game does not confirm), "–" (not reported). */
   badge: string;
   unverified: boolean;
   /** Landing gear on its way (DEPLOYING, RETRACTING): shown as busy. */
@@ -173,7 +173,8 @@ export function cockpitChoice(control: CockpitControl, i: CockpitInput): Cockpit
     pcOnly: isPcOnly(tap),
     claim,
     pressed: claim === null ? null : claim === 'on',
-    badge: spec.fixed ? (spec.word ?? '') : !c || !c.available ? '–' : !verified ? '?' : claim === 'on' ? 'ON' : claim === 'off' ? 'OFF' : '–',
+    // No state word where the game does not confirm it (an unverified group): the mark alone.
+    badge: spec.fixed ? (spec.word ?? '') : !c || !c.available ? '–' : !verified ? '' : claim === 'on' ? 'ON' : claim === 'off' ? 'OFF' : '–',
     unverified: !verified,
     moving: spec.group === 'gear' && !!c?.available && (c.text === 'DEPLOYING' || c.text === 'RETRACTING'),
     state: c,

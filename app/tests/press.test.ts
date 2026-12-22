@@ -176,7 +176,7 @@ test('the button: Group · STATE, the prediction while pending, "?" unverified, 
   assert.equal(v.label, 'Gear · UP');
   assert.ok(v.pending && !v.predicted);
   // Stateless: its name. Unverified: marked.
-  assert.equal(buttonView({ ...base, action: 'v_flightready', control: undefined, pending: undefined }).label, 'Flightready');
+  assert.equal(buttonView({ ...base, action: 'v_flightready', control: undefined, pending: undefined }).label, 'Flight ready');
   assert.equal(buttonView({ ...base, action: 'v_vtol_toggle', control: ctl('v_vtol_toggle', 'vtol', 'OFF', { on: false, verified: false }), pending: undefined }).unverified, true);
   // The action's own name when the label alone does not say what a press does.
   assert.equal(buttonView({ ...base, action: 'v_lights_on', control: ctl('v_lights_on', 'lights', 'ON', { on: true, lit: true }), pending: undefined }).variant, 'Lights on');
@@ -263,7 +263,8 @@ test('the store decides by pure rules: unlisted ignored, dangerous asks on the P
   const btns = ab.match(/<button[\s\S]*?>/g) ?? [];
   assert.ok(btns.length >= 3);
   for (const b of btns) assert.match(b, /onkeydown=\{noRepeat\}/, b.slice(0, 80));
-  assert.match(ab, /data-unverified aria-label="\(not verified in game\)">\?/);
+  // No "?" mark: an unverified state is not shown; why is the button's title and description.
+  assert.doesNotMatch(ab, /data-unverified|>\?</);
   assert.doesNotMatch(ab, /aria-live/, 'no live region per button: the window status line speaks');
 });
 
@@ -340,4 +341,32 @@ test('the cockpit: arm sends confirmed on the PC only, a hold only for holdable 
   assert.match(src('../src/lib/stores/controls.svelte.ts'), /const a = sendArgs\(t\.kind, confirmed, hold\);\s*const r: PadPress = await t\.press\(action, a\.confirmed, a\.holdMs\);/);
   // A device's list never carries holdables, so its presses never hold either.
   assert.match(src('../src/lib/actionsPad.ts'), /return l \? \{ actions: l\.actions, pc_only: l\.pc_only, confirm: \[\] \} : null;/);
+});
+
+test('an unverified switch shows its name only, never a guessed state word; why is its note', async () => {
+  const { buttonView, UNREPORTED } = await import('../src/lib/cockpit/press.ts');
+  const control = { action_name: 'v_toggle_all_doors', group: 'doors', text: 'CLOSED', on: false, lit: false, caution: false, available: true, reason: null, verified: false, tone: 'muted' as const };
+  const v = buttonView({ action: 'v_toggle_all_doors', control, group: undefined, parked: false, kind: 'local', ready: 'ready', listed: true, dangerous: false, pcOnly: false, pending: undefined, word: undefined } as never);
+  assert.equal(v.state, null);
+  // The action's own words, so open, close and toggle are told apart.
+  assert.equal(v.label, 'Doors open / close');
+  assert.ok(!/CLOSED|\?/.test(v.label));
+  assert.ok(v.note?.includes(UNREPORTED));
+  // A guessed state that reads on (or caution): no lit edge, no tone, no "(on now)".
+  for (const extra of [{ text: 'OPEN', on: true, lit: true, tone: 'lit' as const }, { text: 'OPEN', on: true, lit: false, caution: true, tone: 'caution' as const }]) {
+    const u = buttonView({ action: 'v_open_all_doors', control: { ...control, ...extra, action_name: 'v_open_all_doors' }, kind: 'local', ready: 'ready', listed: true, dangerous: false } as never);
+    assert.equal(u.lit, false);
+    assert.equal(u.tone, 'muted');
+    assert.equal(u.label, 'Open doors');
+    assert.equal(u.variant, null);
+  }
+  // Parked (FAILED here): N/A in its own tone, as before.
+  assert.equal(buttonView({ action: 'v_toggle_all_doors', control, parked: true, kind: 'local', ready: 'ready', listed: true, dangerous: false } as never).tone, 'na');
+  // The segmented row claims no pressed state for an unverified group, and "(on now)" only follows a lit view.
+  const ab = readFileSync(new URL('../src/components/telemetry/controls/ActionButton.svelte', import.meta.url), 'utf8');
+  assert.match(ab, /aria-pressed=\{v\.unverified && v\.state === null \? undefined : v\.lit\}/);
+  assert.match(ab, /\{#if v\.lit\}<span class="sr-only">\(on now\)<\/span>\{\/if\}/);
+  // Verified: the word shows. Not there (NO SHIP): said, verified or not.
+  assert.equal(buttonView({ action: 'v_toggle_all_doors', control: { ...control, verified: true }, kind: 'local', ready: 'ready', listed: true, dangerous: false } as never).label, 'Doors · CLOSED');
+  assert.equal(buttonView({ action: 'v_toggle_all_doors', control: { ...control, available: false, text: 'NO SHIP' }, kind: 'local', ready: 'ready', listed: true, dangerous: false } as never).label, 'Doors · NO SHIP');
 });

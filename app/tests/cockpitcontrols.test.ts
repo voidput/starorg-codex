@@ -130,14 +130,14 @@ test('Shields and G-safe: tap on, 600 ms hold off; while on a tap sends nothing'
   }
 });
 
-test('unverified groups never claim a state: "?" and no aria-pressed, whatever the frame says', () => {
+test('unverified groups never claim a state: no state word, no "?", no aria-pressed, whatever the frame says', () => {
   for (const c of ['prox', 'power', 'radar', 'qdrive'] as const) {
     for (const on of [true, false, null]) {
       const ch = cockpitChoice(c, input(c, { on, verified: true }));
       assert.equal(ch.claim, null, `${c} ${on}`);
       assert.equal(ch.pressed, null);
-      // Two-state switches read "?"; one-shot actions name what they do, never a state.
-      assert.equal(ch.badge, c === 'radar' ? 'PING' : c === 'qdrive' ? '' : '?', c);
+      // Two-state switches show no word (their mark alone); one-shot actions name what they do, never a state.
+      assert.equal(ch.badge, c === 'radar' ? 'PING' : '', c);
       assert.ok(!/^(ON|OFF)$/.test(ch.badge), c);
       assert.equal(ch.unverified, true);
     }
@@ -145,7 +145,7 @@ test('unverified groups never claim a state: "?" and no aria-pressed, whatever t
   // A verified group the frame calls unverified claims nothing either.
   const v = cockpitChoice('shields', input('shields', { on: true, verified: false }));
   assert.equal(v.claim, null);
-  assert.equal(v.badge, '?');
+  assert.equal(v.badge, '');
   // Verified: the state word and aria-pressed; not reported: "–".
   const s = cockpitChoice('shields', input('shields', { on: true }));
   assert.equal(s.claim, 'on');
