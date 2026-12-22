@@ -1383,7 +1383,8 @@ fn remember_passphrase_is_saved_in_app_json_without_a_value_and_a_refused_forget
 /// The Live page's stream of a channel whose telemetry line the app does not read as set goes
 /// on for the stream overlay when the page closes (it was stopped before: the overlay's wish
 /// was only ever "the channel with the line", so the page's stream did not match it), and no
-/// stream starts for a channel that was never set up. Real backend, with the overlay built in.
+/// stream starts for a channel that was never set up. The overlay holds it only while an OBS
+/// page is connected. Real backend, with the overlay built in.
 #[cfg(feature = "overlay")]
 #[test]
 fn the_overlay_keeps_the_pages_stream_when_the_screen_lets_go() {
@@ -1428,7 +1429,33 @@ fn the_overlay_keeps_the_pages_stream_when_the_screen_lets_go() {
         "never a channel that is not set up"
     );
     assert!(f.backend.overlay_status().unwrap().no_channel);
-    // The Live page streams PTU anyway, then closes: the stream goes on for the overlay.
+    // An OBS page of the overlay: its event stream open (the head read).
+    let mut page = std::net::TcpStream::connect(("127.0.0.1", overlay_port)).unwrap();
+    page.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    {
+        use std::io::{Read, Write};
+        write!(
+            page,
+            "GET /o/ship-bar/events HTTP/1.1\r\nHost: 127.0.0.1:{overlay_port}\r\n\r\n"
+        )
+        .unwrap();
+        let mut buf = [0u8; 256];
+        assert!(page.read(&mut buf).unwrap() > 0);
+    }
+    let t0 = std::time::Instant::now();
+    while f.backend.overlay_status().unwrap().streams == 0 {
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(5),
+            "the page is counted"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(
+        host.target().is_none(),
+        "still none for a channel not set up"
+    );
+    // The Live page streams PTU anyway, then closes: the stream goes on for the overlay's page.
     let (s, _rx) = sink();
     let st = f.backend.telemetry_start(f.r("PTU"), s).unwrap();
     assert_eq!(st.streaming, Some(f.r("PTU")));
@@ -1452,4 +1479,5 @@ fn the_overlay_keeps_the_pages_stream_when_the_screen_lets_go() {
         })
         .unwrap();
     assert!(host.target().is_none());
+    drop(page);
 }

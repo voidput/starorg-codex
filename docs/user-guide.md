@@ -1816,6 +1816,12 @@ game.
    **Port in use** (another program holds the port: close it or pick another; the app never
    picks one by itself) or **Off**. The port is 8768 unless you change it. Changing the port
    changes every OBS URL: paste the new URL into each Browser Source.
+   Turning the overlay on does not start the game stream by itself: **Listening on
+   127.0.0.1:8768, waiting for an OBS page** means no OBS source has an overlay open yet. The
+   stream starts when the first source opens an overlay URL (with the Live telemetry page
+   closed too) and stops 10 seconds after the last one closes, unless something else still uses
+   it. A source that reloads within those 10 seconds (a scene switch, a refresh) keeps the same
+   stream.
 2. Pick an overlay: **Ship status bar**, **Ship card**, **Shields**, **Hull and fuel**,
    **Speed**, **Alert pop-ups**, **Mission tracker**, **Session stats** or **Everything**. Each
    one has its own URL and size, so each is its own Browser Source you can place, resize and

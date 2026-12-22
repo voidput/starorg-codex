@@ -16,8 +16,8 @@
   import { Input } from '@/components/ui/input';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import type { Accent, Cosmetics, OverlayAlertFilter, OverlayMinSeverity, OverlayPrivacy, OverlayState, OverlayStatus, OverlayWidgets, Style } from '@/lib/contract/overlay';
-  import type { StatusTone } from '@/lib/format';
+  import type { Accent, Cosmetics, OverlayAlertFilter, OverlayMinSeverity, OverlayPrivacy, OverlayStatus, OverlayWidgets, Style } from '@/lib/contract/overlay';
+  import { overlayBadge } from '@/lib/overlayCard';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
   onMount(() => overlay.watch());
@@ -33,13 +33,6 @@
     port = String(s.port);
   });
 
-  const STATE_TEXT: Record<OverlayState, [StatusTone, string]> = {
-    off: ['muted', 'Off'],
-    waiting_for_telemetry: ['info', 'Waiting for Live telemetry'],
-    listening: ['success', 'Listening'],
-    port_in_use: ['warning', 'Port in use'],
-    failed: ['destructive', 'Failed'],
-  };
   const PRIVACY: { key: keyof OverlayPrivacy; label: string; hint: string }[] = [
     { key: 'earnings', label: 'Earnings', hint: 'Earned and net this session (never your balance).' },
     { key: 'mission_rewards', label: 'Mission rewards', hint: 'aUEC and blueprints of the tracked contract.' },
@@ -101,17 +94,18 @@
       <p class="text-muted-foreground">Coming in a later release.</p>
     {:else}
       {@const s = overlay.status}
-      {@const [tone, label] = STATE_TEXT[s.state]}
-      <SwitchRow id="overlay-on" label="Stream overlay" hint="Off by default. Listens on 127.0.0.1 while Live telemetry is on." checked={s.enabled} onchange={(v) => void save(v)} />
+      {@const badge = overlayBadge(s)}
+      <SwitchRow id="overlay-on" label="Stream overlay" hint="Off by default. Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open." checked={s.enabled} onchange={(v) => void save(v)} />
       <div class="flex flex-wrap items-end gap-2">
-        <ToneBadge tone={s.no_channel ? 'warning' : tone} label={s.state === 'listening' ? `Listening on 127.0.0.1:${s.port}${s.no_channel ? ', no game channel' : ''}` : label} />
+        <ToneBadge tone={badge.tone} label={badge.label} />
         <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
         <Button size="sm" variant="outline" disabled={Number(port) === s.port} onclick={() => void save(s.enabled)}>Save port</Button>
         <span class="text-muted-foreground">{s.streams} of {s.max_streams} connections in use</span>
       </div>
       {#if port.trim() !== '' && Number(port) !== s.port}<p class="text-warning">Changing the port changes every OBS URL: paste the new URL into each Browser Source after saving.</p>{/if}
       {#if s.error}<p class="text-warning">{s.error}</p>{/if}
-      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Live telemetry, or open the Live telemetry page once. Its stream goes on for the overlay after you leave the page.</p>{/if}
+      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings → Live telemetry, or open the Live telemetry page once. Its stream goes on for the overlay after you leave the page.</p>
+      {:else if s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground" role="status">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
       {#if overlay.error}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {#if s.sample}<p class="bg-warning/10 text-warning rounded-md px-3 py-2" role="status">Overlays are showing sample data. It turns itself off after 5 minutes.</p>{/if}
       {#if sensitiveAny.length}<p class="text-warning">Stream overlay shows: {[...new Set(sensitiveAny)].join(', ').replaceAll('_', ' ')}</p>{/if}

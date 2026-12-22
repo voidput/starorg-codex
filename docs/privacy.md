@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Privacy policy
@@ -191,6 +191,16 @@ PC. Nothing leaves this PC."
   stream at once. Such a stream is not recorded, even with Record sessions on. A paired device
   has no Start, Stop or Record control, and never gets the passphrase, file paths, your wallet
   balance or player name, People, recordings, settings, Activity or `USER.cfg`.
+- The third exception is the **Stream overlay** (OBS), only in a build with it (no shipped
+  build has it). While Live telemetry and the overlay are both on and an OBS Browser Source on
+  this PC has an overlay page open (its event stream connected), the same stream (and, with
+  Read Game.log events on, the Game.log reader) runs with the Live telemetry screen closed, by
+  LAN view's rule: started when the first page connects, kept when you press Stop on the Live
+  screen while a page is open, and stopped 10 seconds after the last page closed (a source
+  that reconnects within those 10 seconds keeps the same stream). The overlay switch alone
+  starts nothing, and a channel that was never set up for Live telemetry is never started for
+  it. Such a stream is not recorded, even with Record sessions on. The overlay listens on
+  `127.0.0.1` only and sends nothing anywhere.
 - A refused pairing attempt on LAN view (no pairing window open, a wrong code, an old or
   expired code, too many tries) writes an Activity line with the reason in words and the
   device's address range (`10.x`, `172.16-31.x`, `192.168.x`), never the code, a secret or the

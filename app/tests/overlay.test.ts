@@ -15,6 +15,7 @@ import { openOverlayStream, reconnectDelay, shouldReload, SILENCE_MS, type Event
 import { dash, dashMid, faceArcs, faceHits, makerFrame, newShip, nextMaker, nextPeak, qtRing, shieldFaces, showLowMark, speedFull, systemChips, levelTone, framePos } from '../src/lib/overlay/graphic.ts';
 import { makerOfClass } from '../src/lib/makerTheme.ts';
 import type { BarData } from '../src/lib/overlay/types.ts';
+import { overlayBadge } from '../src/lib/overlayCard.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('../../fixtures/overlay-url-options.json', import.meta.url), 'utf8'));
 
@@ -458,4 +459,19 @@ test('bundle budget: the overlay closure is at most 120 KB gzip, fonts excluded'
   let total = 0;
   for (const f of files) total += gzipSync(readFileSync(new URL(f, dist))).length;
   assert.ok(total <= 120 * 1024, `overlay closure ${Math.round(total / 1024)} KB gzip`);
+});
+
+test('the card waits for an OBS page while listening with none (the stream runs only while one is open)', () => {
+  const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
+  const none = samples.overlay_status_no_page;
+  assert.equal(none.state, 'listening');
+  assert.equal(none.streams, 0);
+  assert.deepEqual(overlayBadge(none), { tone: 'info', label: `Listening on 127.0.0.1:${none.port}, waiting for an OBS page` });
+  const pages = samples.overlay_status;
+  assert.ok(pages.streams > 0);
+  assert.deepEqual(overlayBadge(pages), { tone: 'success', label: `Listening on 127.0.0.1:${pages.port}` });
+  // No game channel outranks the wait, and the other states keep their words.
+  assert.deepEqual(overlayBadge({ ...none, no_channel: true }), { tone: 'warning', label: `Listening on 127.0.0.1:${none.port}, no game channel` });
+  assert.deepEqual(overlayBadge(samples.overlay_status_waiting), { tone: 'info', label: 'Waiting for Live telemetry' });
+  assert.deepEqual(overlayBadge(samples.overlay_status_port_in_use), { tone: 'warning', label: 'Port in use' });
 });

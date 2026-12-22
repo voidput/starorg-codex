@@ -6,7 +6,8 @@
  *
  * `&overlay=on` (renders of the card): a build with the overlay, switched on and listening (the
  * Rust sample `overlay_status`); the switch, sample data and the privacy switches change the
- * demo's state, as in a real build.
+ * demo's state, as in a real build. `&overlay=nopage`: the same, listening with no OBS page
+ * connected (the Rust sample `overlay_status_no_page`: no stream runs for the overlay).
  */
 import type * as T from './types';
 
@@ -31,8 +32,8 @@ const UNAVAILABLE: T.OverlayStatus = {
 
 const SENSITIVE: readonly (keyof T.OverlayPrivacy)[] = ['location', 'ship_name', 'crime_stat', 'own_handle', 'other_names', 'shard'];
 
-export function overlayMockFor(param: string | null, samples: { overlay_status?: T.OverlayStatus; overlay_status_unavailable?: T.OverlayStatus }): { sample: T.OverlayStatus | undefined; demo: T.OverlayStatus | null } {
-  const demo = param === 'on' && samples.overlay_status ? samples.overlay_status : null;
+export function overlayMockFor(param: string | null, samples: { overlay_status?: T.OverlayStatus; overlay_status_no_page?: T.OverlayStatus; overlay_status_unavailable?: T.OverlayStatus }): { sample: T.OverlayStatus | undefined; demo: T.OverlayStatus | null } {
+  const demo = (param === 'on' ? samples.overlay_status : param === 'nopage' ? samples.overlay_status_no_page : null) ?? null;
   return { sample: demo ?? samples.overlay_status_unavailable, demo };
 }
 

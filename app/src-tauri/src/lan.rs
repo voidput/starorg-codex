@@ -69,7 +69,7 @@ use starorg_lan::{Config, LanError, LanServer, Reply, Request, Router, SseEvent,
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -90,8 +90,8 @@ pub type BackendRef = crate::bridge::BackendRef;
 /// Where [`LanEvent`]s go (the app emits them to the window).
 pub type LanEmit = Arc<dyn Fn(LanEvent) + Send + Sync>;
 /// Run when LAN view starts or stops wanting the live stream (the app: the backend's
-/// `telemetry_bridge_sync`).
-pub type LanHold = Arc<dyn Fn() + Send + Sync>;
+/// `telemetry_bridge_sync`; [`crate::stream_hold`]).
+pub type LanHold = crate::stream_hold::Hold;
 /// Where the host writes an Activity line of its own (a refused pairing attempt): the line and
 /// whether it is a warning.
 pub type LanActivity = Arc<dyn Fn(&str, bool) + Send + Sync>;
@@ -104,9 +104,7 @@ impl LanTap {
     /// Whether an event would go anywhere: a device has a stream open. The telemetry host
     /// builds no event for LAN view without one (every shipped build: never).
     pub fn wants(&self) -> bool {
-        self.0
-            .upgrade()
-            .is_some_and(|c| c.streams.load(Ordering::SeqCst) > 0)
+        self.0.upgrade().is_some_and(|c| c.hold.count() > 0)
     }
 
     /// Project and queue an event for the open streams (nothing while none is open).
@@ -118,7 +116,7 @@ impl LanTap {
 }
 
 /// How long the live stream LAN view started is kept after the last device's stream closed.
-pub const RELEASE_GRACE: Duration = Duration::from_secs(10);
+pub use crate::stream_hold::RELEASE_GRACE;
 /// A device's event stream with no signed request from its page for this long is dropped: a
 /// phone that left without closing the connection (Wi-Fi gone, asleep) no longer holds the
 /// live stream until the OS gives up on the socket. The page reads the status every few
@@ -370,17 +368,11 @@ struct Core {
     limits: Mutex<actions::Limiter>,
     /// The action list a device last got, with when and for how long it is kept.
     actions: Mutex<Option<(Instant, Duration, Value)>>,
-    /// Open streams, read without a lock by [`LanHost::tap`]. Set through
-    /// [`Core::streams_now`] only: the first stream and the last one leaving tell the backend.
-    streams: AtomicUsize,
-    /// How long the stream is kept after the last device's stream closed (a phone that
-    /// reconnects does not restart it).
-    release_grace: Mutex<Duration>,
-    /// Run when LAN view starts or stops wanting the live stream ([`Core::streams_now`]).
-    on_hold: Mutex<Option<LanHold>>,
-    /// Counts 0 <-> n changes of the open streams: a release whose wait outlived a newer change
-    /// does nothing (that change runs its own).
-    hold_gen: Arc<AtomicU64>,
+    /// Open streams, read without a lock by [`LanHost::tap`], and what runs when LAN view
+    /// starts or stops wanting the live stream. Set through [`Core::streams_now`] only: the
+    /// first stream and the last one leaving tell the backend, the release after
+    /// [`RELEASE_GRACE`] (a phone that reconnects does not restart it).
+    hold: crate::stream_hold::StreamHold,
     /// [`STREAM_IDLE`] (tests shorten it).
     stream_idle: Mutex<Duration>,
     /// Why the stream LAN view wants does not run ([`LanHost::stream_note`]).
@@ -435,31 +427,7 @@ impl Core {
     /// The release waits [`RELEASE_GRACE`] and is dropped when another change came meanwhile
     /// (a phone that came back, and maybe left again: its own release waits a full grace).
     fn streams_now(&self, n: usize) {
-        let old = self.streams.swap(n, Ordering::SeqCst);
-        if (old == 0) == (n == 0) {
-            return;
-        }
-        let this = self.hold_gen.fetch_add(1, Ordering::SeqCst) + 1;
-        let Some(hook) = lock(&self.on_hold).clone() else {
-            return;
-        };
-        let wait = if n == 0 {
-            *lock(&self.release_grace)
-        } else {
-            Duration::ZERO
-        };
-        let generation = self.hold_gen.clone();
-        let _ = std::thread::Builder::new()
-            .name("lan-stream-hold".into())
-            .spawn(move || {
-                if !wait.is_zero() {
-                    std::thread::sleep(wait);
-                    if generation.load(Ordering::SeqCst) != this {
-                        return;
-                    }
-                }
-                hook();
-            });
+        self.hold.set(n);
     }
 
     fn end_all(&self) {
@@ -629,7 +597,7 @@ impl Core {
     /// Hand an event to the pump (only while a stream is open: nothing is encoded for no
     /// one).
     fn offer(&self, e: &TelemetryEvent) {
-        if self.streams.load(Ordering::SeqCst) == 0 {
+        if self.hold.count() == 0 {
             return;
         }
         let auto = self.maker_auto.load(Ordering::SeqCst);
@@ -1201,11 +1169,8 @@ impl LanHost {
                 clients: Mutex::default(),
                 limits: Mutex::default(),
                 actions: Mutex::default(),
-                streams: AtomicUsize::new(0),
-                release_grace: Mutex::new(RELEASE_GRACE),
+                hold: crate::stream_hold::StreamHold::new("lan-stream-hold"),
                 stream_note: Mutex::default(),
-                on_hold: Mutex::default(),
-                hold_gen: Arc::default(),
                 stream_idle: Mutex::new(STREAM_IDLE),
                 maker_auto: AtomicBool::new(false),
                 outbox: Mutex::default(),
@@ -1285,7 +1250,7 @@ impl LanHost {
     /// What runs when LAN view starts or stops wanting the live stream (a device's event
     /// stream opened first, or the last one closed).
     pub fn set_on_hold(&self, f: LanHold) {
-        *lock(&self.core.on_hold) = Some(f);
+        self.core.hold.set_hook(f);
     }
 
     /// Where the host's own Activity lines go (the app: the backend's Activity).
@@ -1412,7 +1377,7 @@ impl LanHost {
     }
 
     pub fn open_streams(&self) -> usize {
-        self.core.streams.load(Ordering::SeqCst)
+        self.core.hold.count()
     }
 
     /// LAN view wants the live stream: it listens and a paired device has its event stream
@@ -1435,7 +1400,7 @@ impl LanHost {
     /// Tests: how long the stream is kept after the last device's stream closed.
     #[cfg(test)]
     pub fn set_release_grace(&self, d: Duration) {
-        *lock(&self.core.release_grace) = d;
+        self.core.hold.set_grace(d);
     }
 
     /// Tests: how long a stream may go without a request from its page.

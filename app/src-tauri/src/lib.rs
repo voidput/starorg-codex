@@ -11,6 +11,7 @@ pub mod mcp;
 pub mod overlay;
 pub mod relay;
 pub mod served_assets;
+pub mod stream_hold;
 pub mod telemetry;
 pub mod telemetry_dial;
 pub mod telemetry_hub;
@@ -271,6 +272,15 @@ pub fn run() {
                 use tauri::Emitter;
                 let o = b.telemetry_host().overlay();
                 o.attach_backend(std::sync::Arc::downgrade(&b) as _);
+                // An OBS page's event stream holds the live stream as a LAN view device does
+                // (crate::stream_hold: the first page starts it, the last one leaving lets go
+                // after the grace).
+                let hold = std::sync::Arc::downgrade(&b);
+                o.set_on_hold(std::sync::Arc::new(move || {
+                    if let Some(b) = hold.upgrade() {
+                        let _ = b.telemetry_bridge_sync();
+                    }
+                }));
                 o.set_assets(std::sync::Arc::new(crate::lan::assets::TauriAssets(
                     app.handle().clone(),
                 )));

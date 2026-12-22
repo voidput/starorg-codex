@@ -661,7 +661,7 @@ impl TelemetryBackend for MockBackend {
     fn telemetry_overlay_wants(&self) -> bool {
         crate::contract::overlay::overlay_wants_background(
             &self.tele().overlay,
-            self.telemetry.overlay().available(),
+            self.telemetry.overlay(),
         )
     }
 

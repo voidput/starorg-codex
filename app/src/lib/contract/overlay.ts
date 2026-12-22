@@ -83,6 +83,7 @@ export interface OverlayStatus {
   telemetry_on: boolean;
   /** Listening, but no game channel to stream: none is set up and none streams now (pages draw nothing). */
   no_channel: boolean;
+  /** Pages connected now. Live telemetry's stream runs for the overlay only while one is (and 10 s after the last left). */
   streams: number;
   max_streams: number;
   streams_per_id: number;

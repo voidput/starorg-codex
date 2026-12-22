@@ -34,6 +34,10 @@ pub(super) fn overlay_samples() -> Vec<(&'static str, Value)> {
     listening.telemetry_on = true;
     listening.streams = 2;
     listening.views[0].connected.pages = 2;
+    // Listening with no OBS page connected: no stream runs for the overlay; the card waits.
+    let mut no_page = w.clone();
+    no_page.state = OverlayState::Listening;
+    no_page.telemetry_on = true;
     let mut in_use = w.clone();
     in_use.state = OverlayState::PortInUse;
     in_use.telemetry_on = true;
@@ -52,6 +56,7 @@ pub(super) fn overlay_samples() -> Vec<(&'static str, Value)> {
         ),
         ("overlay_status_waiting", json!(w)),
         ("overlay_status", json!(listening)),
+        ("overlay_status_no_page", json!(no_page)),
         ("overlay_status_port_in_use", json!(in_use)),
     ]
 }
@@ -66,13 +71,14 @@ fn not_available_in_this_build() {
             "no shipped build has the overlay"
         )
     };
-    assert!(!MockBackend::default().overlay_host().available());
+    let b = MockBackend::default();
+    assert!(!b.overlay_host().available());
     assert!(!overlay_wants_background(
         &starorg_core::config::OverlayPrefs {
             enabled: true,
             ..Default::default()
         },
-        crate::overlay::OVERLAY_AVAILABLE
+        b.overlay_host()
     ));
 }
 
@@ -265,16 +271,25 @@ fn views_update_duplicate_reset_and_url() {
 }
 
 #[test]
-fn the_overlay_keeps_the_stream_running_only_while_on() {
+fn the_overlay_wants_the_stream_only_while_a_page_is_connected() {
     use super::telemetry::TelemetryBackend;
-    let b = MockBackend::default().with_overlay_available(true);
+    let b = on();
     assert!(!b.telemetry_overlay_wants());
-    b.overlay_configure(OverlayConfigureRequest {
-        enabled: true,
-        port: 8768,
-    })
-    .unwrap();
-    assert!(b.telemetry_overlay_wants());
+    let s = b
+        .overlay_configure(OverlayConfigureRequest {
+            enabled: true,
+            port: free_port(),
+        })
+        .unwrap();
+    assert_eq!(s.state, OverlayState::Listening, "{s:?}");
+    assert!(
+        !b.telemetry_overlay_wants(),
+        "the switch alone holds no stream"
+    );
+    let page = open_page(&b, "ship-bar");
+    until("the page is counted", || b.telemetry_overlay_wants());
+    drop(page);
+    until("the page left", || !b.telemetry_overlay_wants());
     let off = MockBackend::default().with_overlay_available(false);
     off.tele().overlay.enabled = true;
     assert!(
@@ -300,11 +315,56 @@ fn free_port() -> u16 {
         .port()
 }
 
+/// How long the overlay keeps the stream after its last page left, in these tests.
+const GRACE: std::time::Duration = std::time::Duration::from_millis(600);
+
+fn until(what: &str, mut f: impl FnMut() -> bool) {
+    let t0 = std::time::Instant::now();
+    while !f() {
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(5),
+            "timed out: {what}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// An OBS page of overlay `id`: its event stream open (the head read). Dropping it closes it.
+fn open_page(b: &MockBackend, id: &str) -> std::net::TcpStream {
+    use std::io::{Read, Write};
+    let port = b.overlay_host().port().expect("listening");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    c.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    write!(
+        c,
+        "GET /o/{id}/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
+    )
+    .unwrap();
+    let mut got = Vec::new();
+    let mut buf = [0u8; 1024];
+    while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = c.read(&mut buf).unwrap();
+        assert!(n > 0, "the stream ended early");
+        got.extend_from_slice(&buf[..n]);
+    }
+    assert!(got.starts_with(b"HTTP/1.1 200"), "{got:?}");
+    c
+}
+
 /// Live telemetry on for PTU (its USER.cfg lines written; with `line` false the telemetry line
-/// is taken out again, as by hand) and the overlay on, listening.
-fn streaming_overlay(line: bool) -> MockBackend {
+/// is taken out again, as by hand) and the overlay on, listening, its pages' hold wired to the
+/// backend's sync as the app does (with a short grace).
+fn streaming_overlay(line: bool) -> std::sync::Arc<MockBackend> {
     use super::telemetry::*;
-    let b = MockBackend::default().with_overlay_available(true);
+    let b = std::sync::Arc::new(MockBackend::default().with_overlay_available(true));
+    let weak = std::sync::Arc::downgrade(&b);
+    b.overlay_host().set_on_hold(std::sync::Arc::new(move || {
+        if let Some(b) = weak.upgrade() {
+            let _ = b.telemetry_bridge_sync();
+        }
+    }));
+    b.overlay_host().set_release_grace(GRACE);
     b.telemetry_configure(TelemetryConfigureRequest {
         target: Some(ptu()),
         settings: TelemetrySettings {
@@ -361,17 +421,18 @@ fn the_overlay_keeps_the_pages_stream_when_the_live_page_closes() {
     use super::telemetry::*;
     let b = streaming_overlay(true);
     let host = b.telemetry_host().clone();
-    // Started for the overlay with the page closed: PTU carries the telemetry line.
-    assert_eq!(host.target(), Some(ptu()));
+    let _obs = open_page(&b, "ship-bar");
+    // Started for the overlay's page with the Live page closed: PTU carries the telemetry line.
+    until("started for the page", || host.target() == Some(ptu()));
     assert!(!host.attached());
     assert!(!b.overlay_status().unwrap().no_channel);
     // The Live page takes it over, then closes: the stream goes on for the overlay.
     let holds = ScreenHolds::default();
     let session = host.session();
-    start_for(&b, &holds, "main", ptu(), page_sink()).unwrap();
+    start_for(&*b, &holds, "main", ptu(), page_sink()).unwrap();
     assert!(host.attached());
     assert_eq!(host.session(), session, "taken over, not started again");
-    let st = release_for(&b, &holds, "main").unwrap();
+    let st = release_for(&*b, &holds, "main").unwrap();
     assert!(st.streaming.is_none(), "no screen any more");
     assert_eq!(host.target(), Some(ptu()));
     assert!(!host.attached());
@@ -385,6 +446,8 @@ fn the_overlay_keeps_a_channel_without_the_telemetry_line_the_page_streamed() {
     // no channel is set up, so nothing starts with the page closed, and the card says why.
     let b = streaming_overlay(false);
     let host = b.telemetry_host().clone();
+    let _obs = open_page(&b, "ship-bar");
+    until("the page is counted", || b.overlay_host().wants_stream());
     assert!(
         host.target().is_none(),
         "never a channel that is not set up"
@@ -394,9 +457,9 @@ fn the_overlay_keeps_a_channel_without_the_telemetry_line_the_page_streamed() {
     assert!(s.no_channel, "{s:?}");
     // The Live page streams PTU anyway; it closes: that stream goes on for the overlay.
     let holds = ScreenHolds::default();
-    start_for(&b, &holds, "main", ptu(), page_sink()).unwrap();
+    start_for(&*b, &holds, "main", ptu(), page_sink()).unwrap();
     assert!(host.attached());
-    release_for(&b, &holds, "main").unwrap();
+    release_for(&*b, &holds, "main").unwrap();
     assert_eq!(host.target(), Some(ptu()), "kept for the overlay");
     assert!(!host.attached());
     frames_go_on(&b);
@@ -409,6 +472,47 @@ fn the_overlay_keeps_a_channel_without_the_telemetry_line_the_page_streamed() {
     })
     .unwrap();
     assert!(host.target().is_none());
+}
+
+/// The switch alone starts no stream; the first OBS page does. A page that reconnects within
+/// the grace keeps the same stream (no stop and restart); once the last one left for longer
+/// than the grace, the stream run for it alone stops.
+#[test]
+fn the_overlay_holds_the_stream_only_while_a_page_is_connected() {
+    use super::telemetry::TelemetryBackend;
+    let b = streaming_overlay(true);
+    let host = b.telemetry_host().clone();
+    assert!(host.target().is_none(), "listening with no page: no stream");
+    assert!(host.background().is_none());
+    let s = b.overlay_status().unwrap();
+    assert_eq!((s.state, s.streams), (OverlayState::Listening, 0));
+    assert!(
+        !s.no_channel,
+        "a channel is set up: the card waits for a page"
+    );
+
+    let page = open_page(&b, "ship-bar");
+    until("started for the page", || host.target() == Some(ptu()));
+    assert!(!host.attached());
+    let session = host.session();
+    frames_go_on(&b);
+
+    // OBS reloads the source: the page goes and comes back within the grace.
+    drop(page);
+    until("the page left", || !b.overlay_host().wants_stream());
+    let page = open_page(&b, "ship-card");
+    until("the page is back", || b.overlay_host().wants_stream());
+    std::thread::sleep(GRACE + std::time::Duration::from_millis(300));
+    assert_eq!(host.target(), Some(ptu()), "kept through the reconnect");
+    assert_eq!(host.session(), session, "not stopped and started again");
+
+    // The last page leaves for good: kept for the grace, then stopped.
+    drop(page);
+    until("the page left", || !b.overlay_host().wants_stream());
+    assert_eq!(host.target(), Some(ptu()), "kept during the grace");
+    until("stopped after the grace", || host.target().is_none());
+    assert!(host.background().is_none());
+    assert!(b.overlay_host().port().is_some(), "still listening");
 }
 
 #[test]

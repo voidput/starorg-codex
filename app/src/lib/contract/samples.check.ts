@@ -311,6 +311,7 @@ interface Samples {
   overlay_status_unavailable: T.OverlayStatus;
   overlay_status_waiting: T.OverlayStatus;
   overlay_status: T.OverlayStatus;
+  overlay_status_no_page: T.OverlayStatus;
   overlay_status_port_in_use: T.OverlayStatus;
 }
 

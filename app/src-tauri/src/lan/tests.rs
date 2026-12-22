@@ -10,6 +10,7 @@ use pairing::{Via, device};
 use starorg_lan::crypto::{b64url, hex, hmac_sha256};
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::atomic::AtomicUsize;
 
 const FAKE_BALANCE: &str = "987650001";
 const FAKE_NAME: &str = "Fake_Pilot_Zq9";
@@ -2228,9 +2229,10 @@ fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
     assert!(host.target().is_none());
 }
 
-/// LAN view and the stream overlay hold the background stream together, by one rule: either
-/// one keeps it while the other lets go, a screen's Stop with only a device holding keeps it,
-/// the overlay alone opens no bridge port, and it stops only once nothing wants it.
+/// LAN view and the stream overlay hold the background stream together, by one rule (a device's
+/// or an OBS page's event stream open): either one keeps it while the other lets go, a screen's
+/// Stop with only a device holding keeps it, the overlay alone opens no bridge port, and it
+/// stops only once nothing wants it.
 #[test]
 fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
     use crate::contract::overlay::{OverlayBackend, OverlayConfigureRequest};
@@ -2250,15 +2252,34 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
             })
             .unwrap();
     };
+    // An OBS page of the overlay: its event stream open.
+    let obs_page = || {
+        let mut s = TcpStream::connect(("127.0.0.1", overlay_port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        write!(
+            s,
+            "GET /o/ship-bar/events HTTP/1.1\r\nHost: 127.0.0.1:{overlay_port}\r\n\r\n"
+        )
+        .unwrap();
+        let mut buf = [0u8; 256];
+        assert!(s.read(&mut buf).unwrap() > 0);
+        until("the page is counted", || lan.b.telemetry_overlay_wants());
+        s
+    };
     let mut d = lan.pair("Phone");
     let (c, _) = d.events();
     until("started for the device", || host.target() == Some(ptu()));
     let session = host.session();
 
-    // (1) The overlay on, then off, while the device holds: the stream stays.
+    // (1) The overlay on with a page, then off, while the device holds: the stream stays.
     overlay(true);
-    assert!(lan.b.telemetry_overlay_wants());
+    assert!(
+        !lan.b.telemetry_overlay_wants(),
+        "the switch alone wants nothing"
+    );
+    let page = obs_page();
     overlay(false);
+    drop(page);
     assert!(!lan.b.telemetry_overlay_wants());
     assert_eq!(host.target(), Some(ptu()), "kept for the device");
     assert_eq!(host.session(), session, "not started again");
@@ -2273,9 +2294,10 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
     assert_eq!(host.background(), Some(ptu()));
     assert_eq!(host.session(), session);
 
-    // (2) The overlay on again, the last device leaves (past the grace): kept for the
-    // overlay, and still no bridge port.
+    // (2) The overlay on again with a page, the last device leaves (past the grace): kept for
+    // the overlay's page, and still no bridge port.
     overlay(true);
+    let _page = obs_page();
     drop(c);
     until("the device's stream is gone", || {
         lan.host().open_streams() == 0

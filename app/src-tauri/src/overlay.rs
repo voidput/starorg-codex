@@ -13,6 +13,12 @@
 //! stops when either goes, and when the app quits. A port that is taken is an error, never a
 //! fallback port (the OBS URL must not move).
 //!
+//! Live telemetry's background stream is held for the overlay only while at least one page has
+//! its event stream open ([`OverlayHost::wants_stream`]), by LAN view's rule
+//! ([`crate::stream_hold`]): the first page asks the backend's sync at once, the last one
+//! leaving asks after [`crate::stream_hold::RELEASE_GRACE`], so an OBS source that reconnects
+//! (a scene switch, a refresh) does not stop and restart the stream.
+//!
 //! What a page gets ([`project`]: built by allowlist, per overlay's privacy switches):
 //! - `GET /o/<id>`: the overlay page (the same bytes for every id; the page reads its id from
 //!   the path); `GET /o/<id>/events`: its event stream; `GET /o/<id>/probe`: `204`;
@@ -158,6 +164,9 @@ fn now_ms() -> i64 {
 pub type BackendRef = crate::bridge::BackendRef;
 /// Where [`OverlayEvent`]s go (the app emits them to the window).
 pub type OverlayEmit = Arc<dyn Fn(OverlayEvent) + Send + Sync>;
+/// Run when the overlay starts or stops wanting the live stream (the app: the backend's
+/// `telemetry_bridge_sync`; [`crate::stream_hold`]).
+pub type OverlayHold = crate::stream_hold::Hold;
 
 /// What the pump last sent one page, so it sends only changes.
 struct Client {
@@ -192,6 +201,10 @@ struct Core {
     /// Moves on every views change (pages get a `config` event).
     views_rev: AtomicU64,
     clients: Mutex<Vec<Client>>,
+    /// Open event streams, and what runs when the overlay starts or stops wanting the live
+    /// stream (the first page, and the last one leaving after the grace). Set after every
+    /// change of `clients` ([`Core::pages_now`]).
+    hold: crate::stream_hold::StreamHold,
     /// Sample data on since, as an instant and in Unix ms (`None`: off).
     sample: Mutex<Option<(Instant, i64)>>,
     /// Test alerts waiting for the pump: (only this overlay, the alert).
@@ -205,6 +218,11 @@ struct Core {
 impl Core {
     fn backend(&self) -> Option<Arc<dyn TelemetryBackend + Send + Sync>> {
         lock(&self.backend).as_ref().and_then(|w| w.upgrade())
+    }
+
+    /// `n` pages have their event stream open now (`clients` just changed).
+    fn pages_now(&self, n: usize) {
+        self.hold.set(n);
     }
 
     fn emit(&self) {
@@ -309,6 +327,7 @@ fn open_events(core: &Core, id: &str, tx: SseSender) -> Result<(), Reply> {
         session: None,
         config_rev: core.views_rev.load(Ordering::SeqCst),
     });
+    core.pages_now(clients.len());
     drop(clients);
     core.emit();
     Ok(())
@@ -546,6 +565,9 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
             out.iter().all(|e| c.tx.send(e).is_ok())
         });
         let changed = clients.len() != before;
+        if changed {
+            core.pages_now(clients.len());
+        }
         drop(clients);
         if changed {
             core.emit();
@@ -568,6 +590,7 @@ impl Drop for Live {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         lock(&self.core.clients).clear();
+        self.core.pages_now(0);
         self.server.stop();
         if let Some(p) = self.pump.take() {
             let _ = p.join();
@@ -653,6 +676,7 @@ impl OverlayHost {
                 views: Mutex::default(),
                 views_rev: AtomicU64::new(0),
                 clients: Mutex::default(),
+                hold: crate::stream_hold::StreamHold::new("overlay-stream-hold"),
                 sample: Mutex::default(),
                 tests: Mutex::default(),
                 test_seq: AtomicU64::new(0),
@@ -678,6 +702,24 @@ impl OverlayHost {
 
     pub fn set_assets(&self, a: Arc<dyn RemoteAssets>) {
         *lock(&self.core.assets) = Some(a);
+    }
+
+    /// What runs when the overlay starts or stops wanting the live stream (a page's event
+    /// stream opened first, or the last one closed and the grace ran out).
+    pub fn set_on_hold(&self, f: OverlayHold) {
+        self.core.hold.set_hook(f);
+    }
+
+    /// Tests: how long the stream is kept after the last page's stream closed.
+    #[cfg(test)]
+    pub fn set_release_grace(&self, d: Duration) {
+        self.core.hold.set_grace(d);
+    }
+
+    /// The overlay holds the live stream: listening, with at least one page's event stream
+    /// open. Never in a build without the stream overlay (it never listens).
+    pub fn wants_stream(&self) -> bool {
+        self.port().is_some() && self.core.hold.count() > 0
     }
 
     /// The saved views (`[overlay.views]`); open pages get a `config` event when they changed.

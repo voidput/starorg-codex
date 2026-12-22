@@ -781,7 +781,7 @@ impl TelemetryBackend for RealBackend {
     fn telemetry_overlay_wants(&self) -> bool {
         crate::contract::overlay::overlay_wants_background(
             &starorg_core::config::overlay_prefs(&self.config()),
-            self.telemetry.overlay().available(),
+            self.telemetry.overlay(),
         )
     }
 

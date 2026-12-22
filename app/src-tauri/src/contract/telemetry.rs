@@ -1433,7 +1433,7 @@ pub trait TelemetryBackend {
     /// has its event stream open, or the stream overlay wants with the Live telemetry screen
     /// closed (docs/plans/specs/sc-telemetry-port.md, D3; telemetry-lan-view.md;
     /// obs-overlay.md): only while Live telemetry and the bridge switch (or LAN view's device,
-    /// or the overlay's switch) are both on ([`background_wanted`]), for the offered
+    /// or the overlay's connected page) are both on ([`background_wanted`]), for the offered
     /// channel that carries the telemetry line (the one streaming now first). Passes run one
     /// at a time and never wait for each other
     /// ([`crate::telemetry::TelemetryHost::try_sync_gate`]): while one runs (a start can be
@@ -1489,7 +1489,8 @@ pub trait TelemetryBackend {
     /// (`crate::contract::overlay::OverlayBackend::overlay_sync`).
     fn telemetry_overlay_sync(&self) {}
     /// The stream overlay wants the stream with the Live page closed (its switch is on in a
-    /// build with it).
+    /// build with it, and an OBS page is connected:
+    /// `crate::contract::overlay::overlay_wants_background`).
     fn telemetry_overlay_wants(&self) -> bool {
         false
     }

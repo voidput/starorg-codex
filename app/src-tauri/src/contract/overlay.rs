@@ -88,7 +88,9 @@ pub struct OverlayStatus {
     /// (that stream goes on for the overlay after the page closes). No stream is started for
     /// a channel that was never set up.
     pub no_channel: bool,
-    /// Pages connected now, in all.
+    /// Pages connected now, in all. Live telemetry's stream runs for the overlay only while
+    /// this is above 0 (and for 10 s after the last page left); listening with none: the card
+    /// says it waits for a page.
     pub streams: u32,
     pub max_streams: u32,
     pub streams_per_id: u32,
@@ -190,13 +192,15 @@ fn unknown_view() -> AppError {
     AppError::new(ErrorCode::NotFound, "No such overlay.")
 }
 
-/// Whether the overlay wants Live telemetry's stream with the Live page closed (its own switch
-/// on in a build with it).
+/// Whether the overlay wants Live telemetry's stream with the Live page closed: its own switch
+/// on in a build with it, listening, and at least one page with its event stream open
+/// ([`crate::overlay::OverlayHost::wants_stream`]; the last page's leaving lets go only after
+/// [`crate::stream_hold::RELEASE_GRACE`]).
 pub fn overlay_wants_background(
     prefs: &starorg_core::config::OverlayPrefs,
-    available: bool,
+    host: &crate::overlay::OverlayHost,
 ) -> bool {
-    available && prefs.enabled
+    host.available() && prefs.enabled && host.wants_stream()
 }
 
 /// The stream-overlay half of the backend. Everything runs in
@@ -282,7 +286,8 @@ pub trait OverlayBackend {
     }
 
     /// After the switch moved: the background stream follows (the real and mock backends run
-    /// the telemetry bridge's sync, which asks [`overlay_wants_background`]).
+    /// the telemetry bridge's sync, which asks [`overlay_wants_background`]; with the switch
+    /// on, only a connected page makes it want the stream).
     fn overlay_after_switch(&self) {}
 
     fn overlay_views(&self) -> CmdResult<Vec<OverlayViewInfo>> {
