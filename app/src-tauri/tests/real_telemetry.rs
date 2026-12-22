@@ -864,9 +864,15 @@ fn mission_runs_from_game_log_and_its_backups_go_to_the_run_history_once_and_a_c
     f.backend.telemetry_start(f.r("PTU"), s1).unwrap();
     let end = std::time::Instant::now() + Duration::from_secs(10);
     let v = loop {
-        let m = f.backend.telemetry_missions().unwrap();
+        // The two views at one history revision: the history read before and after the
+        // missions view, and read again when the reader wrote in between.
         let h = f.backend.telemetry_mission_history().unwrap();
-        if h.items.len() >= 2 && m.as_ref().is_some_and(|m| m.backfill_pending == 0) {
+        let m = f.backend.telemetry_missions().unwrap();
+        let again = f.backend.telemetry_mission_history().unwrap().revision;
+        if again == h.revision
+            && h.items.len() >= 2
+            && m.as_ref().is_some_and(|m| m.backfill_pending == 0)
+        {
             assert_eq!(m.unwrap().history_rev, h.revision);
             break h;
         }

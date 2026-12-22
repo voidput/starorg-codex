@@ -2506,6 +2506,24 @@ impl TelemetryHost {
         if let Some(m) = &fold {
             log.set_hook(Box::new(m.clone()));
         }
+        // The backups to read in are listed before the reader starts, so the views count them
+        // from the start: never "none left" (and a history revision taken as final) before
+        // the reader has looked. A listing only; the reader opens them.
+        let backfill = match &source {
+            GameLogSource::Channel(dir) if sessions => Backfill::plan(
+                stints::backups_dir(dir).as_deref(),
+                &mut lock(&self.sessions),
+            ),
+            _ => Backfill::default(),
+        };
+        // "Missions": the same backups into the mission run history (its own marks and Clear).
+        let mission_backfill = match &source {
+            GameLogSource::Channel(dir) if missions => MissionBackfill::plan(
+                stints::backups_dir(dir).as_deref(),
+                &mut lock(&self.mission_runs),
+            ),
+            _ => MissionBackfill::default(),
+        };
         let shared = Arc::new(Mutex::new(GameLogShared {
             log,
             source: match source {
@@ -2514,8 +2532,8 @@ impl TelemetryHost {
             },
             found: false,
             rotations: 0,
-            backfill_pending: 0,
-            missions_backfill_pending: 0,
+            backfill_pending: backfill.pending() as u32,
+            missions_backfill_pending: mission_backfill.pending() as u32,
         }));
         let stop = Arc::new(AtomicBool::new(false));
         let session = r.session;
@@ -2532,8 +2550,22 @@ impl TelemetryHost {
             .name("starorg-telemetry-gamelog".into())
             .spawn(move || {
                 Self::run_gamelog(
-                    &state, &sh, &st, session, src, people, sessions, fl, &store, &use_store,
-                    &runs, &relay, &lan, &hub, &inputs,
+                    &state,
+                    &sh,
+                    &st,
+                    session,
+                    src,
+                    people,
+                    sessions,
+                    fl,
+                    (backfill, mission_backfill),
+                    &store,
+                    &use_store,
+                    &runs,
+                    &relay,
+                    &lan,
+                    &hub,
+                    &inputs,
                 )
             });
         if started.is_ok() {
@@ -2557,7 +2589,8 @@ impl TelemetryHost {
     /// the runs that ended go to the mission run history `runs` once per poll. With
     /// `sessions` and the channel's own Game.log (never the synthetic lines), menu and arena
     /// time, launches, matches and flights go to the long-term totals `usage` (written at most
-    /// once a minute, and when the reader stops).
+    /// once a minute, and when the reader stops). The two backup plans (join history, mission
+    /// run history) are listed by the caller before the thread starts.
     #[allow(clippy::too_many_arguments)]
     fn run_gamelog(
         state: &Mutex<Running>,
@@ -2568,6 +2601,7 @@ impl TelemetryHost {
         people: bool,
         sessions: bool,
         missions: Option<SharedMissions>,
+        (mut backfill, mut mission_backfill): (Backfill, MissionBackfill),
         store: &Mutex<Store>,
         usage: &Mutex<UsageStore>,
         runs: &Mutex<RunStore>,
@@ -2588,19 +2622,6 @@ impl TelemetryHost {
         let mut tail = match &source {
             GameLogSource::Channel(dir) => Some(gamelog::tail::Tail::for_channel(dir)),
             GameLogSource::Mock => None,
-        };
-        let mut backfill = match &source {
-            GameLogSource::Channel(dir) if sessions => {
-                Backfill::plan(stints::backups_dir(dir).as_deref(), &mut lock(store))
-            }
-            _ => Backfill::default(),
-        };
-        // "Missions": the same backups into the mission run history (its own marks and Clear).
-        let mut mission_backfill = match &source {
-            GameLogSource::Channel(dir) if missions.is_some() => {
-                MissionBackfill::plan(stints::backups_dir(dir).as_deref(), &mut lock(runs))
-            }
-            _ => MissionBackfill::default(),
         };
         if tail.is_none() {
             let mut g = lock(shared);
