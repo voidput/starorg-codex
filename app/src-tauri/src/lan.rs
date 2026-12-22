@@ -18,8 +18,14 @@
 //! - `GET /` and the files of the paired page ([`assets`]: exact routes only);
 //! - `GET /api/events`: the window's telemetry events through [`project::remote_event`], at
 //!   most 5 frames a second, a comment line every second;
-//! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`]. Every other
-//!   command has no route (`404`); game actions are not served in this version.
+//! - `POST /api/c/<name>` for the read-only views in [`project::REMOTE_SERVED`];
+//! - `POST /api/me`: the device's name and whether its actions can press now;
+//! - game actions ([`actions`], stage 5): `POST /api/c/telemetry_actions` and
+//!   `/api/c/telemetry_trigger`, answered only while the device's own "Allow actions" (off
+//!   when paired, turned on only on the PC), the app's "Allow game actions" and a running game
+//!   all hold; one tap is one press, 4 a second and one at a time per device, never a
+//!   dangerous action (`403 pc_only`), each in Activity (refusals: the first of a window, then
+//!   a count). Every other command has no route (`404`), the PC's own `lan_*` ones included.
 //!
 //! Pairing and sessions: `POST /api/pair`, `/api/pair/wait`, `/api/session/challenge`,
 //! `/api/session` (`401` on any refused session; a refused pairing step is `403` with a reason
@@ -31,7 +37,9 @@
 //! Removing a device on the PC ends its sessions and streams at once.
 //!
 //! The event pump has no way to press anything: it holds no backend, only the encoded events.
+//! Only [`actions`] presses.
 
+pub mod actions;
 pub mod assets;
 pub mod auth;
 pub mod devices;
@@ -358,6 +366,10 @@ struct Core {
     challenges: Mutex<Challenges>,
     fails: Mutex<FailLimit>,
     clients: Mutex<Vec<Client>>,
+    /// Each device's press rate and the press in flight ([`actions`]).
+    limits: Mutex<actions::Limiter>,
+    /// The action list a device last got, with when and for how long it is kept.
+    actions: Mutex<Option<(Instant, Duration, Value)>>,
     /// Open streams, read without a lock by [`LanHost::tap`]. Set through
     /// [`Core::streams_now`] only: the first stream and the last one leaving tell the backend.
     streams: AtomicUsize,
@@ -373,6 +385,9 @@ struct Core {
     stream_idle: Mutex<Duration>,
     /// Why the stream LAN view wants does not run ([`LanHost::stream_note`]).
     stream_note: Mutex<Option<&'static str>>,
+    /// Appearance > Ship maker is Auto on this PC: events name the ship's maker
+    /// ([`project::remote_event`]). Set by the backend at start and on every settings save.
+    maker_auto: AtomicBool,
     outbox: Mutex<Outbox>,
     wake: Condvar,
     /// The bound address while listening.
@@ -406,6 +421,8 @@ impl Core {
     /// Drop every stream of a device (its connections close) and its sessions.
     fn end_device(&self, id: &str) {
         lock(&self.sessions).end_device(id);
+        let held = lock(&self.limits).forget(id);
+        actions::write_summaries(self, held.into_iter().collect());
         let mut c = lock(&self.clients);
         c.retain(|x| x.device != id);
         self.streams_now(c.len());
@@ -452,6 +469,9 @@ impl Core {
         self.streams_now(0);
         lock(&self.pairing).cancel(self.now());
         lock(&self.fails).clear();
+        let held = lock(&self.limits).clear();
+        actions::write_summaries(self, held);
+        *lock(&self.actions) = None;
         *lock(&self.outbox) = Outbox::default();
     }
 
@@ -612,7 +632,8 @@ impl Core {
         if self.streams.load(Ordering::SeqCst) == 0 {
             return;
         }
-        let (frame, other) = split_frame(project::remote_event(e));
+        let auto = self.maker_auto.load(Ordering::SeqCst);
+        let (frame, other) = split_frame(project::remote_event(e, auto));
         let named = |v: Value| SseEvent::named("telemetry", &v.to_string());
         let mut o = lock(&self.outbox);
         if let Some(v) = other {
@@ -649,6 +670,7 @@ fn split_frame(mut v: Value) -> (Option<Value>, Option<Value>) {
         "alerts": std::mem::replace(&mut v["alerts"], json!([])),
         "gamelog": v["gamelog"].take(),
         "context": v["context"].clone(),
+        "maker": v["maker"].clone(),
     });
     (Some(v), Some(rest))
 }
@@ -831,7 +853,7 @@ fn events(core: &Core, req: &Request, tx: SseSender) -> Result<(), Reply> {
     {
         let _ = tx.send(&SseEvent::named(
             "telemetry",
-            &project::remote_event(&e).to_string(),
+            &project::remote_event(&e, core.maker_auto.load(Ordering::SeqCst)).to_string(),
         ));
     }
     clients.push(Client {
@@ -940,6 +962,16 @@ fn routes(core: &Arc<Core>) -> Router {
     r = r.post_json("/api/session", PAIR_BODY_MAX, move |req| session(&c, req));
     let c = core.clone();
     r = r.sse("/api/events", move |req, tx| events(&c, req, tx));
+    let c = core.clone();
+    r = r.post_json("/api/me", PAIR_BODY_MAX, move |req| actions::me(&c, req));
+    let c = core.clone();
+    r = r.post_json("/api/c/telemetry_actions", PAIR_BODY_MAX, move |req| {
+        actions::list(&c, req)
+    });
+    let c = core.clone();
+    r = r.post_json("/api/c/telemetry_trigger", PAIR_BODY_MAX, move |req| {
+        actions::press(&c, req)
+    });
     for name in project::REMOTE_SERVED {
         let c = core.clone();
         r = r.post_json(&format!("/api/c/{name}"), BODY_MAX, move |req| {
@@ -985,6 +1017,9 @@ fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
         }
         let now = Instant::now();
         let idle = *lock(&core.stream_idle);
+        // Refused presses counted, not listed: their summary once a window is over.
+        let held = lock(&core.limits).due(now, false);
+        actions::write_summaries(&core, held);
         let mut sessions = lock(&core.sessions);
         let mut clients = lock(&core.clients);
         clients.retain(|c| {
@@ -1164,12 +1199,15 @@ impl LanHost {
                 challenges: Mutex::default(),
                 fails: Mutex::default(),
                 clients: Mutex::default(),
+                limits: Mutex::default(),
+                actions: Mutex::default(),
                 streams: AtomicUsize::new(0),
                 release_grace: Mutex::new(RELEASE_GRACE),
                 stream_note: Mutex::default(),
                 on_hold: Mutex::default(),
                 hold_gen: Arc::default(),
                 stream_idle: Mutex::new(STREAM_IDLE),
+                maker_auto: AtomicBool::new(false),
                 outbox: Mutex::default(),
                 wake: Condvar::new(),
                 addr: Mutex::default(),
@@ -1253,6 +1291,17 @@ impl LanHost {
     /// Where the host's own Activity lines go (the app: the backend's Activity).
     pub fn set_activity(&self, a: LanActivity) {
         *lock(&self.core.activity) = Some(a);
+    }
+
+    /// Appearance > Ship maker is Auto (or not): from the next event on, devices get the ship's
+    /// maker in each event, or `null` (docs/plans/specs/maker-theme.md).
+    pub fn set_maker_auto(&self, on: bool) {
+        self.core.maker_auto.store(on, Ordering::SeqCst);
+    }
+
+    /// Whether events name the ship's maker ([`Self::set_maker_auto`]).
+    pub fn maker_auto(&self) -> bool {
+        self.core.maker_auto.load(Ordering::SeqCst)
     }
 
     pub fn attach_backend(&self, b: BackendRef) {
@@ -1564,29 +1613,60 @@ impl LanHost {
         r.map_err(|e| AppError::new(ErrorCode::Invalid, e))
     }
 
+    /// Rename a device or flip its "Allow actions" switch (only from the PC: no route on the
+    /// LAN changes it). Turning actions off ends the device's sessions and streams at once, so
+    /// its next press is refused and the page opens a fresh session. The Activity lines of what
+    /// changed (names only), for the caller to write.
     pub fn device_update(
         &self,
         id: &str,
         name: Option<&str>,
         allow_actions: Option<bool>,
-    ) -> Result<(), AppError> {
+    ) -> Result<Vec<String>, AppError> {
         if !self.core.available {
             return Err(not_available());
         }
-        if allow_actions == Some(true) {
-            return Err(AppError::new(
-                ErrorCode::NotImplemented,
-                "Actions from a paired device are not available in this version.",
-            ));
-        }
-        let found = lock(&self.core.devices)
-            .update(id, name, allow_actions)
-            .map_err(|e| AppError::new(ErrorCode::Internal, e))?;
-        if !found {
-            return Err(AppError::new(ErrorCode::NotFound, "No such device."));
+        let (before, after) = {
+            let mut d = lock(&self.core.devices);
+            let before = d.get(id);
+            let found = match d.update(id, name, allow_actions) {
+                Ok(f) => f,
+                Err(e) => {
+                    // A revoke stays in effect in memory (Devices::update fails closed), so its
+                    // sessions end now too, the same as device_remove, before the error.
+                    let revoked = allow_actions == Some(false)
+                        && before.as_ref().is_some_and(|b| b.allow_actions);
+                    drop(d);
+                    if revoked {
+                        self.core.end_device(id);
+                        self.core.emit();
+                    }
+                    return Err(AppError::new(ErrorCode::Internal, e));
+                }
+            };
+            if !found {
+                return Err(AppError::new(ErrorCode::NotFound, "No such device."));
+            }
+            (before, d.get(id))
+        };
+        let mut lines = Vec::new();
+        if let (Some(b), Some(a)) = (before, after) {
+            if b.name != a.name {
+                lines.push(format!("LAN view: renamed {} to {}", b.name, a.name));
+            }
+            if b.allow_actions != a.allow_actions {
+                lines.push(if a.allow_actions {
+                    format!("LAN view: actions allowed from {}", a.name)
+                } else {
+                    format!("LAN view: actions turned off for {}", a.name)
+                });
+                if !a.allow_actions {
+                    self.core.end_device(id);
+                }
+            }
         }
         self.core.emit();
-        Ok(())
+        Ok(lines)
     }
 
     /// Remove a device: its sessions and streams end now. `Ok(Some(name))` when it was there.
@@ -1613,6 +1693,8 @@ impl LanHost {
         lock(&self.core.sessions).clear();
         lock(&self.core.challenges).clear();
         lock(&self.core.clients).clear();
+        let held = lock(&self.core.limits).clear();
+        actions::write_summaries(&self.core, held);
         self.core.streams_now(0);
         lock(&self.core.pairing).cancel(self.core.now());
         self.core.emit();
@@ -1628,5 +1710,6 @@ pub const NEVER_SERVED: &[&str] = &[
     "People and other players' handles",
     "recordings, settings, Activity and USER.cfg",
     "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
-    "game actions",
+    "game actions, unless you allow them for one device",
+    "dangerous game actions (self destruct, eject...)",
 ];

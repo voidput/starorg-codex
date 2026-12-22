@@ -153,9 +153,9 @@
   {:else if !shown}
     <Skeleton class="h-5 w-40" />
     <Skeleton class="h-44 w-full" />
-  {:else if shown.state === 'missing'}
+  {:else if shown.state === 'missing' || shown.state === 'outdated'}
     <div class="text-muted-foreground flex flex-wrap items-center gap-2 rounded-lg border border-dashed px-3 py-2.5 text-[12.5px]">
-      <p class="min-w-0 flex-1"><b class="text-foreground font-semibold">Materials:</b> the game data of {target.channel} is not read yet. Read it (a minute or two, nothing in the game changes) and the raw materials of the list show here.</p>
+      <p class="min-w-0 flex-1"><b class="text-foreground font-semibold">Materials:</b> the game data of {target.channel} {shown.state === 'outdated' ? 'needs reading again for this version (another version of StarOrg Codex read it; Activity says why)' : 'is not read yet'}. Read it (a minute or two, nothing in the game changes) and the raw materials of the list show here.</p>
       <Button size="sm" variant="outline" disabled={reading} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
         {reading ? 'Reading game data…' : 'Read game data'}

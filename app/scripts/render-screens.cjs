@@ -372,6 +372,21 @@ const shots = [
       m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
     });
   }, '&telemetry=on&lan=pairing'],
+  // The paired devices on Sharing (stage 5): name, online or last seen, Rename, Remove, the
+  // "Allow actions" switch (one device allowed in the demo), and the question before turning it on.
+  ['cockpit-sharing-devices', 'tele-sharing', async (p) => {
+    const list = p.locator('[data-lan-devices]');
+    await list.getByRole('switch').first().waitFor();
+    await list.evaluate((el) => {
+      const m = document.getElementById('main');
+      m.scrollTop += el.getBoundingClientRect().top - m.getBoundingClientRect().top - 12;
+    });
+  }, '&telemetry=on&lan=pairing'],
+  ['cockpit-sharing-allow-actions', 'tele-sharing', async (p) => {
+    const list = p.locator('[data-lan-devices]');
+    await list.getByRole('switch', { checked: false }).first().click();
+    await p.getByRole('dialog').getByText(/^Allow actions from/).waitFor();
+  }, '&telemetry=on&lan=pairing'],
   // "Pair a device" (docs/plans/specs/telemetry-lan-view.md): the drawer on the Live telemetry
   // page and on Sharing, with a window open (and a device asking), and with LAN view off (its
   // "Turn on LAN view", then the window it opens). The privacy note says paired devices see the data.
@@ -537,6 +552,14 @@ const shots = [
     for (const b of await p.getByRole('button', { name: 'Dismiss' }).all()) await b.click();
     await p.evaluate(() => document.getElementById('refinery-orders').scrollIntoView({ block: 'end' }));
   }],
+  // Game data cached but read by another version of the app (a test build beside the installed
+  // release): "needs reading again for this version", not "not read yet".
+  ['commodities-outdated', 'commodities', async (p) => {
+    await p.getByText('Game data of LIVE needs reading again for this version').waitFor();
+  }, '&gamedata=outdated'],
+  ['mining-outdated', 'mining', async (p) => {
+    await p.getByText('Game data of LIVE needs reading again for this version').waitFor();
+  }, '&gamedata=outdated'],
   ['settings-diagnostics', 'settings', async (p) => {
     await p.getByText('Default channel').waitFor();
     await p.locator('[data-cat="storage"]').click();

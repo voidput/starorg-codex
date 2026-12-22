@@ -30,6 +30,7 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
+  import { OUTDATED_BODY, gameDataTitle } from '@/lib/dataState';
 
   let list = $state<WikeloList | null>(null);
   let listError = $state<ContractError | null>(null);
@@ -177,9 +178,9 @@
     <div class="grid content-start gap-2">{#each Array(10) as _, i (i)}<Skeleton class="h-6 w-full" />{/each}</div>
     <Skeleton class="h-80 w-full" />
   </div>
-{:else if list.state === 'missing'}
-  <FullEmpty icon={Gift} title="Game data of {app.target.channel} not read yet">
-    Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target.channel} on Home first.{/if}
+{:else if list.state === 'missing' || list.state === 'outdated'}
+  <FullEmpty icon={Gift} title={gameDataTitle(app.target.channel, list.state === 'outdated')}>
+    {#if list.state === 'outdated'}{OUTDATED_BODY}{' '}{/if}Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target.channel} on Home first.{/if}
     {#snippet actions()}
       <Button disabled={reading || !app.channel?.set_up} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />

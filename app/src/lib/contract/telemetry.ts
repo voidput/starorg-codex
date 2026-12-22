@@ -1089,6 +1089,12 @@ export interface TelemetryEvent {
   gamelog: GameLogView | null;
   /** The debounced game context of a live stream, on its frames and status changes; null in a replay. */
   context: TelemetryContext | null;
+  /**
+   * LAN view's projection only (app/src-tauri/src/lan/project.rs), never in the window's events:
+   * the ship maker theme as the PC applies it. null: the setting is Default; `none`: Auto with
+   * no ship now; else the maker id of the ship, or `other` (docs/plans/specs/maker-theme.md).
+   */
+  maker?: string | null;
 }
 
 /** What the player is doing (held 1.5 s before it changes, going offline 5 s). */

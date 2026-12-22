@@ -8,20 +8,29 @@
    * - the page tabs (WAI-ARIA tabs: Left, Right, Home, End move and select);
    * - Follow ("Follow what I'm doing", a switch: the Cockpit page comes back by itself when what
    *   you do in game changes; lib/follow.ts), Mute for alert sounds (only with "In app + sound"),
+   *   Start / Stop telemetry (`toggle`, the cockpit's choice: Start whenever the cockpit offers
+   *   it, else Stop for both windows; none in a replay or while Live telemetry is off; kept away
+   *   from the page tabs, and a disabled Start says why next to it),
    *   the mode (Windowed, Borderless, Fullscreen: a radio group, Left and Right move and pick), and Close (not windowed: the
    *   title bar has one).
-   * Every control has an icon and a text label; nothing depends on hover.
+   * Every control has an icon and a text label (on a narrow bar, under 560 px, Mute shows the
+   * icon only and Start / Stop a short word, both keeping their full name for keyboard and
+   * screen reader users); nothing depends on hover. The display window only: the LAN view's
+   * paired page has its own bar (RemoteBar.svelte) without these.
    */
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Frame from '@lucide/svelte/icons/frame';
   import LocateFixed from '@lucide/svelte/icons/locate-fixed';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import Maximize from '@lucide/svelte/icons/maximize';
+  import Play from '@lucide/svelte/icons/play';
+  import CircleStop from '@lucide/svelte/icons/circle-stop';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import X from '@lucide/svelte/icons/x';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
   import type { StatusTone } from '@/lib/format';
-  import { DISPLAY_MODES, DISPLAY_MODE_LABELS, DISPLAY_PAGES, DISPLAY_PAGE_LABELS, barFor, stepPage, type DisplayMode, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_MODES, DISPLAY_MODE_LABELS, DISPLAY_PAGES, DISPLAY_PAGE_LABELS, barFor, stepPage, toggleReason, type DisplayMode, type DisplayPage, type TelemetryToggle } from '@/lib/display';
   import { cn } from '@/lib/utils';
 
   let {
@@ -31,6 +40,9 @@
     now,
     place,
     mode,
+    pages = DISPLAY_PAGES,
+    toggle = null,
+    ontoggle = () => {},
     follow,
     onfollow,
     onpage,
@@ -47,6 +59,11 @@
     /** The short place (the last two parts of the frame's place, or Game.log's). */
     place: string | null;
     mode: DisplayMode;
+    /** The pages shown, in order (Actions while it is on). */
+    pages?: readonly DisplayPage[];
+    /** Start / Stop telemetry, or null for none. */
+    toggle?: TelemetryToggle;
+    ontoggle?: () => void;
     /** "Follow what I'm doing" is on. */
     follow: boolean;
     onfollow: (on: boolean) => void;
@@ -59,6 +76,10 @@
   let list = $state<HTMLDivElement | null>(null);
   let modes = $state<HTMLDivElement | null>(null);
   const shows = $derived(barFor(mode));
+  /** Why Start is disabled: next to it, and read out with it (no hover on a touch panel). */
+  const reason = $derived(toggleReason(toggle));
+  /** The narrow bar's short word (a bare icon would read as a checkbox). */
+  const shortToggle = $derived(toggle ? (toggle.busy ? 'Starting' : toggle.kind === 'stop' ? 'Stop' : 'Start') : '');
   const MODE_ICONS = { windowed: AppWindow, borderless: Frame, fullscreen: Maximize } as const;
 
   function pickMode(m: DisplayMode) {
@@ -81,7 +102,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const next = e.key === 'ArrowRight' ? stepPage(page, 1) : e.key === 'ArrowLeft' ? stepPage(page, -1) : e.key === 'Home' ? DISPLAY_PAGES[0] : e.key === 'End' ? DISPLAY_PAGES[DISPLAY_PAGES.length - 1] : null;
+    const next = e.key === 'ArrowRight' ? stepPage(page, 1, pages) : e.key === 'ArrowLeft' ? stepPage(page, -1, pages) : e.key === 'Home' ? pages[0] : e.key === 'End' ? pages[pages.length - 1] : null;
     if (!next) return;
     e.preventDefault();
     go(next);
@@ -117,11 +138,11 @@
     {#if channel}<span class="shrink-0 text-[13px]"><span class="text-muted-foreground">Channel</span> <span class="font-medium">{channel}</span></span>{/if}
     {#if now}<span class="shrink-0 text-[13px]"><span class="text-muted-foreground">Now:</span> <span class="font-medium">{now}</span></span>{/if}
     {#if place}<span class="text-muted-foreground min-w-0 truncate text-[13px]">{place}</span>{/if}
-    {#if shows.drag}<span class="text-muted-foreground ml-auto hidden shrink-0 text-[12px] @min-[1440px]/bar:inline">Drag here to move</span>{/if}
+    {#if shows.drag}<span class="text-muted-foreground ml-auto hidden min-w-0 truncate text-[12px] @min-[1440px]/bar:inline">Drag here to move</span>{/if}
   </div>
 
   <div bind:this={list} role="tablist" aria-label="Pages" tabindex="-1" class="flex flex-1 items-center gap-2 @min-[1440px]/bar:flex-none" onkeydown={onKey}>
-    {#each DISPLAY_PAGES as p (p)}
+    {#each pages as p (p)}
       <button
         id="td-tab-{p}"
         type="button"
@@ -151,7 +172,30 @@
       )}
       onclick={() => onfollow(!follow)}><LocateFixed class="size-5" aria-hidden="true" /> Follow</button
     >
-    <SoundMuteButton touch />
+    <SoundMuteButton touch compact />
+    {#if toggle}
+      <!-- Away from the page tabs (a mis-tap there stops both windows): after Follow and Mute. -->
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={toggle.label}
+          aria-describedby={reason ? 'td-toggle-why' : undefined}
+          title={toggle.kind === 'stop' ? 'Stop reading the game, for both windows' : (reason ?? 'Start reading the game')}
+          disabled={toggle.disabled}
+          data-telemetry-toggle={toggle.kind}
+          class={cn(
+            'focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2 disabled:opacity-50 @max-[560px]/bar:gap-1.5 @max-[560px]/bar:px-2 @max-[560px]/bar:text-[13px]',
+            toggle.kind === 'start' ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-foreground bg-transparent',
+          )}
+          onclick={ontoggle}
+        >
+          {#if toggle.busy}<LoaderCircle class="size-5 animate-spin" aria-hidden="true" />{:else if toggle.kind === 'stop'}<CircleStop class="size-5" aria-hidden="true" />{:else}<Play class="size-5" aria-hidden="true" />{/if}
+          <span class="@max-[560px]/bar:hidden" aria-hidden="true">{toggle.label}</span>
+          <span class="hidden @max-[560px]/bar:inline" aria-hidden="true">{shortToggle}</span>
+        </button>
+        {#if reason}<span id="td-toggle-why" class="text-muted-foreground text-[13px] @max-[560px]/bar:sr-only">{reason}</span>{/if}
+      </div>
+    {/if}
     <div bind:this={modes} role="radiogroup" aria-label="Window mode" tabindex="-1" class="td-modes flex items-center gap-2" onkeydown={onModeKey}>
       {#each DISPLAY_MODES as m (m)}
         {@const Icon = MODE_ICONS[m]}

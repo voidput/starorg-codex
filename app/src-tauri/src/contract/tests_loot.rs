@@ -442,7 +442,11 @@ fn loot_unions_match_types_ts() {
     for (name, want) in [
         (
             "LootDataState",
-            names(&[LootDataState::Ready, LootDataState::Missing]),
+            names(&[
+                LootDataState::Ready,
+                LootDataState::Missing,
+                LootDataState::Outdated,
+            ]),
         ),
         ("LootView", names(&[LootView::Areas, LootView::Items])),
         (

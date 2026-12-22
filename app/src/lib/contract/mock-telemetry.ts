@@ -54,6 +54,8 @@ export interface TelemetryMockData {
   awayDemo?: AwayDemo | null;
   /** A game context to show instead of the sample's pilot seat, or a walk through them (CONTEXT_DEMO_STATES). */
   contextDemo?: ContextDemo | null;
+  /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
+  maker?: string;
 }
 
 /**
@@ -618,6 +620,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const portIsChoice = (p: number) => p >= 1024 && ![2942, 2943, 2944, 2945, 50051].includes(p);
   const key = (r: T.ChannelRef) => `${r.install}/${r.channel.toUpperCase()}`;
   const emit = (e: L.TelemetryEvent) => {
+    if (data.maker !== undefined) e = { ...e, maker: data.maker };
     for (const l of listeners) l(e);
   };
   const cfgLine = (on: boolean, line: string): L.TelemetryCfgLine => ({ line, state: on ? 'set' : 'missing', value: null });
@@ -1228,10 +1231,23 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
     },
     telemetry_control_states: () => {
       const base = data.controlStates;
+      const LIVE: Record<string, [keyof MockState, string, string]> = { lights: ['lights', 'ON', 'OFF'], gear: ['gear', 'DOWN', 'UP'], power_shields: ['shields', 'ON', 'OFF'] };
+      const pressed = (c: L.TelemetryControlState): L.TelemetryControlState => {
+        const l = LIVE[c.group];
+        if (!l || c.on === null) return c;
+        const on = st[l[0]];
+        // The sample tells an off-action (lit while off) from a toggle or on-action (lit while on).
+        const offAction = c.lit !== c.on;
+        const lit = offAction ? !on : on;
+        const caution = c.group === 'gear' ? on : c.group === 'power_shields' ? !on : false;
+        return { ...c, on, text: on ? l[1] : l[2], lit, caution, tone: caution ? 'caution' : lit ? 'lit' : 'muted' };
+      };
       if (!base) return { controls: [], groups: [], frame_age_s: null, stale: true, caps_known: false };
       // A replay's frame never goes stale while it runs (paused or ended too): age 0, as the host.
       if (replay !== null) return { ...clone(base), frame_age_s: 0, stale: false };
-      if (streaming !== null) return { ...clone(base), frame_age_s: 0.4, stale: false };
+      // Lights, gear and shields follow the mock's own presses (TOGGLES), so a press shows its
+      // state change and the buttons learn both labels; the rest stays the sample's.
+      if (streaming !== null) return { ...clone(base), controls: base.controls.map(pressed), frame_age_s: 0.4, stale: false };
       const noData = (c: L.TelemetryControlState): L.TelemetryControlState => ({
         ...c, text: 'NO DATA', tone: 'na', on: null, lit: false, caution: false, available: false, reason: 'no data',
       });

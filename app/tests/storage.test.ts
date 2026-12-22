@@ -1,9 +1,9 @@
 // Settings > Storage and help wording (src/lib/storage.ts) and the TS mock's storage commands. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AREA_HINTS, areaText, backupRule, capPercent, capText, sizeText } from '../src/lib/storage.ts';
+import { AREA_HINTS, areaText, backupRule, capPercent, capText, cleanedText, confirmedFolders, oldCachesText, sizeText } from '../src/lib/storage.ts';
 import samples from '../src/lib/contract/samples.gen.json' with { type: 'json' };
-import type { StorageStatus } from '../src/lib/contract/types.ts';
+import type { OldCaches, OldCachesCleaned, StorageStatus } from '../src/lib/contract/types.ts';
 
 const s = samples.storage_status as StorageStatus;
 const cleared = samples.storage_clear_assets as StorageStatus;
@@ -48,4 +48,33 @@ test('clearing the asset cache frees exactly its bytes', () => {
   assert.ok(a(s) > 0);
   assert.equal(a(cleared), 0);
   assert.equal(s.cache_bytes - cleared.cache_bytes, a(s));
+});
+
+test('old game data caches are counted before and after the clean-up', () => {
+  const old = samples.storage_old_caches as OldCaches;
+  const done = samples.storage_clean_old_caches as OldCachesCleaned;
+  assert.ok(old.rows.length > 0);
+  assert.equal(old.bytes, old.rows.reduce((n, r) => n + r.bytes, 0));
+  assert.match(oldCachesText(old), new RegExp(`^${old.rows.length} folders, `));
+  // Empty: never "only the current and previous build are kept" (recent or held folders stay
+  // too), and a separate line when no install is known (nothing is judged at all).
+  const none = oldCachesText({ rows: [], bytes: 0, installs_known: true });
+  assert.match(none, /^Nothing to clean up now\. Folders used in the last hour/);
+  assert.doesNotMatch(none, /only the current and previous build/);
+  assert.match(oldCachesText({ rows: [], bytes: 0, installs_known: false }), /no game install was found/);
+  // The clean-up takes exactly the rows shown.
+  assert.deepEqual(confirmedFolders(old), old.rows.map((r) => ({ channel: r.channel, folder: r.folder })));
+  assert.equal(done.removed, old.rows.length);
+  assert.equal(done.bytes, old.bytes);
+  assert.equal(done.unconfirmed, 0);
+  assert.match(cleanedText(done), /^Removed 3 folders, /);
+  const z = { unconfirmed: 0, not_old: 0 };
+  assert.equal(cleanedText({ removed: 1, bytes: 1024, skipped: 2, ...z }), 'Removed 1 folder, 1 KB; 2 in use by another program stay for now');
+  assert.equal(cleanedText({ removed: 0, bytes: 0, skipped: 0, ...z }), 'Nothing removed');
+  assert.equal(
+    cleanedText({ removed: 1, bytes: 1024, skipped: 0, unconfirmed: 2, not_old: 1 }),
+    'Removed 1 folder, 1 KB; 1 used since the list was shown stay; 2 more became old meanwhile and stay until the next clean-up',
+  );
+  assert.equal(s.cache_overridden, false);
+  assert.equal(s.cache_note, null);
 });

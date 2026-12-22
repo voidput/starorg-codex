@@ -15,6 +15,8 @@
  * `&lan=expired`: listening, the last window ran out ("Code expired", New code).
  * `&lan=expiring`: listening, a window with no device asking that runs out 3 s after the page
  * loads (the panel's own countdown, then the PC's "expired").
+ * The demo lists a second device, allowed to press, last seen a while ago; Rename, Remove,
+ * Remove all and "Allow actions" change the demo's list as the PC would.
  */
 import type * as T from './types';
 
@@ -87,10 +89,16 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
       return c;
     };
     let st = fresh(demo.start ?? demo.status, demo.expiresInMs);
+    const second: T.LanDevice = { id: '8899aabbccddeeff', name: 'Test phone', added_ms: Date.now() - 3 * 86_400_000, last_seen_ms: Date.now() - 2 * 3_600_000, allow_actions: true, paired_by: 'code', connected: false };
+    st = { ...st, devices: [...st.devices, second] };
     // The PC's side of a window running out: gone, and said so.
     const now = (): T.LanStatus => {
       if (st.pairing && !st.request && Date.now() >= st.pairing.expires_ms) st = { ...st, pairing: null, pair_ended: 'expired' };
       return structuredClone(st);
+    };
+    const devices = (f: (d: T.LanDevice[]) => T.LanDevice[]) => {
+      st = { ...st, devices: f(st.devices) };
+      return now();
     };
     return {
       handlers: {
@@ -119,9 +127,12 @@ export function createLanMock(sample: T.LanStatus | undefined, fail: (code: T.Er
           st = { ...st, pairing: null, pair_ended: null, request: null };
           return now();
         },
-        lan_device_update: () => now(),
-        lan_device_remove: () => now(),
-        lan_devices_clear: () => now(),
+        lan_device_update: (a?: { req?: T.LanDeviceUpdate }) => {
+          const r = a?.req;
+          return devices((list) => list.map((d) => (d.id === r?.id ? { ...d, name: r.name?.trim() || d.name, allow_actions: r.allow_actions ?? d.allow_actions } : d)));
+        },
+        lan_device_remove: (a?: { req?: T.LanDeviceRef }) => devices((list) => list.filter((d) => d.id !== a?.req?.id)),
+        lan_devices_clear: () => devices(() => []),
       },
     };
   }

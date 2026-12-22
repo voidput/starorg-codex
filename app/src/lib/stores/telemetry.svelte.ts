@@ -38,7 +38,7 @@ import {
   type TelemetryStatus,
 } from '@/lib/contract/telemetry';
 import type { ChannelRef } from '@/lib/contract/types';
-import { Latest, mergeHistory, sessionStep, sessionsReload } from '@/lib/telemetry';
+import { Latest, mergeHistory, pinStep, sessionStep, sessionsReload } from '@/lib/telemetry';
 import { windowLabel } from '@/lib/display';
 import { toast } from './toast.svelte';
 import { telemetryAlerts } from './telemetryAlerts.svelte';
@@ -60,6 +60,8 @@ class TelemetryState {
   gamelog = $state.raw<GameLogView | null>(null);
   /** The live stream's debounced game context (on foot, pilot...); null in a replay. */
   context = $state.raw<TelemetryContext | null>(null);
+  /** LAN view's paired page only: the PC's ship maker word (lib/makerTheme.ts `parseRemoteMaker`); undefined until an event has it. */
+  maker = $state<string | null | undefined>(undefined);
   /** Frames seen on this stream (the screen shows the rate). */
   count = $state(0);
   /** The first press of this app session was confirmed (the dialog asks once per session). */
@@ -69,6 +71,8 @@ class TelemetryState {
   starting = $state(false);
   /** The channel picked in Settings or on the screen (`<install>/<CHANNEL>`); kept while the app runs. */
   picked = $state<string | null>(null);
+  /** `picked` as a stopped stream pinned it ([`pinStep`]), until a pick or another stream changes it. */
+  private autoPin: string | null = null;
   /** The replay playing instead of the game, as of its latest event. */
   replay = $state.raw<TelemetryReplayState | null>(null);
   /** The graphs' history (one sample a second), replaced whole at each poll. */
@@ -87,7 +91,8 @@ class TelemetryState {
   /** This window does not play or toast alerts (the telemetry display; the main window does). */
   quietAlerts = false;
 
-  private session = 0;
+  /** The stream session the events belong to (read by the ship maker theme: a new one starts afresh). */
+  session = $state(0);
   private unlisten: Promise<() => void> | null = null;
   private unlistenStatus: Promise<() => void> | null = null;
 
@@ -130,6 +135,7 @@ class TelemetryState {
       if (e.replay) this.replay = e.replay;
       if (e.gamelog) this.gamelog = e.gamelog;
       if (e.context) this.context = e.context;
+      if (e.maker !== undefined) this.maker = e.maker;
       if (e.frame) {
         this.frame = e.frame;
         if (e.frame.snapshot.perf) this.perf = { v: e.frame.snapshot.perf, at: e.frame.received_ms };
@@ -141,6 +147,10 @@ class TelemetryState {
   }
 
   private take(s: TelemetryStatus): TelemetryStatus {
+    // A stream that ended (here, or the display window's Stop) keeps its channel picked.
+    const pin = pinStep({ picked: this.picked, auto: this.autoPin }, this.status?.streaming, s.streaming);
+    this.picked = pin.picked;
+    this.autoPin = pin.auto;
     this.status = s;
     if (s.session > this.session) {
       this.session = s.session;

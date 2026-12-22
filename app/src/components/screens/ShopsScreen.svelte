@@ -33,6 +33,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { dev } from '@/lib/stores/dev.svelte';
   import { cn } from '@/lib/utils';
+  import { OUTDATED_BODY, gameDataTitle } from '@/lib/dataState';
 
   let dir = $state<ShopDirectory | null>(null);
   let error = $state<ContractError | null>(null);
@@ -207,8 +208,8 @@
           {#if dir.linked}
             Ship weapons and components show UEX's names until the game data of {app.target.channel} is read.
           {:else}
-            <span class="font-medium">Game data of {app.target.channel} not read yet.</span>
-            Until then item names come from UEX.
+            <span class="font-medium">{gameDataTitle(app.target.channel, dir.items_outdated)}.</span>
+            {#if dir.items_outdated}{OUTDATED_BODY}{' '}{/if}Until then item names come from UEX.
           {/if}
           {#if !app.channel?.set_up}No game channel yet. Set one up on Home first.{:else}Reading takes a minute or two and changes nothing in the game.{/if}
         </span>

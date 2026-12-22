@@ -5,6 +5,8 @@
    * the fuels are told apart at a glance; under the threshold it says so with a "LOW" tag and
    * a red outline, never by colour alone and never by swapping the bar's hue. On a tall page
    * (portrait window, the screen's `tele` container under 860px) the number and bar are larger.
+   * With the ship maker theme on, its frame is the maker's (`maker-frame`, `pos`); the LOW
+   * outline stays red.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { barWidth, isLow } from '@/lib/telemetry';
@@ -19,6 +21,7 @@
     low,
     size = 'lg',
     hue = 'primary',
+    pos = 'center',
   }: {
     label: string;
     /** 0..1, null when the build does not send it. */
@@ -30,6 +33,8 @@
     size?: 'lg' | 'xl';
     /** The bar's fixed colour (a token of app.css). */
     hue?: Hue;
+    /** Where it sits in the cockpit, for the ship maker frame (styles/maker-borders.css). */
+    pos?: 'left' | 'center' | 'right';
   } = $props();
 
   const bar: Record<Hue, string> = { primary: 'bg-primary', em4: 'bg-em4', 'accent-2': 'bg-accent-2', success: 'bg-success', info: 'bg-info' };
@@ -37,7 +42,7 @@
   const now = $derived(value === null ? undefined : Math.round(value * 100));
 </script>
 
-<div class={cn('grid min-w-0 gap-1.5 rounded-lg border px-3 py-2.5', isLowNow ? 'border-destructive' : 'border-border')}>
+<div class={cn('maker-frame grid min-w-0 gap-1.5 rounded-lg border px-3 py-2.5', isLowNow ? 'border-destructive' : 'border-border')} data-maker-pos={pos} data-low={isLowNow || undefined}>
   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
     <span class="text-muted-foreground text-[12px] font-medium">{label}</span>
     {#if isLowNow}

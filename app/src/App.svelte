@@ -52,6 +52,10 @@
   import { relay } from '@/lib/stores/relay.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
   import { zoomKey, zoomTarget } from '@/lib/uiscale';
+  import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
+
+  // Appearance > Ship maker on Auto: the accent and cockpit frames follow the ship's maker.
+  useMakerTheme();
 
   const params = new URLSearchParams(window.location.search);
   let palette = $state(false);

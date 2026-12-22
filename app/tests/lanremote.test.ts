@@ -8,7 +8,9 @@ import { readFileSync } from 'node:fs';
 import { hex, hmacSha256, utf8 } from '../src/lib/remote/hmac.ts';
 import { authorization, sessionKey } from '../src/lib/remote/protocol.ts';
 import { REMOTE_SERVED, STATUS_FIRST_MS, createRemoteTransport, parseSse, unpairedTransport } from '../src/lib/remote/transport.ts';
-import { LAN_NOTES, NAME_MAX, PairFailure, RECONNECT_MS, STOPPED_ON_DEVICE, cleanDeviceName, lanNoteOf, pairFailText, pairFailureOf, pairRefusal, reconnectDelay, remoteHero, type PairReason } from '../src/lib/remote/view.ts';
+import { BANNERS_MAX, BANNER_MS, LAN_NOTES, NAME_MAX, PairFailure, RECONNECT_MS, STOPPED_ON_DEVICE, cleanDeviceName, lanNoteOf, pairFailText, pairFailureOf, pairRefusal, reconnectDelay, remoteHero, takeBanners, type PairReason } from '../src/lib/remote/view.ts';
+import { demoActionsApi, parseReady, pressFeedback, readyText, showActionsTab, type ActionsReady } from '../src/lib/remote/actions.ts';
+import type { TelemetryAlert } from '../src/lib/contract/telemetry.ts';
 import { passphraseHelp } from '../src/lib/telemetry.ts';
 
 const KD = new Uint8Array(32).fill(7);
@@ -16,7 +18,7 @@ const PAIRED = { device: '0011223344556677', key: hex(KD) };
 
 /** A stand-in PC: one-time challenges, the session MAC, each request's signature and counter.
  *  `refuseRequests`: every signed request gets 401 while sessions still open. */
-function pc(opts: { removed?: boolean; dropSessionOnce?: boolean; refuseRequests?: boolean; openStream?: boolean } = {}) {
+function pc(opts: { removed?: boolean; dropSessionOnce?: boolean; refuseRequests?: boolean; openStream?: boolean; actions?: ActionsReady; pressAnswer?: number | 'bad' } = {}) {
   const log: string[] = [];
   const challenges = new Set<string>();
   let issued = 0;
@@ -54,6 +56,20 @@ function pc(opts: { removed?: boolean; dropSessionOnce?: boolean; refuseRequests
     if (opts.refuseRequests || !ks || auth !== authorization(ks, init.method ?? 'GET', path, sid, n, utf8(body)) || n <= last) return json(401, { error: 'unauthorized' });
     last = n;
     log.push(`${init.method} ${path} n=${n}`);
+    const ready = opts.actions ?? 'device_off';
+    if (path === '/api/me') return json(200, { name: 'Test tablet', actions: ready });
+    if (path === '/api/c/telemetry_actions') {
+      return ready === 'ready' ? json(200, { actions: [{ action_name: 'v_lights', category: 'lights' }], pc_only: ['v_self_destruct'] }) : json(403, { error: 'actions_off', reason: ready });
+    }
+    if (path === '/api/c/telemetry_trigger') {
+      log.push(`body ${body}`);
+      if (ready !== 'ready') return json(403, { error: 'actions_off', reason: ready });
+      if (opts.pressAnswer === 429) return json(429, { error: 'rate_limited' });
+      if (opts.pressAnswer === 'bad') return new Response('not json', { status: 200 });
+      const b = JSON.parse(body);
+      if (b.action === 'v_self_destruct') return json(403, { error: 'pc_only' });
+      return json(200, { action: b.action, outcome: { status: 'OK', message: '' }, refused: null, error: null });
+    }
     if (path === '/api/events') {
       const text = 'event: telemetry\ndata: {"session":3,"status":null}\n\n: keep-alive\n\n';
       if (opts.openStream) {
@@ -201,11 +217,112 @@ test('the served list matches the PC and never holds a game action', () => {
   const names = [...block.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
   assert.deepEqual(names, [...REMOTE_SERVED]);
   assert.ok(!(REMOTE_SERVED as readonly string[]).includes('telemetry_trigger'));
-  // The paired page never calls a press: no trigger, no ActionsPanel in its files.
-  for (const f of ['../src/RemoteApp.svelte', '../src/components/remote/RemoteBar.svelte', '../src/components/remote/RemotePair.svelte', '../src/lib/remote/transport.ts', '../src/components/telemetry/display/DisplayShell.svelte']) {
+  // A press goes only through the transport's `actions.press` (the Actions page): no other
+  // file of the paired page names the trigger route, and none uses the PC's ActionsPanel.
+  for (const f of [
+    '../src/RemoteApp.svelte',
+    '../src/components/remote/RemoteBar.svelte',
+    '../src/components/remote/RemotePair.svelte',
+    '../src/components/telemetry/display/ActionsPad.svelte',
+    '../src/lib/actionsPad.ts',
+    '../src/components/remote/RemoteDevice.svelte',
+    '../src/components/remote/RemoteAlerts.svelte',
+    '../src/components/telemetry/display/DisplayShell.svelte',
+  ]) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
-    assert.doesNotMatch(src, /trigger|ActionsPanel/, f);
+    assert.doesNotMatch(src, /telemetry_trigger|ActionsPanel/, f);
   }
+  const t = readFileSync(new URL('../src/lib/remote/transport.ts', import.meta.url), 'utf8');
+  assert.equal(t.match(/\/api\/c\/telemetry_trigger/g)?.length, 1, 'one press route, in actions.press');
+  assert.doesNotMatch(t, /hold_ms/, 'a device never holds');
+});
+
+test('actions: the PC decides; a press is one action only, signed like the rest', async () => {
+  const off = pc();
+  const t0 = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: PAIRED, onUnpaired: () => {}, fetch: off.fetch });
+  assert.deepEqual(await t0.actions.me(), { name: 'Test tablet', actions: 'device_off' });
+  assert.equal(await t0.actions.list(), null);
+  assert.deepEqual(await t0.actions.press('v_lights'), { kind: 'off', reason: 'device_off' });
+
+  const on = pc({ actions: 'ready' });
+  const t = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: PAIRED, onUnpaired: () => {}, fetch: on.fetch });
+  assert.deepEqual(await t.actions.list(), { actions: [{ action_name: 'v_lights', category: 'lights' }], pc_only: ['v_self_destruct'] });
+  assert.equal((await t.actions.press('v_lights')).kind, 'answer');
+  assert.ok(on.log.includes('body {"action":"v_lights"}'), on.log.join('\n'));
+  // A dangerous action: the PC keeps it, and the page sends no confirmation that could count.
+  assert.deepEqual(await t.actions.press('v_self_destruct'), { kind: 'pc_only' });
+  assert.ok(!on.log.some((l) => l.includes('confirm')), on.log.join('\n'));
+  // Every request of the page went out signed, the counter rising.
+  const ns = on.log.filter((l) => l.includes(' n=')).map((l) => Number(l.split(' n=')[1]));
+  assert.deepEqual(
+    ns,
+    [...ns].sort((a, b) => a - b),
+  );
+
+  const busy = pc({ actions: 'ready', pressAnswer: 429 });
+  const tb = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: PAIRED, onUnpaired: () => {}, fetch: busy.fetch });
+  assert.deepEqual(await tb.actions.press('v_lights'), { kind: 'limited', inFlight: false });
+
+  // A 200 whose body is not JSON: a failed press, never a thrown one.
+  const bad = pc({ actions: 'ready', pressAnswer: 'bad' });
+  const tx = createRemoteTransport({ base: 'http://192.168.1.20:8766', paired: PAIRED, onUnpaired: () => {}, fetch: bad.fetch });
+  assert.deepEqual(await tx.actions.press('v_lights'), { kind: 'failed' });
+});
+
+test('the Actions tab and its reasons', () => {
+  assert.equal(showActionsTab(null), false);
+  assert.equal(showActionsTab('device_off'), false);
+  for (const r of ['ready', 'game_actions_off', 'not_running'] as const) assert.equal(showActionsTab(r), true, r);
+  assert.equal(readyText('ready'), null);
+  assert.match(readyText('device_off') ?? '', /off for this device/);
+  assert.match(readyText('game_actions_off') ?? '', /Allow game actions/);
+  assert.match(readyText('not_running') ?? '', /not running/);
+  assert.equal(parseReady('nonsense'), 'device_off', 'an unknown answer allows nothing');
+  const sent = pressFeedback('v_lights', { kind: 'answer', answer: { action: 'v_lights', outcome: { status: 'OK', message: '' }, refused: null, error: null } });
+  assert.deepEqual([sent.word, sent.ok], ['Sent', true]);
+  const refused = pressFeedback('v_lights', { kind: 'answer', answer: { action: 'v_lights', outcome: null, refused: { reason: 'debounced', message: 'pressed too soon' }, error: null } });
+  assert.deepEqual([refused.word, refused.ok], ['Not sent', false]);
+  assert.match(refused.text, /pressed too soon/);
+  assert.match(pressFeedback('v_lights', { kind: 'off', reason: 'not_running' }).text, /not running/);
+  assert.match(pressFeedback('v_lights', { kind: 'limited', inFlight: true }).text, /still waits/);
+  assert.match(pressFeedback('v_self_destruct', { kind: 'pc_only' }).text, /on the PC only/);
+});
+
+test('the demo PC answers its state', async () => {
+  const d = demoActionsApi('Test phone', 'not_running', { actions: [], pc_only: [] });
+  assert.deepEqual(await d.me(), { name: 'Test phone', actions: 'not_running' });
+  assert.equal(await d.list(), null);
+  assert.deepEqual(await d.press('v_lights'), { kind: 'off', reason: 'not_running' });
+});
+
+test('alert banners: newest first, one per rule, sound-only ones none, gone ones drop', () => {
+  const a = (rule: string, severity: TelemetryAlert['severity'], extra: Partial<TelemetryAlert> = {}): TelemetryAlert => ({
+    rule,
+    severity,
+    text: rule,
+    speech: null,
+    sound: null,
+    value: null,
+    at_ms: 0,
+    test: false,
+    plan: null,
+    sound_only: false,
+    ...extra,
+  });
+  let b = takeBanners([], [a('fuel', 'warn'), a('event:x', 'info', { sound_only: true })], 1000);
+  assert.deepEqual(
+    b.map((x) => [x.rule, x.until]),
+    [['fuel', 1000 + BANNER_MS.warn]],
+  );
+  b = takeBanners(b, [a('shields', 'critical'), a('fuel', 'warn', { text: 'again' })], 2000);
+  assert.deepEqual(
+    b.map((x) => x.rule),
+    ['fuel', 'shields'],
+  );
+  assert.equal(b[0].text, 'again');
+  b = takeBanners(b, [a('one', 'info'), a('two', 'info')], 3000);
+  assert.equal(b.length, BANNERS_MAX);
+  assert.deepEqual(takeBanners(b, [], 3000 + BANNER_MS.critical + 1), []);
 });
 
 test('a refused pairing step says why: one sentence per reason, never the code', async () => {

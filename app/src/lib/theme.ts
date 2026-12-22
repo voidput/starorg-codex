@@ -1,6 +1,7 @@
 /**
  * Theme resolution (spec 9.2). `applyAppearance` sets the <html> data attributes the tokens in
- * app.css read: data-theme (dark | light), data-accent, data-palette, data-perf (lite = no blur).
+ * app.css read: data-theme (dark | light), data-accent, data-palette, data-perf (lite = no blur),
+ * and data-maker-accent (default | auto: the ship maker theme, lib/makerThemeApply.svelte.ts).
  * The last appearance is kept in localStorage so it is applied before first paint (main.ts);
  * the backend's Settings remain the source of truth and re-apply once loaded.
  */
@@ -17,7 +18,7 @@ export function resolveTheme(setting: ThemeSetting, prefersDark: boolean): 'dark
 export const isLinux = () => /Linux/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent);
 
 export function defaultAppearance(): Appearance {
-  return { theme: 'dark', accent: 'cyan', palette: 'void', reduce_effects: isLinux(), ui_scale: 100 };
+  return { theme: 'dark', accent: 'cyan', palette: 'void', reduce_effects: isLinux(), ui_scale: 100, maker_accent: 'default' };
 }
 
 let unwatch: (() => void) | null = null;
@@ -28,6 +29,8 @@ export function applyAppearance(a: Appearance): void {
   root.dataset.theme = resolveTheme(a.theme, mq.matches);
   root.dataset.accent = a.accent;
   root.dataset.palette = a.palette;
+  // The ship maker setting; lib/makerThemeApply.svelte.ts watches it (the colours need a ship).
+  root.dataset.makerAccent = a.maker_accent === 'auto' ? 'auto' : 'default';
   if (a.reduce_effects) root.dataset.perf = 'lite';
   else delete root.dataset.perf;
   unwatch?.();

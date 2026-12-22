@@ -2,11 +2,13 @@
 // telemetry-lan-view.md) against `vite preview` on the in-browser mock (`?backend=mock`: paired
 // already, no PC): phones and tablets, upright and lying down, every state in dark and light,
 // with touch on: the pages, "off", the stopped standby (and the PC's two reasons for not
-// streaming, `&note=`), the reconnect banner, "Removed on the PC" and the pairing screen (and
-// refusals, `&pair=refused&reason=..&via=..`). A behaviour pass checks that a QR link opened
-// again in the open tab (a fragment change) is read: the address bar loses the fragment and the
-// next Pair is signed with the new code. Never opens a socket to a PC (pairing requests are
-// answered by the script).
+// streaming, `&note=`), the reconnect banner, "Removed on the PC", the pairing screen (and
+// refusals, `&pair=refused&reason=..&via=..`), and (stage 5) the Actions page in each state,
+// "This device" and the alert banners; `quickbar` the device's own quick bar (one row, a press
+// pending, a rollback, the editor). A behaviour pass checks that a QR link opened again in the
+// open tab (a fragment change) is read: the address bar loses the fragment and the next Pair is
+// signed with the new code. Never opens a socket to a PC (pairing requests are answered by the
+// script).
 //
 //   npm run build && npx vite preview --host 127.0.0.1 --port 4317
 //   PLAYWRIGHT_CORE=/path/to/playwright-core [CHROMIUM_PATH=/path/to/chrome] node scripts/render-remote.cjs [filter]
@@ -48,6 +50,12 @@ const STATES = [
   { id: 'pair-refused-bad-request-qr', q: '&pair=refused&reason=bad_request&via=qr', pairing: true, text: /plain letters and digits/ },
   { id: 'pair-refused-no-window-code', q: '&pair=refused&reason=no_window&via=code', pairing: true, text: /closed after wrong codes/ },
   { id: 'pair-refused-rate-limited', q: '&pair=refused&reason=rate_limited&via=code', pairing: true, text: /Wait 42 s/ },
+  { id: 'actions', q: '&telemetry=missions&actions=ready&view=actions', actions: 'ready' },
+  { id: 'actions-game-off', q: '&telemetry=missions&actions=game_actions_off&view=actions', actions: 'off' },
+  { id: 'actions-not-running', q: '&telemetry=missions&actions=not_running&view=actions', actions: 'off' },
+  { id: 'actions-device-off', q: '&telemetry=missions&view=actions', actions: 'none' },
+  { id: 'device', q: '&telemetry=missions&actions=ready&view=device', device: true },
+  { id: 'alerts', q: '&telemetry=missions&alerts=1', alerts: true },
 ];
 
 const failures = [];
@@ -59,17 +67,33 @@ const fail = (tag, msg) => {
 /** Every visible control in the display: size and the gap to its nearest neighbour. */
 const measureTargets = () => {
   const root = document.querySelector('.remote-root');
+  // The part of a control its scrolling ancestors do not clip (a page scrolled under the
+  // quick bar, a button scrolled out of the bar): only that part is there to touch.
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    let [x1, y1, x2, y2] = [r.left, r.top, r.right, r.bottom];
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      const p = a.getBoundingClientRect();
+      if (cs.overflowX !== 'visible') [x1, x2] = [Math.max(x1, p.left), Math.min(x2, p.right)];
+      if (cs.overflowY !== 'visible') [y1, y2] = [Math.max(y1, p.top), Math.min(y2, p.bottom)];
+    }
+    return { left: x1, top: y1, right: x2, bottom: y2, width: x2 - x1, height: y2 - y1 };
+  };
   const shown = (el) => {
     if (el.closest('[inert]')) return false;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return false;
+    const v = visible(el);
+    if (v.width <= 0 || v.height <= 0) return false;
     const cs = getComputedStyle(el);
     return cs.visibility !== 'hidden' && cs.display !== 'none' && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
   };
   const els = [...root.querySelectorAll('button, [role="tab"], [role="button"], a[href], summary, select, input:not([type="hidden"])')].filter(shown);
-  const rects = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
+  // Size from the whole control (a clipped one is still that big), gaps from the parts in view.
+  const rects = els.map((el) => ({ el, r: visible(el), full: el.getBoundingClientRect() }));
   const name = (el) => (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
-  const small = rects.filter(({ r }) => r.width < 43.5 || r.height < 43.5).map(({ el, r }) => `${name(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+  const small = rects.filter(({ full: r }) => r.width < 43.5 || r.height < 43.5).map(({ el, full: r }) => `${name(el)} ${Math.round(r.width)}x${Math.round(r.height)}`);
   const close = [];
   for (let i = 0; i < rects.length; i++) {
     for (let j = i + 1; j < rects.length; j++) {
@@ -105,6 +129,56 @@ const smallestText = () => {
     }
   }
   return { min, where, dpr: devicePixelRatio };
+};
+
+/**
+ * The lowest contrast of the second line ([data-sub]: the inert reason, "Asks first", the answer)
+ * on the buttons under `sel`, composited through every ancestor's background and opacity (any
+ * CSS colour, through a canvas), and its smallest font size.
+ */
+const subContrast = (sel) => {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 1;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const rgba = (c) => {
+    cx.clearRect(0, 0, 1, 1);
+    cx.fillStyle = '#000';
+    cx.fillStyle = c;
+    cx.fillRect(0, 0, 1, 1);
+    const d = cx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
+  const over = (top, a, under) => top.slice(0, 3).map((v, i) => v * a + under[i] * (1 - a));
+  const lum = (c) => {
+    const f = (v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+  };
+  let min = Infinity;
+  let where = '';
+  let minPx = Infinity;
+  for (const el of document.querySelectorAll(`${sel} [data-sub]`)) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom <= 0 || r.top >= innerHeight) continue;
+    const chain = [];
+    for (let a = el; a; a = a.parentElement) chain.push(a);
+    // Backgrounds from the page down to the text, each times the opacity above it.
+    let bg = [255, 255, 255];
+    const op = (from) => chain.slice(from).reduce((m, a) => m * parseFloat(getComputedStyle(a).opacity || '1'), 1);
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const c = rgba(getComputedStyle(chain[i]).backgroundColor);
+      if (c[3] > 0) bg = over(c, c[3] * op(i), bg);
+    }
+    const t = rgba(getComputedStyle(el).color);
+    const fg = over(t, t[3] * op(0), bg);
+    const [l1, l2] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+    const ratio = (l1 + 0.05) / (l2 + 0.05);
+    if (ratio < min) {
+      min = ratio;
+      where = el.textContent.trim();
+    }
+    minPx = Math.min(minPx, parseFloat(getComputedStyle(el).fontSize));
+  }
+  return { min, where, minPx };
 };
 
 (async () => {
@@ -153,6 +227,34 @@ const smallestText = () => {
         }
         if (s.id === 'removed' && !/Removed on the PC/.test(await page.content())) fail(tag, 'no "Removed on the PC" screen');
         if (s.text && !s.text.test(await page.content())) fail(tag, `missing ${s.text}`);
+        if (s.actions) {
+          const tab = await page.locator('#td-tab-actions').count();
+          const buttons = await page.locator('#td-panel-actions section[aria-label] button').count();
+          const enabled = await page.locator('#td-panel-actions section[aria-label] button:not([disabled])').count();
+          if (s.actions === 'none' && (tab || buttons)) fail(tag, 'an Actions tab or button for a device not allowed');
+          if (s.actions !== 'none' && !tab) fail(tag, 'no Actions tab for an allowed device');
+          if (s.actions === 'ready' && !enabled) fail(tag, 'no pressable action');
+          if (s.actions === 'off' && buttons) fail(tag, 'an action button while actions cannot go through');
+          if (s.actions === 'off' && !(await page.locator('#td-panel-actions [role="status"]').count())) fail(tag, 'no reason shown');
+          if (s.actions === 'none' && (await page.locator('#td-panel-actions').count())) fail(tag, 'the Actions page stays open for a device not allowed');
+          // The quick bar: this device's own, only while the PC lets it press, and not on the
+          // Actions page (which holds every button of it already; `quickbar` renders it).
+          const bar = await page.locator('[role="toolbar"][data-quickbar="phone"]').count();
+          if (s.actions === 'none' && bar) fail(tag, 'a quick bar for a device not allowed');
+          if (s.actions !== 'none' && bar) fail(tag, 'the quick bar shows on the Actions page');
+          // Dangerous actions are named, inert, never pressable here.
+          if (s.actions === 'ready') {
+            const pcOnly = page.locator('#td-panel-actions section[aria-label="Pressed on the PC only"] [data-action-btn]');
+            if (!(await pcOnly.count())) fail(tag, 'the PC-only actions are not shown');
+            else if ((await pcOnly.first().getAttribute('aria-disabled')) !== 'true' || !/On the PC only/.test((await pcOnly.first().textContent()) ?? '')) fail(tag, 'a PC-only action is not inert with its reason');
+            // Its reason readable on a phone in daylight: 4.5:1 and at least 12 px.
+            const sc = await page.evaluate(subContrast, '#td-panel-actions');
+            if (sc.min < 4.5) fail(tag, `a button's second line at ${sc.min.toFixed(2)}:1 ("${sc.where}")`);
+            if (sc.minPx < 12) fail(tag, `a button's second line at ${sc.minPx}px`);
+          }
+        }
+        if (s.device && !/Forget this device/.test(await page.content())) fail(tag, 'no "Forget this device"');
+        if (s.alerts && !/Shields down/.test(await page.content())) fail(tag, 'no alert banner');
         await page.close();
       }
       await ctx.close();
@@ -179,6 +281,81 @@ const smallestText = () => {
     });
     if (!prevented) fail('behaviour', 'the context menu is not prevented');
     await ctx.close();
+    // A press shows its answer; a dangerous one is not offered (pressed on the PC only).
+    const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+    const p2 = await c2.newPage();
+    await p2.goto(`${BASE}remote.html?backend=mock&state=ready&telemetry=missions&actions=ready&view=actions`);
+    const first = p2.locator('#td-panel-actions section[aria-label] button').first();
+    await first.waitFor();
+    await first.tap();
+    await p2.waitForTimeout(300);
+    if (!/SENT/.test(await p2.content())) fail('behaviour', 'a press shows no "SENT"');
+    // A dangerous action is shown inert ("On the PC only") and a tap on it sends nothing.
+    const pressable = await p2.locator('#td-panel-actions section[aria-label] [data-action-btn]:not([aria-disabled="true"])').allTextContents();
+    if (pressable.some((l) => /self destruct|eject/i.test(l))) fail('behaviour', 'a dangerous action is pressable on a device');
+    if (!/Pressed on the PC only/.test(await p2.content())) fail('behaviour', 'the PC-only actions are not named');
+    const danger = p2.locator('#td-panel-actions section[aria-label="Pressed on the PC only"] [data-action-btn]').first();
+    await p2.waitForTimeout(1600);
+    await danger.tap({ force: true });
+    await p2.waitForTimeout(400);
+    if ((await danger.getAttribute('aria-busy')) === 'true' || /SENT/.test((await danger.textContent()) ?? '')) fail('behaviour', 'a tap on a PC-only action sent it');
+    await p2.screenshot({ path: `${OUT}/behaviour-pc-only.png` });
+    await c2.close();
+  }
+
+  // The quick bar on a device (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1): pinned
+  // under the pages, one scrolling row; a press goes pending at once, and a verified group whose
+  // state does not move rolls back with "No change" (the demo PC answers every press OK).
+  for (const size of SIZES) {
+    for (const theme of ['dark', 'light']) {
+      const tag = `${size.id}-quickbar-${theme}`;
+      if (!wanted(tag)) continue;
+      const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr, hasTouch: true, isMobile: size.mobile, colorScheme: theme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.addInitScript(() => localStorage.removeItem('starorg.cockpit.doc'));
+      await page.goto(`${BASE}remote.html?backend=mock&state=ready&theme=${theme}&telemetry=triggers&actions=ready`);
+      const bar = page.locator('[role="toolbar"][data-quickbar="phone"]');
+      await bar.locator('[data-action-btn]').first().waitFor();
+      await page.waitForTimeout(1800);
+      await page.screenshot({ path: `${OUT}/${tag}.png` });
+      if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (over > 1) fail(tag, `horizontal document overflow ${over}px`);
+      const t = await page.evaluate(measureTargets);
+      if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
+      if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+      const info = await bar.evaluate((tb) => {
+        const btns = [...tb.querySelectorAll('[data-action-btn]')];
+        const r = tb.getBoundingClientRect();
+        return { n: btns.length, rows: new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size, inView: r.bottom <= innerHeight + 1 && r.top >= 0 };
+      });
+      if (!info.n) fail(tag, 'no buttons on the quick bar');
+      // One row; two on a tall upright screen (a tablet held upright), never more.
+      if (info.rows > (size.h > size.w && size.h >= 1000 ? 2 : 1)) fail(tag, `the quick bar wraps to ${info.rows} rows`);
+      if (!info.inView) fail(tag, 'the quick bar is not in the window');
+      if (size.id === 'phone-390x844') {
+        const weapons = bar.locator('[data-action-btn]', { hasText: 'Weapons' }).first();
+        await weapons.scrollIntoViewIfNeeded();
+        await weapons.tap();
+        await page.waitForTimeout(150);
+        // Pending at once and still pending after the OK (Weapons does not move): aria-busy, not
+        // only the answer's word.
+        if ((await weapons.getAttribute('aria-busy')) !== 'true') fail(tag, 'a press is not pending at once');
+        await page.screenshot({ path: `${OUT}/${tag}-pending.png` });
+        await page.waitForTimeout(2900);
+        await page.screenshot({ path: `${OUT}/${tag}-rollback.png` });
+        if (!/No change/.test((await weapons.textContent()) ?? '')) fail(tag, `no rollback: ${(await weapons.textContent())?.trim()}`);
+        if ((await weapons.getAttribute('aria-busy')) === 'true') fail(tag, 'still pending after the rollback');
+        // The editor sheet, full width on a phone.
+        await bar.getByRole('button', { name: /Edit bar/ }).tap();
+        await page.getByRole('dialog').waitFor({ timeout: 3000 }).catch(() => fail(tag, 'Edit bar opened nothing'));
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `${OUT}/${tag}-editor.png` });
+      }
+      await ctx.close();
+    }
   }
 
   // Behaviour: a QR link opened again in this tab (a new code from the PC) reaches it as a

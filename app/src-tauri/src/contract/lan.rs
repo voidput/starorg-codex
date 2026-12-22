@@ -103,7 +103,7 @@ pub struct LanDevice {
     pub added_ms: u64,
     /// Unix ms of the last signed request (kept to the minute); `null`: never.
     pub last_seen_ms: Option<u64>,
-    /// "Allow actions from this device" (stage 5; always false and unused in this version).
+    /// "Allow actions" for this device (stage 5): off when paired; turned on only on the PC.
     pub allow_actions: bool,
     /// `qr` or `code`: how it was paired.
     pub paired_by: String,
@@ -401,9 +401,15 @@ pub trait LanBackend {
         self.lan_status()
     }
 
+    /// Rename a device or flip its "Allow actions" switch (the window asks before turning it
+    /// on). Turning it off ends the device's sessions at once. Activity notes what changed.
     fn lan_device_update(&self, req: LanDeviceUpdate) -> CmdResult<LanStatus> {
-        self.lan_host()
-            .device_update(&req.id, req.name.as_deref(), req.allow_actions)?;
+        let lines =
+            self.lan_host()
+                .device_update(&req.id, req.name.as_deref(), req.allow_actions)?;
+        for l in lines {
+            self.lan_activity(&l, false);
+        }
         self.lan_status()
     }
 

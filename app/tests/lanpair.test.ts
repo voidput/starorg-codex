@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deviceState, lanSharing, lanStateText, newCodeBlocked, pairEndedShown, pairEndedText, pairedText, pairTimeLeft } from '../src/lib/lanView.ts';
+import { agoText, deviceLine, deviceState, lanSharing, lanStateText, newCodeBlocked, pairEndedShown, pairEndedText, pairedText, pairTimeLeft } from '../src/lib/lanView.ts';
 import { GAMELOG_LAN, GAMELOG_LOCAL, TELEMETRY_LAN, TELEMETRY_LOCAL, gamelogNote, liveNote } from '../src/lib/telemetry.ts';
 import { createLanMock, lanMockFor } from '../src/lib/contract/mock-lan.ts';
 
@@ -203,4 +203,29 @@ test('a device paired on the PC that never made a signed request shows as never 
   assert.equal(deviceState({ connected: true, last_seen_ms: 1 }), 'connected');
   assert.equal(deviceState({ connected: false, last_seen_ms: null }), 'never');
   assert.equal(deviceState({ connected: false, last_seen_ms: 1_700_000_000_000 }), null);
+  assert.match(src('components/settings/LanDeviceList.svelte'), /deviceState\(d\) === 'never'\}<span[^>]*>never connected<\/span>/);
+});
+
+test('a paired device line: online or last seen, and when and how it paired', () => {
+  const now = 10 * 86_400_000;
+  assert.equal(agoText(now - 5_000, now), 'just now');
+  assert.equal(agoText(now - 5 * 60_000, now), '5 min ago');
+  assert.equal(agoText(now - 3 * 3_600_000, now), '3 h ago');
+  assert.equal(agoText(now - 86_400_000, now), '1 day ago');
+  assert.equal(agoText(Date.UTC(2023, 10, 14, 12), Date.UTC(2026, 11, 21)), 'on 14 Nov 2023');
+  assert.equal(deviceLine({ connected: true, last_seen_ms: now, added_ms: now - 2 * 86_400_000, paired_by: 'qr' }, now), 'Online now · paired 2 days ago by QR code');
+  assert.equal(deviceLine({ connected: false, last_seen_ms: null, added_ms: now, paired_by: 'code' }, now), 'Never seen · paired just now by code');
+  assert.equal(deviceLine({ connected: false, last_seen_ms: now - 120_000, added_ms: now, paired_by: 'qr' }, now), 'Last seen 2 min ago · paired just now by QR code');
+});
+
+test('the mock demo changes its device list as the PC would', () => {
+  const { sample, demo } = lanMockFor('pairing', samples);
+  const h = createLanMock(sample, fail, demo).handlers as unknown as Record<string, (a?: unknown) => { devices: { id: string; name: string; allow_actions: boolean }[] }>;
+  const first = h.lan_status().devices;
+  assert.equal(first.length, 2);
+  const id = first[0].id;
+  assert.equal(h.lan_device_update({ req: { id, name: 'Kitchen tablet', allow_actions: null } }).devices[0].name, 'Kitchen tablet');
+  assert.equal(h.lan_device_update({ req: { id, name: null, allow_actions: true } }).devices[0].allow_actions, true);
+  assert.equal(h.lan_device_remove({ req: { id } }).devices.length, 1);
+  assert.equal(h.lan_devices_clear().devices.length, 0);
 });

@@ -713,6 +713,56 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
     }
 }
 
+// ---- Commands it may call ------------------------------------------------------------------
+
+/// The app commands the display window may call: `display-commands.json` (one list, also read
+/// by the display renders, which fail when the window calls anything else). Tauri's
+/// capabilities grant this app's commands to every window alike (no AppManifest command
+/// list), so [`guard`] refuses the rest for the display's label in Rust: script in the display
+/// cannot reach the LAN devices, the store, the settings or any other command.
+fn display_commands() -> &'static [String] {
+    static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct File {
+            commands: Vec<String>,
+        }
+        serde_json::from_str::<File>(include_str!("../display-commands.json"))
+            .map(|f| f.commands)
+            // A broken list refuses everything from the display (the test below catches it).
+            .unwrap_or_default()
+    })
+}
+
+/// Whether the window `label` may call the app command `cmd`: every command from the other
+/// windows, the listed ones from the display.
+pub fn display_may_call(label: &str, cmd: &str) -> bool {
+    label != DISPLAY_LABEL || display_commands().iter().any(|c| c == cmd)
+}
+
+/// Wrap the app's invoke handler: a command the display window may not call is refused
+/// (`invalid`, nothing runs) before it reaches its handler. Plugin commands (the window's
+/// drag, resize, fullscreen and close) do not come here: its capability decides those.
+pub fn guard<R: tauri::Runtime>(
+    handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke: tauri::ipc::Invoke<R>| {
+        if !display_may_call(
+            invoke.message.webview_ref().label(),
+            invoke.message.command(),
+        ) {
+            invoke
+                .resolver
+                .reject(crate::contract::types::AppError::new(
+                    crate::contract::types::ErrorCode::Invalid,
+                    "The telemetry display window cannot do this; use the main window.",
+                ));
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1060,6 +1110,50 @@ mod tests {
         p.cancel(true);
         p.cancel(false);
         assert_eq!(p, ReopenPhase::Idle);
+    }
+
+    #[test]
+    fn the_display_may_call_only_its_listed_commands() {
+        let listed = display_commands();
+        assert!(listed.len() >= 10, "the list parsed: {listed:?}");
+        for c in [
+            "telemetry_status",
+            "telemetry_actions",
+            "telemetry_trigger",
+            "telemetry_control_states",
+            "telemetry_start",
+            "telemetry_stop",
+            "telemetry_release",
+            "telemetry_alerts_mute",
+            "telemetry_display_mode",
+        ] {
+            assert!(display_may_call(DISPLAY_LABEL, c), "{c}");
+        }
+        for c in [
+            "lan_device_update",
+            "lan_pair_decide",
+            "lan_configure",
+            "telemetry_configure",
+            "telemetry_alerts_configure",
+            "save_settings",
+            "set_uex_token",
+            "apply",
+            "telemetry_display_open",
+            "no_such_command",
+        ] {
+            assert!(!display_may_call(DISPLAY_LABEL, c), "{c}");
+            assert!(display_may_call(MAIN_LABEL, c), "the main window keeps {c}");
+        }
+    }
+
+    #[test]
+    fn every_listed_command_is_a_real_one() {
+        for c in display_commands() {
+            assert!(
+                crate::contract::COMMAND_NAMES.contains(&c.as_str()),
+                "{c} is not an app command"
+            );
+        }
     }
 
     #[test]

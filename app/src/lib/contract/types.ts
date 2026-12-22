@@ -59,6 +59,9 @@ export interface ChannelSummary {
   /** Build the file in place was made for (applied manifest); compare with `build`. */
   applied_build: Build | null;
   last_apply: LastApply | null;
+  /** What an apply would be made from now (game files, settings, patches, edits), as a short
+   *  id; null when unknown. "Apply automatically" tries one key at most once. */
+  change_key?: string | null;
 }
 
 export interface LastApply {
@@ -233,6 +236,22 @@ export interface ApplyReport {
 export interface ApplyRequest {
   target: ChannelRef;
   dry_run: boolean;
+  /** Set when the app started the apply by itself (spec apply-on-game-close): the same apply,
+   *  plus one Activity line ("Applied automatically (game closed)"). Missing = a click. */
+  auto?: AutoApply | null;
+}
+
+/** Why the app applied by itself. */
+export type AutoApply = 'game-closed' | 'app-start' | 'game-updated';
+
+/** Why an automatic apply did not run (the app decided before calling apply). */
+export type AutoApplyNoteKind = 'nothing-to-apply' | 'another-tool';
+
+/** `note_auto_apply`: one Activity line for an automatic apply that did not run. */
+export interface AutoApplyNote {
+  target: ChannelRef;
+  trigger: AutoApply;
+  kind: AutoApplyNoteKind;
 }
 
 /** Without `allow_foreign`, another tool's loose file is kept and the report is needs-decision. */
@@ -446,8 +465,8 @@ export interface UexTokenRequest {
   token: string | null;
 }
 
-/** `missing`: the channel's loot data is not cached yet (Read game data). */
-export type LootDataState = 'ready' | 'missing';
+/** `missing`: the channel's loot data is not cached yet (Read game data); `outdated`: cached, but this version cannot use it (read it again). */
+export type LootDataState = 'ready' | 'missing' | 'outdated';
 
 /** Which Loot list: loot areas, or items that drop in one. */
 export type LootView = 'areas' | 'items';
@@ -498,7 +517,8 @@ export interface LootSummary {
 
 // Wikelo ---------------------------------------------------------------------------------
 
-export type WikeloState = 'ready' | 'missing';
+/** `outdated`: cached, but this version cannot use it (another version read it; read it again). */
+export type WikeloState = 'ready' | 'missing' | 'outdated';
 
 /** One Wikelo trade in the list. */
 export interface WikeloSummary {
@@ -764,6 +784,8 @@ export interface ShopDirectory {
   linked: string | null;
   /** Ship guns, missiles and components (game-ship-components) link too; false until the channel's game data is read. */
   ship_items: boolean;
+  /** The item data is cached but this version cannot use it (another version read it): read it again. */
+  items_outdated: boolean;
 }
 
 /** The game record a row is: the Explorer opens it by GUID. */
@@ -851,8 +873,12 @@ export interface ShopItemSearch {
 // The Commodities screen (`commodity_list`, `commodity_detail`), typed in
 // `starorg_mcp::commodities`: list rows only, one resource in full from a second call.
 
-/** `not-read`: the channel's game data was not read yet; `no-channel`: no install known. */
-export type CommodityDataState = 'ready' | 'not-read' | 'no-channel';
+/**
+ * `not-read`: the channel's game data was not read yet; `outdated`: it is cached but this
+ * version of the app cannot use it (another version read it, or it does not load; why is in
+ * Activity), reading it again fixes that; `no-channel`: no install known.
+ */
+export type CommodityDataState = 'ready' | 'not-read' | 'outdated' | 'no-channel';
 
 export interface CommodityListRequest {
   target: ChannelRef | null;
@@ -1029,6 +1055,8 @@ export interface MiningDirectory {
   spots_read: boolean;
   /** Every body and belt with the resources that spawn there ("By place"). */
   places?: PlaceSummary[];
+  /** One of the datasets not read above is cached, but this version cannot use it: read it again. */
+  partial_outdated?: boolean;
 }
 
 /** One body or belt and every resource that spawns there. */
@@ -1606,6 +1634,8 @@ export interface LogEntry {
 export type Theme = 'system' | 'dark' | 'light';
 export type Accent = 'cyan' | 'green' | 'amber' | 'orange' | 'rose' | 'violet';
 export type Palette = 'void' | 'black';
+/** Appearance > Ship maker: the normal accent, or the ship maker's while telemetry knows a ship (lib/makerTheme.ts). */
+export type MakerAccent = 'default' | 'auto';
 
 export interface Appearance {
   theme: Theme;
@@ -1614,6 +1644,8 @@ export interface Appearance {
   reduce_effects: boolean;
   /** Interface size in percent: 80, 90, 100, 110, 125, 150, 175 or 200 (lib/uiscale.ts). */
   ui_scale: number;
+  /** Ship maker theme (docs/plans/specs/maker-theme.md). Missing in older saved settings = default. */
+  maker_accent: MakerAccent;
 }
 
 export interface NetworkSettings {
@@ -1639,6 +1671,8 @@ export interface Settings {
   patch_repos: PatchRepoSettings;
   /** Settings -> Game -> "Show older channels". Off hides non-LIVE channels older than LIVE (display only, lib/channelvis.ts). */
   show_older_channels: boolean;
+  /** Settings -> Game -> "Always apply automatically when needed" (off by default; spec apply-on-game-close). */
+  auto_apply: boolean;
 }
 
 /** On by default (covers the official repo only until another is added). Off: no request; pinned patches keep applying. */
@@ -2437,4 +2471,51 @@ export interface StorageStatus {
   backup_keep_builds: number;
   /** Why "Clear asset cache" is refused right now, else null. */
   asset_busy: string | null;
+  /** The cache folder was set at launch by STARORG_CACHE_DIR, not the default one. */
+  cache_overridden: boolean;
+  /** STARORG_CACHE_DIR is set but ignored, and why; else null. */
+  cache_note: string | null;
+}
+
+/** One dataset cache folder "Clean up old game data caches" would remove. */
+export interface OldCacheRow {
+  /** LIVE, PTU, ... */
+  channel: string;
+  /** `<game build>-<fingerprint>`. */
+  folder: string;
+  /** "older than the previous build", "another copy of this build, unused", "channel no longer installed". */
+  why: string;
+  bytes: number;
+}
+
+/** What "Clean up old game data caches" would remove now, shown before it runs. */
+export interface OldCaches {
+  rows: OldCacheRow[];
+  bytes: number;
+  /** A game install was found: without one nothing is judged, so nothing is listed. */
+  installs_known: boolean;
+}
+
+/** One folder the user confirmed for removal (a row of OldCaches). */
+export interface OldCacheRef {
+  channel: string;
+  folder: string;
+}
+
+/** "Clean up old game data caches" with the rows the user saw: only those go, while still old. */
+export interface CleanOldCachesRequest {
+  folders: OldCacheRef[];
+}
+
+/** What "Clean up old game data caches" removed (also said in Activity). */
+export interface OldCachesCleaned {
+  removed: number;
+  bytes: number;
+  /** Old folders another program started reading meanwhile: they stay for now. */
+  skipped: number;
+  /** Folders that became old after the list was shown: not confirmed, so they stay. */
+  unconfirmed: number;
+  /** Confirmed folders that are no longer old (used since): they stay. */
+  not_old: number;
+  storage: StorageStatus;
 }

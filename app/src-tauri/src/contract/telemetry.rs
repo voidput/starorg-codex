@@ -1562,6 +1562,19 @@ pub trait TelemetryBackend {
         self.telemetry_host()
             .trigger(action, hold_ms, confirmed, on)
     }
+    /// One press from a paired LAN view device whose "Allow actions" is on
+    /// (`crate::lan::actions`), through the same gate as the Live telemetry screen's Actions
+    /// tab (switch, allowlist, in flight, debounce). Never a hold and never confirmed: a
+    /// dangerous action is refused here too (LAN view refuses it before this, `pc_only`).
+    fn telemetry_lan_press(&self, action: &str) -> TelemetryTriggerResult {
+        let on = self.telemetry_triggers_active();
+        self.telemetry_host().trigger(action, None, false, on)
+    }
+    /// One Activity line from LAN view's actions (a device's press, refusals included). The
+    /// device's name and the action only: never a key, session or address.
+    fn telemetry_lan_activity(&self, line: &str, warn: bool) {
+        self.telemetry_bridge_activity(line, warn);
+    }
     /// Save the bridge's switch and port, then start, move or stop the server to match.
     /// "Allow key presses from the bridge" stays as saved.
     fn telemetry_bridge_configure(

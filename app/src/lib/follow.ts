@@ -32,6 +32,13 @@ export const parseFollow = (v: string | null | undefined): boolean => v === '1';
 export const DISPLAY_FOLLOW: Record<FollowPage, DisplayPage> = { foot: 'cockpit', ship: 'cockpit', ground: 'cockpit', quantum: 'cockpit', mining: 'cockpit', salvage: 'cockpit' };
 
 /**
+ * Whether following may switch the display window's page now: never while its Actions page is
+ * shown (buttons being pressed stay put); it looks again once that page is left, and takes the
+ * context then as it is (`useFollow`'s `active`: shown again counts as just opened).
+ */
+export const followActive = (page: DisplayPage): boolean => page !== 'actions';
+
+/**
  * The Live telemetry page's tab for each context: Now (the Cockpit at the top, brought back into
  * view). Actions is a tool you open on purpose, never a context's page.
  */
@@ -80,3 +87,20 @@ export const followTurnedOn = (m: FollowMarks, here: boolean): FollowMarks => ({
  * just opened, so its first context is taken as it is and it stays where you left it.
  */
 export const followShown = (m: FollowMarks): FollowMarks => ({ handled: undefined, touchedAt: m.touchedAt });
+
+/**
+ * One look of `useFollow` (lib/stores/follow.svelte.ts), pure so tests can walk it: a page shown
+ * again (`active` false -> true, the Actions page left) counts as just opened ([`followShown`]),
+ * then [`followStep`] decides; `on` is the switch while the page is active. Returns the step and
+ * the marks to keep (`handled` already moved on for `adopt` and `go`).
+ */
+export function followLook(
+  m: FollowMarks,
+  o: { active: boolean; wasActive: boolean; switchOn: boolean; context: FollowPage | null; now: number; idleMs?: number },
+): { step: FollowStep; marks: FollowMarks } {
+  let marks = o.active && !o.wasActive ? followShown(m) : m;
+  const step = followStep({ on: o.switchOn && o.active, context: o.context, handled: marks.handled, touchedAt: marks.touchedAt, now: o.now, idleMs: o.idleMs });
+  if (step.kind === 'adopt') marks = { ...marks, handled: step.context };
+  else if (step.kind === 'go') marks = { ...marks, handled: step.to };
+  return { step, marks };
+}

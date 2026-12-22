@@ -126,6 +126,11 @@ pub struct ChannelSummary {
     /// Build the file in place was made for (M1 applied manifest); compare with `build`.
     pub applied_build: Option<Build>,
     pub last_apply: Option<LastApply>,
+    /// Short id of what an apply would be made from now (game files, settings, patches,
+    /// edits: `starorg_core::apply::change_key`); `None` when the inputs cannot be read. The
+    /// app's "apply automatically" tries one key at most once. Missing in older samples = none.
+    #[serde(default)]
+    pub change_key: Option<String>,
 }
 
 /// The last apply recorded in the applied manifest (spec 7.5).
@@ -422,6 +427,98 @@ pub struct ApplyReport {
 pub struct ApplyRequest {
     pub target: ChannelRef,
     pub dry_run: bool,
+    /// Set when the app started this apply by itself ("Apply when game closes", "Always apply
+    /// automatically"): the same apply, plus one Activity line saying why it ran. Missing = a
+    /// click.
+    #[serde(default)]
+    pub auto: Option<AutoApply>,
+}
+
+/// Why the app applied by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AutoApply {
+    /// The game of the channel closed.
+    GameClosed,
+    /// The app started and the channel needed a re-apply.
+    AppStart,
+    /// The launcher updated the game while the app ran.
+    GameUpdated,
+}
+
+impl AutoApply {
+    /// In Activity: "Applied automatically (game closed)".
+    pub fn words(self) -> &'static str {
+        match self {
+            AutoApply::GameClosed => "game closed",
+            AutoApply::AppStart => "app started",
+            AutoApply::GameUpdated => "game updated",
+        }
+    }
+
+    /// The Activity line of an apply the app started by itself, after the usual apply line:
+    /// "LIVE: Applied automatically (game closed)", or why it did not apply. A skip (a safety
+    /// check that passes: the game came back, the launcher installs, the channel lock) does not
+    /// use up the attempt: "Always" tries again at the next trigger. Any other failure is not
+    /// tried again for the same change set while the app runs, so a failing apply cannot loop.
+    pub fn activity(self, channel: &str, result: ApplyResult, reason: Option<&str>) -> String {
+        let why = self.words();
+        match result {
+            ApplyResult::Applied => format!("{channel}: Applied automatically ({why})"),
+            ApplyResult::UpToDate | ApplyResult::NothingToDo => {
+                format!("{channel}: Nothing to apply automatically ({why}): already up to date")
+            }
+            other => {
+                let word = match other {
+                    ApplyResult::Skipped => "skipped",
+                    ApplyResult::Failed => "failed",
+                    ApplyResult::NeedsSetup => "needs setup",
+                    ApplyResult::NeedsDecision => "needs a decision",
+                    _ => "did not apply",
+                };
+                let reason = reason.map(|r| format!(": {r}")).unwrap_or_default();
+                let tail = if other == ApplyResult::Skipped {
+                    ""
+                } else {
+                    "; not tried again for these changes while the app runs"
+                };
+                format!("{channel}: Automatic apply ({why}) {word}{reason}{tail}")
+            }
+        }
+    }
+
+    /// The Activity line of an automatic apply that did not run at all (`note_auto_apply`):
+    /// the app checked the channel at that moment and wrote nothing.
+    pub fn note(self, channel: &str, kind: AutoApplyNoteKind) -> String {
+        let why = self.words();
+        match kind {
+            AutoApplyNoteKind::NothingToApply => {
+                self.activity(channel, ApplyResult::UpToDate, None)
+            }
+            AutoApplyNoteKind::AnotherTool => format!(
+                "{channel}: Not applied automatically ({why}): another tool's text file is in place; use Apply to choose whether to replace it"
+            ),
+        }
+    }
+}
+
+/// Why an automatic apply did not run (the app decided before calling `apply`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AutoApplyNoteKind {
+    /// The game text already matched the settings: nothing to write.
+    NothingToApply,
+    /// Another tool's text file is in place: only Apply by hand (with its confirm) replaces it.
+    AnotherTool,
+}
+
+/// `note_auto_apply`: one Activity line for an automatic apply that did not run, so a queue the
+/// person set (or "Always") leaves a trace even when the toast was missed (app in the tray).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AutoApplyNote {
+    pub target: ChannelRef,
+    pub trigger: AutoApply,
+    pub kind: AutoApplyNoteKind,
 }
 
 /// M1 `remove(ctx, t, yes)`: without `allow_foreign`, a loose file that belongs to another
@@ -1647,6 +1744,17 @@ pub enum Palette {
     Black,
 }
 
+/// Appearance > Ship maker (docs/plans/specs/maker-theme.md): the normal accent, or the ship
+/// maker's while telemetry knows a ship (the window does it; LAN view gets the maker in its
+/// events, [`crate::lan::project::remote_event`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MakerAccent {
+    #[default]
+    Default,
+    Auto,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Appearance {
     pub theme: Theme,
@@ -1657,6 +1765,9 @@ pub struct Appearance {
     /// older saved settings = 100.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: u32,
+    /// Missing in older saved settings = default.
+    #[serde(default)]
+    pub maker_accent: MakerAccent,
 }
 
 /// The steps of Settings -> Appearance -> Interface size, in percent.
@@ -1715,6 +1826,12 @@ pub struct Settings {
     /// decides, see `lib/channelvis.ts`). Missing in older saved settings = off.
     #[serde(default)]
     pub show_older_channels: bool,
+    /// Settings -> Game -> "Always apply automatically when needed": while the app runs, a
+    /// channel that needs a re-apply is applied when its game closes, when the app starts and
+    /// when the launcher updated the game (never while the game runs; one try per build and
+    /// change set). Off by default; missing in older saved settings = off.
+    #[serde(default)]
+    pub auto_apply: bool,
 }
 
 /// The patch repos' master switch (spec patch-repos). On by default: it then covers only the
@@ -3095,6 +3212,65 @@ pub struct StorageStatus {
     pub backup_keep_builds: u32,
     /// Why "Clear asset cache" is refused right now (an asset job is running), else `None`.
     pub asset_busy: Option<String>,
+    /// The cache folder was set at launch by `STARORG_CACHE_DIR`
+    /// (`starorg_core::appdirs::CACHE_ENV`), not the default one.
+    pub cache_overridden: bool,
+    /// `STARORG_CACHE_DIR` is set but ignored, and why
+    /// (`starorg_core::appdirs::CacheOverride::warning`); else `None`.
+    pub cache_note: Option<String>,
+}
+
+/// One dataset cache folder "Clean up old game data caches" would remove
+/// (`starorg_mcp::store::old_caches`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCacheRow {
+    /// `LIVE`, `PTU`, ...
+    pub channel: String,
+    /// `<game build>-<fingerprint>`.
+    pub folder: String,
+    /// "older than the previous build", "another copy of this build, unused", "channel no
+    /// longer installed", ...
+    pub why: String,
+    pub bytes: u64,
+}
+
+/// What "Clean up old game data caches" would remove now: shown before it runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCaches {
+    pub rows: Vec<OldCacheRow>,
+    /// All of them.
+    pub bytes: u64,
+    /// A game install was found: without one no channel is judged, so nothing is listed.
+    pub installs_known: bool,
+}
+
+/// One folder the user confirmed for removal (a row of [`OldCaches`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCacheRef {
+    pub channel: String,
+    pub folder: String,
+}
+
+/// "Clean up old game data caches" with the rows the user saw and confirmed: only those go
+/// (and only while they are still old).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CleanOldCachesRequest {
+    pub folders: Vec<OldCacheRef>,
+}
+
+/// What "Clean up old game data caches" removed (also said in Activity).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OldCachesCleaned {
+    pub removed: u32,
+    pub bytes: u64,
+    /// Old folders another program started reading meanwhile: they stay for now.
+    pub skipped: u32,
+    /// Folders that became old after the list was shown: not confirmed, so they stay.
+    pub unconfirmed: u32,
+    /// Confirmed folders that are no longer old (used since): they stay.
+    pub not_old: u32,
+    /// The Storage card measured again.
+    pub storage: StorageStatus,
 }
 
 impl StorageStatus {
@@ -3164,6 +3340,8 @@ impl StorageStatus {
             backup_keep_newest: starorg_core::backup::KEEP_NEWEST as u32,
             backup_keep_builds: starorg_core::backup::KEEP_BUILDS as u32,
             asset_busy,
+            cache_overridden: false,
+            cache_note: None,
         }
     }
 }

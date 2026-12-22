@@ -5,7 +5,7 @@
    * users never see it. For a build with the feature: the switch, the address (automatic: the
    * app finds this PC's; or a typed one, cleared by "Use automatic") and port, "Pair a device"
    * with its pairing window and a device's Accept / Decline (PairingPanel.svelte), and the
-   * paired devices.
+   * paired devices (LanDeviceList.svelte: Rename, Remove, Remove all, "Allow actions").
    *
    * State: the one shared LAN state (`lan`, kept fresh while this card shows); only the typed
    * address and port are this card's own, until saved.
@@ -16,11 +16,11 @@
   import { onMount } from 'svelte';
   import { Input } from '@/components/ui/input';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import LanDeviceList from '@/components/settings/LanDeviceList.svelte';
   import PairingPanel from '@/components/settings/PairingPanel.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { telePanels } from '@/lib/stores/telePanels.svelte';
-  import { lanAddressLabel, lanAddressText } from '@/lib/lanAddress';
-  import { deviceState } from '@/lib/lanView';
+  import { LAN_REACH, lanAddressLabel, lanAddressText } from '@/lib/lanAddress';
 
   let { drawer = false }: { drawer?: boolean } = $props();
 
@@ -66,21 +66,11 @@
       {#if s.state === 'listening'}<button type="button" class="h-8 rounded-md border px-3 text-[13px]" onclick={pair}>Pair a device</button>{/if}
     </div>
     <p class="text-muted-foreground text-[12px]">{lanAddressLabel(s)}: <span class="mono">{lanAddressText(s)}</span></p>
+    {#if s.address}<p class="text-muted-foreground text-[12px]">{LAN_REACH}</p>{/if}
     {#if s.error}<p class="text-warning text-[12px]">{s.error}</p>{/if}
     <!-- With the drawer open the drawer shows the one shared error: announced once, not twice. -->
     {#if lan.error && pairingHere}<p class="text-destructive text-[12px]" role="alert">{lan.error}</p>{/if}
     {#if pairingHere}<PairingPanel />{/if}
-    {#if s.devices.length}
-      <ul class="grid gap-1 text-[13px]">
-        {#each s.devices as d (d.id)}
-          {@const dState = deviceState(d)}
-          <li class="flex items-center gap-2">
-            <span>{d.name}</span>{#if dState === 'connected'}<ToneBadge tone="success" label="connected" />{:else if dState === 'never'}<span class="text-muted-foreground text-[12px]">never connected</span>{/if}
-            <button type="button" class="ml-auto h-8 rounded-md border px-3" onclick={() => void lan.remove(d.id)}>Remove</button>
-          </li>
-        {/each}
-      </ul>
-      <button type="button" class="h-8 w-fit rounded-md border px-3 text-[13px]" onclick={() => void lan.clear()}>Remove all</button>
-    {/if}
+    {#if s.devices.length}<LanDeviceList devices={s.devices} />{/if}
   </section>
 {/if}

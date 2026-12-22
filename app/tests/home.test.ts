@@ -65,6 +65,16 @@ test('game running comes first; interrupted and build error stay listed', () => 
   assert.ok(!b[2]!.body.includes('p4k'));
 });
 
+test('game running: the box offers "Apply when game closes", and says when it is queued', () => {
+  const [b] = homeBoxes(ch({ game_running: true, status: { state: 'stale', reasons: ['profile'] } }));
+  assert.deepEqual(b!.buttons, [{ action: 'queue', label: 'Apply when game closes', writes: false }]);
+  const [q] = homeBoxes(ch({ game_running: true }), true);
+  assert.equal(q!.title, 'Applies when LIVE closes');
+  assert.deepEqual(q!.buttons.map((x) => x.action), ['unqueue']);
+  assert.deepEqual(homeBoxes(ch({ game_running: true, set_up: false }))[0]!.buttons, [], 'not set up: nothing to queue');
+  assert.deepEqual(homeBoxes(ch({ game_running: true, foreign_file: true, foreign_tool: 'Other' }))[0]!.buttons, [], "another tool's file: not queued");
+});
+
 test('other channel rows', () => {
   assert.equal(otherAction(ch({ status: { state: 'stale', reasons: ['build'] } }))?.label, 'Re-apply');
   assert.equal(otherAction(ch({ set_up: false }))?.action, 'setup');

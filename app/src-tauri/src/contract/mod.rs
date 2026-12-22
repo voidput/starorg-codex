@@ -93,6 +93,9 @@ pub trait Backend:
     fn delete_backup(&self, req: BackupRef) -> CmdResult<BackupList>;
     /// Stops a running job at its next step; the job's call then fails with `cancelled`.
     fn cancel_job(&self, job: String) -> CmdResult<()>;
+    /// One Activity line for an automatic apply that did not run (spec apply-on-game-close):
+    /// nothing to apply, or another tool's file in place. Writes nothing to the game folder.
+    fn note_auto_apply(&self, req: AutoApplyNote) -> CmdResult<()>;
 
     fn build_preview(&self, req: PreviewRequest) -> CmdResult<Vec<PreviewItem>>;
     /// Extract the channel's game data (and the Where to get datasets) into the cache, as
@@ -299,6 +302,13 @@ pub trait Backend:
     fn storage_measure(&self) -> CmdResult<StorageStatus>;
     /// "Clear asset cache": `busy` while an asset export or preview is running.
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus>;
+    /// "Clean up old game data caches", before it runs: the dataset cache folders it would
+    /// remove (older builds, stale copies, channels no longer installed) with their sizes.
+    fn storage_old_caches(&self) -> CmdResult<OldCaches>;
+    /// "Clean up old game data caches": remove the folders the user confirmed that are still
+    /// old (a folder being read stays; nothing not confirmed goes), say so in Activity,
+    /// measure again.
+    fn storage_clean_old_caches(&self, req: CleanOldCachesRequest) -> CmdResult<OldCachesCleaned>;
 
     // Settings > Look and window: tray switches (`config.toml` `[window]`; crate::tray).
     fn window_settings(&self) -> CmdResult<WindowSettings>;
@@ -356,6 +366,7 @@ commands! {
     backup_now(req: ChannelRef) -> BackupView;
     delete_backup(req: BackupRef) -> BackupList;
     cancel_job(job: String) -> ();
+    note_auto_apply(req: AutoApplyNote) -> ();
     build_preview(req: PreviewRequest) -> Vec<PreviewItem>;
     read_game_data(req: ReadGameDataRequest) -> ChannelSummary;
     profile_schema() -> ProfileSchema;
@@ -447,6 +458,8 @@ commands! {
     storage_status() -> StorageStatus;
     storage_measure() -> StorageStatus;
     storage_clear_assets() -> StorageStatus;
+    storage_old_caches() -> OldCaches;
+    storage_clean_old_caches(req: CleanOldCachesRequest) -> OldCachesCleaned;
     window_settings() -> WindowSettings;
     set_window_settings(req: WindowSettingsRequest) -> WindowSettings;
 }
@@ -500,6 +513,7 @@ macro_rules! contract_handler {
             $crate::contract::backup_now,
             $crate::contract::delete_backup,
             $crate::contract::cancel_job,
+            $crate::contract::note_auto_apply,
             $crate::contract::build_preview,
             $crate::contract::read_game_data,
             $crate::contract::profile_schema,
@@ -644,6 +658,8 @@ macro_rules! contract_handler {
             $crate::contract::storage_status,
             $crate::contract::storage_measure,
             $crate::contract::storage_clear_assets,
+            $crate::contract::storage_old_caches,
+            $crate::contract::storage_clean_old_caches,
             $crate::contract::window_settings,
             $crate::contract::set_window_settings,
             $crate::contract::telemetry::telemetry_status,
@@ -732,6 +748,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "backup_now",
     "delete_backup",
     "cancel_job",
+    "note_auto_apply",
     "build_preview",
     "read_game_data",
     "profile_schema",
@@ -876,6 +893,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "storage_status",
     "storage_measure",
     "storage_clear_assets",
+    "storage_old_caches",
+    "storage_clean_old_caches",
     "window_settings",
     "set_window_settings",
     "telemetry_status",

@@ -79,3 +79,31 @@ export function lanStateText(s: Pick<LanStatus, 'state' | 'settings' | 'telemetr
       return 'LAN view could not start.';
   }
 }
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A time before `now` in words: "just now", "5 min ago", "3 h ago", "2 days ago", and from 30
+ *  days on its date (UTC): "on 14 Nov 2023". */
+export function agoText(ms: number, now: number): string {
+  const d = Math.max(0, now - ms);
+  if (d < MIN) return 'just now';
+  if (d < HOUR) return `${Math.floor(d / MIN)} min ago`;
+  if (d < DAY) return `${Math.floor(d / HOUR)} h ago`;
+  const n = Math.floor(d / DAY);
+  if (n >= 30) {
+    const t = new Date(ms);
+    return `on ${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
+  }
+  return `${n} day${n === 1 ? '' : 's'} ago`;
+}
+
+/** A device's line under its name: "Online now" or "Last seen 5 min ago" / "Never seen", then when it was paired and how. */
+export function deviceLine(d: Pick<LanDevice, 'connected' | 'last_seen_ms' | 'added_ms' | 'paired_by'>, now: number): string {
+  const seen = d.connected ? 'Online now' : d.last_seen_ms === null ? 'Never seen' : `Last seen ${agoText(d.last_seen_ms, now)}`;
+  const how = d.paired_by === 'qr' ? 'by QR code' : d.paired_by === 'code' ? 'by code' : '';
+  return `${seen} · paired ${agoText(d.added_ms, now)}${how ? ` ${how}` : ''}`;
+}

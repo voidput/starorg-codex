@@ -13,7 +13,7 @@ comment; Dependabot (`github-actions`) moves the SHA and comment together. Each 
 | Workflow | Triggers | Jobs |
 |---|---|---|
 | CI (`ci.yml`) | PR, push `main`/`dev` | `rust` (fmt, clippy, tests on Linux + Windows, release worker test, Tauri crate checks), `deny` (cargo-deny, all checks), `cli-deps` (CLI tree has no GTK/HTTP, and the release CLI checks for the static musl target with no OpenSSL), `ui` (lint, check, unit tests in `app/`), `notices` (`THIRD_PARTY_NOTICES.md` up to date; warning only, so Dependabot lock bumps stay green), `notify` |
-| Security (`security.yml`) | push `main`, PR, weekly Mon 06:17 UTC, manual | `codeql` (rust, javascript-typescript, actions; `security-and-quality`; `build-mode: none` so no GTK build), `cargo-audit` (RustSec advisories via cargo-deny), `npm-audit` (`app/`: prod moderate+, all high+), `dependency-review` (PRs, fails on high+), `secrets` (gitleaks, full history), `notify` |
+| Security (`security.yml`) | push `main`, PR, weekly Mon 06:17 UTC, manual | `codeql` (rust, javascript-typescript, actions; `security-and-quality`; `build-mode: none` so no GTK build), `cargo-audit` (RustSec advisories via cargo-deny), `npm-audit` (`app/`: prod moderate+, all high+), `dependency-review` (PRs, fails on high+), `secrets` (gitleaks, full history of the checked-out ref; see [Secret scan scope](#secret-scan-scope)), `notify` |
 | Scorecard (`scorecard.yml`) | push `main`, weekly Mon 06:41 UTC, manual | OpenSSF Scorecard; publishes the score and uploads SARIF to Code scanning. Never fails the build |
 | Notify Discord (`notify-discord.yml`) | `workflow_call` only | Posts a failure, recovery or release embed to the branch's Discord webhook; see [Discord notifications](#discord-notifications). GitHub-hosted runner only (public repo: never self-hosted) |
 | Release (`release.yml`) | push `main` | release-please + build matrix, `notify-release`; see [release process](release.md) |
@@ -56,6 +56,20 @@ Deferred majors (each has a targeted `ignore` in `dependabot.yml`; drop it when 
   ships no JS compiler API: the npm package's main export is only its version. `svelte-check` 4.7.8, which
   `npm run check` and CI use, loads that API and declares `typescript: ^5.0.0 || ^6.0.0`; with 7.0.2 installed
   it crashes on start. Revisit when svelte-check (or the Svelte language tools) support TS 7. 6.x stays allowed.
+
+## Secret scan scope
+The `secrets` job (`gitleaks (full history)`, pinned gitleaks 8.30.1) scans the full history reachable from the
+checked-out commit, not every branch. Bare `gitleaks git` runs `git log -p -U0 --full-history --all
+--diff-filter=tuxdb`, and `--all` plus a `fetch-depth: 0` checkout (which fetches every branch and tag) made the
+`main` run scan `dev`'s history with `main`'s `.gitleaks.toml`/`.gitleaksignore`, failing on test fixtures whose
+allowlist entries exist only on `dev`. The job now passes `--log-opts '--full-history --diff-filter=tuxdb HEAD'`
+(`--log-opts` replaces the default set, so the other two options are restated), on every event:
+
+- push `main`, weekly schedule and manual runs scan `main` with `main`'s config.
+- A PR scans the history of its merge commit (base plus the PR branch) with the config in that tree, so a PR that adds
+  fixtures and their allowlist entries together passes.
+- Trade-off: a branch with no PR is not scanned until it has one. Secret scanning and push protection (below) still
+  cover every push.
 
 ## Secrets
 | Secret | Required | Use |

@@ -106,6 +106,7 @@ fn samples() -> Value {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &record,
         )
@@ -115,6 +116,7 @@ fn samples() -> Value {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -166,6 +168,7 @@ fn samples() -> Value {
                     ..live()
                 },
                 dry_run: false,
+                auto: None,
             },
             &noop,
         )
@@ -326,6 +329,10 @@ fn samples() -> Value {
     let (storage, cleared) = storage_samples();
     v["storage_status"] = json!(storage);
     v["storage_clear_assets"] = json!(cleared);
+    let o = MockBackend::default();
+    let listed = o.storage_old_caches().unwrap();
+    v["storage_old_caches"] = json!(listed);
+    v["storage_clean_old_caches"] = json!(o.storage_clean_old_caches(confirm(&listed)).unwrap());
     for (k, x) in patch_repo_samples() {
         v[k] = x;
     }
@@ -510,6 +517,54 @@ fn storage_samples() -> (StorageStatus, StorageStatus) {
     let before = m.storage_status().unwrap();
     let after = m.storage_clear_assets().unwrap();
     (before, after)
+}
+
+/// "Clean up old game data caches" with every listed row confirmed.
+fn confirm(o: &OldCaches) -> CleanOldCachesRequest {
+    CleanOldCachesRequest {
+        folders: o
+            .rows
+            .iter()
+            .map(|r| OldCacheRef {
+                channel: r.channel.clone(),
+                folder: r.folder.clone(),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn old_caches_on_the_mock_are_listed_then_cleaned_into_activity() {
+    let m = MockBackend::default();
+    let before = m.storage_old_caches().unwrap();
+    assert_eq!(before.rows.len(), 3);
+    assert!(before.installs_known);
+    assert_eq!(
+        before.bytes,
+        before.rows.iter().map(|r| r.bytes).sum::<u64>()
+    );
+    // Only what was confirmed goes.
+    let mut two = confirm(&before);
+    two.folders.pop();
+    two.folders.push(OldCacheRef {
+        channel: "LIVE".into(),
+        folder: "4.10.200.58746-00000000".into(),
+    });
+    let partial = MockBackend::default()
+        .storage_clean_old_caches(two)
+        .unwrap();
+    assert_eq!(
+        (partial.removed, partial.unconfirmed, partial.not_old),
+        (2, 1, 1)
+    );
+    let c = m.storage_clean_old_caches(confirm(&before)).unwrap();
+    assert_eq!((c.removed, c.bytes, c.skipped), (3, before.bytes, 0));
+    assert!(!c.storage.cache_overridden);
+    assert!(m.storage_old_caches().unwrap().rows.is_empty());
+    assert!(m.activity(50).unwrap().iter().any(|e| {
+        e.message
+            .starts_with("Clean up old game data caches: removed 3")
+    }));
 }
 
 #[test]
@@ -1152,6 +1207,7 @@ fn ts_unions_list_every_variant() {
             names(&[
                 CommodityDataState::Ready,
                 CommodityDataState::NotRead,
+                CommodityDataState::Outdated,
                 CommodityDataState::NoChannel,
             ]),
         ),
@@ -1727,6 +1783,7 @@ fn first_apply_pins_the_foreign_file_and_restore_needs_a_mismatch_flag() {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &noop,
         )
@@ -1760,6 +1817,7 @@ fn first_apply_pins_the_foreign_file_and_restore_needs_a_mismatch_flag() {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -1768,6 +1826,7 @@ fn first_apply_pins_the_foreign_file_and_restore_needs_a_mismatch_flag() {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -1790,6 +1849,7 @@ fn apply_reports_progress_steps_in_order() {
         ApplyRequest {
             target: live(),
             dry_run: true,
+            auto: None,
         },
         &|p| seen.lock().unwrap().push((p.step, p.phase)),
     )
@@ -2922,6 +2982,7 @@ fn apply_records_the_applied_build_and_last_apply() {
         ApplyRequest {
             target: live(),
             dry_run: false,
+            auto: None,
         },
         &noop,
     )
@@ -2941,6 +3002,131 @@ fn apply_records_the_applied_build_and_last_apply() {
     assert!(!d.examples.is_empty());
 }
 
+/// Apply when the game closes (spec apply-on-game-close): the overview follows the mock's
+/// running flag (what the app watches), an automatic apply keeps the game-running guard, and
+/// once the game is gone it is the usual apply plus "Applied automatically (game closed)".
+#[test]
+fn automatic_apply_waits_for_the_game_and_says_why_it_ran() {
+    let b = MockBackend::default();
+    set_up(&b);
+    let running = |b: &MockBackend| {
+        b.overview().unwrap().installs[0]
+            .channels
+            .iter()
+            .find(|c| c.channel == "LIVE")
+            .unwrap()
+            .game_running
+    };
+    let auto = |b: &MockBackend| {
+        b.apply(
+            ApplyRequest {
+                target: live(),
+                dry_run: false,
+                auto: Some(AutoApply::GameClosed),
+            },
+            &noop,
+        )
+        .unwrap()
+    };
+    b.set_game_running(&live(), true);
+    assert!(running(&b));
+    let r = auto(&b);
+    assert_eq!(r.result, ApplyResult::Skipped, "never while the game runs");
+    assert!(b.channel_status(live()).unwrap().last_apply.is_none());
+    let log = b.activity(5).unwrap();
+    assert!(
+        log.iter().any(|e| e.job.is_none()
+            && e.message
+                .starts_with("LIVE: Automatic apply (game closed) skipped")),
+        "{log:?}"
+    );
+
+    b.set_game_running(&live(), false);
+    assert!(!running(&b));
+    let r = auto(&b);
+    assert_eq!(r.result, ApplyResult::Applied);
+    let log = b.activity(5).unwrap();
+    let line = log
+        .iter()
+        .find(|e| e.message == "LIVE: Applied automatically (game closed)")
+        .unwrap_or_else(|| panic!("{log:?}"));
+    assert_eq!(line.job, None, "not a second apply row in Backups");
+
+    // A queued apply that does not run still leaves one Activity line (no job, nothing written).
+    let before = b.channel_status(live()).unwrap();
+    b.note_auto_apply(AutoApplyNote {
+        target: live(),
+        trigger: AutoApply::GameClosed,
+        kind: AutoApplyNoteKind::NothingToApply,
+    })
+    .unwrap();
+    let e = &b.activity(1).unwrap()[0];
+    assert_eq!(
+        e.message,
+        "LIVE: Nothing to apply automatically (game closed): already up to date"
+    );
+    assert_eq!(e.job, None);
+    assert_eq!(b.channel_status(live()).unwrap(), before, "nothing written");
+    let v = ipc(
+        "note_auto_apply",
+        json!({ "req": { "target": live(), "trigger": "game-closed", "kind": "another-tool" } }),
+    )
+    .unwrap();
+    assert!(v.is_null(), "over IPC too");
+    assert!(
+        b.note_auto_apply(AutoApplyNote {
+            target: ChannelRef {
+                install: live().install,
+                channel: "NOPE".into()
+            },
+            trigger: AutoApply::GameClosed,
+            kind: AutoApplyNoteKind::AnotherTool,
+        })
+        .is_err(),
+        "an unknown channel is refused"
+    );
+}
+
+#[test]
+fn auto_apply_words_say_what_happened() {
+    assert_eq!(
+        AutoApply::AppStart.activity("PTU", ApplyResult::UpToDate, None),
+        "PTU: Nothing to apply automatically (app started): already up to date"
+    );
+    assert_eq!(
+        AutoApply::GameUpdated.activity("LIVE", ApplyResult::Failed, Some("disk full")),
+        "LIVE: Automatic apply (game updated) failed: disk full; not tried again for these changes while the app runs"
+    );
+    // A skip is not an attempt: the app tries again at the next trigger, so no "not again".
+    assert_eq!(
+        AutoApply::GameClosed.activity(
+            "LIVE",
+            ApplyResult::Skipped,
+            Some("the launcher is installing")
+        ),
+        "LIVE: Automatic apply (game closed) skipped: the launcher is installing"
+    );
+    assert_eq!(
+        AutoApply::GameClosed.note("LIVE", AutoApplyNoteKind::NothingToApply),
+        "LIVE: Nothing to apply automatically (game closed): already up to date"
+    );
+    assert!(
+        AutoApply::AppStart
+            .note("PTU", AutoApplyNoteKind::AnotherTool)
+            .starts_with("PTU: Not applied automatically (app started): another tool's text file")
+    );
+    let s: Settings = serde_json::from_value({
+        let mut v = serde_json::to_value(MockBackend::default().get_settings().unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("auto_apply");
+        v
+    })
+    .unwrap();
+    assert!(!s.auto_apply, "missing in older settings = off");
+    let r: ApplyRequest =
+        serde_json::from_value(json!({ "target": live(), "dry_run": false })).unwrap();
+    assert_eq!(r.auto, None, "missing = a click");
+}
+
 #[test]
 fn apply_skips_while_the_game_runs_and_says_why() {
     let b = MockBackend::default();
@@ -2951,6 +3137,7 @@ fn apply_skips_while_the_game_runs_and_says_why() {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &noop,
         )
@@ -2999,6 +3186,7 @@ fn cancel_stops_an_apply_before_it_writes() {
             ApplyRequest {
                 target: live(),
                 dry_run: false,
+                auto: None,
             },
             &move |p: JobProgress| {
                 if p.step == 2 && p.phase == JobPhase::Running {

@@ -144,7 +144,7 @@
     try {
       const d = $state.snapshot(draft) as Draft;
       absorb(await api.saveShipNames({ target, scope: d.scope, settings: d.settings }), false);
-      toast('success', `Saved ship names for ${d.scope === 'shared' ? 'all channels' : target.channel}`, andApply ? 'Applying now.' : d.settings.enabled ? 'Apply to write them into the game.' : 'Ship names are off: nothing is written to the game.');
+      toast('success', `Saved ship names for ${d.scope === 'shared' ? 'all channels' : target.channel}`, andApply ? (app.canQueue ? 'Applies once the game has closed.' : 'Applying now.') : d.settings.enabled ? 'Apply to write them into the game.' : 'Ship names are off: nothing is written to the game.');
       await app.refresh();
       if (andApply) await app.applyOrAsk();
       return true;
@@ -453,7 +453,7 @@
         <span class={cn('text-[12px] whitespace-nowrap', dirty ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">{dirty ? 'Unsaved changes' : 'Saved'}</span>
         <Button variant="ghost" size="sm" disabled={!dirty || saving} onclick={revert}><Undo2 aria-hidden="true" /> Revert</Button>
         <Button variant="outline" size="sm" disabled={!dirty || saving} onclick={() => save(false)}><Save aria-hidden="true" /> Save</Button>
-        <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={saving || !!app.blocked || !app.channel?.set_up} title={app.blocked ?? undefined} onclick={() => save(true)}><Check aria-hidden="true" /> Save &amp; apply</Button>
+        <Button size="sm" variant={dirty ? 'default' : 'outline'} disabled={saving || (!!app.blocked && !app.canQueue) || !app.channel?.set_up} title={app.canQueue ? 'Game running: saves now and applies once the game has closed' : (app.blocked ?? undefined)} onclick={() => save(true)}><Check aria-hidden="true" /> {app.canQueue ? 'Save & apply when game closes' : 'Save & apply'}</Button>
       </div>
     </div>
 

@@ -39,9 +39,13 @@ are `verified` (their field was seen changing in recordings), 20 are not.
 
 ## What a button shows
 
-Resolved in Rust from the latest frame (live or replay), asked for by the panel about once a
-second while it is on screen; never sent with each frame (the list is several times a frame's
-size). Reading a state never presses anything.
+Resolved in Rust from the latest frame (live or replay), asked for about once a second by one
+shared store per window (`lib/stores/controls.svelte.ts`) while any button is drawn (the
+Actions tab or page, the quick bar; not while they only show why nothing can be pressed, nor
+while the Actions tab's card is scrolled away), through the window's own transport: the main window and the
+display call `telemetry_control_states` on this PC, a paired device asks the PC over LAN view.
+Never sent with each frame (the list is several times a frame's size). Reading a state never
+presses anything.
 
 - The text is always there: `Group · STATE`. The colour adds to it and follows caution, not
   on/off: amber with a warning icon for a state the pilot does not want, red for a `MAJOR`
@@ -53,6 +57,14 @@ size). Reading a state never presses anything.
 - Operator modes (`v_set_mining_mode`, salvage, refuel, scan, quantum, guns): the game answers OK
   even on a hull without the hardware, so game data labels them. The label is information only:
   the button stays pressable (game data can be stale, a loadout changed).
+- A press is optimistic (`lib/cockpit/press.ts`): the button goes pending at once, and shows the
+  predicted state (italic) only when both labels of that group were seen this session and the
+  group is two-state (`bool`, `any_bool`, `availability`, `enum` with an on/off); annunciators
+  (radar ping, quantum spool), values, cycles and the set actions of NAV / SCM and the operator
+  modes never predict. A read
+  that differs from the state before the press confirms it; three fast reads follow an OK. A
+  `verified` group whose state has not moved 2.5 s after an OK shows `No change` and its real
+  state; an unverified group just ends pending, with no claim. No answer in 15 s gives up.
 - A press shows its answer on the chip for 1.5 s (`SENT`, `TOO SOON`, `REFUSED`, the game's
   status). `FAILED` on a group with a known issue (doors, door locks) reads `UNSUPPORTED`, and that
   group shows `N/A` for this ship class until Refresh.

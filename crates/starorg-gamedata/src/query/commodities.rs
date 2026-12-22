@@ -86,6 +86,11 @@ pub enum CommodityDataState {
     Ready,
     /// The channel's game data was not read yet (`game-commodities` is not cached).
     NotRead,
+    /// `game-commodities` is cached but this version of the app cannot use it: read by
+    /// another version (other extraction code), not the file its stamp describes, or not
+    /// loadable into this version's types. Reading the game data again fixes it; why is in
+    /// the activity log.
+    Outdated,
     /// No channel to read (no install known).
     NoChannel,
 }

@@ -179,7 +179,11 @@ impl Devices {
         Ok(d)
     }
 
-    /// Change a device's name or switch; `Ok(false)` when there is no such device.
+    /// Change a device's name or switch; `Ok(false)` when there is no such device. A failed
+    /// save puts the device back as it was (a rename or turning actions on that the PC shows
+    /// as failed is not in effect), except a revoke: turning "Allow actions" off stays off in
+    /// memory even when the file cannot be written, so a revoke fails closed like `remove`
+    /// (the caller still ends the device's sessions and reports the error).
     pub fn update(
         &mut self,
         id: &str,
@@ -187,16 +191,26 @@ impl Devices {
         allow_actions: Option<bool>,
     ) -> Result<bool, String> {
         self.load();
-        let Some(d) = self.list.iter_mut().find(|d| d.id == id) else {
+        let Some(i) = self.list.iter().position(|d| d.id == id) else {
             return Ok(false);
         };
+        let before = self.list[i].clone();
+        let d = &mut self.list[i];
         if let Some(n) = name.and_then(clean_name) {
             d.name = n;
         }
         if let Some(a) = allow_actions {
             d.allow_actions = a;
         }
-        self.save().map(|()| true)
+        if let Err(e) = self.save() {
+            let revoke = before.allow_actions && allow_actions == Some(false);
+            self.list[i] = before;
+            if revoke {
+                self.list[i].allow_actions = false;
+            }
+            return Err(e);
+        }
+        Ok(true)
     }
 
     /// Remove a device; its name when it was there.
@@ -343,6 +357,41 @@ mod tests {
         assert_eq!(again.key_of(&a.id), Some(key), "derived again from M");
         assert_eq!(again.remove(&a.id).unwrap().as_deref(), Some("Tablet"));
         assert!(again.key_of(&a.id).is_none());
+    }
+
+    #[test]
+    fn a_failed_save_leaves_the_device_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lan-devices.json");
+        let tokens: Arc<dyn TokenStore> = Arc::new(MemoryStore::default());
+        let mut d = Devices::new(Some(path.clone()), tokens);
+        let a = d.add("Phone", "qr", 1_000).unwrap();
+        d.update(&a.id, None, Some(true)).unwrap();
+        // The file cannot be written any more (a folder in its place).
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(d.update(&a.id, Some("Tablet"), None).is_err());
+        let now = d.get(&a.id).unwrap();
+        assert!(now.allow_actions);
+        assert_eq!(now.name, "Phone", "a failed rename is not in effect");
+        // A revoke fails closed: off in memory even though the file still says on.
+        assert!(d.update(&a.id, Some("Tablet"), Some(false)).is_err());
+        let now = d.get(&a.id).unwrap();
+        assert!(!now.allow_actions, "a failed revoke still revokes");
+        assert_eq!(now.name, "Phone");
+    }
+
+    #[test]
+    fn a_failed_save_does_not_turn_actions_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lan-devices.json");
+        let tokens: Arc<dyn TokenStore> = Arc::new(MemoryStore::default());
+        let mut d = Devices::new(Some(path.clone()), tokens);
+        let a = d.add("Phone", "qr", 1_000).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(d.update(&a.id, None, Some(true)).is_err());
+        assert!(!d.get(&a.id).unwrap().allow_actions);
     }
 
     #[test]

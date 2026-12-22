@@ -30,6 +30,9 @@
    * `layout="strip"` (the telemetry display, a wide and short window such as 2560x720): at 1500px
    * and up the in-ship body is four columns side by side, so it fits the height: status (ship,
    * place, warnings, lamps, quantum), flight, ship (gauges 2x2, boost, faces), pilot and systems.
+   * Ship maker theme (docs/plans/specs/maker-theme.md): the card, the flight group and the gauges
+   * are `maker-frame`s placed left (flight), center (card, ship gauges) or right (pilot); the
+   * frames show only while the theme is on (styles/maker-borders.css).
    */
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Circle from '@lucide/svelte/icons/circle';
@@ -203,7 +206,7 @@
   </div>
 {/snippet}
 
-<section aria-label="Cockpit" class={cn('bg-card text-card-foreground rounded-xl border', layout === 'strip' && 'ck-strip', className)}>
+<section aria-label="Cockpit" class={cn('maker-frame maker-card bg-card text-card-foreground rounded-xl border', layout === 'strip' && 'ck-strip', className)} data-maker-pos="center">
   {#if awayNow}
     <!-- Away: the game closed, at the main menu or loading. -->
     <AwayCard kind={awayNow.kind} block={awayNow.block} {onstats} />
@@ -244,8 +247,8 @@
       <div class="ck-foot grid gap-3 @min-[860px]/tele:grid-cols-[2.2fr_1fr]">
         <div class="ck-foot-pilot grid content-start gap-3" aria-label="Pilot" role="group">
           <div class="grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-2">
-            <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} size="xl" hue="em4" />
-            <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} size="xl" hue="em4" />
+            <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} size="xl" hue="em4" pos="left" />
+            <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} size="xl" hue="em4" pos="center" />
           </div>
           <div class="ck-foot-readouts grid grid-cols-1 gap-3 @min-[520px]/tele:grid-cols-3">
             {@render readout('Heart rate', heartText)}
@@ -253,7 +256,7 @@
             {@render readout('Gravity', gravityText)}
           </div>
         </div>
-        <div class="bg-muted/40 grid content-start gap-2 rounded-lg border px-3 py-2.5">
+        <div class="maker-frame bg-muted/40 grid content-start gap-2 rounded-lg border px-3 py-2.5" data-maker-pos="right">
           <p class="text-muted-foreground max-w-prose text-[13px]">Not in a vehicle.</p>
           {#if placeLine || where || armistice || (crime !== null && crime >= 1)}<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] break-words"><span class="text-muted-foreground">Where:</span> {@render whereLine()}</p>{/if}
           {#if hunger !== null}{@render small('Food', hunger, 0.25, 'bg-em4')}{/if}
@@ -278,7 +281,7 @@
         <QuantumStrip quantum={ship.quantum ?? null} />
       </div>
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
-        <div class="ck-flight grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight">
+        <div class="ck-flight maker-frame maker-pad grid min-w-0 content-start gap-3 rounded-lg @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight" data-maker-pos="left">
           <div>
             <div class="text-muted-foreground text-[12px]">Speed</div>
             <div class="flex flex-wrap items-baseline gap-1.5">
@@ -319,8 +322,8 @@
         </div>
 
         <div class="ck-pilot grid min-w-0 content-start gap-3 @min-[520px]/tele:min-w-[200px]" role="group" aria-label="Pilot">
-          <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} hue="em4" />
-          <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} hue="em4" />
+          <BigGauge label="Health" value={healthValue} text={healthText} low={0.3} hue="em4" pos="right" />
+          <BigGauge label="Oxygen" value={oxygen} text={oxygenText} low={0.2} hue="em4" pos="right" />
           {#if hunger !== null || thirst !== null}
             <div class="grid grid-cols-2 gap-x-3">
               {@render small('Food', hunger, 0.25, 'bg-em4')}

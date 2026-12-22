@@ -58,6 +58,7 @@
   import { toast } from '@/lib/stores/toast.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
+  import { OUTDATED_BODY, gameDataTitle } from '@/lib/dataState';
 
   let { tab = 'commodities' }: { tab?: CommoditiesTab } = $props();
 
@@ -403,9 +404,12 @@
   </div>
 {:else if dir.state === 'no-channel'}
   <FullEmpty icon={tab === 'mining' ? Gem : Boxes} title="No game channel yet">Set one up on Home first.</FullEmpty>
-{:else if dir.state === 'not-read'}
-  <FullEmpty icon={tab === 'mining' ? Gem : Boxes} title="Game data of {app.target?.channel ?? 'this channel'} not read yet">
-    Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target?.channel ?? 'the channel'} on Home first.{/if}
+{:else if dir.state === 'not-read' || dir.state === 'outdated'}
+  <FullEmpty
+    icon={tab === 'mining' ? Gem : Boxes}
+    title={gameDataTitle(app.target?.channel ?? 'this channel', dir.state === 'outdated')}
+  >
+    {#if dir.state === 'outdated'}{OUTDATED_BODY}{' '}{/if}Reading takes a minute or two and changes nothing in the game.{#if !app.channel?.set_up}{' '}Set up {app.target?.channel ?? 'the channel'} on Home first.{/if}
     {#snippet actions()}
       <Button disabled={reading || !app.channel?.set_up} onclick={readGameData}>
         <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
@@ -446,7 +450,9 @@
           </span>
           <span><span aria-hidden="true">·{' '}</span>Quality shares and difficulty are estimates</span>
           {#if notRead.length}
-            <span class="text-warning"><span class="text-muted-foreground" aria-hidden="true">·{' '}</span>Not read yet: {notRead.join(', ')}</span>
+            <span class="text-warning"
+              ><span class="text-muted-foreground" aria-hidden="true">·{' '}</span>{mdir?.partial_outdated ? 'Needs reading again for this version' : 'Not read yet'}: {notRead.join(', ')}</span
+            >
             <Button variant="ghost" size="sm" class="ml-auto h-6" disabled={reading || !app.channel?.set_up} onclick={readGameData}>
               <DatabaseZap class={cn(reading && 'animate-pulse motion-reduce:animate-none')} aria-hidden="true" />
               {reading ? 'Reading game data…' : 'Read game data'}

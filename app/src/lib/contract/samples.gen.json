@@ -6591,6 +6591,7 @@
     },
     "build_error": null,
     "cache": "fresh",
+    "change_key": null,
     "channel": "LIVE",
     "foreign_file": false,
     "foreign_tool": "Smart Citizen",
@@ -17422,6 +17423,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "LIVE",
           "foreign_file": true,
           "foreign_tool": "Smart Citizen",
@@ -17447,6 +17449,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "HOTFIX",
           "foreign_file": false,
           "foreign_tool": null,
@@ -17471,6 +17474,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "PTU",
           "foreign_file": false,
           "foreign_tool": null,
@@ -17505,6 +17509,7 @@
           },
           "build_error": null,
           "cache": "missing",
+          "change_key": null,
           "channel": "LIVE",
           "foreign_file": false,
           "foreign_tool": null,
@@ -18752,11 +18757,13 @@
     },
     "appearance": {
       "accent": "cyan",
+      "maker_accent": "default",
       "palette": "void",
       "reduce_effects": true,
       "theme": "dark",
       "ui_scale": 100
     },
+    "auto_apply": false,
     "data": {
       "prebuilt_dumps": true
     },
@@ -18883,7 +18890,8 @@
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
       "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
-      "game actions"
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
     "pair_ended": null,
     "pairing": {
@@ -18932,7 +18940,8 @@
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
       "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
-      "game actions"
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
     "pair_ended": null,
     "pairing": null,
@@ -18971,7 +18980,8 @@
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
       "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
-      "game actions"
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
     "pair_ended": null,
     "pairing": null,
@@ -19010,7 +19020,8 @@
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
       "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
-      "game actions"
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
     "pair_ended": "expired",
     "pairing": null,
@@ -19049,7 +19060,8 @@
       "People and other players' handles",
       "recordings, settings, Activity and USER.cfg",
       "Start, Stop or Record (the PC reads the game by itself only while Live telemetry is on and a paired device has its page open)",
-      "game actions"
+      "game actions, unless you allow them for one device",
+      "dangerous game actions (self destruct, eject...)"
     ],
     "pair_ended": null,
     "pairing": null,
@@ -22202,6 +22214,7 @@
         "spots": 0
       }
     ],
+    "partial_outdated": false,
     "physics": true,
     "places": [
       {
@@ -22398,6 +22411,7 @@
     "lasers": [],
     "lasers_read": false,
     "minerals": [],
+    "partial_outdated": false,
     "physics": false,
     "places": [],
     "spawns_read": false,
@@ -22451,6 +22465,7 @@
             },
             "build_error": null,
             "cache": "fresh",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": false,
             "foreign_tool": "Smart Citizen",
@@ -22485,6 +22500,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "HOTFIX",
             "foreign_file": false,
             "foreign_tool": null,
@@ -22509,6 +22525,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "PTU",
             "foreign_file": false,
             "foreign_tool": null,
@@ -22543,6 +22560,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": false,
             "foreign_tool": null,
@@ -22587,6 +22605,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": true,
             "foreign_tool": "Smart Citizen",
@@ -22612,6 +22631,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "HOTFIX",
             "foreign_file": false,
             "foreign_tool": null,
@@ -22636,6 +22656,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "PTU",
             "foreign_file": false,
             "foreign_tool": null,
@@ -22670,6 +22691,7 @@
             },
             "build_error": null,
             "cache": "missing",
+            "change_key": null,
             "channel": "LIVE",
             "foreign_file": false,
             "foreign_tool": null,
@@ -22789,6 +22811,7 @@
         },
         "build_error": null,
         "cache": "missing",
+        "change_key": null,
         "channel": "LIVE",
         "foreign_file": false,
         "foreign_tool": null,
@@ -24925,6 +24948,7 @@
     },
     "build_error": null,
     "cache": "fresh",
+    "change_key": null,
     "channel": "LIVE",
     "foreign_file": true,
     "foreign_tool": "Smart Citizen",
@@ -27024,6 +27048,7 @@
     "fetched": "2026-11-21T09:00:00Z",
     "folder": "/home/pilot/.cache/starorg-codex/mcp/uex",
     "item_count": 81,
+    "items_outdated": false,
     "linked": "LIVE 4.10.200.58746",
     "ship_items": false,
     "shop_count": 7,
@@ -27236,6 +27261,7 @@
     "fetched": "2026-11-21T09:00:00Z",
     "folder": "/home/pilot/.cache/starorg-codex/mcp/uex",
     "item_count": 81,
+    "items_outdated": false,
     "linked": "LIVE 4.10.200.58746",
     "ship_items": true,
     "shop_count": 7,
@@ -27448,6 +27474,7 @@
     "fetched": null,
     "folder": "/home/pilot/.cache/starorg-codex/mcp/uex",
     "item_count": 0,
+    "items_outdated": false,
     "linked": null,
     "ship_items": false,
     "shop_count": 0,
@@ -33199,6 +33226,115 @@
     "skipped": [],
     "time": "2026-11-14T21:30:05Z"
   },
+  "storage_clean_old_caches": {
+    "bytes": 81000000,
+    "not_old": 0,
+    "removed": 3,
+    "skipped": 0,
+    "storage": {
+      "areas": [
+        {
+          "bytes": 11400000,
+          "files": 12,
+          "id": "game-data",
+          "in_cache": true,
+          "label": "Game data cache",
+          "path": "/synthetic/cache"
+        },
+        {
+          "bytes": 72000000,
+          "files": 46,
+          "id": "where-to-get",
+          "in_cache": true,
+          "label": "WHERE TO GET datasets",
+          "path": "/synthetic/cache/mcp"
+        },
+        {
+          "bytes": 7300000,
+          "files": 3,
+          "id": "uex",
+          "in_cache": true,
+          "label": "UEX market data",
+          "path": "/synthetic/cache/mcp/uex"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "asset-exports",
+          "in_cache": true,
+          "label": "Asset exports",
+          "path": "/synthetic/cache/assets"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "temporary",
+          "in_cache": true,
+          "label": "Temporary extraction folders",
+          "path": "/synthetic/cache/work"
+        },
+        {
+          "bytes": 184000,
+          "files": 1,
+          "id": "telemetry",
+          "in_cache": true,
+          "label": "Live telemetry schemas",
+          "path": "/synthetic/cache/telemetry"
+        },
+        {
+          "bytes": 2416000,
+          "files": 2,
+          "id": "telemetry-recordings",
+          "in_cache": false,
+          "label": "Live telemetry recordings",
+          "path": "/synthetic/data/telemetry/recordings"
+        },
+        {
+          "bytes": 1815,
+          "files": 2,
+          "id": "telemetry-sessions",
+          "in_cache": false,
+          "label": "Live telemetry session history",
+          "path": "/synthetic/data/telemetry/sessions"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "telemetry-missions",
+          "in_cache": false,
+          "label": "Live telemetry mission history",
+          "path": "/synthetic/data/telemetry/missions"
+        },
+        {
+          "bytes": 0,
+          "files": 0,
+          "id": "telemetry-sounds",
+          "in_cache": false,
+          "label": "Live telemetry alert sounds",
+          "path": "/synthetic/data/telemetry/sounds"
+        },
+        {
+          "bytes": 37800000,
+          "files": 30,
+          "id": "backups",
+          "in_cache": false,
+          "label": "global.ini backups",
+          "path": "/synthetic/data/channels"
+        }
+      ],
+      "asset_busy": null,
+      "asset_cap_bytes": 1073741824,
+      "backup_keep_builds": 3,
+      "backup_keep_newest": 5,
+      "cache_bytes": 90884000,
+      "cache_note": null,
+      "cache_overridden": false,
+      "cache_path": "/synthetic/cache",
+      "cap_bytes": 1073741824,
+      "total_bytes": 131101815
+    },
+    "unconfirmed": 0
+  },
   "storage_clear_assets": {
     "areas": [
       {
@@ -33295,9 +33431,35 @@
     "backup_keep_builds": 3,
     "backup_keep_newest": 5,
     "cache_bytes": 90884000,
+    "cache_note": null,
+    "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
     "total_bytes": 131101815
+  },
+  "storage_old_caches": {
+    "bytes": 81000000,
+    "installs_known": true,
+    "rows": [
+      {
+        "bytes": 25000000,
+        "channel": "LIVE",
+        "folder": "4.9.0.100-0a1b2c3d",
+        "why": "older than the previous build"
+      },
+      {
+        "bytes": 44000000,
+        "channel": "LIVE",
+        "folder": "4.10.200.58746-0badc0de",
+        "why": "another copy of this build, unused"
+      },
+      {
+        "bytes": 12000000,
+        "channel": "HOTFIX",
+        "folder": "1.0.191.1-deadbeef",
+        "why": "channel no longer installed"
+      }
+    ]
   },
   "storage_status": {
     "areas": [
@@ -33395,6 +33557,8 @@
     "backup_keep_builds": 3,
     "backup_keep_newest": 5,
     "cache_bytes": 138884000,
+    "cache_note": null,
+    "cache_overridden": false,
     "cache_path": "/synthetic/cache",
     "cap_bytes": 1073741824,
     "total_bytes": 179101815

@@ -49,6 +49,7 @@ import { ContractError } from './client';
 import samples from './samples.gen.json';
 import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
+import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
 import type * as T from './types';
 import { createUpdateMock } from './mock-update';
 import { mockFinder, mockMaterials, seedOwned } from './mock-finder';
@@ -105,6 +106,7 @@ const SAMPLES = samples as unknown as {
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
+  storage_old_caches: T.OldCaches;
   window_settings: T.WindowSettings;
   obtain_status: T.ObtainStatus;
   uex_token_status: T.UexTokenStatus;
@@ -594,14 +596,37 @@ function patchDetail(p: T.PatchView): T.PatchDetail {
 type Handler<K extends Command> = (args: Args<K>) => Result<K> | Promise<Result<K>>;
 type Handlers = { [K in Command]: Handler<K> };
 
+/** The Activity line of an apply the app started by itself (Rust `AutoApply::activity`). */
+function autoLine(channel: string, why: T.AutoApply, result: T.ApplyResult, reason: string | null): string {
+  const words = { 'game-closed': 'game closed', 'app-start': 'app started', 'game-updated': 'game updated' }[why];
+  if (result === 'applied') return `${channel}: Applied automatically (${words})`;
+  if (result === 'up-to-date' || result === 'nothing-to-do') return `${channel}: Nothing to apply automatically (${words}): already up to date`;
+  const word = { skipped: 'skipped', failed: 'failed', 'needs-setup': 'needs setup', 'needs-decision': 'needs a decision' }[result as string] ?? 'did not apply';
+  return `${channel}: Automatic apply (${words}) ${word}${reason ? `: ${reason}` : ''}${result === 'skipped' ? '' : '; not tried again for these changes while the app runs'}`;
+}
+
+/** Rust `AutoApply::note`: an automatic apply that did not run. */
+function autoNoteLine(channel: string, why: T.AutoApply, kind: T.AutoApplyNoteKind): string {
+  if (kind === 'nothing-to-apply') return autoLine(channel, why, 'up-to-date', null);
+  const words = { 'game-closed': 'game closed', 'app-start': 'app started', 'game-updated': 'game updated' }[why];
+  return `${channel}: Not applied automatically (${words}): another tool's text file is in place; use Apply to choose whether to replace it`;
+}
+
 export function createMockTransport(opts: { delay?: number; ready?: boolean } = {}): Transport {
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const delay = opts.delay ?? (params.has('delay') ? Number(params.getAll('delay').at(-1)) : 250);
   const startReady = opts.ready ?? params.get('state') === 'ready';
 
+  /** Every command this page called: the display renders check the display window's against
+   *  the commands Rust lets it call (src-tauri/display-commands.json). */
+  const called = new Set<string>();
+  if (typeof window !== 'undefined') (window as unknown as { __mockCalls?: Set<string> }).__mockCalls = called;
   const installs: T.InstallSummary[] = clone(SAMPLES.overview_first_run.installs);
   /** `&preview=nodata`: channels whose game data was read (plan_setup); build_preview is empty for the rest. */
   const previewNoData = params.get('preview') === 'nodata';
+  /** `&gamedata=outdated`: Commodities and Mining say "needs reading again for this version"
+   *  (cached, but read by another version of the app) instead of "not read yet" until read. */
+  const unread: T.CommodityDataState = params.get('gamedata') === 'outdated' ? 'outdated' : 'not-read';
   const dataRead = new Set<string>();
   const chans = new Map<string, Chan>();
   const id = (r: T.ChannelRef) => `${r.install}/${r.channel}`;
@@ -627,6 +652,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
   // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
   settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
+  // `&maker=<id>` (renders, docs/plans/specs/maker-theme.md): Appearance > Ship maker on Auto and
+  // the stream's ship one of that maker's (DEMO_CLASS; `other` and `unknown` too).
+  const makerParam = params.get('maker');
+  const makerDemo = makerParam && Object.hasOwn(DEMO_CLASS, makerParam) ? (makerParam as keyof typeof DEMO_CLASS) : null;
+  settings.appearance.maker_accent = makerDemo ? 'auto' : (settings.appearance.maker_accent ?? 'default');
   const repoMock = createRepoMock(params);
   const reposView = () => repoMock.view(settings.patch_repos.download);
   /** A channel's Patches list, as the Rust mock's `channel_patches`: built-in and own rows (the official copy of REPLACED in its built-in's row while the official repo is on), then repo patches. */
@@ -675,6 +705,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const sync = () => {
     for (const inst of installs) inst.channels = inst.channels.map((c) => chans.get(`${inst.id}/${c.channel}`)!.summary);
   };
+  /** The game starts or closes on a channel of the first install (headless renders and the
+   *  browser preview of "Apply when game closes"); the app sees it on its next status read. */
+  if (typeof window !== 'undefined') {
+    (window as unknown as { __mockSetGameRunning?: (channel: string, running: boolean) => void }).__mockSetGameRunning = (channel, running) => {
+      const c = chans.get(`${installs[0]!.id}/${channel}`);
+      if (!c) return;
+      c.summary.game_running = running;
+      sync();
+    };
+  }
   const table = () => (strings ??= syntheticStrings());
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const detail = (r: T.ChannelRef, key: string): T.StringDetail => {
@@ -899,6 +939,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     fail: (c, m) => fail(c, m),
   });
 
+  /** "Clean up old game data caches" ran: nothing old is left. */
+  let oldCachesCleaned = false;
   /** Settings > Storage and help: the samples' fixed areas, with the asset cache as it is now. */
   const storageView = (): T.StorageStatus => {
     const s = clone(SAMPLES.storage_status);
@@ -937,17 +979,20 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // Live telemetry (mock-telemetry.ts): the Rust mock's samples and a synthetic stream.
   // `&ship=<class>` (e.g. SYN_Ship_003, a mock record with a model): the stream's ship class, for
   // the cockpit's Ship model card (docs/plans/specs/cockpit-ship-model.md).
-  const shipDemo = (ev: typeof SAMPLES.telemetry_event_frame, cls: string | null): typeof SAMPLES.telemetry_event_frame => {
+  const shipDemo = (ev: typeof SAMPLES.telemetry_event_frame, cls: string | null, name?: string): typeof SAMPLES.telemetry_event_frame => {
     if (!cls) return ev;
     const e = clone(ev);
     const vs = (e.frame?.raw as { vehicle?: { state?: Record<string, unknown> } } | undefined)?.vehicle?.state;
     if (vs) vs.class_name = cls;
+    if (vs && name) vs.name = name;
     if (e.frame?.snapshot.ship) e.frame.snapshot.ship.class_name = cls;
+    // `&maker=`: the ship's name too, so a render does not read "Mock Gladius" for a Drake.
+    if (e.frame?.snapshot.ship && name) e.frame.snapshot.ship.name = name;
     if (e.context) e.context.ship = cls;
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')), recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')) },
+    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')) },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
@@ -1112,7 +1157,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       if (!c.summary.set_up) fail('needs-decision', `${name} is not set up. Run setup for this channel first.`, `starorg-codex setup --channel ${name} --preset recommended --yes`);
       if (c.summary.game_running) {
         addLog('warn', 'apply', name, 'Apply skipped: the game is running');
-        return { ...emptyReport(c.summary, 'skipped'), reason: `Star Citizen is running on ${name}. Close the game, then apply.` };
+        const reason = `Star Citizen is running on ${name}. Close the game, then apply.`;
+        if (req.auto) addLog('warn', null, name, autoLine(name, req.auto, 'skipped', reason));
+        return { ...emptyReport(c.summary, 'skipped'), reason };
       }
       const job = `job-${++nextJob}`;
       const steps = ['Checking the game is not running', 'Reading game data', 'Building text', 'Validating', 'Backing up and writing'];
@@ -1170,6 +1217,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const done: T.JobProgress = { job, kind: 'apply', channel: name, phase: 'done', step: steps.length, steps: steps.length, label: req.dry_run ? 'Dry run finished' : `Applied to ${name}`, cancellable: false };
       listeners.forEach((l) => l(done));
       addLog(r.warnings.length ? 'warn' : 'info', 'apply', name, `${req.dry_run ? 'Dry run' : 'Applied'}: ${k.changed} strings changed, ${r.warnings.length} warning(s)`);
+      if (req.auto) addLog('info', null, name, autoLine(name, req.auto, r.result, r.reason));
       sync();
       return r;
     },
@@ -1229,6 +1277,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     cancel_job: ({ job }) => {
       cancelled.add(job);
+      return null;
+    },
+    note_auto_apply: ({ req }) => {
+      const name = chan(req.target).summary.channel;
+      addLog(req.kind === 'another-tool' ? 'warn' : 'info', null, name, autoNoteLine(name, req.trigger, req.kind));
       return null;
     },
     // Like the real backend: no game data read for the channel yet -> an empty list.
@@ -1310,13 +1363,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // prices once the commodity prices are there. A detail takes a moment (the skeleton shows).
     commodity_list: ({ req }) => {
       if (!req.target) return { ...clone(SAMPLES.commodity_list_not_read), state: 'no-channel' as const };
-      if (!dataRead.has(id(req.target))) return clone(SAMPLES.commodity_list_not_read);
+      if (!dataRead.has(id(req.target))) return { ...clone(SAMPLES.commodity_list_not_read), state: unread };
       return clone(uex.prices_ready ? SAMPLES.commodity_list_priced : SAMPLES.commodity_list);
     },
     commodity_detail: async ({ req }) => {
       await sleep(Math.min(delay, 300));
       if (!req.target) return { state: 'no-channel' as const, commodity: null };
-      if (!dataRead.has(id(req.target))) return { state: 'not-read' as const, commodity: null };
+      if (!dataRead.has(id(req.target))) return { state: unread, commodity: null };
       const all = uex.prices_ready ? SAMPLES.commodity_details_all_priced : SAMPLES.commodity_details_all;
       const hit = all.find((c) => c.id.toLowerCase() === req.id.toLowerCase());
       return { state: 'ready' as const, commodity: hit ? clone(hit) : null };
@@ -1324,13 +1377,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // The Mining tab over the same synthetic data (rock physics and lasers included).
     mining_list: ({ req }) => {
       if (!req.target) return { ...clone(SAMPLES.mining_list_not_read), state: 'no-channel' as const };
-      if (!dataRead.has(id(req.target))) return clone(SAMPLES.mining_list_not_read);
+      if (!dataRead.has(id(req.target))) return { ...clone(SAMPLES.mining_list_not_read), state: unread };
       return clone(SAMPLES.mining_list);
     },
     mining_detail: async ({ req }) => {
       await sleep(Math.min(delay, 300));
       if (!req.target) return { state: 'no-channel' as const, mineral: null };
-      if (!dataRead.has(id(req.target))) return { state: 'not-read' as const, mineral: null };
+      if (!dataRead.has(id(req.target))) return { state: unread, mineral: null };
       const q = req.id.toLowerCase();
       const short = (s: string) => s.slice(s.lastIndexOf('.') + 1).toLowerCase();
       const all = SAMPLES.mining_details_all;
@@ -1915,6 +1968,17 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       addLog('info', 'dev', null, 'Asset cache cleared');
       return storageView();
     },
+    storage_old_caches: () => (oldCachesCleaned ? { rows: [], bytes: 0, installs_known: true } : clone(SAMPLES.storage_old_caches)),
+    storage_clean_old_caches: ({ req }) => {
+      const old = oldCachesCleaned ? { rows: [], bytes: 0, installs_known: true } : clone(SAMPLES.storage_old_caches);
+      // Only the confirmed rows go, as in the real backend.
+      const named = (r: { channel: string; folder: string }) => req.folders.some((f) => f.channel === r.channel && f.folder === r.folder);
+      const gone = old.rows.filter(named);
+      const bytes = gone.reduce((n, r) => n + r.bytes, 0);
+      oldCachesCleaned = true;
+      addLog('info', null, null, gone.length ? `Clean up old game data caches: removed ${gone.length} folder(s), ${(bytes / 1024 ** 2).toFixed(1)} MB` : 'Clean up old game data caches: nothing to remove');
+      return { removed: gone.length, bytes, skipped: 0, unconfirmed: old.rows.length - gone.length, not_old: req.folders.filter((f) => !gone.some((r) => r.channel === f.channel && r.folder === f.folder)).length, storage: storageView() };
+    },
     set_memory_limit: ({ req }) => {
       memory = memoryView(SAMPLES.memory_status, req.gb === null ? null : clampGb(req.gb, memory));
       addLog('info', 'dev', null, req.gb === null ? `Memory limit back to the default (${memory.default_gb} GB)` : `Memory limit for Developer mode and MCP workers: ${memory.limit_gb} GB`);
@@ -2023,6 +2087,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&older=PTU,...`: those channels' game is older than LIVE's (hidden unless `&showolder=1`).
   each('older', (c) => (c.summary.build = { branch: 'sc-alpha-4.9.1', game_version: '4.9.1', change: 13_002_118, version: '4.9.141.51240' }));
   if (params.get('showolder') === '1') settings.show_older_channels = true;
+  // `&autoapply=1`: Settings > Game > "Always apply automatically when needed" on.
+  settings.auto_apply = params.get('autoapply') === '1';
   if (params.get('installs') === '0') installs.length = 0;
   const failing = new Set((params.get('fail') ?? '').split(',').filter(Boolean));
   // `&busy=<n>`: the first n plan_setup calls find another process reading (code busy).
@@ -2067,6 +2133,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   return {
     kind: 'mock',
     async call<K extends Command>(cmd: K, args: Args<K>): Promise<Result<K>> {
+      called.add(cmd);
       // Answer asynchronously like IPC does, so the UI's loading states are exercised.
       await sleep(0);
       // Reads of game data run one at a time, as in the real backend: a second plan_setup waits

@@ -2,6 +2,7 @@
  * What the paired page (LAN view; docs/plans/specs/telemetry-lan-view.md) shows differently
  * from the display window. Pure helpers, unit-tested in tests/lanremote.test.ts.
  */
+import type { TelemetryAlert } from '../contract/telemetry';
 import type { StatusHero } from '../telemetry';
 
 /** Waits before each new try of the event stream after a drop (the last one repeats). */
@@ -196,4 +197,30 @@ export function cleanDeviceName(raw: string): string {
     out.push(/\s/u.test(ch) ? ' ' : ch);
   }
   return out.join('').trim();
+}
+
+/** How long an alert banner stays (the PC's toast times). */
+export const BANNER_MS = { info: 5000, warn: 8000, critical: 12_000 } as const;
+/** Banners shown at once (the newest). */
+export const BANNERS_MAX = 3;
+
+/** One alert as the paired page shows it: a banner, visual only. */
+export interface AlertBanner {
+  rule: string;
+  severity: TelemetryAlert['severity'];
+  text: string;
+  /** Unix ms when it goes. */
+  until: number;
+}
+
+/**
+ * The banners after `fired` came with an event at `now`: a newer alert of a rule replaces its
+ * banner, a sound-only one (a Game.log event's sound) shows none, gone ones drop, newest first,
+ * at most [`BANNERS_MAX`].
+ */
+export function takeBanners(shown: readonly AlertBanner[], fired: readonly TelemetryAlert[], now: number): AlertBanner[] {
+  const fresh = fired.filter((a) => !a.sound_only).map((a) => ({ rule: a.rule, severity: a.severity, text: a.text, until: now + BANNER_MS[a.severity] }));
+  const rules = new Set(fresh.map((b) => b.rule));
+  const kept = shown.filter((b) => b.until > now && !rules.has(b.rule));
+  return [...fresh.reverse(), ...kept].slice(0, BANNERS_MAX);
 }

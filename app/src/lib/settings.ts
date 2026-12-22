@@ -133,6 +133,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   // Game
   { id: 'install', cat: 'game', sec: 'Install', label: 'Game folder and channels', one: 'Where the game is installed and which channels are set up.', words: 'path install folder lug helper wine prefix channel live ptu hotfix status', anchor: 'game' },
   { id: 'default-channel', cat: 'game', sec: 'Install', label: 'Default channel', one: 'The channel the app opens with.', anchor: 'set-default-channel', fallback: 'game' },
+  { id: 'auto-apply', cat: 'game', sec: 'Install', label: 'Always apply automatically when needed', one: 'Re-applies a channel by itself when its game closes, at app start and after a game update.', words: 'auto apply automatic reapply re-apply game closes close exit update patch queue when game closes', anchor: 'set-auto-apply', fallback: 'game' },
   { id: 'older-channels', cat: 'game', sec: 'Install', label: 'Show older channels', one: 'Also lists channels older than LIVE in the switcher, on Home and in Diff.', words: 'channel switcher tech preview eptu hidden older', anchor: 'set-older-channels', fallback: 'game' },
   { id: 'setup-again', cat: 'game', sec: 'Install', label: 'Run setup again', one: 'Opens the setup wizard to add a channel or change your choices.', words: 'wizard', anchor: 'set-setup-again', fallback: 'game' },
   { id: 'rescan', cat: 'game', sec: 'Install', label: 'Re-scan for installs', one: 'Looks for game installs again.', words: 'rescan find install', anchor: 'set-rescan', fallback: 'game' },
@@ -162,6 +163,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
+  { id: 'maker-accent', cat: 'look', sec: 'Appearance', label: 'Ship maker accent', one: 'Auto: the accent and cockpit frames follow the maker of the ship you fly.', words: 'ship maker manufacturer auto theme hud aegis anvil drake esperia gatac kruger mirai origin rsi misc border', anchor: 'set-maker-accent', fallback: 'appearance' },
   { id: 'palette', cat: 'look', sec: 'Appearance', label: 'Palette', one: 'Void or Black (OLED).', words: 'oled black background', anchor: 'set-palette', fallback: 'appearance' },
   { id: 'ui-scale', cat: 'look', sec: 'Appearance', label: 'Interface size', one: 'The whole window, from 80 to 200%.', words: 'zoom scale font size bigger smaller ctrl', anchor: 'set-ui-scale', fallback: 'appearance' },
   { id: 'reduce-effects', cat: 'look', sec: 'Appearance', label: 'Reduce effects', one: 'Solid surfaces instead of see-through blur.', words: 'blur performance smooth linux', anchor: 'reduce-effects' },

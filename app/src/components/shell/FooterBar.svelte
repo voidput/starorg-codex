@@ -3,7 +3,8 @@
    * Footer bar (spec 9.3): 24 px mono — build, Data.p4k date, cache state, running job, Support, Coffee, Patreon, Privacy, About.
    * Narrow window: the Data.p4k date and cache state are dropped (Home has them), the links keep
    * their icon (the name stays for screen readers and as the tooltip). A running job shows at
-   * every width; with none running the spot stays empty.
+   * every width; with none running it names the channels whose Apply waits for the game to close
+   * ("Apply when game closes"), else the spot stays empty.
    */
   import { app } from '@/lib/stores/app.svelte';
   import { fmtDate } from '@/lib/format';
@@ -33,7 +34,7 @@
   {/if}
   <span class="flex-1"></span>
   <span role="status" aria-live="polite" class="min-w-0 truncate">
-    {#if app.job}{app.job.label} ({app.job.step}/{app.job.steps}){/if}
+    {#if app.job}{app.job.label} ({app.job.step}/{app.job.steps}){:else if app.queuedKeys.length}Apply queued: {app.queuedKeys.map((k) => k.slice(k.indexOf('/') + 1)).join(', ')} (when the game closes){/if}
   </span>
   <button
     type="button"

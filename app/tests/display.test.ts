@@ -112,9 +112,10 @@ test('the display root: touch rules, keys, no context menu, quiet alerts', () =>
   assert.match(src, /telemetry\.quietAlerts = true/);
   assert.match(src, /autoStart: false/);
   assert.match(src, /onDestroy\([\s\S]*void telemetry\.release\(\)/);
-  // No Stop of its own: the cockpit's Start (startFresh, shown while the stream does not read)
-  // is the one control that restarts the stream, as in the main window.
-  assert.doesNotMatch(src, /telemetry\.stop\(/);
+  // The bar's Start / Stop telemetry (owner ask 2026-12-21): Stop only through the toggle (for
+  // both windows), Start is the cockpit's own (startFresh); only where the cockpit may start.
+  assert.equal(src.match(/telemetry\.stop\(/g)?.length, 1);
+  assert.match(src, /if \(toggle\.kind === 'stop'\) void telemetry\.stop\(\);\s*else void v\.startFresh\(\);/);
   assert.match(src, /onstart=\{\(\) => void v\.startFresh\(\)\}/);
   // It takes the stream's events from the start (a replay the main window plays), and joins by joinStep.
   assert.match(src, /onMount\([\s\S]*telemetry\.follow\(\);/);
@@ -287,11 +288,11 @@ test('"Page it shows" on Cockpit > Display window: what the open display shows, 
   const store = {
     getItem: (k: string) => data.get(k) ?? null,
     setItem: (k: string, v: string) => {
-      if (data.get(k) !== v) events.push(v);
+      if (k === DISPLAY_PAGE_KEY && data.get(k) !== v) events.push(v);
       data.set(k, v);
     },
     removeItem: (k: string) => {
-      if (data.has(k)) events.push(null);
+      if (k === DISPLAY_PAGE_KEY && data.has(k)) events.push(null);
       data.delete(k);
     },
   };
@@ -307,6 +308,6 @@ test('"Page it shows" on Cockpit > Display window: what the open display shows, 
   const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
   assert.match(screen, /addEventListener\('storage', onStorage\)/, 'the page follows the display');
   assert.match(screen, /DISPLAY_SHOWN_KEY/);
-  assert.match(screen, /const page = \$derived\(pageShownOf\(displayWin\.open, shown, savedP\)\);/);
+  assert.match(screen, /const page = \$derived\(parsePage\(pageShownOf\(displayWin\.open, shown, savedP\), pagesFor\(actionsOn\)\)\);/);
   assert.ok(DISPLAY_SHOWN_KEY !== DISPLAY_PAGE_KEY);
 });

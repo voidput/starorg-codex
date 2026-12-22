@@ -225,6 +225,8 @@ interface Samples {
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
   storage_clear_assets: T.StorageStatus;
+  storage_old_caches: T.OldCaches;
+  storage_clean_old_caches: T.OldCachesCleaned;
   window_settings: T.WindowSettings;
   set_window_settings: T.WindowSettings;
   open_link: null;

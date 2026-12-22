@@ -45,6 +45,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   backup_now: [{ req: T.ChannelRef }, T.BackupView];
   delete_backup: [{ req: T.BackupRef }, T.BackupList];
   cancel_job: [{ job: string }, null];
+  note_auto_apply: [{ req: T.AutoApplyNote }, null];
   build_preview: [{ req: T.PreviewRequest }, T.PreviewItem[]];
   read_game_data: [{ req: T.ReadGameDataRequest }, T.ChannelSummary];
   profile_schema: [Record<string, never>, T.ProfileSchema];
@@ -137,6 +138,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   storage_status: [Record<string, never>, T.StorageStatus];
   storage_measure: [Record<string, never>, T.StorageStatus];
   storage_clear_assets: [Record<string, never>, T.StorageStatus];
+  storage_old_caches: [Record<string, never>, T.OldCaches];
+  storage_clean_old_caches: [{ req: T.CleanOldCachesRequest }, T.OldCachesCleaned];
   window_settings: [Record<string, never>, T.WindowSettings];
   set_window_settings: [{ req: T.WindowSettingsRequest }, T.WindowSettings];
 }
@@ -161,6 +164,7 @@ export const COMMANDS = [
   'backup_now',
   'delete_backup',
   'cancel_job',
+  'note_auto_apply',
   'build_preview',
   'read_game_data',
   'profile_schema',
@@ -305,6 +309,8 @@ export const COMMANDS = [
   'storage_status',
   'storage_measure',
   'storage_clear_assets',
+  'storage_old_caches',
+  'storage_clean_old_caches',
   'window_settings',
   'set_window_settings',
   'telemetry_status',
@@ -516,6 +522,7 @@ export const api = {
   backupNow: (req: T.ChannelRef) => call('backup_now', { req }),
   deleteBackup: (req: T.BackupRef) => call('delete_backup', { req }),
   cancelJob: (job: string) => call('cancel_job', { job }),
+  noteAutoApply: (req: T.AutoApplyNote) => call('note_auto_apply', { req }),
   buildPreview: (req: T.PreviewRequest) => call('build_preview', { req }),
   /** Extract the channel's game data (and Where to get datasets) so the preview has examples; a job. */
   readGameData: async (target: T.ChannelRef) => {
@@ -641,6 +648,10 @@ export const api = {
   storageMeasure: () => call('storage_measure', none),
   /** "Clear asset cache"; `busy` while an asset job runs. */
   storageClearAssets: () => call('storage_clear_assets', none),
+  /** "Clean up old game data caches", before it runs: what it would remove. */
+  storageOldCaches: () => call('storage_old_caches', none),
+  /** "Clean up old game data caches": remove the confirmed folders that are still old (written to Activity). */
+  storageCleanOldCaches: (req: T.CleanOldCachesRequest) => call('storage_clean_old_caches', { req }),
   /** Settings > Look and window: the tray switches and whether this desktop has a tray. */
   windowSettings: () => call('window_settings', none),
   setWindowSettings: (req: T.WindowSettingsRequest) => call('set_window_settings', { req }),

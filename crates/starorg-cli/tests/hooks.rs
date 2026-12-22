@@ -876,6 +876,7 @@ fn installed_block_runs_from_the_script() {
         .env("HOME", f.base.join("home"))
         .env("XDG_CONFIG_HOME", f.base.join("home/config"))
         .env("XDG_DATA_HOME", f.base.join("home/data"))
+        .env_remove("STARORG_CACHE_DIR")
         .env("XDG_CACHE_HOME", f.base.join("home/cache"))
         .output()
         .unwrap();

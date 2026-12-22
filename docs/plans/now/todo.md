@@ -63,6 +63,7 @@ Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-wind
 
 - [ ] Second window for the Corsair Xeneon Edge, opened from the Live telemetry page ([#104](https://github.com/voidput/starorg-codex/issues/104)); owner: check it on the real panel (touch, fullscreen, Wayland placement)
 - [ ] Windowed / Borderless / Fullscreen modes and borderless resize edges (owner ask 2026-12-21); owner: switch modes on KDE Wayland (reopen) and Windows (live), resize a borderless window from its edges with the mouse
+- [ ] Actions page (shared with the LAN Actions tab), Start / Stop telemetry and compact Mute in the bar (owner ask 2026-12-21; built locally on `feat/lan-actions`, uncommitted) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#actions-page-and-quick-buttons)); owner: press a few actions and a dangerous one (dialog) from the display on the real panel; review fixes in: the display window may call only its own commands (Rust guard, `display-commands.json`), a failed save of a device's "Allow actions" off still revokes, the bar's Start / Stop follows the cockpit and keeps the main window's channel, keyboard focus kept on a press, a short 1280x360 Actions page; owner: check the display still does everything on the real panel (Start, Stop, Mute, mode, passphrase, actions) now that other commands are refused
 
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
@@ -71,6 +72,14 @@ Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-
 Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-displayinfo]] ([plain](../specs/telemetry-displayinfo.md))
 
 - [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
+
+LAN view actions and the paired-device list (owner ask 2026-12-21; built locally on `feat/lan-actions`, uncommitted, behind the `lan` feature) — [[specs/telemetry-lan-view]] ([plain](../specs/telemetry-lan-view.md))
+
+- [ ] Owner: review stage 5 (per-device "Allow actions", Actions tab on the device, "This device", alert banners), then try it from a real phone against the game
+
+Interactive cockpit, stage 1: stateful buttons and the quick bar (built locally on `feat/lan-actions`, uncommitted) — [[specs/telemetry-interactive-cockpit]] ([plain](../specs/telemetry-interactive-cockpit.md))
+
+- [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering (spec section 10); stages 2–6 (panels, layouts, windows, sharing) not started
 
 Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
 
@@ -106,3 +115,11 @@ Refinery orders on the Mining tab — [[specs/refinery-orders]] ([plain](../spec
 Cockpit: the current ship in 3D — [[specs/cockpit-ship-model]] ([plain](../specs/cockpit-ship-model.md))
 
 - [ ] Owner: open the Ship model card in a ship on a real install (cached and first export) and check that the game's class names find the right model for a few ships (variants, ground vehicles)
+
+Look
+
+- [ ] Ship maker theme (Appearance -> Ship maker: Auto): built locally on `feat/maker-theme` (uncommitted); owner checks a ship of each styled maker in game against the reference sheet, light and dark, display window and phone — [[specs/maker-theme]] ([plain](../specs/maker-theme.md))
+
+Apply
+
+- [ ] Apply when the game closes (yellow header toggle while the game runs) and Settings -> Game -> "Always apply automatically when needed": built locally on `feat/lan-actions` (uncommitted); owner queues an apply while playing and quits, then tries "Always" with a settings change and a launcher patch while the app runs, also with the window in the tray (review fixes applied: skip is not an attempt, Remove/Restore cancel the queue, Activity line when a queued apply does not run, unsaved-edits ask) — [[specs/apply-on-game-close]] ([plain](../specs/apply-on-game-close.md))

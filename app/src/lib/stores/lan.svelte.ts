@@ -142,6 +142,15 @@ class LanView {
     return this.run(lanApi.remove(id));
   }
 
+  rename(id: string, name: string) {
+    return this.run(lanApi.rename(id, name));
+  }
+
+  /** "Allow actions" for one device (the card asks before turning it on). */
+  allowActions(id: string, on: boolean) {
+    return this.run(lanApi.allowActions(id, on));
+  }
+
   clear() {
     return this.run(lanApi.clear());
   }

@@ -312,6 +312,7 @@ impl Fake {
                 ApplyRequest {
                     target: self.live(),
                     dry_run,
+                    auto: None,
                 },
                 &|p| seen.lock().unwrap().push(p),
             )
@@ -647,6 +648,211 @@ fn setup_plan_apply_status_remove_round_trip() {
     assert_eq!(
         f.backend.channel_status(f.live()).unwrap().status,
         ApplyState::NotApplied
+    );
+}
+
+/// "Apply automatically" (spec apply-on-game-close): the channel's change key moves with the
+/// settings and stays put otherwise, and an apply the app started by itself is the same apply
+/// plus one Activity line with no job (the Backups timeline reads the apply line).
+#[test]
+fn change_key_follows_the_settings_and_an_automatic_apply_says_so() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    f.setup_live();
+    let key = || f.backend.channel_status(f.live()).unwrap().change_key;
+    let first = key();
+    assert!(first.is_some());
+    assert_eq!(key(), first, "nothing changed: same key");
+    let mut p = f.backend.get_profile(f.live()).unwrap();
+    p.ships = !p.ships;
+    f.backend
+        .save_profile(SaveProfileRequest {
+            target: f.live(),
+            profile: p,
+        })
+        .unwrap();
+    let second = key();
+    assert!(
+        second.is_some() && second != first,
+        "a settings change: a new key"
+    );
+
+    let r = f
+        .backend
+        .apply(
+            ApplyRequest {
+                target: f.live(),
+                dry_run: false,
+                auto: Some(AutoApply::GameClosed),
+            },
+            &|_| {},
+        )
+        .unwrap();
+    assert_eq!(r.result, ApplyResult::Applied, "{r:?}");
+    assert!(f.ini("LIVE").exists());
+    assert_eq!(
+        key(),
+        second,
+        "applying does not change what it is made from"
+    );
+    let log = f.backend.activity(10).unwrap();
+    let line = log
+        .iter()
+        .find(|e| e.message == "LIVE: Applied automatically (game closed)")
+        .unwrap_or_else(|| panic!("{log:?}"));
+    assert_eq!(line.job, None);
+    assert!(
+        log.iter()
+            .any(|e| e.job == Some(JobKind::Apply) && e.message.starts_with("LIVE: applied")),
+        "the usual apply line is kept: {log:?}"
+    );
+}
+
+/// A dataset build folder holding one stamped dataset, last used `secs` ago.
+fn aged_dataset_folder(dir: &std::path::Path, secs: u64) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("game-ships.json"), "{}").unwrap();
+    starorg_mcp::stamps::write(dir, "game-ships", starorg_mcp::stamps::LOCAL, None).unwrap();
+    let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        std::fs::File::options()
+            .write(true)
+            .open(e.path())
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
+    }
+    let mut o = std::fs::File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        o.write(true).custom_flags(0x0200_0000);
+    }
+    #[cfg(not(windows))]
+    o.read(true);
+    o.open(dir).unwrap().set_modified(t).unwrap();
+}
+
+/// "Clean up old game data caches" in the real backend: what stays is judged from every
+/// channel of the install found (LIVE and PTU here, set up or not), and only the folders
+/// the user confirmed go; the result is said once in Activity.
+#[test]
+fn old_game_data_caches_go_only_when_confirmed() {
+    let f = Fake::new();
+    let cache = f.dirs.cache.join("mcp");
+    let ch = |name: &str, build: &str| starorg_mcp::store::ChannelSource {
+        name: name.into(),
+        p4k: f.lib.join(name).join("Data.p4k"),
+        build: Some(build.into()),
+        dir: f.lib.join(name),
+        data_dir: None,
+        dump_only: false,
+    };
+    const DAY: u64 = 24 * 3600;
+    let live = starorg_mcp::store::build_dir_in(&cache, &ch("LIVE", "4.10.200.58746"));
+    let ptu = starorg_mcp::store::build_dir_in(&cache, &ch("PTU", "5.0.0.1"));
+    aged_dataset_folder(&live, 0);
+    aged_dataset_folder(&ptu, 30 * DAY);
+    let previous = cache.join("LIVE/4.10.199.1-0a0a0a0a");
+    let older = cache.join("LIVE/4.9.0.1-0b0b0b0b");
+    let gone = cache.join("HOTFIX/1.0.0.1-01010101");
+    aged_dataset_folder(&previous, DAY);
+    aged_dataset_folder(&older, 2 * DAY);
+    aged_dataset_folder(&gone, 30 * DAY);
+    let listed = f.backend.storage_old_caches().unwrap();
+    assert!(listed.installs_known);
+    let mut names: Vec<String> = listed
+        .rows
+        .iter()
+        .map(|r| format!("{}/{}", r.channel, r.folder))
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["HOTFIX/1.0.0.1-01010101", "LIVE/4.9.0.1-0b0b0b0b"],
+        "PTU (installed, not set up) and LIVE's previous build stay"
+    );
+    // The user confirmed LIVE's row only (the list showed only that, say).
+    let c = f
+        .backend
+        .storage_clean_old_caches(CleanOldCachesRequest {
+            folders: vec![OldCacheRef {
+                channel: "LIVE".into(),
+                folder: "4.9.0.1-0b0b0b0b".into(),
+            }],
+        })
+        .unwrap();
+    assert_eq!((c.removed, c.unconfirmed, c.not_old), (1, 1, 0));
+    assert!(!older.exists());
+    for d in [&live, &ptu, &previous, &gone] {
+        assert!(d.is_dir(), "{}", d.display());
+    }
+    let said: Vec<String> = f
+        .backend
+        .activity(50)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.starts_with("Clean up old game data caches"))
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("removed 1 folder(s)") && said[0].contains("LIVE 4.9.0.1-0b0b0b0b"),
+        "{said:?}"
+    );
+}
+
+/// The Commodities screen says "needs reading again" for a dataset another version of the
+/// app read, and Activity says why, once (the screen asks on every refresh).
+#[test]
+fn a_refused_dataset_is_outdated_and_activity_says_why() {
+    let f = Fake::new();
+    let cache = f.dirs.cache.join("mcp");
+    let live = starorg_mcp::store::build_dir_in(
+        &cache,
+        &starorg_mcp::store::ChannelSource {
+            name: "LIVE".into(),
+            p4k: f.lib.join("LIVE/Data.p4k"),
+            build: Some("4.10.200.58746".into()),
+            dir: f.lib.join("LIVE"),
+            data_dir: None,
+            dump_only: false,
+        },
+    );
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(live.join("game-commodities.json"), "{}").unwrap();
+    let mut stamp =
+        starorg_mcp::stamps::write(&live, "game-commodities", starorg_mcp::stamps::LOCAL, None)
+            .unwrap();
+    stamp.code = "0000000000000000".into();
+    std::fs::write(
+        starorg_mcp::stamps::path(&live, "game-commodities"),
+        serde_json::to_vec(&stamp).unwrap(),
+    )
+    .unwrap();
+    for _ in 0..3 {
+        let d = f
+            .backend
+            .commodity_list(CommodityListRequest {
+                target: Some(f.live()),
+            })
+            .unwrap();
+        assert_eq!(serde_json::json!(d.state), "outdated");
+    }
+    let said: Vec<String> = f
+        .backend
+        .activity(50)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.contains("game-commodities"))
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("another version of StarOrg Codex"),
+        "{said:?}"
     );
 }
 

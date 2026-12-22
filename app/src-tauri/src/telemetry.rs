@@ -1246,6 +1246,16 @@ impl TelemetryHost {
         lock(&self.state).link.clone()
     }
 
+    /// A live stream (the game's or the synthetic one, not a replay) runs and is connected:
+    /// a press has a game to reach. LAN view's actions read it before each press.
+    pub fn game_running(&self) -> bool {
+        let r = lock(&self.state);
+        !r.closed
+            && r.replay.is_none()
+            && r.source.is_some()
+            && matches!(r.link, LinkStatus::Connected)
+    }
+
     /// The channel the stream runs for.
     pub fn target(&self) -> Option<ChannelRef> {
         lock(&self.state).target.clone()

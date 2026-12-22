@@ -95,7 +95,8 @@ test('the runes side: only this window\'s press resets the touch, and a page sho
   const listener = store.slice(store.indexOf("addEventListener('storage'"), store.indexOf('set(on: boolean)'));
   assert.ok(!listener.includes('turnedOnHere'), 'the other window\'s change is not a press here');
   assert.match(store, /followTurnedOn\(\{ handled, touchedAt \}, here !== seenHere\)/);
-  assert.match(store, /if \(active && !wasActive\) \(\{ handled, touchedAt \} = followShown\(\{ handled, touchedAt \}\)\);/);
+  assert.match(store, /followLook\(\{ handled, touchedAt \}, \{ active, wasActive, switchOn: followSetting\.on, context, now: Date\.now\(\) \}\)/);
+  assert.match(store, /\(\{ handled, touchedAt \} = look\.marks\);/);
 });
 
 test('the mock walks every context, 15 s each, longer than the 10 s wait', () => {

@@ -4,7 +4,7 @@
  * page calls while it initialises to switch itself to the context's page.
  */
 import { untrack } from 'svelte';
-import { DISPLAY_FOLLOW_KEY, followShown, followStep, followTurnedOn, parseFollow } from '@/lib/follow';
+import { DISPLAY_FOLLOW_KEY, followLook, followTurnedOn, parseFollow } from '@/lib/follow';
 import { followPage, type FollowPage } from '@/lib/followPage';
 import { telemetry } from '@/lib/stores/telemetry.svelte';
 
@@ -67,7 +67,6 @@ export function useFollow(o: { active: () => boolean; go: (to: FollowPage) => vo
   /** Bumped when a wait ends, to look again. */
   let tick = $state(0);
   const context = $derived(liveFollowPage());
-  const on = $derived(followSetting.on && o.active());
 
   // Turned on (not opened with it on): the context now is followed, at once in the window where
   // it was pressed, after the idle wait in the other one (`followTurnedOn`).
@@ -97,13 +96,11 @@ export function useFollow(o: { active: () => boolean; go: (to: FollowPage) => vo
   $effect(() => {
     void tick;
     const active = o.active();
-    if (active && !wasActive) ({ handled, touchedAt } = followShown({ handled, touchedAt }));
+    const look = followLook({ handled, touchedAt }, { active, wasActive, switchOn: followSetting.on, context, now: Date.now() });
     wasActive = active;
-    const step = followStep({ on, context, handled, touchedAt, now: Date.now() });
-    if (step.kind === 'adopt') {
-      handled = step.context;
-    } else if (step.kind === 'go') {
-      handled = step.to;
+    ({ handled, touchedAt } = look.marks);
+    const step = look.step;
+    if (step.kind === 'go') {
       untrack(() => o.go(step.to));
     } else if (step.kind === 'wait') {
       const id = setTimeout(() => tick++, step.ms + 50);

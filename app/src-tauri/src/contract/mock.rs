@@ -109,6 +109,38 @@ struct MockState {
     shop_read: BTreeSet<String>,
     /// Patch repos (mock_patch_repos.rs).
     repos: RepoMock,
+    /// "Clean up old game data caches" ran: nothing old is left.
+    old_caches_cleaned: bool,
+}
+
+/// The mock's old dataset cache folders (synthetic names and sizes).
+fn mock_old_caches() -> Vec<OldCacheRow> {
+    let row = |channel: &str, folder: &str, why: &str, bytes: u64| OldCacheRow {
+        channel: channel.into(),
+        folder: folder.into(),
+        why: why.into(),
+        bytes,
+    };
+    vec![
+        row(
+            "LIVE",
+            "4.9.0.100-0a1b2c3d",
+            "older than the previous build",
+            25_000_000,
+        ),
+        row(
+            "LIVE",
+            "4.10.200.58746-0badc0de",
+            "another copy of this build, unused",
+            44_000_000,
+        ),
+        row(
+            "HOTFIX",
+            "1.0.191.1-deadbeef",
+            "channel no longer installed",
+            12_000_000,
+        ),
+    ]
 }
 
 /// Synthetic, stateful backend. `delay` slows long jobs so progress can be seen in the UI;
@@ -217,6 +249,7 @@ fn channel(name: &str, build: Build, status: ApplyState) -> ChannelSummary {
         cache: CacheState::Missing,
         applied_build: None,
         last_apply: None,
+        change_key: None,
     }
 }
 
@@ -380,6 +413,7 @@ impl MockBackend {
             mock_channel(alt_live),
         );
         let state = MockState {
+            old_caches_cleaned: false,
             installs: vec![(install, names), (alt, vec!["LIVE".into()])],
             channels,
             settings: Settings {
@@ -390,6 +424,7 @@ impl MockBackend {
                     // Fixed, not per OS: the mock feeds samples.gen.json, which must match on every runner.
                     reduce_effects: true,
                     ui_scale: DEFAULT_UI_SCALE,
+                    maker_accent: MakerAccent::Default,
                 },
                 network: NetworkSettings {
                     check_updates: false,
@@ -404,6 +439,7 @@ impl MockBackend {
                 starorg: StarOrgSettings::default(),
                 patch_repos: PatchRepoSettings::default(),
                 show_older_channels: false,
+                auto_apply: false,
             },
             log: Vec::new(),
             starorg: StarOrgStatus {
@@ -1627,6 +1663,14 @@ impl Backend for MockBackend {
                 Some(&ch_name),
                 "Apply skipped: the game is running",
             );
+            if let Some(why) = req.auto {
+                self.log(
+                    LogLevel::Warn,
+                    None,
+                    Some(&ch_name),
+                    &why.activity(&ch_name, r.result, r.reason.as_deref()),
+                );
+            }
             return Ok(r);
         }
         for (i, label) in steps.iter().enumerate() {
@@ -1816,6 +1860,14 @@ impl Backend for MockBackend {
                 rep.warnings.len()
             ),
         );
+        if let Some(why) = req.auto {
+            self.log(
+                LogLevel::Info,
+                None,
+                Some(&ch_name),
+                &why.activity(&ch_name, rep.result, rep.reason.as_deref()),
+            );
+        }
         Ok(rep)
     }
 
@@ -1975,6 +2027,16 @@ impl Backend for MockBackend {
 
     fn cancel_job(&self, job: String) -> CmdResult<()> {
         self.lock().cancel.insert(job);
+        Ok(())
+    }
+
+    fn note_auto_apply(&self, req: AutoApplyNote) -> CmdResult<()> {
+        let name = self.with_channel(&req.target, |c, _| Ok(c.summary.channel.clone()))?;
+        let level = match req.kind {
+            AutoApplyNoteKind::NothingToApply => LogLevel::Info,
+            AutoApplyNoteKind::AnotherTool => LogLevel::Warn,
+        };
+        self.log(level, None, Some(&name), &req.trigger.note(&name, req.kind));
         Ok(())
     }
 
@@ -2685,14 +2747,20 @@ impl Backend for MockBackend {
                 "Pick one of the interface sizes.",
             ));
         }
-        let mut s = self.lock();
-        // Tokens are per environment: switching signs out (the UI asks first).
-        let env_changed = s.settings.starorg.environment != req.starorg.environment;
-        s.settings = req;
-        if !s.settings.network.starorg || env_changed {
-            mock_sign_out(&mut s);
-        }
-        Ok(s.settings.clone())
+        let maker_auto = req.appearance.maker_accent == MakerAccent::Auto;
+        let saved = {
+            let mut s = self.lock();
+            // Tokens are per environment: switching signs out (the UI asks first).
+            let env_changed = s.settings.starorg.environment != req.starorg.environment;
+            s.settings = req;
+            if !s.settings.network.starorg || env_changed {
+                mock_sign_out(&mut s);
+            }
+            s.settings.clone()
+        };
+        // Once saved, as the real backend does after save_app_file: LAN view's word follows.
+        self.telemetry.lan().set_maker_auto(maker_auto);
+        Ok(saved)
     }
 
     fn list_characters(&self, req: ChannelRef) -> CmdResult<CharactersView> {
@@ -3552,6 +3620,63 @@ impl Backend for MockBackend {
     fn storage_clear_assets(&self) -> CmdResult<StorageStatus> {
         super::assets::AssetBackend::asset_cache_clear(self)?;
         Ok(self.storage_view())
+    }
+
+    fn storage_old_caches(&self) -> CmdResult<OldCaches> {
+        let rows = if self.lock().old_caches_cleaned {
+            Vec::new()
+        } else {
+            mock_old_caches()
+        };
+        Ok(OldCaches {
+            bytes: rows.iter().map(|r| r.bytes).sum(),
+            rows,
+            installs_known: true,
+        })
+    }
+
+    fn storage_clean_old_caches(&self, req: CleanOldCachesRequest) -> CmdResult<OldCachesCleaned> {
+        let old = self.storage_old_caches()?;
+        let (gone, left): (Vec<OldCacheRow>, Vec<OldCacheRow>) =
+            old.rows.into_iter().partition(|r| {
+                req.folders
+                    .iter()
+                    .any(|f| f.channel == r.channel && f.folder == r.folder)
+            });
+        let not_old = req
+            .folders
+            .iter()
+            .filter(|f| {
+                !gone
+                    .iter()
+                    .any(|r| f.channel == r.channel && f.folder == r.folder)
+            })
+            .count();
+        // Like the real backend: what was not confirmed stays (the mock then lists nothing).
+        self.lock().old_caches_cleaned = true;
+        let bytes: u64 = gone.iter().map(|r| r.bytes).sum();
+        self.log(
+            LogLevel::Info,
+            None,
+            None,
+            &if gone.is_empty() {
+                "Clean up old game data caches: nothing to remove".to_string()
+            } else {
+                format!(
+                    "Clean up old game data caches: removed {} folder(s), {:.1} MB",
+                    gone.len(),
+                    bytes as f64 / (1024.0 * 1024.0)
+                )
+            },
+        );
+        Ok(OldCachesCleaned {
+            removed: gone.len() as u32,
+            bytes,
+            skipped: 0,
+            unconfirmed: left.len() as u32,
+            not_old: not_old as u32,
+            storage: self.storage_view(),
+        })
     }
 
     fn window_settings(&self) -> CmdResult<WindowSettings> {

@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { StatusTone } from '@/lib/format';
+  import type { TelemetryToggle } from '@/lib/display';
 
   /** What the shell's bar shows: the link badge, channel, "Now" word and short place. */
   export interface ShellBar {
@@ -7,6 +8,10 @@
     channel: string | null;
     now: string | null;
     place: string | null;
+    /** Start / Stop telemetry (`canStart` only: the display window's bar; null for none). */
+    toggle: TelemetryToggle;
+    /** Run the toggle: the cockpit's Start, or Stop for both windows. */
+    ontoggle: () => void;
   }
 </script>
 
@@ -23,6 +28,13 @@
    *   device) also leaves out the dialling notes and the passphrase field.
    * - `hero`: changes the cockpit's standby (the paired page: no button, no setup steps).
    * - `where`: how to reach the settings named in the "off" screens.
+   * - `above`: drawn between the bar and the pages (the paired page's alert banners).
+   * - `extra`: shown instead of the pages while set (the paired page's Actions and "This
+   *   device"); the telemetry view and the bar stay as they are.
+   * - `below`: pinned under the pages (the quick bar), shown while the pages are and `belowOn`
+   *   (false on the Actions page, which holds every button of the bar already).
+   * - `actions`: the display window's Actions page (ActionsPad.svelte), last in the swipe strip
+   *   while set; `pages` is the order the bar shows (pagesFor).
    */
   import { untrack, type Snippet } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
@@ -32,7 +44,7 @@
   import SessionPanel from '@/components/telemetry/SessionPanel.svelte';
   import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
   import DisplayPages from '@/components/telemetry/display/DisplayPages.svelte';
-  import { joinStep, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_PAGES, joinStep, telemetryToggle, type DisplayPage } from '@/lib/display';
   import { placeText, type StatusHero } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { createTelemetryView } from '@/lib/stores/telemetryView.svelte';
@@ -45,6 +57,12 @@
     canStart = true,
     hero = (h) => h,
     where = 'in the main window',
+    above = null,
+    extra = null,
+    actions = null,
+    below = null,
+    belowOn = true,
+    pages = DISPLAY_PAGES,
   }: {
     page: DisplayPage;
     onpage: (p: DisplayPage) => void;
@@ -53,6 +71,12 @@
     canStart?: boolean;
     hero?: (h: StatusHero | null) => StatusHero | null;
     where?: string;
+    above?: Snippet | null;
+    extra?: Snippet | null;
+    actions?: Snippet | null;
+    below?: Snippet | null;
+    belowOn?: boolean;
+    pages?: readonly DisplayPage[];
   } = $props();
 
   const v = createTelemetryView({ autoStart: false, missionsPollMs: () => (page === 'session' ? 2000 : 5000) });
@@ -84,6 +108,15 @@
 
   /** No context menu on a long press (or a right click): nothing here offers one. */
   const noMenu = (e: Event) => e.preventDefault();
+
+  // The bar's Start / Stop telemetry: only where the cockpit can start (the display window).
+  const toggle = $derived(canStart ? telemetryToggle({ enabled: !!st?.settings.enabled && v.offered.length > 0, streaming: !!st?.streaming, replay: !!v.replay, starting: telemetry.starting, canStart: !!v.target, offersStart: v.hero?.action === 'start' }) : null);
+  function ontoggle() {
+    if (!toggle || toggle.disabled) return;
+    if (toggle.kind === 'stop') void telemetry.stop();
+    else void v.startFresh();
+  }
+  const shown = $derived(actions ? pages : pages.filter((p) => p !== 'actions'));
 
   const offLine = $derived(
     !v.gamelogOn
@@ -120,10 +153,13 @@
   {/if}
 {/snippet}
 
-<div class="td-root bg-background text-foreground flex h-full flex-col" oncontextmenu={noMenu} role="presentation">
-  {@render bar({ link, channel: v.target?.channel ?? null, now: v.gameContext?.word ?? null, place: shortPlace })}
+<div class={['td-root bg-background text-foreground flex h-full flex-col', below && belowOn && 'td-with-bar']} oncontextmenu={noMenu} role="presentation">
+  {@render bar({ link, channel: v.target?.channel ?? null, now: v.gameContext?.word ?? null, place: shortPlace, toggle, ontoggle })}
+  {#if above}{@render above()}{/if}
   <main class="min-h-0 flex-1" aria-label="Telemetry display">
-    {#if !st}
+    {#if extra}
+      <div class="h-full overflow-y-auto">{@render extra()}</div>
+    {:else if !st}
       <p class="text-muted-foreground p-4 text-[14px]" role="status">Reading the live telemetry state…</p>
     {:else if !st.settings.enabled || v.offered.length === 0}
       <div class="grid h-full place-items-center p-4">
@@ -136,9 +172,10 @@
         </div>
       </div>
     {:else}
-      <DisplayPages {page} {onpage} pages={{ cockpit: cockpitPage, missions: missionsPage, session: sessionPage }} />
+      <DisplayPages {page} {onpage} order={shown} pages={{ cockpit: cockpitPage, missions: missionsPage, session: sessionPage, actions: actions ?? cockpitPage }} />
     {/if}
   </main>
+  {#if below && belowOn && st?.settings.enabled && v.offered.length > 0}{@render below()}{/if}
   <Toaster />
 </div>
 
@@ -161,6 +198,22 @@
   .td-root :global([data-hint]::after) {
     content: ' · ' attr(data-hint);
     font-weight: 400;
+  }
+  /* The quick bar pinned under the pages takes about 60 px: on a short window (the Edge lying
+     down, 1920x540) the cockpit strip gives that back, so it still fits without scrolling. */
+  .td-with-bar :global(.td-page) {
+    padding-bottom: 0.25rem;
+  }
+  @media (max-height: 600px) {
+    .td-with-bar :global(.ck-strip .ck-body) {
+      padding: 0.625rem 0.875rem;
+      row-gap: 0.5rem;
+    }
+    .td-with-bar :global(.ck-strip .ck-gauges),
+    .td-with-bar :global(.ck-strip .ck-shipgrp),
+    .td-with-bar :global(.ck-strip .ck-flight) {
+      gap: 0.5rem;
+    }
   }
   /* The gauges' small LOW tag, readable here. */
   .td-root :global(.gauge-low) {

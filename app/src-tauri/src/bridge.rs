@@ -372,6 +372,12 @@ impl RefusedLines {
     /// The summary line due at `now` (or at once with `force`, when the server stops). After
     /// a summary the window starts again, so a flood that goes on gives one line per window.
     pub fn flush(&mut self, now: Instant, force: bool) -> Option<String> {
+        self.flush_count(now, force).map(refused_summary)
+    }
+
+    /// [`RefusedLines::flush`]'s count only, for a caller that words its own summary (LAN
+    /// view's per-device lines).
+    pub fn flush_count(&mut self, now: Instant, force: bool) -> Option<u32> {
         let t = self.since?;
         if !force && now.saturating_duration_since(t) < REFUSED_WINDOW {
             return None;
@@ -382,7 +388,7 @@ impl RefusedLines {
             return None;
         }
         self.since = (!force).then_some(now);
-        Some(refused_summary(n))
+        Some(n)
     }
 }
 

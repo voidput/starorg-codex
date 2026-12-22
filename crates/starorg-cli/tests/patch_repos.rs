@@ -376,6 +376,7 @@ fn check(f: &Fake, dir: &Path) -> (i32, Value) {
         .env("HOME", f.base.join("no-home"))
         .env("XDG_CONFIG_HOME", f.base.join("no-home/config"))
         .env("XDG_DATA_HOME", f.base.join("no-home/data"))
+        .env_remove("STARORG_CACHE_DIR")
         .env("XDG_CACHE_HOME", f.base.join("no-home/cache"))
         .output()
         .unwrap();

@@ -1023,6 +1023,10 @@ fn migrate_app_folders(cmd: &Command) {
         };
         eprintln!("starorg-codex: {tag}{line}");
     }
+    // A cache folder set by STARORG_CACHE_DIR but not used is said, never silently.
+    if let Some(w) = starorg_core::appdirs::cache_override().warning() {
+        eprintln!("starorg-codex: warning: {w}");
+    }
 }
 
 /// The priority of a run of `cmd`: the launch hooks run in the background (lowest priority,

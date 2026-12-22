@@ -31,6 +31,9 @@ pub enum WikeloState {
     Ready,
     /// The trades are not cached for this build ("Read game data").
     Missing,
+    /// They are cached, but this version of the app cannot use them (another version read
+    /// them, say: `Store::refused`); reading the game data again fixes it.
+    Outdated,
 }
 
 /// One trade in the list.
@@ -844,6 +847,28 @@ fn num(x: f64) -> String {
         format!("{}", x as i64)
     } else {
         format!("{x}")
+    }
+}
+
+/// `missing` turned "needs reading again" (the files are there but refused here).
+pub fn outdated_list() -> WikeloList {
+    WikeloList {
+        state: WikeloState::Outdated,
+        ..missing_list()
+    }
+}
+
+pub fn outdated_plan_materials() -> PlanMaterials {
+    PlanMaterials {
+        state: WikeloState::Outdated,
+        ..missing_plan_materials()
+    }
+}
+
+pub fn outdated_detail() -> WikeloDetail {
+    WikeloDetail {
+        state: WikeloState::Outdated,
+        ..missing_detail()
     }
 }
 

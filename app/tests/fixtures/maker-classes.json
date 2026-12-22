@@ -1,0 +1,31 @@
+{
+  "_comment": "Ship class -> maker id for the ship maker theme (docs/plans/specs/maker-theme.md). Read by app/tests/makertheme.test.ts (lib/makerTheme.ts) and app/src-tauri/src/lan/tests.rs (lan/project.rs). null: no ship.",
+  "cases": [
+    ["AEGS_Gladius", "aegis"],
+    ["AEGS_Avenger_Titan", "aegis"],
+    ["ANVL_Arrow", "anvil"],
+    ["ANVL_Lightning_F8C_Exec_000000000103", "anvil"],
+    ["DRAK_Cutlass_Black", "drake"],
+    ["DRAK_Corsair", "drake"],
+    ["ESPR_Talon", "esperia"],
+    ["GAMA_Syulen", "gatac"],
+    ["KRIG_P52_Merlin", "kruger"],
+    ["MRAI_Fury", "mirai"],
+    ["ORIG_300i", "origin"],
+    ["RSI_Constellation_Andromeda", "rsi"],
+    ["RSI_Perseus", "rsi"],
+    ["MISC_Freelancer", "misc"],
+    ["misc_prospector", "misc"],
+    ["CRUS_Starlifter_C2", "other"],
+    ["ARGO_MPUV", "other"],
+    ["XNAA_SanTokYai", "other"],
+    ["BANU_Defender", "other"],
+    ["CNOU_Mustang_Alpha", "other"],
+    ["TMBL_Cyclone", "other"],
+    ["GRIN_ROC", "other"],
+    ["ZZZZ_Mock_Ship", "other"],
+    ["SYN_Ship_003", "other"],
+    ["Gladius", "other"],
+    ["", null]
+  ]
+}

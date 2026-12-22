@@ -28,7 +28,7 @@ export interface LanDevice {
   name: string;
   added_ms: number;
   last_seen_ms: number | null;
-  /** Stage 5; always false in this version. */
+  /** "Allow actions" for this device (stage 5): off when paired; turned on only on the PC, after a confirmation. */
   allow_actions: boolean;
   /** `qr` or `code`. */
   paired_by: string;
@@ -152,6 +152,7 @@ export const lanApi = {
   pairCancel: () => call('lan_pair_cancel', none),
   decide: (request: string, accept: boolean) => call('lan_pair_decide', { req: { request, accept } }),
   rename: (id: string, name: string) => call('lan_device_update', { req: { id, name, allow_actions: null } }),
+  allowActions: (id: string, on: boolean) => call('lan_device_update', { req: { id, name: null, allow_actions: on } }),
   remove: (id: string) => call('lan_device_remove', { req: { id } }),
   clear: () => call('lan_devices_clear', none),
 };

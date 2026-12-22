@@ -11,10 +11,26 @@ export const MAIN_LABEL = 'main';
 /** Event name of the display opening or closing (display.rs `DISPLAY_EVENT`). */
 export const DISPLAY_EVENT = 'telemetry-display';
 
-/** The display's pages, in order. */
+/** The display's telemetry pages, in order: always there (the LAN view's paired page has these). */
 export const DISPLAY_PAGES = ['cockpit', 'missions', 'session'] as const;
-export type DisplayPage = (typeof DISPLAY_PAGES)[number];
-export const DISPLAY_PAGE_LABELS: Record<DisplayPage, string> = { cockpit: 'Cockpit', missions: 'Missions', session: 'Session' };
+/**
+ * Every page the display window can show: the telemetry pages, then Actions (big buttons that
+ * press game actions, ActionsPad.svelte), shown while "Actions page" is on ([`actionsPageOn`]).
+ */
+export const ALL_DISPLAY_PAGES = [...DISPLAY_PAGES, 'actions'] as const;
+export type DisplayPage = (typeof ALL_DISPLAY_PAGES)[number];
+export const DISPLAY_PAGE_LABELS: Record<DisplayPage, string> = { cockpit: 'Cockpit', missions: 'Missions', session: 'Session', actions: 'Actions' };
+
+/** The display window's pages in order: the telemetry pages, and Actions while it is shown. */
+export function pagesFor(actions: boolean): readonly DisplayPage[] {
+  return actions ? ALL_DISPLAY_PAGES : DISPLAY_PAGES;
+}
+
+/**
+ * "Actions page" on Cockpit > Display window (localStorage, '1' shown, '0' not; both windows).
+ * Shown by default: see [`actionsPageOn`].
+ */
+export const DISPLAY_ACTIONS_KEY = 'starorg.telemetry.display.actionsPage';
 
 /** The last page shown (localStorage). */
 export const DISPLAY_PAGE_KEY = 'starorg.telemetry.display.page';
@@ -146,10 +162,30 @@ export function windowLabel(search: string): string {
   return isDisplayWindow(search) ? DISPLAY_LABEL : MAIN_LABEL;
 }
 
-/** A remembered page, or the first one. */
-export function parsePage(v: string | null | undefined): DisplayPage {
-  return (DISPLAY_PAGES as readonly string[]).includes(v ?? '') ? (v as DisplayPage) : 'cockpit';
+/** A remembered page, or the first one; `pages`: the pages shown now (Actions may be hidden). */
+export function parsePage(v: string | null | undefined, pages: readonly DisplayPage[] = ALL_DISPLAY_PAGES): DisplayPage {
+  return (pages as readonly string[]).includes(v ?? '') ? (v as DisplayPage) : 'cockpit';
 }
+
+/**
+ * Whether the display shows its Actions page (`store` is localStorage). Saved: as saved. Nothing
+ * saved: on, for everyone (the owner's call: the display should have its actions without a
+ * switch to find first; presses still need "Allow game actions" and a running game). Only the
+ * switch in Cockpit > Display window writes the key.
+ */
+export function actionsPageOn(store: Pick<Storage, 'getItem'>): boolean {
+  return store.getItem(DISPLAY_ACTIONS_KEY) !== '0';
+}
+
+/**
+ * The page the display shows once "Actions page" changes: Actions turned off while shown goes
+ * back to the Cockpit; every other page stays. The saved page is not touched, so a saved Actions
+ * page opens again once Actions is back on.
+ */
+export const pageWithActions = (page: DisplayPage, actionsOn: boolean): DisplayPage => parsePage(page, pagesFor(actionsOn));
+
+/** A saved "Actions page" choice, or null when none is saved yet (the `storage` event's value). */
+export const parseActionsPage = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
 
 /**
  * Cockpit > Display window's "Page it shows": what the open display shows (following included),
@@ -168,19 +204,44 @@ export function writePage(store: Pick<Storage, 'getItem' | 'setItem' | 'removeIt
   store.setItem(DISPLAY_PAGE_KEY, p);
 }
 
-/** The page `step` away from `page`, clamped to the ends (Left/Right on the tabs, no wrap past Home/End). */
-export function stepPage(page: DisplayPage, step: number): DisplayPage {
-  const i = DISPLAY_PAGES.indexOf(page);
-  const n = Math.min(DISPLAY_PAGES.length - 1, Math.max(0, i + Math.trunc(step)));
-  return DISPLAY_PAGES[n]!;
+/**
+ * The page `step` away from `page` among `pages` (the ones shown), clamped to the ends
+ * (Left/Right on the tabs, no wrap past Home/End).
+ */
+export function stepPage(page: DisplayPage, step: number, pages: readonly DisplayPage[] = DISPLAY_PAGES): DisplayPage {
+  const i = Math.max(0, pages.indexOf(page));
+  const n = Math.min(pages.length - 1, Math.max(0, i + Math.trunc(step)));
+  return pages[n]!;
 }
 
-/** The page whose slot is nearest to a horizontal scroll position (the swipe strip). */
-export function pageAt(scrollLeft: number, pageWidth: number): DisplayPage {
+/** The page whose slot is nearest to a horizontal scroll position (the swipe strip of `pages`). */
+export function pageAt(scrollLeft: number, pageWidth: number, pages: readonly DisplayPage[] = DISPLAY_PAGES): DisplayPage {
   if (!(pageWidth > 0) || !Number.isFinite(scrollLeft)) return 'cockpit';
   const i = Math.round(scrollLeft / pageWidth);
-  return DISPLAY_PAGES[Math.min(DISPLAY_PAGES.length - 1, Math.max(0, i))]!;
+  return pages[Math.min(pages.length - 1, Math.max(0, i))]!;
 }
+
+/** What the bar's Start / Stop telemetry button does now (the display window only). */
+export type TelemetryToggle = { kind: 'start' | 'stop'; label: string; busy: boolean; disabled: boolean } | null;
+
+/**
+ * The bar's Start / Stop telemetry, the same choice as the cockpit's: Start (the cockpit's own
+ * Start, `startFresh`) whenever the cockpit offers it (`offersStart`: no stream, or a stream that
+ * is set but not reading, such as a build it cannot read; a stream set is stopped first), and
+ * disabled with a reason while no 5.0 channel is there to start; Stop (for both windows, like
+ * the main window's Stop) while a stream is set and the cockpit offers no Start (reading,
+ * connecting, retrying); nothing while a replay plays (the main window controls it) or while
+ * Live telemetry is off.
+ */
+export function telemetryToggle(o: { enabled: boolean; streaming: boolean; replay: boolean; starting: boolean; canStart: boolean; offersStart?: boolean }): TelemetryToggle {
+  if (!o.enabled || o.replay) return null;
+  if (o.streaming && !o.offersStart && !o.starting) return { kind: 'stop', label: 'Stop telemetry', busy: false, disabled: false };
+  if (o.starting) return { kind: 'start', label: 'Starting…', busy: true, disabled: true };
+  return { kind: 'start', label: 'Start telemetry', busy: false, disabled: !o.canStart };
+}
+
+/** Why the bar's Start is disabled (shown and read out with it), or null. */
+export const toggleReason = (t: TelemetryToggle): string | null => (t && t.kind === 'start' && t.disabled && !t.busy ? 'No 5.0 channel to start' : null);
 
 /** The display window's remembered geometry: size in logical px, `x`/`y` (outer position) in physical px, null when unknown (Wayland). */
 export interface DisplayGeometry {

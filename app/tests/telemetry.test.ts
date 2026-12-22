@@ -283,6 +283,13 @@ test('the TS mock streams synthetic frames, and presses flip the lights', async 
   assert.equal(press('toggle_flashlight', true, 500).refused?.reason, 'hold_not_allowed');
   tick();
   assert.equal(events.at(-1)!.frame!.snapshot.ship!.lights, false);
+  // The mock's control states follow its presses (lights, gear, shields), so the buttons confirm.
+  const lightsNow = async () => (await h.telemetry_control_states({})).controls.filter((c) => c.group === 'lights').map((c) => [c.action_name, c.text, c.on, c.lit]);
+  assert.deepEqual(await lightsNow(), [
+    ['v_lights', 'OFF', false, false],
+    ['v_lights_on', 'OFF', false, false],
+    ['v_lights_off', 'OFF', false, true],
+  ]);
   // Off stops the stream and releases the lines.
   const off = await h.telemetry_configure({ req: { target: null, settings: { enabled: false, port: 2942, triggers: false, record: false, gamelog: false, people: false, sessions: false, missions: false }, replace_other: false } });
   assert.equal(off.status.streaming, null);

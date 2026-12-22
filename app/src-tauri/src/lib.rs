@@ -34,10 +34,11 @@ pub fn builder<R: tauri::Runtime>(
         .manage(backend)
         // The windows holding the live telemetry stream (the Live screen, the display).
         .manage(contract::telemetry::ScreenHolds::default())
-        .invoke_handler(contract_handler![
+        // The telemetry display window may call only its own commands (display.rs `guard`).
+        .invoke_handler(display::guard(contract_handler![
             commands::list_channels,
             commands::app_info
-        ])
+        ]))
 }
 
 /// Background work the backend starts once this process is the app (in `setup`): a second

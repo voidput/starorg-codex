@@ -2497,11 +2497,8 @@ fn stop_is_for_every_window_and_each_change_is_announced() {
     assert_eq!(r["streaming"], Value::Null);
     let d = invoke(&display, "telemetry_status", json!({}));
     assert_eq!(d["streaming"], Value::Null, "stopped for the display too");
-    invoke(
-        &display,
-        "telemetry_record",
-        json!({ "req": { "on": true } }),
-    );
+    // Recording is the main window's (the display may not call it: display.rs `guard`).
+    invoke(&main, "telemetry_record", json!({ "req": { "on": true } }));
     invoke(&display, "telemetry_release", json!({}));
     invoke(
         &main,
@@ -2517,7 +2514,7 @@ fn stop_is_for_every_window_and_each_change_is_announced() {
             "main",
             "telemetry-display",
             "main",
-            "telemetry-display",
+            "main",
             "telemetry-display",
             "main"
         ],

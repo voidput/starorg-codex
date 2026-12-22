@@ -3,6 +3,8 @@
 //! names and every handle below are made up.
 
 use super::*;
+use crate::contract::Backend as _;
+use crate::contract::lan::LanBackend as _;
 use crate::contract::mock::MockBackend;
 use pairing::{Via, device};
 use starorg_lan::crypto::{b64url, hex, hmac_sha256};
@@ -292,10 +294,14 @@ impl Dev {
     }
 
     fn call(&mut self, name: &str, body: &Value) -> Answer {
-        let path = format!("/api/c/{name}");
+        self.signed(&format!("/api/c/{name}"), body)
+    }
+
+    /// A signed `POST` to any path.
+    fn signed(&mut self, path: &str, body: &Value) -> Answer {
         let b = body.to_string();
-        let a = self.auth("POST", &path, b.as_bytes());
-        raw(self.port, "POST", &path, Some(&a), b.as_bytes())
+        let a = self.auth("POST", path, b.as_bytes());
+        raw(self.port, "POST", path, Some(&a), b.as_bytes())
     }
 
     /// Opens the event stream: the connection and the head.
@@ -341,7 +347,7 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
 }
 
 #[test]
-fn pair_session_events_trigger_not_served_remove_and_stop() {
+fn pair_session_events_no_press_unallowed_remove_and_stop() {
     let lan = Lan::new();
     let mut d = lan.pair("Test tablet");
     assert_eq!(lan.status().devices.len(), 1);
@@ -352,9 +358,14 @@ fn pair_session_events_trigger_not_served_remove_and_stop() {
     assert_eq!(a.status, 200, "{}", a.body);
     assert_eq!(a.json()["endpoint"], json!(""));
 
-    // Game actions are not served in this version: no route at all.
-    let a = d.call("telemetry_trigger", &json!({"req": {"action": "x"}}));
-    assert_eq!(a.status, 404);
+    // Game actions: a device paired now has "Allow actions" off, so a press is refused.
+    let a = d.call("telemetry_trigger", &json!({"action": "v_lights"}));
+    assert_eq!(a.status, 403, "{}", a.body);
+    assert_eq!(
+        a.json(),
+        json!({"error": "actions_off", "reason": "device_off"})
+    );
+    assert!(!lan.status().devices[0].allow_actions);
     // Neither is anything else outside the served list.
     for name in [
         "telemetry_start",
@@ -418,7 +429,7 @@ fn canary_no_secret_in_any_served_byte() {
 
     // The projections themselves.
     for e in &evs {
-        check("remote_event", &project::remote_event(e).to_string());
+        check("remote_event", &project::remote_event(e, true).to_string());
     }
     let st = lan.b.telemetry_status().unwrap();
     let s = project::remote_status(&st).to_string();
@@ -455,13 +466,27 @@ fn canary_no_secret_in_any_served_byte() {
 }
 
 #[test]
-fn the_pump_cannot_press_and_trigger_is_never_served() {
-    assert!(project::REMOTE_NEVER.contains(&"telemetry_trigger"));
+fn only_the_actions_module_presses_and_the_pump_cannot() {
+    // The read-only views never include a press; the action routes are their own list.
     assert!(!project::REMOTE_SERVED.contains(&"telemetry_trigger"));
-    assert!(project::remote_not_served().contains(&"telemetry_trigger"));
-    // Structural: nothing in the LAN view's code calls a press. The pump holds only encoded
-    // events; `serve` matches the served names and has no press arm.
-    let pressing = [".trigger(", "telemetry_trigger(", "press("];
+    assert!(!project::REMOTE_NEVER.contains(&"telemetry_trigger"));
+    assert_eq!(
+        actions::REMOTE_ACTIONS,
+        &["telemetry_actions", "telemetry_trigger"]
+    );
+    assert!(!project::remote_not_served().contains(&"telemetry_trigger"));
+    // Structural: nothing in LAN view's code calls a press but `lan/actions.rs`. The pump
+    // holds only encoded events; `serve` matches the served names and has no press arm.
+    let pressing = [".trigger(", "telemetry_trigger(", "telemetry_lan_press("];
+    let actions = include_str!("actions.rs");
+    assert!(
+        actions.contains("telemetry_lan_press("),
+        "actions.rs presses"
+    );
+    assert!(
+        !actions.contains(".trigger("),
+        "only through the shared gate"
+    );
     for (file, src) in [
         ("lan.rs", include_str!("../lan.rs")),
         ("lan/project.rs", include_str!("project.rs")),
@@ -493,15 +518,27 @@ fn served_and_not_served_cover_every_command() {
     for n in project::REMOTE_NEVER {
         assert!(names.contains(n), "{n} is not a command");
         assert!(!project::REMOTE_SERVED.contains(n), "{n} is both");
+        assert!(!actions::REMOTE_ACTIONS.contains(n), "{n} is both");
+    }
+    for a in actions::REMOTE_ACTIONS {
+        assert!(names.contains(a), "{a} is not a command");
+        assert!(
+            !project::REMOTE_SERVED.contains(a),
+            "{a} is a read-only view too"
+        );
     }
     let not = project::remote_not_served();
-    assert_eq!(not.len() + project::REMOTE_SERVED.len(), names.len());
+    assert_eq!(
+        not.len() + project::REMOTE_SERVED.len() + actions::REMOTE_ACTIONS.len(),
+        names.len()
+    );
     // Every served name is answered by serve(); every other name is refused by it.
     let b = MockBackend::default();
     for s in project::REMOTE_SERVED {
         assert!(serve(&b, s, &json!({})).is_ok(), "{s}");
     }
-    for n in not {
+    // `serve` (the read-only path) answers no action: those go through `actions` only.
+    for n in not.iter().chain(actions::REMOTE_ACTIONS) {
         assert_eq!(serve(&b, n, &json!({})), Err("not_served"), "{n}");
     }
 }
@@ -754,8 +791,13 @@ fn projections_keep_the_shape_of_the_types() {
     let (evs, _) = secret_events();
     for e in &evs {
         let full = serde_json::to_value(e).unwrap();
-        let p = project::remote_event(e);
-        assert_eq!(keys(&p), keys(&full));
+        let p = project::remote_event(e, false);
+        // Every field of the type, plus LAN view's own `maker` word (null here: Default).
+        let mut want = keys(&full);
+        want.push("maker".into());
+        want.sort();
+        assert_eq!(keys(&p), want);
+        assert_eq!(p["maker"], Value::Null);
         for k in ["frame", "gamelog"] {
             if !full[k].is_null() {
                 assert_eq!(keys(&p[k]), keys(&full[k]), "{k}");
@@ -774,7 +816,7 @@ fn givers_are_emptied_at_any_depth_and_the_tracked_contract_never_leaves_the_fra
     assert!(!v.to_string().contains(OTHER_HANDLE), "{v}");
     assert_eq!(v["active"][0]["giver"], Value::Null);
     let (evs, _) = secret_events();
-    let p = project::remote_event(&evs[0]);
+    let p = project::remote_event(&evs[0], false);
     let st = &p["frame"]["raw"]["actor"]["state"];
     assert!(st.get("tracked_contract").is_none(), "{st}");
     assert_eq!(
@@ -2180,4 +2222,468 @@ fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
     // A late release or hold changes nothing.
     std::thread::sleep(Duration::from_millis(500));
     assert!(host.target().is_none());
+}
+
+// ---- game actions (stage 5) ---------------------------------------------------------------
+
+impl Lan {
+    /// "Allow game actions" in the app as given (Live telemetry on).
+    fn game_actions(&self, on: bool) {
+        let mut t = self.b.tele();
+        t.settings.enabled = true;
+        t.settings.triggers = on;
+    }
+
+    /// The synthetic stream runs and is connected.
+    fn run_game(&self) {
+        let host = self.b.telemetry_host().clone();
+        host.start_mock(
+            crate::contract::types::ChannelRef {
+                install: "inst-test".into(),
+                channel: "PTU".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        until("the stream connects", || host.game_running());
+    }
+
+    /// "Allow actions" for the device, as the PC's switch sets it.
+    fn allow(&self, d: &Dev, on: bool) {
+        self.b
+            .lan_device_update(crate::contract::lan::LanDeviceUpdate {
+                id: d.id.clone(),
+                name: None,
+                allow_actions: Some(on),
+            })
+            .unwrap();
+    }
+
+    /// The Activity lines LAN view's actions wrote, oldest first.
+    fn press_lines(&self) -> Vec<String> {
+        let mut v: Vec<String> = self
+            .b
+            .activity(1_000)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.message)
+            .filter(|m| m.contains(" pressed "))
+            .collect();
+        v.reverse();
+        v
+    }
+}
+
+fn reason(a: &Answer) -> (u16, Value) {
+    (a.status, a.json()["reason"].clone())
+}
+
+#[test]
+fn a_press_needs_the_device_switch_game_actions_and_a_running_game() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    let press = json!({"action": "v_lights"});
+    let me = |d: &mut Dev| d.signed("/api/me", &json!({}));
+
+    // Device off (as paired): refused whatever else is on; no list either.
+    lan.game_actions(true);
+    lan.run_game();
+    assert_eq!(
+        reason(&d.call("telemetry_trigger", &press)),
+        (403, json!("device_off"))
+    );
+    assert_eq!(
+        reason(&d.call("telemetry_actions", &json!({}))),
+        (403, json!("device_off"))
+    );
+    assert_eq!(
+        me(&mut d).json(),
+        json!({"name": "Test tablet", "actions": "device_off"})
+    );
+
+    // Device on, "Allow game actions" off.
+    lan.allow(&d, true);
+    d.open();
+    lan.game_actions(false);
+    assert_eq!(
+        reason(&d.call("telemetry_trigger", &press)),
+        (403, json!("game_actions_off"))
+    );
+    assert_eq!(me(&mut d).json()["actions"], json!("game_actions_off"));
+
+    // Both on, the stream stopped.
+    lan.game_actions(true);
+    lan.b.telemetry_host().stop();
+    assert_eq!(
+        reason(&d.call("telemetry_trigger", &press)),
+        (403, json!("not_running"))
+    );
+    assert_eq!(me(&mut d).json()["actions"], json!("not_running"));
+
+    // All three: the list (names and categories only) and one press reach the game. (The
+    // refused presses above count toward the device's 4 a second: a new second first.)
+    lan.run_game();
+    std::thread::sleep(actions::RATE_WINDOW);
+    assert_eq!(me(&mut d).json()["actions"], json!("ready"));
+    let l = d.call("telemetry_actions", &json!({}));
+    assert_eq!(l.status, 200, "{}", l.body);
+    let list = l.json();
+    let names: Vec<&str> = list["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["action_name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"v_lights"), "{names:?}");
+    for a in list["actions"].as_array().unwrap() {
+        let mut keys: Vec<&String> = a.as_object().unwrap().keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["action_name", "category"]);
+    }
+    // The dangerous actions are not in a device's list: they are named as kept on the PC.
+    for n in &names {
+        assert!(
+            !starorg_telemetry::trigger::is_dangerous(n),
+            "{n} is served"
+        );
+    }
+    let pc_only = list["pc_only"].as_array().unwrap();
+    assert!(pc_only.contains(&json!("v_self_destruct")), "{pc_only:?}");
+    let a = d.call("telemetry_trigger", &press);
+    assert_eq!(a.status, 200, "{}", a.body);
+    assert_eq!(a.json()["outcome"]["status"], json!("OK"), "{}", a.body);
+
+    // A dangerous action is never pressed from a device, and a device's confirmation is not
+    // even part of a press.
+    let a = d.call("telemetry_trigger", &json!({"action": "v_self_destruct"}));
+    assert_eq!(
+        (a.status, a.json()),
+        (403, json!({"error": "pc_only"})),
+        "{}",
+        a.body
+    );
+
+    // A hold, a repeat, a confirmation or anything else in the body is refused before any of
+    // it.
+    for bad in [
+        json!({"action": "v_lights", "hold_ms": 500}),
+        json!({"action": "v_lights", "repeat": 5}),
+        json!({"action": "v_self_destruct", "confirmed": true}),
+        json!({"req": {"action": "v_lights"}}),
+    ] {
+        assert_eq!(d.call("telemetry_trigger", &bad).status, 400, "{bad}");
+    }
+}
+
+#[test]
+fn a_replayed_press_is_refused() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    lan.game_actions(true);
+    lan.run_game();
+    lan.allow(&d, true);
+    d.open();
+    let path = "/api/c/telemetry_trigger";
+    let body = json!({"action": "v_lights"}).to_string();
+    let a = d.auth("POST", path, body.as_bytes());
+    let first = raw(lan.port, "POST", path, Some(&a), body.as_bytes());
+    assert_eq!(first.status, 200, "{}", first.body);
+    let again = raw(lan.port, "POST", path, Some(&a), body.as_bytes());
+    assert_eq!(
+        (again.status, again.json()),
+        (401, json!({"error": "unauthorized"}))
+    );
+    // One Activity line: the press that went through, not the replay.
+    assert_eq!(lan.press_lines().len(), 1, "{:?}", lan.press_lines());
+}
+
+#[test]
+fn a_device_gets_four_presses_a_second() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    lan.game_actions(true);
+    lan.run_game();
+    lan.allow(&d, true);
+    d.open();
+    let mut codes = Vec::new();
+    for _ in 0..(actions::PRESSES_PER_SECOND + 2) {
+        codes.push(
+            d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+                .status,
+        );
+    }
+    // The first four reach the gate (its own debounce answers the repeats); the rest wait.
+    assert_eq!(&codes[..actions::PRESSES_PER_SECOND], &[200; 4]);
+    assert_eq!(&codes[actions::PRESSES_PER_SECOND..], &[429, 429]);
+    // The press that reached the game is written; of the refusals that followed (the gate's
+    // debounce, then the rate) only the first, the rest are counted for one summary line.
+    let lines = lan.press_lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines[0], "LAN view: Test tablet pressed v_lights: OK");
+    assert!(lines[1].contains(": refused ("), "{lines:?}");
+    std::thread::sleep(actions::RATE_WINDOW);
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        200,
+        "a second later"
+    );
+}
+
+#[test]
+fn turning_actions_off_or_removing_the_device_drops_it_at_once() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    lan.game_actions(true);
+    lan.run_game();
+    lan.allow(&d, true);
+    d.open();
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        200
+    );
+    let (mut c, _) = d.events();
+    until("the stream counted", || lan.host().open_streams() == 1);
+
+    // Off on the PC: the open session and its stream end; a fresh session opens (the view
+    // goes on) but its press is refused as device_off.
+    lan.allow(&d, false);
+    assert_eq!(lan.host().open_streams(), 0);
+    let (_, ended) = read_until(&mut c, |_| false);
+    assert!(ended, "the stream closed");
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        401,
+        "the old session is gone"
+    );
+    d.open();
+    assert_eq!(
+        reason(&d.call("telemetry_trigger", &json!({"action": "v_lights"}))),
+        (403, json!("device_off"))
+    );
+
+    // On again, then removed: the next press is refused.
+    lan.allow(&d, true);
+    d.open();
+    lan.host().device_remove(&d.id).unwrap();
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        401
+    );
+}
+
+#[test]
+fn turning_actions_off_fails_closed_when_the_device_list_cannot_be_saved() {
+    let lan = Lan::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lan-devices.json");
+    lan.host().set_store(
+        Some(path.clone()),
+        Arc::new(crate::tokens::MemoryStore::default()),
+    );
+    let mut d = lan.pair("Test tablet");
+    lan.game_actions(true);
+    lan.run_game();
+    lan.allow(&d, true);
+    d.open();
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        200
+    );
+    // The file cannot be written any more (a folder in its place).
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    let off = lan
+        .b
+        .lan_device_update(crate::contract::lan::LanDeviceUpdate {
+            id: d.id.clone(),
+            name: None,
+            allow_actions: Some(false),
+        });
+    assert!(off.is_err(), "the failed save is reported");
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        401,
+        "the device's session ended anyway"
+    );
+    d.open();
+    assert_eq!(
+        reason(&d.call("telemetry_trigger", &json!({"action": "v_lights"}))),
+        (403, json!("device_off")),
+        "the revoke is in effect in memory"
+    );
+}
+
+#[test]
+fn press_activity_names_the_device_and_action_and_no_secret() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    lan.game_actions(true);
+    lan.run_game();
+    lan.allow(&d, true);
+    d.open();
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        200
+    );
+    lan.game_actions(false);
+    assert_eq!(
+        d.call("telemetry_trigger", &json!({"action": "v_lights"}))
+            .status,
+        403
+    );
+    let lines = lan.press_lines();
+    assert_eq!(
+        lines,
+        [
+            "LAN view: Test tablet pressed v_lights: OK",
+            "LAN view: Test tablet pressed v_lights: refused (game actions are off on the PC)",
+        ]
+    );
+    // Nothing secret anywhere in Activity: no key, session, counter MAC, device id or address.
+    let all: Vec<String> = lan
+        .b
+        .activity(1_000)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .collect();
+    assert!(
+        all.iter()
+            .any(|l| l == "LAN view: actions allowed from Test tablet")
+    );
+    for l in &all {
+        for s in [
+            hex(&d.kd),
+            hex(&d.ks),
+            d.sid.clone(),
+            d.id.clone(),
+            "127.0.0.1".into(),
+        ] {
+            assert!(!l.contains(&s), "{l}");
+        }
+    }
+}
+
+#[test]
+fn a_flood_of_refused_presses_writes_one_line_and_a_summary() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    lan.game_actions(true);
+    lan.run_game();
+    // Actions off for the device (view only): a script sends presses anyway.
+    for _ in 0..20 {
+        let a = d.call("telemetry_trigger", &json!({"action": "v_lights"}));
+        assert!(matches!(a.status, 403 | 429), "{}", a.body);
+    }
+    assert_eq!(
+        lan.press_lines(),
+        ["LAN view: Test tablet pressed v_lights: refused (actions are off for this device)"]
+    );
+    // Removed on the PC: what was counted comes out as one summary line at once.
+    lan.host().device_remove(&d.id).unwrap();
+    let summaries: Vec<String> = lan
+        .b
+        .activity(1_000)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.contains("more presses refused"))
+        .collect();
+    assert_eq!(
+        summaries,
+        [actions::refused_summary("Test tablet", 19)],
+        "{summaries:?}"
+    );
+}
+
+#[test]
+fn a_device_never_reaches_the_pc_s_lan_commands() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Test tablet");
+    for n in crate::contract::lan::LAN_COMMAND_NAMES {
+        assert!(project::REMOTE_NEVER.contains(n), "{n} is not named never");
+    }
+    // Its own switch, signed correctly: no route, nothing changed.
+    let a = d.call(
+        "lan_device_update",
+        &json!({"req": {"id": d.id, "allow_actions": true}}),
+    );
+    assert_eq!(a.status, 404, "{}", a.body);
+    for (name, body) in [
+        ("lan_device_remove", json!({"req": {"id": d.id}})),
+        ("lan_devices_clear", json!({})),
+        ("lan_pair_begin", json!({})),
+        ("lan_configure", json!({})),
+    ] {
+        assert_eq!(d.call(name, &body).status, 404, "{name}");
+    }
+    let devs = lan.status().devices;
+    assert_eq!(devs.len(), 1);
+    assert!(!devs[0].allow_actions, "the switch is only set on the PC");
+    assert_eq!(
+        reason(&d.call("telemetry_trigger", &json!({"action": "v_lights"}))),
+        (403, json!("device_off"))
+    );
+}
+
+/// Ship maker theme (docs/plans/specs/maker-theme.md): the class table is the window's
+/// (`app/tests/fixtures/maker-classes.json` is read by both), and the event's `maker` word is
+/// null while the setting is Default, the ship's maker with Auto, `none` with no ship.
+#[test]
+fn maker_word_follows_the_setting_and_the_ship_class_table_matches_the_window() {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/fixtures/maker-classes.json");
+    let fx: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    for case in fx["cases"].as_array().unwrap() {
+        let class = case[0].as_str().unwrap();
+        assert_eq!(project::maker_of_class(class), case[1].as_str(), "{class}");
+    }
+
+    use starorg_telemetry::context::{ContextView, Mode};
+    let ev = |ctx: Option<(Mode, &str)>| {
+        let mut e = secret_events().0[0].clone();
+        e.context = ctx.map(|(mode, ship)| ContextView {
+            mode,
+            vehicle_type: None,
+            ship: Some(ship.into()),
+            master: None,
+            since: None,
+        });
+        e
+    };
+    let word = |e: &TelemetryEvent, auto: bool| project::remote_event(e, auto)["maker"].clone();
+    // The secret frame's snapshot has no ship: the context names it.
+    let drake = ev(Some((Mode::Pilot, "DRAK_Cutlass_Black")));
+    assert_eq!(word(&drake, false), Value::Null);
+    assert_eq!(word(&drake, true), json!("drake"));
+    let foot = ev(Some((Mode::Onfoot, "DRAK_Cutlass_Black")));
+    assert_eq!(word(&foot, true), json!("none"));
+    let crusader = ev(Some((Mode::Crew, "CRUS_Starlifter_C2")));
+    assert_eq!(word(&crusader, true), json!("other"));
+    let nothing = ev(None);
+    assert_eq!(word(&nothing, true), json!("none"));
+    assert_eq!(word(&nothing, false), Value::Null);
+}
+
+#[test]
+fn the_backend_tells_lan_view_when_the_ship_maker_setting_changes() {
+    use crate::contract::Backend;
+    use crate::contract::types::MakerAccent;
+    let b = MockBackend::default();
+    let ev = &secret_events().0[0];
+    let mut s = b.get_settings().unwrap();
+    assert_eq!(s.appearance.maker_accent, MakerAccent::Default);
+    s.appearance.maker_accent = MakerAccent::Auto;
+    b.save_settings(s.clone()).unwrap();
+    assert!(b.telemetry_host().lan().maker_auto());
+    assert_ne!(project::remote_event(ev, true)["maker"], Value::Null);
+    s.appearance.maker_accent = MakerAccent::Default;
+    b.save_settings(s).unwrap();
+    assert!(!b.telemetry_host().lan().maker_auto());
 }

@@ -12,9 +12,11 @@
    * - Window mode: DisplayModeSetting, the same component as Settings > Live telemetry
    *   (Windowed, Borderless, Fullscreen while open).
    * - What it shows: while it is open, the page it shows now (following included; the display
-   *   says so under `DISPLAY_SHOWN_KEY`), else the page it opens on (Cockpit, Missions, Session;
-   *   the same remembered page its own tabs set). A pick switches an open display at once, even
-   *   to the saved page (`writePage`), and "Follow what I'm doing"
+   *   says so under `DISPLAY_SHOWN_KEY`), else the page it opens on (Cockpit, Missions, Session,
+   *   and Actions while shown; the same remembered page its own tabs set). A pick switches an
+   *   open display at once, even to the saved page (`writePage`); "Actions page" (big buttons
+   *   that press game actions; on by default for every display, new or used before, until
+   *   turned off here: `actionsPageOn`); and "Follow what I'm doing"
    *   (lib/follow.ts, off by default; the same switch as the display's bar).
    * Ownership: the monitor and the first page are set here only (Settings links here); the mode
    * is one setting shown in both places. All of it is the display's own saved state
@@ -33,7 +35,7 @@
   import DisplayModeSetting from '@/components/settings/DisplayModeSetting.svelte';
   import { toContractError } from '@/lib/contract/client';
   import { telemetryApi, type DisplayMonitors } from '@/lib/contract/telemetry';
-  import { DISPLAY_MODE_LABELS, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_PAGE_LABELS, DISPLAY_SHOWN_KEY, monitorLabel, monitorOf, pageShownOf, parsePage, type DisplayGeometry, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_ACTIONS_KEY, DISPLAY_MODE_LABELS, DISPLAY_PAGE_KEY, DISPLAY_PAGE_LABELS, DISPLAY_SHOWN_KEY, actionsPageOn, monitorLabel, monitorOf, pageShownOf, pagesFor, parseActionsPage, parsePage, type DisplayGeometry, type DisplayPage } from '@/lib/display';
   import { chooseMonitor, readSaved, savedPage, savePage, setOpenFullscreen, shownPage } from '@/lib/displayWindow';
   import { app } from '@/lib/stores/app.svelte';
   import { displayWin } from '@/lib/stores/displayWin.svelte';
@@ -89,17 +91,37 @@
   // it says what it shows now, following included): never a stale copy.
   let savedP = $state<DisplayPage>(savedPage());
   let shown = $state<DisplayPage | null>(shownPage());
+  function readActions(): boolean {
+    try {
+      return actionsPageOn(localStorage);
+    } catch {
+      // Storage blocked: the default (on), as the display itself shows it.
+      return true;
+    }
+  }
+  let actionsOn = $state(readActions());
   onMount(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === DISPLAY_PAGE_KEY && e.newValue) savedP = parsePage(e.newValue);
       else if (e.key === DISPLAY_SHOWN_KEY) shown = e.newValue ? parsePage(e.newValue) : null;
+      else if (e.key === DISPLAY_ACTIONS_KEY) actionsOn = parseActionsPage(e.newValue) ?? actionsOn;
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   });
-  /** While open, the page it shows now; closed, the page it opens on. */
-  const page = $derived(pageShownOf(displayWin.open, shown, savedP));
-  const pageOptions = DISPLAY_PAGES.map((id) => ({ id, label: DISPLAY_PAGE_LABELS[id] }));
+  /** While open, the page it shows now; closed, the page it opens on (the cockpit for a hidden Actions page). */
+  const page = $derived(parsePage(pageShownOf(displayWin.open, shown, savedP), pagesFor(actionsOn)));
+  const pageOptions = $derived(pagesFor(actionsOn).map((id) => ({ id, label: DISPLAY_PAGE_LABELS[id] })));
+  let actionsError = $state<string | null>(null);
+  function pickActions(on: boolean) {
+    actionsOn = on;
+    try {
+      localStorage.setItem(DISPLAY_ACTIONS_KEY, on ? '1' : '0');
+      actionsError = null;
+    } catch {
+      actionsError = 'Not saved: this window cannot store settings.';
+    }
+  }
   function pickPage(p: DisplayPage) {
     savedP = p;
     if (displayWin.open) shown = p;
@@ -182,7 +204,7 @@
   <Card.Root aria-labelledby="{uid}-shows">
     <Card.Header>
       <Card.Title id="{uid}-shows">What it shows</Card.Title>
-      <Card.Description>Three pages you swipe or tap between: Cockpit (vitals, ship, shields), Missions (open contracts and cooldowns) and Session (this session, the server, events).</Card.Description>
+      <Card.Description>Pages you swipe or tap between: Cockpit (vitals, ship, shields), Missions (open contracts and cooldowns), Session (this session, the server, events) and, while it is on, Actions (big buttons that press game actions).</Card.Description>
     </Card.Header>
     <Card.Content class="grid gap-3">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-page" data-setting-row>
@@ -191,6 +213,17 @@
           <span class="text-muted-foreground text-[12px]">{displayWin.open ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
         </div>
         <Segmented ariaLabel="Page the display window shows" size="sm" options={pageOptions} value={page} onchange={pickPage} />
+      </div>
+      <div class="grid gap-1 rounded-md border px-3 py-2" id="display-actions" data-setting-row>
+        <SwitchRow
+          id="{uid}-actions"
+          size="sm"
+          label="Actions page"
+          hint={'Big buttons that press game actions (lights, landing gear, shields…), grouped like the Actions tab on the Live telemetry page. They work while "Allow game actions" is on and the game runs; dangerous ones ask first, every time.'}
+          checked={actionsOn}
+          onchange={pickActions}
+        />
+        {#if actionsError}<span class="text-destructive text-[12px]" role="alert">{actionsError}</span>{/if}
       </div>
       <div class="grid gap-1 rounded-md border px-3 py-2" id="display-follow" data-setting-row>
         <SwitchRow

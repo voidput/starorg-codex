@@ -2,7 +2,7 @@
  * Settings > Storage and help wording (StorageCard.svelte): sizes, the cache folder's cap, what each
  * area is. Pure, so `npm test` covers it.
  */
-import type { StorageArea, StorageAreaId, StorageStatus } from './contract/types';
+import type { OldCacheRef, OldCaches, OldCachesCleaned, StorageArea, StorageAreaId, StorageStatus } from './contract/types';
 
 /** "1.5 GB", "120 MB", "980 KB", "12 B" (binary units, as the Rust side counts). */
 export function sizeText(n: number): string {
@@ -32,7 +32,7 @@ export function capText(s: Pick<StorageStatus, 'cache_bytes' | 'cap_bytes'>): st
 /** What each area holds and how it is bounded. */
 export const AREA_HINTS: Record<StorageAreaId, string> = {
   'game-data': 'Extracted game text and data, one entry per channel, compressed. Read again after a game patch.',
-  'where-to-get': 'Datasets behind WHERE TO GET and the MCP server, the last 2 builds per channel.',
+  'where-to-get': 'Datasets behind WHERE TO GET and the MCP server, the last 2 builds per channel. Older builds, stale copies and channels no longer installed go by themselves after a while, or at once with Clean up old game data caches.',
   uex: 'UEX market prices, replaced on each download.',
   'asset-exports': 'Developer mode: decoded sounds, exported models and previews.',
   temporary: 'Extraction folders, removed after each read; leftovers go after an hour.',
@@ -47,6 +47,28 @@ export const AREA_HINTS: Record<StorageAreaId, string> = {
 /** "5 newest + newest of the last 3 builds + the original" */
 export function backupRule(s: Pick<StorageStatus, 'backup_keep_newest' | 'backup_keep_builds'>): string {
   return `Kept per channel: the ${s.backup_keep_newest} newest, the newest of each of the last ${s.backup_keep_builds} game builds, and the file from before StarOrg Codex.`;
+}
+
+/** "Clean up old game data caches" before it runs: "3 folders, 81 MB" (or why nothing is listed). */
+export function oldCachesText(o: Pick<OldCaches, 'rows' | 'bytes' | 'installs_known'>): string {
+  const n = Array.isArray(o.rows) ? o.rows.length : 0;
+  if (n === 0 && !o.installs_known) return 'Nothing to clean up: no game install was found, so no game data cache is judged old.';
+  if (n === 0) return 'Nothing to clean up now. Folders used in the last hour or being read by another program stay until a later clean-up.';
+  return `${n} ${n === 1 ? 'folder' : 'folders'}, ${sizeText(o.bytes)}`;
+}
+
+/** The confirmed rows, as the clean-up takes them: only these may go. */
+export function confirmedFolders(o: Pick<OldCaches, 'rows'>): OldCacheRef[] {
+  return (Array.isArray(o.rows) ? o.rows : []).map((r) => ({ channel: r.channel, folder: r.folder }));
+}
+
+/** Its result, for the toast: "Removed 3 folders, 81 MB" (+ what stayed and why). */
+export function cleanedText(c: Pick<OldCachesCleaned, 'removed' | 'bytes' | 'skipped' | 'unconfirmed' | 'not_old'>): string {
+  const parts = [c.removed === 0 ? 'Nothing removed' : `Removed ${c.removed} ${c.removed === 1 ? 'folder' : 'folders'}, ${sizeText(c.bytes)}`];
+  if (c.skipped > 0) parts.push(`${c.skipped} in use by another program stay for now`);
+  if (c.not_old > 0) parts.push(`${c.not_old} used since the list was shown stay`);
+  if (c.unconfirmed > 0) parts.push(`${c.unconfirmed} more became old meanwhile and stay until the next clean-up`);
+  return parts.join('; ');
 }
 
 /** The area row's size line: "48 MB · 3 files". */

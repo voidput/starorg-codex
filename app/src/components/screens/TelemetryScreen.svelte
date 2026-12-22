@@ -106,6 +106,11 @@
   import PairDrawer from '@/components/telemetry/PairDrawer.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import PressConfirm from '@/components/telemetry/controls/PressConfirm.svelte';
+  import QuickBar from '@/components/telemetry/controls/QuickBar.svelte';
+  import { controls } from '@/lib/stores/controls.svelte';
+  import { localPad, mainReady } from '@/lib/actionsPad';
+  import { telemetryApi } from '@/lib/contract/telemetry';
   import { cn } from '@/lib/utils';
 
   /** Which sidebar page shows: Live telemetry or Missions & stats. */
@@ -241,6 +246,17 @@
   /** The one live status line: the replay sentence, or whether this is recorded (the schema is on Recordings). */
   const statusLine = $derived(inReplay ? 'Replaying a recording from this computer. The game is not read; actions are off.' : recordingNow ? 'Recording this session.' : '');
   const card = (id: SectionId) => plan.cards.includes(id);
+
+  // ---- Game controls: the Actions tab and the quick bar share one list, poller and press book
+  // (lib/stores/controls.svelte.ts). The gate is the Actions tab's: "Allow game actions", and no
+  // replay; the Rust gate behind telemetry_trigger decides each press.
+  controls.configure({ transport: localPad(telemetryApi), listWhen: 'always' });
+  const controlsReady = $derived(mainReady({ settings: st?.settings, replay: !!replay }));
+  $effect(() => {
+    const r = controlsReady;
+    const up = connected;
+    untrack(() => controls.sync(r, up));
+  });
   const showAlerts = $derived(card('alerts'));
   const showActions = $derived(card('actions'));
   const showRecordings = $derived(card('recordings'));
@@ -353,6 +369,7 @@
     <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
     <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">
       <TelemetryTabs {page} {tab} {badges} idBase={uid} onselect={selectTab} onother={(p) => app.go(PAGE_SCREEN[p])} />
+      {#if page === 'live'}<QuickBar surface="main" class="-mx-1 rounded-b-lg border-x-0 border-t-0 border-b" />{/if}
       {#if tab !== 'now'}<GlanceBar {frame} mode={replay ? null : (telemetry.context?.mode ?? null)} {warnings} onopen={() => showTab('now')} />{/if}
     </div>
 
@@ -366,7 +383,7 @@
         {#if showAlerts}<AlertsPanel />{/if}
         {#if card('history')}<HistoryPanel />{/if}
       {:else if tab === 'actions'}
-        {#if showActions}<ActionsPanel raw={frame?.raw ?? null} {connected} />{/if}
+        {#if showActions}<ActionsPanel />{/if}
       {:else if tab === 'missions'}
         {#if card('missions')}<MissionsPanel bind:historyRev={v.missionsRev} bind:openCount={v.openContracts} onsession={() => showTab('events')} />{/if}
       {:else if tab === 'events'}
@@ -425,6 +442,7 @@
   {#if relay.available}
     <RelayDrawer id={drawerId} returnTo={relayBtnId} bind:reserve={relayReserve} />
   {/if}
+  <PressConfirm />
   <QuickSettingsDrawer id={quickId} returnTo={quickBtnId} bind:reserve={quickReserve} />
   {#if lan.available}
     <PairDrawer id={pairId} returnTo={pairBtnId} bind:reserve={pairReserve} />

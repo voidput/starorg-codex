@@ -911,6 +911,15 @@ export function needsConfirm(action: string, dangerous: readonly string[], _conf
   return dangerous.includes(action);
 }
 
+/**
+ * The confirmation a dangerous action asks for, every time: the Live telemetry screen's Actions
+ * tab and the display window's Actions page show the same dialog.
+ */
+export function dangerConfirm(action: string, holdMs: number | null = null): { title: string; description: string; confirmLabel: string } {
+  const name = humanName(action);
+  return { title: `${name}?`, description: `This presses ${name} in your game now. It cannot be undone there.`, confirmLabel: holdMs ? `Hold ${holdMs} ms` : 'Press' };
+}
+
 /** A trigger answer in words. */
 export function triggerText(r: { outcome: { status: string; message: string } | null; refused: { message: string } | null; error: string | null }): { ok: boolean; text: string } {
   if (r.refused) return { ok: false, text: `Not sent: ${r.refused.message}.` };
@@ -952,6 +961,26 @@ export function gate(ms: number, now: () => number = Date.now): () => boolean {
  */
 export function sessionStep(current: number, event: number): 'stale' | 'same' | 'new' {
   return event < current ? 'stale' : event > current ? 'new' : 'same';
+}
+
+/**
+ * The channel to pin when a status arrives. A stream that ended (stopped here or in another
+ * window, e.g. the display's Stop) pins the channel that was streaming while none is picked, so
+ * [`telemetryTarget`] does not fall back to another channel that the Live screen would then
+ * start. That pin (`auto`) is let go when a stream starts on another channel (started from
+ * another window), so the target follows it again; a channel picked by hand is never changed.
+ */
+export function pinStep(
+  s: { picked: string | null; auto: string | null },
+  was: { install: string; channel: string } | null | undefined,
+  now: { install: string; channel: string } | null | undefined,
+): { picked: string | null; auto: string | null } {
+  const key = (c: { install: string; channel: string }) => `${c.install}/${c.channel}`;
+  // A pin made here earlier and not changed since.
+  const auto = s.auto !== null && s.picked === s.auto ? s.auto : null;
+  if (!s.picked && was && !now) return { picked: key(was), auto: key(was) };
+  if (auto && now && key(now) !== auto) return { picked: null, auto: null };
+  return { picked: s.picked, auto };
 }
 
 /**

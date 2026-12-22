@@ -74,6 +74,33 @@ each hidden channel and why ("PTU hidden: older than LIVE (4.9.1 < 4.10.0)").
 the game of that channel is running or while the launcher installs it; it says so and waits for
 you.
 
+**Apply when the game closes.** While the game of the channel runs, the Apply button at the top
+right turns yellow and says **Apply when game closes**. Click it and it says **Will apply when
+LIVE closes**; click again to cancel. A few seconds after the game has closed, StarOrg Codex
+applies once, exactly as if you had clicked Apply (same checks, a backup first, the progress at
+the top), says what happened in a message and in Activity (`Applied automatically (game
+closed)`), and does not try again if it failed. If nothing needs applying by then, it says so,
+in a message and in Activity, and writes nothing. Home's "Close the game" box has the same
+button, **Save & apply** on Enhancements and Ships becomes **Save & apply when game closes**,
+and the footer says what is queued. Unsaved changes on the open screen are not part of it: the
+button asks first, like Apply. Another tool's text file in place: it is not queued; close the
+game and use Apply to choose. The queue lasts while the app runs (minimised or in the tray
+too); closing the app forgets it. Apply, Remove or Restore by hand on that channel cancels it.
+
+**Always apply automatically when needed** (Settings -> Game -> Install, off by default) goes one
+step further: whenever a channel needs a re-apply (**Re-apply needed** or **Game updated**), it is
+applied by itself once the game is closed: when the game closes, when the app starts and after
+the launcher updated the game while the app runs. Never while the game runs, never over another
+tool's text file, and only once per game build and set of changes while the app runs, so an
+apply that fails is not repeated until something changes or the app starts again. An apply
+stopped by a safety check (the launcher still installing, a launch hook holding the channel) is
+not counted: it is tried again at the next game close, app start or game update. The header shows
+**Automatic apply on LIVE: game closed** while it runs. Restoring an older backup of StarOrg
+Codex's own text makes the channel **Re-apply needed**, so with this switch on it is applied
+again at the next game close or app start; turn the switch off first if you want to keep the
+older text. It works only while StarOrg Codex runs; with the app closed, the launch hooks (Linux)
+do the re-apply after a game patch.
+
 ### After a game patch
 
 A patch replaces `global.ini`, so the enhancements are gone until you apply again. Home shows
@@ -572,7 +599,10 @@ or ask the MCP server (`where_to_buy`); `shop_inventory` lists one shop's items 
 **Commodities** and **Mining** (Game group, or Ctrl+K) are one screen with two views; each
 sidebar entry opens its view, **Open in Mining** on a mineable resource goes from one to the
 other, and both read the same cached game data, once per build. List and detail sit side by
-side unless the window is narrow.
+side unless the window is narrow. "Game data of LIVE not read yet" means nothing is cached for
+this build; "needs reading again for this version" means it is cached but another version of
+StarOrg Codex read it (Activity says which dataset and why). **Read game data** fixes either;
+the same two messages show on Loot, Wikelo, Shops and the Blueprints plan materials.
 
 ### Commodities tab
 
@@ -1111,6 +1141,37 @@ also refuses a second press of the same action within a second. With **Metrics**
 shown but every button is disabled, and that line is taken out of every channel's
 `USER.cfg`.
 
+Each button shows the action's state from the live data, as **Group · STATE** (**Lights · ON**,
+**Gear · UP**); amber marks a state you usually do not want, **?** one not yet seen changing in
+game. Modes that are one choice of several (NAV and SCM; Flight, Scan, Mining, Salvage...) sit
+side by side, the active one outlined; one of them alone names what it sets (**Set SCM** over
+**Mode · NAV**). A tap goes **pending** at once (outlined, *Sending…*, then *Waiting…* once the
+game took it);
+once the app has seen both states of that button this session it shows the expected one in
+italics until the game confirms. The game's answer shows for a moment (**SENT**, **TOO SOON**,
+**REFUSED**, **NO ANSWER**...). If the game answered OK but the state does not change within
+2.5 s, a button whose state is known to follow shows **No change** and its real state; for
+the others the app makes no claim. Buttons for the radar ping, quantum spool and other
+read-outs never guess a state. A button that cannot be pressed now stays visible, with a
+dashed outline and the reason as text (*Game actions off*, *Game not running*, *On the PC
+only*, *Not available now*; the Actions tab says game actions are off once, at its top). No
+global shortcuts press actions: arrow keys move along the quick bar, and Enter or Space presses
+the focused button, once (holding the key does not repeat it).
+
+**Quick bar**: a row of buttons under the Live telemetry tabs, along the bottom of the
+telemetry display, and on a paired phone or tablet (one row; two on a tall upright screen; it
+scrolls sideways). It shows the set for what you are doing (**Default**, or the set for on
+foot, flight, combat, ground, mining or salvage: it changes once the bar has been left alone
+for 10 s, counted again from every touch, so it never changes under your finger). The bar is
+hidden on the display's and a phone's Actions page, which has every button already. **Edit bar** opens a sheet: pick a set, then Move up, Move down, Remove,
+**Add action** (search, grouped Flight / Combat / Ship / All; up to 16), **Copy from default**
+and **Reset to built-in** (both with **Undo** while the sheet is open). With the keyboard, focus
+stays on the row you move, and after a Remove goes to the next row. Bars are saved on each screen separately (this PC's main window, the
+display, each phone) and never leave that device. No built-in set holds a dangerous action;
+one you add still asks first on the PC and stays greyed on a phone. While game actions are off
+the bar says so instead of showing buttons (on the display and a phone in two words, *Game
+actions off*; the Actions page says how to turn them on).
+
 **Record sessions and replay**: a switch of its own under Settings -> Live telemetry -> Data and
 recording, off by default (choosing Metrics never turns it on). While it is on, each stream
 is saved from its first frame, 4 frames a second, to a file in the app's data folder
@@ -1439,6 +1500,26 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
     page says why: the game is not set up for live telemetry yet (finish the setup in Settings
     -> Live telemetry), or the PC could not start reading it (open Live telemetry on the PC to
     see why). Turn Live telemetry off and nothing runs for any device.
+  **Paired devices** (a build with LAN view only), in the LAN view card here and in Settings:
+  each device's name, **Online** or when it was last seen, and when and how it paired, with
+  **Rename**, **Remove** and **Remove all** (asks first: every device must pair again).
+  **Allow actions** is off when a device pairs and only this PC can turn it on (it asks
+  first). While it is on, **Allow game actions** is on and the game runs, the device's page
+  has an **Actions** tab: the game's actions grouped as on the Actions tab here, one tap per
+  press (no holds), at most 4 a second. Dangerous actions (self destruct, eject and the like)
+  are never pressed from a device: the page lists them under **Pressed on the PC only**, greyed
+  out with *On the PC only*. The device also has its own quick bar (below), saved on that
+  device. When
+  presses cannot go through, the page says why (actions off for this device, game actions off
+  on the PC, the game not running) and shows no buttons. Every press is a line in Activity
+  with the device's name and the action; refused presses are written once and then counted,
+  so they cannot push the real ones out. Turning the switch off or removing the device
+  refuses its next press at once.
+  On the device, **This device** shows its name on the PC, the PC it is paired with,
+  **Sound on this device** and **Forget this device** (deletes the key that browser keeps;
+  remove it on the PC too). The alerts the PC's rules fire show as banners there, silent
+  until you turn on **Sound on this device** (under **This device** at any time, or next to
+  the banners).
 - **Display window**: the telemetry display window ([below](#telemetry-display-second-screen)):
   open or close it, the **Monitor** it opens on (centred there at its last size; **Where the
   desktop puts it** forgets the place) with **Fullscreen when it opens**, the **Window mode**
@@ -1483,19 +1564,37 @@ upright); it works on any screen. **Close telemetry display** on the same page, 
 the window, closes it. It is never opened on its own at app start.
 
 - **Same data.** It shows the stream the Live page runs, with no second connection to the game.
-  It has no Stop and no channel picker: it follows the channel of the main window (when the
-  stream does not read, its cockpit offers Start, which restarts it for both). Closing it
+  It has no channel picker: it follows the channel of the main window. Its bar has **Start
+  telemetry** whenever the cockpit offers Start (nothing running, or a stream that cannot read
+  the game, such as a build it cannot read; it starts the channel the main window would) and
+  **Stop telemetry** otherwise, which stops it for both windows and keeps the main window on
+  the same channel; neither shows during a replay (the main window controls that). Without a
+  5.0 channel Start is greyed out and says why next to it. Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
   the display. Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
   plays the sounds and has not been tapped yet.
-- **Pages.** **Cockpit**, **Missions** and **Session**: tap a tab, or swipe left and right.
+- **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a
+  tab, or swipe left and right.
   On a wide window the cockpit is four columns (status, flight, ship, pilot and systems) and
   fits 2560x720 without scrolling; upright it is one column with large numbers. Missions and
   Session show the same panels as the Live page (the balance is never shown, only gains and
-  spends). Alerts, History, Actions, Events, People, Stats and Recordings stay in the main
-  window.
+  spends). Alerts, History, Events, People, Stats and Recordings stay in the main window.
+- **Actions.** Big buttons that press game actions (lights, landing gear, shields...), grouped
+  like the Actions tab on the Live telemetry page; one tap is one press, and the button says
+  **Sent** or **Not sent** for a moment, with the reason below. They work while **Allow game
+  actions** is on (Settings -> Live telemetry, "Metrics + actions") and the stream is connected
+  to the game (stricter than the Actions tab, which only needs the switch); otherwise the page
+  says which one is missing and shows no button. With the keyboard, focus stays on the button
+  you pressed. On a short window (1280x360) the page drops its heading to fit more buttons.
+  Each button shows its state (**Lights · ON**) and what happens after a tap (see **Quick bar**
+  under Game actions). Dangerous
+  actions (self destruct, eject, power off...) are red and ask first, every time, with the same
+  dialog as the Actions tab. Turn the page on or off with **Actions page** on Cockpit ->
+  Display window (**What it shows**), where it can also be the page it shows. It is on by
+  default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
+  actions are pressed on the PC only.
 - **Follow what I'm doing.** Off by default. Turn it on with **Follow** in its bar or on
   Cockpit -> Display window or Settings -> Live telemetry (one switch for both windows). When what you do in game changes (going on
   foot, taking a seat in a ship or a ground vehicle, quantum travel, the mining or salvage
@@ -1506,8 +1605,16 @@ the window, closes it. It is never opened on its own at app start.
   Missions & stats too) stays on its page until then. Turned on, it follows at once in the
   window you turned it on in; the other window still waits until it has been left alone.
   The menu, loading screens and replays switch nothing, and Missions & stats is never switched.
+  On the display's **Actions** page following waits until you leave that page: it never takes
+  the buttons away while you press them.
 - **Touch.** Every button is at least 44 px with 8 px between them; nothing needs a mouse
-  hover; a long press selects nothing and opens no menu; pages scroll with a finger.
+  hover; a long press selects nothing and opens no menu; pages scroll with a finger. **Start
+  telemetry** / **Stop telemetry** sits after Follow and Mute, away from the page tabs. On a
+  narrow bar (upright) **Mute sounds** shows its icon only and Start / Stop a short word; they
+  keep their full names for the keyboard and screen readers.
+- **What it can do.** The display window can call only the app commands it needs (live
+  telemetry, the Actions page, Mute, its own mode); anything else, such as LAN devices or
+  settings, is refused for it and stays in the main window.
 - **Windowed, Borderless or Fullscreen.** Pick one in its bar, on Cockpit -> Display window,
   or in Settings -> Live telemetry -> Display window (**Telemetry display window**). **Windowed** has the usual
   title bar and edges: move and resize it like any window. **Borderless** has no frame, for a
@@ -1525,6 +1632,44 @@ the window, closes it. It is never opened on its own at app start.
   comes back only on the same screen it was on, and only when the app can tell that screen
   apart (not on Wayland, and on Linux not when two screens are the same model); otherwise it
   opens in its frame, centred. The first time it opens at 1920x540 (smaller on a small screen).
+
+### Ship maker theme
+
+**Settings -> Look and window -> Appearance -> Ship maker**: **Default** (off, the accent you
+picked) or **Auto: ship maker**. On Auto, while Live telemetry knows the ship you sit in, the
+app takes its maker's look: the maker's HUD colour becomes the accent everywhere (buttons,
+switches, highlights), and the cockpit's card and gauges get the maker's border, on the Live
+telemetry page, in the telemetry display and on a paired phone or tablet (LAN view).
+
+| Maker | Border | Colour |
+|---|---|---|
+| Aegis | a rail: thin sides with short top tips, and a thick segment of the bottom line where the widget sits (left part and corner on the left, the middle, right part and corner on the right), 1 px | `#6EDFF3` |
+| Anvil | brackets, 1.5 px | `#5FFAEE` |
+| Drake | brackets with corner dots, 2.5 px, and an amber glass tint on the cockpit card | `#E59A3C` |
+| Esperia | round brackets, 2 px | `#FC7057` |
+| Gatac | a hexagon with a separate, heavier bar above it, 1 px | `#776EFF` |
+| Kruger | rounded on all sides, 2 px | `#95FDDC` |
+| Mirai | slanted ends: the left corners on the left, both ends in the middle, the right corners on the right, 1 px | `#3AC2EE` |
+| Origin | round brackets, 1 px | `#92C7FB` |
+| RSI | a faint outline with bright brackets left and right whose ends angle inward, 2 px | `#C3E4FF` |
+| MISC | round brackets, 3 px | `#F1D256` |
+
+- Other makers (Crusader, Argo, Aopoa, Banu, Consolidated Outland, Tumbril, Greycat and the
+  rest), on foot and no ship keep the normal theme.
+- Leaving the seat keeps the last ship's maker (on foot, in a station, between seats) until you
+  sit in a different ship, so the colours do not change at every exit. With Live telemetry
+  stopped the normal theme comes back.
+- In the light theme the colours are darker shades of the same hues, so text stays readable on
+  white. On Drake's amber glass the card's text colours are adjusted the same way, so they stay
+  readable on the tint in both themes.
+- A gauge under its LOW mark draws its maker frame in red, with its LOW tag.
+- Starting a new telemetry stream (another channel, or after a restart) starts from the normal
+  theme until it sees a ship.
+- With reduced motion on in your system, the colours change at once instead of fading.
+- A paired phone or tablet follows the PC's setting: the PC tells it only which maker it shows.
+
+Credit: the colours, border shapes and weights of each maker's HUD were pulled from the game by
+**AdobeWan AVS**.
 
 ### Share with a relay
 
@@ -1701,6 +1846,51 @@ anything used in the last 5 minutes, UEX files and backups are never removed by 
 can stay over when everything left is in use. Whatever goes is rebuilt when it is needed
 again (a re-read of `Data.p4k`).
 
+**Old game data caches** (WHERE TO GET datasets, `<cache>/mcp/<CHANNEL>/<build>-<id>/`) go by
+themselves when the app or the CLI next reads game data, for the channels of the install it
+reads: per channel the current build and the previous one stay (Developer mode's Diff compares
+them); older builds go once unused for a day; another copy of the current build (a `Data.p4k`
+from before a launcher Verify, or another install) goes once nobody used it for 7 days. The
+folders of a channel that is no longer installed (an old PTU wave, a hotfix channel) never go by
+themselves, since a reader of one install cannot tell them from another install's channel.
+**Clean up old game data caches**, which knows every install, lists all of these folders with
+their sizes and, after you confirm, removes the ones listed without waiting (what was used in
+the last hour stays, and a folder that became old after the list was shown stays until the next
+clean-up); Activity says what went. A folder another program is reading right now always stays,
+and the UEX files, asset exports, live telemetry files and backups are never part of it. With no
+game install found nothing is listed.
+
+### Running two versions side by side
+
+Two copies of the app (say the installed release, which the launch hooks run, and a test
+build) share one cache folder by default. Each dataset there is stamped with the code that
+wrote it, and each copy only uses its own: so each one keeps asking to read game data again
+(the screens say "Game data of LIVE needs reading again for this version", and Activity says
+which dataset and why), and each one's tidying removes what the other wrote ("made by other
+code"). **Read game data** in the copy you are using fixes it for that copy. To stop the two
+from undoing each other, start the second copy with its own cache folder instead:
+
+```sh
+STARORG_CACHE_DIR="$HOME/.cache/starorg-codex-test" ./starorg-codex-app   # Linux
+```
+
+```powershell
+$env:STARORG_CACHE_DIR = "$env:LOCALAPPDATA\StarOrg Tools\Codex\cache-test"; & ".\starorg-codex-app.exe"   # Windows
+```
+
+Use a new, empty folder only for this: the app removes old things in its cache folder without
+asking, so it takes a folder only when it is new or empty (it then writes a
+`.starorg-codex-cache` file into it) or already holds that file. The path must be absolute (a
+leading `~` is not expanded, so in a `.desktop` file or a shortcut write the full path). A
+relative value, a drive or filesystem root, your home folder, a folder that holds the app's own
+folders or sits in them, or a folder with other files in it is ignored: the default cache folder
+is used, and Activity (at start), the diagnostics, Settings -> Storage and help and the CLI say
+the variable was ignored and why. Only the cache moves: settings, profiles, patches and backups
+stay shared, and the window's own web storage stays where it was. The app, the CLI and the
+launch hooks all follow the variable when it is set in their environment, so set it only for the
+copy that should keep its own cache. Settings -> Storage and help shows the folder and says it
+was set this way, and so do the diagnostics.
+
 The sizes (here and in Settings -> Advanced -> Asset cache) are measured once and kept while
 the app runs. They are measured again after the app changes those folders (a read, apply,
 import, restore, download or asset export; an asset preview; Clear, Browse, Reset or Move of
@@ -1732,7 +1922,11 @@ once per game build. Each dataset is extracted from `Data.p4k` on this computer 
 worker, and stamped with the code that wrote it. After an app update only the datasets whose
 extraction code changed are read again; the rest stay. The cache keeps the current build and
 the previous one per channel (for Developer mode's Diff), and removes older builds and copies
-written by older app code by itself; Activity says what it removed.
+written by older app code by itself; channels no longer installed go with **Clean up old game
+data caches**. Activity says what it removed ([Storage](#storage)). When a screen says "Game
+data of LIVE needs reading again for this version", the data is cached but another version of
+StarOrg Codex read it (see [Running two versions side by side](#running-two-versions-side-by-side));
+**Read game data** reads it for this one.
 
 To save that work, while Settings -> Game -> *Download prebuilt game data from
 voidput/sc-gamedata-dumps when it matches your game build* is on (the default), the app first
@@ -1767,8 +1961,8 @@ opens a category or steps into it, Left closes it or steps back up, Home and End
 one sentence; the rest sits behind **Details**. Paths, ids and developer-only settings show only
 with Developer mode on (a card says how many it hides). Changes save as you make them.
 
-- **Look and window -> Appearance:** dark (default) or light theme, accent colour and palette, and
-  [Interface size](#interface-size-and-narrow-windows).
+- **Look and window -> Appearance:** dark (default) or light theme, accent colour, **Ship maker**
+  ([below](#ship-maker-theme)), palette, and [Interface size](#interface-size-and-narrow-windows).
 - **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
   showing its window). While one is on, the app has an icon in the system tray: click it to

@@ -105,7 +105,8 @@ cockpit's own bodies. With Missions or Game.log off, the two other pages say so 
 point to Settings in the main window. With the feature off, or no 5.0 channel, the whole window
 says so and the bar stays (Close is always there).
 
-Alerts, History, Actions, Events and People, Stats and Recordings stay in the main window.
+Alerts, History, Events and People, Stats and Recordings stay in the main window. Actions is a
+fourth page while it is on: see [Actions page and quick buttons](#actions-page-and-quick-buttons).
 
 ## Follow what I'm doing
 
@@ -297,6 +298,82 @@ run in a browser, where there is no frame).
 "Follow what I'm doing" against the real game: the contexts the game reports (a ground
 vehicle's `vehicle_type`, the mining and salvage operator modes, quantum aligning) and how often
 they change in play; checked only on the mock's context walk.
+
+## Actions page and quick buttons
+
+Owner ask 2026-12-21: "telemetry display also needs buttons for actions and such". Built on
+`feat/lan-actions` with LAN view stage 5, local, uncommitted.
+
+- **One Actions page for both places.** `ActionsPad.svelte` (components/telemetry/display) is
+  the display window's Actions page and the LAN view paired page's Actions tab (it replaces
+  `RemoteActions.svelte`). A `transport` prop (lib/actionsPad.ts) says where a press goes:
+  `localPad(telemetryApi)` (display window: the app's own `actions` and `trigger` commands, as
+  the Live Actions tab calls them; one tap one press, `hold_ms` null) or `remotePad(api)` (a
+  paired device: the signed LAN API; no confirmation is ever sent). Big touch buttons grouped by
+  category (`groupActions`), Sent / Not sent on the button for 1.5 s, the reason below; while a
+  press waits the buttons refuse taps (`aria-disabled`, not `disabled`, so the pressed button
+  keeps keyboard focus; focus also goes back to it after the dialog). A confirmation pressed
+  after actions went off says so in the status line (nothing is sent). On a short window
+  (`max-height: 520px`, the 1280x360 panel) the heading is screen reader only and the intro
+  line goes, so more buttons fit.
+- **Gate.** `gameActionsOn(settings)` ("Allow game actions": Live telemetry on and "Metrics +
+  actions") is the function the Live telemetry screen's Actions tab now reads too, and both
+  press through the same `telemetry_trigger` command and its Rust gate. The display page is
+  stricter than the tab: `localReady` adds a stream connected to the game (not stopped, not a
+  replay), in the order of lan/actions.rs `readiness`; the tab keeps letting a press through to
+  the Rust gate while stopped. Not ready: the reason only (`padReadyText`, words for the main
+  window locally, for the PC on a device), no button. The Rust gate behind the commands is
+  unchanged.
+- **Dangerous actions.** Local: red, "Asks first", and the Actions tab's own dialog every time
+  (`needsConfirm`, `dangerConfirm` shared with ActionsPanel.svelte); a `needs_confirm` refusal
+  also opens it. Remote: unchanged, `pc_only` (named, never offered, refused by the PC).
+- **Page choice.** `ALL_DISPLAY_PAGES` = Cockpit, Missions, Session, Actions; `pagesFor(on)`
+  drives the bar's tabs, the swipe strip (`DisplayPages` `order`), `stepPage` / `pageAt` and
+  `parsePage`. "Actions page" on Cockpit > Display window > What it shows (localStorage
+  `starorg.telemetry.display.actionsPage`, '1' / '0', both windows through `storage`); while on,
+  Actions is also in "Page it shows". Default (`actionsPageOn`): on for everyone, whether the
+  display was used before or not (the owner's call, 2026-12-21: the display should have its
+  actions without a switch to find first); only the switch writes the key. Turned off while shown: the display goes back to Cockpit
+  (`pageWithActions`); the saved page is kept, so a saved Actions page opens again once it is
+  back on. The paired page keeps its own tab list.
+- **Follow.** `followActive(page)` is `useFollow`'s `active`: the Actions page pauses following
+  until it is left; shown again, the context then is taken as it is (`followShown`), so it
+  never switches away from buttons being pressed. `DISPLAY_FOLLOW` never names Actions.
+  `useFollow`'s look is the pure `followLook` (lib/follow.ts), walked by the tests.
+- **Quick buttons in the bar** (display window only, `ShellBar.toggle` is null on the paired
+  page): the existing **Mute sounds** (`SoundMuteButton`, only with "In app + sound") and
+  **Start telemetry** / **Stop telemetry** (`telemetryToggle`, the cockpit's own choice: Start,
+  the cockpit's `startFresh`, whenever the cockpit hero offers it (`offersStart`: no stream, or
+  a stream set but not reading such as a build it cannot read), else Stop, `telemetry.stop`
+  for both windows; none in a replay or with Live telemetry off; disabled without a 5.0
+  channel, the reason "No 5.0 channel to start" next to it and in its `aria-describedby`).
+  The toggle sits after Follow and Mute, away from the page tabs, with a stop-circle icon (a
+  bare square read as a checkbox). Under 560 px of bar (upright) Mute shows the icon only and
+  Start / Stop a short word (Start, Stop); each keeps its full accessible name. RemoteBar has
+  neither. A stream that ends (any window's Stop) pins the channel it was on while none is
+  picked (`pinStep` in the telemetry store), so the main window's Live screen does not start
+  another channel after the display's Stop; a stream started on another channel lets that pin
+  go.
+- **Capabilities.** The `telemetry-display` capability still lists core window permissions
+  only. Tauri grants this app's commands to every window alike (no `AppManifest` command list),
+  so Rust now refuses every app command from the display's label except the ones it needs
+  (`display::guard` around the invoke handler; the list is `src-tauri/display-commands.json`:
+  `get_settings`, the telemetry status, start, stop and release, the display status and mode,
+  the passphrase field, `telemetry_actions` and `telemetry_trigger`, the alerts view, mute and
+  sound files, and the missions, sessions and usage reads). Script in the display cannot reach
+  LAN pairing or devices, settings, the store or any other command (`invalid`, nothing runs).
+  Pinned by display.rs tests (the list, every name a real command), an IPC test from a window
+  labelled `telemetry-display` (commands.rs), `tests/actionspad.test.ts`, and the display
+  renders (the mock records every command the window calls; one not on the list fails).
+- **Tests.** `tests/actionspad.test.ts` (both transports, the gate states, the dangerous
+  confirmation, the paired page never reaching `localPad`, `actionsPageOn` for new and existing
+  users, the page lists, `followActive`, `telemetryToggle` and the bar's compact labels, the
+  capability); `tests/display.test.ts` and `tests/lanremote.test.ts` updated.
+  `render-display.cjs actions`: every size (incl. 1280x360 and the 720x2560 portrait panel),
+  dark and light, ready (`&telemetry=triggers`) and game actions off (`&telemetry=on`), touch
+  checks, the bar's Stop, and the dialog on a tap of a red action at 2560x720.
+- **Not verified here:** presses against the real game from the display window, the dialog by
+  touch on the real panel.
 
 ## Follow-ups (not in this change)
 
