@@ -182,9 +182,11 @@ const subContrast = (arg) => {
   const cx = cv.getContext('2d', { willReadFrequently: true });
   const rgba = (c) => {
     cx.clearRect(0, 0, 1, 1);
-    cx.fillStyle = '#000';
+    // save/restore: a colour the canvas refuses leaves the default (black), never the last one.
+    cx.save();
     cx.fillStyle = c;
     cx.fillRect(0, 0, 1, 1);
+    cx.restore();
     const d = cx.getImageData(0, 0, 1, 1).data;
     return [d[0], d[1], d[2], d[3] / 255];
   };

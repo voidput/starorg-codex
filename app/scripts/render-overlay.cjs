@@ -177,7 +177,8 @@ function scenePage(q) {
   const bg = q.get('bg') === 'game' ? GAME_FRAME : q.get('bg') === 'bright' ? BRIGHT : q.get('bg') === 'dark' ? DARK : 'transparent';
   const k = W / 1920;
   const at = (id, x, y, w, h, opts = '') => `<iframe src="/o/${id}${opts}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></iframe>`;
-  const only = q.get('only');
+  // A known overlay id only: the value goes into the page's HTML.
+  const only = Object.keys(PRESETS).find((id) => id === q.get('only'));
   // At most five sources per scene: Chromium (and so OBS's browser) keeps at most six
   // connections per host over HTTP/1.1, and each source holds one event stream open.
   const frames = only

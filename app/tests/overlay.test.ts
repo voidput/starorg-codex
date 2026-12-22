@@ -405,7 +405,15 @@ test('no markup injection, no OBS API, no write route, no fast timer', () => {
 });
 
 test('overlay CSS: transparent root, no filter, blur, infinite animation or size transition', () => {
-  const code = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
+  // Until nothing changes: one pass can leave a comment opener put together from two halves.
+  const code = (f: string) => {
+    let t = read(f);
+    for (let prev = ''; prev !== t; ) {
+      prev = t;
+      t = t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
+    }
+    return t;
+  };
   for (const f of OVERLAY_FILES.filter((x) => x.endsWith('.css') || x.endsWith('.svelte'))) {
     const t = code(f);
     assert.ok(!/(^|[^-])filter\s*:/.test(t), `${f}: no filter`);
