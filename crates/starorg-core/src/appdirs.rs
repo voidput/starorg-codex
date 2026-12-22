@@ -529,7 +529,8 @@ mod tests {
         let cases = [
             (home.clone(), "home folder"),
             (t.path().to_path_buf(), "home folder"),
-            (PathBuf::from("/"), "root"),
+            // The filesystem root here: `/`, or the drive (`C:\`) on Windows, where `/` is not absolute.
+            (t.path().ancestors().last().unwrap().to_path_buf(), "root"),
             (home.join("Documents"), "holds other files"),
             (home.join(".local/share"), "overlaps the app's own folder"),
             (

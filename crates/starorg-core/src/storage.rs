@@ -728,7 +728,8 @@ mod tests {
             "Documents/taxes/2024",
             "Documents/taxes/2023",
             "mcp/NOTES/anything",
-            "mcp/notes/4.0-bbbbbbbb",
+            // Not `notes`: on a file system that ignores case it would be `NOTES` above.
+            "mcp/kept/4.0-bbbbbbbb",
             "mcp/LIVE/old-photos",
             "LIVE/data/user",
             "LIVE/data/cache",

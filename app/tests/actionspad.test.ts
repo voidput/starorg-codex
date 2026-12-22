@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gameActionsOn, localPad, localReady, mainReady, padFeedback, padNeedsConfirm, padReadyText, padWord, remotePad } from '../src/lib/actionsPad.ts';
+import { gameActionsOn, localPad, localReady, mainReady, padFeedback, padNeedsConfirm, padReadyText, remotePad } from '../src/lib/actionsPad.ts';
 import { demoActionsApi } from '../src/lib/remote/actions.ts';
 import { dangerConfirm, needsConfirm, pagePhase, pinStep, statusHero } from '../src/lib/telemetry.ts';
 import { followActive, followLook, DISPLAY_FOLLOW, type FollowMarks } from '../src/lib/follow.ts';
