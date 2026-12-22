@@ -10,14 +10,16 @@
  *    annunciators never predict.
  * 2. Answer OK: SENT for 1.5 s; the caller reads the control states again at 150, 400 and
  *    900 ms; the first read whose state differs from the one at the tap ends pending.
- * 3. Rollback: refused, error, any other answer, or (verified groups only) no change 2.5 s after
- *    the OK: the real state returns with the answer's word (REFUSED, TOO SOON, UNSUPPORTED...) or
- *    "No change" for 1.5 s. An unverified group never claims "No change": it just ends pending.
+ * 3. Rollback: refused, error, any other answer, or (verified two-state groups only) no change
+ *    2.5 s after the OK: the real state returns with the answer's word (REFUSED, TOO SOON,
+ *    UNSUPPORTED...) or "No change" for 1.5 s. An unverified group, a value or an annunciator (Peak
+ *    G's reset may leave "peak 1.0 G" as it was) never claims "No change": it just ends pending.
  */
 import type { TelemetryControlGroup, TelemetryControlKind, TelemetryControlState, TelemetryControlTone } from '../contract/telemetry.ts';
 import { CONTROL_GROUP_LABEL, controlChip, humanName } from '../telemetry.ts';
 import type { ActionsReady } from '../remote/actions.ts';
 import { SET_WORD_OF, setGroupOf } from './controlSets.ts';
+import { MAX_HOLD_MS } from './hold.ts';
 
 export const FEEDBACK_MS = 1500;
 export const NO_CHANGE_MS = 2500;
@@ -85,6 +87,7 @@ export interface PendingPress {
   /** The state text at the tap. */
   before: string | null;
   predicted: string | null;
+  /** "No change" may be claimed: a verified group whose kind is not a value or an annunciator. */
   verified: boolean;
   at: number;
   /** When the OK came; null while the answer waits. */
@@ -126,7 +129,7 @@ export function pressStep(book: PressBook, ev: PressEvent): PressBook {
         group: c?.group || null,
         before: c ? c.text : null,
         predicted: predictText(ev.action, c, ev.mem, ev.groupKind),
-        verified: !!c?.verified,
+        verified: !!c?.verified && ev.groupKind !== 'value' && ev.groupKind !== 'annunciator',
         at: ev.now,
         okAt: null,
       };
@@ -320,4 +323,32 @@ export function mayPress(o: { kind: 'local' | 'remote'; action: string; ready: A
   if (o.ready !== 'ready' || o.pending) return false;
   if (o.kind === 'remote' && (o.pcOnly.includes(o.action) || o.dangerous.includes(o.action))) return false;
   return true;
+}
+
+/**
+ * A cockpit control's hold-to-arm, released while armed (lib/cockpit/hold.ts): sent at once with
+ * its confirmation (`send`), on the PC only and only when a tap could go (`mayPress`, listed);
+ * a device never arms (`ignore`).
+ */
+export function armDecision(o: { kind: 'local' | 'remote'; action: string; ready: ActionsReady; dangerous: readonly string[]; pcOnly: readonly string[]; pending: boolean; listed: boolean }): 'ignore' | 'send' {
+  if (o.kind !== 'local' || !o.listed || !mayPress(o)) return 'ignore';
+  return 'send';
+}
+
+/**
+ * The `hold_ms` a press sends: null from a device, for no hold, or for an action the game does
+ * not list as holdable (the Rust gate refuses those); else whole ms in 1..10000. The Actions
+ * tab's Hold button and a cockpit control's hold both come through here.
+ */
+export function holdFor(o: { kind: 'local' | 'remote'; action: string; holdable: readonly string[] | undefined; hold: number | null }): number | null {
+  if (o.kind !== 'local' || o.hold === null || !Number.isFinite(o.hold) || !o.holdable?.includes(o.action)) return null;
+  return Math.max(1, Math.min(MAX_HOLD_MS, Math.round(o.hold)));
+}
+
+/**
+ * What a press hands its transport: a device never sends a confirmation nor a hold (the LAN
+ * refuses both; the PC's dialog and holds are the PC's own); the PC sends what was decided.
+ */
+export function sendArgs(kind: 'local' | 'remote', confirmed: boolean, hold: number | null): { confirmed: boolean; holdMs: number | null } {
+  return kind === 'remote' ? { confirmed: false, holdMs: null } : { confirmed, holdMs: hold };
 }

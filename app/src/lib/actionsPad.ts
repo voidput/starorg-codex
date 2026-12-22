@@ -11,13 +11,16 @@
  *   to a game (`localReady`, as lan/actions.rs `readiness` decides for a device). Both press
  *   through the same command (`telemetryApi.trigger`) and its gate in Rust. On a device the PC says
  *   (`/api/me`).
- * - Dangerous actions (self destruct, eject...): on the PC they ask every time, with the same
- *   dialog as the Actions tab (`dangerConfirm`, `needsConfirm`); a device never gets them (the
- *   PC names them as `pc_only`) and never sends a confirmation.
- * - One tap is one press: never a hold or a repeat.
+ * - Dangerous actions (self destruct, eject...): on the PC the Actions page asks every time,
+ *   with the same dialog as the Actions tab (`dangerConfirm`, `needsConfirm`); the cockpit's own
+ *   buttons arm them with a 1 s hold instead and send the confirmation on release (stage 1.5,
+ *   `controls.arm`; the dialog stays their non-timed path). A device never gets them (the PC
+ *   names them as `pc_only`) and never sends a confirmation.
+ * - On the Actions page one tap is one press: never a hold or a repeat. A hold (`holdMs`) comes
+ *   only from the PC: the Actions tab's Hold button or a cockpit button held (holdable actions).
  */
 import type { LinkStatus, TelemetryActions, TelemetrySettings, TelemetryTriggerRequest, TelemetryTriggerResult } from './contract/telemetry';
-import { humanName, needsConfirm, pressWord } from './telemetry.ts';
+import { actionWords, needsConfirm, pressWord } from './telemetry.ts';
 import { pressFeedback, readyText, type ActionsReady, type PressResult, type RemoteActionsApi } from './remote/actions.ts';
 
 /** The actions the page offers: names and categories; `pc_only` named only (a device);
@@ -26,7 +29,7 @@ export interface PadList {
   actions: { action_name: string; category: string }[];
   pc_only: string[];
   confirm: string[];
-  /** The PC: the actions the game lets you hold (the Actions tab's Hold button). */
+  /** The PC: the actions the game lets you hold (the Actions tab's Hold button, a cockpit button held). */
   holdable?: string[];
   /** The PC: where the list came from (`game`, `mock`, `none`). */
   source?: string;
@@ -43,8 +46,9 @@ export interface ActionsTransport {
   /** `null`: not ready (the reason comes with the next readiness). Throws when the list could
    *  not be read. */
   list(): Promise<PadList | null>;
-  /** One press; `confirmed` only after the dialog (local); `holdMs` only from the main window's
-   *  Actions tab (local; a device never holds). Never throws. */
+  /** One press; `confirmed` only after the dialog or a cockpit button's armed release (local);
+   *  `holdMs` only from the Actions tab's Hold button or a cockpit button held (local; a device
+   *  never holds). Never throws. */
   press(action: string, confirmed: boolean, holdMs?: number | null): Promise<PadPress>;
 }
 
@@ -98,9 +102,9 @@ export function padReadyText(r: ActionsReady, kind: ActionsTransport['kind'], wh
 
 /** One press's answer on its button and in the status line. */
 export function padFeedback(action: string, r: PadPress, kind: ActionsTransport['kind'] = 'remote'): { word: string; ok: boolean; text: string } {
-  if (r.kind === 'confirm') return { word: 'Not sent', ok: false, text: `${humanName(action)}: not sent, it needs a confirmation first.` };
-  if (kind === 'local' && r.kind === 'failed') return { word: 'Not sent', ok: false, text: `${humanName(action)}: not sent, the app did not answer.` };
-  if (kind === 'local' && r.kind === 'off') return { word: 'Not sent', ok: false, text: `${humanName(action)}: not sent. ${padReadyText(r.reason, 'local') ?? ''}`.trim() };
+  if (r.kind === 'confirm') return { word: 'Not sent', ok: false, text: `${actionWords(action)}: not sent, it needs a confirmation first.` };
+  if (kind === 'local' && r.kind === 'failed') return { word: 'Not sent', ok: false, text: `${actionWords(action)}: not sent, the app did not answer.` };
+  if (kind === 'local' && r.kind === 'off') return { word: 'Not sent', ok: false, text: `${actionWords(action)}: not sent. ${padReadyText(r.reason, 'local') ?? ''}`.trim() };
   return pressFeedback(action, r);
 }
 

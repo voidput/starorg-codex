@@ -823,6 +823,36 @@ export function humanName(id: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : id;
 }
 
+/**
+ * The cockpit's actions in plain words, what a press does (the status line's "Thrusters off:
+ * sent."), and the dangerous ones' dialog question; other actions keep their `humanName`.
+ */
+export const ACTION_WORDS: Readonly<Record<string, string>> = {
+  v_lights: 'Lights', v_lights_on: 'Lights on', v_lights_off: 'Lights off',
+  v_toggle_landing_system: 'Gear', v_deploy_landing_system: 'Gear down', v_retract_landing_system: 'Gear up',
+  v_master_mode_set_nav: 'NAV mode', v_master_mode_set_scm: 'SCM mode',
+  v_power_toggle_shields: 'Shields', v_power_set_shields_on: 'Shields on', v_power_set_shields_off: 'Shields off',
+  v_power_toggle_weapons: 'Weapons', v_power_set_weapons_on: 'Weapons on', v_power_set_weapons_off: 'Weapons off',
+  v_power_toggle_thrusters: 'Thrusters on or off', v_power_set_thrusters_on: 'Thrusters on', v_power_set_thrusters_off: 'Thrusters off',
+  v_power_toggle: 'Power on or off', v_power_set_on: 'Power on', v_power_set_off: 'Power off',
+  v_ifcs_toggle_gforce_safety: 'G-safe', v_ifcs_gsafe_on: 'G-safe on', v_ifcs_gsafe_off: 'G-safe off',
+  v_ifcs_reset_gmeter_max: 'Peak G reset',
+  v_ifcs_proximity_assist_toggle: 'Prox assist', v_ifcs_proximity_assist_on: 'Prox assist on', v_ifcs_proximity_assist_off: 'Prox assist off',
+  v_invoke_ping: 'Radar ping', v_toggle_qdrive_engagement: 'Quantum drive',
+};
+const ACTION_ASK: Readonly<Record<string, string>> = {
+  v_power_set_off: 'Switch power off?',
+  v_power_toggle: 'Switch power on or off?',
+  v_power_set_thrusters_off: 'Switch thrusters off?',
+  v_power_toggle_thrusters: 'Switch thrusters on or off?',
+  v_toggle_qdrive_engagement: 'Engage the quantum drive?',
+};
+
+/** An action in words for the status line: the plain words of a cockpit action, else its name. */
+export function actionWords(action: string): string {
+  return ACTION_WORDS[action] ?? humanName(action);
+}
+
 /** Short names of the action-state map's groups, so a button reads "Gear · DOWN". */
 export const CONTROL_GROUP_LABEL: Record<string, string> = {
   lights: 'Lights', gear: 'Gear', vtol: 'VTOL', transform: 'Transform', gsafe: 'G-safe', esp: 'ESP',
@@ -917,7 +947,7 @@ export function needsConfirm(action: string, dangerous: readonly string[], _conf
  */
 export function dangerConfirm(action: string, holdMs: number | null = null): { title: string; description: string; confirmLabel: string } {
   const name = humanName(action);
-  return { title: `${name}?`, description: `This presses ${name} in your game now. It cannot be undone there.`, confirmLabel: holdMs ? `Hold ${holdMs} ms` : 'Press' };
+  return { title: ACTION_ASK[action] ?? `${name}?`, description: `This presses ${name} in your game now. It cannot be undone there.`, confirmLabel: holdMs ? `Hold ${holdMs} ms` : 'Press' };
 }
 
 /** A trigger answer in words. */

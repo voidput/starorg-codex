@@ -49,6 +49,9 @@ const SESSIONS_EVERY_MS = 1000;
 /** How often the graphs' history is asked for (they redraw at most this often). */
 export const HISTORY_POLL_MS = 1000;
 
+/** No new frame for this long: the frame is stale (as the Rust control states' `stale`). */
+export const FRAME_STALE_MS = 3000;
+
 class TelemetryState {
   status = $state<TelemetryStatus | null>(null);
   /** The latest frame of the running stream. */
@@ -64,6 +67,10 @@ class TelemetryState {
   maker = $state<string | null | undefined>(undefined);
   /** Frames seen on this stream (the screen shows the rate). */
   count = $state(0);
+  /** No new frame for 3 s (`FRAME_STALE_MS`), from the frames' own arrival, so it holds whether
+   *  or not anything reads the control states. Meaningful only while `frame` is set. */
+  frameStale = $state(false);
+  private staleTimer: ReturnType<typeof setTimeout> | null = null;
   /** The first press of this app session was confirmed (the dialog asks once per session). */
   confirmed = $state(false);
   busy = $state(false);
@@ -138,6 +145,9 @@ class TelemetryState {
       if (e.maker !== undefined) this.maker = e.maker;
       if (e.frame) {
         this.frame = e.frame;
+        if (this.frameStale) this.frameStale = false;
+        if (this.staleTimer) clearTimeout(this.staleTimer);
+        this.staleTimer = setTimeout(() => (this.frameStale = true), FRAME_STALE_MS);
         if (e.frame.snapshot.perf) this.perf = { v: e.frame.snapshot.perf, at: e.frame.received_ms };
         this.count++;
       }

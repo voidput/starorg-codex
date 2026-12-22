@@ -188,6 +188,26 @@ export const pageWithActions = (page: DisplayPage, actionsOn: boolean): DisplayP
 export const parseActionsPage = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
 
 /**
+ * "Cockpit buttons" on Cockpit > Display window (localStorage, '1' on, '0' off): the cockpit's
+ * lamps, gauges and pills press their game actions (docs/plans/specs/telemetry-interactive-cockpit.md,
+ * stage 1.5). One switch for both PC windows (the display's Cockpit page and the Live telemetry
+ * page); a paired device follows its own "Allow actions". See [`cockpitButtonsOn`].
+ */
+export const DISPLAY_COCKPIT_BUTTONS_KEY = 'starorg.telemetry.display.cockpitButtons';
+
+/**
+ * Whether the cockpit's elements are buttons (`store` is localStorage). Nothing saved: on (the
+ * owner's call; presses still need "Allow game actions" and a running game). Only the switch in
+ * Cockpit > Display window writes the key.
+ */
+export function cockpitButtonsOn(store: Pick<Storage, 'getItem'>): boolean {
+  return store.getItem(DISPLAY_COCKPIT_BUTTONS_KEY) !== '0';
+}
+
+/** A saved "Cockpit buttons" choice, or null when none is saved yet (the `storage` event's value). */
+export const parseCockpitButtons = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
+
+/**
  * Cockpit > Display window's "Page it shows": what the open display shows (following included),
  * else the saved page it opens on.
  */

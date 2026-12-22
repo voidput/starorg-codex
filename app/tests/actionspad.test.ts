@@ -136,6 +136,13 @@ test('dangerous actions: on the PC the Actions tab\'s dialog, every time', () =>
   assert.match(padFeedback('v_self_destruct', { kind: 'confirm' }, 'local').text, /confirmation/);
   assert.match(padFeedback('v_lights', { kind: 'failed' }, 'local').text, /the app did not answer/);
   assert.match(padFeedback('v_lights', { kind: 'failed' }, 'remote').text, /the PC did not answer/);
+  // The cockpit's actions in plain words: what the press does, not the key's name.
+  assert.equal(dangerConfirm('v_power_set_thrusters_off').title, 'Switch thrusters off?');
+  assert.equal(dangerConfirm('v_toggle_qdrive_engagement').title, 'Engage the quantum drive?');
+  const ok = { kind: 'answer' as const, answer: { action: 'x', outcome: { status: 'OK', message: '' }, refused: null, error: null } };
+  assert.equal(padFeedback('v_power_set_thrusters_off', ok, 'local').text, 'Thrusters off: sent.');
+  assert.equal(padFeedback('v_toggle_qdrive_engagement', ok, 'local').text, 'Quantum drive: sent.');
+  assert.equal(padFeedback('v_lights', ok, 'local').text, 'Lights: sent.');
   // One dialog per window on the PC (the display window and the main window), none on a device.
   const confirm = src('../src/components/telemetry/controls/PressConfirm.svelte');
   assert.match(confirm, /destructive=\{!!p\?\.dangerous\}/);

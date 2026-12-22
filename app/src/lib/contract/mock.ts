@@ -627,6 +627,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
    *  the commands Rust lets it call (src-tauri/display-commands.json). */
   const called = new Set<string>();
   if (typeof window !== 'undefined') (window as unknown as { __mockCalls?: Set<string> }).__mockCalls = called;
+  /** Every game press this page asked for, in order (the cockpit renders check that a cancelled
+   *  press sent nothing). */
+  const triggers: unknown[] = [];
+  if (typeof window !== 'undefined') (window as unknown as { __mockTriggers?: unknown[] }).__mockTriggers = triggers;
   const installs: T.InstallSummary[] = clone(SAMPLES.overview_first_run.installs);
   /** `&preview=nodata`: channels whose game data was read (plan_setup); build_preview is empty for the rest. */
   const previewNoData = params.get('preview') === 'nodata';
@@ -2145,6 +2149,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     kind: 'mock',
     async call<K extends Command>(cmd: K, args: Args<K>): Promise<Result<K>> {
       called.add(cmd);
+      if (cmd === 'telemetry_trigger') triggers.push((args as Args<'telemetry_trigger'>).req);
       // Answer asynchronously like IPC does, so the UI's loading states are exercised.
       await sleep(0);
       // Reads of game data run one at a time, as in the real backend: a second plan_setup waits

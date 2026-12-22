@@ -15,8 +15,11 @@
  * - Presses: optimistic with rollback (lib/cockpit/press.ts). Dangerous actions ask every time on
  *   the PC (`confirm`, shown by PressConfirm.svelte); a device never sends one. The decisions are
  *   pure (press.ts `tapDecision`, `lateConfirm`, `readsAfter`) so node tests run them. One tap is
- *   one press (a held key's repeats are dropped, `isKeyRepeat`); a hold only from the Actions
- *   tab's Hold button on the PC. The status line's answer goes after STATUS_MS or the next tap.
+ *   one press (a held key's repeats are dropped, `isKeyRepeat`); a hold only on the PC, from the
+ *   Actions tab's Hold button or a cockpit control held (`holdFor`: holdable actions only). A
+ *   cockpit control arms a dangerous action by a 1 s hold (`arm`: the PC only, sent confirmed,
+ *   no dialog); the dialog stays for the Actions page and an assistive click. The status line's
+ *   answer goes after STATUS_MS or the next tap.
  * - The surfaces `hold` only while they draw at least one button (not while they show a reason).
  */
 import { untrack } from 'svelte';
@@ -24,7 +27,7 @@ import { telemetryApi, type TelemetryControlStates } from '@/lib/contract/teleme
 import { controlIndex, humanName } from '@/lib/telemetry';
 import { padFeedback, padNeedsConfirm, padWord, type ActionsTransport, type PadList, type PadPress } from '@/lib/actionsPad';
 import type { ActionsReady } from '@/lib/remote/actions';
-import { EMPTY_BOOK, STATUS_MS, bookBusy, buttonView, lateConfirm, pressStep, readsAfter, rememberLabels, tapDecision, type ButtonView, type LabelMemory, type PressBook, type PressEvent } from '@/lib/cockpit/press';
+import { EMPTY_BOOK, STATUS_MS, armDecision, bookBusy, buttonView, holdFor, lateConfirm, pressStep, readsAfter, rememberLabels, sendArgs, tapDecision, type ButtonView, type LabelMemory, type PressBook, type PressEvent } from '@/lib/cockpit/press';
 import { telemetry } from '@/lib/stores/telemetry.svelte';
 
 const POLL_MS = 1000;
@@ -41,6 +44,9 @@ class Controls {
   /** The list could not be read (the reason; "Try again" offers a new read). */
   loadError = $state<string | null>(null);
   states = $state.raw<TelemetryControlStates | null>(null);
+  /** The last read of the control states failed (while a frame exists): every state is unknown,
+   *  so the cockpit presses nothing ("No data") until a read works again. */
+  statesFailed = $state(false);
   readonly index = $derived(controlIndex(this.states));
   book = $state.raw<PressBook>(EMPTY_BOOK);
   /** The latest press's answer in words, for the status line. */
@@ -153,6 +159,7 @@ class Controls {
         if (this.#poll) clearTimeout(this.#poll);
         this.#poll = null;
         this.states = null;
+        this.statesFailed = false;
       }
     };
   }
@@ -184,12 +191,16 @@ class Controls {
       const s = await telemetryApi.controlStates();
       if (this.#refs === 0) return;
       this.states = s;
+      if (this.statesFailed) this.statesFailed = false;
       if (Array.isArray(s?.controls)) {
         this.#mem = rememberLabels(this.#mem, s.controls);
         this.#step({ kind: 'read', controls: controlIndex(s).byAction, now: Date.now() });
       }
     } catch {
-      if (this.#refs > 0) this.states = null;
+      if (this.#refs > 0) {
+        this.states = null;
+        this.statesFailed = true;
+      }
     } finally {
       this.#reading = false;
       if (again && this.#refs > 0) this.#schedule(POLL_MS);
@@ -229,18 +240,31 @@ class Controls {
     });
   }
 
-  /** A tap (or Enter) on the button of `action`. `hold` only from the Actions tab (the PC). */
+  /** A tap (or Enter) on the button of `action`. `hold` (ms) from the Actions tab's Hold button
+   *  or a cockpit control held (lib/cockpit/hold.ts): the PC only, holdable actions only
+   *  (`holdFor`); a device's press never holds. */
   tap(action: string, hold: number | null = null) {
     const kind = this.kind;
     const d = tapDecision({ kind, action, ready: this.ready, dangerous: this.dangerous, pcOnly: this.pcOnly, pending: !!this.book.pending[action], listed: this.listed.has(action), needsConfirm: padNeedsConfirm(kind, action, this.list) });
     if (d === 'ignore') return;
     this.#say(null);
+    const held = holdFor({ kind, action, holdable: this.list?.holdable, hold });
     if (d === 'confirm') {
-      this.confirm = { action, hold: kind === 'local' ? hold : null, dangerous: true };
+      this.confirm = { action, hold: held, dangerous: true };
       this.confirmOpen = true;
       return;
     }
-    void this.#send(action, false, kind === 'local' ? hold : null);
+    void this.#send(action, false, held);
+  }
+
+  /** A cockpit control armed by a 1 s hold and released (lib/cockpit/hold.ts): the dangerous
+   *  action at once with its confirmation, instead of the dialog. The PC only (`armDecision`): a
+   *  device never arms; no hold is sent with it. */
+  arm(action: string) {
+    const d = armDecision({ kind: this.kind, action, ready: this.ready, dangerous: this.dangerous, pcOnly: this.pcOnly, pending: !!this.book.pending[action], listed: this.listed.has(action) });
+    if (d === 'ignore') return;
+    this.#say(null);
+    void this.#send(action, true, null);
   }
 
   /** The dialog's Press. Nothing is sent when actions went off while it was open. */
@@ -270,7 +294,8 @@ class Controls {
     const remote = t.kind === 'remote';
     const c0 = this.index.byAction.get(action);
     this.#step({ kind: 'tap', action, control: c0, groupKind: c0 ? this.index.groups.get(c0.group)?.kind : null, mem: this.#mem, now: Date.now() });
-    const r: PadPress = await t.press(action, remote ? false : confirmed, remote ? null : hold);
+    const a = sendArgs(t.kind, confirmed, hold);
+    const r: PadPress = await t.press(action, a.confirmed, a.holdMs);
     if (r.kind === 'confirm' && !confirmed && lateConfirm({ action, open: this.confirmOpen, openFor: this.confirm?.action ?? null, remote }) === 'dialog') {
       // The PC asks for its confirmation (the list was older than its gate): the dialog.
       this.book = { pending: Object.fromEntries(Object.entries(this.book.pending).filter(([a]) => a !== action)), words: this.book.words };

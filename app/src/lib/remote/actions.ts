@@ -13,7 +13,7 @@
  * - Each press shows its answer on its button for a moment (Sent, or Not sent and why).
  */
 import type { TriggerableAction } from '../contract/telemetry';
-import { humanName, pressWord, triggerText } from '../telemetry.ts';
+import { actionWords, pressWord, triggerText } from '../telemetry.ts';
 
 /** Why a press cannot go through now; `ready` when it can. */
 export type ActionsReady = 'ready' | 'device_off' | 'game_actions_off' | 'not_running';
@@ -81,7 +81,7 @@ export function readyText(r: ActionsReady): string | null {
 /** One press's answer on its button: a short word and whether it went through, and a line for
  *  the status area. */
 export function pressFeedback(action: string, r: PressResult): { word: string; ok: boolean; text: string } {
-  const name = humanName(action);
+  const name = actionWords(action);
   switch (r.kind) {
     case 'answer': {
       const w = pressWord(r.answer, false);

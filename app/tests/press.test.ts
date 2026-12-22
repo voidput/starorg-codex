@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ANSWER_GIVE_UP_MS, EMPTY_BOOK, FEEDBACK_MS, NO_CHANGE_MS, FAST_READS_MS, bookBusy, buttonView, isKeyRepeat, lateConfirm, mayPress, predictText, pressStep, readsAfter, readyWord, rememberLabels, tapDecision, type LabelMemory, type PressBook } from '../src/lib/cockpit/press.ts';
+import { ANSWER_GIVE_UP_MS, EMPTY_BOOK, armDecision, holdFor, FEEDBACK_MS, NO_CHANGE_MS, FAST_READS_MS, bookBusy, buttonView, isKeyRepeat, lateConfirm, mayPress, predictText, pressStep, readsAfter, readyWord, rememberLabels, sendArgs, tapDecision, type LabelMemory, type PressBook } from '../src/lib/cockpit/press.ts';
 import { padWord, remotePad } from '../src/lib/actionsPad.ts';
 import { demoActionsApi, type PressResult, type RemoteActionsApi } from '../src/lib/remote/actions.ts';
 import type { TelemetryControlState } from '../src/lib/contract/telemetry.ts';
@@ -147,6 +147,16 @@ test('rollback: a verified group with no change after 2.5 s says so; an unverifi
   u = pressStep(u, { kind: 'tick', now: 100 + NO_CHANGE_MS + 5 });
   assert.equal(u.pending.v_vtol_toggle, undefined, 'it stops waiting');
   assert.notEqual(u.words.v_vtol_toggle?.text, 'No change', 'never claims "No change"');
+  // A value or an annunciator (Peak G's reset: "peak 1.0 G" may read the same after it worked)
+  // never claims "No change" either: it just ends pending.
+  for (const groupKind of ['value', 'annunciator'] as const) {
+    const g = ctl('v_ifcs_reset_gmeter_max', 'gmeter', 'peak 1.0 G', { verified: true });
+    let v = pressStep(EMPTY_BOOK, { kind: 'tap', action: g.action_name, control: g, groupKind, mem: {}, now: 0 });
+    v = pressStep(v, { kind: 'answer', action: g.action_name, ok: true, word: 'SENT', now: 100 });
+    v = pressStep(v, { kind: 'tick', now: 100 + NO_CHANGE_MS + 5 });
+    assert.equal(v.pending[g.action_name], undefined, groupKind);
+    assert.equal(v.words[g.action_name], undefined, `${groupKind}: no "No change"`);
+  }
   // A press with no answer at all stops waiting, without a claim.
   let n = tap(EMPTY_BOOK, gearUp(), 0);
   n = pressStep(n, { kind: 'tick', now: ANSWER_GIVE_UP_MS });
@@ -284,7 +294,7 @@ test('a device never sends a dangerous press, however it is tapped', async () =>
   // The store checks the gate before it sends, and a device never sends a confirmation or a hold.
   const store = src('../src/lib/stores/controls.svelte.ts');
   assert.match(store, /tap\(action: string, hold: number \| null = null\) \{\s*const kind = this\.kind;\s*const d = tapDecision\(/);
-  assert.match(store, /t\.press\(action, remote \? false : confirmed, remote \? null : hold\)/);
+  assert.match(store, /await t\.press\(action, a\.confirmed, a\.holdMs\)/);
   // No hotkey presses a game action: no key handler anywhere calls a press.
   for (const f of ['../src/components/telemetry/controls/QuickBar.svelte', '../src/components/telemetry/controls/ActionButton.svelte', '../src/components/telemetry/display/ActionsPad.svelte']) {
     assert.doesNotMatch(src(f), /onkeydown=\{[^}]*tap\(/, f);
@@ -301,4 +311,33 @@ test('one poller per window: every button surface holds the store only while it 
   }
   assert.match(src('../src/components/telemetry/controls/QuickBar.svelte'), /const drawsButtons = \$derived\(!why && !controls\.loadError && !!controls\.list && cells\.length > 0\)/);
   assert.match(src('../src/lib/stores/controls.svelte.ts'), /telemetryApi\.controlStates\(\)/);
+});
+
+test('the cockpit: arm sends confirmed on the PC only, a hold only for holdable actions on the PC', () => {
+  const o = { kind: 'local' as const, action: 'v_power_set_off', ready: 'ready' as const, dangerous: ['v_power_set_off'], pcOnly: [] as string[], pending: false, listed: true };
+  assert.equal(armDecision(o), 'send', 'armed on the PC: sent, no dialog');
+  assert.equal(armDecision({ ...o, kind: 'remote' }), 'ignore', 'a device never arms');
+  assert.equal(armDecision({ ...o, kind: 'remote', dangerous: [] }), 'ignore', 'not even an action the list does not call dangerous');
+  assert.equal(armDecision({ ...o, listed: false }), 'ignore');
+  assert.equal(armDecision({ ...o, pending: true }), 'ignore');
+  assert.equal(armDecision({ ...o, ready: 'not_running' }), 'ignore');
+  // The hold: the PC, holdable, whole ms in 1..10000.
+  const h = { kind: 'local' as const, action: 'v_invoke_ping', holdable: ['v_invoke_ping'], hold: 2400.4 };
+  assert.equal(holdFor(h), 2400);
+  assert.equal(holdFor({ ...h, hold: 60_000 }), 10_000);
+  assert.equal(holdFor({ ...h, hold: 0 }), 1);
+  assert.equal(holdFor({ ...h, hold: null }), null);
+  assert.equal(holdFor({ ...h, hold: Number.NaN }), null);
+  assert.equal(holdFor({ ...h, holdable: [] }), null, 'not holdable: never a hold_ms (the gate refuses it)');
+  assert.equal(holdFor({ ...h, holdable: undefined }), null);
+  assert.equal(holdFor({ ...h, kind: 'remote' }), null, 'a device never holds');
+  // What reaches the transport (the store's #send goes through `sendArgs` only): a device never
+  // sends a confirmation nor a hold, whatever the press asked; the PC sends what was decided.
+  assert.deepEqual(sendArgs('remote', true, 2400), { confirmed: false, holdMs: null }, 'a device: never confirmed, never held');
+  assert.deepEqual(sendArgs('remote', false, null), { confirmed: false, holdMs: null });
+  assert.deepEqual(sendArgs('local', true, null), { confirmed: true, holdMs: null }, 'the PC armed: confirmed, no hold');
+  assert.deepEqual(sendArgs('local', false, 2400), { confirmed: false, holdMs: 2400 }, 'the PC held: the time');
+  assert.match(src('../src/lib/stores/controls.svelte.ts'), /const a = sendArgs\(t\.kind, confirmed, hold\);\s*const r: PadPress = await t\.press\(action, a\.confirmed, a\.holdMs\);/);
+  // A device's list never carries holdables, so its presses never hold either.
+  assert.match(src('../src/lib/actionsPad.ts'), /return l \? \{ actions: l\.actions, pc_only: l\.pc_only, confirm: \[\] \} : null;/);
 });

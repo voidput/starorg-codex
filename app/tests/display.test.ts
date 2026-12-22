@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, modeOf, orientationOf, pageAt, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -310,4 +310,35 @@ test('"Page it shows" on Cockpit > Display window: what the open display shows, 
   assert.match(screen, /DISPLAY_SHOWN_KEY/);
   assert.match(screen, /const page = \$derived\(parsePage\(pageShownOf\(displayWin\.open, shown, savedP\), pagesFor\(actionsOn\)\)\);/);
   assert.ok(DISPLAY_SHOWN_KEY !== DISPLAY_PAGE_KEY);
+});
+
+test('"Cockpit buttons": on unless turned off, one key for both PC windows, the switch beside "Actions page"', () => {
+  const store = (o: Record<string, string> = {}) => {
+    const m = new Map(Object.entries(o));
+    return { m, getItem: (k: string) => m.get(k) ?? null };
+  };
+  const fresh = store();
+  assert.equal(cockpitButtonsOn(fresh), true, 'nothing saved: on');
+  assert.equal(fresh.m.has(DISPLAY_COCKPIT_BUTTONS_KEY), false, 'reading never writes the choice');
+  assert.equal(cockpitButtonsOn(store({ [DISPLAY_COCKPIT_BUTTONS_KEY]: '1' })), true);
+  assert.equal(cockpitButtonsOn(store({ [DISPLAY_COCKPIT_BUTTONS_KEY]: '0' })), false);
+  // Its own key: "Actions page" off leaves the cockpit's buttons on.
+  assert.equal(DISPLAY_COCKPIT_BUTTONS_KEY, 'starorg.telemetry.display.cockpitButtons');
+  assert.notEqual(DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_ACTIONS_KEY);
+  assert.equal(cockpitButtonsOn(store({ [DISPLAY_ACTIONS_KEY]: '0' })), true);
+  assert.equal(parseCockpitButtons('1'), true);
+  assert.equal(parseCockpitButtons('0'), false);
+  assert.equal(parseCockpitButtons(null), null);
+  assert.equal(parseCockpitButtons('yes'), null);
+  // The switch: on Cockpit > Display window, right after "Actions page", writes '1' or '0', reads
+  // a blocked storage as on, and follows the other window's change.
+  const screen = readFileSync(new URL('../src/components/screens/DisplayWindowScreen.svelte', import.meta.url), 'utf8');
+  assert.match(screen, /localStorage\.setItem\(DISPLAY_COCKPIT_BUTTONS_KEY, on \? '1' : '0'\)/);
+  assert.match(screen, /cockpitButtonsOn\(localStorage\);\n\s*\} catch \{\n\s*\/\/[^\n]*\n\s*return true;/);
+  assert.match(screen, /e\.key === DISPLAY_COCKPIT_BUTTONS_KEY\) buttonsOn = parseCockpitButtons\(e\.newValue\) \?\? buttonsOn;/);
+  const actions = screen.indexOf('id="display-actions"');
+  const buttons = screen.indexOf('id="display-cockpit-buttons"');
+  const follow = screen.indexOf('id="display-follow"');
+  assert.ok(actions > 0 && buttons > actions && follow > buttons, 'beside "Actions page", before "Follow what I\'m doing"');
+  assert.match(screen.slice(buttons, follow), /label="Cockpit buttons"[\s\S]*checked=\{buttonsOn\}[\s\S]*onchange=\{pickButtons\}/);
 });
