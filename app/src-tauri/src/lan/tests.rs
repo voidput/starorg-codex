@@ -1342,6 +1342,11 @@ fn ptu() -> crate::contract::types::ChannelRef {
 /// The mock with Live telemetry on (the PTU channel carries the telemetry line) and LAN view
 /// listening on loopback by its own settings, as the app runs it: every sync keeps it.
 fn lan_with_live_telemetry() -> Lan {
+    lan_with_live_telemetry_on(MockBackend::default())
+}
+
+/// [`lan_with_live_telemetry`] on a given mock (e.g. one with the stream overlay available).
+fn lan_with_live_telemetry_on(mut b: MockBackend) -> Lan {
     use crate::contract::telemetry::{
         TelemetryBackend, TelemetryConfigureRequest, TelemetrySettings,
     };
@@ -1350,7 +1355,6 @@ fn lan_with_live_telemetry() -> Lan {
         .local_addr()
         .unwrap()
         .port();
-    let mut b = MockBackend::default();
     b.telemetry.set_lan(LanHost::loopback_for_tests());
     b.tele().lan = starorg_core::config::LanPrefs {
         enabled: true,
@@ -2222,6 +2226,70 @@ fn a_device_s_hold_opens_no_bridge_port_and_live_telemetry_off_stops_it() {
     // A late release or hold changes nothing.
     std::thread::sleep(Duration::from_millis(500));
     assert!(host.target().is_none());
+}
+
+/// LAN view and the stream overlay hold the background stream together, by one rule: either
+/// one keeps it while the other lets go, a screen's Stop with only a device holding keeps it,
+/// the overlay alone opens no bridge port, and it stops only once nothing wants it.
+#[test]
+fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
+    use crate::contract::overlay::{OverlayBackend, OverlayConfigureRequest};
+    use crate::contract::telemetry::TelemetryBackend;
+    let lan = lan_with_live_telemetry_on(MockBackend::default().with_overlay_available(true));
+    let host = lan.b.telemetry_host().clone();
+    let overlay_port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let overlay = |enabled: bool| {
+        lan.b
+            .overlay_configure(OverlayConfigureRequest {
+                enabled,
+                port: overlay_port,
+            })
+            .unwrap();
+    };
+    let mut d = lan.pair("Phone");
+    let (c, _) = d.events();
+    until("started for the device", || host.target() == Some(ptu()));
+    let session = host.session();
+
+    // (1) The overlay on, then off, while the device holds: the stream stays.
+    overlay(true);
+    assert!(lan.b.telemetry_overlay_wants());
+    overlay(false);
+    assert!(!lan.b.telemetry_overlay_wants());
+    assert_eq!(host.target(), Some(ptu()), "kept for the device");
+    assert_eq!(host.session(), session, "not started again");
+
+    // (3) The Live page takes it over and Stops with only the device's hold: kept.
+    let sink: crate::contract::telemetry::Sink = Arc::new(|_| {});
+    lan.b.telemetry_start(ptu(), sink).unwrap();
+    assert!(host.attached());
+    lan.b.telemetry_stop().unwrap();
+    assert!(!host.attached());
+    assert_eq!(host.target(), Some(ptu()), "kept for the device after Stop");
+    assert_eq!(host.background(), Some(ptu()));
+    assert_eq!(host.session(), session);
+
+    // (2) The overlay on again, the last device leaves (past the grace): kept for the
+    // overlay, and still no bridge port.
+    overlay(true);
+    drop(c);
+    until("the device's stream is gone", || {
+        lan.host().open_streams() == 0
+    });
+    std::thread::sleep(Duration::from_millis(900));
+    assert!(!lan.host().wants_stream());
+    assert_eq!(host.target(), Some(ptu()), "kept for the overlay");
+    assert_eq!(host.session(), session, "the same stream");
+    assert!(host.bridge().status().port.is_none(), "the bridge is off");
+
+    // (4) The overlay off too: nothing wants it, the stream stops.
+    overlay(false);
+    assert!(host.target().is_none(), "stopped once nothing wants it");
+    assert!(host.background().is_none());
 }
 
 // ---- game actions (stage 5) ---------------------------------------------------------------

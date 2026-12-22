@@ -633,8 +633,9 @@ impl TelemetryBackend for MockBackend {
     }
 
     fn telemetry_stop(&self) -> CmdResult<TelemetryStatus> {
-        // With the telemetry bridge or the stream overlay on, the channel the screen streams
-        // goes on without it (worked out again now: the wish may be older than this stream).
+        // With the telemetry bridge or the stream overlay on, or a LAN view device holding the
+        // stream, the channel the screen streams goes on without it (worked out again now: the
+        // wish may be older than this stream).
         self.telemetry_background_refresh();
         if !self.telemetry.detach() {
             // Forgotten only when the stream really stops (`stop` clears it too).

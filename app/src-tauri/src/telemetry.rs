@@ -360,8 +360,9 @@ struct Running {
     sink: Option<Sink>,
     gamelog: Option<GameLogTask>,
     context: LiveContext,
-    /// The channel the telemetry bridge wants streamed with the screen closed
-    /// ([`TelemetryHost::set_background`]); `None`: no stream without the screen.
+    /// The channel a background consumer (telemetry bridge, stream overlay, a held LAN view
+    /// device) wants streamed with the screen closed ([`TelemetryHost::set_background`]);
+    /// `None`: no stream without the screen.
     background: Option<ChannelRef>,
     /// The app is quitting: nothing starts or stays for the bridge any more.
     closed: bool,
@@ -1005,9 +1006,10 @@ pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
     }
 }
 
-/// The channel streamed with the screen closed (telemetry bridge, stream overlay): `running`
-/// whenever it is an offered channel, whatever its `USER.cfg` line reads (the screen streams it,
-/// so it is the one the user wants; a screen's release then keeps it), else the first offered
+/// The channel streamed with the screen closed (telemetry bridge, stream overlay, held LAN
+/// view device): `running` whenever it is an offered channel, whatever its `USER.cfg` line
+/// reads (the screen streams it, so it is the one the user wants; a screen's release then
+/// keeps it), else the first offered
 /// channel whose `USER.cfg` carries the telemetry line (the app keeps the line in one channel
 /// only). A channel that was never set up is never started from here.
 pub fn background_target(
@@ -2061,7 +2063,8 @@ impl TelemetryHost {
         self.hub.end();
     }
 
-    /// The channel the telemetry bridge wants streamed with the screen closed (`None`: none).
+    /// The channel a background consumer (telemetry bridge, stream overlay, a held LAN view
+    /// device) wants streamed with the screen closed (`None`: none).
     /// Only records the wish: the backend starts or stops the stream
     /// (`TelemetryBackend::telemetry_bridge_sync`). Ignored once the app is quitting.
     pub fn set_background(&self, target: Option<ChannelRef>) {
@@ -2071,7 +2074,7 @@ impl TelemetryHost {
         }
     }
 
-    /// The channel the bridge wants streamed with the screen closed.
+    /// The channel a background consumer wants streamed with the screen closed.
     pub fn background(&self) -> Option<ChannelRef> {
         lock(&self.state).background.clone()
     }

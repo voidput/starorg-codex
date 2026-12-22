@@ -1465,7 +1465,8 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
   bridge** for programs on this PC ([below](#telemetry-bridge)), the **Relay** for your team
   (a build with the relay only, [below](#share-with-a-relay)), and **LAN view** for a phone or
   tablet on your network, with pairing and its QR code (a build with LAN view only). Each is
-  off until you turn it on. *OBS overlay: planned for a later release* is a note, nothing yet.
+  off until you turn it on. The **Stream overlay (OBS)** card says *Coming in a later
+  release.* ([below](#stream-overlay-obs-coming-in-a-later-release)).
   In a build with LAN view, **Pair a device** (here and in the Live telemetry strip) opens a
   side drawer with the QR code, the code to type, the time left and the device's 4-digit check
   to accept; with LAN view off it offers **Turn on LAN view** first. While LAN view is on, the

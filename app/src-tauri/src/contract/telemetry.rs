@@ -1467,7 +1467,7 @@ pub trait TelemetryBackend {
         out
     }
     /// Work out again which channel a background consumer wants (the stream overlay, the
-    /// telemetry bridge) from the switches and the channel streaming now, without starting or
+    /// telemetry bridge, a held LAN view device) from the switches and the channel streaming now, without starting or
     /// stopping anything. Both backends' `telemetry_stop` run it before
     /// [`crate::telemetry::TelemetryHost::detach`], so a screen's release keeps the channel
     /// it streams whenever a consumer wants a stream (it was recorded only at start-up and on

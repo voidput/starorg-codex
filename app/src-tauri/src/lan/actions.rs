@@ -314,10 +314,11 @@ fn ready_now(core: &Core, allow: bool) -> (Ready, Option<Arc<dyn TelemetryBacken
 
 /// `POST /api/me`: the device's name on the PC and the state of its actions.
 pub(super) fn me(core: &Core, req: &Request) -> Reply {
-    let (device, _) = match core.authed(req) {
+    let (device, sid) = match core.authed(req) {
         Ok(x) => x,
         Err(r) => return r,
     };
+    core.page_seen(&sid);
     let Some(d) = lock(&core.devices).get(&device) else {
         return super::unauthorized();
     };
@@ -336,10 +337,11 @@ fn actions_off(ready: Ready) -> Reply {
 /// device's actions are ready (else `403 {"error": "actions_off", "reason"}`); `503
 /// list_failed` when the game's list could not be read (nothing kept, asked again next time).
 pub(super) fn list(core: &Core, req: &Request) -> Reply {
-    let (device, _) = match core.authed(req) {
+    let (device, sid) = match core.authed(req) {
         Ok(x) => x,
         Err(r) => return r,
     };
+    core.page_seen(&sid);
     let Some(d) = lock(&core.devices).get(&device) else {
         return super::unauthorized();
     };
@@ -373,6 +375,7 @@ pub(super) fn press(core: &Core, req: &Request) -> Reply {
         Ok(x) => x,
         Err(r) => return r,
     };
+    core.page_seen(&sid);
     let Some(action) = body_json(req).as_ref().and_then(parse_press) else {
         return Reply::error(400, "bad_body");
     };
