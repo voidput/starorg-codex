@@ -172,3 +172,54 @@ export function localPad(api: { actions(): Promise<TelemetryActions>; trigger(re
     },
   };
 }
+
+// ---- The pad's groups (ActionsPad.svelte) -----------------------------------------------------
+
+/** The on-foot actions, in the order the on-foot block shows them (the Cockpit page on foot and
+ *  the Actions page's first group on foot): the ones the game lists. */
+export const FOOT_ACTIONS: readonly string[] = ['mobiglas', 'toggle_flashlight', 'toggleEquipHelmet', 'v_starmap', 'visor_wipe', 'pc_pit_inventory'];
+
+/** Categories that need a ship or a seat: on foot they fold into the "not now" line. */
+export const SHIP_CATEGORY = /^(spaceship_|seat_|lights_controller$)/;
+
+/** A group this large starts folded behind one button ("Emotes, 34"). */
+export const BIG_GROUP = 16;
+
+export interface PadGroup {
+  /** The category, or `foot` for the on-foot block. */
+  id: string;
+  actions: string[];
+  /** `big`: folded by default; `off`: nothing in it works here now (on foot, the ship's lights):
+   *  one muted line at the end, opened on demand. */
+  kind: 'main' | 'big' | 'off';
+}
+
+/**
+ * The Actions page's groups, densest first: on foot the on-foot block leads (in a ship it follows
+ * the groups that work now, one "On foot" group with Inventory, never a lone one); then the groups
+ * that work now, in category order; then the big ones (emotes) folded; last the groups where
+ * nothing works now (on foot the ship and seat categories; anywhere a group whose every action the
+ * game reports N/A or does not list: `unavailable`), folded into one muted line. Every listed action stays reachable.
+ */
+export function padGroups(actions: readonly { action_name: string; category: string }[], o: { onFoot: boolean; unavailable: (action: string) => boolean }): PadGroup[] {
+  const listed = new Set(actions.map((a) => a.action_name));
+  const foot = FOOT_ACTIONS.filter((a) => listed.has(a));
+  const by = new Map<string, string[]>();
+  for (const a of [...actions].sort((x, y) => x.category.localeCompare(y.category) || x.action_name.localeCompare(y.action_name))) {
+    if (foot.includes(a.action_name)) continue;
+    by.set(a.category, [...(by.get(a.category) ?? []), a.action_name]);
+  }
+  const footGroup: PadGroup[] = foot.length ? [{ id: 'foot', actions: foot, kind: 'main' }] : [];
+  const out: PadGroup[] = o.onFoot ? [...footGroup] : [];
+  const big: PadGroup[] = [];
+  const off: PadGroup[] = [];
+  for (const [id, list] of by) {
+    if ((o.onFoot && SHIP_CATEGORY.test(id)) || list.every((a) => o.unavailable(a))) off.push({ id, actions: list, kind: 'off' });
+    else if (list.length >= BIG_GROUP || id === 'player_emotes') big.push({ id, actions: list, kind: 'big' });
+    else out.push({ id, actions: list, kind: 'main' });
+  }
+  if (o.onFoot) return [...out, ...big, ...off];
+  // In a ship: the ship's groups first, then "On foot" with the rest of its category after it.
+  const more = out.filter((g) => g.id === 'player');
+  return [...out.filter((g) => g.id !== 'player'), ...footGroup, ...more, ...big, ...off];
+}

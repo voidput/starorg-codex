@@ -54,8 +54,9 @@
   const now = $derived(value === null ? undefined : Math.round(value * 100));
 </script>
 
-<div class={cn('maker-frame grid min-w-0 gap-1.5 rounded-lg border px-3 py-2.5', isLowNow ? 'border-destructive' : 'border-border', pressable && 'relative')} data-maker-pos={pos} data-low={isLowNow || undefined}>
-  <div class={cn('flex flex-wrap items-center gap-x-2 gap-y-1', pressable && 'pr-32')}>
+<div class={cn('maker-frame @container/gauge grid min-w-0 gap-1.5 rounded-lg border px-3 py-2.5', isLowNow ? 'border-destructive' : 'border-border', pressable && 'relative')} data-maker-pos={pos} data-low={isLowNow || undefined}>
+  <!-- One header height in every card (a pressable one's badge, a LOW tag), so cards in a row line up. -->
+  <div class={cn('flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1', pressable && 'pr-32 @max-[15rem]/gauge:pr-16')}>
     <span class="text-muted-foreground text-[12px] font-medium">{label}</span>
     {#if isLowNow}
       <span class="gauge-low border-destructive/50 text-destructive inline-flex items-center gap-1 rounded-full border px-1.5 text-[10.5px] font-semibold tracking-wide">

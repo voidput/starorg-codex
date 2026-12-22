@@ -189,7 +189,8 @@ const FLIGHT_DEFAULT = [
 export const DEFAULT_SETS: Readonly<Partial<Record<BarSetId, readonly string[]>>> = {
   default: FLIGHT_DEFAULT,
   flight: FLIGHT_DEFAULT,
-  foot: ['toggle_flashlight', ...FLIGHT_DEFAULT],
+  // On foot: the on-foot actions the map lists (no ship buttons, which read NO SHIP there).
+  foot: ['toggle_flashlight', 'mobiglas', 'v_starmap', 'visor_wipe'],
   combat: ['v_set_guns_mode', 'v_set_flight_mode', 'v_weapon_gimbals_state_toggle', 'v_power_toggle_weapons', 'v_power_toggle_shields', 'v_master_mode_set_nav', 'v_master_mode_set_scm', 'v_weapon_pip_toggle_lead_lag', 'v_weapon_staggered_fire_toggle', 'v_invoke_ping', 'v_lights'],
   ground: ['v_lights', 'v_toggle_all_doors', 'v_toggle_all_doorlocks', 'v_power_toggle_shields', 'v_power_toggle_weapons', 'v_flightready'],
   mining: ['v_set_mining_mode', 'v_set_flight_mode', 'v_set_scan_mode', 'v_lights', 'v_toggle_landing_system', 'v_power_toggle_shields'],

@@ -61,6 +61,7 @@ import { createAssetMock, type AssetMockData } from './mock-assets';
 import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
+import { fullActionList } from './mock-actions';
 import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, MISSIONS_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
@@ -627,6 +628,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
    *  the commands Rust lets it call (src-tauri/display-commands.json). */
   const called = new Set<string>();
   if (typeof window !== 'undefined') (window as unknown as { __mockCalls?: Set<string> }).__mockCalls = called;
+  /** How many times each command was called (the display renders check it starts the stream once). */
+  const callCounts: Record<string, number> = {};
+  if (typeof window !== 'undefined') (window as unknown as { __mockCounts?: Record<string, number> }).__mockCounts = callCounts;
   /** Every game press this page asked for, in order (the cockpit renders check that a cancelled
    *  press sent nothing). */
   const triggers: unknown[] = [];
@@ -1002,7 +1006,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')) },
+    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
@@ -1027,9 +1031,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // The telemetry display page (`&window=display`) joins the stream the main window runs: in
     // the preview its mock streams already, as if the main window had started it. LAN view's
     // paired page (remote.html) only shows what the PC streams: the same. `&stream=stopped`:
-    // switched on but not started (the cockpit's standby).
+    // switched on but not started: the display opened alone (it starts the stream itself), the
+    // paired page's standby.
     const shownElsewhere = params.get('stream') !== 'stopped' && (params.get('window') === 'display' || (typeof location !== 'undefined' && location.pathname.endsWith('/remote.html')));
     if (ptu && shownElsewhere) void telemetry.handlers.telemetry_start({ req: { install: ptu.install, channel: ptu.channel } });
+    // `&feed=replay`: a recording plays instead (nothing presses); `&feed=stale` (above): the
+    // frames stop after 2 s with the link up, so the frame goes stale.
+    const first = SAMPLES.telemetry_recordings.items[0];
+    if (ptu && params.get('feed') === 'replay' && first) void telemetry.handlers.telemetry_replay_start({ req: { name: first.name } });
   }
   // LAN view's paired page: `&note=no_line` (or `start_failed`) is the PC's `lan_note`, why it
   // does not stream for the device (the stopped standby says so).
@@ -1037,6 +1046,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   if (lanNote && typeof location !== 'undefined' && location.pathname.endsWith('/remote.html')) {
     const plain = telemetry.handlers.telemetry_status;
     telemetry.handlers.telemetry_status = ((a: Record<string, never>) => ({ ...plain(a), lan_note: lanNote }) as unknown as T.TelemetryStatus) as typeof plain;
+  }
+  // `&refuse=<action>,...`: the game (the Rust gate) refuses a press of these actions (REFUSED).
+  const refused = new Set((params.get('refuse') ?? '').split(',').filter(Boolean));
+  if (refused.size) {
+    const plain = telemetry.handlers.telemetry_trigger;
+    telemetry.handlers.telemetry_trigger = ((a: Parameters<typeof plain>[0]) =>
+      refused.has(a.req.action) ? { action: a.req.action, outcome: null, refused: { reason: 'not_listed', message: 'mock: refused' }, error: null } : plain(a)) as typeof plain;
   }
   // `&alerts=sound` (or `muted`): "In app + sound" with one own sound for critical alerts, a rule
   // and a Game.log event with their own sound (docs/plans/specs/alert-sounds.md).
@@ -2149,6 +2165,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     kind: 'mock',
     async call<K extends Command>(cmd: K, args: Args<K>): Promise<Result<K>> {
       called.add(cmd);
+      callCounts[cmd] = (callCounts[cmd] ?? 0) + 1;
       if (cmd === 'telemetry_trigger') triggers.push((args as Args<'telemetry_trigger'>).req);
       // Answer asynchronously like IPC does, so the UI's loading states are exercised.
       await sleep(0);

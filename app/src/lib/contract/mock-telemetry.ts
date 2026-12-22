@@ -56,6 +56,8 @@ export interface TelemetryMockData {
   contextDemo?: ContextDemo | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
   maker?: string;
+  /** `&feed=stale`: the live stream stops sending frames after this many seconds, link still up (the frame goes stale). */
+  freezeAfterS?: number | null;
 }
 
 /**
@@ -514,6 +516,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   const lines = new Map<string, { telemetry: boolean; triggers: boolean; displayinfo: boolean }>();
   let session = 0;
   let streaming: T.ChannelRef | null = null;
+  /** When the current stream began (the context demo's clock). */
+  let streamT0: number | null = null;
   let link: L.LinkStatus = { state: 'disabled' };
   let stopTimer: (() => void) | null = null;
   const st: MockState = { lights: true, gear: false, shields: true };
@@ -926,6 +930,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       streaming = clone(req);
       link = { state: 'connecting' };
       const t0 = Date.now();
+      streamT0 = t0;
       let seq = 0;
       let started = false;
       engine.reset();
@@ -942,6 +947,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           return;
         }
         if (data.awayDemo === 'closed') return;
+        if (data.freezeAfterS != null && Date.now() - t0 > data.freezeAfterS * 1000) return;
         seq += 2;
         const t = (Date.now() - t0) / 1000;
         const f = mockFrame(template, seq, t, st);
@@ -1247,7 +1253,11 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (replay !== null) return { ...clone(base), frame_age_s: 0, stale: false };
       // Lights, gear and shields follow the mock's own presses (TOGGLES), so a press shows its
       // state change and the buttons learn both labels; the rest stays the sample's.
-      if (streaming !== null) return { ...clone(base), controls: base.controls.map(pressed), frame_age_s: 0.4, stale: false };
+      // On foot (the context demo): the ship's switches read NO SHIP, as the game says them.
+      const onFoot = !!data.contextDemo && streamT0 !== null && contextStepAt(data.contextDemo, (Date.now() - streamT0) / 1000).step === 'foot';
+      const noShip = (c: L.TelemetryControlState): L.TelemetryControlState =>
+        c.group === 'operator' || c.group === 'operator_guns' ? c : { ...c, text: 'NO SHIP', tone: 'na', on: null, lit: false, caution: false, available: false, reason: 'no ship' };
+      if (streaming !== null) return { ...clone(base), controls: base.controls.map(pressed).map((c) => (onFoot ? noShip(c) : c)), frame_age_s: 0.4, stale: false };
       const noData = (c: L.TelemetryControlState): L.TelemetryControlState => ({
         ...c, text: 'NO DATA', tone: 'na', on: null, lit: false, caution: false, available: false, reason: 'no data',
       });

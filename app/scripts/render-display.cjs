@@ -14,7 +14,8 @@
 // Writes PNGs to ../.tmp/renders/display (RENDER_DIR overrides) and exits non-zero when a check
 // fails: horizontal overflow, a control under 44x44 CSS px or closer than 8 px to the next,
 // text under 16 device px at the Edge sizes, a cockpit taller than the 2560x720 window in a
-// ship, a context menu that is not prevented, tabs that do not follow a tap or a swipe, keys.
+// ship, a context menu that is not prevented, tabs that do not follow a tap or a swipe, keys, a
+// bar taller than 48 px, on more than one row or with space under it (every size and mode).
 // `main` renders the main window's Live screen too (its "Open telemetry display" button).
 // `mode` renders the three window modes (Windowed, Borderless, Fullscreen) at 2560x720 and
 // 1280x360, dark and light, and checks what the bar shows in each (handle, Close, resize edges).
@@ -26,11 +27,11 @@
 // dark and light: ready (`&telemetry=triggers`) and with game actions off (`&telemetry=on`), and
 // checks the buttons, the reason, the bar's Start / Stop, and the dangerous dialog on a tap.
 // `quickbar` renders the quick bar under the Cockpit page at every size (with control states, and
-// with game actions off: the reason, no button) and checks it stays in the window on one row (two
+// with game actions off: the reason as one slim line, no button) and checks it stays in the window on one row (two
 // upright) with a roving tabindex; `quickbar-press` presses from it at 2560x720: pending,
 // predicted, the second line's order (Sending…, SENT, Waiting…, No change), and the editor sheet
 // by keyboard (focus kept on Move, moved on Remove, a status line, Reset with Undo) saving to
-// starorg.cockpit.doc; the Actions page checks "?", aria-pressed on rows and no bar there.
+// starorg.cockpit.doc; the Actions page checks no "?" mark, aria-pressed on rows and no bar there.
 // `quickbar-walk` (by name only, about 40 s) checks the set never changes under a finger.
 // `maker` renders the Actions page and the bar under two ship-maker themes (contrast of the
 // buttons' second line).
@@ -38,6 +39,12 @@
 // idle, a hold in progress, armed, sending, failed, disabled with the window's reason said once,
 // and the "Cockpit buttons" setting off; each keeps the target sizes, fits the window and reads
 // its badges and reasons at 4.5:1.
+// `touch-swipe` sends touch events alone (as WebKitGTK may: no pointercancel) to a tap control
+// on the Cockpit page: a swipe travelling inside it, and a still finger with a scroll under it,
+// send nothing; a still tap sends once. `alone` also checks the display opened alone asks to
+// start the stream once (its own start is its join). The Actions page checks one grid (one
+// button height, set-row segments on the columns), no two buttons of a group reading the same,
+// and no state claimed by an unverified group (no "(on now)", lit edge or aria-pressed).
 // The other renders are borderless (the Edge's mode).
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const fs = require('fs');
@@ -81,6 +88,23 @@ const noteCalls = async (page) => {
 const fail = (tag, msg) => {
   failures.push(`${tag}: ${msg}`);
   console.log(`FAIL ${tag}: ${msg}`);
+};
+
+/** The bar is one slim row: 48 px at most (44 px targets, 2 px above and below, no margin under
+ *  it), every control on the same line. */
+const checkBar = async (page, tag) => {
+  const bar = await page.evaluate(() => {
+    const b = document.querySelector('.td-bar');
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    const tops = [...b.querySelectorAll('button')].filter((x) => x.offsetParent && !x.closest('#td-modes')).map((x) => Math.round(x.getBoundingClientRect().top));
+    const next = b.nextElementSibling?.getBoundingClientRect().top ?? r.bottom;
+    return { h: r.height, rows: new Set(tops).size, margin: parseFloat(getComputedStyle(b).marginBottom) || 0, gap: next - r.bottom };
+  });
+  if (!bar) return fail(tag, 'no bar');
+  if (bar.h > 48.5) fail(tag, `the bar is ${bar.h.toFixed(1)}px tall, not 48 at most`);
+  if (bar.rows > 1) fail(tag, `the bar's controls sit on ${bar.rows} rows`);
+  if (bar.margin > 0 || bar.gap > 0.5) fail(tag, `space under the bar: margin ${bar.margin}px, gap ${bar.gap.toFixed(1)}px`);
 };
 
 /** Every visible control in the display: size and the gap to its nearest neighbour. */
@@ -234,6 +258,7 @@ const subContrast = (arg) => {
 
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         if (over > 1) fail(tag, `horizontal document overflow ${over}px`);
+        await checkBar(page, tag);
         const t = await page.evaluate(measureTargets);
         if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
         if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
@@ -280,7 +305,9 @@ const subContrast = (arg) => {
         await page.locator('.td-root').waitFor();
         await page.waitForTimeout(1200);
         if (mode === 'fullscreen') {
+          await page.locator('#td-mode').click();
           await page.locator('#td-mode-fullscreen').click();
+          if ((await page.locator('#td-modes').isVisible())) fail(tag, 'the mode menu stays open after a pick');
           await page.waitForTimeout(400);
         }
         await page.screenshot({ path: `${OUT}/${tag}.png` });
@@ -298,6 +325,7 @@ const subContrast = (arg) => {
         if (seen.drag !== want.drag) fail(tag, `drag handle ${seen.drag ? 'on' : 'off'}`);
         if (seen.edges !== want.edges) fail(tag, `${seen.edges} resize edges, not ${want.edges}`);
         if (seen.over > 1) fail(tag, `horizontal document overflow ${seen.over}px`);
+        await checkBar(page, tag);
         const t = await page.evaluate(measureTargets);
         if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
         if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
@@ -400,7 +428,9 @@ const subContrast = (arg) => {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(400);
     if ((await mode()) !== 'td-mode-borderless') fail('behaviour', `Escape left the mode ${await mode()}, not borderless`);
-    // The modes take Left and Right (a radio group).
+    // The mode button opens the three modes; they take Left and Right (a radio group); Escape closes.
+    await page.locator('#td-mode').click();
+    if ((await page.locator('#td-mode').getAttribute('aria-expanded')) !== 'true') fail('behaviour', 'the mode button did not open its menu');
     await page.locator('#td-mode-borderless').focus();
     await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(300);
@@ -408,6 +438,9 @@ const subContrast = (arg) => {
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(300);
     if ((await mode()) !== 'td-mode-borderless') fail('behaviour', `ArrowRight on the modes picked ${await mode()}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    if ((await page.locator('#td-mode').getAttribute('aria-expanded')) !== 'false' || (await mode()) !== 'td-mode-borderless') fail('behaviour', 'Escape did not just close the mode menu');
     await page.screenshot({ path: `${OUT}/behaviour-missions.png` });
     await noteCalls(page);
     await ctx.close();
@@ -542,16 +575,63 @@ const subContrast = (arg) => {
         // The Actions page holds every button of the bar: the bar is hidden there.
         if (await page.locator('[role="toolbar"][data-quickbar="display"]').count()) fail(tag, 'the quick bar shows on the Actions page');
         if (st.id === 'ready') {
-          // "?" on an unverified state; a segmented row says which is on with aria-pressed.
-          const marks = await page.evaluate(() => ({
-            unverified: document.querySelectorAll('#td-panel-actions [data-unverified]').length,
-            rows: [...document.querySelectorAll('#td-panel-actions .ab-row')].map((r) => [...r.querySelectorAll('[data-action-btn]')].map((b) => b.getAttribute('aria-pressed'))),
-            onNow: document.querySelectorAll('#td-panel-actions .ab-row .sr-only').length,
-          }));
-          if (!marks.unverified) fail(tag, 'no "?" on an unverified state');
+          // No "?" and no guessed state anywhere: an unverified group's button (its title says the
+          // game does not report it) shows no state word, no lit edge and no "(on now)"; a
+          // segmented row says which is on with aria-pressed only where the state is verified.
+          const marks = await page.evaluate(() => {
+            const visible = (el) => {
+              const c = el.cloneNode(true);
+              c.querySelectorAll('.sr-only').forEach((x) => x.remove());
+              return c.textContent.replace(/\s+/g, ' ').trim();
+            };
+            const UNREP = /does not report/;
+            const btns = [...document.querySelectorAll('[data-action-btn], [data-cockpit-btn]')];
+            const unv = btns.filter((b) => UNREP.test(b.getAttribute('title') ?? '') || !!b.querySelector('.sr-only')?.textContent?.match(UNREP));
+            const groups = [...document.querySelectorAll('#td-panel-actions .ap-group')].map((g) => {
+              const t = [...g.querySelectorAll('[data-action-btn]')].map(visible);
+              return { name: g.getAttribute('aria-label'), dup: t.filter((x, i) => t.indexOf(x) !== i) };
+            });
+            return {
+              marked: btns.filter((b) => /\?/.test(visible(b))).map(visible),
+              captions: [...document.querySelectorAll('.ab-row > span')].filter((s) => /\?/.test(visible(s))).length,
+              unverified: unv.filter((b) => b.matches('[data-action-btn]')).length,
+              claims: unv
+                .filter((b) => b.matches('[data-action-btn]'))
+                .filter((b) => /\(on now\)/.test(b.textContent) || parseFloat(getComputedStyle(b).borderTopWidth) > 1.5 && !b.className.includes('destructive') && !b.className.includes('border-primary') || b.hasAttribute('aria-pressed'))
+                .map((b) => b.dataset.action),
+              rows: [...document.querySelectorAll('#td-panel-actions .ab-row')].map((r) => [...r.querySelectorAll('[data-action-btn]')].map((b) => ({ p: b.getAttribute('aria-pressed'), unv: UNREP.test(b.getAttribute('title') ?? '') }))),
+              onNow: document.querySelectorAll('#td-panel-actions .ab-row .sr-only').length,
+              dups: groups.filter((g) => g.dup.length).map((g) => `${g.name}: ${g.dup.join(', ')}`),
+            };
+          });
+          if (marks.marked.length || marks.captions) fail(tag, `"?" on screen: ${marks.marked.slice(0, 4).join('; ')}`);
+          if (!marks.unverified) fail(tag, 'no unverified button found: the "?" and claim checks saw nothing (the mock lists some)');
+          if (marks.claims.length) fail(tag, `unverified buttons claim a state (lit edge, "(on now)" or aria-pressed): ${marks.claims.slice(0, 6).join(', ')}`);
+          if (marks.dups.length) fail(tag, `buttons of one group read the same: ${marks.dups.slice(0, 4).join('; ')}`);
           if (!marks.rows.length) fail(tag, 'no segmented row');
-          for (const r of marks.rows) if (r.some((x) => x !== 'true' && x !== 'false')) fail(tag, `a row button without aria-pressed: ${r.join(',')}`);
+          for (const r of marks.rows) for (const b of r) if (b.unv ? b.p !== null : b.p !== 'true' && b.p !== 'false') fail(tag, `a row button's aria-pressed is ${b.p} (${b.unv ? 'unverified' : 'verified'})`);
           if (marks.onNow) fail(tag, 'a row says "(on now)" as well as aria-pressed');
+          // One grid: every cell of the page the same height, the segments of a set row on the
+          // page's columns (each as wide as one cell).
+          const grid = await page.evaluate(() => {
+            const pad = document.querySelector('#td-panel-actions .ap-pad');
+            const hs = new Set();
+            const off = [];
+            for (const cells of pad.querySelectorAll('.ap-cells')) {
+              const kids = [...cells.children].filter((c) => c.getBoundingClientRect().height > 0);
+              for (const k of kids) hs.add(Math.round(k.getBoundingClientRect().height * 2) / 2);
+              const one = kids.find((k) => !k.classList.contains('ab-row') && !k.className.includes('col-span'));
+              const cw = one ? one.getBoundingClientRect().width : null;
+              for (const r of kids.filter((k) => k.classList.contains('ab-row'))) {
+                const segs = [...r.querySelectorAll('[data-action-btn]')];
+                const span = Math.round((r.getBoundingClientRect().width + 8) / ((cw ?? 160) + 8));
+                if (segs.length === span && cw) for (const b of segs) if (Math.abs(b.getBoundingClientRect().width - cw) > 0.75) off.push(`${b.dataset.action} ${b.getBoundingClientRect().width.toFixed(1)} vs ${cw.toFixed(1)}`);
+              }
+            }
+            return { heights: [...hs], off };
+          });
+          if (grid.heights.length > 1) fail(tag, `Actions buttons of ${grid.heights.length} heights: ${grid.heights.join(', ')}`);
+          if (grid.off.length) fail(tag, `set-row segments off the columns: ${grid.off.slice(0, 4).join('; ')}`);
         }
         // A dangerous action asks first, every time (the Live Actions tab's dialog).
         if (st.id === 'ready' && size.id === '2560x720') {
@@ -602,6 +682,7 @@ const subContrast = (arg) => {
       reason: tb.querySelector('[role="status"]')?.textContent?.trim() ?? '',
       inView: r.top >= 0 && r.bottom <= innerHeight + 1 && r.height > 0,
       tabbable: [...tb.querySelectorAll('button')].filter((b) => b.tabIndex === 0).length,
+      height: r.height,
     };
   };
   for (const size of SIZES) {
@@ -644,7 +725,10 @@ const subContrast = (arg) => {
         else {
           if (!b.inView) fail(tag, 'the quick bar is not fully in the window');
           if (b.rows > (upright ? 2 : 1)) fail(tag, `the quick bar wraps to ${b.rows} rows`);
-          if (b.tabbable !== 1) fail(tag, `the toolbar has ${b.tabbable} buttons in the Tab order, not 1 (roving tabindex)`);
+          // Ready: one button in the Tab order (roving tabindex). Not ready on the touch panel: one
+          // slim line with the reason, no button at all (the pages get the room).
+          if (b.tabbable !== (st.id === 'off' ? 0 : 1)) fail(tag, `the toolbar has ${b.tabbable} buttons in the Tab order, not ${st.id === 'off' ? 0 : 1}`);
+          if (st.id === 'off' && b.height > 34) fail(tag, `not ready, the quick bar is ${b.height.toFixed(1)}px high, not one slim line`);
           if (st.id === 'ready' && (b.buttons === 0 || b.stateful === 0)) fail(tag, `ready: ${b.buttons} buttons, ${b.stateful} with a state`);
           if (st.id === 'off' && (b.buttons !== 0 || !/Game actions off/.test(b.reason))) fail(tag, `off: ${b.buttons} buttons, reason "${b.reason}"`);
         }
@@ -1040,7 +1124,7 @@ const subContrast = (arg) => {
         const inert = await page.locator('[data-cockpit-btn][aria-disabled="true"]').count();
         if (inert) fail(tag, `${inert} cockpit buttons inert while ready`);
         if (!/ON/.test(await text('[data-cockpit-btn="shields"]'))) fail(tag, `the Shields badge reads "${await text('[data-cockpit-btn="shields"]')}"`);
-        if (!/\?/.test(await text(lens('power')))) fail(tag, 'PWR does not read "?" (its state is not verified)');
+        if (/\?|\bON\b|\bOFF\b/.test(await text(lens('power')))) fail(tag, `PWR shows a state the game does not confirm: "${await text(lens('power'))}"`);
         if ((await attr(lens('power'), 'aria-pressed')) !== null) fail(tag, 'PWR claims a state (aria-pressed)');
         if ((await attr(lens('weapons'), 'aria-pressed')) !== 'true') fail(tag, 'WPN (verified, on) is not aria-pressed');
       }
@@ -1165,6 +1249,131 @@ const subContrast = (arg) => {
       await noteCalls(page);
       await ctx.close();
     }
+  }
+
+  // The display opened alone (the main window on another page: nothing streams yet,
+  // `&stream=stopped`): it starts the chosen channel itself and shows live data, buttons
+  // pressable; a Stop then keeps it stopped (no start again). On foot: the on-foot controls on
+  // the Cockpit page and leading the Actions page, labels never a raw identifier.
+  if (wanted('alone')) {
+    for (const theme of ['dark', 'light']) {
+      const tag = `2560x720-alone-${theme}`;
+      const ctx = await browser.newContext({ viewport: { width: 1707, height: 480 }, deviceScaleFactor: 1.5, hasTouch: true, colorScheme: theme, reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await page.addInitScript(() => {
+        localStorage.setItem('starorg.telemetry.display.frame', 'borderless');
+        localStorage.setItem('starorg.telemetry.display.page', 'cockpit');
+      });
+      await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=${theme}&telemetry=triggers&stream=stopped&actions=full&context=foot`);
+      await page.locator('.td-root').waitFor();
+      await page.waitForTimeout(3500);
+      const live = await page.evaluate(() => ({
+        starts: [...(window.__mockCalls ?? [])].includes('telemetry_start'),
+        startCount: (window.__mockCounts ?? {}).telemetry_start ?? 0,
+        link: document.querySelector('[data-link-state]')?.textContent?.trim() ?? '',
+        foot: document.querySelectorAll('#td-panel-cockpit .foot-pad [data-action]').length,
+        standby: !!document.querySelector('#td-panel-cockpit .ck-standby'),
+      }));
+      if (!live.starts || live.standby || !/Connected/.test(live.link)) fail(tag, `the display opened alone does not stream: ${JSON.stringify(live)}`);
+      if (live.startCount !== 1) fail(tag, `the display opened alone asked to start the stream ${live.startCount} times, not once (its own start is its join)`);
+      if (live.foot !== 6) fail(tag, `on foot the Cockpit page shows ${live.foot} on-foot controls, not 6`);
+      await page.screenshot({ path: `${OUT}/${tag}-cockpit.png` });
+      let t = await page.evaluate(measureTargets);
+      if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
+      if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+      // A press on an on-foot lens sends once.
+      const n0 = await page.evaluate(() => (window.__mockTriggers ?? []).length);
+      await page.locator('#td-panel-cockpit [data-action="toggle_flashlight"]').click();
+      await page.waitForTimeout(500);
+      if ((await page.evaluate(() => (window.__mockTriggers ?? []).length)) !== n0 + 1) fail(tag, 'a tap on Flashlight did not send once');
+      // The Actions page: on foot the on-foot group leads; no raw identifier on any button.
+      await page.locator('#td-tab-actions').click();
+      await page.waitForTimeout(1500);
+      const pad = await page.evaluate(() => ({
+        first: document.querySelector('#td-panel-actions .ap-flow > *')?.getAttribute('aria-label') ?? '',
+        raw: [...document.querySelectorAll('#td-panel-actions [data-action-btn], #td-panel-actions .ap-label, #td-panel-actions .ap-fold')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()).filter((x) => /[a-z][A-Z]|_/.test(x)),
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }));
+      if (pad.first !== 'On foot') fail(tag, `the Actions page starts with "${pad.first}"`);
+      if (pad.raw.length) fail(tag, `raw names on the Actions page: ${pad.raw.slice(0, 5).join(', ')}`);
+      if (pad.over > 1) fail(tag, `horizontal document overflow ${pad.over}px`);
+      t = await page.evaluate(measureTargets);
+      if (t.small.length) fail(tag, `Actions page controls under 44x44: ${t.small.join('; ')}`);
+      if (t.close.length) fail(tag, `Actions page controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+      await page.screenshot({ path: `${OUT}/${tag}-actions.png` });
+      // Stop: stays stopped (the display does not start it again).
+      await page.locator('.td-bar [data-telemetry-toggle="stop"]').click();
+      await page.waitForTimeout(2500);
+      const again = await page.evaluate(() => document.querySelector('.td-bar [data-telemetry-toggle]')?.getAttribute('data-telemetry-toggle'));
+      if (again === 'stop') fail(tag, 'a Stop was undone: the display started the stream again');
+      await noteCalls(page);
+      await ctx.close();
+    }
+  }
+
+  // Touch events alone (as WebKitGTK may send a touch: no pointer events, so no pointercancel):
+  // a swipe that starts on a tap control and travels inside it while the strip scrolls sends
+  // nothing; a still tap sends once.
+  if (wanted('touch-swipe')) {
+    const tag = '2560x720-touch-swipe';
+    const ctx = await browser.newContext({ viewport: { width: 1707, height: 480 }, deviceScaleFactor: 1.5, hasTouch: true, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => localStorage.setItem('starorg.telemetry.display.page', 'cockpit'));
+    await page.goto(`${BASE}?window=display&backend=mock&state=ready&theme=dark&telemetry=triggers`);
+    await page.locator('.td-root').waitFor();
+    await page.waitForTimeout(3500);
+    const r = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
+      const el = [...document.querySelectorAll('#td-panel-cockpit button.cb-tap:not([aria-disabled])')].find((e) => e.getBoundingClientRect().width > 90);
+      const strip = document.querySelector('.td-pages');
+      if (!el || !strip) return { missing: true };
+      const fire = (type, x, y, end) => {
+        const t = new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
+        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: type !== 'touchend', touches: end ? [] : [t], targetTouches: end ? [] : [t], changedTouches: [t] }));
+      };
+      const rect = el.getBoundingClientRect();
+      const x0 = rect.right - 10;
+      const y0 = rect.top + rect.height / 2;
+      const sentNow = () => (window.__mockTriggers ?? []).length;
+      const n0 = sentNow();
+      // 1. Travels 72 px inside the control, the strip scrolls, the finger lifts: nothing.
+      fire('touchstart', x0, y0);
+      for (let i = 1; i <= 8; i++) {
+        fire('touchmove', x0 - i * 9, y0);
+        await sleep(16);
+      }
+      fire('touchend', x0 - 72, y0, true);
+      await sleep(300);
+      const swipe = sentNow() - n0;
+      strip.scrollTo({ left: 0, behavior: 'instant' });
+      await sleep(2000);
+      // 2. A still finger, but a scroll while it is down (the engine panned): nothing.
+      const n1 = sentNow();
+      fire('touchstart', x0, y0);
+      strip.scrollBy({ left: 30, behavior: 'instant' });
+      await sleep(50);
+      fire('touchend', x0, y0, true);
+      await sleep(300);
+      const scrolled = sentNow() - n1;
+      strip.scrollTo({ left: 0, behavior: 'instant' });
+      await sleep(2000);
+      // 3. A still tap: once.
+      const n2 = sentNow();
+      fire('touchstart', x0, y0);
+      await sleep(60);
+      fire('touchend', x0, y0, true);
+      await sleep(300);
+      return { control: el.dataset.cockpitBtn, swipe, scrolled, tap: sentNow() - n2 };
+    });
+    if (r.missing) fail(tag, 'no tap control on the Cockpit page');
+    else {
+      if (r.swipe !== 0) fail(tag, `a touch swipe across ${r.control} sent ${r.swipe} press(es)`);
+      if (r.scrolled !== 0) fail(tag, `a touch on ${r.control} with a scroll under it sent ${r.scrolled} press(es)`);
+      if (r.tap !== 1) fail(tag, `a still touch tap on ${r.control} sent ${r.tap} press(es), not 1`);
+      console.log(`${tag}: ${JSON.stringify(r)}`);
+    }
+    await noteCalls(page);
+    await ctx.close();
   }
 
   // Settings > Live telemetry > Connection: the display window's mode (closed:

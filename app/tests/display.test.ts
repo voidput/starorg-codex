@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -140,13 +140,21 @@ test('the bar and pages: labelled controls, tabs pattern, swipe strip', () => {
   assert.match(bar, /role="tablist"/);
   assert.match(bar, /aria-selected=\{page === p\}/);
   assert.match(bar, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/);
-  // The mode: a radio group of three labelled buttons, Left and Right pick.
-  assert.match(bar, /role="radiogroup" aria-label="Window mode"/);
+  // The mode: one button naming it, opening a radio group of three labelled buttons, Left and Right pick.
+  // A disclosure, not a menu (no aria-haspopup for a radio group); opening focuses the checked
+  // choice; focus leaving it for another control closes it.
+  assert.doesNotMatch(bar, /aria-haspopup/);
+  assert.match(bar, /id="td-mode"\s+type="button"\s+aria-expanded=\{menu\}/);
+  assert.match(bar, /querySelector<HTMLButtonElement>\('\[aria-checked="true"\]'\)\?\.focus\(\)/);
+  assert.match(bar, /onfocusout=\{leave\}/);
+  assert.match(bar, /role="radiogroup"\s+aria-label="Window mode"/);
   assert.match(bar, /role="radio"\s+aria-checked=\{mode === m\}/);
   assert.match(bar, /\{DISPLAY_MODE_LABELS\[m\]\}/);
   assert.match(bar, /onkeydown=\{onModeKey\}/);
   // Close and the drag handle only where the OS gives none (barFor).
-  assert.match(bar, /\{#if shows\.close\}[\s\S]*<X class="size-5" aria-hidden="true" \/> Close/);
+  assert.match(bar, /\{#if shows\.close\}[\s\S]*aria-label="Close"[\s\S]*<X class="size-5" aria-hidden="true" \/>/);
+  // One slim row that never wraps.
+  assert.match(bar, /<header class="td-bar[^"]*\bflex-nowrap\b/);
   assert.match(bar, /onpointerdown=\{onDown\}/);
   assert.match(bar, /data-tauri-drag-region=\{shows\.drag \? '' : undefined\}/);
   assert.match(bar, /if \(!shows\.drag \|\|/);
@@ -243,12 +251,15 @@ test('resize edges: where each is, and the corners clear of the bar\'s Close', (
   assert.equal(edgeAt(W - 1, 300, W, H), 'East');
   assert.equal(edgeAt(400, 300, W, H), null);
   assert.equal(edgeAt(RESIZE_EDGE_PX, 300, W, H), null, 'just inside the left edge');
-  // The bar is px-2 py-1.5: Close ends 8 px from the right and starts 6 px from the top.
+  // The bar is px-2 py-0.5 (48 px in all): Close ends 8 px from the right, so the top-right
+  // corner never covers it; the top edge covers the controls' top 4 px only, and only for a
+  // mouse or pen at the very edge (the strips take no touch; ResizeEdges `armed`).
   assert.ok(RESIZE_CORNER_PX <= 8);
   assert.ok(RESIZE_EDGE_PX <= 6);
-  assert.equal(edgeAt(W - 9, 6, W, H), null, 'the top-right of Close is not an edge');
+  assert.equal(edgeAt(W - 9, 6, W, H), null, 'Close under the top edge is not an edge');
+  assert.equal(edgeAt(W - 9, 2, W, H), 'North', 'the top 6 px is the top edge, not the corner');
   const bar = readFileSync(new URL('../src/components/telemetry/display/DisplayBar.svelte', import.meta.url), 'utf8');
-  assert.match(bar, /<header class="td-bar[^"]*\bpx-2 py-1\.5\b/);
+  assert.match(bar, /<header class="td-bar[^"]*\bh-12\b[^"]*\bpx-2 py-0\.5\b/);
 });
 
 test('frame: a first-ever open stays windowed on the next open, an old display stays borderless', () => {
@@ -341,4 +352,33 @@ test('"Cockpit buttons": on unless turned off, one key for both PC windows, the 
   const follow = screen.indexOf('id="display-follow"');
   assert.ok(actions > 0 && buttons > actions && follow > buttons, 'beside "Actions page", before "Follow what I\'m doing"');
   assert.match(screen.slice(buttons, follow), /label="Cockpit buttons"[\s\S]*checked=\{buttonsOn\}[\s\S]*onchange=\{pickButtons\}/);
+});
+
+test('displayStartStep: the display opened alone starts its channel once; joins, Stop, replay and a device do not start', () => {
+  const base = { canStart: true, enabled: true, target: 'LIVE/LIVE', streaming: '', replay: false, started: '' };
+  // Opens with no stream: starts.
+  let s = displayStartStep(base);
+  assert.deepEqual(s, { started: 'LIVE/LIVE', start: true });
+  // The stream runs now; the next run of the rule (any change) does not start again.
+  assert.deepEqual(displayStartStep({ ...base, streaming: 'LIVE/LIVE', started: s.started }), { started: 'LIVE/LIVE', start: false });
+  // Stop pressed in either window: no stream, same channel: stays stopped.
+  s = displayStartStep({ ...base, started: s.started });
+  assert.equal(s.start, false);
+  // Opened while the main window streams: joins (joinStep), never restarts; a Stop later keeps it stopped.
+  s = displayStartStep({ ...base, streaming: 'LIVE/LIVE' });
+  assert.deepEqual(s, { started: 'LIVE/LIVE', start: false });
+  assert.equal(displayStartStep({ ...base, started: s.started }).start, false);
+  // A replay plays: no start (the replay is never interrupted); once it ends, a display opened during it starts.
+  s = displayStartStep({ ...base, replay: true });
+  assert.deepEqual(s, { started: '', start: false });
+  assert.equal(displayStartStep({ ...base, started: s.started }).start, true);
+  // A paired device (no Start) never starts; telemetry off or no channel offered: nothing.
+  assert.equal(displayStartStep({ ...base, canStart: false }).start, false);
+  assert.equal(displayStartStep({ ...base, enabled: false }).start, false);
+  assert.equal(displayStartStep({ ...base, target: '' }).start, false);
+  // A channel that turns up later (the game installed or started after the display opened) starts then.
+  s = displayStartStep({ ...base, target: '' });
+  assert.equal(displayStartStep({ ...base, started: s.started }).start, true);
+  // Another channel chosen while stopped: that one starts once.
+  assert.deepEqual(displayStartStep({ ...base, target: 'LIVE/PTU', started: 'LIVE/LIVE' }), { started: 'LIVE/PTU', start: true });
 });

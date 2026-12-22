@@ -334,6 +334,23 @@ export function joinStep(joined: string, streaming: StreamRef | null | undefined
   return { joined: key, join: { install: streaming.install, channel: streaming.channel } };
 }
 
+/**
+ * Whether the display window starts the stream itself (docs/plans/specs/telemetry-display-window.md,
+ * "Shared stream"): opened alone (the main window on another page, or hidden to the tray) it
+ * starts the chosen channel and holds it, as the Live screen does when it opens. Once per channel:
+ * `started` is the channel key it last started or found streaming ('' for none), so a Stop in
+ * either window (no stream, the same channel) never starts it again. Never on a paired device
+ * (`canStart` false), never while a replay plays (the replay's window owns it; a display opened
+ * during a replay starts once it ends), never with telemetry off or no channel offered. A
+ * stream already running is joined (`joinStep`), not restarted.
+ */
+export function displayStartStep(o: { canStart: boolean; enabled: boolean; target: string; streaming: string; replay: boolean; started: string }): { started: string; start: boolean } {
+  if (!o.canStart || !o.enabled || !o.target || o.replay) return { started: o.started, start: false };
+  if (o.streaming) return { started: o.streaming, start: false };
+  if (o.started === o.target) return { started: o.started, start: false };
+  return { started: o.target, start: true };
+}
+
 // ---- The monitor choice (Cockpit > Display window; docs/plans/specs/cockpit-group.md) ---------
 
 /** One monitor as `telemetry_display_monitors` lists it (physical px; contract/telemetry.ts `DisplayMonitor`). */

@@ -14,10 +14,12 @@
    *   the set. It scrolls sideways when full and never wraps: one row, two on an upright panel.
    * - Not ready: the reason as text (two words on a touch panel, whose Actions page says the rest;
    *   the main window's sentence, up to two lines), no button, and no polling: the store is held
-   *   only while buttons are drawn. No hotkey ever presses anything.
+   *   only while buttons are drawn. A replay playing and a stale link (no frame for 3 s while
+   *   connected) are reasons too, as on the cockpit. No hotkey ever presses anything.
    * - Its own status line (screen readers only) speaks each answer while no Actions page or tab
    *   with its own is on screen (`controls.statusLines`). Hidden on the Actions page (DisplayShell
    *   `belowOn`), which holds every button of the bar.
+   * - Not ready on a touch panel: one slim line (the reason), no Edit bar.
    * - "Edit bar" opens the editor sheet (QuickBarEditor.svelte). Each surface has its own bar
    *   (`surface`); a device keeps its own in its own storage.
    */
@@ -29,6 +31,7 @@
   import { padReadyText } from '@/lib/actionsPad';
   import { readyWord } from '@/lib/cockpit/press';
   import { barOf, setOf, type BarSurface } from '@/lib/cockpit/store';
+  import { FOOT_ICON } from '@/lib/cockpit/footIcons';
   import { controls } from '@/lib/stores/controls.svelte';
   import { quickBars } from '@/lib/stores/quickbar.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -61,10 +64,20 @@
   const ids = $derived(setOf(bar, setId));
   const visible = $derived(ids.filter((a) => controls.listed.has(a) || controls.pcOnly.includes(a)));
   const cells = $derived(cellsOf(visible));
-  /** Why nothing can be pressed: the short word on a touch panel (its Actions page says the rest:
-   *  the bar is hidden there), the Actions page's sentence on the main window. */
-  const why = $derived(touch ? readyWord(controls.ready, controls.kind) : padReadyText(controls.ready, controls.kind, 'main'));
+  /** Why nothing can be pressed: a replay plays (nothing goes to the game), else the readiness
+   *  (the short word on a touch panel, whose Actions page says the rest: the bar is hidden there;
+   *  the Actions page's sentence on the main window), else the link is up but no frame came for
+   *  3 s (the states shown would be old): the cockpit's own reasons, in its words. */
+  const why = $derived(
+    telemetry.replay
+      ? 'Replay: nothing is sent to the game'
+      : ((touch ? readyWord(controls.ready, controls.kind) : padReadyText(controls.ready, controls.kind, 'main')) ??
+          (telemetry.frameStale && !!telemetry.frame && telemetry.link.state === 'connected' ? 'Link stale: no new data from the game' : null)),
+  );
   const drawsButtons = $derived(!why && !controls.loadError && !!controls.list && cells.length > 0);
+  /** A touch panel that cannot press now: one short line with the reason (the cockpit and the
+   *  Actions page say the rest), no Edit bar, so the pages get the room back. */
+  const slim = $derived(touch && !!why);
 
   // Poll the control states while the bar draws at least one button (not while it shows a reason).
   $effect(() => {
@@ -117,7 +130,7 @@
 
 <div
   bind:this={el}
-  class={cn('qb @container/qb bg-background/95 flex min-w-0 items-center gap-2 border-t px-2 py-2', touch && 'qb-touch', klass)}
+  class={cn('qb @container/qb bg-background/95 flex min-w-0 items-center gap-2 border-t px-2', slim ? 'qb-slim py-1' : 'py-2', touch && 'qb-touch', klass)}
   role="toolbar"
   aria-label="Quick actions"
   aria-orientation="horizontal"
@@ -129,7 +142,7 @@
   onkeydowncapture={touched}
 >
   {#if why}
-    <p class="text-muted-foreground line-clamp-2 min-w-0 flex-1 text-[14px] leading-snug" role="status" title={why}>{why}</p>
+    <p class={cn('text-muted-foreground min-w-0 flex-1 leading-snug', slim ? 'truncate text-[13px]' : 'line-clamp-2 text-[14px]')} role="status" title={why}>{why}</p>
   {:else if controls.loadError}
     <p class="text-warning min-w-0 flex-1 truncate text-[14px]" role="status">The game's actions could not be read.</p>
   {:else if !controls.list}
@@ -140,7 +153,7 @@
     <span class="text-muted-foreground hidden shrink-0 text-[12px] @min-[640px]/qb:inline">Set: {CONTEXT_WORD[setId]}</span>
     <div class="qb-scroll min-w-0 flex-1">
       {#each cells as c (c.kind === 'one' ? c.action : `row:${c.group}`)}
-        <ActionButton cell={c} size="bar" class="qb-cell" />
+        <ActionButton cell={c} size="bar" class="qb-cell" icon={c.kind === 'one' ? (FOOT_ICON[c.action] ?? null) : null} />
       {/each}
     </div>
   {/if}
@@ -148,14 +161,16 @@
     <!-- The answer, spoken once: the bar's own status line while no Actions page or tab shows one. -->
     <p class="sr-only" role="status" aria-live="polite" data-qb-status>{controls.status?.text ?? ''}</p>
   {/if}
-  <button
-    bind:this={editBtn}
-    type="button"
-    class="bg-card focus-visible:ring-ring/60 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2"
-    onclick={() => (editOpen = true)}
-  >
-    <Pencil class="size-4" aria-hidden="true" /> <span class="qb-edit-text">Edit bar</span>
-  </button>
+  {#if !slim}
+    <button
+      bind:this={editBtn}
+      type="button"
+      class="bg-card focus-visible:ring-ring/60 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2"
+      onclick={() => (editOpen = true)}
+    >
+      <Pencil class="size-4" aria-hidden="true" /> <span class="qb-edit-text">Edit bar</span>
+    </button>
+  {/if}
 </div>
 
 <QuickBarEditor bind:open={editOpen} {surface} initialSet={setId} />

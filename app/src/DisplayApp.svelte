@@ -11,11 +11,15 @@
    *   telemetry); Rust switches the frame (`telemetry_display_mode`) and tells both windows.
    *
    * - Live data: the same events as the main window (no second reader). It takes the stream's
-   *   events from the start (`telemetry.follow`), so a replay the main window plays shows too;
-   *   it joins the stream the main window runs, and follows the channel it switches to
-   *   (`joinStep`). No channel picker: the bar's Start telemetry (the cockpit's Start) starts
-   *   the channel the main window would, its Stop telemetry stops the stream for both windows.
-   *   Its close lets go (Rust does it when the window is closed without JS running).
+   *   events from the start (`telemetry.follow`), so a replay the main window plays shows too.
+   *   It does not need the main window on Live telemetry: opened with no stream (the main window
+   *   on another page, or hidden to the tray) it starts the chosen channel itself and holds it
+   *   (DisplayShell's `join`, `displayStartStep`), once per channel, never during a replay or
+   *   with telemetry off; a stream already running is joined, and the channel the main window
+   *   switches to is followed (`joinStep`). No channel picker: the bar's Start telemetry (the
+   *   cockpit's Start) starts the channel the main window would, its Stop telemetry stops the
+   *   stream for both windows and it stays stopped. Its close lets go (Rust does it when the
+   *   window is closed without JS running).
    * - Quick bar (QuickBar.svelte) pinned under the pages: the actions for what you do now, with
    *   their states; the same gate and dialog as the Actions page (lib/stores/controls.svelte.ts).
    * - Actions (ActionsPad.svelte, `localPad`: the app's own commands and Rust gate, the same as

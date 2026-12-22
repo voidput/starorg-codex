@@ -349,3 +349,37 @@ test('capabilities: the display window may call only the commands it needs', () 
   for (const c of ['telemetry_actions', 'telemetry_trigger', 'telemetry_control_states', 'telemetry_start', 'telemetry_stop', 'telemetry_alerts_mute']) assert.ok(allowed.commands.includes(c), c);
   for (const c of ['lan_device_update', 'lan_pair_decide', 'telemetry_configure', 'set_uex_token', 'apply', 'save_settings']) assert.ok(!allowed.commands.includes(c), c);
 });
+
+test('padGroups: on foot the on-foot block leads, emotes fold, groups that cannot work now go last', async () => {
+  const { padGroups, FOOT_ACTIONS } = await import('../src/lib/actionsPad.ts');
+  const { fullActionList } = await import('../src/lib/contract/mock-actions.ts');
+  const list = fullActionList();
+  const g = padGroups(list, { onFoot: true, unavailable: () => false });
+  // On foot the ship and seat groups fold at the end, even with no state saying so.
+  for (const id of ['spaceship_mining', 'seat_general', 'spaceship_movement']) assert.equal(g.find((x) => x.id === id)!.kind, 'off', id);
+  assert.equal(g.find((x) => x.id === 'player_input_optical_tracking')!.kind, 'main');
+  // A group whose every action the game reports N/A folds too, in a ship as well.
+  assert.equal(padGroups(list, { onFoot: false, unavailable: (a) => a.startsWith('v_lights') }).find((x) => x.id === 'lights_controller')!.kind, 'off');
+  assert.equal(g[0]!.id, 'foot');
+  assert.deepEqual(g[0]!.actions, [...FOOT_ACTIONS]);
+  // Lights (no ship) is not first: it is folded at the end with the other ship groups.
+  const lights = g.find((x) => x.id === 'lights_controller')!;
+  assert.equal(lights.kind, 'off');
+  assert.ok(g.indexOf(lights) > g.findIndex((x) => x.id === 'player_emotes'));
+  assert.equal(g.find((x) => x.id === 'player_emotes')!.kind, 'big');
+  // Every action is still reachable, once.
+  const all = g.flatMap((x) => x.actions);
+  assert.equal(all.length, list.length);
+  assert.equal(new Set(all).size, list.length);
+  // In a ship: no on-foot block, the ship groups lead.
+  const s = padGroups(list, { onFoot: false, unavailable: () => false });
+  assert.notEqual(s[0]!.id, 'foot');
+  // ...and the on-foot actions are one "On foot" group after them (Inventory in it, not alone).
+  const foot = s.find((x) => x.id === 'foot')!;
+  assert.deepEqual(foot.actions, [...FOOT_ACTIONS]);
+  assert.equal(s.find((x) => x.id === 'player_choice'), undefined);
+  assert.equal(s.find((x) => x.id === 'player'), undefined);
+  assert.ok(s.indexOf(foot) > s.findIndex((x) => x.id === 'spaceship_power'));
+  assert.equal(new Set(s.flatMap((x) => x.actions)).size, list.length);
+  assert.equal(s.filter((x) => x.kind === 'off').length, 0);
+});

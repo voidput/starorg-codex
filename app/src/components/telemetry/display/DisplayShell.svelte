@@ -22,8 +22,11 @@
    * the Cockpit / Missions / Session pages, the "off" and "no channel" screens, and the touch
    * rules. The caller draws the bar (`bar` gets what it shows) and owns the window controls.
    *
-   * - `join`: follow the stream the main window runs and the channel it switches to (the
-   *   display window). A paired device never starts or joins anything.
+   * - `join`: the display window: follow the stream the main window runs and the channel it
+   *   switches to, and start the chosen channel itself when it opens with no stream (or a
+   *   channel turns up later), once per channel (`displayStartStep`): a Stop in either window
+   *   keeps it stopped, a replay is never interrupted. A paired device never starts or joins
+   *   anything.
    * - `canStart`: the cockpit's Start, shown while the stream does not read; false (a paired
    *   device) also leaves out the dialling notes and the passphrase field.
    * - `hero`: changes the cockpit's standby (the paired page: no button, no setup steps).
@@ -47,7 +50,7 @@
   import SessionPanel from '@/components/telemetry/SessionPanel.svelte';
   import ServerPanel from '@/components/telemetry/ServerPanel.svelte';
   import DisplayPages from '@/components/telemetry/display/DisplayPages.svelte';
-  import { DISPLAY_PAGES, joinStep, telemetryToggle, type DisplayPage } from '@/lib/display';
+  import { DISPLAY_PAGES, displayStartStep, joinStep, telemetryToggle, type DisplayPage } from '@/lib/display';
   import { placeText, type StatusHero } from '@/lib/telemetry';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
@@ -102,6 +105,27 @@
       const step = joinStep(joined, st?.streaming);
       joined = step.joined;
       if (step.join) void telemetry.start(step.join);
+    });
+  });
+
+  // Opened alone (the main window on another page, or in the tray): start the chosen channel
+  // and hold it, as the Live screen does when it opens. Primitives only, once per channel, so a
+  // Stop in either window never starts it again; never during a replay.
+  const enabledNow = $derived(!!st?.settings.enabled);
+  const replayNow = $derived(!!v.replay);
+  const targetNow = $derived(v.targetKey);
+  let started = '';
+  $effect(() => {
+    const o = { canStart: join && canStart, enabled: enabledNow, target: targetNow, replay: replayNow };
+    untrack(() => {
+      const step = displayStartStep({ ...o, streaming: streamKey, started });
+      started = step.started;
+      const t = v.target;
+      if (step.start && t) {
+        // Its own start is its join: the stream it answers with is not joined (restarted) again.
+        joined = step.started;
+        void telemetry.start({ install: t.install, channel: t.channel });
+      }
     });
   });
 
@@ -201,7 +225,8 @@
     min-height: 44px;
     min-width: 44px;
   }
-  .td-root :global(:is(.flex, .grid, .inline-flex):has(> :is(button, [role='tab'], a[href], summary))) {
+  /* (A gauge's overlay button covers its card, out of the flow: it spaces nothing.) */
+  .td-root :global(:is(.flex, .grid, .inline-flex):has(> :is(button:not(.cb-overlay), [role='tab'], a[href], summary))) {
     gap: max(8px, var(--td-gap, 8px));
   }
   /* A hint only in a tooltip (title) is shown as text here: there is no hover. */
@@ -223,6 +248,9 @@
     .td-with-bar :global(.ck-strip .ck-shipgrp),
     .td-with-bar :global(.ck-strip .ck-flight) {
       gap: 0.5rem;
+    }
+    .td-with-bar :global(.ck-strip .ck-readouts-btn .ck-lab) {
+      line-height: 13px;
     }
   }
   /* The gauges' small LOW tag, readable here. */

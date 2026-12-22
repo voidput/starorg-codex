@@ -85,6 +85,8 @@ test('default bars: at most 16, never dangerous, only ids of the map or its stat
   // Flight: NAV, SCM, the modes, gear, lights, doors, locks, shields, weapons, gimbals, flight ready.
   for (const a of ['v_master_mode_set_nav', 'v_master_mode_set_scm', 'v_toggle_landing_system', 'v_lights', 'v_flightready']) assert.ok(DEFAULT_SETS.flight!.includes(a), a);
   assert.equal(DEFAULT_SETS.foot![0], 'toggle_flashlight');
+  // On foot no ship button (it would read NO SHIP and make the bar scroll).
+  assert.ok(DEFAULT_SETS.foot!.every((a) => !a.startsWith('v_') || a === 'v_starmap'), DEFAULT_SETS.foot!.join(','));
 });
 
 test('the cockpit document: checked and rebuilt, newer never written over', () => {
