@@ -85,8 +85,9 @@ pub struct OverlayStatus {
     /// Listening, but no game channel to stream for the overlay: no offered channel has the
     /// telemetry line in `USER.cfg` and none streams now. Pages draw nothing until a channel
     /// is set up under Settings -> Live telemetry, or the Live telemetry page has streamed one
-    /// (that stream goes on for the overlay after the page closes). No stream is started for
-    /// a channel that was never set up.
+    /// while a page was connected (that stream goes on for the overlay after the Live page
+    /// closes, as long as a page stays connected; with none, it stops with the Live page). No
+    /// stream is started for a channel that was never set up.
     pub no_channel: bool,
     /// Pages connected now, in all. Live telemetry's stream runs for the overlay only while
     /// this is above 0 (and for 10 s after the last page left); listening with none: the card

@@ -1866,9 +1866,11 @@ game.
   apart. With **Other players' names** off, contracts made by other players read "Player
   contract" and their objective is not shown.
 - **Listening on 127.0.0.1:8768, no game channel**: no game channel is set up for Live telemetry
-  yet, so the overlay has nothing to show. Set one up under Settings → Live telemetry, or open
-  the Live telemetry page once: the stream it starts goes on for the overlay after you leave the
-  page. The app never starts a stream for a channel you have not set up.
+  yet, so the overlay has nothing to show. Set one up under Settings → Live telemetry. Or open
+  an overlay in an OBS Browser Source first, then the Live telemetry page: the stream it starts
+  goes on for the overlay after you leave the page, as long as an OBS source has an overlay
+  open (opened in the other order, the stream stops with the page). The app never starts a
+  stream for a channel you have not set up.
 - **Blank source**: the app is not running, the overlay is off, or Live telemetry is off. While
   the app runs, a source that was showing goes blank and picks up again by itself when the
   overlay comes back. If OBS loaded the source before the app was running, OBS may show its own

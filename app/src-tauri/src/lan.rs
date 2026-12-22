@@ -1381,10 +1381,11 @@ impl LanHost {
     }
 
     /// LAN view wants the live stream: it listens and a paired device has its event stream
-    /// open. The backend then streams with the Live telemetry page closed, as for the
-    /// telemetry bridge (`TelemetryBackend::telemetry_bridge_sync`).
+    /// open, or the last one closed less than the grace ago ([`crate::stream_hold`]). The
+    /// backend then streams with the Live telemetry page closed, as for the telemetry bridge
+    /// (`TelemetryBackend::telemetry_bridge_sync`).
     pub fn wants_stream(&self) -> bool {
-        self.addr().is_some() && self.open_streams() > 0
+        self.addr().is_some() && self.core.hold.held()
     }
 
     /// Why the live stream LAN view wants does not run, for the paired page (`None`: it runs,

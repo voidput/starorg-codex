@@ -3,7 +3,7 @@
  * reads and writes it (the only writer of `starorg.cockpit.doc`), followed across the app's
  * windows through the `storage` event. A paired device has its own storage, so its own bar.
  */
-import { loadDoc, saveDoc, watchDoc, withSet, type BarSurface, type CockpitDoc } from '@/lib/cockpit/store';
+import { loadDoc, saveDoc, watchDoc, withSetStored, type BarSurface, type CockpitDoc } from '@/lib/cockpit/store';
 import type { BarSetId } from '@/lib/cockpit/controlSets';
 
 function storage(): Storage | null {
@@ -28,9 +28,9 @@ class QuickBars {
     });
   }
 
-  /** Replace a set's list, or reset it to the built-in one (`null`). */
+  /** Replace a set's list, or reset it to the built-in one (`null`), over the stored document. */
   setList(surface: BarSurface, set: BarSetId, list: readonly string[] | null) {
-    const next = withSet(this.doc, surface, set, list);
+    const next = withSetStored(storage(), this.doc, surface, set, list);
     this.doc = next;
     this.unsaved = this.newer || !saveDoc(storage(), next);
   }

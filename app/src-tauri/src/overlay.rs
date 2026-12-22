@@ -589,9 +589,13 @@ struct Live {
 impl Drop for Live {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        lock(&self.core.clients).clear();
-        self.core.pages_now(0);
+        // The server first: once it stopped, no request can add a page, so the cleared list
+        // and the count of 0 stay true (both set under the clients lock, as everywhere).
         self.server.stop();
+        let mut clients = lock(&self.core.clients);
+        clients.clear();
+        self.core.pages_now(0);
+        drop(clients);
         if let Some(p) = self.pump.take() {
             let _ = p.join();
         }
@@ -716,10 +720,17 @@ impl OverlayHost {
         self.core.hold.set_grace(d);
     }
 
+    /// Tests: the pages the hold counts (a closed stream leaves it at the pump's next tick).
+    #[cfg(test)]
+    pub fn held_pages(&self) -> usize {
+        self.core.hold.count()
+    }
+
     /// The overlay holds the live stream: listening, with at least one page's event stream
-    /// open. Never in a build without the stream overlay (it never listens).
+    /// open or the last one closed less than the grace ago ([`crate::stream_hold`]). Never in
+    /// a build without the stream overlay (it never listens).
     pub fn wants_stream(&self) -> bool {
-        self.port().is_some() && self.core.hold.count() > 0
+        self.port().is_some() && self.core.hold.held()
     }
 
     /// The saved views (`[overlay.views]`); open pages get a `config` event when they changed.

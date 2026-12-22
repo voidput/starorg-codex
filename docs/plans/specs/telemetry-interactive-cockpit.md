@@ -505,8 +505,10 @@ Each ships alone, with `npm run check`, `npm test`, the Rust gates, and renders
    *Built in stage 1:* `ActionButton`, the controls store, `press.ts`, `controlSets.ts`, the quick
    bar on the three surfaces (hidden on the Actions page, which holds its buttons) and the list
    editor (Move up / Move down / Remove with focus kept, Add, Copy from default and Reset with
-   Undo). *Left for later:* the bar's "More" button (2.2), the Mute button at the bar's end, and
-   reordering by drag (the list editor's buttons do it without drag).
+   Undo). *Left for later:* the bar's "More" button (2.2), the Mute button at the bar's end,
+   reordering by drag (the list editor's buttons do it without drag), and the first refactor of
+   section 9: `Cockpit.svelte` split into `cockpit/StatusBlock`, `FlightReadouts`, `ShipBars`,
+   `SystemChips`, `PilotVitals` over `lib/cockpit/model.ts` (it goes with stage 2's panels).
 2. **Panels and default layouts.** Registry, `LayoutHost` (static), Flight deck and Classic
    built-ins, tabs and Auto, status strip, chip and readout sheets, dots, pages with contexts.
    Tests: `panelauto.test.ts`, registry against both allowlists, defaults equal today's pages for

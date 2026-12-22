@@ -316,7 +316,7 @@ fn free_port() -> u16 {
 }
 
 /// How long the overlay keeps the stream after its last page left, in these tests.
-const GRACE: std::time::Duration = std::time::Duration::from_millis(600);
+const GRACE: std::time::Duration = std::time::Duration::from_millis(1500);
 
 fn until(what: &str, mut f: impl FnMut() -> bool) {
     let t0 = std::time::Instant::now();
@@ -448,6 +448,8 @@ fn the_overlay_keeps_a_channel_without_the_telemetry_line_the_page_streamed() {
     let host = b.telemetry_host().clone();
     let _obs = open_page(&b, "ship-bar");
     until("the page is counted", || b.overlay_host().wants_stream());
+    // The sync the page's hold runs, here and now: what it does is done before looking.
+    b.telemetry_bridge_sync().unwrap();
     assert!(
         host.target().is_none(),
         "never a channel that is not set up"
@@ -499,20 +501,53 @@ fn the_overlay_holds_the_stream_only_while_a_page_is_connected() {
 
     // OBS reloads the source: the page goes and comes back within the grace.
     drop(page);
-    until("the page left", || !b.overlay_host().wants_stream());
+    until("the page left", || b.overlay_host().held_pages() == 0);
     let page = open_page(&b, "ship-card");
-    until("the page is back", || b.overlay_host().wants_stream());
+    until("the page is back", || b.overlay_host().held_pages() == 1);
     std::thread::sleep(GRACE + std::time::Duration::from_millis(300));
+    assert!(
+        b.overlay_host().wants_stream(),
+        "the first release was dropped"
+    );
     assert_eq!(host.target(), Some(ptu()), "kept through the reconnect");
     assert_eq!(host.session(), session, "not stopped and started again");
 
     // The last page leaves for good: kept for the grace, then stopped.
     drop(page);
-    until("the page left", || !b.overlay_host().wants_stream());
+    until("the page left", || b.overlay_host().held_pages() == 0);
+    assert!(b.overlay_host().wants_stream(), "held during the grace");
     assert_eq!(host.target(), Some(ptu()), "kept during the grace");
     until("stopped after the grace", || host.target().is_none());
+    assert!(!b.overlay_host().wants_stream());
     assert!(host.background().is_none());
     assert!(b.overlay_host().port().is_some(), "still listening");
+}
+
+/// Any other sync during the grace (the Live page closing, a settings save) keeps the stream:
+/// the overlay still holds it, so an OBS source that reloads then keeps the same session.
+#[test]
+fn a_sync_during_the_grace_keeps_the_overlay_s_stream() {
+    use super::telemetry::*;
+    let b = streaming_overlay(true);
+    let host = b.telemetry_host().clone();
+    let page = open_page(&b, "ship-bar");
+    until("started for the page", || host.target() == Some(ptu()));
+    let holds = ScreenHolds::default();
+    start_for(&*b, &holds, "main", ptu(), page_sink()).unwrap();
+    let session = host.session();
+
+    drop(page);
+    until("the page left", || b.overlay_host().held_pages() == 0);
+    // Inside the grace: the Live page closes and a settings save syncs again.
+    release_for(&*b, &holds, "main").unwrap();
+    b.telemetry_bridge_sync().unwrap();
+    assert_eq!(host.target(), Some(ptu()), "kept: the grace still runs");
+    assert_eq!(host.session(), session);
+    let _page = open_page(&b, "ship-bar");
+    until("the page is back", || b.overlay_host().held_pages() == 1);
+    std::thread::sleep(GRACE + std::time::Duration::from_millis(300));
+    assert_eq!(host.target(), Some(ptu()));
+    assert_eq!(host.session(), session, "the same stream, never stopped");
 }
 
 #[test]

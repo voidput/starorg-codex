@@ -2239,30 +2239,53 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
     use crate::contract::telemetry::TelemetryBackend;
     let lan = lan_with_live_telemetry_on(MockBackend::default().with_overlay_available(true));
     let host = lan.b.telemetry_host().clone();
-    let overlay_port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let overlay = |enabled: bool| {
+    // The overlay on, on a port it really listens on: a free port picked here can be taken by
+    // another test's server before the overlay binds it (then that server answers the page),
+    // so a refused port is swapped for another one.
+    let overlay_on = || -> u16 {
+        for _ in 0..10 {
+            let port = std::net::TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .port();
+            let st = lan
+                .b
+                .overlay_configure(OverlayConfigureRequest {
+                    enabled: true,
+                    port,
+                })
+                .unwrap();
+            if st.state == crate::contract::overlay::OverlayState::Listening {
+                return port;
+            }
+        }
+        panic!("the overlay found no free port");
+    };
+    let overlay_off = |port: u16| {
         lan.b
             .overlay_configure(OverlayConfigureRequest {
-                enabled,
-                port: overlay_port,
+                enabled: false,
+                port,
             })
             .unwrap();
     };
     // An OBS page of the overlay: its event stream open.
-    let obs_page = || {
-        let mut s = TcpStream::connect(("127.0.0.1", overlay_port)).unwrap();
+    let obs_page = |port: u16| {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         write!(
             s,
-            "GET /o/ship-bar/events HTTP/1.1\r\nHost: 127.0.0.1:{overlay_port}\r\n\r\n"
+            "GET /o/ship-bar/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n"
         )
         .unwrap();
         let mut buf = [0u8; 256];
-        assert!(s.read(&mut buf).unwrap() > 0);
+        let k = s.read(&mut buf).unwrap();
+        let head = String::from_utf8_lossy(&buf[..k]).into_owned();
+        assert!(
+            head.starts_with("HTTP/1.1 200"),
+            "the overlay's stream: {head}"
+        );
         until("the page is counted", || lan.b.telemetry_overlay_wants());
         s
     };
@@ -2272,13 +2295,13 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
     let session = host.session();
 
     // (1) The overlay on with a page, then off, while the device holds: the stream stays.
-    overlay(true);
+    let port = overlay_on();
     assert!(
         !lan.b.telemetry_overlay_wants(),
         "the switch alone wants nothing"
     );
-    let page = obs_page();
-    overlay(false);
+    let page = obs_page(port);
+    overlay_off(port);
     drop(page);
     assert!(!lan.b.telemetry_overlay_wants());
     assert_eq!(host.target(), Some(ptu()), "kept for the device");
@@ -2296,8 +2319,8 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
 
     // (2) The overlay on again with a page, the last device leaves (past the grace): kept for
     // the overlay's page, and still no bridge port.
-    overlay(true);
-    let _page = obs_page();
+    let port = overlay_on();
+    let _page = obs_page(port);
     drop(c);
     until("the device's stream is gone", || {
         lan.host().open_streams() == 0
@@ -2309,7 +2332,7 @@ fn a_device_and_the_overlay_hold_the_stream_together_until_neither_wants_it() {
     assert!(host.bridge().status().port.is_none(), "the bridge is off");
 
     // (4) The overlay off too: nothing wants it, the stream stops.
-    overlay(false);
+    overlay_off(port);
     assert!(host.target().is_none(), "stopped once nothing wants it");
     assert!(host.background().is_none());
 }

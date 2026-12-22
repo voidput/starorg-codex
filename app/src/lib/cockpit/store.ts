@@ -170,6 +170,26 @@ export function saveDoc(storage: Store | null | undefined, doc: CockpitDoc): boo
   }
 }
 
+/**
+ * One set's edit over the document as stored now, not this window's copy of it: the windows share
+ * one document and each edits its own bar, so a missed `storage` event must not let this window
+ * write back a stale copy of another window's bar. `mine` is the base only when storage has no
+ * document, cannot be read, or holds a newer version's (then nothing is saved anyway).
+ */
+export function withSetStored(storage: Store | null | undefined, mine: CockpitDoc, surface: BarSurface, set: BarSetId, list: readonly string[] | null): CockpitDoc {
+  let base = mine;
+  try {
+    const text = storage?.getItem(COCKPIT_DOC_KEY);
+    if (text) {
+      const r = parseDoc(text);
+      if (!r.newer) base = r.doc;
+    }
+  } catch {
+    // Unreadable: this window's copy.
+  }
+  return withSet(base, surface, set, list);
+}
+
 /** Follow the document another window writes. Returns the stop function. */
 export function watchDoc(cb: (r: { doc: CockpitDoc; newer: boolean }) => void): () => void {
   if (typeof window === 'undefined') return () => {};

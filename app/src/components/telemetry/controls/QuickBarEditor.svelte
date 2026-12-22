@@ -13,7 +13,7 @@
    * one at the ends); after Remove it goes to the next row's Remove, else the previous row's,
    * else the search. One status line (always there) says what changed.
    */
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import X from '@lucide/svelte/icons/x';
@@ -35,9 +35,12 @@
   /** The list before a Copy or Reset, for Undo; null when there is nothing to undo. */
   let undo = $state<{ set: BarSetId; list: string[] | null; what: string } | null>(null);
   let sheetEl = $state<HTMLElement | null>(null);
+  // Only on opening: the bar's shown set follows the game context, but the set being edited
+  // never changes under a finger (initialSet is read untracked, so a context change does not
+  // run this again and switch the set, clear the search or drop Undo).
   $effect(() => {
     if (open) {
-      set = initialSet;
+      set = untrack(() => initialSet);
       query = '';
       said = '';
       undo = null;

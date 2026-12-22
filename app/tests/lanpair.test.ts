@@ -213,7 +213,7 @@ test('a paired device line: online or last seen, and when and how it paired', ()
   assert.equal(agoText(now - 3 * 3_600_000, now), '3 h ago');
   assert.equal(agoText(now - 86_400_000, now), '1 day ago');
   assert.equal(agoText(Date.UTC(2023, 10, 14, 12), Date.UTC(2026, 11, 21)), 'on 14 Nov 2023');
-  assert.equal(deviceLine({ connected: true, last_seen_ms: now, added_ms: now - 2 * 86_400_000, paired_by: 'qr' }, now), 'Online now · paired 2 days ago by QR code');
+  assert.equal(deviceLine({ connected: true, last_seen_ms: now, added_ms: now - 2 * 86_400_000, paired_by: 'qr' }, now), 'Paired 2 days ago by QR code', 'online is said once, by the badge beside the name');
   assert.equal(deviceLine({ connected: false, last_seen_ms: null, added_ms: now, paired_by: 'code' }, now), 'Paired just now by code', 'never connected is said once, beside the name');
   assert.equal(deviceLine({ connected: false, last_seen_ms: now - 120_000, added_ms: now, paired_by: 'qr' }, now), 'Last seen 2 min ago · paired just now by QR code');
 });

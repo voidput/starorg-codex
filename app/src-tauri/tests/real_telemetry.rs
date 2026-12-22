@@ -1457,6 +1457,8 @@ fn the_overlay_keeps_the_pages_stream_when_the_screen_lets_go() {
         );
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    // The sync the page's hold runs, here and now: what it does is done before looking.
+    f.backend.telemetry_bridge_sync().unwrap();
     assert!(
         host.target().is_none(),
         "still none for a channel not set up"

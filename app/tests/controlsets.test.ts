@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BAR_IDLE_MS, BAR_MAX, BAR_SETS, DEFAULT_SETS, SET_ACTIONS, SET_GROUPS, SET_WORD_OF, cellsOf, controlContext, setSwitchWait, setsOf, unknownCategories } from '../src/lib/cockpit/controlSets.ts';
-import { COCKPIT_DOC_KEY, addAction, barOf, emptyDoc, hasOwnSet, loadDoc, moveDown, moveUp, parseDoc, removeAt, saveDoc, setOf, validActionId, withSet } from '../src/lib/cockpit/store.ts';
+import { COCKPIT_DOC_KEY, addAction, barOf, emptyDoc, hasOwnSet, loadDoc, moveDown, moveUp, parseDoc, removeAt, saveDoc, setOf, validActionId, withSet, withSetStored } from '../src/lib/cockpit/store.ts';
 import type { TelemetryContext } from '../src/lib/contract/telemetry.ts';
 
 interface MapFile {
@@ -139,6 +139,31 @@ test('bars per surface: built-ins until edited, edits saved, reset back to the b
   doc = withSet(doc, 'main', 'default', null);
   assert.equal(hasOwnSet(barOf(doc, 'main'), 'default'), false);
   assert.equal(doc.rev, 2);
+});
+
+test('two windows edit their own bars over one storage: no event needed, both edits survive', () => {
+  const store = new Map<string, string>();
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  // Both windows loaded the same document; neither hears of the other's save.
+  let main = loadDoc(storage).doc;
+  let display = loadDoc(storage).doc;
+  main = withSetStored(storage, main, 'main', 'default', ['v_lights']);
+  assert.ok(saveDoc(storage, main));
+  display = withSetStored(storage, display, 'display', 'default', ['v_flightready']);
+  assert.ok(saveDoc(storage, display));
+  const doc = loadDoc(storage).doc;
+  assert.deepEqual(setOf(barOf(doc, 'main'), 'default'), ['v_lights'], "the main window's edit is kept");
+  assert.deepEqual(setOf(barOf(doc, 'display'), 'default'), ['v_flightready']);
+  assert.equal(doc.rev, 2);
+  // Storage with nothing readable: this window's copy is the base.
+  const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => {} };
+  assert.deepEqual(setOf(barOf(withSetStored(blocked, doc, 'main', 'foot', ['v_lights']), 'main'), 'default'), ['v_lights']);
+});
+
+test('the bar editor takes the shown set only when it opens, never while open', () => {
+  const ed = readFileSync(new URL('../src/components/telemetry/controls/QuickBarEditor.svelte', import.meta.url), 'utf8');
+  assert.match(ed, /set = untrack\(\(\) => initialSet\);/, 'a context change does not switch the set being edited');
+  assert.doesNotMatch(ed, /set = initialSet;/);
 });
 
 test('editing a set: move up, move down, remove, add (no duplicate, at most 16, game ids only)', () => {

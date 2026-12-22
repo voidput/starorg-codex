@@ -77,13 +77,13 @@ Live telemetry: the displayinfo line and this PC's fps — [[specs/telemetry-dis
 
 - [ ] Owner: confirm in game that `game.debug` arrives with the displayinfo line on (fps, frame and GPU time, shard; UNVERIFIED) and answer the spec's owner questions (fixed passphrase from the app)
 
-LAN view actions and the paired-device list (owner ask 2026-12-21; built locally on `feat/lan-actions`, uncommitted, behind the `lan` feature) — [[specs/telemetry-lan-view]] ([plain](../specs/telemetry-lan-view.md))
+LAN view actions and the paired-device list (owner ask 2026-12-21; committed on `local/all` in 888c364, not pushed, behind the `lan` feature) — [[specs/telemetry-lan-view]] ([plain](../specs/telemetry-lan-view.md))
 
 - [ ] Owner: review stage 5 (per-device "Allow actions", Actions tab on the device, "This device", alert banners), then try it from a real phone against the game
 
-Interactive cockpit, stage 1: stateful buttons and the quick bar (built locally on `feat/lan-actions`, uncommitted) — [[specs/telemetry-interactive-cockpit]] ([plain](../specs/telemetry-interactive-cockpit.md))
+Interactive cockpit, stage 1: stateful buttons and the quick bar (committed on `local/all` in 888c364, not pushed) — [[specs/telemetry-interactive-cockpit]] ([plain](../specs/telemetry-interactive-cockpit.md))
 
-- [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering (spec section 10); stages 2–6 (panels, layouts, windows, sharing) not started
+- [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering, the `Cockpit.svelte` split over `lib/cockpit/model.ts` (spec sections 9 and 10); stages 2–6 (panels, layouts, windows, sharing) not started
 
 Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
 
