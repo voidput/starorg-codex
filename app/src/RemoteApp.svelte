@@ -332,7 +332,11 @@
 </div>
 
 <style>
+  /* The whole visible height (dvh: a phone's browser bars come and go) and the notch's insets. */
   .remote-root {
+    height: 100dvh;
     padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 </style>

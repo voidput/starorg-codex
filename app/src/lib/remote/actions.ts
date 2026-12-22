@@ -105,6 +105,11 @@ export function demoActionsApi(name: string, state: ActionsReady, list: RemoteAc
   return {
     me: async () => ({ name, actions: state }),
     list: async () => (state === 'ready' ? list : null),
-    press: async (action) => (state === 'ready' ? { kind: 'answer', answer: { action, outcome: { status: 'OK', message: '' }, refused: null, error: null } } : { kind: 'off', reason: state }),
+    press: async (action) => {
+      // Renders count what a device sent (`window.__remoteSent`): one tap, one press.
+      const w = globalThis as { __remoteSent?: string[] };
+      (w.__remoteSent ??= []).push(action);
+      return state === 'ready' ? { kind: 'answer', answer: { action, outcome: { status: 'OK', message: '' }, refused: null, error: null } } : { kind: 'off', reason: state };
+    },
   };
 }

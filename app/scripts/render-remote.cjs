@@ -28,9 +28,15 @@ const filter = process.argv[2] || '';
 const wanted = (tag) => !filter || tag.includes(filter);
 fs.mkdirSync(OUT, { recursive: true });
 
+// Laid out by the space it has (container queries), not by device: a small and a common phone
+// upright and lying down, small tablets both ways, a large tablet both ways.
 const SIZES = [
   { id: 'phone-390x844', w: 390, h: 844, dpr: 3, mobile: true },
+  { id: 'phone-360x740', w: 360, h: 740, dpr: 3, mobile: true },
+  { id: 'phone-740x360', w: 740, h: 360, dpr: 3, mobile: true },
   { id: 'phone-844x390', w: 844, h: 390, dpr: 3, mobile: true },
+  { id: 'tablet-768x1024', w: 768, h: 1024, dpr: 2, mobile: true },
+  { id: 'tablet-1024x768', w: 1024, h: 768, dpr: 2, mobile: true },
   { id: 'tablet-820x1180', w: 820, h: 1180, dpr: 2, mobile: true },
   { id: 'tablet-1180x820', w: 1180, h: 820, dpr: 2, mobile: true },
 ];
@@ -62,9 +68,13 @@ const STATES = [
   { id: 'cockpit-buttons', q: '&telemetry=triggers&actions=ready', cockpit: 'on' },
   { id: 'cockpit-buttons-device-off', q: '&telemetry=triggers', cockpit: 'off' },
   { id: 'cockpit-buttons-stale', q: '&telemetry=triggers&actions=ready&link=lost', cockpit: 'stale' },
+  // On foot: the on-foot controls on the Cockpit page and leading the Actions page.
+  { id: 'foot', q: '&telemetry=triggers&actions=ready&context=foot&list=full', cockpit: 'foot' },
+  { id: 'actions-foot', q: '&telemetry=triggers&actions=ready&context=foot&list=full&view=actions', actions: 'ready', foot: true },
 ];
 
 const failures = [];
+const innerWidthOf = (size) => size.w;
 const fail = (tag, msg) => {
   failures.push(`${tag}: ${msg}`);
   console.log(`FAIL ${tag}: ${msg}`);
@@ -112,6 +122,28 @@ const measureTargets = () => {
     }
   }
   return { count: rects.length, small, close };
+};
+
+/** Controls whose words are cut: text with an ellipsis that does not fit, or a span past the control's edge. */
+const clippedWords = () => {
+  const out = [];
+  const root = document.querySelector('.remote-root');
+  for (const b of root.querySelectorAll('button, [role="tab"]')) {
+    if (b.closest('[inert]')) continue;
+    const r = b.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    for (const sp of [b, ...b.querySelectorAll('span')]) {
+      if (sp.classList.contains('sr-only') || sp.closest('.sr-only') || !sp.textContent.trim()) continue;
+      const cs = getComputedStyle(sp);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      if (cs.textOverflow === 'ellipsis' && sp.scrollWidth > sp.clientWidth + 1) out.push(`"${sp.textContent.trim().slice(0, 30)}" (ellipsis)`);
+      else if (sp !== b && !sp.children.length) {
+        const q = sp.getBoundingClientRect();
+        if (q.width && (q.right > r.right + 1 || q.left < r.left - 1)) out.push(`"${sp.textContent.trim().slice(0, 30)}" past its edge`);
+      }
+    }
+  }
+  return [...new Set(out)];
 };
 
 /** The smallest visible text, in CSS px, and where. */
@@ -220,6 +252,33 @@ const subContrast = (arg) => {
         if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
         const txt = await page.evaluate(smallestText);
         if (txt.min < 11.45) fail(tag, `text ${txt.min}px ("${txt.where}")`);
+        // Nothing runs past the right edge inside the page either (a scrolling panel hides that
+        // from the document's width); only the sideways scrollers (quick bar, tabs) may.
+        const wide = await page.evaluate(() => {
+          const out = [];
+          for (const el of document.querySelectorAll('.remote-root *')) {
+            if (el.closest('[role="toolbar"], .rb-tabs, .sr-only, [inert]')) continue;
+            const r = el.getBoundingClientRect();
+            // Clipped on purpose by a box inside the window (a line that shortens with "…").
+            let clipped = false;
+            for (let a = el.parentElement; a && !clipped; a = a.parentElement) clipped = ['hidden', 'clip'].includes(getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= innerWidth + 1 && a !== document.documentElement && a !== document.body;
+            if (!clipped && r.width && r.height && r.right > innerWidth + 1 && r.left < innerWidth) out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} to ${Math.round(r.right)}`);
+          }
+          return out;
+        });
+        if (wide.length) fail(tag, `past the right edge (${innerWidthOf(size)}px): ${wide.slice(0, 4).join('; ')}`);
+        // No word cut off inside a control (an ellipsis, or text past the control's edge).
+        const cut = await page.evaluate(clippedWords);
+        if (cut.length) fail(tag, `words cut off: ${cut.slice(0, 6).join('; ')}`);
+        // The bar and the quick bar leave the page room: one bar row (48 px) lying down, two upright
+        // at most, and together never more than 40% of the height.
+        const chrome = await page.evaluate(() => {
+          const h = (sel) => document.querySelector(sel)?.getBoundingClientRect().height ?? 0;
+          return { bar: h('.rb'), quick: h('[role="toolbar"][data-quickbar="phone"]') };
+        });
+        if (size.w > size.h && chrome.bar > 48.5) fail(tag, `the bar is ${chrome.bar.toFixed(1)}px tall lying down (one row is 48 at most)`);
+        if (chrome.bar > 100.5) fail(tag, `the bar is ${chrome.bar.toFixed(1)}px tall (two rows, 8 px apart, are 100 at most)`);
+        if (chrome.bar + chrome.quick > size.h * 0.4) fail(tag, `the bar and the quick bar take ${Math.round(chrome.bar + chrome.quick)} of ${size.h}px`);
         if (!s.pairing) {
           const html = await page.content();
           if (/Fullscreen|Close<|Drag here/.test(html)) fail(tag, 'window controls on the paired page');
@@ -235,6 +294,10 @@ const subContrast = (arg) => {
         }
         if (s.id === 'removed' && !/Removed on the PC/.test(await page.content())) fail(tag, 'no "Removed on the PC" screen');
         if (s.text && !s.text.test(await page.content())) fail(tag, `missing ${s.text}`);
+        if (s.foot) {
+          const first = await page.evaluate(() => document.querySelector('#td-panel-actions .ap-flow > *')?.getAttribute('aria-label') ?? '');
+          if (first !== 'On foot') fail(tag, `on foot the Actions page starts with "${first}"`);
+        }
         if (s.actions) {
           const tab = await page.locator('#td-tab-actions').count();
           const buttons = await page.locator('#td-panel-actions section[aria-label] button').count();
@@ -278,6 +341,24 @@ const subContrast = (arg) => {
             const sc = await page.evaluate(subContrast, '.ck-strip');
             if (sc.min < 4.5) fail(tag, `a cockpit button's reason at ${sc.min.toFixed(2)}:1 ("${sc.where}")`);
             if (sc.minPx < 12) fail(tag, `a cockpit button's reason at ${sc.minPx}px`);
+          }
+          if (s.cockpit === 'foot') {
+            // The on-foot lenses: at least 2 per row, all one size, tap only (no hold sent).
+            const lens = await page.evaluate(() => {
+              const bs = [...document.querySelectorAll('.foot-pad [data-action]')].map((b) => b.getBoundingClientRect());
+              return { n: bs.length, cols: new Set(bs.map((r) => Math.round(r.top))).size ? bs.filter((r) => Math.round(r.top) === Math.round(bs[0]?.top)).length : 0, w: new Set(bs.map((r) => Math.round(r.width))).size, h: new Set(bs.map((r) => Math.round(r.height))).size };
+            });
+            if (lens.n !== 6) fail(tag, `${lens.n} on-foot controls, not 6`);
+            if (lens.cols < 2) fail(tag, `the on-foot controls are ${lens.cols} per row`);
+            if (lens.w > 1 || lens.h > 1) fail(tag, 'the on-foot controls are not one size');
+            // A tap on Flashlight sends once, with no hold.
+            await page.evaluate(() => (window.__remoteSent = []));
+            const fl = page.locator('.foot-pad [data-action="toggle_flashlight"]').first();
+            await fl.scrollIntoViewIfNeeded();
+            await fl.tap();
+            await page.waitForTimeout(500);
+            const sent = await page.evaluate(() => window.__remoteSent ?? null);
+            if (sent !== null && sent.length !== 1) fail(tag, `a tap on Flashlight sent ${sent.length} presses`);
           }
           if (s.cockpit === 'stale') {
             // The PC is gone: nothing presses, and the muted lenses still read at 4.5:1.
