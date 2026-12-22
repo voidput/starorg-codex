@@ -47,7 +47,7 @@ test('settings line: off, never, up to date, available, not visible', () => {
 
 test('the hint names the host and what is sent', () => {
   const h = requestHint('voidput/starorg-codex');
-  assert.match(h, /api\.github\.com/);
+  assert.match(h, /one request to api\.github\.com for the releases of voidput\/starorg-codex\./);
   assert.match(h, /StarOrg-Codex\/<version>/);
   assert.match(h, /no account, token or install id/);
 });
