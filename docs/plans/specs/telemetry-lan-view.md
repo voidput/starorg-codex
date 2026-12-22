@@ -276,6 +276,17 @@ lib/actionsPad.ts), `LanDeviceList.svelte`.
   times; a tap closes one; sound only after "Sound on this device", which is under "This
   device" at any time and with the banners; an own sound file plays its severity's tone
   instead).
+- **Layout by room, not device.** Container queries, never a user-agent guess (`RemoteBar`
+  `@container/rbar`, the cockpit's `@container/tele`, the Actions page's `@container/pad`): one
+  slim bar row from 40rem (phone lying down, tablets), on a narrower bar the tabs take a row of
+  their own and scroll sideways (`touch-action: pan-x`); lenses `auto-fill` at least 5.25rem
+  (never fewer than two), the on-foot block and the Actions page one grid of equal buttons; the
+  quick bar one sideways row. `100dvh`, `env(safe-area-inset-*)` on every side. Tap only (no
+  hold sent, dangerous ones "On the PC only"); tap buttons keep `touch-action: manipulation`, so
+  a drag over one scrolls. `render-remote.cjs` checks 390x844, 360x740, 740x360, 844x390,
+  768x1024, 1024x768 (and 820x1180, 1180x820), dark and light, in a ship, on foot, stale: no
+  overflow (document or inside the page), 44x44 targets 8 px apart, no word cut off, one bar
+  row lying down, bar and quick bar at most 40% of the height.
 
 ## Served and not served
 

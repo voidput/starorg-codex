@@ -53,7 +53,10 @@ presses anything.
 - Resolution order: no frame for over 3 s reads `NO DATA`; no vehicle `NO SHIP`; a mode game data
   says the ship lacks `NO MINING` (and the like); a field the frame does not carry `N/A` (neutral,
   never a warning); else the state.
-- `?` after the state marks a group not yet seen changing in game; the legend line explains it.
+- A group not yet seen changing in game shows no state at all: no word, no lit edge, no tone,
+  no "(on now)" and no `aria-pressed`; the button reads as its action's own words ("Open
+  doors", "Prox assist on"), so the on, off and toggle of one group stay told apart, and its
+  tooltip and description say *The game does not report this state*. No `?` mark anywhere.
 - Operator modes (`v_set_mining_mode`, salvage, refuel, scan, quantum, guns): the game answers OK
   even on a hull without the hardware, so game data labels them. The label is information only:
   the button stays pressable (game data can be stale, a loadout changed).
@@ -92,8 +95,8 @@ armed release or "off", and `components/telemetry/controls/CockpitButton.svelte`
   control states makes the cockpit inert (*No data*) until a read works.
 - `verified` decides what the corner badge may claim: the map's flag and the state's own must
   both be true for **ON** / **OFF** and `aria-pressed`. The `power` group is not verified, nor are
-  `prox`, `radar` and `qdrive`: their lamps read **?** (RADR: **PING**; QDRV only its arming
-  triangle), never ON, OFF or `No change`.
+  `prox`, `radar` and `qdrive`: their lamps show no state, the power mark alone (RADR: **PING**;
+  QDRV only its arming triangle); the tooltip says why; never ON, OFF or `No change`.
 - A device: holds become taps (`hold_ms` is never sent; the LAN route refuses it), and the
   dangerous lamps read *On the PC only* (the PC's `pc_only` names), whatever else is allowed.
 - The press book, pending, answers and rollbacks are the buttons' own (above); the cockpit's
@@ -117,6 +120,7 @@ Without game data for the class nothing is labelled.
   number-format cases pinned as tests (`12.25` -> `peak 12.3 G`, `-0.04` -> `0`, `2.45` -> `2.5`).
 - Capabilities: no file candidates, mtime polling, cache file or hub download; no salvage
   dataset list and no upstream `capabilities` object (the app's ship model has neither).
-- All 35 groups ship, the unverified ones with the `?` marker (not only the verified ones).
+- All 35 groups ship, the unverified ones with no state shown (the mark alone; the tooltip says
+  why), not only the verified ones.
 - The dangerous list gained `v_jettison_volatile_cargo` (9 actions, as in the source). It stays
   separate from the stateless list: the two overlap but mean different things.

@@ -31,10 +31,15 @@ in a wide, short layout and is driven by touch. The main window stays as it is.
   display", windowed or borderless (see [Window modes](#window-modes)), resizable, default 1920x540 (three quarters of
   the Edge, where the cockpit fits; on a primary screen narrower than 2134 px, nine tenths of its
   width in 32:9: `display::default_size`), minimum 640x240.
-- Its own bar (56 px, two or three rows upright): a drag handle (borderless only) with the
-  title, link state, channel, the "Now" word and the short place; the page tabs; the mode
-  (**Windowed**, **Borderless**, **Fullscreen**); **Close** (not when windowed: the title bar
-  has one). Every control has an icon and a text label.
+- Its own bar (48 px, one row that never wraps, upright too): a drag handle (borderless only)
+  with the title, link state, channel, the "Now" word and the short place; the page tabs;
+  Follow, Mute, Start / Stop; the mode, one button naming it that opens the three choices
+  (**Windowed**, **Borderless**, **Fullscreen**, a radio group; a disclosure, focus on the
+  checked choice when opened, closed by Escape, a press elsewhere or focus moving away);
+  **Close** (not when windowed: the title bar has one). Every control has an icon and a name;
+  the visible words drop to the icon on a narrower bar (the title below 1100 px, Follow, the
+  mode and Close below 1400 px, Start / Stop below 1100 px, Mute below 560 px), the full name kept for screen
+  readers.
 - Keyboard: Tab order is the bar then the page; focus rings as in the main window; Esc leaves
   fullscreen, F11 toggles it (back to the frame it had); the tabs follow the WAI-ARIA tabs
   pattern (Left, Right, Home, End), the modes the radio group pattern (Left, Right).
@@ -194,6 +199,15 @@ the stream running.
   window gets it again, harmlessly.
 - **The display listens from its open** (`telemetry.follow()`), not only after a start of its
   own, so a replay the main window plays, or a stream it has not joined yet, shows its frames.
+- **The display starts the stream itself** when it opens with none running (the main window on
+  another page, or hidden to the tray), or when a channel turns up later (the game started
+  after it opened), with telemetry on: it starts the chosen channel and holds it, as the Live
+  screen's own start does (`display.ts displayStartStep`, keyed on primitives, once per
+  channel). A stream already running is joined, never restarted (`joinStep`); a Stop in either
+  window keeps it stopped (the same channel is not started twice); never during a replay (a
+  display opened during one starts once it ends); never on a paired device (`canStart` false).
+  Its hold keeps the stream when the main window leaves Live telemetry; closing the display
+  releases it (`Destroyed` in Rust as below).
 - **`telemetry_release`** removes the caller; the last one out stops the stream exactly as the
   screen's close did before (including the bridge's detach). The Live screen's close now
   releases instead of stopping.
@@ -211,7 +225,8 @@ the stream running.
   status again; its own events are ignored.
 - **Alerts** sound and toast in the main window only; the display sets `quietAlerts` (warnings
   still show in the cockpit band).
-- The display has no Stop and no channel picker: it follows the channel the main window streams.
+- The display has no channel picker: it follows the channel the main window streams (and
+  starts that channel itself when nothing streams, above).
   In standby it offers the cockpit's own Start, which (as in the main window) stops and starts
   the stream again for both windows.
 
@@ -267,7 +282,7 @@ centred), so this stays simple:
   capability files.
 - TypeScript: `tests/display.test.ts` (query, pages, geometry, orientation, `joinStep`, the
   modes (`frameFor`, `modeOf`, `frameOf`, `barFor`), the resize edges and their cursors, never
-  by touch, the bar's mode radio group, and source checks:
+  by touch, the bar's mode button and its radio group, and source checks:
   the context-menu handler and 44 px rule, the root pick in `main.ts`, the Live screen releasing
   on close, no relay component in the display, the capability files).
 - `scripts/render-display.cjs`: headless Chromium against `vite preview` with the mock backend,

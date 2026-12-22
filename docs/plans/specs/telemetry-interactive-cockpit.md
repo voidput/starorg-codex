@@ -58,7 +58,7 @@ windows, and the LAN paired page (phone or tablet).
 | Session line | `MissionSession.counts`, `FarmSession.runs/earned`, `MissionWallet.net` | nothing |
 | Location card | `TelemetryPlace.path/name/armistice`, `GameLogSignals.zone/jurisdiction/location/atc`, `GameLogSession.system`, `placeText`, `whereText` | `TelemetryPlace.jurisdiction` not yet seen in a real frame |
 | Control list | `telemetry_actions`: `TriggerableAction { action_name, category, holdable }`, `dangerous`; `groupActions`, `humanName` | categories are the game's own strings; only the mock's are known in the repo |
-| Control state | `telemetry_control_states`: `TelemetryControlState { group, text, tone, on, lit, caution, verified, available, reason }`, 35 groups, 100 mapped actions (`action_state_map.json`, [telemetry-controls](../../telemetry-controls.md)); `controlChip`, `CONTROL_GROUP_LABEL`, `pressWord` | polled about 1/s, not pushed; 20 of 35 groups unverified (`?`); the label of the other state is not in the answer; stateless actions (`v_flightready`, hail, ATC...) have no state by nature; **not on the display window's allowlist** (LAN serves it already) |
+| Control state | `telemetry_control_states`: `TelemetryControlState { group, text, tone, on, lit, caution, verified, available, reason }`, 35 groups, 100 mapped actions (`action_state_map.json`, [telemetry-controls](../../telemetry-controls.md)); `controlChip`, `CONTROL_GROUP_LABEL`, `pressWord` | polled about 1/s, not pushed; 20 of 35 groups unverified (no state shown); the label of the other state is not in the answer; stateless actions (`v_flightready`, hail, ATC...) have no state by nature; **not on the display window's allowlist** (LAN serves it already) |
 | Press | `telemetry_trigger` + gate; `localPad` / `remotePad` (`lib/actionsPad.ts`), `padFeedback`, `padNeedsConfirm`, `ActionDialog` | `ActionsPad` shows no state; state display and polling live inside `ActionsPanel.svelte` only |
 | Alerts, sound | `telemetry_alerts`, `telemetry_alerts_mute` (both on the display list), `SoundMuteButton`, `AlertsPanel`; device: `RemoteAlerts` banners | a device has no alerts command (by design) |
 | Wallet balance | never | stays never |
@@ -75,7 +75,8 @@ operator mode only).
 One component for the Actions tab, the Actions page, the controls panel and the quick bar.
 
 - **Text.** `Group · STATE` from `controlChip` ("Gear · DOWN"); a stateless action shows its
-  `humanName` only. `?` after an unverified state, as today. No custom labels or icons: the label
+  `humanName` only. An unverified state is not shown at all (no word, no mark; the name alone,
+  "The game does not report this state" as its title and description); N/A and NO SHIP still show. No custom labels or icons: the label
   always comes from the action id (also a safety rule for shared layouts, section 8).
 - **Colour** follows the existing tones, never colour alone: `caution` amber with the warning
   icon, `crit` red, `lit` highlighted (the action matches the state now: the active one of NAV /
@@ -119,8 +120,8 @@ One component for the Actions tab, the Actions page, the controls panel and the 
   Works by keyboard and touch; no drag needed.
 - **Defaults** (only non-dangerous, only ids in the state map or the stateless list): flight:
   NAV, SCM, flight mode, guns mode, quantum mode, scan mode, gear, lights, doors, door locks,
-  shields power, weapons power, gimbals, flight ready; foot: flashlight (plus whatever of the
-  default set the game lists). An id the game does not list is skipped at render, kept in the set.
+  shields power, weapons power, gimbals, flight ready; foot: flashlight, mobiglas, starmap,
+  visor wipe, with their icons (no ship buttons: they read NO SHIP on foot). An id the game does not list is skipped at render, kept in the set.
 - Mute sounds and the alert indicator sit at the bar's end on the PC (`SoundMuteButton`); a device
   keeps its own "Sound on this device".
 
@@ -546,7 +547,7 @@ from there; this app's tokens, maker accent and wording). Amends rule 0, 2.6 and
 
 - **Where.** Every cockpit element that owns a switch is a button
   (`components/telemetry/controls/CockpitButton.svelte`): the lamp lenses (SHLD and WPN, verified;
-  PROX, RADR, PWR and QDRV not verified: "?" and never ON / OFF or "No change"; THR; COOL, HIT and
+  PROX, RADR, PWR and QDRV not verified: no state word (the power mark alone) and never ON / OFF or "No change"; THR; COOL, HIT and
   MISL own nothing and stay plain), the Shields gauge, "Turn on" after *Shields off* and
   *G-safe off*, a G-SAFE cell beside the flight figures (tap on, hold off), NAV / SCM, the Gear
   cell and pill, the Lights pill, Peak G's Reset, Weapons in the "Off:" line. What each presses: `lib/cockpit/cockpitControls.ts` (the set action for the
@@ -594,8 +595,8 @@ from there; this app's tokens, maker accent and wording). Amends rule 0, 2.6 and
 
 ## 11. Risks
 
-- **A stale or wrong state on a button** (1 s poll, unverified groups): text always shows `?`
-  where unverified, prediction only from labels seen, rollback says so.
+- **A stale or wrong state on a button** (1 s poll, unverified groups): no state shown where
+  unverified (never a guessed word), prediction only from labels seen, rollback says so.
 - **Accidental presses** on a dense touch layout or while editing: inert in edit mode, dangerous
   ones always ask, none in defaults, no hotkeys.
 - **Tapping a display or pop-out takes focus from the game** (not verified on hardware; exists

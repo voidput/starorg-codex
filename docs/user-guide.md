@@ -1113,12 +1113,13 @@ Each tab lists its own **Not active** rows. What the panels show:
   - the **SHLD** and **WPN** lamps switch shields and weapons power; **THR** and **PWR**
     switch thrusters and power; **QDRV** engages the quantum drive; **RADR** pings; **PROX**
     switches proximity assist. **COOL**, **HIT** and **MISL** have no action and stay plain
-    (dashed, no badge). A lamp's word stays the lamp's reading; its corner badge says the
-    switch: a power sign with **ON**, **OFF**, **?** where the game's state was never seen
-    changing (PWR, PROX: the app never claims those on or off), or **–** when the game does
-    not report it; **PING** on RADR (it has no on or off). A red **triangle** in place of the
+    (the same box and edge as the others, no badge). A lamp's word stays the lamp's reading; its corner badge says the
+    switch: a power sign with **ON** or **OFF** where the game confirms it, the power sign
+    alone where the game's state was never seen changing (PWR, PROX: the app never claims those
+    on or off; the button's tooltip says *The game does not report this state*), or **–** when
+    the game does not report it; **PING** on RADR (it has no on or off). A red **triangle** in place of the
     power sign means: hold 1 second to arm (PWR, THR while on, QDRV). On the Live telemetry
-    page a line under the lamps says what the triangle and **?** mean;
+    page a line under the lamps says what the triangle means;
   - the **Shields** gauge (its badge says **TAP: ON** or **HOLD: OFF**), the **SHLD** lamp and
     the **G-SAFE** cell beside the flight figures: a tap switches it on, a 0.6 second hold
     switches it off (so a hand brushing the gauge never drops the shields). While it is on, a
@@ -1193,8 +1194,12 @@ shown but every button is disabled, and that line is taken out of every channel'
 `USER.cfg`.
 
 Each button shows the action's state from the live data, as **Group · STATE** (**Lights · ON**,
-**Gear · UP**); amber marks a state you usually do not want, **?** one not yet seen changing in
-game. Modes that are one choice of several (NAV and SCM; Flight, Scan, Mining, Salvage...) sit
+**Gear · UP**) where the game confirms it; amber marks a state you usually do not want. A
+switch whose state the game does not report (doors, door locks...) shows what the button does
+(**Open doors**, **Close doors**, **Doors open / close**), never a guessed state, outline or
+"on"; its tooltip says *The game does not report this state*. Where the group's name alone would
+not say what a press does, the action is the large line and the state the small one under it
+(**Lights off**, *now ON*). Modes that are one choice of several (NAV and SCM; Flight, Scan, Mining, Salvage...) sit
 side by side, the active one outlined; one of them alone names what it sets (**Set SCM** over
 **Mode · NAV**). A tap goes **pending** at once (outlined, *Sending…*, then *Waiting…* once the
 game took it);
@@ -1544,6 +1549,14 @@ anywhere else, and Ctrl+K finds each page as **Go to ...**.
     rest). A device
     listed as **never connected** was accepted on the PC but has not opened its page since
     (its pairing may not have finished): remove it and pair it again if it does not show up.
+  - **Any screen size.** The paired page lays itself out by the room it has, upright or lying
+    down: on a phone held upright the bar is the link as a dot and a word, what you are doing
+    and where on one line, and the page tabs on a row of their own (they slide sideways if the
+    words do not fit); lying down, or on a tablet, it is one slim row. The cockpit lights show
+    as many equal lenses per row as fit (never fewer than two), the on-foot buttons and the
+    Actions page use the same grid of equal buttons, and the quick bar is one row that slides
+    sideways. It keeps clear of a notch and the home bar, and nothing runs off the side. Taps
+    on the page's buttons never stop a page from scrolling.
   - **The phone keeps the live data running.** While Live telemetry is on and a paired device
     has its page open, the PC reads the game by itself, even with the Live telemetry page
     closed, and keeps reading when you press Stop there while a device watches. It stops 10
@@ -1613,15 +1626,21 @@ the other. The Live telemetry mode and the channel are not there, because they c
 Display window) opens a second
 window made for a touch strip such as the Corsair Xeneon Edge (2560x720, or 720x2560
 upright); it works on any screen. **Close telemetry display** on the same page, or **Close** in
-the window, closes it. It is never opened on its own at app start.
+the window, closes it. It is never opened on its own at app start, unless **Open the display
+when the game starts** is on and the game is already running.
 
 - **Same data.** It shows the stream the Live page runs, with no second connection to the game.
+  Opened on its own (the main window on another page, or in the tray) it starts the chosen
+  channel itself as soon as Live telemetry is on and a channel is there (also when the game
+  starts after the window opened), as the Live page does when you open it; a **Stop** in
+  either window keeps it stopped, and it never interrupts a replay the main window plays.
   It has no channel picker: it follows the channel of the main window. Its bar has **Start
   telemetry** whenever the cockpit offers Start (nothing running, or a stream that cannot read
   the game, such as a build it cannot read; it starts the channel the main window would) and
   **Stop telemetry** otherwise, which stops it for both windows and keeps the main window on
   the same channel; neither shows during a replay (the main window controls that). Without a
-  5.0 channel Start is greyed out and says why next to it. Closing it
+  5.0 channel Start is greyed out and says why next to it (on a wide bar; the reason is its
+  name for screen readers on a narrow one). Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
   the display. Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display window** on (Settings, Sounds). With In app + sound the bar
@@ -1633,8 +1652,14 @@ the window, closes it. It is never opened on its own at app start.
   fits 2560x720 without scrolling; upright it is one column with large numbers. Missions and
   Session show the same panels as the Live page (the balance is never shown, only gains and
   spends). Alerts, History, Events, People, Stats and Recordings stay in the main window.
-- **Actions.** Big buttons that press game actions (lights, landing gear, shields...), grouped
-  like the Actions tab on the Live telemetry page; one tap is one press, and the button says
+- **Actions.** Buttons that press game actions (lights, landing gear, shields...), all one
+  size and on one grid, in groups that sit side by side across the whole width (up to ten
+  buttons across on the Edge) so most of them fit without scrolling. On foot the
+  **On foot** group comes first (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe,
+  Inventory, each with its icon); in a ship the same group follows the ship's groups; big groups such as **Emotes** start folded behind one button (tap it to open);
+  groups that cannot work where you are (the ship's lights, flight, mining... on foot) are
+  folded into one muted **Not available now** line at the end. Every button has a readable
+  name (an emote reads *At ease*); the game's own name is its tooltip. One tap is one press, and the button says
   **Sent** or **Not sent** for a moment, with the reason below. They work while **Allow game
   actions** is on (Settings -> Live telemetry, "Metrics + actions") and the stream is connected
   to the game (stricter than the Actions tab, which only needs the switch); otherwise the page
@@ -1648,7 +1673,8 @@ the window, closes it. It is never opened on its own at app start.
   default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
   actions are pressed on the PC only.
 - **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
-  Lights, Reset and the Weapons chip press their game action, as on the Live telemetry page
+  Lights, Reset and the Weapons chip press their game action, and on foot six lenses under the
+  vitals (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe, Inventory), as on the Live telemetry page
   (see **Cockpit buttons** there: tap, hold, hold 1 second to arm a dangerous one). The lamps
   are ten equal lenses, five by two, 44 px tall, and the cockpit still fits 2560x720 without
   scrolling (the warning band then leaves out the lit lamps, which the lenses show). One line
@@ -1672,15 +1698,36 @@ the window, closes it. It is never opened on its own at app start.
   The menu, loading screens and replays switch nothing, and Missions & stats is never switched.
   On the display's **Actions** page following waits until you leave that page: it never takes
   the buttons away while you press them.
+- **Open the display when the game starts.** Off by default; the switch is on Cockpit -> Display
+  window. With it and Live telemetry on, the display opens once per game (also when the app
+  starts while the game already runs), where and how it last opened, without taking the focus
+  from the game (on Windows a display set to open fullscreen still takes it). **Open it** picks
+  when: **When I am in the game on a server** (the default: once you have been in the world for
+  2 seconds, not at the menu or a loading screen; with Game.log events on it waits up to 10
+  seconds more for the log to name the server) or **As soon as the game starts**. For the first,
+  the app reads the game's local telemetry in the background while the game runs, even with the
+  Live telemetry page closed, and Record sessions and alerts use that stream too. It goes where
+  the live data already goes: nowhere outside this PC, unless relay sharing (the data you
+  chose) or LAN view (your paired devices) is on. A **Stop** ends the wait until the next game
+  start. **Check for the game every** (5, 10, 30 or 60
+  seconds, 10 by default) is how often the app looks for the game program while it waits.
+  Close the display by hand and it stays closed until the game stops and starts again; **Close
+  it when the game closes** closes only a display that opened this way, when the game program
+  ends (not on a server disconnect).
 - **Touch.** Every button is at least 44 px with 8 px between them; nothing needs a mouse
-  hover; a long press selects nothing and opens no menu; pages scroll with a finger. **Start
-  telemetry** / **Stop telemetry** sits after Follow and Mute, away from the page tabs. On a
-  narrow bar (upright) **Mute sounds** shows its icon only and Start / Stop a short word; they
-  keep their full names for the keyboard and screen readers.
+  hover; a long press selects nothing and opens no menu; pages scroll with a finger. A button
+  you hold (arm, hold for off, a held key) never turns into a scroll, so a finger that drifts a
+  little still completes the hold; a tap is counted once however the screen reports it.
+- **The bar.** One slim row: the link as a dot and a word, the channel, what you are doing and
+  where on one line that shortens to fit, the page tabs, **Follow**, **Stop** (or **Start**)
+  **telemetry**, away from the page tabs, and one **window mode** button naming the mode
+  (tap it for Windowed, Borderless and Fullscreen). On a narrower bar Follow, Start / Stop, the
+  mode and Close keep their icon only; they keep their full names for the keyboard and screen
+  readers.
 - **What it can do.** The display window can call only the app commands it needs (live
   telemetry, the Actions page, Mute, its own mode); anything else, such as LAN devices or
   settings, is refused for it and stays in the main window.
-- **Windowed, Borderless or Fullscreen.** Pick one in its bar, on Cockpit -> Display window,
+- **Windowed, Borderless or Fullscreen.** Pick one with the mode button in its bar, on Cockpit -> Display window,
   or in Settings -> Live telemetry -> Display window (**Telemetry display window**). **Windowed** has the usual
   title bar and edges: move and resize it like any window. **Borderless** has no frame, for a
   touch panel: drag the handle at the left of its bar (mouse or touch) to move it, and drag
