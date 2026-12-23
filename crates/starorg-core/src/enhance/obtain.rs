@@ -1259,6 +1259,36 @@ mod tests {
     }
 
     #[test]
+    fn a_description_that_points_at_a_name_gets_no_block() {
+        // CIG points a few items' description at their own name key: the game shows that
+        // key wherever it names the item ("Received Blueprint: %s", lists), so no block.
+        let s = StockIni::parse(
+            format!("{}item_Namebehr_rifle_01=Rifle One\r\n", stock_text()).into_bytes(),
+        );
+        let g = GameData {
+            item_names: vec![crate::model::ItemName {
+                class: "behr_rifle_01".into(),
+                name: "@item_Namebehr_rifle_01".into(),
+                desc: Some("@item_Namebehr_rifle_01".into()),
+                kind: String::new(),
+            }],
+            ..gd()
+        };
+        let mut h = hints();
+        h.desc
+            .insert("behr_rifle_01".into(), "@item_Namebehr_rifle_01".into());
+        let out = generate_with(&g, &s, &Profile::default(), &NoneOwned, None, Some(&h));
+        assert!(
+            !out.edits
+                .contains_key(&s.find("item_Namebehr_rifle_01").unwrap())
+        );
+        let cov = out.coverage.get(Category::ObtainHints);
+        assert_eq!(cov.left_for(super::super::Reason::NameKey), 1);
+        // Other descriptions are unchanged.
+        assert!(out.edits.contains_key(&s.find("item_Descagri").unwrap()));
+    }
+
+    #[test]
     fn extends_a_stat_block_after_its_text() {
         let s = stock();
         let key = "item_Descbehr_rifle_01";

@@ -93,5 +93,8 @@ pub mod validate;
 /// (`rep_affinity`; a contract that gains no standing keeps its tag from the affinity). Both
 /// off: the text of 18.
 /// 20 = `[BP Owned]` (`title_owned`) is on by default: a title whose every awardable blueprint
-/// is owned reads `[BP Owned]` in place of `[BP]` / `[BP?]` once an owned set is known.
+/// is owned reads `[BP Owned]` in place of `[BP]` / `[BP?]` once an owned set is known. Stat
+/// blocks and WHERE TO GET no longer go into a key the game shows as a name (an item whose
+/// description reference points at its name key, coverage reason `name-key`): that name reads
+/// as stock again and takes its name tag.
 pub const OUTPUT_VERSION: u32 = 20;

@@ -29,7 +29,7 @@ use crate::source::Warning;
 use owned::OwnedBlueprints;
 use profile::Profile;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// Which generator an edit comes from; also the coverage categories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -100,6 +100,23 @@ impl Category {
             Self::ObtainHints => "obtain-hints",
             Self::MissingNames => "missing-names",
         }
+    }
+
+    /// Writes into description keys (stat blocks, hints): never into a key the game shows as
+    /// a name ([`Reason::NameKey`]). Name tags, mission titles, ship names and missing names
+    /// write names on purpose.
+    pub fn describes(&self) -> bool {
+        matches!(
+            self,
+            Self::Ships
+                | Self::Components
+                | Self::ShipWeapons
+                | Self::FpsWeapons
+                | Self::Missiles
+                | Self::MissionDescriptions
+                | Self::QuestHints
+                | Self::ObtainHints
+        )
     }
 
     /// May append to a key another category already wrote (after its text), instead of
@@ -220,6 +237,10 @@ pub enum Reason {
     /// Stock is only `~mission(...)` placeholders the game fills in at run time
     /// ([`check::is_runtime_mission_value`]); added text would break the mission's text.
     RuntimeText,
+    /// A description generator was offered a key the game shows as a name (an item whose
+    /// description reference points at a name key): a stat block or a WHERE TO GET block
+    /// there would show in every list, notification and title that names it.
+    NameKey,
 }
 
 impl Reason {
@@ -234,6 +255,7 @@ impl Reason {
             Self::OwnedByOther => "owned-by-other",
             Self::InStock => "in-stock",
             Self::RuntimeText => "runtime-text",
+            Self::NameKey => "name-key",
         }
     }
 }
@@ -443,6 +465,9 @@ pub struct Engine<'a> {
     pub stock: &'a StockIni,
     pub profile: &'a Profile,
     pub out: Generated,
+    /// Folded keys some record uses as its name ([`name_keys`]): no stat block or appended
+    /// text goes there (`name-key`). Empty unless set.
+    pub name_keys: HashSet<String>,
 }
 
 impl<'a> Engine<'a> {
@@ -453,6 +478,7 @@ impl<'a> Engine<'a> {
             stock,
             profile,
             out,
+            name_keys: HashSet::new(),
         }
     }
 
@@ -507,6 +533,13 @@ impl<'a> Engine<'a> {
                 return false;
             }
         };
+        // Text placed after (or above) a description never goes into a name: CIG points a
+        // few descriptions at the item's own name key (or another record's), and the game
+        // shows that key wherever it names the thing ("Received Blueprint: %s", lists, HUD).
+        if cat.describes() && self.is_name_key(self.stock.key_at(line).unwrap_or(key)) {
+            self.left(cat, Reason::NameKey);
+            return false;
+        }
         if let Some(e) = self.out.edits.get(&line) {
             if e.fill {
                 return self.build_fill(cat, line, payload);
@@ -764,6 +797,11 @@ impl<'a> Engine<'a> {
         renamed
     }
 
+    /// Is `key` (with or without `@` or a flag suffix) one some record uses as its name?
+    pub fn is_name_key(&self, key: &str) -> bool {
+        !self.name_keys.is_empty() && self.name_keys.contains(&fold_key(key))
+    }
+
     /// Is `key` a description [`Self::fill`] added (stock lacks it)?
     pub fn is_filled(&self, key: &str) -> bool {
         let key = key.strip_prefix('@').unwrap_or(key);
@@ -995,6 +1033,29 @@ impl<'a> Engine<'a> {
     }
 }
 
+/// Folded keys `gd` uses as a display name: every entity class's `AttachDef` name, the name
+/// and short-name keys of items and the name keys of ships. Shared sentinel keys
+/// (`LOC_PLACEHOLDER`, ...) are left out: [`Engine::offer`] has its own reason for them.
+pub fn name_keys(gd: &GameData) -> HashSet<String> {
+    let items = gd
+        .components
+        .iter()
+        .map(|c| &c.item)
+        .chain(gd.weapons.iter().map(|w| &w.item))
+        .chain(gd.missiles.iter().map(|m| &m.item))
+        .flat_map(|i| [i.loc.name.as_deref(), i.loc.short_name.as_deref()]);
+    let ships = gd.ships.iter().map(|s| s.loc.name.as_deref());
+    let names = gd.item_names.iter().map(|n| Some(n.name.as_str()));
+    items
+        .chain(ships)
+        .chain(names)
+        .flatten()
+        .filter_map(loc_key)
+        .filter(|k| !is_sentinel_key(k))
+        .map(fold_key)
+        .collect()
+}
+
 /// Stock display name of a loc reference, when it is real text.
 pub fn stock_name<'s>(stock: &'s StockIni, reference: Option<&str>) -> Option<&'s str> {
     let v = stock.value(loc_key(reference?)?)?.trim();
@@ -1050,6 +1111,7 @@ pub fn generate_named(
 ) -> Generated {
     let names = names::Resolver::new(gd, stock, curated, profile.missing_names);
     let mut en = Engine::new(stock, profile);
+    en.name_keys = name_keys(gd);
     let p = profile;
     let item_placeholder = |name: Option<&str>| stock_name(stock, name).is_none();
 

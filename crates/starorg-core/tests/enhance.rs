@@ -560,6 +560,31 @@ fn render_keeps_the_file_shape() {
 }
 
 #[test]
+fn a_description_that_points_at_a_name_gets_no_stat_block() {
+    // CIG points a few items' description at their own name key. The game shows that key
+    // wherever it names the item (lists, notifications), so the stat block stays out and the
+    // name tag still goes on the name.
+    let (mut gd, stock) = fixture();
+    let c = gd
+        .components
+        .iter_mut()
+        .find(|c| c.item.loc.name.as_deref() == Some("@item_NamePOWR_ZETA_S01_Glow"))
+        .unwrap();
+    c.item.loc.desc = c.item.loc.name.clone();
+    let g = generate(&gd, &stock, &Profile::default(), &owned());
+    let v = value(&g, &stock, "item_NamePOWR_ZETA_S01_Glow").unwrap();
+    assert!(!v.contains("STATS"), "{v}");
+    assert!(v.ends_with("Filler Glow"), "{v}");
+    assert_eq!(
+        g.coverage
+            .get(Category::Components)
+            .left_for(Reason::NameKey),
+        1
+    );
+    assert!(value(&g, &stock, "item_DescPOWR_ZETA_S01_Glow").is_none());
+}
+
+#[test]
 fn profile_switches() {
     // Nothing generated: byte-identical.
     let (g, stock) = run(&Profile::off());
