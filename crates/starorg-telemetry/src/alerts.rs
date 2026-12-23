@@ -118,7 +118,8 @@ impl Op {
 /// `$shield_faces_down` (faces at 0 that are not tuned away), `$quantum_seen` (quantum fuel has
 /// read above 0 on this vehicle), `$qt_floor_margin` (metres above the body's estimated quantum
 /// floor, negative below it; none without a floor from the app, [`AlertEngine::set_qt_floor`],
-/// or without an altitude).
+/// or without an altitude; a threshold on it re-arms no higher than [`QT_REARM_MIN_M`] or
+/// [`QT_REARM_SHARE`] of the floor below it, whichever is deeper).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Cond {
@@ -448,7 +449,17 @@ struct Derived {
     faces_down: Option<f64>,
     quantum_seen: bool,
     qt_margin: Option<f64>,
+    /// The deepest re-arm point of a threshold on `$qt_floor_margin` (negative metres).
+    qt_rearm: Option<f64>,
 }
+
+/// `$qt_floor_margin`.
+const QT_MARGIN: &str = "$qt_floor_margin";
+/// A threshold on `$qt_floor_margin` re-arms at least this far below the floor (metres)...
+pub const QT_REARM_MIN_M: f64 = 250.0;
+/// ...or this share of the floor below it, whichever is deeper: a chime per real descent, not
+/// per wobble around a high floor.
+pub const QT_REARM_SHARE: f64 = 0.15;
 
 fn get<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.').try_fold(v, |v, k| v.as_object()?.get(k))
@@ -724,6 +735,9 @@ pub struct AlertEngine {
     quantum_seen: bool,
     /// The quantum floor of the body of the next frame, metres ([`Self::set_qt_floor`]).
     qt_floor: Option<f64>,
+    /// The body that floor is of; a new one (or a floor after none) starts the rules on
+    /// `$qt_floor_margin` over from a baseline.
+    qt_body: Option<String>,
     /// Each face's share at full charge (its tuning), for "face down".
     face_shares: Option<Vec<f64>>,
     /// Frame rules whose condition holds in the latest frame, in the rules' order.
@@ -779,6 +793,10 @@ fn active(
             match (rearm, x) {
                 (None, _) => (Some(a), !a, x),
                 (Some(rm), Some(x)) => {
+                    let rm = &match d.qt_rearm {
+                        Some(q) if path == QT_MARGIN => rm.min(q),
+                        _ => *rm,
+                    };
                     let past = match op {
                         Op::Lt | Op::Le => x >= *rm,
                         _ => x <= *rm,
@@ -917,6 +935,7 @@ impl AlertEngine {
             settle_until: f64::NEG_INFINITY,
             quantum_seen: false,
             qt_floor: None,
+            qt_body: None,
             face_shares: None,
             holding: Vec::new(),
         }
@@ -932,10 +951,31 @@ impl AlertEngine {
         &self.holding
     }
 
-    /// The quantum floor (metres) of the body the next frames are at, from the app's game data
-    /// ([`crate::qtfloor`]); `None`: no body, or no data. `$qt_floor_margin` reads it.
-    pub fn set_qt_floor(&mut self, floor_m: Option<f64>) {
-        self.qt_floor = floor_m.filter(|f| f.is_finite());
+    /// The quantum floor (metres) of the body the next frames are at and that body's key, from
+    /// the app's game data ([`crate::qtfloor`]); `None`: no body, or no data.
+    /// `$qt_floor_margin` reads it. A floor after none, or another body's, makes every
+    /// threshold rule on `$qt_floor_margin` take the next frame as its baseline: arriving above
+    /// a floor, or flying level onto a body with a lower one, is not a climb past it.
+    pub fn set_qt_floor(&mut self, floor: Option<(f64, &str)>) {
+        let floor = floor.filter(|(f, _)| f.is_finite());
+        let new_body = match (&self.qt_body, floor) {
+            (_, None) => false,
+            (None, Some(_)) => true,
+            (Some(b), Some((_, id))) => b != id,
+        };
+        self.qt_floor = floor.map(|(f, _)| f);
+        if floor.is_none() {
+            self.qt_body = None;
+        }
+        if new_body {
+            self.qt_body = floor.map(|(_, id)| id.to_owned());
+            for (r, st) in self.rules.iter().zip(self.state.iter_mut()) {
+                if matches!(&r.trigger, Trigger::Threshold { path, .. } if path == QT_MARGIN) {
+                    st.need_base = true;
+                    st.pending = None;
+                }
+            }
+        }
     }
 
     /// The stream went stale or stopped: nothing holds any more.
@@ -1047,6 +1087,9 @@ impl AlertEngine {
             .qt_floor
             .zip(crate::qtfloor::altitude_of(frame))
             .map(|(floor, alt)| alt - floor);
+        d.qt_rearm = self
+            .qt_floor
+            .map(|f| -(QT_REARM_MIN_M.max(QT_REARM_SHARE * f)));
         d
     }
 

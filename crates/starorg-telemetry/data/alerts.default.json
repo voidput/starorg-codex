@@ -1052,20 +1052,29 @@
     },
     {
       "id": "qt_available",
-      "description": "Climbing in NAV mode, the ship passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Re-arms 250 m below that altitude",
+      "description": "Climbing in NAV mode, a ship with a quantum drive passes the estimated lowest altitude for quantum travel of the planet or moon it is at (the higher of the game's minimum altitude and where its modelled air thins out, from the streamed build's game data; an estimate). Silent on arriving at a body or moving to another one; re-arms 250 m or 15 % of that altitude below it, whichever is deeper",
       "kind": "threshold",
       "path": "$qt_floor_margin",
       "op": ">=",
       "value": 0,
       "rearm": -250,
       "when": {
-        "path": "vehicle.state.master_mode.mode",
-        "op": "==",
-        "value": "NAVIGATION"
+        "all": [
+          {
+            "path": "vehicle.state.master_mode.mode",
+            "op": "==",
+            "value": "NAVIGATION"
+          },
+          {
+            "path": "$quantum_seen",
+            "op": "==",
+            "value": true
+          }
+        ]
       },
       "severity": "info",
       "scope": "vehicle",
-      "cooldown_s": 60,
+      "cooldown_s": 300,
       "debounce_s": 1,
       "message": "Quantum available (est.)",
       "speech": "Quantum available",

@@ -92,7 +92,7 @@ use starorg_telemetry::gamelog::{self, GameLog, GameLogView};
 use starorg_telemetry::history::{History, HistoryView};
 use starorg_telemetry::live::{self, LinkStatus, LiveEvent, LiveOptions};
 use starorg_telemetry::mock::{self, MockGame};
-use starorg_telemetry::qtfloor::QtFloors;
+use starorg_telemetry::qtfloor::{QtFloors, QtHold};
 use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
 use starorg_telemetry::schema::{Schema, SchemaOrigin};
@@ -511,7 +511,7 @@ impl AlertHub {
             return Vec::new();
         }
         self.engine
-            .set_qt_floor(f.qt_floor.as_ref().map(|q| q.floor_m));
+            .set_qt_floor(f.qt_floor.as_ref().map(|q| (q.floor_m, q.id.as_str())));
         let fired: Vec<Alert> = self
             .engine
             .evaluate(&f.raw, now, f.received_ms)
@@ -770,6 +770,8 @@ pub struct TelemetryHost {
     farm_inputs: Arc<Mutex<FarmInputs>>,
     /// The quantum floors of the streamed build's planets and moons ([`Self::set_qt_floors`]).
     qt_floors: Arc<Mutex<Option<Arc<QtFloors>>>>,
+    /// The last body's floor, held over frames that name none, for one session.
+    qt_hold: Arc<Mutex<(u64, QtHold)>>,
     /// The typed passphrase and what worked per channel (memory only).
     dial: DialState,
     /// Held while `TelemetryBackend::telemetry_bridge_sync` runs a pass: two passes (a setting
@@ -1077,6 +1079,7 @@ impl TelemetryHost {
             lan,
             farm_inputs: Arc::default(),
             qt_floors: Arc::default(),
+            qt_hold: Arc::default(),
             dial: DialState::default(),
             sync_gate: Arc::default(),
             sync_pending: Arc::default(),
@@ -1095,6 +1098,21 @@ impl TelemetryHost {
     /// The floors [`Self::set_qt_floors`] last handed over.
     pub fn qt_floors(&self) -> Option<Arc<QtFloors>> {
         lock(&self.qt_floors).clone()
+    }
+
+    /// Fill `f.qt_floor` (the body's floor, held over frames that name no body for
+    /// `qtfloor::HOLD_MS`) and `f.qt_no_data` for a frame of `session`.
+    fn put_qt_floor(&self, session: u64, f: &mut Frame) {
+        let floors = self.qt_floors();
+        f.qt_no_data = floors.is_none();
+        let floor = {
+            let mut h = lock(&self.qt_hold);
+            if h.0 != session {
+                *h = (session, QtHold::default());
+            }
+            h.1.floor(floors.as_deref(), f)
+        };
+        f.qt_floor = floor;
     }
 
     /// The cooldown timers and game data's titles for the Game.log reader's ready alert
@@ -1380,9 +1398,7 @@ impl TelemetryHost {
     /// recording, and through the alerts (none while Notifications is Off).
     fn forward(&self, session: u64, mut ev: LiveEvent) -> bool {
         if let LiveEvent::Frame(f) = &mut ev {
-            let floors = self.qt_floors();
-            f.qt_no_data = floors.is_none();
-            f.qt_floor = floors.and_then(|q| q.floor_of(&f.raw));
+            self.put_qt_floor(session, f);
         }
         let meta = {
             let mut r = lock(&self.state);
@@ -2361,9 +2377,7 @@ impl TelemetryHost {
         }
         // A recording keeps no floor: the current build's game data gives it.
         if let Some(f) = &mut frame {
-            let floors = self.qt_floors();
-            f.qt_no_data = floors.is_none();
-            f.qt_floor = floors.and_then(|q| q.floor_of(&f.raw));
+            self.put_qt_floor(session, f);
         }
         // The bridge serves a replay as the source does (`replay <name>`, streaming).
         if let Some(f) = &frame {
@@ -4099,6 +4113,78 @@ mod tests {
         );
         let f = floor(1).expect("the mock body has a floor");
         assert_eq!((f.body.as_str(), f.floor_m), ("Mock Planet", 3200.0));
+    }
+
+    /// A ship climbing in NAV at the mock planet; every 10th frame has no location block.
+    #[test]
+    fn the_host_holds_the_floor_over_frames_without_a_body_and_the_alert_fires_once() {
+        let host = TelemetryHost::default();
+        let session = host.session();
+        let got: Arc<Mutex<Vec<TelemetryEvent>>> = Arc::default();
+        let sink: Sink = {
+            let got = got.clone();
+            Arc::new(move |e| got.lock().unwrap().push(e))
+        };
+        lock(&host.state).sink = Some(sink);
+        host.set_qt_floors(Some(Arc::new(
+            crate::contract::mock_telemetry::mock_qt_floors(),
+        )));
+        let frame = |i: u64, alt: f64, place: bool| {
+            let mut raw = serde_json::json!({"vehicle": {"state": {"name": "Test Ship",
+                "master_mode": {"mode": "VEHICLE_MASTER_MODE_NAVIGATION"},
+                "flight": {"instruments": {"altitude": alt, "quantum_fuel": 0.8}}}}});
+            if place {
+                raw["actor"] = serde_json::json!({"state": {"location": {"hierarchy": [
+                    {"id": "MockPlanet", "display_name": "Mock Planet"}]}}});
+            }
+            Frame {
+                seq: i,
+                received_ms: 1_000 + i * 100,
+                snapshot: Snapshot::from_json(&raw),
+                raw,
+                qt_floor: None,
+                qt_no_data: false,
+            }
+        };
+        // 3 s low, then a climb through the 3,200 m mock floor.
+        for i in 0..90u64 {
+            let alt = if i < 30 {
+                1000.0
+            } else {
+                1000.0 + (i - 30) as f64 * 100.0
+            };
+            assert!(host.forward(
+                session,
+                LiveEvent::Frame(Box::new(frame(i, alt, i % 10 != 9)))
+            ));
+        }
+        let frames: Vec<Frame> = got
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e.frame.as_deref().cloned())
+            .collect();
+        assert_eq!(frames.len(), 90);
+        assert!(
+            frames.iter().all(|f| f.qt_floor.is_some()),
+            "held over the gaps"
+        );
+        let mut h = hub(Notifications::InApp, false);
+        let fired: Vec<String> = frames
+            .iter()
+            .enumerate()
+            .flat_map(|(i, f)| h.frame_at(f, i as f64 * 0.1))
+            .map(|a| a.rule)
+            .filter(|r| r == "qt_available")
+            .collect();
+        assert_eq!(fired.len(), 1, "{fired:?}");
+        // More than the hold without a body: gone.
+        assert!(host.forward(
+            session,
+            LiveEvent::Frame(Box::new(frame(200, 9000.0, false)))
+        ));
+        let last = got.lock().unwrap().last().and_then(|e| e.frame.clone());
+        assert!(last.is_some_and(|f| f.qt_floor.is_none()));
     }
 
     #[test]

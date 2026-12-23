@@ -2,9 +2,9 @@
 //! the streamed build's game data (docs/telemetry-qt-floor.md).
 //!
 //! The game refuses quantum travel below a global minimum altitude
-//! (`minimumAltitudeForQuantum`, 2,000 m on LIVE 5.0) and while the air is thicker than a
-//! pressure ceiling (`maximumAtmosphericPressureForQuantum`, 0.4 atm). The app's own
-//! `game-bodies` dataset already models where each body's air falls to that ceiling
+//! (`minimumAltitudeForQuantum`) and while the air is thicker than a pressure limit
+//! (`maximumAtmosphericPressureForQuantum`); both values come from the build's own data. The
+//! app's `game-bodies` dataset already models where each body's air falls to that limit
 //! (`atmosphere.model.quantumPressureAltitude`, an estimate: the pressure law was read out of
 //! the executable and never checked in flight). The floor of a body is the higher of the two.
 //!
@@ -12,12 +12,15 @@
 //! own build at run time (cached data only), so the floors follow each patch on their own.
 //!
 //! A frame names its place as a hierarchy, outer to inner (system, star, planet or moon,
-//! station or zone), each with an `id` (`Stanton2b`) and a `display_name` (`Daymar`).
-//! [`QtFloors::floor_of`] takes the innermost entry that is a body: by `id` against the star
-//! map record (`StarMapObject.Stanton2b`), else by display name against the body's name.
-//! A gas giant has no floor: nobody lands there, and its modelled air puts the floor 100 km and
-//! more up, a "climb" that would only be noise at its orbital stations. The innermost body
-//! being a gas giant (a station names its gas giant) hides the floor.
+//! station or zone), each with an `id` (`Example1b`) and a `display_name`.
+//! [`QtFloors::floor_of`] takes the innermost entry whose `id` is a body's star map record
+//! (`StarMapObject.Example1b`) and, only when no id matches, the innermost entry whose display
+//! name is a body's name. A gas giant's figure is not shown: the air model is not meaningful
+//! for a body without a surface, so the innermost body being a gas giant (a station names the
+//! gas giant it orbits) gives no floor.
+//!
+//! [`QtHold`] keeps the last matched body for [`HOLD_MS`] across frames that name none, so a
+//! frame now and then without the location block does not blank the readout or the alert.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -25,11 +28,11 @@ use serde_json::Value;
 /// One body of [`QtFloors`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct QtBody {
-    /// The star map record without its type prefix, lower case (`stanton2b`).
+    /// The star map record without its type prefix, lower case (`example1b`).
     pub id: String,
-    /// The body's name from the star map, lower case (`daymar`).
+    /// The body's name from the star map, lower case (`example moon`).
     pub name: Option<String>,
-    /// The name to show (`Daymar`).
+    /// The name to show (`Example Moon`).
     pub label: String,
     /// Metres above the radius where the modelled pressure falls to the quantum ceiling (0:
     /// never above it). `None`: the dataset has no model for the body.
@@ -49,6 +52,10 @@ pub struct QtFloors {
 /// The floor of the body the player is at, as the frame carries it to the UI.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct QtFloor {
+    /// The body's key ([`QtBody::id`]); not sent to the UI. The alert engine starts over on a
+    /// new body with it ([`crate::alerts::AlertEngine::set_qt_floor`]).
+    #[serde(skip)]
+    pub id: String,
     /// The body's name (the frame's own display name when it has one).
     pub body: String,
     /// Metres: the higher of `min_m` and `air_m`. An estimate.
@@ -114,42 +121,146 @@ impl QtFloors {
     /// (deep space, a build without the location block, a body the data does not know) or
     /// that body is a gas giant.
     pub fn floor_of(&self, frame: &Value) -> Option<QtFloor> {
-        let hierarchy = frame
-            .pointer("/actor/state/location/hierarchy")
-            .and_then(Value::as_array)?;
-        let (body, shown) = hierarchy.iter().rev().find_map(|n| self.body_at(n))?;
-        if body.gas_giant {
-            return None;
+        match self.place_of(frame) {
+            Place::Floor(f) => Some(f),
+            Place::GasGiant | Place::Unknown => None,
         }
-        let floor_m = self.min_m.unwrap_or(0.0).max(body.air_m.unwrap_or(0.0));
-        Some(QtFloor {
+    }
+
+    fn place_of(&self, frame: &Value) -> Place {
+        let Some(hierarchy) = frame
+            .pointer("/actor/state/location/hierarchy")
+            .and_then(Value::as_array)
+        else {
+            return Place::Unknown;
+        };
+        // Ids across the whole place first, innermost first; display names only after.
+        let by_id = hierarchy.iter().rev().find_map(|n| {
+            let id = str_of(n, "id")?;
+            let b = self.bodies.iter().find(|b| b.id.eq_ignore_ascii_case(id))?;
+            Some((b, str_of(n, "display_name")))
+        });
+        let found = by_id.or_else(|| {
+            hierarchy.iter().rev().find_map(|n| {
+                let shown = str_of(n, "display_name")?;
+                Some((self.body_named(shown)?, Some(shown)))
+            })
+        });
+        let Some((body, shown)) = found else {
+            return Place::Unknown;
+        };
+        if body.gas_giant {
+            return Place::GasGiant;
+        }
+        Place::Floor(QtFloor {
+            id: body.id.clone(),
             body: shown
                 .map(|s| s.chars().take(48).collect())
                 .unwrap_or_else(|| body.label.clone()),
-            floor_m,
+            floor_m: self.min_m.unwrap_or(0.0).max(body.air_m.unwrap_or(0.0)),
             air_m: body.air_m,
             min_m: self.min_m,
         })
     }
+}
 
-    /// The body one hierarchy entry names, with the entry's own display name.
-    fn body_at<'a>(&'a self, n: &'a Value) -> Option<(&'a QtBody, Option<&'a str>)> {
-        let id = n.get("id").and_then(Value::as_str).map(str::trim);
-        let shown = n
-            .get("display_name")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let by_id = id
-            .filter(|s| !s.is_empty())
-            .and_then(|id| self.bodies.iter().find(|b| b.id.eq_ignore_ascii_case(id)));
-        let body = by_id.or_else(|| {
-            let want = fold(shown?);
-            self.bodies
-                .iter()
-                .find(|b| b.name.as_deref() == Some(want.as_str()))
-        })?;
-        Some((body, shown))
+fn str_of<'a>(n: &'a Value, k: &str) -> Option<&'a str> {
+    n.get(k)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+impl QtFloors {
+    /// The body whose name is `shown`: a plain case-insensitive compare first (no allocation),
+    /// folding spaces and non-ASCII case only when that finds none.
+    fn body_named(&self, shown: &str) -> Option<&QtBody> {
+        let named = |want: &str, b: &QtBody| b.name.as_deref() == Some(want);
+        self.bodies
+            .iter()
+            .find(|b| {
+                b.name
+                    .as_deref()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(shown))
+            })
+            .or_else(|| {
+                let want = fold(shown);
+                self.bodies.iter().find(|b| named(&want, b))
+            })
+    }
+}
+
+/// What a frame's place says about the floor.
+enum Place {
+    Floor(QtFloor),
+    /// The place names a gas giant as its body: a real answer, no floor.
+    GasGiant,
+    /// No body named (no location block, deep space, a body the data does not know).
+    Unknown,
+}
+
+/// How long [`QtHold`] keeps the last body across frames that name none.
+pub const HOLD_MS: u64 = 4_000;
+
+/// The floor of the last matched body, kept for [`HOLD_MS`] across frames that name no body.
+/// Dropped at once on another vehicle, on leaving the vehicle, during quantum travel, when the
+/// altitude goes away (no reference body), on a gas giant and when time runs backwards (a
+/// replay seek).
+#[derive(Debug, Default, Clone)]
+pub struct QtHold {
+    last: Option<(QtFloor, u64, String)>,
+}
+
+impl QtHold {
+    pub fn clear(&mut self) {
+        self.last = None;
+    }
+
+    /// The floor `frame` gets from `floors`, holding the last body over gaps.
+    pub fn floor(
+        &mut self,
+        floors: Option<&QtFloors>,
+        frame: &crate::frames::Frame,
+    ) -> Option<QtFloor> {
+        let Some(floors) = floors else {
+            self.last = None;
+            return None;
+        };
+        let t = frame.received_ms;
+        let vehicle = frame.snapshot.ship.as_ref().and_then(|s| {
+            s.name
+                .as_deref()
+                .or(s.class_name.as_deref())
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned)
+                .or_else(|| Some("?".to_owned()))
+        });
+        let traveling = frame
+            .snapshot
+            .ship
+            .as_ref()
+            .and_then(|s| s.quantum.as_ref())
+            .is_some_and(|q| q.state == crate::frames::QuantumState::Traveling);
+        let keep = vehicle
+            .as_ref()
+            .filter(|_| !traveling && altitude_of(&frame.raw).is_some());
+        match floors.place_of(&frame.raw) {
+            Place::Floor(f) => {
+                self.last = keep.map(|v| (f.clone(), t, v.clone()));
+                Some(f)
+            }
+            Place::GasGiant => {
+                self.last = None;
+                None
+            }
+            Place::Unknown => {
+                self.last = self
+                    .last
+                    .take()
+                    .filter(|(_, at, v)| keep == Some(v) && t >= *at && t - *at <= HOLD_MS);
+                self.last.as_ref().map(|(f, _, _)| f.clone())
+            }
+        }
     }
 }
 
@@ -167,6 +278,7 @@ pub fn altitude_of(frame: &Value) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frames::Frame;
     use serde_json::json;
 
     /// Synthetic bodies: the numbers are made up, not the game's.
@@ -288,6 +400,129 @@ mod tests {
             QtFloors::from_game_bodies(&json!({"quantumMinimumAltitude": 2000,
                 "bodies": [{"starmapRecord": "StarMapObject.G", "gasGiant": true}]})),
             None
+        );
+    }
+
+    #[test]
+    fn ids_anywhere_win_over_names() {
+        let f = QtFloors::from_game_bodies(&doc()).unwrap();
+        // The inner entry's display name is another body's name, but an outer entry's id is a
+        // body: the id wins.
+        let p = f
+            .floor_of(&at(&[("Mock1", "Mock Prime"), ("RR_X", "Mock Moon")]))
+            .unwrap();
+        assert_eq!((p.id.as_str(), p.floor_m), ("mock1", 6100.0));
+        // Extra spaces still match through the folding path.
+        assert!(f.floor_of(&at(&[("", "  MOCK   prime ")])).is_some());
+        assert_eq!(
+            f.body_named("Mock Moon").map(|b| b.id.as_str()),
+            Some("mock1a")
+        );
+        assert!(f.body_named("Mock Moo").is_none());
+    }
+
+    fn frame(t_ms: u64, ship: Option<(&str, f64)>, place: Option<&str>, state: &str) -> Frame {
+        let mut raw = json!({});
+        if let Some(p) = place {
+            raw = at(&[("MockSystem", "Mock System"), (p, "")]);
+        }
+        if let Some((name, alt)) = ship {
+            raw["vehicle"] = json!({"state": {"name": name,
+                "flight": {"instruments": {"altitude": alt}},
+                "quantum_travel": {"state": state}}});
+        }
+        Frame {
+            seq: 0,
+            received_ms: t_ms,
+            snapshot: crate::frames::Snapshot::from_json(&raw),
+            raw,
+            qt_floor: None,
+            qt_no_data: false,
+        }
+    }
+
+    #[test]
+    fn the_hold_bridges_frames_without_a_body_for_a_few_seconds() {
+        let f = QtFloors::from_game_bodies(&doc()).unwrap();
+        let mut h = QtHold::default();
+        let idle = "QUANTUM_TRAVEL_STATE_IDLE";
+        let ship = Some(("Mock Ship", 1500.0));
+        assert_eq!(
+            h.floor(Some(&f), &frame(0, ship, Some("Mock1"), idle))
+                .unwrap()
+                .floor_m,
+            6100.0
+        );
+        // Every frame after without the location block: held up to HOLD_MS, then gone.
+        assert!(h.floor(Some(&f), &frame(1_000, ship, None, idle)).is_some());
+        assert!(
+            h.floor(Some(&f), &frame(HOLD_MS, ship, None, idle))
+                .is_some()
+        );
+        assert!(
+            h.floor(Some(&f), &frame(HOLD_MS + 1, ship, None, idle))
+                .is_none()
+        );
+        // Once gone it stays gone until a body is named again.
+        assert!(
+            h.floor(Some(&f), &frame(HOLD_MS + 2, ship, None, idle))
+                .is_none()
+        );
+        // A body every 10th frame keeps the floor on every frame.
+        let mut held = 0;
+        for i in 0..100u64 {
+            let place = (i % 10 == 0).then_some("Mock1");
+            held += usize::from(
+                h.floor(Some(&f), &frame(10_000 + i * 100, ship, place, idle))
+                    .is_some(),
+            );
+        }
+        assert_eq!(held, 100);
+    }
+
+    #[test]
+    fn the_hold_drops_on_a_new_vehicle_on_foot_in_travel_without_altitude_and_on_seek() {
+        let f = QtFloors::from_game_bodies(&doc()).unwrap();
+        let idle = "QUANTUM_TRAVEL_STATE_IDLE";
+        let ship = Some(("Mock Ship", 1500.0));
+        let cases = [
+            frame(500, Some(("Other Ship", 1500.0)), None, idle),
+            frame(500, None, None, idle),
+            frame(500, ship, None, "QUANTUM_TRAVEL_STATE_TRAVELING"),
+            frame(500, Some(("Mock Ship", 3.4028235e38)), None, idle),
+        ];
+        for c in cases {
+            let mut h = QtHold::default();
+            assert!(
+                h.floor(Some(&f), &frame(0, ship, Some("Mock1"), idle))
+                    .is_some()
+            );
+            assert!(h.floor(Some(&f), &c).is_none());
+            // And it is not back on the next frame either.
+            assert!(h.floor(Some(&f), &frame(600, ship, None, idle)).is_none());
+        }
+        // A replay seek backwards.
+        let mut h = QtHold::default();
+        assert!(
+            h.floor(Some(&f), &frame(5_000, ship, Some("Mock1"), idle))
+                .is_some()
+        );
+        assert!(h.floor(Some(&f), &frame(4_000, ship, None, idle)).is_none());
+        // A gas giant is a real answer: nothing held over it.
+        let mut h = QtHold::default();
+        assert!(
+            h.floor(Some(&f), &frame(0, ship, Some("Mock1"), idle))
+                .is_some()
+        );
+        assert!(
+            h.floor(Some(&f), &frame(100, ship, Some("Mock2"), idle))
+                .is_none()
+        );
+        assert!(h.floor(Some(&f), &frame(200, ship, None, idle)).is_none());
+        // No data: nothing.
+        assert!(
+            h.floor(None, &frame(300, ship, Some("Mock1"), idle))
+                .is_none()
         );
     }
 
