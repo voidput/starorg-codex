@@ -506,6 +506,20 @@ export interface TelemetryFrame {
   snapshot: TelemetrySnapshot;
   /** The whole frame, proto field names, enums by name, int64 as strings. */
   raw: { [k: string]: TelemetryJson };
+  /** The quantum floor of the body the player is at, from the streamed build's game data (an estimate); null or absent: no body, or that data is not read. */
+  qt_floor?: TelemetryQtFloor | null;
+}
+
+/** Mirrors `starorg_telemetry::qtfloor::QtFloor`: the lowest altitude a quantum drive may engage at on one planet or moon (an estimate from game data, never checked in flight). */
+export interface TelemetryQtFloor {
+  /** The body's name. */
+  body: string;
+  /** Metres: the higher of `min_m` and `air_m`. */
+  floor_m: number;
+  /** Metres where the modelled air thins to the game's quantum pressure ceiling; null without a model. */
+  air_m: number | null;
+  /** The game's global minimum altitude for quantum travel; null when the build's data lacks it. */
+  min_m: number | null;
 }
 
 /** Mirrors `starorg_telemetry::gamelog::EventKind`. `refinery_done`: refinery work ready to collect (a HUD notice naming the station, never the order). */

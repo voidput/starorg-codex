@@ -44,6 +44,11 @@
    * why none can press (Replay, Link stale, Away, Game actions off...), one `sr-only` status
    * speaks the presses and answers, and the window's control states are read only while the
    * buttons draw (`controls.hold`). Off: every element renders as before.
+   * Quantum floor (docs/telemetry-qt-floor.md, lib/cockpit/qtFloor.ts): with the body's estimated
+   * floor on the frame (`frame.qt_floor`), the Altitude cell gets one small line ("QT min 3.2 km
+   * est." grey in SCM; in NAV amber "↑ 1.4 km to QT est." below it, green "QT clear est." above)
+   * and in NAV below the floor the quantum card opens with its "Too low" phase. Hidden on foot,
+   * without a body or without the build's game data.
    * Always: the G-load bar with its peak tick under G, LANDED / GEAR DOWN beside the speed, gear
    * moving drawn as busy, the "Off:" switches as chips, a heading tape (page layout only), and a
    * stale link (`stale`: no new frame for 3 s, or the phone lost its PC) mutes the figures and
@@ -71,6 +76,7 @@
   import { CockpitPress, setCockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { qtFloorView } from '@/lib/cockpit/qtFloor';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
   import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
@@ -169,6 +175,19 @@
   const gPeakText = $derived(fixed(ship?.g_peak, 1));
   const headingText_ = $derived(blindText(seen.heading, headingText(seen.heading)));
   const altText = $derived(altitudeText(ship));
+  /** The quantum floor's line under the altitude and the quantum card's "Too low" phase. */
+  const qf = $derived(
+    qtFloorView({
+      altitude: ship?.altitude ?? null,
+      floor: frame?.qt_floor ?? null,
+      master: ship?.master_mode ?? null,
+      operator: snap?.actor?.operator_mode ?? null,
+      vehicleType: ship?.vehicle_type ?? null,
+      quantum: ship?.quantum ?? null,
+      blind: seen.blind,
+    }),
+  );
+  const qfTone = { muted: 'text-muted-foreground', warning: 'text-warning', success: 'text-success' } as const;
   const gearText = $derived(ship?.gear ?? '—');
   const hull = $derived(ship?.hull ?? null);
   const shields = $derived(shieldView(ship));
@@ -281,6 +300,16 @@
     <div class="ck-lab text-muted-foreground text-[11.5px]">{label}</div>
     <!-- Beside a button (`tall`): the value sits in a row as high as the button, centred on it. -->
     <div class={cn('ck-rv mono text-[16px] font-semibold break-words', tall && cn('flex items-center', valH))}>{text}</div>
+  </div>
+{/snippet}
+
+{#snippet altReadout(tall: boolean)}
+  <div class="ck-cell relative min-w-0">
+    <div class="ck-lab text-muted-foreground text-[11.5px]">Altitude</div>
+    <div class={cn('ck-rv mono text-[16px] font-semibold break-words', tall && cn('flex items-center', valH))}>{altText}</div>
+    {#if qf.cell}
+      <div class={cn('ck-qt text-[11px] leading-tight font-medium break-words', qfTone[qf.cell.tone])} title={qf.cell.title}>{qf.cell.text}<span class="sr-only">{' '}{qf.cell.title}</span></div>
+    {/if}
   </div>
 {/snippet}
 
@@ -464,7 +493,7 @@
           </div>
         {/if}
         <LampStrip lamps={ship.lamps ?? null} wide={layout === 'page'} />
-        <QuantumStrip quantum={ship.quantum ?? null} />
+        <QuantumStrip quantum={ship.quantum ?? null} low={qf.low} />
       </div>
       <div class="ck-ship grid gap-4 @min-[520px]/tele:grid-cols-2 @min-[860px]/tele:grid-cols-[minmax(min-content,1fr)_2.2fr_minmax(min-content,1fr)]">
         <div class="ck-flight maker-frame maker-pad grid min-w-0 content-start gap-3 rounded-lg @min-[520px]/tele:min-w-[224px]" role="group" aria-label="Flight" data-maker-pos="left">
@@ -481,7 +510,7 @@
             {@render gReadout()}
             {@render peakReadout()}
             {@render readout('Heading', headingText_, cp.shows('gpeak'))}
-            {#if altText !== null}{@render readout('Altitude', altText, modeButtons)}{:else if modeButtons}<div aria-hidden="true"></div>{/if}
+            {#if altText !== null}{@render altReadout(modeButtons)}{:else if modeButtons}<div aria-hidden="true"></div>{/if}
             {@render modeReadout()}
             {@render gearReadout()}
             {@render gsafeCell()}

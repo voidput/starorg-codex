@@ -54,6 +54,8 @@ export interface TelemetryMockData {
   awayDemo?: AwayDemo | null;
   /** A game context to show instead of the sample's pilot seat, or a walk through them (CONTEXT_DEMO_STATES). */
   contextDemo?: ContextDemo | null;
+  /** A quantum floor state to show (QT_DEMO_STATES): `&qt=<state>`. */
+  qtDemo?: QtDemo | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
   maker?: string;
   /** `&feed=stale`: the live stream stops sending frames after this many seconds, link still up (the frame goes stale). */
@@ -118,6 +120,56 @@ export function applyContextDemo(f: L.TelemetryFrame, step: ContextStep, since: 
   put(raw, 'actor.state.operator_mode', `ACTOR_OPERATOR_MODE_${op}`);
   f.snapshot = snapshotFromRaw(raw);
   return { mode: 'pilot', vehicle_type: ground ? 'ground' : 'ship', ship: f.snapshot.ship?.class_name ?? null, master: null, since };
+}
+
+/**
+ * `?qt=<state>` in the browser preview, for the cockpit's quantum floor (lib/cockpit/qtFloor.ts)
+ * and a jump's speed (lib/cockpit/qtSpeed.ts), held: `scm` (grey minimum), `low` (NAV below the
+ * floor: amber, "Too low"), `clear` (NAV above it: green), `spool` (NAV spooling below it:
+ * blocked), `nobody` (no body: nothing), `travel` (a jump at about 212K km/s, its speed derived
+ * from the falling remaining distance while the frame's speed keeps the flight speed). The floor
+ * is made up (3,200 m on "Mock Planet"), not the game's.
+ */
+export const QT_DEMO_STATES = ['scm', 'low', 'clear', 'spool', 'nobody', 'travel'] as const;
+export type QtDemo = (typeof QT_DEMO_STATES)[number];
+export const QT_DEMO_FLOOR: L.TelemetryQtFloor = { body: 'Mock Planet', floor_m: 3200, air_m: 3200, min_m: 2000 };
+
+/** A synthetic frame turned into one quantum floor state, `t` seconds into the stream. */
+export function applyQtDemo(f: L.TelemetryFrame, demo: QtDemo, t: number): void {
+  const raw = f.raw as Obj;
+  const vs = 'vehicle.state';
+  const ins = `${vs}.flight.instruments`;
+  const q = `${vs}.quantum_travel`;
+  put(raw, `${vs}.type`, 'VEHICLE_TYPE_SPACESHIP');
+  put(raw, `${vs}.master_mode.mode`, demo === 'scm' ? 'VEHICLE_MASTER_MODE_SCM' : 'VEHICLE_MASTER_MODE_NAVIGATION');
+  put(raw, 'actor.state.operator_mode', 'ACTOR_OPERATOR_MODE_FLIGHT');
+  const alt = demo === 'clear' ? 4100 : demo === 'spool' ? 2950 : demo === 'travel' ? 40_000 : 1840;
+  put(raw, `${ins}.altitude`, f32(alt));
+  put(raw, `${ins}.radar_altitude`, f32(alt - 120));
+  const qt = at(raw, q);
+  if (qt && typeof qt === 'object' && !Array.isArray(qt)) {
+    delete qt.destination;
+    delete qt.eta_seconds;
+    delete qt.remaining_distance_m;
+  }
+  if (demo === 'travel') {
+    // 212,000 km/s: the distance falls by 2.12e8 m a second; the frame's speed stays put.
+    const left = Math.max(1e9, 4e10 - t * 2.12e8);
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_TRAVELING');
+    put(raw, `${q}.spool_ratio`, 1);
+    put(raw, `${q}.calibration_ratio`, 1);
+    put(raw, `${q}.destination`, { id: 'MockStation', display_name: 'Mock Station' });
+    put(raw, `${q}.eta_seconds`, f32(left / 2.12e8));
+    put(raw, `${q}.remaining_distance_m`, left);
+    put(raw, `${ins}.speed`, f32(212));
+    put(raw, 'actor.state.operator_mode', 'ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION');
+  } else {
+    put(raw, `${q}.state`, 'QUANTUM_TRAVEL_STATE_IDLE');
+    put(raw, `${q}.spool_ratio`, demo === 'spool' ? f32(0.55) : 0);
+    put(raw, `${q}.calibration_ratio`, demo === 'spool' ? f32(0.3) : 0);
+  }
+  f.snapshot = snapshotFromRaw(raw);
+  f.qt_floor = demo === 'nobody' || demo === 'travel' ? null : { ...QT_DEMO_FLOOR };
 }
 
 /** `?away=<state>` in the browser preview: `menu` and `loading` (frames with that game state and no ship), `closed` (no frames and a Game.log quiet for 20 minutes), `arena` (an Arena Commander match: the `arena` missions state). */
@@ -963,6 +1015,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           const { step, from } = contextStepAt(data.contextDemo, t);
           context = applyContextDemo(f, step, Math.round(t0 / 1000 + from));
         }
+        if (data.qtDemo && f.raw.vehicle) applyQtDemo(f, data.qtDemo, t);
         took(me, f, req.channel);
         emit({ session: me, status: null, frame: f, replay: null, alerts: frameAlerts(f.raw, t, f.received_ms), gamelog: null, context });
       });
