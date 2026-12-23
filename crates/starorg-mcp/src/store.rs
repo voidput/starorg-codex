@@ -2,7 +2,9 @@
 //!
 //! A tool asks for the datasets it needs by name. The first time a build needs one it is
 //! extracted by a worker process ([`crate::worker`]) into
-//! `<cache>/<CHANNEL>/<build>-<fingerprint>/<dataset>.json` (or, in the app with the setting
+//! `<cache>/<CHANNEL>/<build>-<fingerprint>/by-code/<dataset>.<key>.json`, one file per
+//! version of the code ([`crate::stamps`]; the layout before keys is taken over when its stamp
+//! names this code) (or, in the app with the setting
 //! on, taken from a verified prebuilt dump of the same build, [`crate::prebuilt`]);
 //! afterwards it is read from there. The fingerprint covers the archive's size and
 //! modification time and the cache format, so a patched `Data.p4k` gets a folder of its own.
@@ -312,24 +314,34 @@ pub fn hold_build(dir: &Path) -> Option<starorg_core::lock::Lock> {
 /// newest file): its keyed `measurements.json`, else its first keyed dataset file, else the
 /// same of the layout before keys ([`stamps::DIR`]).
 pub fn mark_used(dir: &Path) {
-    let first = |d: &Path| {
-        let m = d.join("measurements.json");
-        if m.is_file() {
-            return Some(m);
-        }
-        let mut names: Vec<String> = std::fs::read_dir(d)
+    let keyed = stamps::data_dir(dir).join("measurements.json");
+    let legacy = dir.join("measurements.json");
+    // Never another version's dataset: its time is that version's sign of use.
+    let f = if keyed.is_file() {
+        Some(keyed)
+    } else if let Some(f) = stamps::datasets()
+        .into_iter()
+        .map(|d| stamps::file(dir, d))
+        .find(|f| f.is_file())
+    {
+        Some(f)
+    } else if legacy.is_file() {
+        Some(legacy)
+    } else {
+        stamps::datasets()
             .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| e.file_name().to_str().map(str::to_string))
-            .filter(|n| is_dataset_file(n) || keyed_dataset(n).is_some())
-            .collect();
-        names.sort();
-        names.first().map(|n| d.join(n))
+            .filter(|d| stamps::legacy_keyed(dir, d).is_some())
+            .map(|d| stamps::legacy_file(dir, d))
+            .find(|f| f.is_file())
     };
-    if let Some(f) = first(&stamps::data_dir(dir)).or_else(|| first(dir)) {
-        starorg_core::fsutil::touch(&f);
+    if let Some(f) = f {
+        touch_file(&f);
     }
+}
+
+/// Set a file's modified time to now (marks it used).
+pub fn touch_file(f: &Path) {
+    starorg_core::fsutil::touch(f);
 }
 
 /// The dataset and key of a keyed dataset file name (`game-loot.<16 hex>.json`), not the
@@ -991,9 +1003,10 @@ impl Store {
     /// - the channel's old build folders ([`plan_channel`], [`Sweep::Auto`]): other folders
     ///   of the same build with no stamp or unused for [`KEEP_UNUSED`], and builds older than
     ///   the previous one (the most recently used other build stays, for Diff);
-    /// - in `current`, datasets whose stamp names other code go once a day old (another
-    ///   version of the app may share the folder), unstamped ones and leftover temp files
-    ///   after an hour;
+    /// - in `current`, other versions' datasets and hints by the rules of
+    ///   [`Self::tidy_folder`] (kept while used within [`OTHER_CODE_UNUSED`]; stamped files
+    ///   of the layout before keys never on their own), unstamped ones and leftover temp
+    ///   files after an hour;
     /// - once per run, the other channels of this store the same way ([`old_caches`]); never
     ///   a channel it does not know (another install's, or one no longer installed: the
     ///   store knows one install, so it cannot tell them apart);
@@ -1935,6 +1948,8 @@ impl Store {
                 lock(&self.mem).refusals.insert(file, (seen, r.clone()));
                 Some(r)
             }
+            // An earlier version's file stamped for this code: taken over when read.
+            Ok(_) if legacy => None,
             Ok(_) => Some(Refusal::Replacing),
         }
     }
@@ -3369,23 +3384,37 @@ mod tests {
     fn mark_used_touches_a_file_with_or_without_measurements() {
         let dir = tempfile::tempdir().unwrap();
         let b = dir.path().join("b");
-        std::fs::create_dir_all(&b).unwrap();
-        let f = b.join("game-ships.json");
-        std::fs::write(&f, "{}").unwrap();
         let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
-        std::fs::File::options()
-            .write(true)
-            .open(&f)
-            .unwrap()
-            .set_modified(past)
-            .unwrap();
+        let mtime = |f: &Path| std::fs::metadata(f).unwrap().modified().unwrap();
+        // Another version's datasets only (the layout before keys, and keyed of other code):
+        // never touched, their time is that version's sign of use.
+        legacy(&b, "game-ships", "{}", Some("0000000000000000"));
+        let theirs = stamps::with_code_variant("other", || {
+            std::fs::create_dir_all(stamps::data_dir(&b)).unwrap();
+            std::fs::write(stamps::file(&b, "game-ships"), "{}").unwrap();
+            stamps::file(&b, "game-ships")
+        });
+        age_all(&b, 3600);
         mark_used(&b);
-        let t = std::fs::metadata(&f).unwrap().modified().unwrap();
         assert!(
-            t > past,
-            "no measurements.json: the dataset file is touched"
+            mtime(&stamps::legacy_file(&b, "game-ships"))
+                <= past + std::time::Duration::from_secs(5)
         );
-        assert!(!b.join("measurements.json").exists(), "nothing is created");
+        assert!(mtime(&theirs) <= past + std::time::Duration::from_secs(5));
+        // This version's file: touched.
+        std::fs::write(stamps::file(&b, "game-ships"), "{}").unwrap();
+        age_all(&b, 3600);
+        mark_used(&b);
+        assert!(
+            mtime(&stamps::file(&b, "game-ships")) > past + std::time::Duration::from_secs(5),
+            "no measurements.json: this version's dataset file is touched"
+        );
+        assert!(mtime(&theirs) <= past + std::time::Duration::from_secs(5));
+        assert!(
+            !stamps::data_dir(&b).join("measurements.json").exists()
+                && !b.join("measurements.json").exists(),
+            "nothing is created"
+        );
     }
 
     /// Set the modified time of every file and folder below `dir` (and `dir`) to `secs` ago.
@@ -3486,7 +3515,9 @@ mod tests {
     /// The first run of the keyed layout over a cache an earlier version filled: a dataset
     /// whose stamp names this code is taken over as it is (no extraction), and the earlier
     /// version's file stays where it is for that version. One of other code is extracted,
-    /// and the other version's file is left alone too.
+    /// and the other version's file is left alone too. What this cannot prove: that 1.12.0's
+    /// keys equal this build's (the key format here is this build's own); that was measured
+    /// by building both (docs/mcp.md), and holds only while the extraction code is unchanged.
     #[test]
     fn a_dataset_of_the_old_layout_stamped_for_this_code_is_adopted_not_extracted() {
         let dir = tempfile::tempdir().unwrap();
@@ -3505,6 +3536,23 @@ mod tests {
         )
         .unwrap();
         legacy(&d, "game-mining", r#"{"x": 8}"#, Some("0000000000000000"));
+        // Stamped by an earlier version whose code differs (its key computed under that
+        // code, not this one): refused here as other code, adopted by that version only.
+        let theirs = stamps::with_code_variant("1.12.0", || {
+            stamps::expected_code(&d, "game-law", stamps::LOCAL)
+        });
+        legacy(&d, "game-law", r#"{"x": 6}"#, Some(&theirs));
+        assert_eq!(s.refused(&d, "game-law"), Some(Refusal::OtherCode));
+        assert!(
+            stamps::legacy_current(&d, "game-law")
+                .unwrap_err()
+                .contains("other code")
+        );
+        stamps::with_code_variant("1.12.0", || {
+            assert!(stamps::legacy_current(&d, "game-law").is_ok());
+        });
+        // Adoptable: not refused, not "being replaced".
+        assert_eq!(s.refused(&d, "game-loot"), None);
         assert_eq!(s.json(live, "game-loot").unwrap()["x"], 7);
         assert_eq!(runs(), 0, "taken over, not extracted");
         assert!(stamps::file(&d, "game-loot").is_file());
@@ -3544,8 +3592,9 @@ mod tests {
 
     /// The keyed layout's tidying: another version's datasets and hints stay while it uses
     /// them; once unused for [`OTHER_CODE_UNUSED`] they go, and beyond the newest
-    /// [`KEEP_OTHER_CODES`] per dataset sooner (an hour unused). The earlier layout's files
-    /// in the build folder go once unused as long. This code's files never go.
+    /// [`KEEP_OTHER_CODES`] per dataset once unused for [`OTHER_CODE_SPARE_UNUSED`]. The
+    /// earlier layout's stamped files stay (they go with the folder). This code's files never
+    /// go.
     #[test]
     fn tidying_the_keyed_layout_keeps_other_versions_in_use_and_bounds_the_rest() {
         let dir = tempfile::tempdir().unwrap();

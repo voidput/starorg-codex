@@ -418,6 +418,12 @@ fn current_at(dir: &Path, dataset: &str, file: &Path, stamp: &Path) -> Result<St
         return Err(format!("{dataset} is not cached"));
     }
     let mut s = read_at(stamp).ok_or_else(|| format!("{dataset} has no stamp"))?;
+    // Neither the stamp nor the one a swap is putting in place names this code: no need to
+    // hash the file (another version's, often large).
+    let names = |x: &Stamp| x.code == expected_code(dir, dataset, &x.source);
+    if !names(&s) && !s.next.as_deref().is_some_and(names) {
+        return Err(format!("{dataset} was made by other code"));
+    }
     let (sha, bytes) = file_sum(file).map_err(|e| format!("{}: {e}", file.display()))?;
     // While a swap runs: the new file's stamp once it is in place.
     if let Some(n) = s.next.take()
@@ -456,6 +462,8 @@ pub fn adopt(dir: &Path, dataset: &str, s: &Stamp) -> std::io::Result<Stamp> {
         return Err(e);
     }
     let (sha, _) = file_sum(&tmp)?;
+    // Used now, for tidying and the storage cap (a link keeps the earlier file's time).
+    crate::store::touch_file(&tmp);
     if sha != s.sha256 {
         // Replaced by its version meanwhile.
         let _ = std::fs::remove_file(&tmp);
