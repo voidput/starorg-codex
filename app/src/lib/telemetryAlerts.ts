@@ -62,6 +62,8 @@ export interface Queued {
   alert: TelemetryAlert;
   /** When it was queued (ms, the queue's clock). */
   t: number;
+  /** Time it waited only because the pump ran late (a hidden window's throttled timer), ms: not counted toward `ttlMs`. */
+  late?: number;
 }
 
 /**
@@ -71,12 +73,17 @@ export interface Queued {
  * critical alert cuts off a lower one that is still playing and skips the gap unless the last
  * one was critical too; a higher stage cuts off and skips the gap for its lower stage too. A
  * `CUTS_IN` rule goes first and cuts off anything, with no gap. At most `max` wait; anything
- * older than `ttlMs` is dropped, and a newer alert of the same rule replaces a waiting one.
+ * that waited longer than `ttlMs` is dropped, and a newer alert of the same rule replaces a
+ * waiting one. Waiting counts only while the pump could run: `wakeAt` remembers when it asked to
+ * be called, and a call that comes later (a hidden or minimised window throttles timers to 1 s,
+ * later to about a minute) does not count that delay, so an alert is never lost to a late timer.
  */
 export class AlertAudioQueue {
   private queue: Queued[] = [];
   private lastStart = -Infinity;
   private playing: { alert: TelemetryAlert; severity: AlertSeverity; until: number } | null = null;
+  /** When the pump asked to run next (`wakeAt`), or null. */
+  private due: number | null = null;
 
   readonly gapMs: number;
   readonly max: number;
@@ -115,7 +122,13 @@ export class AlertAudioQueue {
 
   /** The alert to start now and whether it cuts off the one playing, or null. */
   next(now: number): { alert: TelemetryAlert; preempt: boolean } | null {
-    this.queue = this.queue.filter((q) => now - q.t <= this.ttlMs || q.alert.test);
+    // Called later than asked: that delay was the timer's, not the alerts'.
+    if (this.due !== null && now > this.due) {
+      const due = this.due;
+      for (const q of this.queue) q.late = (q.late ?? 0) + (now - Math.max(due, q.t));
+    }
+    this.due = null;
+    this.queue = this.queue.filter((q) => now - q.t - (q.late ?? 0) <= this.ttlMs || q.alert.test);
     if (this.queue.length === 0) return null;
     let top = this.queue[0]!;
     for (const q of this.queue) {
@@ -157,10 +170,17 @@ export class AlertAudioQueue {
     this.playing.until = startedAt + (voiceEndMs !== null ? Math.max(ms, voiceEndMs) : toneInstead ? ms : ms + speechMs(alert));
   }
 
-  /** When `next` may have something again (ms), or null when nothing waits. */
+  /**
+   * When `next` may have something again (ms), or null when nothing waits. Remembered as the
+   * time the pump is due: a later `next` does not count the difference toward `ttlMs`.
+   */
   wakeAt(now: number): number | null {
-    if (this.queue.length === 0) return null;
-    return Math.max(now + 50, this.lastStart + this.gapMs, this.playing?.until ?? 0);
+    if (this.queue.length === 0) {
+      this.due = null;
+      return null;
+    }
+    this.due = Math.max(now + 50, this.lastStart + this.gapMs, this.playing?.until ?? 0);
+    return this.due;
   }
 }
 
@@ -278,6 +298,11 @@ export class AlertPlayer {
 
   submit(list: readonly TelemetryAlert[]): void {
     for (const a of list) this.queue.submit(a, this.now());
+    this.pump();
+  }
+
+  /** The page became visible or got focus: run what a throttled timer held back. */
+  wake(): void {
     this.pump();
   }
 

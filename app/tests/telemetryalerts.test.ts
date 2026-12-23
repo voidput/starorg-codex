@@ -195,6 +195,60 @@ test('a stand-in tone for words nothing could speak holds the next alert back fo
   p.stop();
 });
 
+test('a late pump (a hidden window throttles timers to 1 s, then about a minute) never drops a waiting alert', () => {
+  const q = new AlertAudioQueue(2000, 6, 10_000);
+  q.submit(alert('a', 'warn'), 0);
+  const a = q.next(0)!;
+  assert.equal(a.alert.rule, 'a');
+  q.played(a.alert, 0, 0);
+  q.submit(alert('b', 'warn'), 100);
+  // The pump asks to run at the end of the gap; the hidden window's timer fires a minute later.
+  const due = q.wakeAt(100)!;
+  assert.equal(due, 2000);
+  assert.equal(q.next(62_000)?.alert.rule, 'b', 'still there: the wait was the timer, not the alert');
+  // Only the time the pump could have run counts: waiting past the TTL while pumps came on time drops it.
+  const q2 = new AlertAudioQueue(2000, 6, 10_000);
+  q2.submit(alert('hull', 'critical'), 0);
+  q2.played(q2.next(0)!.alert, 0, 30_000);
+  q2.submit(alert('fuel', 'warn'), 100);
+  assert.equal(q2.wakeAt(100), 30_000, 'waits behind a long file');
+  assert.equal(q2.next(30_000), null, 'waited 29.9 s with the pump on time: expired');
+  // A pump that runs early (a submit) counts no lateness.
+  const q3 = new AlertAudioQueue(2000, 6, 10_000);
+  q3.submit(alert('x', 'warn'), 0);
+  q3.played(q3.next(0)!.alert, 0, 0);
+  q3.submit(alert('y', 'info'), 500);
+  q3.wakeAt(500);
+  q3.submit(alert('z', 'info'), 1000);
+  assert.equal(q3.next(1000), null, 'still in the gap');
+  assert.equal(q3.next(11_500), null, 'no timer was asked for since: y and z expired');
+});
+
+test('the player pumps on wake (focus, visibility): what a throttled timer held back plays now', async () => {
+  let now = 0;
+  const played: string[] = [];
+  const p = new AlertPlayer({
+    steps: () => [{ kind: 'tone', tone: 'warn', gain: 0.5 }],
+    play: async () => ({ ms: 300, voiceEndMs: null }),
+    stopAll: () => {},
+    now: () => now,
+  });
+  const orig = p.queue.next.bind(p.queue);
+  p.queue.next = (t: number) => {
+    const n = orig(t);
+    if (n) played.push(n.alert.rule);
+    return n;
+  };
+  p.submit([alert('a', 'warn'), alert('b', 'warn')]);
+  assert.deepEqual(played, ['a']);
+  await new Promise((r) => setTimeout(r, 0));
+  // The page was hidden; its timer has not fired 40 s later. Focus comes back.
+  now = 40_000;
+  p.wake();
+  assert.deepEqual(played, ['a', 'b'], 'b plays on wake, not dropped as 40 s old');
+  p.stop();
+});
+
 test('tones, the recent list and thresholds as typed', () => {
   assert.equal(tonePattern(null, 'critical'), null);
   assert.equal(tonePattern('critical', 'critical')?.beeps, 3);
