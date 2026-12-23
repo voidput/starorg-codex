@@ -6,7 +6,9 @@
  * the app itself; nothing is fetched from the internet), and speech through the Web Speech API
  * with this computer's own voices only (`localService`): a voice that would send the text to an
  * online service is never used, and with no local voice nothing is spoken (docs/privacy.md). A
- * voice pack line that cannot load or decode is spoken by this computer's voice instead.
+ * voice pack line that cannot load or decode is spoken by this computer's voice instead; when
+ * that cannot speak either and the alert has no tone or file of its own, the step's fallback
+ * tone plays (an alert is never silent for want of a voice).
  *
  * - **No Tauri here.** Own files come through an injected loader (`setFileLoader`): the app's
  *   reads the library by id through one narrow command; a paired device's would fetch it from
@@ -342,12 +344,14 @@ export function speak(text: string, delayMs = 0, volume = 1): boolean {
 
 /**
  * What happened: how long the tone or file plays (ms), when an own file failed, why (its tone
- * played), and when a voice pack line played, when it ends (ms from the start; null otherwise).
+ * played), when a voice pack line played, when it ends (ms from the start; null otherwise), and
+ * whether a tone stood in for words nothing could speak.
  */
 export interface Played {
   ms: number;
   fileFailed: string | null;
   voiceEndMs: number | null;
+  toneInstead: boolean;
 }
 
 /**
@@ -359,11 +363,13 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
   let ms = 0;
   let fileFailed: string | null = null;
   let voiceEndMs: number | null = null;
+  let toneInstead = false;
   const gen = generation;
   const start = performance.now();
+  const stopped = (): Played => ({ ms: 0, fileFailed, voiceEndMs: null, toneInstead: false });
   for (const s of steps) {
     // Stopped while a file loaded: nothing more of this alert.
-    if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
+    if (gen !== generation) return stopped();
     if (s.kind === 'tone') {
       const p = tonePattern(s.tone, severity);
       ms = p ? playTone(p, s.gain) : 0;
@@ -371,7 +377,7 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
       try {
         ms = await playFile(s.file, s.gain);
       } catch (e) {
-        if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
+        if (gen !== generation) return stopped();
         fileFailed = e instanceof Error ? e.message || e.name : String(e);
         const p = tonePattern(s.fallback, severity);
         ms = p ? playTone(p, TONE_GAIN * Math.min(1, s.gain / FILE_GAIN)) : 0;
@@ -381,17 +387,21 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
       if (s.voice) {
         try {
           const lineMs = await playVoice(s.voice.pack, s.voice.rule, VOICE_GAIN * s.volume, start + delay);
-          if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
+          if (gen !== generation) return stopped();
           // Its real start: after the tone, or later when the line took longer to load.
           if (lineMs > 0) voiceEndMs = Math.round(Math.max(delay, performance.now() - start)) + lineMs;
           continue;
         } catch {
-          if (gen !== generation) return { ms: 0, fileFailed, voiceEndMs: null };
+          if (gen !== generation) return stopped();
           // No such line or it cannot decode: this computer's voice says the words.
         }
       }
-      speak(s.text, delay, s.volume);
+      if (speak(s.text, delay, s.volume) || !s.fallback) continue;
+      // No voice here at all: the stand-in tone, so the alert is not silent.
+      const p = tonePattern(s.fallback, severity);
+      ms = p ? playTone(p, s.fallbackGain ?? TONE_GAIN) : 0;
+      toneInstead = ms > 0;
     }
   }
-  return { ms, fileFailed, voiceEndMs };
+  return { ms, fileFailed, voiceEndMs, toneInstead };
 }

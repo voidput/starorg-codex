@@ -336,6 +336,7 @@ class TelemetryAlertsState {
     if (silence === 'volume') return 'The volume is at 0.';
     stopAll();
     const p = await playSteps(steps);
+    if (p.toneInstead) return line ? 'The recorded line could not play here and this computer has no speech voice, so a tone played.' : 'This computer has no speech voice, so a tone played instead.';
     if (line && p.voiceEndMs === null && canPlay()) return 'The recorded line could not play here; this computer\'s voice spoke it.';
     if (!canPlay()) return 'Sound has not started in this window yet: try again.';
     return null;

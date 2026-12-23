@@ -1,11 +1,12 @@
 // Voice packs (docs/plans/specs/alert-sounds.md "Voice packs"): the bundled index, the picker's
-// groups, the Test line, the default against the Rust constant, the playback step, and a rule's own
-// recorded voice (its Sound menu, resolution, fallback). Run: npm test.
+// groups, the Test line, the default against the Rust constant, the playback step, a rule's own
+// recorded voice (its Sound menu, resolution, fallback) and the no-silent stand-in tone. Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CATEGORY_LABEL, DEFAULT_VOICE, effectiveVoice, hasLine, sampleLine, SYSTEM_VOICE, voiceCredits, voiceGroups, voicePack, VOICE_PACKS } from '../src/lib/voicePacks.ts';
-import { choiceKey, choiceLabel, DEFAULT_PREFS, migratedSounds, packLabel, packUnavailable, parseChoiceKey, planRule, playbackSteps, ruleVoiceGroups, voiceComboTone, withRuleChoice } from '../src/lib/soundPlan.ts';
+import { choiceKey, choiceLabel, DEFAULT_PREFS, migratedSounds, packLabel, packUnavailable, parseChoiceKey, planRule, playbackSteps, ruleVoiceGroups, toneInstead, voiceComboTone, withRuleChoice } from '../src/lib/soundPlan.ts';
+import type { TelemetryAlerts } from '../src/lib/contract/telemetry.ts';
 import { CREDITS } from '../src/lib/legal.ts';
 
 const dir = new URL('../src/assets/voice/', import.meta.url);
@@ -110,4 +111,32 @@ test('a rule\'s own pack plays its line whatever the callout voice; no line or g
   // Keys round-trip; malformed ones are refused.
   for (const c of [{ kind: 'voice', pack: 'santa' }, { kind: 'tone_voice', tone: 'siren', pack: 'santa' }] as const) assert.deepEqual(parseChoiceKey(choiceKey(c)), c);
   for (const bad of ['voice:', 'voice:a:b', 'tone_voice:siren', 'tone_voice::santa', 'tone_voice:siren:santa:x']) assert.equal(parseChoiceKey(bad), null, bad);
+});
+
+test('no silent alert: words with nothing before them carry the severity tone as a stand-in', () => {
+  const s = { ...migratedSounds(false), warn: { kind: 'speech' } as const, voice: 'butler' };
+  // Spoken alone, no Butler line: the speech step names the warn tone at the callouts' volume.
+  const p = planRule(s, 'body_cold', 'warn', true, 'Getting cold', 'Body cold')!;
+  const { steps } = playbackSteps(p, 'warn', { ...DEFAULT_PREFS, speech_volume: 50 });
+  assert.deepEqual(steps, [{ kind: 'speech', text: 'Getting cold', volume: 0.5, fallback: 'warn', fallbackGain: 0.09 }]);
+  // A tone already plays first: no stand-in.
+  const t = planRule({ ...s, warn: { kind: 'tone_speech', tone: 'chime' } }, 'body_cold', 'warn', true, 'Getting cold', 'x')!;
+  assert.equal((playbackSteps(t, 'warn', DEFAULT_PREFS).steps[1] as { fallback?: string }).fallback, undefined);
+});
+
+test('the Sounds hint counts the alerts that speak without a recorded line', () => {
+  const rules = (JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).telemetry_alerts as TelemetryAlerts).rules;
+  const butler = { ...migratedSounds(true), voice: 'butler' };
+  const speaking = rules.filter((r) => r.enabled && r.sound !== null && r.speech);
+  const want = speaking.filter((r) => !hasLine('butler', r.id)).length;
+  assert.ok(want > 0);
+  assert.deepEqual(toneInstead(butler, rules), { count: want, pack: 'The Butler' });
+  // This computer's voice: every speaking alert.
+  assert.deepEqual(toneInstead({ ...butler, voice: null }, rules), { count: speaking.length, pack: null });
+  // A full pack per rule removes that rule from the count.
+  const lacking = speaking.find((r) => !hasLine('butler', r.id) && hasLine('santa', r.id))!;
+  const own = withRuleChoice(butler, lacking.id, { kind: 'voice', pack: 'santa' });
+  assert.equal(toneInstead(own, rules)!.count, want - 1);
+  // Tones only: nothing speaks, no hint.
+  assert.equal(toneInstead(migratedSounds(false), rules), null);
 });

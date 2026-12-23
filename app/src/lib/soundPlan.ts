@@ -13,7 +13,7 @@
  *    only" belong to the device that plays (the PC's config.toml here, the browser on a paired
  *    device later). Mute never touches toasts or the Alerts panel: only this step.
  */
-import type { AlertSeverity, TelemetryAlert, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings, TelemetryVoiceLine } from './contract/telemetry';
+import type { AlertSeverity, TelemetryAlert, TelemetryAlertRule, TelemetrySoundChoice, TelemetrySoundPlan, TelemetrySoundSettings, TelemetryVoiceLine } from './contract/telemetry';
 import { TONE_LABELS } from './alertTones.ts';
 import { effectiveVoice, hasLine, voiceGroups, voicePack, type VoicePack } from './voicePacks.ts';
 
@@ -221,6 +221,29 @@ export function packUnavailable(c: TelemetrySoundChoice | null, id: string): boo
   return pack !== null && !hasLine(pack, id);
 }
 
+/** What the Sounds section says when spoken alerts would be silent; null when none would. */
+export interface ToneInstead {
+  /** Alerts that speak with no recorded line (they play a tone instead). */
+  count: number;
+  /** The callout voice when it is a pack (its name), else null (this computer's voice). */
+  pack: string | null;
+}
+
+/**
+ * Enabled rules whose alert speaks without a recorded line: with no speech voice on this
+ * computer they play a tone instead (`playbackSteps`' fallback). Counted from the real plans.
+ */
+export function toneInstead(s: TelemetrySoundSettings, rules: readonly Pick<TelemetryAlertRule, 'id' | 'severity' | 'sound' | 'speech' | 'message' | 'enabled'>[]): ToneInstead | null {
+  let count = 0;
+  for (const r of rules) {
+    if (!r.enabled) continue;
+    const p = planRule(s, r.id, r.severity, r.sound !== null, r.speech, r.message);
+    if (p?.speech && !p.voice) count++;
+  }
+  if (count === 0) return null;
+  return { count, pack: voicePack(effectiveVoice(s.voice))?.name ?? null };
+}
+
 /** One device's playback preferences: the PC's from config.toml, a paired device's from its own storage. */
 export interface PlaybackPrefs {
   /** 0-100. */
@@ -249,8 +272,13 @@ export type SoundStep =
   | { kind: 'tone'; tone: string; gain: number }
   /** An own file; `fallback` plays instead when it cannot be read or decoded. */
   | { kind: 'file'; file: string; gain: number; fallback: string }
-  /** `volume` 0..1 (SpeechSynthesisUtterance, and a voice pack's line); `voice`: that line, played instead of speaking `text`. */
-  | { kind: 'speech'; text: string; volume: number; voice?: TelemetryVoiceLine };
+  /**
+   * `volume` 0..1 (SpeechSynthesisUtterance, and a voice pack's line); `voice`: that line, played
+   * instead of speaking `text`. `fallback` (a tone id, at `fallbackGain`): plays when neither the
+   * line nor this computer's voice can speak, so the alert is never silent; set only when the
+   * plan has no tone or file of its own.
+   */
+  | { kind: 'speech'; text: string; volume: number; voice?: TelemetryVoiceLine; fallback?: string; fallbackGain?: number };
 
 /** Why nothing plays, for the settings' note; null when something does. */
 export type Silence = 'no-plan' | 'muted' | 'critical-only' | 'volume';
@@ -270,7 +298,11 @@ export function playbackSteps(plan: TelemetrySoundPlan | null, severity: AlertSe
   const steps: SoundStep[] = [];
   if (plan.file && toneGain > 0) steps.push({ kind: 'file', file: plan.file, gain: FILE_GAIN * master * pct(prefs.tone_volume), fallback: plan.fallback_tone });
   else if (plan.tone && toneGain > 0) steps.push({ kind: 'tone', tone: plan.tone, gain: toneGain });
-  if (plan.speech && speechVol > 0) steps.push({ kind: 'speech', text: plan.speech, volume: speechVol, ...(plan.voice ? { voice: plan.voice } : {}) });
+  if (plan.speech && speechVol > 0) {
+    // No tone or file of its own: the words' stand-in tone, at the spoken callouts' volume.
+    const fallback = plan.tone || plan.file ? {} : { fallback: plan.fallback_tone, fallbackGain: TONE_GAIN * speechVol };
+    steps.push({ kind: 'speech', text: plan.speech, volume: speechVol, ...(plan.voice ? { voice: plan.voice } : {}), ...fallback });
+  }
   return { steps, silence: steps.length ? null : 'volume' };
 }
 

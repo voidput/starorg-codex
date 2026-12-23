@@ -182,3 +182,37 @@ test('a voice line that plays is not spoken, and its end counts its loading time
     stopAll();
   }
 });
+
+test('no speech voice and no recorded line: the stand-in tone plays, never silence', async () => {
+  const synth = (globalThis as { speechSynthesis: { getVoices: () => unknown[] } }).speechSynthesis;
+  const voices = synth.getVoices;
+  synth.getVoices = () => [];
+  spoken.length = 0;
+  sources.length = 0;
+  setVoiceUrl(null);
+  try {
+    // A pack line that is not there, then no voice of this computer: the fallback tone.
+    const p = await playSteps([{ kind: 'speech', text: 'Hull half', volume: 1, voice: { pack: 'butler', rule: 'hull_half' }, fallback: 'warn', fallbackGain: 0.18 }], 'warn');
+    assert.equal(p.toneInstead, true);
+    assert.ok(p.ms > 0 && sources.length > 0, 'a tone sounded');
+    assert.deepEqual(spoken, []);
+    // Without a fallback (a tone already played before the words), nothing more.
+    sources.length = 0;
+    const q = await playSteps([{ kind: 'speech', text: 'Hull half', volume: 1 }], 'warn');
+    assert.equal(q.toneInstead, false);
+    assert.equal(sources.length, 0);
+  } finally {
+    synth.getVoices = voices;
+    stopAll();
+  }
+});
+
+test('a speech voice here: the words are spoken and the fallback stays unused', async () => {
+  spoken.length = 0;
+  sources.length = 0;
+  const p = await playSteps([{ kind: 'speech', text: 'Shields down', volume: 1, fallback: 'critical', fallbackGain: 0.18 }], 'critical');
+  assert.equal(p.toneInstead, false);
+  assert.equal(sources.length, 0);
+  await tick(20);
+  assert.deepEqual(spoken, ['Shields down']);
+});
