@@ -1606,19 +1606,32 @@ Sharing.
 
 **Telemetry settings** in the page's status strip opens the few settings you change while
 playing, beside the cockpit (docked on a wide window, over the page on a narrow one; Esc or the
-X closes it, and it closes the Relay settings drawer when it opens, and the other way round):
+X closes it; only one drawer shows at a time, so it closes Relay settings or Pair a device when
+it opens, and the other way round):
 
 - **Notifications**: Off, In app or In app + sound.
 - With sound: **Mute**, **Critical alerts only**, the **Volume**, and a link to every alert
   sound in Settings.
+- **LAN view** ([below](#lan-view-phone-or-tablet)): the **LAN view** switch, one line saying
+  whether it listens and at which address and port (or why not), how many devices are paired,
+  **Pair a device** (opens the Pair a device drawer in its place) and a link to the LAN view card
+  in Settings for the address, port and paired devices.
+- **Stream overlay** ([below](#stream-overlay-obs)): the **Stream overlay** switch, one line
+  saying whether it listens and whether an OBS page is open, an **Overlay** list with **Copy
+  browser source link** (the same OBS URL as **Copy OBS URL** on its card) and its size, and a
+  link to the overlay card in Settings for its overlays, privacy switches and port.
+- **Telemetry display**: **Open telemetry display** or **Close telemetry display**, **Open it
+  when the game starts** (the same switch as on COCKPIT -> Display window), its **Window mode**,
+  and a link to the Display window page for its monitor and first page.
 - **Telemetry bridge**: **Serve telemetry to programs on this PC** and **Allow key presses from
   the bridge**, with the same warnings as in Settings, and a link to choose the dangerous
   actions there.
 - **All telemetry settings** opens Settings -> Live telemetry.
 
-They are the same settings as in Settings, saved the same way: a change in one place shows in
-the other. The Live telemetry mode and the channel are not there, because they change
-`USER.cfg`.
+LAN view and the stream overlay show there only in a build that has them (every released one
+does). They are the same settings as in Settings, saved the same way: a change in one place
+shows in the other. The Live telemetry mode and the channel are not there, because they change
+`USER.cfg`; nor are LAN view's address and port or the overlay's port and privacy switches.
 
 ### Telemetry display (second screen)
 
@@ -1916,12 +1929,15 @@ bridge](telemetry-bridge.md). ([privacy](privacy.md#telemetry-bridge-off-by-defa
 
 LAN view shows the Live telemetry display (Cockpit, Missions, Session) in the browser of your
 own phone or tablet on the same home network. Nothing to install on the device. It is **off
-until you turn it on**, under Settings -> Live telemetry -> **LAN view** or COCKPIT -> Sharing.
+until you turn it on**, under Settings -> Live telemetry -> **LAN view** (its own card) or
+COCKPIT -> Sharing (the same card), or with the switch under **Telemetry settings** on the Live
+telemetry page.
 
 1. Turn on Live telemetry, then **Turn on** on the LAN view card. It listens only while both
    are on, on this PC's private network address (found by itself; type one under **Address**
    if the card names the wrong network, for example while a VPN is on), port **8766** unless
-   you change it. The card shows the address in use. The app never picks another port: a port
+   you change it (never the game's telemetry port, the bridge's or the stream overlay's: those
+   are refused). The card shows the address in use. The app never picks another port: a port
    in use is shown as such.
 2. Press **Pair a device**, scan the QR code with the phone's camera (or open the address shown
    and type the code), and **Accept** on the PC once the 4-digit check numbers match. Only
@@ -1946,7 +1962,9 @@ transparent **Browser Source** in OBS on the same PC. It is served only on `127.
 PC); other computers cannot reach it, and it can never press a key or change anything in the
 game.
 
-1. Under COCKPIT → Sharing → **Stream overlay (OBS)**, turn on **Stream overlay**. It listens
+1. Under COCKPIT → Sharing → **Stream overlay (OBS)** (the same card is under Settings → Live
+   telemetry → **Stream overlay**; the switch is also under **Telemetry settings** on the Live
+   telemetry page), turn on **Stream overlay**. It listens
    while Live telemetry is on: **Listening on 127.0.0.1:8768**, **Waiting for Live telemetry**,
    **Port in use** (another program holds the port: close it or pick another; the app never
    picks one by itself) or **Off**. The port is 8768 unless you change it. Changing the port
@@ -2169,7 +2187,7 @@ sent: [privacy](privacy.md#network).
 
 Settings has six categories on the left, one shown at a time: **Game** (install, channels,
 **Show older channels**, launch hooks, game data), **Live telemetry** (experimental: connection,
-data and recording, relay, alerts and sounds, bridge), **Look and window**, **Online and
+data and recording, display window, relay, alerts and sounds, bridge, LAN view, stream overlay), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Storage and
 help** (storage, diagnostics) and **Advanced** (Developer mode, the local MCP server, the
 command line). The list is a tree: the arrow beside a category shows its sections, and a

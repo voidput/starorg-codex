@@ -491,7 +491,7 @@ Each open question took its recommended default; each other choice made while bu
 22. Alert titles: from the overlay's own table (`overlay/alert_text.rs`), since `alerts.default.json` rules carry no label; `{value}` is filled from `HubAlert.value` only. Category per rule (ship, combat, mission, session); CrimeStat rules need the CrimeStat switch.
 23. Data source: polling `BridgeHub` (frame, alerts, link) at 4 Hz in one pump thread; LAN's `LanTap` is not used.
 24. `served_assets.rs` is new and generic; `lan/assets.rs` is untouched (folding LAN onto it is a follow-up).
-25. LAN's `lan_port_problem` does not refuse 8768 yet (a shared LAN file); the overlay refuses LAN's port. Follow-up.
+25. LAN's `lan_port_problem` refuses the overlay's port (8768 or the configured one) as the overlay refuses LAN's; like the overlay, a saved clash does not block turning LAN view off (done on `feat/telemetry-settings`).
 26. `full` lays its widgets out on one grid (mission top left, alerts top right, session above the bar at the bottom right, bar along the bottom) so they never overlap at 1280x720.
 27. Text is at least 14 CSS px at scale 100 everywhere on the page (labels included), checked by a node test and the render script.
 28. Fit to the box: when the asked scale does not fit the source's Width and Height (for example `scale=200` on the 320 x 200 ship card), the page lowers its own scale until every widget fits, never below half the asked scale (`lib/overlay/fit.ts`; measured again when what is drawn changes shape and once the font has loaded, not on every value). At the presets' default sizes and scale 100 it never lowers it (render check).
