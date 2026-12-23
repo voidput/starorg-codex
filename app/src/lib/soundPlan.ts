@@ -225,23 +225,47 @@ export function packUnavailable(c: TelemetrySoundChoice | null, id: string): boo
 export interface ToneInstead {
   /** Alerts that speak with no recorded line (they play a tone instead). */
   count: number;
+  /** Game.log event sounds that speak (they never have a recorded line). */
+  events: number;
   /** The callout voice when it is a pack (its name), else null (this computer's voice). */
   pack: string | null;
 }
 
 /**
- * Enabled rules whose alert speaks without a recorded line: with no speech voice on this
- * computer they play a tone instead (`playbackSteps`' fallback). Counted from the real plans.
+ * Enabled rules whose alert speaks without a recorded line, and Game.log event sounds that
+ * speak: with no speech voice on this computer they play a tone instead (`playbackSteps`'
+ * fallback). Counted from the real plans; with "critical alerts only" only critical rules count
+ * (nothing else plays; events are info).
  */
 export function toneInstead(s: TelemetrySoundSettings, rules: readonly Pick<TelemetryAlertRule, 'id' | 'severity' | 'sound' | 'speech' | 'message' | 'enabled'>[]): ToneInstead | null {
   let count = 0;
   for (const r of rules) {
-    if (!r.enabled) continue;
+    if (!r.enabled || (s.critical_only && r.severity !== 'critical')) continue;
     const p = planRule(s, r.id, r.severity, r.sound !== null, r.speech, r.message);
     if (p?.speech && !p.voice) count++;
   }
-  if (count === 0) return null;
-  return { count, pack: voicePack(effectiveVoice(s.voice))?.name ?? null };
+  const events = s.critical_only ? 0 : Object.keys(s.events).filter((k) => planEvent(s, k, k)?.speech).length;
+  if (count === 0 && events === 0) return null;
+  return { count, events, pack: voicePack(effectiveVoice(s.voice))?.name ?? null };
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+
+/**
+ * The Sounds section's note when this computer has no speech voice and something speaks: which
+ * case applies, with the counts (`toneInstead`), or a plain line when none of them counts now.
+ */
+export function toneInsteadText(t: ToneInstead | null): string {
+  if (!t) return "This computer has no speech voice: a spoken callout without a recorded line plays a tone instead.";
+  const ev = plural(t.events, 'Game.log event', 'Game.log events');
+  const evVerb = t.events === 1 ? 'plays' : 'play';
+  if (t.count > 0 && t.pack) {
+    const those = t.count === 1 ? 'it plays' : 'those play';
+    const more = t.events ? ` ${ev} set to speak ${evVerb} a tone too.` : '';
+    return `${t.pack} has no line for ${plural(t.count, 'alert', 'alerts')} and this computer has no speech voice: ${those} a tone instead.${more}`;
+  }
+  const parts = [t.count ? plural(t.count, 'alert', 'alerts') : null, t.events ? ev : null].filter(Boolean).join(' and ');
+  return `This computer has no speech voice, so ${parts} set to speak ${t.count + t.events === 1 ? 'plays' : 'play'} a tone instead.`;
 }
 
 /** One device's playback preferences: the PC's from config.toml, a paired device's from its own storage. */

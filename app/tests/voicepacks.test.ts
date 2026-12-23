@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CATEGORY_LABEL, DEFAULT_VOICE, effectiveVoice, hasLine, sampleLine, SYSTEM_VOICE, voiceCredits, voiceGroups, voicePack, VOICE_PACKS } from '../src/lib/voicePacks.ts';
-import { choiceKey, choiceLabel, DEFAULT_PREFS, migratedSounds, packLabel, packUnavailable, parseChoiceKey, planRule, playbackSteps, ruleVoiceGroups, toneInstead, voiceComboTone, withRuleChoice } from '../src/lib/soundPlan.ts';
+import { choiceKey, choiceLabel, DEFAULT_PREFS, migratedSounds, packLabel, packUnavailable, parseChoiceKey, planRule, playbackSteps, ruleVoiceGroups, toneInstead, toneInsteadText, voiceComboTone, withEventChoice, withRuleChoice } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlerts } from '../src/lib/contract/telemetry.ts';
 import { CREDITS } from '../src/lib/legal.ts';
 
@@ -130,13 +130,42 @@ test('the Sounds hint counts the alerts that speak without a recorded line', () 
   const speaking = rules.filter((r) => r.enabled && r.sound !== null && r.speech);
   const want = speaking.filter((r) => !hasLine('butler', r.id)).length;
   assert.ok(want > 0);
-  assert.deepEqual(toneInstead(butler, rules), { count: want, pack: 'The Butler' });
+  assert.deepEqual(toneInstead(butler, rules), { count: want, events: 0, pack: 'The Butler' });
+  assert.equal(toneInsteadText(toneInstead(butler, rules)), `The Butler has no line for ${want} alerts and this computer has no speech voice: those play a tone instead.`);
   // This computer's voice: every speaking alert.
-  assert.deepEqual(toneInstead({ ...butler, voice: null }, rules), { count: speaking.length, pack: null });
+  assert.deepEqual(toneInstead({ ...butler, voice: null }, rules), { count: speaking.length, events: 0, pack: null });
   // A full pack per rule removes that rule from the count.
   const lacking = speaking.find((r) => !hasLine('butler', r.id) && hasLine('santa', r.id))!;
   const own = withRuleChoice(butler, lacking.id, { kind: 'voice', pack: 'santa' });
   assert.equal(toneInstead(own, rules)!.count, want - 1);
-  // Tones only: nothing speaks, no hint.
+  // Tones only: nothing speaks, no count.
   assert.equal(toneInstead(migratedSounds(false), rules), null);
+});
+
+test('the hint counts spoken Game.log events and is never empty while something speaks', () => {
+  const rules = (JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).telemetry_alerts as TelemetryAlerts).rules;
+  // Severities tone only, one event spoken: the event counts (it never has a recorded line).
+  const ev = withEventChoice(migratedSounds(false), 'qt_route', { kind: 'speech' });
+  const t = toneInstead(ev, rules);
+  assert.deepEqual(t, { count: 0, events: 1, pack: null });
+  assert.equal(toneInsteadText(t), 'This computer has no speech voice, so 1 Game.log event set to speak plays a tone instead.');
+  const both = toneInstead({ ...withEventChoice(ev, 'spawned', { kind: 'tone_speech', tone: 'rise' }), warn: { kind: 'speech' } }, rules)!;
+  assert.equal(both.events, 2);
+  assert.match(toneInsteadText(both), /^This computer has no speech voice, so \d+ alerts and 2 Game\.log events set to speak play a tone instead\.$/);
+  assert.match(toneInsteadText({ ...both, pack: 'The Butler' }), /^The Butler has no line for \d+ alerts .* 2 Game\.log events set to speak play a tone too\.$/);
+  // Nothing counts now (here: critical only and no critical rule speaks): still a plain line.
+  assert.ok(toneInsteadText(null).includes('no speech voice'));
+});
+
+test('with "critical alerts only" the hint counts critical rules only, and no events', () => {
+  const rules = (JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).telemetry_alerts as TelemetryAlerts).rules;
+  const s = withEventChoice({ ...migratedSounds(true), voice: 'butler' }, 'qt_route', { kind: 'speech' });
+  const all = toneInstead(s, rules)!;
+  const crit = toneInstead({ ...s, critical_only: true }, rules);
+  const want = rules.filter((r) => r.enabled && r.sound !== null && r.speech && r.severity === 'critical' && !hasLine('butler', r.id)).length;
+  assert.ok(want > 0 && want < all.count);
+  assert.deepEqual(crit, { count: want, events: 0, pack: 'The Butler' });
+  // Only warn rules speak: nothing counts under critical only.
+  const warnOnly = { ...migratedSounds(false), warn: { kind: 'speech' } as const, critical_only: true };
+  assert.equal(toneInstead(warnOnly, rules), null);
 });

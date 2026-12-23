@@ -19,7 +19,7 @@
   import SoundChoiceSelect from './SoundChoiceSelect.svelte';
   import type { AlertSeverity, TelemetryAlerts, TelemetrySoundChoice, TelemetrySoundSettings } from '@/lib/contract/telemetry';
   import { canSpeak } from '@/lib/alertSound';
-  import { durationText, SEVERITIES, toneInstead, withEventChoice } from '@/lib/soundPlan';
+  import { durationText, SEVERITIES, toneInstead, toneInsteadText, withEventChoice } from '@/lib/soundPlan';
   import { severityLabel, severityTone } from '@/lib/telemetryAlerts';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
   import { DEFAULT_VOICE, effectiveVoice, SYSTEM_VOICE, voiceGroups, voicePack } from '@/lib/voicePacks';
@@ -88,14 +88,8 @@
 
   /** With no speech voice here: the alerts that speak without a recorded line (they play a tone instead). */
   const instead = $derived(usesSpeech && !speechOk ? toneInstead(s, view.rules) : null);
-  const insteadText = $derived.by(() => {
-    if (!instead) return null;
-    const n = instead.count === 1 ? '1 alert' : `${instead.count} alerts`;
-    const those = instead.count === 1 ? 'it plays' : 'those play';
-    return instead.pack
-      ? `${instead.pack} has no line for ${n} and this computer has no speech voice: ${those} a tone instead.`
-      : `This computer has no speech voice, so ${n} set to speak ${instead.count === 1 ? 'plays' : 'play'} a tone instead.`;
-  });
+  /** Never nothing while something speaks and no voice is here: the counts, or the plain line. */
+  const insteadText = $derived(usesSpeech && !speechOk ? toneInsteadText(instead) : null);
 
   // Callout voice: this computer's or a bundled pack (`null` = the default, saved as a pick once changed).
   const voice = $derived(effectiveVoice(s.voice));
