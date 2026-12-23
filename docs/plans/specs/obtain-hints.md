@@ -193,7 +193,9 @@ all means no block.
   partial answer (a dataset group failed) is never written. Since 2026-12-22 it is
   `by-code/obtain-hints.<key>.json`, one per version of the code, and the digest covers only
   that version's stamps: app versions sharing the cache made each other's hints stale
-  ([mcp](../../mcp.md), "One file per version of the code").
+  ([mcp](../../mcp.md), "One file per version of the code"). Serving them marks the datasets
+  they were built from used, so another version's tidying keeps a hook-only version's data.
+  Known follow-ups from the review of that change, not done: F5, F9 and F10.
 - The dataset cache keys each dataset on its own code key (stamps, [mcp](../../mcp.md)), not
   the app version (it keyed the whole folder on `DATASET_CODE` before 2026-11-25).
 - Debug builds optimise dependencies and the extraction and hints crates (`opt-level = 2`).

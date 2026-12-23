@@ -303,7 +303,14 @@ removed each other's datasets a day later, and made each other's stored hints st
 launch hooks kept leaving the WHERE TO GET lines out. A dataset of that layout whose stamp names
 this version's key is taken over, not extracted again: hard-linked (copied where links are not
 possible) into `by-code` with its stamp and measurement, as a pair; the file stays for the
-older version. Older versions never look inside `by-code`.
+older version. Older versions never look inside `by-code`. A stamp names this version's key
+only while the code that writes the dataset is unchanged, so the takeover saves the
+extraction only for those datasets: from 1.12.0 to this release all 30 dataset keys are the
+same (checked by building both, 2026-12-22), so a 1.12.0 cache is taken over whole. A later
+change to the extraction code (or to a starorg-core module the keys hash) re-extracts the
+datasets it covers as any app update does. Until 1.12.0's files go with their folder, a
+dataset taken over by a hard link counts twice toward the cache size on disk, as on Windows
+a copy does.
 
 **Stamps.** Beside each `by-code/<dataset>.<key>.json` is `<dataset>.<key>.stamp`: the key it was written under,
 where it came from (`local`: extracted from this computer's `Data.p4k`;
@@ -341,13 +348,14 @@ extraction lock), in the channel's cache:
 - of the other builds, the most recently used folder stays (the previous build, for Diff) and
   the rest go;
 - in the current folder's `by-code`, this version's files stay; another version's dataset or
-  hints go once not used (read or written) for 7 days, and beyond the two most recently used
-  copies of each dataset once not used for an hour (a series of updates leaves no pile);
-  unstamped files, stamps without their file, leftover temp files and staging folders go after
-  an hour;
-- in the current folder itself (the layout before keys), a stamped dataset goes once not used
-  for 7 days (an older version that still runs keeps using it), unstamped ones and temp files
-  after an hour.
+  hints go once not used for 7 days (read or written; serving the stored WHERE TO GET hints,
+  all a launch hook reads, marks the datasets they were built from used too), and beyond the
+  five most recently used copies of each dataset once not used for 48 hours (a series of dev
+  builds or updates leaves no pile, and never evicts a version in use); unstamped files, stamps
+  without their file, leftover temp files and staging folders go after an hour;
+- in the current folder itself (the layout before keys), a stamped dataset never goes on its
+  own: versions up to 1.12.0 leave no sign of use when their hooks read the stored hints, so it
+  goes with its build folder; unstamped ones and temp files go after an hour.
 
 A version up to 1.12.0 still tidies by its own rules: it never looks inside `by-code`, so at
 worst it removes a whole build folder (an older build's, or a second folder of the same build

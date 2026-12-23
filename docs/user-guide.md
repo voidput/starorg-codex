@@ -2062,7 +2062,9 @@ build) share one cache folder by default. Each dataset there is stamped with the
 wrote it and each copy only uses its own; copies whose code for a dataset is the same share
 it. Since the version after 1.12.0 each copy keeps its own files beside the other's (and its own
 WHERE TO GET lines), so after each has read game data once both stay ready; another copy's
-files go once that copy has not used them for 7 days. A copy of 1.12.0 or earlier still keeps
+files go once that copy has not used them for 7 days (its launch hooks count as use). An
+update takes over the data the previous version read when the code that reads it is the same,
+so it is not read again. A copy of 1.12.0 or earlier still keeps
 one file per dataset: two such copies keep reading game data again for each other ("Game data
 of LIVE needs reading again for this version", Activity says which dataset and why, and
 "made by other code" when one removes the other's). **Read game data** in the copy you are
