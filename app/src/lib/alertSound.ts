@@ -23,9 +23,18 @@
  *   longer than that is refused (its tone plays instead, with a note), and every file is
  *   stopped at the cap anyway. The library reads the length from the file's headers at import;
  *   the decoded length here is the one that binds.
- * - Browsers start audio only after a user gesture: `unlock()` runs on the click that picks
- *   sound, on Test, and on any tap of the display window; later sounds play once the context
- *   runs.
+ * - **Keeping the audio running.** Browsers may start a context suspended (no gesture yet),
+ *   and the OS can suspend or interrupt it later (a headset switched, the window minimised).
+ *   Every play first awaits `ensureRunning` (a resume, at most `RESUME_WAIT_MS`), and
+ *   `keepAudioAlive` resumes it again on a tap or key, on window focus, on a visibility change
+ *   and whenever the context itself leaves `running`. An audio device change makes a fresh
+ *   context once nothing plays (`refreshContext`); it is kept only when it runs, so a phone that
+ *   needs a tap never loses the context it has. The app's windows also get WebView2's
+ *   `--autoplay-policy=no-user-gesture-required` (display.rs `WEBVIEW_BROWSER_ARGS`).
+ * - **Speech quirks.** Each utterance stays referenced until it ends (Chromium can drop one that
+ *   is collected while queued, and its words are never spoken), and an engine still
+ *   `speaking` long after everything asked of it should be over is cancelled before the next
+ *   words (`SPEECH_STUCK_MS`), so one stuck utterance never silences the rest of a session.
  */
 import { noteFreqs, toneMs, tonePattern, type TonePattern } from './alertTones.ts';
 import { FILE_GAIN, TONE_GAIN, VOICE_GAIN, type SoundStep } from './soundPlan.ts';
@@ -36,6 +45,14 @@ export type { TonePattern };
 export const MAX_FILE_MS = 10_000;
 /** What a decoder may add to a file's own length (padding, resampling), ms. */
 const DECODE_SLACK_MS = 500;
+/** How long a play waits for a suspended context to start, ms (then it goes on without it). */
+export const RESUME_WAIT_MS = 300;
+/** A voice pack line that has not loaded and decoded by then is spoken by this computer's voice, ms. */
+export const VOICE_LOAD_MS = 3000;
+/** Speech still going this long after all words asked of it should be over is stuck, ms. */
+export const SPEECH_STUCK_MS = 10_000;
+/** Words held for their tone whose timer fires this late (a hidden window's throttled timer) are dropped, ms. */
+export const SPEECH_LATE_MS = 10_000;
 
 let ctx: AudioContext | null = null;
 let bus: AudioNode | null = null;
@@ -46,21 +63,119 @@ const speechTimers = new Set<ReturnType<typeof setTimeout>>();
 /** Bumped by `stopAll`: a file that was loading when it changed never starts. */
 let generation = 0;
 const stateListeners = new Set<(running: boolean) => void>();
+/** The audio output device changed: make a fresh context once nothing plays. */
+let stale = false;
+let refreshing: Promise<void> | null = null;
+
+function AC(): typeof AudioContext | undefined {
+  return (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
+}
+
+function notify(): void {
+  const running = ctx?.state === 'running';
+  for (const l of stateListeners) l(running);
+}
+
+/** Follow a context: tell the listeners, and resume it whenever it leaves `running` on its own. */
+function attach(c: AudioContext): void {
+  c.addEventListener?.('statechange', () => {
+    if (c !== ctx) return;
+    notify();
+    // The OS suspended or interrupted it (a device switch, a call): try again at once.
+    if (c.state !== 'running' && c.state !== 'closed') void resumeWithin(c, 0);
+  });
+}
 
 function audio(): AudioContext | null {
-  if (ctx) return ctx;
-  const AC = (globalThis as { AudioContext?: typeof AudioContext }).AudioContext;
-  if (!AC) return null;
+  if (ctx && ctx.state !== 'closed') return ctx;
+  const Ctor = AC();
+  if (!Ctor) return null;
   try {
-    ctx = new AC();
-    const c = ctx;
-    c.addEventListener?.('statechange', () => {
-      for (const l of stateListeners) l(c.state === 'running');
-    });
+    ctx = new Ctor();
+    bus = null;
+    attach(ctx);
   } catch {
     ctx = null;
   }
   return ctx;
+}
+
+/** Ask `c` to resume; settles when it did (or failed), or after `ms` at most. */
+function resumeWithin(c: AudioContext, ms: number): Promise<void> {
+  return new Promise<void>((done) => {
+    const t = ms > 0 ? setTimeout(done, ms) : null;
+    let p: Promise<void> | undefined;
+    try {
+      p = c.resume();
+    } catch {
+      p = undefined;
+    }
+    void Promise.resolve(p)
+      .catch(() => {})
+      .then(() => {
+        if (t !== null) clearTimeout(t);
+        done();
+      });
+  });
+}
+
+/**
+ * Make sure the audio runs before something plays: resume a context in any state but `running`
+ * (suspended before a gesture, `interrupted` by the OS), make a new one for a closed one, and
+ * swap in a fresh one after a device change when nothing plays. Waits at most `waitMs` for the
+ * resume; true when the audio runs now.
+ */
+export async function ensureRunning(waitMs = RESUME_WAIT_MS): Promise<boolean> {
+  const c = audio();
+  if (!c) return false;
+  // Called from a click: resume() runs before the first await, inside the gesture.
+  if (c.state !== 'running') await resumeWithin(c, waitMs);
+  if (stale && live.size === 0) await refreshContext();
+  return ctx?.state === 'running';
+}
+
+/**
+ * The audio device changed (a headset plugged in or out): a context made before can keep
+ * playing to the device that is gone, or stop. A fresh context replaces it once nothing sounds (a clip playing finishes
+ * first), and only when the fresh one runs or the old one did not: a phone page that needs a tap
+ * keeps the context it has rather than one that waits for another tap.
+ */
+export function deviceChanged(): void {
+  if (!ctx) return;
+  stale = true;
+  if (live.size === 0) void refreshContext();
+}
+
+function refreshContext(): Promise<void> {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    stale = false;
+    const old = ctx;
+    const Ctor = AC();
+    if (!old || !Ctor) return;
+    let fresh: AudioContext;
+    try {
+      fresh = new Ctor();
+    } catch {
+      return;
+    }
+    await resumeWithin(fresh, RESUME_WAIT_MS);
+    const keepOld = (fresh.state !== 'running' && old.state === 'running') || ctx !== old || live.size > 0;
+    if (keepOld) {
+      // Something started meanwhile and a fresh one would run: try again once it is over.
+      if (ctx === old && live.size > 0 && fresh.state === 'running') stale = true;
+      void Promise.resolve(fresh.close?.()).catch(() => {});
+      return;
+    }
+    ctx = fresh;
+    bus = null;
+    attach(fresh);
+    void Promise.resolve(old.close?.()).catch(() => {});
+    notify();
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
 }
 
 /** Make the audio context now (it stays suspended until a gesture), so its state can be shown; warm the speech voices. */
@@ -77,7 +192,11 @@ export function onAudioState(cb: (running: boolean) => void): () => void {
 
 function track(h: { stop: () => void }, ended: Pick<AudioScheduledSourceNode, 'addEventListener'>): void {
   live.add(h);
-  ended.addEventListener('ended', () => live.delete(h));
+  ended.addEventListener('ended', () => {
+    live.delete(h);
+    // A device change waited for this clip: the fresh context now.
+    if (stale && live.size === 0) void refreshContext();
+  });
 }
 
 /** The limiter every sound goes through (created once). */
@@ -98,11 +217,51 @@ function out(c: AudioContext): AudioNode {
   return bus;
 }
 
-/** Call from a click: lets later alerts make a sound. */
+/** Call from a click or key: lets later alerts make a sound (resumes the context in any state but running). */
 export function unlock(): void {
   warmVoices();
-  const c = audio();
-  if (c && c.state === 'suspended') void c.resume().catch(() => {});
+  void ensureRunning();
+}
+
+/** What `keepAudioAlive` needs from its page. */
+export interface KeepAlive {
+  /** Whether this page plays sound now (a gesture makes the context only then); default yes. */
+  wants?: () => boolean;
+  /** Called on focus and visibility changes: a queue whose timer a hidden window held back runs now. */
+  onWake?: () => void;
+}
+
+/**
+ * Keep this page's audio running: a tap or key resumes it (and makes it, while `wants`), and
+ * so do window focus, a visibility change and an audio device change (a fresh context, see
+ * `deviceChanged`). Returns the stop.
+ */
+export function keepAudioAlive(o: KeepAlive = {}): () => void {
+  const w = (globalThis as { window?: Window }).window;
+  if (!w?.addEventListener) return () => {};
+  const d = (globalThis as { document?: Document }).document;
+  const wants = o.wants ?? (() => true);
+  const gesture = () => {
+    if (ctx || wants()) unlock();
+  };
+  const wake = () => {
+    if (ctx || wants()) void ensureRunning();
+    o.onWake?.();
+  };
+  const devices = (globalThis as { navigator?: Navigator }).navigator?.mediaDevices;
+  const cap = { capture: true } as const;
+  w.addEventListener('pointerdown', gesture, cap);
+  w.addEventListener('keydown', gesture, cap);
+  w.addEventListener('focus', wake);
+  d?.addEventListener?.('visibilitychange', wake);
+  devices?.addEventListener?.('devicechange', deviceChanged);
+  return () => {
+    w.removeEventListener('pointerdown', gesture, cap);
+    w.removeEventListener('keydown', gesture, cap);
+    w.removeEventListener('focus', wake);
+    d?.removeEventListener?.('visibilitychange', wake);
+    devices?.removeEventListener?.('devicechange', deviceChanged);
+  };
 }
 
 /** Whether a tone can play right now (the context exists and runs). */
@@ -122,12 +281,26 @@ export function stopAll(): void {
   } catch {
     /* no speech here */
   }
+  utterances.clear();
+  speechEndsBy = -Infinity;
+}
+
+/** Something that ends: a tone's last oscillator, a file's source. */
+type Endable = Pick<AudioScheduledSourceNode, 'addEventListener'>;
+/** The source of the step that just started (playSteps waits for its `ended` to speak). */
+interface Started {
+  ms: number;
+  end: Endable | null;
 }
 
 /** Play a pattern at peak `gain`; returns how long it lasts (ms), 0 when nothing could play. */
 export function playTone(p: TonePattern, gain = TONE_GAIN): number {
+  return startTone(p, gain).ms;
+}
+
+function startTone(p: TonePattern, gain: number): Started {
   const c = audio();
-  if (!c || c.state !== 'running' || gain <= 0) return 0;
+  if (!c || c.state !== 'running' || gain <= 0) return { ms: 0, end: null };
   const t0 = c.currentTime + 0.02;
   const nodes: OscillatorNode[] = [];
   const g = c.createGain();
@@ -167,7 +340,7 @@ export function playTone(p: TonePattern, gain = TONE_GAIN): number {
   // The last beep's end is the tone's.
   const last = nodes[nodes.length - 1];
   if (last) track(h, last);
-  return toneMs(p);
+  return { ms: toneMs(p), end: last ?? null };
 }
 
 // ---- Own sound files ------------------------------------------------------------------------
@@ -213,11 +386,17 @@ async function decode(c: AudioContext, id: string): Promise<AudioBuffer> {
  * 0 when `stopAll` ran while it loaded (it never starts); rejects when it cannot play.
  */
 export async function playFile(id: string, gain: number): Promise<number> {
-  const c = audio();
-  if (!c || c.state !== 'running') return 0;
+  return (await startFile(id, gain)).ms;
+}
+
+async function startFile(id: string, gain: number): Promise<Started> {
+  const first = audio();
+  if (!first || first.state !== 'running') return { ms: 0, end: null };
   const gen = generation;
-  const buf = await decode(c, id);
-  if (gen !== generation) return 0;
+  const buf = await decode(first, id);
+  if (gen !== generation) return { ms: 0, end: null };
+  // A fresh context may have replaced the one it decoded with (a device change): play on that.
+  const c = audio() ?? first;
   const src = c.createBufferSource();
   src.buffer = buf;
   const g = c.createGain();
@@ -240,7 +419,7 @@ export async function playFile(id: string, gain: number): Promise<number> {
     },
   };
   track(h, src);
-  return ms;
+  return { ms, end: src };
 }
 
 // ---- Voice pack lines ------------------------------------------------------------------------
@@ -262,8 +441,43 @@ export function setVoiceUrl(f: VoiceUrl | null): void {
  * cannot play (the caller speaks the words instead). Decoded lines share the own files' cache.
  */
 export async function playVoice(pack: string, rule: string, gain: number, notBefore = 0): Promise<number> {
-  const c = audio();
-  if (!c || c.state !== 'running') throw new Error('audio is not running');
+  return (await startVoice(pack, rule, gain, notBefore)).ms;
+}
+
+/** Fetch and decode a pack line, giving up after `VOICE_LOAD_MS` (a hang never plays late). */
+function loadVoice(c: AudioContext, url: string, key: string): Promise<AudioBuffer> {
+  const abort = typeof AbortController === 'function' ? new AbortController() : null;
+  const load = (async () => {
+    const res = await fetch(url, abort ? { signal: abort.signal } : undefined);
+    if (!res.ok) throw new Error(`voice line ${res.status}`);
+    const buf = await c.decodeAudioData(await res.arrayBuffer());
+    if (buf.duration * 1000 > MAX_FILE_MS + DECODE_SLACK_MS) throw new Error(`longer than ${MAX_FILE_MS / 1000} s`);
+    // Kept even when it came too late for this alert: the next one plays it at once.
+    decoded.set(key, buf);
+    while (decoded.size > DECODED_MAX) decoded.delete(decoded.keys().next().value!);
+    return buf;
+  })();
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    const t = setTimeout(() => {
+      abort?.abort();
+      reject(new Error('voice line took too long'));
+    }, VOICE_LOAD_MS);
+    load.then(
+      (b) => {
+        clearTimeout(t);
+        resolve(b);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
+async function startVoice(pack: string, rule: string, gain: number, notBefore: number): Promise<Started> {
+  const first = audio();
+  if (!first || first.state !== 'running') throw new Error('audio is not running');
   const url = voiceUrl?.(pack, rule);
   if (!url) throw new Error('no such voice line');
   const gen = generation;
@@ -271,15 +485,12 @@ export async function playVoice(pack: string, rule: string, gain: number, notBef
   let buf = decoded.get(key);
   if (buf) {
     decoded.delete(key);
+    decoded.set(key, buf);
   } else {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`voice line ${res.status}`);
-    buf = await c.decodeAudioData(await res.arrayBuffer());
-    if (buf.duration * 1000 > MAX_FILE_MS + DECODE_SLACK_MS) throw new Error(`longer than ${MAX_FILE_MS / 1000} s`);
+    buf = await loadVoice(first, url, key);
   }
-  decoded.set(key, buf);
-  while (decoded.size > DECODED_MAX) decoded.delete(decoded.keys().next().value!);
-  if (gen !== generation) return 0;
+  if (gen !== generation) return { ms: 0, end: null };
+  const c = audio() ?? first;
   const src = c.createBufferSource();
   src.buffer = buf;
   const g = c.createGain();
@@ -302,7 +513,7 @@ export async function playVoice(pack: string, rule: string, gain: number, notBef
     },
   };
   track(h, src);
-  return ms;
+  return { ms, end: src };
 }
 
 // ---- Speech ---------------------------------------------------------------------------------
@@ -359,8 +570,52 @@ export function canSpeak(): boolean {
   return localVoice() !== null;
 }
 
-/** Speak `text` with a local voice after `delayMs` at `volume` (0..1); false when there is none. */
-export function speak(text: string, delayMs = 0, volume = 1): boolean {
+/** Utterances queued or speaking: referenced until they end (a collected one is never spoken in Chromium). */
+const utterances = new Set<SpeechSynthesisUtterance>();
+/** When everything this page asked the engine to say should be over (`performance.now()`). */
+let speechEndsBy = -Infinity;
+
+/** How many utterances are held until they end or fail. */
+export function speakingCount(): number {
+  return utterances.size;
+}
+
+/** Rough length of spoken `text`, ms (the queue's guess, telemetryAlerts.ts). */
+function speechGuessMs(text: string): number {
+  return 75 * text.length;
+}
+
+/** Hand `u` to the engine now; a stuck engine is reset first. */
+function say(synth: SpeechSynthesis, u: SpeechSynthesisUtterance, text: string): void {
+  const now = performance.now();
+  try {
+    // Still talking long after all it was asked should be over: stuck (a lost `end`), so
+    // nothing after it would ever be spoken. Start over.
+    if ((synth.speaking || synth.pending) && now > speechEndsBy + SPEECH_STUCK_MS) {
+      synth.cancel();
+      utterances.clear();
+    }
+    if (synth.paused) synth.resume();
+  } catch {
+    /* an engine without these */
+  }
+  utterances.add(u);
+  const done = () => {
+    utterances.delete(u);
+  };
+  u.onend = done;
+  u.onerror = done;
+  speechEndsBy = Math.max(now, speechEndsBy) + speechGuessMs(text);
+  synth.speak(u);
+}
+
+/**
+ * Speak `text` with a local voice at `volume` (0..1) after `delayMs`, or as soon as `after`
+ * (the tone or file before it) ends, whichever comes first: a hidden window's timer can fire
+ * seconds or a minute late, an audio `ended` does not. Words that would come more than
+ * `SPEECH_LATE_MS` late are dropped. False when there is no local voice.
+ */
+export function speak(text: string, delayMs = 0, volume = 1, after: Endable | null = null): boolean {
   const voice = localVoice();
   const synth = globalThis.speechSynthesis;
   if (!voice || !synth) return false;
@@ -368,12 +623,26 @@ export function speak(text: string, delayMs = 0, volume = 1): boolean {
   u.voice = voice;
   u.rate = 1.05;
   u.volume = Math.min(1, Math.max(0, volume));
-  // Kept, so `stopAll` (Mute, a critical alert cutting in) also drops a callout still waiting.
-  const t = setTimeout(() => {
+  if (delayMs <= 0) {
+    say(synth, u, text);
+    return true;
+  }
+  const gen = generation;
+  const due = performance.now() + delayMs;
+  let gone = false;
+  const go = () => {
+    if (gone) return;
+    gone = true;
+    clearTimeout(t);
     speechTimers.delete(t);
-    synth.speak(u);
-  }, delayMs);
+    // Mute or a critical alert cut in meanwhile, or the timer came far too late.
+    if (gen !== generation || performance.now() - due > SPEECH_LATE_MS) return;
+    say(synth, u, text);
+  };
+  // Kept, so `stopAll` (Mute, a critical alert cutting in) also drops a callout still waiting.
+  const t = setTimeout(go, delayMs);
   speechTimers.add(t);
+  after?.addEventListener('ended', go);
   return true;
 }
 
@@ -401,42 +670,54 @@ export async function playSteps(steps: readonly SoundStep[], severity: 'info' | 
   let fileFailed: string | null = null;
   let voiceEndMs: number | null = null;
   let toneInstead = false;
+  let end: Endable | null = null;
   const gen = generation;
-  const start = performance.now();
   const stopped = (): Played => ({ ms: 0, fileFailed, voiceEndMs: null, toneInstead: false });
+  // A suspended or interrupted context resumes first (at most RESUME_WAIT_MS); without it the
+  // words are still spoken and a tone is simply not heard.
+  await ensureRunning();
+  if (gen !== generation) return stopped();
+  const start = performance.now();
+  const tone = (name: string | null, gain: number): number => {
+    const p = tonePattern(name, severity);
+    const t = p ? startTone(p, gain) : { ms: 0, end: null };
+    end = t.end;
+    return t.ms;
+  };
   for (const s of steps) {
     // Stopped while a file loaded: nothing more of this alert.
     if (gen !== generation) return stopped();
     if (s.kind === 'tone') {
-      const p = tonePattern(s.tone, severity);
-      ms = p ? playTone(p, s.gain) : 0;
+      ms = tone(s.tone, s.gain);
     } else if (s.kind === 'file') {
       try {
-        ms = await playFile(s.file, s.gain);
+        const f = await startFile(s.file, s.gain);
+        ms = f.ms;
+        end = f.end;
       } catch (e) {
         if (gen !== generation) return stopped();
         fileFailed = e instanceof Error ? e.message || e.name : String(e);
-        const p = tonePattern(s.fallback, severity);
-        ms = p ? playTone(p, TONE_GAIN * Math.min(1, s.gain / FILE_GAIN)) : 0;
+        ms = tone(s.fallback, TONE_GAIN * Math.min(1, s.gain / FILE_GAIN));
       }
     } else if (s.kind === 'speech') {
       const delay = ms ? ms + 80 : 0;
       if (s.voice) {
         try {
-          const lineMs = await playVoice(s.voice.pack, s.voice.rule, VOICE_GAIN * s.volume, start + delay);
+          const line = await startVoice(s.voice.pack, s.voice.rule, VOICE_GAIN * s.volume, start + delay);
           if (gen !== generation) return stopped();
           // Its real start: after the tone, or later when the line took longer to load.
-          if (lineMs > 0) voiceEndMs = Math.round(Math.max(delay, performance.now() - start)) + lineMs;
+          if (line.ms > 0) voiceEndMs = Math.round(Math.max(delay, performance.now() - start)) + line.ms;
           continue;
         } catch {
           if (gen !== generation) return stopped();
-          // No such line or it cannot decode: this computer's voice says the words.
+          // No such line, it cannot decode or took too long: this computer's voice says the words.
         }
       }
-      if (speak(s.text, delay, s.volume) || !s.fallback) continue;
+      // After the tone: whatever is left of its length (a slow line load already used some).
+      const left = delay ? Math.max(0, start + delay - performance.now()) : 0;
+      if (speak(s.text, left, s.volume, left > 0 ? end : null) || !s.fallback) continue;
       // No voice here at all: the stand-in tone, so the alert is not silent.
-      const p = tonePattern(s.fallback, severity);
-      ms = p ? playTone(p, s.fallbackGain ?? TONE_GAIN) : 0;
+      ms = tone(s.fallback, s.fallbackGain ?? TONE_GAIN);
       toneInstead = ms > 0;
     }
   }
