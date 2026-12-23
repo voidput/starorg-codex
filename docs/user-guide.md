@@ -1258,12 +1258,12 @@ checked only while the Live telemetry screen is open and reading.
   **This computer's voice** uses your system's own speech voices only (the part says so when it
   finds none); the voice packs are recorded lines that come with the app, grouped as
   **Normal male**, **Normal female**, **Funny** and **Rude**: *Vincent* (male), *Jessica* and
-  *Sedona* (female; Sedona is the default), *The Butler*, *Panicky Gremlin*, *Pirate Captain*
-  and *Surfer Dude* (funny) and *Angry Al* (rude). A pack in **Rude** uses strong language: it
-  says *explicit language* in the list, and the app never picks one for you. Vincent, Jessica,
-  Panicky Gremlin and Angry Al have a line for every alert that speaks (low boost and hydrogen
-  say so without the number); Sedona, The Butler, Pirate Captain and Surfer Dude have lines for
-  some alerts only (missile lock and inbound, hull, shields, health, oxygen, fuel, hits,
+  *Sedona* (female; Sedona is the default), *The Butler*, *Panicky Gremlin*, *Pirate Captain*,
+  *Santa* and *Surfer Dude* (funny) and *Angry Al* (rude). A pack in **Rude** uses strong
+  language: it says *explicit language* in the list, and the app never picks one for you.
+  Vincent, Jessica, Panicky Gremlin, Santa and Angry Al have a line for every alert that speaks
+  (low boost and hydrogen say so without the number); Sedona, The Butler, Pirate Captain and
+  Surfer Dude have lines for some alerts only (missile lock and inbound, hull, shields, health, oxygen, fuel, hits,
   proximity and quantum arrival). An alert a pack has no line for is spoken by this
   computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
   **Spoken callouts** volume, are files inside the app (nothing is downloaded) and also play

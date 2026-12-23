@@ -13,6 +13,7 @@ The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice li
 - Vincent: ElevenLabs voice "Michael C. Vincent - Confident, Expressive"
 - Pirate Captain: ElevenLabs voice "Matthew Schmitz - Old Pirate Captain"
 - Angry Al: ElevenLabs voice "Poe - Angry and Irritable Villain"
+- Santa: ElevenLabs voice "Christian - Warm & Jolly Santa"
 - Sedona: ElevenLabs voice "Sedona"
 - Surfer Dude: ElevenLabs voice "Jerry B - California Surfer Dude"
 

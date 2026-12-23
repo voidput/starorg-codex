@@ -113,7 +113,7 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   folder in, run `index`, commit. `import SRC ID --category C [--explicit] [--legacy]` copies a
   folder in; `--legacy` renames an older pack's files from its own alert ids to Codex rule ids
   (`LEGACY_IDS` in the script, the only id table) and leaves out lines with no true Codex rule.
-- **Bundled packs.** Eight, all Ogg Vorbis 48 kHz mono, generated with ElevenLabs voices.
+- **Bundled packs.** Nine, all Ogg Vorbis 48 kHz mono, generated with ElevenLabs voices.
   Sedona (female; the default), The Butler, Pirate Captain and Surfer Dude (funny), by the
   owner: ten lines each, 1.34 MB together. Lines: `missile_locked`, `missile_incoming`,
   `hull_critical`, `health_low`, `shield_emitters_lost`, `hit_warning`, `oxygen_low`,
@@ -124,6 +124,10 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   script (1.0-2.5 s a line); the gremlin and Al have their own (at most about 5 s), the key
   word (hull, oxygen, missile) first. `boost_low` and `hydrogen_low` speak a percentage in the
   system voice; their lines are fixed ("Boost low.", "Hydrogen low.") with no number.
+  Santa (funny), by the owner: a line for each of the same 43 rules, 1.51 MB, 1.9-4.1 s a
+  line, Christmas jokes around the alert ("Ho ho no! Missile lock!"). Its `boost_low` and
+  `hydrogen_low` are fixed lines with no number too. Santa is a plain pack: it is not tied to
+  a season and is never picked for you.
 - **Loudness.** Every bundled line is trimmed (about 40 ms before, 120 ms after the words) and
   normalised to integrated -14 LUFS with true peak at or below -1 dBFS (gain, a 4x-oversampled
   limiter, then Vorbis q5, measured again after encoding). The four older packs were
