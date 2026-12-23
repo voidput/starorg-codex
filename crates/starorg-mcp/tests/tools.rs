@@ -2259,3 +2259,74 @@ fn online_tools_are_listed_only_online() {
     assert_eq!(r["results"][0]["title"], "Gladius");
     assert!(r["licence"].as_str().unwrap().contains("CC BY-SA"));
 }
+
+/// Set the modified time of every file under `dir` to `secs` ago.
+fn age_files(dir: &Path, secs: u64) {
+    let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            age_files(&p, secs);
+        } else {
+            std::fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        }
+    }
+}
+
+/// Review of the per-version cache: a version whose launch hooks read only its stored hints
+/// for 8 days keeps them when another version then runs and tidies (its datasets were in
+/// use, not idle).
+#[test]
+fn a_version_that_only_reads_its_stored_hints_keeps_them_past_a_week() {
+    let w = World::new();
+    let fresh = || starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(w.config()));
+    let v = |n: &str, f: &dyn Fn()| starorg_mcp::stamps::with_code_variant(n, f);
+    v("installed", &|| {
+        assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+        assert!(fresh().stored_obtain_hints("LIVE").is_some());
+    });
+    age_files(&w.root.join("cache/LIVE"), 8 * 24 * 3600);
+    // The hook runs: it reads the stored hints only.
+    v("installed", &|| {
+        assert!(fresh().stored_obtain_hints("LIVE").is_some(), "hook");
+    });
+    v("dev", &|| {
+        assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+    });
+    v("installed", &|| {
+        assert!(
+            fresh().stored_obtain_hints("LIVE").is_some(),
+            "the installed version's hooks would leave WHERE TO GET out again"
+        );
+    });
+}
+
+/// Review of the per-version cache: three dev builds in a row while the installed version is
+/// idle for 2 hours leave the installed version's hints alone (a copy used within the week
+/// is never evicted by count).
+#[test]
+fn three_dev_builds_in_a_row_leave_an_idle_installed_version_alone() {
+    let w = World::new();
+    let fresh = || starorg_mcp::tools::Tools::new(starorg_mcp::store::Store::new(w.config()));
+    let v = |n: &str, f: &dyn Fn()| starorg_mcp::stamps::with_code_variant(n, f);
+    v("installed", &|| {
+        assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+    });
+    age_files(&w.root.join("cache/LIVE"), 2 * 3600);
+    for d in ["dev1", "dev2", "dev3"] {
+        v(d, &|| {
+            assert!(fresh().obtain_hints("LIVE").unwrap().warnings.is_empty());
+        });
+    }
+    v("installed", &|| {
+        assert!(
+            fresh().stored_obtain_hints("LIVE").is_some(),
+            "installed hints gone after three dev builds, 2 h idle"
+        );
+    });
+}

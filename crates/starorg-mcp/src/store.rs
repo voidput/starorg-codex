@@ -45,15 +45,20 @@ pub const KEEP_BUILDS: usize = 2;
 const UNSTAMPED_GRACE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// Another version's datasets and hints in a build folder (another version of the app, its
-/// launch-hook CLI or an MCP server sharing the cache folder) stay while used this recently;
-/// so do the files of the layout before keys ([`stamps::legacy_file`]). A launch hook runs
-/// only when the game starts, so a day is too short.
+/// launch-hook CLI or an MCP server sharing the cache folder) always stay while used this
+/// recently (served, or the stored hints built from them served:
+/// [`Store::mark_datasets_used`]). A launch hook runs only when the game starts, so a day is
+/// too short.
 pub const OTHER_CODE_UNUSED: std::time::Duration = KEEP_UNUSED;
 
-/// Per dataset, the most recently used copies of other versions kept for
-/// [`OTHER_CODE_UNUSED`]; older ones go once unused for [`UNSTAMPED_GRACE`]. Bounds the
-/// copies a series of app updates leaves behind.
-pub const KEEP_OTHER_CODES: usize = 2;
+/// Per dataset, this many of other versions' copies (the most recently used) stay for
+/// [`OTHER_CODE_UNUSED`]; more go once unused for [`OTHER_CODE_SPARE_UNUSED`]. Bounds the
+/// copies a series of dev builds or updates leaves behind without evicting one in use.
+pub const KEEP_OTHER_CODES: usize = 5;
+
+/// Beyond [`KEEP_OTHER_CODES`] per dataset, another version's copy goes once unused this long.
+pub const OTHER_CODE_SPARE_UNUSED: std::time::Duration =
+    std::time::Duration::from_secs(48 * 60 * 60);
 
 /// Another folder of the current build (another install of it) stays while used this
 /// recently.
@@ -1057,13 +1062,15 @@ impl Store {
     }
 
     /// Tidy the files of one build folder ([`Self::tidy`]). The layout before keys, in the
-    /// folder itself (the files of versions before [`stamps::DIR`]): temp files after an
-    /// hour, an unstamped dataset after an hour, a stamped one (of any code) once unused for
-    /// [`OTHER_CODE_UNUSED`], stamps without their dataset. The keyed folder: this code's
-    /// files never; another version's dataset or hints once unused for
+    /// folder itself (the files of versions up to 1.12.0, before [`stamps::DIR`]): temp files
+    /// and an unstamped dataset after an hour, stamps without their dataset; a stamped
+    /// dataset never (those versions never mark a dataset used when their hooks read the
+    /// stored hints, so there is no sign of use: it goes with the folder). The keyed folder:
+    /// this code's files never; another version's dataset or hints once unused for
     /// [`OTHER_CODE_UNUSED`], beyond the newest [`KEEP_OTHER_CODES`] per dataset once unused
-    /// for an hour; an unstamped one, a temp file or an extraction's staging folder after an
-    /// hour; stamps without their dataset. Returns what went: (layout before keys, keyed).
+    /// for [`OTHER_CODE_SPARE_UNUSED`]; an unstamped one, a temp file or an extraction's
+    /// staging folder after an hour; stamps without their dataset. Returns what went: (layout
+    /// before keys, keyed).
     fn tidy_folder(current: &Path) -> (Vec<String>, Vec<String>) {
         let names = |d: &Path| -> Vec<String> {
             std::fs::read_dir(d)
@@ -1094,14 +1101,12 @@ impl Store {
             let Some(d) = n.strip_suffix(".json").filter(|d| d.starts_with("game-")) else {
                 continue;
             };
-            let grace = if stamps::legacy_path(current, d).is_file() {
-                OTHER_CODE_UNUSED
-            } else {
-                UNSTAMPED_GRACE
-            };
-            if Self::older_than(Self::modified(&file), grace) && std::fs::remove_file(&file).is_ok()
+            if stamps::legacy_path(current, d).is_file() {
+                continue;
+            }
+            if Self::older_than(Self::modified(&file), UNSTAMPED_GRACE)
+                && std::fs::remove_file(&file).is_ok()
             {
-                let _ = std::fs::remove_file(stamps::legacy_path(current, d));
                 legacy.push(d.to_string());
             }
         }
@@ -1166,7 +1171,7 @@ impl Store {
                 let grace = if i < KEEP_OTHER_CODES {
                     OTHER_CODE_UNUSED
                 } else {
-                    UNSTAMPED_GRACE
+                    OTHER_CODE_SPARE_UNUSED
                 };
                 if Self::older_than(used, grace) && std::fs::remove_file(&file).is_ok() {
                     let _ = std::fs::remove_file(keyed_dir.join(format!("{stem}{}", stamps::EXT)));
@@ -1372,6 +1377,20 @@ impl Store {
             m.typed.retain(|(x, _), _| *x != d);
             m.typed_uex.retain(|(x, _), _| *x != d);
             m.typed_files.retain(|(x, _), _| *x != d);
+        }
+    }
+
+    /// Mark this version's dataset files of build folder `dir` used (they keep their check):
+    /// a value built from them (the stored WHERE TO GET hints, all a launch hook reads) was
+    /// served, so another version's tidying ([`Self::tidy_folder`]) must not take them for
+    /// unused. A touch per file (a few dozen), cheaper than having tidying parse every other
+    /// version's hints file to learn which datasets it was built from.
+    pub fn mark_datasets_used(&self, dir: &Path) {
+        for d in stamps::datasets() {
+            let f = stamps::file(dir, d);
+            if f.is_file() {
+                self.mark_file_used(&f);
+            }
         }
     }
 
@@ -2826,7 +2845,8 @@ mod tests {
                 .set_modified(ago(secs))
                 .unwrap();
         };
-        // Stamped by other code and unused for a week goes; used two days ago stays.
+        // Stamped (by any code) stays, even unused for a week: versions of that layout leave
+        // no sign of use when their hooks read stored hints; it goes with the folder.
         // Unstamped for hours goes. An old temp file goes, a fresh one stays.
         set_age("game-loot.json", 8 * DAY);
         set_age("game-mining.json", 2 * DAY);
@@ -2886,15 +2906,14 @@ mod tests {
             "young, maybe not stamped yet"
         );
         assert!(current.join("obtain-hints.json").is_file());
-        for gone in [
-            "game-loot.json",
-            "game-loot.stamp",
-            "game-law.json",
-            "game-gone.stamp",
-        ] {
+        for gone in ["game-law.json", "game-gone.stamp"] {
             assert!(!current.join(gone).exists(), "{gone}");
         }
-        assert!(!Store::measurements_in(&current).contains_key("game-loot"));
+        assert!(
+            current.join("game-loot.json").is_file() && current.join("game-loot.stamp").is_file(),
+            "stamped, unused for 8 days: stays with the folder"
+        );
+        assert!(Store::measurements_in(&current).contains_key("game-loot"));
         {
             let said = said.lock().unwrap();
             assert!(
@@ -2902,7 +2921,11 @@ mod tests {
                     .any(|m| m.contains("4.10.200.58746-deadbeef (an older copy of this build)")),
                 "{said:?}"
             );
-            assert!(said.iter().any(|m| m.contains("game-law, game-loot") || m.contains("game-loot, game-law")), "{said:?}");
+            assert!(
+                said.iter()
+                    .any(|m| m.contains("game-law from") && !m.contains("game-loot")),
+                "{said:?}"
+            );
         }
         // Once per run.
         drop(held);
@@ -3534,8 +3557,9 @@ mod tests {
         let live = s.channel(Some("LIVE")).unwrap();
         let d = s.build_dir(live);
         let keyed = stamps::data_dir(&d);
-        // Other versions' copies of game-loot: four of them, used 2 h, 3 h, 4 h and 8 days
-        // ago; of game-ships one used 2 days ago; a hints file of another version unused
+        // Other versions' copies of game-loot: eight of them, used 2 h to 6 h, 47 h, 3 days
+        // and 8 days ago (three dev builds in a row never evict one in use); of game-ships
+        // one used 2 days ago; a hints file of another version unused
         // for 8 days and one used an hour ago.
         let other = |ds: &str, key: &str, age: u64, stamped: bool| {
             let stem = format!("{ds}.{key}");
@@ -3573,6 +3597,10 @@ mod tests {
         other("game-loot", "2222222222222222", 3 * 3600, true);
         other("game-loot", "3333333333333333", 4 * 3600, true);
         other("game-loot", "4444444444444444", 8 * DAY, true);
+        other("game-loot", "aaaa111111111111", 5 * 3600, true);
+        other("game-loot", "aaaa222222222222", 6 * 3600, true);
+        other("game-loot", "aaaa333333333333", 47 * 3600, true);
+        other("game-loot", "aaaa444444444444", 3 * DAY, true);
         other("game-ships", "5555555555555555", 2 * DAY, true);
         // Not stamped: another process may stamp it in a moment, or it was left half-done.
         other("game-ammo", "6666666666666666", 60, false);
@@ -3588,8 +3616,8 @@ mod tests {
         }
         age_all(&staging_old, 2 * 3600);
         std::fs::write(keyed.join("game-gone.bbbbbbbbbbbbbbbb.stamp"), "{}").unwrap();
-        // The earlier layout: a dataset of other code used 2 days ago, one unused for 8 days,
-        // one with no stamp for hours.
+        // The earlier layout: a dataset of other code used 2 days ago, one unused for 8 days
+        // (both stay: those versions leave no sign of use), one with no stamp for hours.
         legacy(&d, "game-cargo", "{}", Some("0000000000000000"));
         legacy(&d, "game-salvage", "{}", Some("0000000000000000"));
         std::fs::write(stamps::legacy_file(&d, "game-law"), "{}").unwrap();
@@ -3608,10 +3636,22 @@ mod tests {
         s.json(live, "game-loot").unwrap();
         let has = |ds: &str, key: &str| keyed.join(format!("{ds}.{key}.json")).is_file();
         assert!(stamps::file(&d, "game-loot").is_file(), "ours");
-        assert!(has("game-loot", "1111111111111111") && has("game-loot", "2222222222222222"));
+        for k in [
+            "1111111111111111",
+            "2222222222222222",
+            "3333333333333333",
+            "aaaa111111111111",
+            "aaaa222222222222",
+        ] {
+            assert!(has("game-loot", k), "one of the newest five: {k}");
+        }
         assert!(
-            !has("game-loot", "3333333333333333"),
-            "beyond the newest two others, unused for hours"
+            has("game-loot", "aaaa333333333333"),
+            "beyond the newest five, but used within 48 hours"
+        );
+        assert!(
+            !has("game-loot", "aaaa444444444444"),
+            "beyond the newest five, unused for 3 days"
         );
         assert!(!has("game-loot", "4444444444444444"), "unused for 8 days");
         assert!(
@@ -3636,8 +3676,11 @@ mod tests {
             stamps::legacy_file(&d, "game-cargo").is_file(),
             "used two days ago"
         );
-        assert!(!stamps::legacy_file(&d, "game-salvage").exists());
-        assert!(!stamps::legacy_path(&d, "game-salvage").exists());
+        assert!(
+            stamps::legacy_file(&d, "game-salvage").is_file()
+                && stamps::legacy_path(&d, "game-salvage").is_file(),
+            "stamped: goes with the folder only"
+        );
         assert!(
             !stamps::legacy_file(&d, "game-law").exists(),
             "no stamp, for hours"
@@ -3645,7 +3688,8 @@ mod tests {
         let m = Store::measurements(&d);
         assert!(m.contains_key("game-loot.1111111111111111"));
         assert!(!m.contains_key("game-loot.4444444444444444"));
-        assert!(!m.contains_key("game-loot.3333333333333333"));
+        assert!(!m.contains_key("game-loot.aaaa444444444444"));
+        assert!(m.contains_key("game-loot.3333333333333333"));
         let said = said.lock().unwrap();
         assert!(
             said.iter()

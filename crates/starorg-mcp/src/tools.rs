@@ -3019,7 +3019,11 @@ impl Tools {
     /// build (and the UEX files' stamp), without working anything out: cheap.
     pub fn stored_obtain_hints(&self, channel: &str) -> Option<Arc<crate::hints::BuiltHints>> {
         let ctx = Ctx::for_channel(&self.store, Some(channel)).ok()?;
-        read_hints(&ctx.dir, &hints_tag(&ctx)).map(Arc::new)
+        let b = read_hints(&ctx.dir, &hints_tag(&ctx))?;
+        // The launch hooks read only this: the datasets it was built from are in use too, or
+        // another version's tidying would take them for unused.
+        self.store.mark_datasets_used(&ctx.dir);
+        Some(Arc::new(b))
     }
 
     /// [`Self::obtain_hints_with`] that stops by `deadline` (the launch hooks' budget):
@@ -3043,6 +3047,7 @@ impl Tools {
             // A complete answer is kept on disk too, so a restart does not build it again.
             let tag = hints_tag(&ctx);
             if let Some(b) = read_hints(&ctx.dir, &tag) {
+                ctx.store.mark_datasets_used(&ctx.dir);
                 return Ok(b);
             }
             let b = build_hints(&ctx);
