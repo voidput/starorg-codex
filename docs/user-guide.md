@@ -1254,6 +1254,18 @@ checked only while the Live telemetry screen is open and reading.
   goes back to the severity's. **Test** plays exactly what the alert would. Before this
   change, the same alerts made the same sounds: an old **Spoken callouts** switch became *tone
   then spoken* on each severity.
+- **Callout voice**: who speaks the alerts set to *Spoken callout* or a tone then the callout.
+  **This computer's voice** uses your system's own speech voices only (the part says so when it
+  finds none); the voice packs are recorded lines that come with the app, grouped as
+  **Normal male**, **Normal female**, **Funny** and **Rude**: *Sedona* (the default),
+  *The Butler*, *Pirate Captain* and *Surfer Dude* today. A pack in **Rude** may use strong
+  language: it says *explicit language* in the list, and the app never picks one for you. A
+  pack has lines for some alerts only (the missile stages, hull, shields, health, oxygen,
+  fuel, hits, proximity and quantum arrival); an alert it has no line for is spoken by this
+  computer's voice. **Test** plays a line the chosen voice really has. The lines play at the
+  **Spoken callouts** volume, are files inside the app (nothing is downloaded) and also play
+  on a paired LAN view device with its sound on. The voice is also on the Live telemetry
+  page's quick settings. Lines generated with ElevenLabs voices (credits under About).
 - **Volume on this PC**: Volume, then Tones and own sounds and Spoken callouts as a share of it.
   **Mute** (also a **Mute sounds** / **Unmute sounds** button on the Live telemetry page and
   the display window's bar; either one mutes both windows at once) and **Critical alerts
