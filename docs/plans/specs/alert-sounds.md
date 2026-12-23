@@ -2,7 +2,7 @@
 title: "Alert sounds: per-alert choice, volumes, own files and Game.log event sounds"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Alert sounds: per-alert choice, volumes, own files and Game.log event sounds
@@ -90,7 +90,7 @@ rule). The next save writes the new keys only where they differ from the default
 | `telemetry_sound_volume` / `_tone_volume` / `_speech_volume` | 0-100 | 100 |
 | `telemetry_sound_muted`, `telemetry_sound_critical_only`, `telemetry_sound_display` | bool | false |
 | `telemetry_sound_voice` | `system` or a voice pack id | none: `DEFAULT_VOICE` |
-| `[experimental.telemetry_rule_sounds]` | rule id = choice | none |
+| `[experimental.telemetry_rule_sounds]` | rule id = choice, also `voice:<pack>` and `tone_voice:<tone>:<pack>` | none |
 | `[experimental.telemetry_event_sounds]` | event kind = choice (silent is no entry) | none |
 
 Unknown rule ids, event kinds, tones, file ids not in the library, and volumes above 100 are
@@ -164,6 +164,34 @@ computer's voice* on top, then the bundled packs grouped by category (**Normal m
   manifest and LAN view serves them by exact route like its other files; its page plays the
   line the PC's plan names. The overlay plays no sound. The app's CSP allows `connect-src
   'self'` for this (its own bundled files only).
+- **A rule's own recorded voice (after 1.13.0).** Owner request: pick, per rule, which pack
+  speaks it, without depending on the one Callout voice (a partial pack such as The Butler
+  left the other alerts to a speech engine the PC did not have, so they were silent). Two more
+  choices, a rule's own only: `voice:<pack>` (that pack's line alone, like *Spoken*) and
+  `tone_voice:<tone>:<pack>` (a tone, then the line, like *tone + spoken*); serde
+  `{ kind: "voice", pack }` and `{ kind: "tone_voice", tone, pack }`. The rule's **Sound** menu
+  lists them under **Recorded voice: <category>** (only the packs with a line for that rule,
+  in the Callout voice picker's groups and order, *explicit language* marked) and one group
+  **<tone>, then recorded voice** with each of those packs after one tone: the tone the rule
+  plays now (its own choice's, else its default's, else its severity's), so the menu grows by
+  at most twice the packs, not tones x packs. A saved pair with another tone stays shown.
+  `plan_rule` names the pack's line whatever `telemetry_sound_voice` is; with no callout and
+  no toast text the line's own words fill `speech`. **Degrades, never an error:** the pack id
+  only has to be well formed (`valid_rule_id`, not `system`), so a pack that is gone, or has no
+  line for the rule, is kept in config and passed over: the rule's default plays (the menu
+  shows it as *no line for this alert: plays the default*). On a severity or an event the
+  choice is refused on save (`a recorded voice is chosen per rule`) and read from config as the
+  default. **Test** is the real alert path (`telemetry_alert_test` -> the same plan), so it
+  plays exactly that.
+- **No silent alert (after 1.13.0).** `playbackSteps` gives a speech step with no tone or file
+  before it a `fallback` (the plan's `fallback_tone`, the severity's) at `TONE_GAIN` x the
+  **Spoken callouts** volume; `playSteps` plays it when neither the line nor this computer's
+  voice can speak (`Played.toneInstead`). The Sounds part shows a hint computed from the real
+  plans (`toneInstead` in `soundPlan.ts`: enabled rules whose plan speaks without a line), for
+  example "The Butler has no line for 34 alerts and this computer has no speech voice: those
+  play a tone instead." The rules view carries each rule's callout (`speech`) for that count.
+  Main window, display window and LAN view page all play through `playbackSteps`/`playSteps`,
+  so all three follow both changes; the overlay plays nothing.
 - **Licence.** Origin only: "Voice lines generated with ElevenLabs voices (...)" in About ->
   Credits and in THIRD_PARTY_NOTICES.md (`scripts/gen-notices.sh`). The owner generated the
   lines on a paid ElevenLabs plan and cleared them for shipping in 1.13.0.

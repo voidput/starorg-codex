@@ -1386,6 +1386,18 @@ checked only while the Live telemetry screen is open and reading.
   **Spoken callouts** volume, are files inside the app (nothing is downloaded) and also play
   on a paired LAN view device with its sound on. The voice is also on the Live telemetry
   page's quick settings. Lines generated with ElevenLabs voices (credits under About).
+- **A voice for one alert.** A rule's **Sound** under **Rules** also lists **Recorded voice**:
+  every voice pack that has a line for that alert, grouped as in the Callout voice list, with
+  *explicit language* marked. Pick *Santa*, for example, and that alert plays Santa's line
+  whatever the Callout voice is. The same list has each pack after a tone (for example
+  *Warning + Santa*); the tone is the one the alert plays now. A pack that has no line for an
+  alert is not offered for it. If a saved pack is no longer in the app, the alert plays its
+  default instead.
+- **No silent alert.** When an alert should speak, the voice has no line for it and this
+  computer has no speech voice, it plays its severity's tone instead of nothing. The Sounds part
+  then says how many alerts this affects, for example *The Butler has no line for 34 alerts and
+  this computer has no speech voice: those play a tone instead.* Pick a fuller pack, or a pack
+  for those alerts under Rules, to hear words.
 - **Volume on this PC**: Volume, then Tones and own sounds and Spoken callouts as a share of it.
   **Mute** (also a **Mute sounds** / **Unmute sounds** button on the Live telemetry page and
   the display window's bar; either one mutes both windows at once) and **Critical alerts
