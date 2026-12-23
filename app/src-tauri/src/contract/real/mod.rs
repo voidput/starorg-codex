@@ -1154,8 +1154,13 @@ impl RealBackend {
         let inputs = apply::current_inputs(self.ctx(), &t, None, None);
         let change_key = inputs.as_ref().ok().map(apply::change_key);
         let st = inputs.and_then(|inp| apply::status(self.ctx(), &t, &inp));
-        let (status, interrupted, applied) = match st {
-            Ok(s) => (convert::state(&s.state), s.interrupted_apply, s.applied),
+        let (status, interrupted, applied, stale_detail) = match st {
+            Ok(s) => (
+                convert::state(&s.state),
+                s.interrupted_apply,
+                s.applied,
+                s.stale.as_ref().map(convert::stale_detail),
+            ),
             Err(e) => {
                 self.log(
                     LogLevel::Warn,
@@ -1163,7 +1168,7 @@ impl RealBackend {
                     Some(&ch.name),
                     &format!("status: {e}"),
                 );
-                (ApplyState::NotApplied, false, None)
+                (ApplyState::NotApplied, false, None, None)
             }
         };
         let (language, language_value) = Self::language(ch);
@@ -1212,6 +1217,7 @@ impl RealBackend {
             applied_build: applied.as_ref().map(convert::applied_build),
             last_apply,
             change_key,
+            stale_detail,
         }
     }
 

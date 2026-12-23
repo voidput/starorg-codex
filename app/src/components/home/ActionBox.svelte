@@ -55,6 +55,22 @@
   const why = (b: BoxButton) => (b.writes && blocked ? blocked : undefined);
 </script>
 
+{#snippet items(list: NonNullable<HomeBox['items']>, label: string)}
+  <!-- What changed, one line each: a real list (read as one by screen readers), no colour. -->
+  <ul class="text-foreground/90 my-1 list-disc space-y-0.5 pl-4 text-[12.5px]" aria-label={label} data-testid="stale-reasons">
+    {#each list as it (it.text)}
+      <li>
+        {it.text}
+        {#if it.notes.length}
+          <ul class="text-muted-foreground mt-0.5 list-[circle] space-y-0.5 pl-4">
+            {#each it.notes as n (n)}<li>{n}</li>{/each}
+          </ul>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 {#if first}
   {@const Icon = ICON[first.kind]}
   <div class={cn('rounded-lg border', TONE[first.tone].box, className)} data-testid="home-action" data-kind={first.kind}>
@@ -62,6 +78,9 @@
       <Icon class={cn('size-4 shrink-0 self-start mt-0.5', TONE[first.tone].icon, first.kind === 'loading' && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
       <div class="min-w-0 flex-[1_1_260px]">
         <h3 class="text-[13.5px] font-semibold">{first.title}</h3>
+        {#if first.items?.length}
+          {@render items(first.items, 'What changed since the last apply')}
+        {/if}
         <p class="text-muted-foreground text-[12.5px]">{first.body}</p>
         {#if first.note}<p class="text-muted-foreground mt-1 text-[12.5px]">{first.note}</p>{/if}
         {#if devOn && first.detail}<p class="mono text-muted-foreground mt-1 text-[11.5px] break-all">{first.detail}</p>{/if}
@@ -83,6 +102,7 @@
             <RIcon class={cn('size-4 shrink-0 self-start mt-0.5', TONE[r.tone].icon)} aria-hidden="true" />
             <div class="min-w-0 flex-[1_1_260px] text-[12.5px]">
               <span class="font-semibold">{r.title}.</span>{' '}<span class="text-muted-foreground">{r.body}</span>
+              {#if r.items?.length}{@render items(r.items, `${r.title}: what changed`)}{/if}
               {#if r.note}<span class="text-muted-foreground">{' '}{r.note}</span>{/if}
               {#if devOn && r.detail}<span class="mono text-muted-foreground block text-[11.5px] break-all">{r.detail}</span>{/if}
             </div>

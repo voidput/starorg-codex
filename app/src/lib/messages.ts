@@ -3,7 +3,7 @@
  * Components lead with these and keep the technical value (rule slug, reason id, log prefix)
  * in a mono detail line. Imports types only, so `node --test` can load it without a bundler.
  */
-import type { OverrideRule, Warning } from './contract/types';
+import type { OverrideRule, StaleDetail, Warning } from './contract/types';
 
 /** M1 `validate::Rule` names in plain words. */
 export const RULE_TEXT: Record<OverrideRule, { check: string; label: string; message: string }> = {
@@ -23,22 +23,179 @@ export function ruleText(rule: string | null | undefined): { check: string; labe
   return (rule && RULE_TEXT[rule as OverrideRule]) || { check: 'Game text rule', label: 'Breaks a game text rule', message: 'The game could not show this text safely.' };
 }
 
-/** Stale reasons (core `apply::stale_reasons`) in plain words. An app update alone is no
- *  reason; `enhancer update` means the new version writes different text. */
+/** Stale reasons (core `apply::stale_reasons`) as short labels, for one-line hints. An app
+ *  update alone is no reason; `enhancer update` means the new version writes different text.
+ *  The full words are {@link staleExplain}. */
 const STALE: Record<string, string> = {
   build: 'game update',
-  'game data': 'game update',
+  'game data': 'game files',
   profile: 'your settings',
   overrides: 'your edits',
-  'enhancer update': 'improved enhancements',
+  'enhancer update': 'new text in this app version',
   'where to get': 'WHERE TO GET lines',
-  patches: 'patches',
+  patches: 'text fixes',
   'ship names': 'ship names',
   'owned blueprints': 'owned blueprints',
   owned: 'owned blueprints',
   blueprints: 'owned blueprints',
-  cache: 'game data',
+  cache: 'game files',
+  'not the last recorded output': 'an older text file',
 };
+
+/** One stale reason in words: what changed and why, with lines under it (what is new). */
+export interface StaleLine {
+  reason: string;
+  text: string;
+  notes: string[];
+}
+
+/** A stale status in words: title, one line per reason, closing sentence. */
+export interface StaleText {
+  title: string;
+  lines: StaleLine[];
+  closing: string;
+}
+
+/** Reasons that are something the player did: only these make the title "your changes". */
+export const OWN_REASONS = ['profile', 'overrides', 'ship names'];
+
+const NO_DETAIL: StaleDetail = {
+  build_was: null,
+  build_now: null,
+  game_was: null,
+  game_now: null,
+  game_files_unread: false,
+  output_version_was: 0,
+  output_version_now: 0,
+  whats_new: [],
+  whats_new_more: 0,
+  patches: null,
+  owned_was: null,
+  owned_now: 0,
+};
+
+function buildWords(game: string | null, change: number | null): string | null {
+  if (game && change != null) return `${game} (build ${change})`;
+  if (game) return game;
+  return change != null ? `build ${change}` : null;
+}
+
+function reasonLine(reason: string, d: StaleDetail): StaleLine {
+  let notes: string[] = [];
+  let text: string;
+  switch (reason) {
+    case 'build': {
+      const now = buildWords(d.game_now, d.build_now);
+      const was = buildWords(d.game_was, d.build_was) ?? 'an older version';
+      text = now
+        ? `The game updated to ${now}; your text was made for ${was}, so what the update added or changed shows stock text.`
+        : `The game updated; your text was made for ${was}, so what the update added or changed shows stock text.`;
+      break;
+    }
+    case 'game data':
+    case 'cache':
+      text = d.game_files_unread
+        ? 'The game files could not be read, so it is not known whether your text still matches them.'
+        : 'The game files changed on disk with the same build number (the launcher repaired, verified or downloaded them again).';
+      break;
+    case 'profile':
+      text = 'You changed your enhancement settings.';
+      break;
+    case 'overrides':
+      text = 'You changed your own text edits.';
+      break;
+    case 'ship names':
+      text = 'Your ship names changed (the Ships screen, or ships a fleet import added).';
+      break;
+    case 'patches': {
+      const c = d.patches;
+      const parts = c
+        ? ([
+            [c.added, 'added'],
+            [c.changed, 'updated'],
+            [c.removed, 'removed'],
+          ] as const)
+            .filter(([n]) => n > 0)
+            .map(([n, w]) => `${n} ${w}`)
+        : [];
+      text = parts.length
+        ? `The text fixes (patches) changed: ${parts.join(', ')}.`
+        : 'The text fixes (patches) changed: updated, added, removed or switched on or off.';
+      break;
+    }
+    case 'owned blueprints':
+    case 'owned':
+    case 'blueprints': {
+      const count =
+        d.owned_was == null
+          ? `${d.owned_now} now`
+          : d.owned_was === d.owned_now
+            ? `${d.owned_now} now, the same count as before but not the same ones`
+            : `${d.owned_now} now, ${d.owned_was} at the last apply`;
+      text = `Your owned blueprints changed (${count}), so the [Owned] and [BP Owned] tags change.`;
+      break;
+    }
+    case 'enhancer update': {
+      notes = [...d.whats_new];
+      if (d.whats_new_more > 0) notes.push(`and ${d.whats_new_more} more`);
+      const v = `text version ${d.output_version_now}; yours is version ${d.output_version_was}`;
+      text =
+        d.output_version_was > d.output_version_now
+          ? `This app version writes different text (${v}, from a newer app).`
+          : notes.length
+            ? `This app version writes different text (${v}). New since then:`
+            : `This app version writes different text (${v}).`;
+      break;
+    }
+    case 'where to get':
+      text = OBTAIN_MISSING;
+      break;
+    case 'not the last recorded output':
+      text = 'The game has an older text file from this app in place, not the one it applied last (a backup was restored or the file was copied back).';
+      break;
+    default:
+      text = `Changed since the last apply: ${reason}.`;
+  }
+  return { reason, text, notes };
+}
+
+/**
+ * A stale status in words, the same as the CLI's `status` (core `apply::explain_stale`;
+ * `tests/stale.test.ts` checks every case of `contract/stale.gen.json`). The title says "your
+ * changes" only when the player's own change is among the reasons; otherwise it names what did
+ * change. `detail` null (an older backend): the words without numbers.
+ */
+export function staleExplain(reasons: string[], detail: StaleDetail | null | undefined): StaleText {
+  const d = detail ?? NO_DETAIL;
+  const has = (r: string) => reasons.includes(r);
+  const lines: StaleLine[] = [];
+  for (const r of reasons) {
+    const l = reasonLine(r, d);
+    if (!lines.some((x) => x.text === l.text)) lines.push(l);
+  }
+  const onlyObtain = reasons.length > 0 && reasons.every((r) => r === 'where to get');
+  const title = OWN_REASONS.some(has)
+    ? 'Re-apply to use your changes'
+    : has('build')
+      ? d.build_now != null
+        ? `Re-apply: the game updated to build ${d.build_now}`
+        : 'Re-apply: the game updated'
+      : has('game data') || has('cache')
+        ? 'Re-apply: the game files changed'
+        : has('enhancer update')
+          ? 'Re-apply: this version writes new text'
+          : has('patches')
+            ? 'Re-apply: text fixes changed'
+            : has('owned blueprints') || has('owned') || has('blueprints')
+              ? 'Re-apply: your owned blueprints changed'
+              : has('where to get')
+                ? 'Re-apply to add the WHERE TO GET lines'
+                : has('not the last recorded output')
+                  ? 'Re-apply: an older text file is in place'
+                  : 'Re-apply to update the game text';
+  const closing = onlyObtain ? 'The rest of your text is in place; re-apply to add them.' : 'The game shows the old text until you re-apply.';
+  return { title, lines, closing };
+}
 
 export function staleWords(reasons: string[]): string {
   const words = [...new Set(reasons.map((r) => STALE[r] ?? r))];

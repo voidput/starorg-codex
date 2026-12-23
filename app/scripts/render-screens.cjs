@@ -69,7 +69,7 @@ const shots = [
     // Other channels' rows switch with "Switch to <channel>"; HOTFIX's box asks to re-apply for its new build.
     await p.getByRole('button', { name: 'Switch to HOTFIX' }).click();
     await p.getByRole('heading', { name: 'HOTFIX' }).waitFor();
-    await p.locator('[data-testid="home-action"][data-kind="stale"]').getByText(/^Re-apply for build /).waitFor();
+    await p.locator('[data-testid="home-action"][data-kind="stale"]').getByText(/^Re-apply: the game updated to build /).waitFor();
   }],
   ['privacy', 'home', async (p) => {
     await p.getByRole('heading', { name: 'LIVE' }).waitFor();
@@ -185,6 +185,10 @@ const shots = [
   ['settings', 'settings', async (p) => p.getByText('Default channel').waitFor()],
   // States (mock URL switches; see mock.ts).
   // Home's "what to do now" box (data-kind from lib/home.ts) for each state.
+  // Re-apply boxes: what changed, one list line each (the core's words).
+  ['home-stale-app', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="stale"]').getByText('Re-apply: this version writes new text').waitFor(), '&stale=app'],
+  ['home-stale-game', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="stale"]').getByText(/^Re-apply: the game updated to build /).waitFor(), '&stale=game'],
+  ['home-stale-settings', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="stale"]').getByText('Re-apply to use your changes').waitFor(), '&stale=settings'],
   ['home-running', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="running"]').getByText(/Star Citizen is running on LIVE/).waitFor(), '&running=LIVE'],
   ['home-interrupted', 'home', async (p) => p.getByText('The last apply did not finish').waitFor(), '&interrupted=LIVE'],
   ['home-builderr', 'home', async (p) => p.locator('[data-testid="home-action"][data-kind="build-error"]').getByText('Could not read the game version').waitFor(), '&builderr=LIVE'],

@@ -250,7 +250,31 @@ fn channel(name: &str, build: Build, status: ApplyState) -> ChannelSummary {
         applied_build: None,
         last_apply: None,
         change_key: None,
+        stale_detail: None,
     }
+}
+
+/// Mark a mock channel stale for `reason` (a settings or edit change: same build, same text
+/// version), with the detail the real status carries.
+fn mark_stale(s: &mut ChannelSummary, reason: &str) {
+    s.status = ApplyState::Stale {
+        reasons: vec![reason.into()],
+    };
+    let v = starorg_core::OUTPUT_VERSION;
+    s.stale_detail = Some(StaleDetail {
+        build_was: s.applied_build.as_ref().and_then(|b| b.change),
+        build_now: s.build.change,
+        game_was: s
+            .applied_build
+            .as_ref()
+            .and_then(|b| b.game_version.clone()),
+        game_now: s.build.game_version.clone(),
+        output_version_was: v,
+        output_version_now: v,
+        patches: Some(PatchChanges::default()),
+        owned_was: Some(0),
+        ..Default::default()
+    });
 }
 
 /// The profile setup writes: the preset with the chosen component tag placement, and every
@@ -1843,6 +1867,7 @@ impl Backend for MockBackend {
             }
             r.backup = c.backups.last().map(|b| b.id.clone());
             c.summary.status = ApplyState::Applied;
+            c.summary.stale_detail = None;
             c.summary.foreign_file = false;
             c.summary.cache = CacheState::Fresh;
             c.summary.applied_build = Some(c.summary.build.clone());
@@ -1933,6 +1958,7 @@ impl Backend for MockBackend {
                 ));
             }
             c.summary.status = ApplyState::NotApplied;
+            c.summary.stale_detail = None;
             c.summary.foreign_file = false;
             c.summary.applied_build = None;
             let mut r = report(&c.summary, ApplyResult::Removed);
@@ -1961,9 +1987,7 @@ impl Backend for MockBackend {
                 ));
             };
             c.backups.retain(|b| b.id != id);
-            c.summary.status = ApplyState::Stale {
-                reasons: vec!["profile".into()],
-            };
+            mark_stale(&mut c.summary, "profile");
             let mut r = report(&c.summary, ApplyResult::Restored);
             r.backup = Some(id);
             Ok(r)
@@ -1991,6 +2015,7 @@ impl Backend for MockBackend {
                     )),
                 });
             }
+            c.summary.stale_detail = None;
             c.summary.status = ApplyState::ChangedByAnotherTool {
                 tool: b.foreign_tool.clone(),
             };
@@ -2292,9 +2317,7 @@ impl Backend for MockBackend {
         self.with_channel(&req.target, |c, _| {
             c.profile = req.profile.clone();
             if matches!(c.summary.status, ApplyState::Applied) {
-                c.summary.status = ApplyState::Stale {
-                    reasons: vec!["profile".into()],
-                };
+                mark_stale(&mut c.summary, "profile");
             }
             Ok(c.profile.clone())
         })
@@ -2365,9 +2388,7 @@ impl Backend for MockBackend {
         self.with_channel(&req.target, |c, _| {
             c.overrides.insert(key.clone(), req.value.clone());
             if matches!(c.summary.status, ApplyState::Applied) {
-                c.summary.status = ApplyState::Stale {
-                    reasons: vec!["overrides".into()],
-                };
+                mark_stale(&mut c.summary, "overrides");
             }
             Ok(())
         })?;

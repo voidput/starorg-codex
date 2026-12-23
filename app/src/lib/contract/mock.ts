@@ -10,6 +10,7 @@
  * (`&starorgenv=dev` on dev.starorg.tools, `&sync=all` with every "What to sync" switch on).
  * States for renders (channel names): `&running=LIVE` (game running), `&interrupted=LIVE`,
  * `&foreign=LIVE` (another tool's file in place), `&builderr=LIVE`, `&channels=5`,
+ * `&stale=app|game|settings` (LIVE needs a re-apply for that reason, with its words),
  * `&installs=0` (nothing found), `&fail=overview`, `&log=empty`, `&nobackups=LIVE`,
  * `&accent=<accent>`, `&palette=black`, `&scale=<percent>` (the Interface size value only: no
  * webview to zoom in a browser). Slow and failing calls: `&slow=<cmd>:<ms>,...`,
@@ -50,6 +51,7 @@ import { obtainPreview } from '../obtain';
 import type { Args, Command, Result, Transport } from './client';
 import { ContractError } from './client';
 import samples from './samples.gen.json';
+import staleCases from './stale.gen.json';
 import { serial } from '../loadstate';
 import { isUiScale, normalizeUiScale } from '../uiscale';
 import { DEMO_CLASS, DEMO_NAME } from '../makerTheme';
@@ -1253,6 +1255,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         }
         r.backup = c.backups.at(-1)?.id ?? null;
         c.summary.status = { state: 'applied' };
+        c.summary.stale_detail = null;
         c.summary.foreign_file = false;
         c.summary.cache = 'fresh';
         c.summary.applied_build = clone(c.summary.build);
@@ -2128,6 +2131,27 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     c.summary.foreign_file = true;
     c.summary.foreign_tool = 'Smart Citizen';
   });
+  // `&stale=app|game|settings` (with `state=ready`): LIVE needs a re-apply because of an app
+  // update that writes new text (the core's words for 18 -> 20), a game update, or the
+  // player's settings plus new owned blueprints.
+  const staleWhy = params.get('stale');
+  const staleLive = chans.get(`${installs[0]?.id}/LIVE`);
+  if (staleWhy && staleLive) {
+    const s = staleLive.summary;
+    const app = (staleCases as { detail: T.StaleDetail }[])[0]!.detail;
+    const same: T.StaleDetail = { ...app, build_was: s.build.change, build_now: s.build.change, game_was: s.build.game_version, game_now: s.build.game_version, output_version_was: 20, output_version_now: 20, whats_new: [], whats_new_more: 0, patches: { added: 0, changed: 0, removed: 0 } };
+    if (staleWhy === 'app') {
+      s.status = { state: 'stale', reasons: ['enhancer update'] };
+      s.stale_detail = { ...same, output_version_was: app.output_version_was, output_version_now: app.output_version_now, whats_new: app.whats_new, whats_new_more: app.whats_new_more, owned_was: 0, owned_now: 0 };
+    } else if (staleWhy === 'game') {
+      s.applied_build = { branch: 'sc-alpha-4.10.0', game_version: '4.10.0', change: 13_150_002, version: '4.10.151.10022' };
+      s.status = { state: 'stale', reasons: ['build'] };
+      s.stale_detail = { ...same, build_was: 13_150_002 };
+    } else if (staleWhy === 'settings') {
+      s.status = { state: 'stale', reasons: ['profile', 'owned blueprints'] };
+      s.stale_detail = { ...same, owned_was: 12, owned_now: 14 };
+    }
+  }
   const extra = Number(params.get('channels') ?? 0) - installs[0]!.channels.length;
   for (let i = 0; i < extra; i++) {
     const name = ['TECH-PREVIEW', 'EPTU', 'EVOCATI', 'TEST'][i] ?? `CH${i}`;
