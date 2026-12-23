@@ -1680,6 +1680,169 @@ fn starorg_fake_with(m: &MockServer, tokens: Option<Arc<dyn TokenStore>>) -> Fak
     f
 }
 
+/// A game folder for `name` beside LIVE's, so the install has that channel too.
+fn add_channel(f: &Fake, name: &str) {
+    let d = f.lib.join(name);
+    std::fs::create_dir_all(d.join("Data")).unwrap();
+    std::fs::write(d.join("Data.p4k"), b"fake archive").unwrap();
+    std::fs::write(
+        d.join("build_manifest.id"),
+        manifest("sc-alpha-4.10.1", 13165950, "4.10.201.1"),
+    )
+    .unwrap();
+}
+
+/// StarOrg sync covers LIVE's store only: HOTFIX acts as LIVE (same store, same ticks, the
+/// same request), PTU never syncs (refused before any request, shown as not available, and
+/// neither a hook note nor a game exit there runs it).
+#[test]
+fn starorg_sync_runs_for_live_and_hotfix_only() {
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let f = starorg_fake(&m);
+    add_channel(&f, "HOTFIX");
+    add_channel(&f, "PTU");
+    set_sync(&f, true, |s| {
+        s.push_blueprints = true;
+        s.pull_blueprints = true;
+        s.auto_sync = true;
+    });
+    f.backend.starorg_login("LIVE".into()).unwrap();
+
+    let live = f.backend.starorg_status("LIVE".into()).unwrap();
+    let hot = f.backend.starorg_status("HOTFIX".into()).unwrap();
+    let ptu = f.backend.starorg_status("PTU".into()).unwrap();
+    assert_eq!(
+        (live.unavailable.as_deref(), hot.unavailable.as_deref()),
+        (None, None)
+    );
+    assert_eq!(hot.push_count, live.push_count);
+    assert_eq!(
+        ptu.unavailable.as_deref(),
+        Some("StarOrg sync covers LIVE and HOTFIX")
+    );
+
+    let before = m.requests().len();
+    let pull = StarOrgPullRequest {
+        channel: "PTU".into(),
+        character: "300003".into(),
+    };
+    for e in [
+        f.backend.starorg_push("PTU".into()).unwrap_err(),
+        f.backend.starorg_pull(pull).unwrap_err(),
+        f.backend.starorg_sync("PTU".into()).unwrap_err(),
+    ] {
+        assert_eq!(e.code, ErrorCode::Invalid);
+        assert!(e.message.contains("LIVE and HOTFIX"), "{}", e.message);
+    }
+    starorg_core::starorg::mark_pending(&f.dirs, &["PTU".into()]).unwrap();
+    assert!(f.backend.auto_tick_with(&|_, _, _| false).is_empty());
+    assert_eq!(m.requests().len(), before, "nothing sent for PTU");
+
+    // The same push from either channel: no channel in the request.
+    let body = |m: &MockServer| {
+        m.requests()
+            .into_iter()
+            .rev()
+            .find(|q| q.method == "POST" && q.path.ends_with("/my-blueprints"))
+            .map(|q| (q.path, q.body))
+            .unwrap()
+    };
+    f.backend.starorg_push("LIVE".into()).unwrap();
+    let from_live = body(&m);
+    let r = f.backend.starorg_push("HOTFIX".into()).unwrap();
+    assert_eq!(r.sent, 1);
+    assert_eq!(body(&m), from_live);
+    // Ticks set on HOTFIX are LIVE's.
+    let st = f
+        .backend
+        .set_sync_characters(SyncCharactersRequest {
+            channel: "HOTFIX".into(),
+            ticked: vec![],
+        })
+        .unwrap();
+    assert_eq!(st.push_count, 0);
+    assert_eq!(
+        f.backend.starorg_status("LIVE".into()).unwrap().push_count,
+        0
+    );
+    let app_json = std::fs::read_to_string(f.dirs.config.join("app.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&app_json).unwrap();
+    assert!(
+        v["sync"].get("HOTFIX").is_none() && v["sync"].get("LIVE").is_some(),
+        "{app_json}"
+    );
+}
+
+/// One "character for [Owned] tags" for LIVE and HOTFIX. A setting naming a character the
+/// store does not know (an older version's HOTFIX pick) falls back to auto with a warning
+/// instead of failing the apply; forgetting a character on HOTFIX clears the shared setting.
+#[test]
+fn live_and_hotfix_share_the_character_setting() {
+    if elevated() {
+        return;
+    }
+    let f = Fake::new();
+    add_channel(&f, "HOTFIX");
+    let s = f.setup_live();
+    std::fs::write(
+        f.lib.join("LIVE/Game.log"),
+        format!("<2026-03-02T09:59:00.000Z> Log started\n{LOGIN}"),
+    )
+    .unwrap();
+    let hot_ref = ChannelRef {
+        install: f.install_id(),
+        channel: "HOTFIX".into(),
+    };
+    // An older version's HOTFIX setting naming someone unknown, LIVE on auto: adopted, falls back.
+    let hot_dir = f.dirs.channel_dir(&s.install, "HOTFIX");
+    std::fs::create_dir_all(&hot_dir).unwrap();
+    std::fs::write(
+        hot_dir.join("channel.toml"),
+        "active_character = \"999999\"\n",
+    )
+    .unwrap();
+    let (r, _) = f.apply(false);
+    assert_eq!(r.result, ApplyResult::Applied, "{r:?}");
+    assert!(
+        r.warnings.iter().any(|w| w.kind == "owned-setting-unknown"),
+        "{:?}",
+        r.warnings
+    );
+
+    // Set on HOTFIX: LIVE shows it too.
+    let v = f.backend.list_characters(hot_ref.clone()).unwrap();
+    let id = v.characters[0].id.clone();
+    f.backend
+        .set_active_character(SetActiveCharacter {
+            target: hot_ref.clone(),
+            mode: CharacterMode::Manual,
+            character: Some(id.clone()),
+        })
+        .unwrap();
+    let l = f.backend.list_characters(f.live()).unwrap();
+    assert_eq!(l.active.mode, CharacterMode::Manual);
+    assert_eq!(l.active.character.as_deref(), Some(id.as_str()));
+    // Forgotten on HOTFIX: the setting is cleared, LIVE still applies.
+    f.backend
+        .forget_character(CharacterRequest {
+            target: hot_ref,
+            character: id,
+        })
+        .unwrap();
+    assert_eq!(
+        f.backend.list_characters(f.live()).unwrap().active.mode,
+        CharacterMode::Auto
+    );
+    let (r, _) = f.apply(false);
+    assert!(
+        matches!(r.result, ApplyResult::Applied | ApplyResult::UpToDate),
+        "{r:?}"
+    );
+}
+
 #[test]
 fn starorg_needs_the_network_switch_and_sends_nothing_without_it() {
     let m = starorg_server();

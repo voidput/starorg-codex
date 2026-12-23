@@ -29186,6 +29186,7 @@
       }
     ],
     "token_store": "keyring",
+    "unavailable": null,
     "user": "pilot_a_discord"
   },
   "set_uex_token": {
@@ -35297,6 +35298,7 @@
       }
     ],
     "token_store": "keyring",
+    "unavailable": null,
     "user": "pilot_a_discord"
   },
   "starorg_sync": {

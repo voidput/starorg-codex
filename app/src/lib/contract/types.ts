@@ -2201,6 +2201,8 @@ export interface StarOrgStatus {
   last_sync: string | null;
   sync_characters: SyncCharacter[];
   push_count: number;
+  /** Set when StarOrg sync does not run on this channel (LIVE and HOTFIX only): the line to show. */
+  unavailable: string | null;
 }
 
 export interface StarOrgGuildRequest {

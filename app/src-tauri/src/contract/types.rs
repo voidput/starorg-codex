@@ -2629,6 +2629,10 @@ pub struct StarOrgStatus {
     pub sync_characters: Vec<SyncCharacter>,
     /// Size of the union that a push would send.
     pub push_count: u32,
+    /// Set when StarOrg sync does not run on this channel (it covers LIVE's store only: LIVE
+    /// and HOTFIX): the one line to show instead of the sync controls.
+    #[serde(default)]
+    pub unavailable: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

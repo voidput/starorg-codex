@@ -108,14 +108,14 @@
     if (!app.target || !view) return;
     try {
       view = await api.setActiveCharacter({ target: app.target, mode, character: mode === 'manual' ? (character ?? view.active.resolved ?? view.characters[0]?.id ?? null) : null });
-      toast('success', 'Character for [Owned] tags saved', 'Re-apply to update the tags in game.');
+      toast('success', 'Character for [Owned] tags saved', view.shared_with ? `Set on ${view.shared_with} too. Re-apply to update the tags in game.` : 'Re-apply to update the tags in game.');
     } catch (e) {
       toast('error', 'Not saved', toContractError(e).message);
     }
   }
 
   const syncBlocked = $derived(
-    starorgError ? `Could not read the StarOrg Tools status: ${starorgError.message}` : !starorg ? 'Loading…' : !starorg.enabled ? 'StarOrg Tools is off. Turn on “Connect StarOrg Tools” under Settings → Online and privacy; until then nothing is sent or received.' : !starorg.connected ? 'Not signed in. Sign in under Settings → Online and privacy → StarOrg Tools.' : null,
+    starorgError ? `Could not read the StarOrg Tools status: ${starorgError.message}` : !starorg ? 'Loading…' : starorg.unavailable ? `${starorg.unavailable}.` : !starorg.enabled ? 'StarOrg Tools is off. Turn on “Connect StarOrg Tools” under Settings → Online and privacy; until then nothing is sent or received.' : !starorg.connected ? 'Not signed in. Sign in under Settings → Online and privacy → StarOrg Tools.' : null,
   );
 
   const pullOff = $derived(app.settings?.starorg.pull_blueprints ? null : 'Pull is off under Settings → Online and privacy → StarOrg Tools → What to sync.');
@@ -209,7 +209,7 @@
       <CollapsibleCard key="blueprints.character" class="min-w-0 scroll-mt-3" id="bp-characters">
         <Card.Header>
           <Card.Title class="flex items-center gap-2">Character for [Owned] tags <ChannelBadge channel={v.channel} /></Card.Title>
-          <Card.Description>Which character's blueprints are marked as owned on {v.channel}. Characters come from the game logs{v.shared_with ? ` of ${v.channel} and ${v.shared_with}` : ''} (last scan {fmtDateTime(v.last_scan)}).</Card.Description>
+          <Card.Description>Which character's blueprints are marked as owned on {v.channel}. Characters come from the game logs{v.shared_with ? ` of ${v.channel} and ${v.shared_with}` : ''} (last scan {fmtDateTime(v.last_scan)}).{v.shared_with ? ` One setting for both: a choice here is set on ${v.shared_with} too.` : ''}</Card.Description>
         </Card.Header>
         <Card.Content class="grid gap-3">
           <Segmented
@@ -245,7 +245,7 @@
               <CloudOff class="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <div class="grid gap-2">
                 <p>{syncBlocked}</p>
-                {#if starorg}<div><Button variant="outline" size="sm" onclick={() => app.go('settings')}>Open Settings</Button></div>{/if}
+                {#if starorg && !starorg.unavailable}<div><Button variant="outline" size="sm" onclick={() => app.go('settings')}>Open Settings</Button></div>{/if}
               </div>
             </div>
           {:else if starorg}

@@ -227,6 +227,42 @@ impl RealConfig {
     }
 }
 
+impl AppFile {
+    /// The characters ticked for a StarOrg push from `channel`'s blueprint store (`None`: all).
+    /// Kept under the store's channel (LIVE for HOTFIX: one store, one choice); a list an
+    /// older version kept under HOTFIX counts only while LIVE has none.
+    fn sync_ticks(&self, channel: &str) -> Option<&Vec<String>> {
+        let channels = blueprints::store_channels(channel);
+        channels.iter().find_map(|c| self.sync.get(c))
+    }
+
+    /// Mutable [`Self::sync_ticks`], moved under the store's channel first.
+    fn sync_ticks_mut(&mut self, channel: &str) -> Option<&mut Vec<String>> {
+        let key = blueprints::store_channel(channel).to_string();
+        if !self.sync.contains_key(&key)
+            && let Some(old) = blueprints::store_channels(channel)
+                .iter()
+                .skip(1)
+                .find_map(|c| self.sync.get(c).cloned())
+        {
+            self.sync.insert(key.clone(), old);
+        }
+        for c in blueprints::store_channels(channel).iter().skip(1) {
+            self.sync.remove(c);
+        }
+        self.sync.get_mut(&key)
+    }
+
+    /// Set the ticks for `channel`'s store.
+    fn set_sync_ticks(&mut self, channel: &str, ticked: Vec<String>) {
+        for c in blueprints::store_channels(channel).iter().skip(1) {
+            self.sync.remove(c);
+        }
+        self.sync
+            .insert(blueprints::store_channel(channel).to_string(), ticked);
+    }
+}
+
 /// App-only settings beside `config.toml` (the core never reads them).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct AppFile {
@@ -1950,7 +1986,7 @@ impl RealBackend {
             return;
         }
         let mut a = self.app_file();
-        let Some(ticked) = a.sync.get_mut(channel) else {
+        let Some(ticked) = a.sync_ticks_mut(channel) else {
             return;
         };
         let mut next: Vec<String> = Vec::new();
@@ -2050,9 +2086,7 @@ impl RealBackend {
                 v[0].name
             )
         });
-        let setting = ChannelState::load(&data)
-            .ok()
-            .and_then(|s| s.active_character);
+        let setting = blueprints::active_setting(&data).ok().flatten();
         // A setting written before a merge names the old geid: show the kept one.
         let (mode, character) = match setting.as_deref() {
             None => (CharacterMode::Auto, None),
@@ -3672,11 +3706,16 @@ impl Backend for RealBackend {
             Ok(Choice::Character(g)) => Some(g),
             Err(e) => return Err(err(ErrorCode::Invalid, e.to_string())),
         };
-        let mut st = ChannelState::load(&data).map_err(io)?;
-        st.active_character = value;
-        st.save(&data).map_err(io)?;
-        apply::forget_one_off_character(&data).map_err(io)?;
-        self.forget_tables(&f, ch);
+        // One setting for LIVE and HOTFIX (LIVE's `channel.toml`).
+        blueprints::set_active_setting(&data, value).map_err(io)?;
+        for d in blueprints::store_data_dirs(&data) {
+            apply::forget_one_off_character(&d).map_err(io)?;
+        }
+        for name in blueprints::store_channels(&ch.name) {
+            if let Ok(other) = f.channel(&name) {
+                self.forget_tables(&f, other);
+            }
+        }
         self.characters_view(&f, ch)
     }
 
@@ -3960,12 +3999,18 @@ impl Backend for RealBackend {
             Err(e) => return Err(io(e)),
         }
         blueprints::save_characters(&data, &chars).map_err(io)?;
-        let mut st = ChannelState::load(&data).map_err(io)?;
-        if st.active_character.as_deref() == Some(req.character.as_str()) {
-            st.active_character = None;
-            st.save(&data).map_err(io)?;
+        // The shared setting, and HOTFIX's own (kept for a downgrade), drop a setting naming it.
+        for name in blueprints::store_channels(&ch.name) {
+            let d = self.dirs().channel_dir(&id, &name);
+            let mut st = ChannelState::load(&d).map_err(io)?;
+            if st.active_character.as_deref() == Some(req.character.as_str()) {
+                st.active_character = None;
+                st.save(&d).map_err(io)?;
+            }
+            if let Ok(other) = f.channel(&name) {
+                self.forget_tables(&f, other);
+            }
         }
-        self.forget_tables(&f, ch);
         self.log(
             LogLevel::Info,
             None,
@@ -4250,7 +4295,7 @@ impl Backend for RealBackend {
 
     fn set_sync_characters(&self, req: SyncCharactersRequest) -> CmdResult<StarOrgStatus> {
         let mut a = self.app_file();
-        a.sync.insert(req.channel.clone(), req.ticked);
+        a.set_sync_ticks(&req.channel, req.ticked);
         self.save_app_file(&a)?;
         self.starorg_view(&req.channel)
     }
@@ -4481,6 +4526,39 @@ mod tests {
     use super::{check_profile, convert, migration_note, user_patch_id};
     use crate::contract::types::Preset;
     use starorg_core::state::Migration;
+
+    /// StarOrg push ticks follow the blueprint store: HOTFIX reads LIVE's; LIVE's list wins
+    /// over one an older version kept under HOTFIX, which is adopted when LIVE has none.
+    #[test]
+    fn sync_ticks_are_kept_per_store() {
+        let mut a = super::AppFile::default();
+        assert_eq!(a.sync_ticks("HOTFIX"), None, "none: every character");
+        a.sync.insert("HOTFIX".into(), vec!["2".into()]);
+        assert_eq!(
+            a.sync_ticks("LIVE"),
+            Some(&vec!["2".to_string()]),
+            "adopted"
+        );
+        a.sync.insert("LIVE".into(), vec!["1".into()]);
+        assert_eq!(
+            a.sync_ticks("HOTFIX"),
+            Some(&vec!["1".to_string()]),
+            "LIVE wins"
+        );
+        a.sync_ticks_mut("HOTFIX").unwrap().push("3".into());
+        assert!(!a.sync.contains_key("HOTFIX"));
+        assert_eq!(a.sync["LIVE"], ["1", "3"]);
+        a.set_sync_ticks("HOTFIX", vec![]);
+        assert_eq!(a.sync_ticks("LIVE"), Some(&Vec::new()));
+        a.set_sync_ticks("PTU", vec!["9".into()]);
+        assert_eq!(a.sync_ticks("PTU"), Some(&vec!["9".to_string()]));
+        assert_eq!(a.sync_ticks("LIVE"), Some(&Vec::new()));
+        // Only HOTFIX had a list: moved under LIVE on the first change.
+        let mut b = super::AppFile::default();
+        b.sync.insert("HOTFIX".into(), vec!["2".into()]);
+        b.sync_ticks_mut("LIVE").unwrap().clear();
+        assert_eq!(b.sync.keys().collect::<Vec<_>>(), ["LIVE"]);
+    }
 
     /// The block calls the found CLI by its absolute path; `PATH` only when none was found.
     #[cfg(unix)]
