@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DAMAGE_DROP, DamageTracker, HULL_CRITICAL, HULL_FLICKERS, damageLoss, hullCritical, hullTurnsCritical, isBaseline, type GaugeSample } from '../src/lib/cockpit/damageFlash.ts';
+import { DAMAGE_DROP, DamageTracker, FLICKER_GAP_MS, FLICKER_STEP_MS, HULL_CRITICAL, HULL_CRITICAL_OFF, HULL_FLICKERS, damageLoss, hullCritical, hullTurnsCritical, isBaseline, type GaugeSample } from '../src/lib/cockpit/damageFlash.ts';
 import { HIT_DROP } from '../src/lib/overlay/graphic.ts';
 
 let seq = 0;
@@ -58,12 +58,63 @@ test('damage flash: the hull under 25 % blinks once on the way down, keeps the c
   assert.equal(hullCritical(0.249), true);
   assert.equal(hullCritical(0.25), false);
   assert.equal(hullCritical(null), false);
+  // Hysteresis: once critical, it holds until 30 %.
+  assert.equal(HULL_CRITICAL_OFF, 0.3);
+  assert.equal(hullCritical(0.29, true), true);
+  assert.equal(hullCritical(0.3, true), false);
+});
+
+test('damage flash: the blink is at most 3 flashes a second (WCAG 2.3.1)', () => {
+  assert.equal(FLICKER_STEP_MS, 170);
+  // One flash is a bright step and a dim step.
+  assert.ok(1000 / (2 * FLICKER_STEP_MS) <= 3);
+  assert.equal(FLICKER_GAP_MS, 2000);
+});
+
+test('damage flash: a hull hovering at 25 % blinks once and keeps a steady critical colour', () => {
+  const t = new DamageTracker(true);
+  const views = [0.26, 0.24, 0.26, 0.24, 0.27, 0.24].map((v) => t.push(at(v)));
+  assert.deepEqual(views.map((v) => v.flicker), [0, 1, 1, 1, 1, 1]);
+  assert.deepEqual(views.map((v) => v.critical), [false, true, true, true, true, true]);
+  // Back at 30 %: off and re-armed, but a fall within 2 s of the last blink does not blink.
+  const off = t.push(at(0.3));
+  assert.equal(off.critical, false);
+  assert.equal(t.push(at(0.2)).flicker, 1);
+  assert.equal(t.push(at(0.2)).critical, true);
+  // Off again, and this time 2 s after the last blink: a second blink.
+  const u = new DamageTracker(true);
+  u.push(at(0.5, { at: 0 }));
+  assert.equal(u.push(at(0.2, { at: 100 })).flicker, 1);
+  u.push(at(0.35, { at: 1000 }));
+  assert.equal(u.push(at(0.2, { at: 2099 })).flicker, 1);
+  u.push(at(0.35, { at: 2200 }));
+  assert.equal(u.push(at(0.2, { at: 2300 })).flicker, 2);
+});
+
+test('damage flash: non-finite and sentinel values are no value in every path', () => {
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1, 1e30]) {
+    assert.equal(damageLoss(at(0.8), at(bad)), null, `next ${bad}`);
+    assert.equal(damageLoss(at(bad), at(0.2)), null, `prev ${bad}`);
+    assert.equal(hullTurnsCritical(at(bad), at(0.1)), false, `prev ${bad}`);
+    assert.equal(hullTurnsCritical(at(0.9), at(bad)), false, `next ${bad}`);
+    assert.equal(hullCritical(bad), false, `${bad}`);
+    assert.equal(hullCritical(bad, true), false, `${bad} held`);
+    // In the tracker: no flash, no blink, not critical; the frame after is a baseline.
+    const t = new DamageTracker(true);
+    t.push(at(0.9));
+    const v = t.push(at(bad));
+    assert.deepEqual([v.n, v.flicker, v.critical], [0, 0, false], `tracker ${bad}`);
+    const w = t.push(at(0.1));
+    assert.deepEqual([w.n, w.flicker, w.critical], [0, 0, true], `after ${bad}`);
+  }
+  // Above 1 (but plausible) is clamped: 1.2 -> 0.5 is a loss from full.
+  assert.deepEqual(damageLoss(at(1.2), at(0.5)), { from: 1, to: 0.5 });
 });
 
 test('damage flash: the tracker counts flashes and blinks, a re-render or reset adds none', () => {
   const t = new DamageTracker(true);
   const a = at(0.6);
-  assert.deepEqual(t.push(a), { loss: null, n: 0, flicker: 0 });
+  assert.deepEqual(t.push(a), { loss: null, n: 0, flicker: 0, critical: false });
   const b = at(0.27);
   const v = t.push(b);
   assert.equal(v.n, 1);
@@ -92,4 +143,8 @@ test('damage flash: the gauge animates once and not under reduced motion', () =>
   assert.match(src, /prefers-reduced-motion: reduce\)[\s\S]*\.gauge-lost \{\s*display: none;/);
   assert.match(src, /iterations: HULL_FLICKERS \/ 2/);
   assert.match(src, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return;/);
+  // A small hit stays readable: at least 6px wide, inside the bar, and a brief glow (a shadow).
+  assert.match(src, /width: max\(\{[^}]+\}%, 6px\)/);
+  assert.match(src, /left: min\(\{[^}]+\}%, 100% - 6px\)/);
+  assert.match(src, /boxShadow: GLOW \}, \{ boxShadow: GLOW, offset: 0\.35 \}, \{ boxShadow: 'none' \}\], \{ duration: 500, iterations: 1 \}/);
 });

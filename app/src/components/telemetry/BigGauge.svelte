@@ -11,10 +11,13 @@
    * (CockpitButton.svelte over it: an accent outline and a corner badge with the switch word;
    * Shields: a tap switches on, a 0.6 s hold switches off). The meter stays outside the button.
    * Damage (Hull and Shields, lib/cockpit/damageFlash.ts): `loss` is the part just lost, drawn as
-   * a red segment over the bar that fades in 0.5 s (each new `lossN` once); `flicker` rising
-   * blinks the bar 3 times (6 steps of 90 ms), and `critical` (the hull under 25 %) turns the
+   * a red segment over the bar that fades in 0.5 s (each new `lossN` once), at least 6px wide so
+   * a 3 point hit reads on a 10px bar in a short window, with a brief red glow around the bar
+   * (a box-shadow: nothing moves); `flicker` rising blinks the bar 3 times (6 steps of 170 ms,
+   * under 3 flashes a second), and `critical` (the hull under 25 %, held until 30 %) turns the
    * bar's fill red while it holds: the one case where the bar's own hue gives way, with the LOW
-   * tag and outline already there. Under reduced motion: the colour only, no segment, no blink.
+   * tag and outline already there. Under reduced motion: the colour only, no segment, no glow,
+   * no blink.
    * A gauge that mounts with counters already up plays nothing.
    */
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -70,11 +73,20 @@
   const flickerAtMount = untrack(() => flicker);
   const lossShown = $derived(loss && lossN > lossAtMount ? loss : null);
   let barEl = $state<HTMLDivElement | null>(null);
+  const GLOW = '0 0 0 1px var(--color-destructive), 0 0 8px 1px color-mix(in srgb, var(--color-destructive) 70%, transparent)';
   $effect(() => {
     const f = flicker;
     if (f <= flickerAtMount || !barEl || typeof barEl.animate !== 'function') return;
     if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const a = barEl.animate([{ opacity: 1 }, { opacity: 1, offset: 0.499 }, { opacity: 0.35, offset: 0.5 }, { opacity: 0.35 }], { duration: FLICKER_STEP_MS * 2, iterations: HULL_FLICKERS / 2 });
+    return () => a.cancel();
+  });
+  // The hit's glow: a ring around the bar that fades with the segment (a shadow, no layout).
+  $effect(() => {
+    const n = lossN;
+    if (n <= lossAtMount || !barEl || typeof barEl.animate !== 'function') return;
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const a = barEl.animate([{ boxShadow: GLOW }, { boxShadow: GLOW, offset: 0.35 }, { boxShadow: 'none' }], { duration: 500, iterations: 1 });
     return () => a.cancel();
   });
 
@@ -100,7 +112,7 @@
   <div bind:this={barEl} class="gauge-bar bg-muted relative h-2.5 overflow-hidden rounded-full" data-critical={critical || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now} aria-valuetext={isLowNow ? `${text}, low` : text}>
     <div class={cn('h-full rounded-full transition-[width] duration-100', critical ? 'bg-destructive' : bar[hue])} style="width: {barWidth(value)}"></div>
     {#if lossShown}
-      {#key lossN}<div class="gauge-lost bg-destructive absolute inset-y-0" style="left: {lossShown.to * 100}%; width: {(lossShown.from - lossShown.to) * 100}%" aria-hidden="true" data-lost></div>{/key}
+      {#key lossN}<div class="gauge-lost bg-destructive absolute inset-y-0" style="left: min({lossShown.to * 100}%, 100% - 6px); width: max({(lossShown.from - lossShown.to) * 100}%, 6px)" aria-hidden="true" data-lost></div>{/key}
     {/if}
   </div>
   {#if pressable && control}<CockpitButton {control} look="overlay" label="{label} switch" />{/if}

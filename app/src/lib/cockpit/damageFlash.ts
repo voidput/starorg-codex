@@ -2,8 +2,11 @@
  * The cockpit's damage flash (BigGauge.svelte, Hull and Shields; docs/user-guide.md, Live
  * telemetry): when a gauge falls by 3 points or more from one frame to the next, a red segment
  * over the part just lost fades out in about half a second; when the hull goes under 25 % it
- * flickers 6 times, then stays in the critical colour while it is under. Pure apart from the
- * tracker's own last sample; tests: tests/damageflash.test.ts.
+ * blinks 3 times (170 ms steps: under 3 flashes a second, WCAG 2.3.1), then keeps the critical
+ * colour until it is back at 30 % or more (hysteresis: a hull hovering at 25 % neither blinks
+ * again nor flips its colour). The blink re-arms only once critical has been off, and never comes
+ * within 2 s of the last one. Pure apart from the tracker's own state; tests:
+ * tests/damageflash.test.ts.
  *
  * The drop is the OBS overlay's shield hit (lib/overlay/graphic.ts `HIT_DROP`, the same 0.03),
  * so a hit reads the same on stream and in the cockpit; the overlay is unchanged.
@@ -13,16 +16,24 @@
  * stale link (no frame for 3 s, or the phone lost its PC), on another recording or a replay
  * seek (its position jumping back, or ahead of where playing would put it). A rise, a gauge
  * without a value and a value seen only once flash nothing.
+ *
+ * Values: the Rust side (starorg-telemetry frames.rs `num`) already sends null for a non-finite
+ * or absurd figure; here anything not a finite number in 0..2 (a negative sentinel, NaN, an
+ * Infinity from a hand-made frame) counts as no value, and the rest is clamped to 0..1.
  */
 import { HIT_DROP } from '../overlay/graphic.ts';
 
 /** The fraction a gauge must fall by between two frames to flash. */
 export const DAMAGE_DROP = HIT_DROP;
-/** Under this the hull is critical: it flickers once on the way down, then keeps the colour. */
+/** Under this the hull turns critical: it blinks once on the way down, then keeps the colour. */
 export const HULL_CRITICAL = 0.25;
-/** The flicker's steps (on, off...), and one step. */
+/** Critical ends only at or above this (hysteresis), which also re-arms the blink. */
+export const HULL_CRITICAL_OFF = 0.3;
+/** The blink's steps (on, off...), and one step: 2 steps a flash, at most 3 flashes a second. */
 export const HULL_FLICKERS = 6;
-export const FLICKER_STEP_MS = 90;
+export const FLICKER_STEP_MS = 170;
+/** Never two blinks closer than this (wall clock). */
+export const FLICKER_GAP_MS = 2000;
 /** The red segment's fade. */
 export const FLASH_MS = 500;
 /** A replay position further ahead than playing explains, by this much, is a seek. */
@@ -52,7 +63,8 @@ export interface DamageLoss {
   to: number;
 }
 
-const ok = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
+/** A gauge figure: finite and in 0..2 (above 1 is clamped); a negative sentinel or NaN is none. */
+const ok = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 2;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Whether `next` starts over from what holds (nothing in it is news). */
@@ -78,31 +90,39 @@ export function damageLoss(prev: GaugeSample | null, next: GaugeSample): DamageL
   return { from: before, to: now };
 }
 
-/** The hull went under the critical mark between two frames (not at a baseline). */
+/** The hull went under the critical mark between two frames (not at a baseline). Stateless: the
+ *  tracker adds the hysteresis, the re-arm and the gap. */
 export function hullTurnsCritical(prev: GaugeSample | null, next: GaugeSample): boolean {
   if (!ok(next.value) || isBaseline(prev, next)) return false;
-  return prev!.value! >= HULL_CRITICAL && next.value < HULL_CRITICAL;
+  return clamp01(prev!.value!) >= HULL_CRITICAL && clamp01(next.value) < HULL_CRITICAL;
 }
 
-/** Under the critical mark (the colour; with or without the flicker). */
-export function hullCritical(v: number | null | undefined): boolean {
-  return ok(v) && v < HULL_CRITICAL;
+/** Critical with hysteresis: on under 25 %, off at 30 % or more, unchanged between; no value is
+ *  not critical. */
+export function hullCritical(v: number | null | undefined, was = false): boolean {
+  if (!ok(v)) return false;
+  const x = clamp01(v);
+  return was ? x < HULL_CRITICAL_OFF : x < HULL_CRITICAL;
 }
 
-/** What a gauge shows for one frame: the loss to flash and whether to flicker, numbered so a
- *  new one restarts its animation (`n` rises with each flash, `flicker` with each flicker). */
+/** What a gauge shows for one frame: the loss to flash and whether to blink, numbered so a new
+ *  one restarts its animation (`n` rises with each flash, `flicker` with each blink), and the
+ *  critical colour (hull only; with hysteresis). */
 export interface DamageView {
   loss: DamageLoss | null;
   n: number;
   flicker: number;
+  critical: boolean;
 }
 
 /** One gauge's last sample and its counters; `push` each frame. */
 export class DamageTracker {
   private prev: GaugeSample | null = null;
-  private view: DamageView = { loss: null, n: 0, flicker: 0 };
-  /** This gauge flickers when it turns critical (the hull). */
+  private view: DamageView = { loss: null, n: 0, flicker: 0, critical: false };
+  /** This gauge blinks and turns critical (the hull). */
   private hull: boolean;
+  /** When the last blink started (wall clock); -Infinity before the first. */
+  private lastBlink = -Infinity;
   constructor(hull = false) {
     this.hull = hull;
   }
@@ -111,14 +131,20 @@ export class DamageTracker {
     // The same frame again (a re-render): the same answer.
     if (this.prev && this.prev.seq === next.seq && this.prev.key === next.key && this.prev.value === next.value && this.prev.stale === next.stale) return this.view;
     const loss = damageLoss(this.prev, next);
-    const flick = this.hull && hullTurnsCritical(this.prev, next);
-    this.view = { loss: loss ?? this.view.loss, n: this.view.n + (loss ? 1 : 0), flicker: this.view.flicker + (flick ? 1 : 0) };
+    const was = this.view.critical;
+    const critical = this.hull && hullCritical(next.value, was);
+    // A blink: critical turns on (it was off, so it has re-armed) on a frame that is news, and
+    // the last blink is 2 s back or more.
+    const flick = critical && !was && ok(next.value) && !isBaseline(this.prev, next) && next.at - this.lastBlink >= FLICKER_GAP_MS;
+    if (flick) this.lastBlink = next.at;
+    this.view = { loss: loss ?? this.view.loss, n: this.view.n + (loss ? 1 : 0), flicker: this.view.flicker + (flick ? 1 : 0), critical };
     this.prev = next;
     return this.view;
   }
 
-  /** No frame (standby, on foot): the next one is a baseline. */
+  /** No frame (standby, on foot): the next one is a baseline, and critical is off until it. */
   reset(): void {
     this.prev = null;
+    if (this.view.critical) this.view = { ...this.view, critical: false };
   }
 }

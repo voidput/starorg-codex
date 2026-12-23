@@ -84,7 +84,7 @@
   import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
   import { qtFloorView } from '@/lib/cockpit/qtFloor';
   import { QtSpeedMeter, qtSpeedText } from '@/lib/cockpit/qtSpeed';
-  import { DamageTracker, hullCritical } from '@/lib/cockpit/damageFlash';
+  import { DamageTracker, type DamageView } from '@/lib/cockpit/damageFlash';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
@@ -222,22 +222,26 @@
   const boost = $derived(ship?.boost ?? null);
   const faces = $derived(shields.faces);
   /** Damage on Hull and Shields (lib/cockpit/damageFlash.ts): a fall of 3 points or more flashes
-   *  the part lost; the hull going under 25 % blinks. Baselines (nothing flashes): the first
-   *  frame, another ship or seat or recording, the first frame after a stale link, a seek. */
+   *  the part lost; the hull going under 25 % blinks and stays critical until 30 %. Baselines
+   *  (nothing flashes): the first frame, another ship or seat or recording, the first frame after
+   *  a stale link, a seek. The trackers keep state and read the wall clock, so they are fed from
+   *  an effect (before the DOM updates, so the frame and its flash paint together), not a derived. */
   const hullDmg = new DamageTracker(true);
   const shieldDmg = new DamageTracker();
   const dmgKey = $derived(`${ship?.class_name ?? ship?.name ?? ''}|${snap?.actor?.seat ?? ''}|${replay ? (telemetry.replay?.name ?? '') : ''}`);
-  const dmg = $derived.by(() => {
+  let dmg = $state.raw<{ hull: DamageView; shield: DamageView } | null>(null);
+  $effect.pre(() => {
     if (!frame || !ship || hero || awayNow) {
       hullDmg.reset();
       shieldDmg.reset();
-      return null;
+      dmg = null;
+      return;
     }
     const r = replay ? telemetry.replay : null;
     const base = { seq: frame.seq, key: dmgKey, stale, at: Date.now(), replay: r ? { pos: r.position_ms, speed: r.speed } : null };
-    return { hull: hullDmg.push({ ...base, value: hull }), shield: shieldDmg.push({ ...base, value: shields.off ? null : shield }) };
+    dmg = { hull: hullDmg.push({ ...base, value: hull }), shield: shieldDmg.push({ ...base, value: shields.off ? null : shield }) };
   });
-  const hullCrit = $derived(hullCritical(hull));
+  const hullCrit = $derived(dmg?.hull.critical ?? false);
   const labels = $derived(faceLabels(faces.length));
   const powerOff = $derived(powerOffText(ship));
   const cm = $derived(ship?.countermeasures ?? null);
