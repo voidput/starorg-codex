@@ -429,7 +429,7 @@ const shots = [
   // The Stream overlay (OBS) card in a build with it (`&overlay=on`): the switch, the overlays
   // and the selected one's rows, scrolled so its Look row (style, frame colours) is in view.
   ['cockpit-sharing-overlay', 'tele-sharing', async (p) => {
-    const card = p.locator('#sharing-obs');
+    const card = p.locator('#stream-overlay');
     const look = card.getByRole('group', { name: 'Style' });
     await look.waitFor();
     await card.evaluate((el) => {

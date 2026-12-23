@@ -4,14 +4,15 @@
    * game's own window, on one page.
    * - Bridge: BridgeSection, programs on this PC (Stream Deck keys, dashboards).
    * - Relay: RelaySection, your team's relay (a build with the relay only; `relay.available`).
-   * - LAN view: LanDevSection, a phone or tablet on your network, pairing with its QR code
+   * - LAN view: LanSection, a phone or tablet on your network, pairing with its QR code
    *   (every shipped build; hidden in a build without LAN view, `lan.available`).
    * - Stream overlay (OBS): OverlaySection (every shipped build; "Not part of this build" in a
    *   build without the `overlay` feature).
    * "Pair a device" (hidden in a build without LAN view) opens the pairing drawer (PairDrawer.svelte,
    * `telePanels.pairOpen`), the same drawer as on the Live telemetry page; the LAN view card's
    * own "Pair a device" opens it too, and its pairing then shows there, not twice.
-   * Ownership: these are the SAME components as Settings > Live telemetry (Bridge, LAN view) and
+   * Ownership: these are the SAME components as Settings > Live telemetry (Bridge, LAN view, the
+   * stream overlay) and
    * the Live telemetry page's Relay settings drawer, over the same stores (bridge, relay, lan):
    * nothing is copied, a change here is the change there. Settings keeps its sections and stays
    * where search and deep links (`settingsSection`) land; the relay join dialog still opens the
@@ -21,7 +22,7 @@
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
-  import LanDevSection from '@/components/settings/LanDevSection.svelte';
+  import LanSection from '@/components/settings/LanSection.svelte';
   import OverlaySection from '@/components/settings/OverlaySection.svelte';
   import RelaySection from '@/components/settings/RelaySection.svelte';
   import PairButton from '@/components/telemetry/PairButton.svelte';
@@ -76,11 +77,7 @@
   {/if}
 
   {#if lan.available}
-    <Card.Root>
-      <Card.Content class="grid gap-3">
-        <LanDevSection drawer />
-      </Card.Content>
-    </Card.Root>
+    <LanSection drawer />
   {/if}
 
   <OverlaySection />

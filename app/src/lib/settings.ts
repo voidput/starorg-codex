@@ -47,7 +47,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'telemetry',
     name: 'Live telemetry',
-    desc: 'Live data from the game on this PC: what is read, alerts and sounds, the relay and the bridge for programs on this PC.',
+    desc: 'Live data from the game on this PC: what is read, alerts and sounds, the relay, the bridge, LAN view and the stream overlay.',
     badge: 'Experimental',
     children: [
       { id: 'connection', label: 'Connection', anchor: 'telemetry' },
@@ -57,6 +57,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { id: 'alerts', label: 'Alerts and sounds', anchor: 'telemetry-alerts', fallback: 'telemetry' },
       { id: 'bridge', label: 'Bridge', anchor: 'telemetry-bridge' },
       { id: 'lan', label: 'LAN view', anchor: 'lan-view', lan: true },
+      { id: 'overlay', label: 'Stream overlay', anchor: 'stream-overlay' },
     ],
   },
   {
@@ -160,6 +161,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'bridge-keys', cat: 'telemetry', sec: 'Bridge', label: 'Allow key presses from the bridge', one: 'Lets programs on this PC press the game keys the Live telemetry screen offers.', words: 'bridge keys triggers press dangerous actions', anchor: 'bridge-keys', fallback: 'telemetry-bridge' },
   { id: 'lan-view', cat: 'telemetry', sec: 'LAN view', label: 'LAN view', one: 'Shows the telemetry display on a phone or tablet on your home network.', words: 'lan network phone tablet device remote display wifi address port developer qr', lan: true, anchor: 'lan-view' },
   { id: 'lan-pair', cat: 'telemetry', sec: 'LAN view', label: 'Pair a device', one: 'Lets a phone or tablet open the display; you accept it on this PC.', words: 'lan pairing code qr scan camera accept decline remove devices', lan: true, anchor: 'lan-view' },
+  { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay' },
+  { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay' },
+  { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },

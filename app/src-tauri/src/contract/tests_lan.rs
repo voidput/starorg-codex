@@ -442,12 +442,12 @@ fn the_main_window_csp_allows_data_images_only() {
     assert_eq!(csp["img-src"], json!("'self' data:"));
     assert_eq!(csp["default-src"], json!("'self'"));
     assert_eq!(csp["script-src"], json!("'self'"));
-    // The QR code is drawn by the one pairing panel (the developer card and the "Pair a device"
+    // The QR code is drawn by the one pairing panel (the LAN view card and the "Pair a device"
     // drawer both mount it) from the data URL the shared LAN store makes.
     let read = |p: &str| std::fs::read_to_string(root.join("../src").join(p)).unwrap();
     for p in [
         "components/settings/PairingPanel.svelte",
-        "components/settings/LanDevSection.svelte",
+        "components/settings/LanSection.svelte",
         "components/telemetry/PairDrawer.svelte",
     ] {
         assert!(

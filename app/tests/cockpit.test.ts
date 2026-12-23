@@ -99,7 +99,7 @@ const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url),
 test('Sharing embeds the same sections as Settings, and the stream overlay card', () => {
   const sharing = src('components/screens/SharingScreen.svelte');
   const settings = src('components/settings/TelemetryCategory.svelte');
-  for (const c of ['BridgeSection', 'LanDevSection']) {
+  for (const c of ['BridgeSection', 'LanSection']) {
     // Sharing's LAN view card hands its pairing to the page's "Pair a device" drawer (`drawer`).
     assert.ok(new RegExp(`<${c}( drawer)? />`).test(sharing), `Sharing shows ${c}`);
     assert.ok(settings.includes(`<${c} />`), `Settings keeps ${c}`);

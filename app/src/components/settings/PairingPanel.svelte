@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * LAN view's pairing, shown wherever a device is paired (docs/plans/specs/telemetry-lan-view.md):
-   * the LAN view card (LanDevSection) and the "Pair a device" drawer (PairDrawer). Reads the one
+   * the LAN view card (LanSection) and the "Pair a device" drawer (PairDrawer). Reads the one
    * shared LAN state (`lan`, lib/stores/lan.svelte.ts); the view that mounts it keeps that state
    * fresh (`lan.watch()`).
    * - The open window: its QR code (drawn in Rust, shown as an `<img>` data URL, black on white

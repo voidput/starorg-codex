@@ -1,6 +1,6 @@
 /**
  * LAN view's state, shared by every place that shows it (docs/plans/specs/telemetry-lan-view.md):
- * the LAN view card (LanDevSection), the "Pair a device" drawer (PairDrawer) and its pairing
+ * the LAN view card (LanSection), the "Pair a device" drawer (PairDrawer) and its pairing
  * panel (PairingPanel), and the privacy lines that must not say "Nothing leaves this PC" while
  * paired devices can view the live data (`sharing`).
  *

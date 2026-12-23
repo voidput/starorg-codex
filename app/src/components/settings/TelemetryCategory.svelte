@@ -9,15 +9,20 @@
    * - Alerts and sounds (card `telemetry-alerts`): TelemetryAlertsSection, while a channel is
    *   offered.
    * - Bridge: BridgeSection (its own heading, section `telemetry-bridge`).
-   * - LAN view: LanDevSection (its own heading, section `lan-view`), in every shipped build
-   *   (hidden in a build without LAN view: `lan_status` not available).
+   * - LAN view (card `lan-view`): LanSection, in every shipped build (hidden in a build without
+   *   LAN view: `lan_status` not available).
+   * - Stream overlay (card `stream-overlay`): OverlaySection, in every shipped build ("Not part
+   *   of this build" in one without it, as on Sharing).
+   * LAN view and the overlay are the same components as on Cockpit > Sharing (one card each, no
+   * copies), so Settings search and the rail reach them; Sharing stays the page for sharing.
    * The sections keep their own insides; this file only places them.
    */
   import * as Card from '@/components/ui/card';
   import TelemetrySection from '@/components/settings/TelemetrySection.svelte';
   import TelemetryAlertsSection from '@/components/settings/TelemetryAlertsSection.svelte';
   import BridgeSection from '@/components/settings/BridgeSection.svelte';
-  import LanDevSection from '@/components/settings/LanDevSection.svelte';
+  import LanSection from '@/components/settings/LanSection.svelte';
+  import OverlaySection from '@/components/settings/OverlaySection.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
 
@@ -57,9 +62,7 @@
 </Card.Root>
 
 {#if lan.available}
-  <Card.Root>
-    <Card.Content class="grid gap-3">
-      <LanDevSection />
-    </Card.Content>
-  </Card.Root>
+  <LanSection />
 {/if}
+
+<OverlaySection />

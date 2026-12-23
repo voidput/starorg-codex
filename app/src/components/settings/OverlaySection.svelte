@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Stream overlay (OBS), COCKPIT > Sharing (docs/plans/specs/obs-overlay.md). Every shipped
+   * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), the same component on COCKPIT >
+   * Sharing and Settings > Live telemetry (rail child `overlay`, anchor `stream-overlay`). Every shipped
    * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
    * and port, the overlays (presets and custom copies) with what each shows, its privacy
    * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert, the
@@ -73,20 +74,18 @@
   const sensitiveAny = $derived(overlay.status?.views.flatMap((v) => v.sensitive) ?? []);
 
   async function copy(what: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = what;
-      setTimeout(() => (copied === what ? (copied = null) : null), 2000);
-    } catch {
-      overlay.error = 'Could not copy; select the text and copy it yourself.';
-    }
+    if (!(await overlay.copy(text))) return;
+    copied = what;
+    setTimeout(() => (copied === what ? (copied = null) : null), 2000);
   }
+  /** The title takes focus when Settings jumps here (as every Settings card's title). */
+  const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
   const save = (enabled: boolean) => overlay.configure(enabled, Number(port));
 </script>
 
-<Card.Root id="sharing-obs" aria-labelledby="sharing-obs-title">
+<Card.Root id="stream-overlay" aria-labelledby="stream-overlay-title">
   <Card.Header>
-    <Card.Title id="sharing-obs-title">Stream overlay (OBS)</Card.Title>
+    <Card.Title id="stream-overlay-title" tabindex={-1} class={titleCls}>Stream overlay (OBS)</Card.Title>
     <Card.Description>Ship status, alerts, the tracked contract and session stats as a transparent OBS Browser Source, served only on this PC.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3 text-[12.5px]">
