@@ -25,6 +25,8 @@ test("link diagram: the PC's lan_note on a device's stopped standby", () => {
   for (const note of Object.keys(LAN_NOTES)) {
     const r = linkReason({ phase: 'stopped', device: true, note });
     assert.equal(r, `note_${note}`);
+    // The type's known keys are LAN_NOTES' keys.
+    assert.ok(['no_line', 'start_failed'].includes(note), note);
     assert.deepEqual(LINK_DIAGRAM[r as LinkReason], { app: 'filled', game: 'hollow', line: 'broken' });
   }
   // No note (or one this page does not know): the PC starts it by itself.
@@ -47,6 +49,11 @@ test('link diagram: the three reasons drawn apart (no stream, PC unreachable, re
   assert.deepEqual(linkDiagram({ phase: 'no_frames' }), { app: 'filled', game: 'filled', line: 'solid' });
   // The game answered but refused: both there, broken.
   assert.deepEqual(linkDiagram({ phase: 'refused' }), { app: 'filled', game: 'filled', line: 'broken' });
+  // Waiting with the USER.cfg line missing: no stream will come, so broken, not dashed.
+  assert.deepEqual(linkDiagram({ phase: 'waiting', lineMissing: true }), { app: 'filled', game: 'hollow', line: 'broken' });
+  assert.equal(linkDiagram({ phase: 'waiting', lineMissing: false })?.line, 'dashed');
+  // Only waiting: the other phases keep their own drawing.
+  assert.equal(linkDiagram({ phase: 'no_frames', lineMissing: true })?.line, 'solid');
   // The display window never reads as a device's lost PC.
   assert.equal(linkReason({ phase: 'waiting', ready: false }), 'waiting');
 });
@@ -69,4 +76,9 @@ test('link diagram: decorative, quiet, nothing moves', () => {
   const src = readFileSync(new URL('../src/components/telemetry/LinkDiagram.svelte', import.meta.url), 'utf8');
   assert.match(src, /aria-hidden="true"/);
   assert.doesNotMatch(src, /animate|animation|transition/);
+  // Broken has its ×, and every line is one width (a state change moves nothing).
+  assert.match(src, /ld-broken[\s\S]*<svg[\s\S]*M1\.5 1\.5l5 5M6\.5 1\.5l-5 5/);
+  const widths = [...src.matchAll(/compact \? '(w-\d+)' : '(w-\d+)'/g)].map((m) => `${m[1]}/${m[2]}`);
+  assert.equal(widths.length, 2);
+  assert.equal(new Set(widths).size, 1);
 });

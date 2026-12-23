@@ -160,7 +160,9 @@
   const stale = $derived(!v.replay && !!frame && (lost || telemetry.link.state !== 'connected' || telemetry.frameStale || !!controls.states?.stale));
 
   // Lost (a paired device): the reconnect banner draws the link, not the standby again.
-  const diagram = $derived(lost ? null : linkDiagram({ phase: v.phase, device: !canStart, note: lanNote }));
+  // The USER.cfg line missing: as the hero (lib/telemetry.ts statusHero), unknown is not missing.
+  const lineMissing = $derived(!!v.target && v.target.telemetry_line.state !== 'set');
+  const diagram = $derived(lost ? null : linkDiagram({ phase: v.phase, device: !canStart, note: lanNote, lineMissing }));
 
   const offLine = $derived(
     !v.gamelogOn

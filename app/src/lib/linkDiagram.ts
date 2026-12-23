@@ -16,7 +16,8 @@
  * | removed           | paired page: "Removed on the PC" (keeps its own screen) | none   |        |        |
  * | starting          | "Reading the game's schema"                           | filled | hollow | dashed |
  * | connecting        | "Looking for the game"                                | filled | hollow | dashed |
- * | waiting           | "Waiting for the game" (or the USER.cfg line missing)   | filled | hollow | dashed |
+ * | waiting           | "Waiting for the game"                                | filled | hollow | dashed |
+ * | waiting_no_line   | "One line is missing in USER.cfg": no stream will come  | filled | hollow | broken |
  * | stopped           | display window: "Stopped", Start offered              | filled | hollow | broken |
  * | stopped_device    | paired page: stopped, the PC starts it by itself       | filled | hollow | dashed |
  * | note_no_line      | paired page: the game is not set up on the PC          | filled | hollow | broken |
@@ -41,6 +42,7 @@ export type LinkReason =
   | 'starting'
   | 'connecting'
   | 'waiting'
+  | 'waiting_no_line'
   | 'stopped'
   | 'stopped_device'
   | 'note_no_line'
@@ -71,6 +73,7 @@ export const LINK_DIAGRAM: Readonly<Record<LinkReason, LinkDiagramView | null>> 
   starting: d('filled', 'hollow', 'dashed'),
   connecting: d('filled', 'hollow', 'dashed'),
   waiting: d('filled', 'hollow', 'dashed'),
+  waiting_no_line: d('filled', 'hollow', 'broken'),
   stopped: d('filled', 'hollow', 'broken'),
   stopped_device: d('filled', 'hollow', 'dashed'),
   note_no_line: d('filled', 'hollow', 'broken'),
@@ -86,16 +89,25 @@ export const LINK_DIAGRAM: Readonly<Record<LinkReason, LinkDiagramView | null>> 
 };
 
 /**
+ * The PC's `lan_note` values this page draws (the keys of lib/remote/view.ts `LAN_NOTES`, which
+ * a test keeps in step), or any other string: a newer PC may send one this page does not know,
+ * drawn as no note. (`string & {}` keeps the known ones offered without swallowing them.)
+ */
+export type LanNoteKey = 'no_line' | 'start_failed' | (string & {});
+
+/**
  * The reason for a standby: the paired page's own states first (removed, lost, not connected
  * yet), then the page phase; a paired device's "stopped" by the PC's `lan_note` (none, or one
- * this page does not know: the PC starts it by itself).
+ * this page does not know: the PC starts it by itself); "waiting" with the channel's USER.cfg
+ * telemetry line missing (`lineMissing`, as the hero says it) is broken: no stream will come.
  */
-export function linkReason(s: { phase: PagePhase | null; device?: boolean; ready?: boolean; lost?: boolean; removed?: boolean; note?: string | null }): LinkReason | null {
+export function linkReason(s: { phase: PagePhase | null; device?: boolean; ready?: boolean; lost?: boolean; removed?: boolean; note?: LanNoteKey | null; lineMissing?: boolean }): LinkReason | null {
   if (s.removed) return 'removed';
   if (s.lost) return 'pc_lost';
   if (s.device && s.ready === false) return 'pc_connecting';
   if (!s.phase) return null;
   if (s.phase === 'stopped' && s.device) return s.note === 'no_line' ? 'note_no_line' : s.note === 'start_failed' ? 'note_start_failed' : 'stopped_device';
+  if (s.phase === 'waiting' && s.lineMissing) return 'waiting_no_line';
   return s.phase;
 }
 
