@@ -251,6 +251,18 @@ const subContrast = (arg) => {
         await page.goto(`${BASE}remote.html?backend=mock&state=ready&theme=${theme}${s.q}`);
         await page.locator('.remote-root').waitFor();
         await page.waitForTimeout(s.pairing || s.removed || s.id === 'off' ? 600 : 1600);
+        // The demo alerts fire once the mock is up and show for a few seconds (the frame 5-6 s):
+        // on a busy machine, wait for them and read the banner and frame at once, before the
+        // slower checks below outlast them.
+        let alertSeen = null;
+        if (s.alerts) {
+          await page.locator('.af').waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
+          alertSeen = await page.evaluate(() => {
+            const el = document.querySelector('.af');
+            const cs = el ? getComputedStyle(el) : null;
+            return { html: document.body.innerHTML, af: el ? { sev: el.getAttribute('data-severity'), pos: cs.position, pe: cs.pointerEvents, w: cs.borderTopWidth, hidden: el.getAttribute('aria-hidden') } : null };
+          });
+        }
         await page.screenshot({ path: `${OUT}/${tag}.png` });
         if (errors.length) fail(tag, `page errors: ${errors.join(' | ')}`);
         const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -392,15 +404,10 @@ const subContrast = (arg) => {
           if (clip.length) fail(tag, `words past their control's edge: ${clip.slice(0, 6).join('; ')}`);
         }
         if (s.device && !/Forget this device/.test(await page.content())) fail(tag, 'no "Forget this device"');
-        if (s.alerts && !(s.alerts === 'warn' ? /Quantum fuel below/ : /Shields down/).test(await page.content())) fail(tag, 'no alert banner');
+        if (s.alerts && !(s.alerts === 'warn' ? /Quantum fuel below/ : /Shields down/).test(alertSeen.html)) fail(tag, 'no alert banner');
         // The edge frame: the alert's colour, out of the flow, never taking a touch.
         if (s.alerts) {
-          const af = await page.evaluate(() => {
-            const el = document.querySelector('.af');
-            if (!el) return null;
-            const cs = getComputedStyle(el);
-            return { sev: el.getAttribute('data-severity'), pos: cs.position, pe: cs.pointerEvents, w: cs.borderTopWidth, hidden: el.getAttribute('aria-hidden') };
-          });
+          const af = alertSeen.af;
           const want = s.alerts === 'warn' ? 'warn' : 'critical';
           if (!af) fail(tag, 'no edge frame with the alert');
           else if (af.sev !== want || af.pos !== 'fixed' || af.pe !== 'none' || af.w !== '5px' || af.hidden !== 'true') fail(tag, `edge frame ${JSON.stringify(af)}`);
