@@ -1347,11 +1347,20 @@ pub(crate) fn is_sentinel_key(key: &str) -> bool {
     k.len() > 4 && k[..4].eq_ignore_ascii_case("LOC_")
 }
 
-/// Stock text the game shows as a placeholder: `<= PLACEHOLDER =>`, `<= TEST NAME =>`, ...
-/// Empty text is not a placeholder here (an item may have a blank description of its own).
+/// Stock text the game shows as a placeholder: `<= PLACEHOLDER =>`, `<= TEST NAME =>`,
+/// `<-=MISSING=->`, ... Empty text is not a placeholder here (an item may have a blank
+/// description of its own).
 pub(crate) fn is_placeholder_text(value: &str) -> bool {
     let v = value.trim();
-    !v.is_empty() && !v.starts_with('@') && is_placeholder_name(Some(v))
+    if v.is_empty() || v.starts_with('@') {
+        return false;
+    }
+    let squashed: String = v
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase();
+    is_placeholder_name(Some(v)) || squashed.contains("=missing=")
 }
 
 #[cfg(test)]
@@ -1383,6 +1392,9 @@ mod sentinel_tests {
     fn placeholder_text_is_skipped_but_blank_is_not() {
         assert!(is_placeholder_text("<= PLACEHOLDER =>"));
         assert!(is_placeholder_text("< = TEST NAME = >"));
+        assert!(is_placeholder_text("<-=MISSING=->"));
+        assert!(is_placeholder_text(" <- = Missing = -> "));
+        assert!(!is_placeholder_text("Missing parts are sold separately."));
         assert!(!is_placeholder_text(""));
         assert!(!is_placeholder_text("Surveyor radar, made by Aegis."));
     }

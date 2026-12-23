@@ -101,5 +101,5 @@ pub mod validate;
 /// key that also names a vehicle; coverage reason `name-key`): that name reads as stock again,
 /// and an item takes its name tag. Variants sharing a description key whose `Carried by:` lines
 /// differ show the groups all of them share, so the shared WHERE TO GET block is written again
-/// (it was left stock as contested).
+/// (it was left stock as contested). A `<-=MISSING=->` description gets no stat block.
 pub const OUTPUT_VERSION: u32 = 20;
